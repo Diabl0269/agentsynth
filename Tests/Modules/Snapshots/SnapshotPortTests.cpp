@@ -71,6 +71,7 @@ const std::map<ModuleType, Row>& standings() {
         {ModuleType::ChannelStrip, {never, "the mixer's"}},
         {ModuleType::Sequencer, {never, "its steps are a pattern"}},
         {ModuleType::PolySequencer, {never, "its steps are a pattern"}},
+        {ModuleType::DrumSequencer, {never, "its steps are a pattern"}},
     };
     return rows;
 }

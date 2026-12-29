@@ -1,0 +1,21 @@
+# A saved tempo ramp is drawn the first time the timeline is shown, not only after the next tempo edit.
+#
+# What a user does: opens a song with a tempo ramp (120 falling to 60 at bar 5) while the timeline is hidden, presses
+# Cmd+J to bring the timeline up and clicks the Tempo button: the lane draws the slope and the flag at bar 5 carries the
+# falling mark.
+record: true
+save_project: tempo ramp shows at load
+steps:
+  - openProject: {path: "${FIXTURES}/tempo-ramp.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {id: timelineRuler, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTempoLaneButton}
+  - expect: {id: timelineTempoCurve, showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 600, y: 888}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: 1-ramp-and-flag-drawn}
+  - mark: {check: 1, name: ramp-drawn-on-first-show}

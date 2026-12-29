@@ -53,7 +53,9 @@ struct EditorCanvas {
         auto customShape =
             section("customShape", std::nullopt, {param("shift"), param("depth"), param("resonanceMode")});
         customShape.visibleWhen = synth::CardCondition{"filterType", {"Custom"}, synth::CardConditionEffect::Show};
-        auto custom = section("custom", "Custom", {param("morphX"), param("morphY"), param("morphZ")});
+        auto custom = section(
+            "custom", "Custom",
+            {param("morphX"), param("morphY"), param("morphZ"), param("morph4"), param("morph5"), param("morph6")});
         custom.visibleWhen = synth::CardCondition{"filterType", {"Custom"}, synth::CardConditionEffect::Show};
         layout.sections = {
             section("type", std::nullopt, {param("filterType")}),

@@ -8,6 +8,7 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/MotionOrigin.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionMotionOrigins.h"
 #include <algorithm>
 #include <cstdint>
@@ -24,7 +25,7 @@ namespace synth::ui {
 /** What one refresh of the clip lane from the doc is. */
 struct ClipLaneChange {
     bool intermediate = false;                    // between the steps of one section edit: the lane keeps its last sync
-    bool animates = false;                        // a restore, a section edit or a repeat stamp
+    bool animates = false;                        // a restore, a section edit, a repeat stamp or a row move by key
     bool replaced = false;                        // the doc was replaced (a load, an undo or a redo)
     bool restored = false;                        // an undo or a redo
     std::vector<std::pair<double, double>> spans; // a stamp: only clips starting in these spans move
@@ -51,13 +52,18 @@ public:
     /** Keeps a copy of every clip, the set of tracks and the placements at this sync, for the next change. */
     void remember(const synth::TimelineDoc& doc);
     bool knewTrack(synth::TrackId id) const { return tracks_.count(id.value) != 0; }
+    /** The rows, top to bottom, at the last sync. */
+    const std::vector<synth::TrackId>& trackOrder() const noexcept { return trackOrder_; }
+    /** While on, a refresh animates as an undo of the same change would: the move keys step the track rows. */
+    void setRowsMovingByKey(bool on) noexcept { rowsMovingByKey_ = on; }
+    bool rowsMovingByKey() const noexcept { return rowsMovingByKey_; }
 
     /** One leaving clip: its copy from the last sync, the row and track it was on, where it rested, the origin and
      *  lane x it shrinks toward (its block's; by default its own middle) and the size it starts at. */
     struct Ghost {
         synth::Clip clip;
-        int row = 0;
-        synth::TrackId track;
+        RowRef row;
+        synth::ClipRow home;
         juce::Rectangle<int> rect;
         MotionOrigin origin = MotionOrigin::Centre;
         std::optional<float> anchorX;
@@ -73,7 +79,7 @@ public:
     /** A split (a clip cut short, its rest now a new clip up to the old end) fades the old picture off the two halves.
      *  Call before remember(), on a change that does not otherwise animate. `rectOf` is where a clip rests. */
     void coverSplitClips(const synth::TimelineDoc& doc,
-                         const std::function<juce::Rectangle<int>(const synth::Clip&, int row)>& rectOf);
+                         const std::function<juce::Rectangle<int>(const synth::Clip&, RowRef row)>& rectOf);
     /** Drops the pictures of clips that are back (`alive` says which ids are in the doc), keeping the size each was
      *  drawn at for returningScale. */
     template <typename Alive>
@@ -127,6 +133,8 @@ private:
     juce::Component& owner_;
     std::map<std::int64_t, Ghost> clips_; // every clip at the last sync, by id (rect left empty)
     std::set<std::int64_t> tracks_;
+    std::vector<synth::TrackId> trackOrder_;
+    bool rowsMovingByKey_ = false;
     std::map<std::int64_t, synth::Clip> trimmed_; // the new span of each cut clip, with the notes it had before
     std::vector<PlacementSpan> placements_;
     SectionMotionOrigins origins_;

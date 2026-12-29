@@ -2,6 +2,8 @@
 #include "SnapshotKnobDisplay.h"
 
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
 #include <algorithm>
@@ -17,17 +19,25 @@ double shownOn(const SnapshotKnobDisplay::Control& c) {
         return c.param->convertTo0to1((float)slider->getValue());
     if (const auto* combo = dynamic_cast<const juce::ComboBox*>(c.component))
         return c.param->convertTo0to1((float)juce::jmax(0, combo->getSelectedItemIndex()));
+    if (const auto* segments = dynamic_cast<const CardSegmentedSwitch*>(c.component))
+        return c.param->convertTo0to1((float)juce::jmax(0, segments->getSelectedIndex()));
     if (const auto* button = dynamic_cast<const juce::Button*>(c.component))
         return button->getToggleState() ? 1.0 : 0.0;
     return 0.0;
 }
 
-bool isStepped(const SnapshotKnobDisplay::Control& c) { return dynamic_cast<juce::Slider*>(c.component) == nullptr; }
+// The length knob's list runs through three feels, so what lies between two of its entries is not on the way.
+bool isStepped(const SnapshotKnobDisplay::Control& c) {
+    return dynamic_cast<juce::Slider*>(c.component) == nullptr || dynamic_cast<NoteLengthKnob*>(c.component) != nullptr;
+}
 
+// The length knob's feel picker names the same parameter but shows a part of it: the knob moves it along.
 bool canShow(const SnapshotKnobDisplay::Control& c) {
-    return c.param != nullptr && (dynamic_cast<juce::Slider*>(c.component) != nullptr ||
-                                  dynamic_cast<juce::ComboBox*>(c.component) != nullptr ||
-                                  dynamic_cast<juce::Button*>(c.component) != nullptr);
+    return c.param != nullptr && dynamic_cast<NoteLengthKnob::Picker*>(c.component) == nullptr &&
+           (dynamic_cast<juce::Slider*>(c.component) != nullptr ||
+            dynamic_cast<juce::ComboBox*>(c.component) != nullptr ||
+            dynamic_cast<CardSegmentedSwitch*>(c.component) != nullptr ||
+            dynamic_cast<juce::Button*>(c.component) != nullptr);
 }
 } // namespace
 
@@ -144,7 +154,7 @@ void SnapshotKnobDisplay::start(Item& item, double target, double t, double dela
     item.afterHand = false;
 }
 
-// A combo box or a toggle has nothing between two choices: it switches when the glide would have begun.
+// A control with nothing between two choices switches when the glide would have begun.
 bool SnapshotKnobDisplay::advance(Item& item, double t) {
     const double since = t - item.startMs - item.delayMs;
     if (since < 0.0)
@@ -161,10 +171,14 @@ bool SnapshotKnobDisplay::write(Item& item, double norm) {
     const auto& c = item.control;
     const double before = shownOn(c);
     const float value = c.param->convertFrom0to1((float)juce::jlimit(0.0, 1.0, norm));
-    if (auto* slider = dynamic_cast<juce::Slider*>(c.component))
+    if (auto* lengths = dynamic_cast<NoteLengthKnob*>(c.component))
+        lengths->showWithoutEdit(juce::roundToInt(value));
+    else if (auto* slider = dynamic_cast<juce::Slider*>(c.component))
         slider->setValue(value, juce::dontSendNotification);
     else if (auto* combo = dynamic_cast<juce::ComboBox*>(c.component))
         combo->setSelectedItemIndex(juce::roundToInt(value), juce::dontSendNotification);
+    else if (auto* segments = dynamic_cast<CardSegmentedSwitch*>(c.component))
+        segments->setSelectedIndex(juce::roundToInt(value), juce::dontSendNotification);
     else if (auto* button = dynamic_cast<juce::Button*>(c.component))
         button->setToggleState(value >= 0.5f, juce::dontSendNotification);
     item.written = shownOn(c);

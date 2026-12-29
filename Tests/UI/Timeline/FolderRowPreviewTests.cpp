@@ -14,6 +14,7 @@
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackFolderFold.h"
+#include <algorithm>
 #include <gtest/gtest.h>
 
 using synth::TrackId;
@@ -215,5 +216,37 @@ TEST(FolderRowPreview, TheFoldNeverDropsThePreviewFromTheRow) {
         const auto image = rig.paint();
         EXPECT_GT(PreviewRig::presenceOf(image, row.withHeight(row.getHeight() / 2), kRed), 0.0) << "at " << t;
         EXPECT_GT(PreviewRig::presenceOf(image, row.withTrimmedTop(row.getHeight() / 2), kBlue), 0.0) << "at " << t;
+    }
+}
+
+// Regression test for FRO3046: a folder row hidden in a collapsed folder still painted its lanes, a pixel high each,
+// over the clips of the row below.
+TEST(FolderRowPreview, AHiddenOrClosingRowPaintsNothingOverTheNextRow) {
+    synth::TimelineDoc doc;
+    const auto folder = folderOf(doc, 12);
+    const auto& tracks = doc.getTracks();
+    const auto at = std::find_if(tracks.begin(), tracks.end(), [&](const auto& t) { return t.id == folder; });
+    ASSERT_NE(at, tracks.end());
+    const int index = (int)(at - tracks.begin());
+    synth::ui::FolderPreviewSource source;
+    source.xSpan = [](double, double) { return juce::Range<int>(0, 200); };
+    source.clipColour = [](const synth::Track&, int, const synth::Clip&) { return kRed; };
+    source.labelInk = juce::Colours::white;
+    source.labelFill = juce::Colours::black;
+    for (const int height : {0, 1, 6, 32}) {
+        const juce::Rectangle<int> row(0, 20, 200, height);
+        juce::Image image(juce::Image::ARGB, 200, 80, true, juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            synth::ui::paintFolderRowPreview(g, doc, index, row, source);
+        }
+        int outside = 0, inside = 0;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt(x, y).getAlpha() > 0)
+                    ++(row.contains(x, y) ? inside : outside);
+        EXPECT_EQ(outside, 0) << "a row " << height << " px high";
+        if (height == 32)
+            EXPECT_GT(inside, 0) << "an open row still shows its members";
     }
 }

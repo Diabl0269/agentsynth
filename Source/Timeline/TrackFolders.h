@@ -1,49 +1,50 @@
 #pragma once
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Timeline/TrackFolderNesting.h"
 
 #include <vector>
 
 // TrackFolders.h (docs/timeline/track-folders.md): read-only questions about folder rows, shared by the snapshot
 // (what plays), the mixer and the timeline panel (what shows). Pure: they read the doc and change nothing.
 //
-// The model: a Folder row is a Track of kind Folder. Its members name it in Track::folder and sit contiguously right
-// below it (TimelineDoc::settleFolderMembership keeps that true after every reorder). One level only: a folder is
-// never a member. A Folder row's own muted/soloed are the folder's mute and solo.
+// A row can sit several folders deep, and every folder around it counts: any one of them mutes, solos or hides it. The
+// walk up the folders is TrackFolderNesting.h's. A Folder row's own muted/soloed are the folder's mute and solo; for a
+// folder row the questions below are about the folders around it.
 
 namespace synth {
 
-/** The folder row `track` belongs to, or null for a top-level track or a folder row itself. */
+/** The folder row that directly holds `track`, or null at the top level. */
 inline const Track* folderOf(const TimelineDoc& doc, const Track& track) {
-    return track.folder.isValid() ? doc.getTrack(track.folder) : nullptr;
+    return findAncestor(doc.getTracks(), track, [](const Track&) { return true; });
 }
 
-/** True when `track` is a member of a collapsed folder: its rows are out of the list. */
+/** True when any folder around `track` is collapsed: its rows are out of the list. */
 inline bool isHiddenByFolder(const TimelineDoc& doc, const Track& track) {
-    const auto* folder = folderOf(doc, track);
-    return folder != nullptr && folder->kind == TrackKind::Folder && folder->collapsed;
+    return findAncestor(doc.getTracks(), track, [](const Track& f) { return f.collapsed; }) != nullptr;
 }
 
-/** Muted by its own button or by its folder. */
+/** The nearest folder around `track` whose M is on (the one to name as the reason), or null. */
+inline const Track* mutingFolderOf(const TimelineDoc& doc, const Track& track) {
+    return findAncestor(doc.getTracks(), track, [](const Track& f) { return f.muted; });
+}
+
+/** Muted by its own button or by a folder around it. */
 inline bool isMutedWithFolder(const TimelineDoc& doc, const Track& track) {
-    const auto* folder = folderOf(doc, track);
-    return track.muted || (folder != nullptr && folder->muted);
+    return track.muted || mutingFolderOf(doc, track) != nullptr;
 }
 
-/** Muted only because its folder is (its own button is off): what a member row and a mixer strip mark as "by folder".
- */
+/** Muted only because a folder is (its own button is off): what a row and a mixer strip mark as "by folder". */
 inline bool isMutedByFolderOnly(const TimelineDoc& doc, const Track& track) {
-    const auto* folder = folderOf(doc, track);
-    return !track.muted && folder != nullptr && folder->muted;
+    return !track.muted && mutingFolderOf(doc, track) != nullptr;
 }
 
-/** Soloed by its own button or by its folder. */
+/** Soloed by its own button or by a folder around it. */
 inline bool isSoloedWithFolder(const TimelineDoc& doc, const Track& track) {
-    const auto* folder = folderOf(doc, track);
-    return track.soloed || (folder != nullptr && folder->soloed);
+    return track.soloed || findAncestor(doc.getTracks(), track, [](const Track& f) { return f.soloed; }) != nullptr;
 }
 
-/** The ids of `folder`'s members in track order (empty for a non-folder). */
+/** The rows `folder` directly holds, in track order (empty for a non-folder). A folder among them holds its own. */
 inline std::vector<TrackId> membersOf(const TimelineDoc& doc, TrackId folder) {
     std::vector<TrackId> ids;
     for (const auto& track : doc.getTracks())

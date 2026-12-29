@@ -75,9 +75,11 @@ bool foldIntoPairedControl(std::vector<Control>& controls, const DetectedCc& pre
     if (it == controls.end())
         return false;
 
+    const bool hasMessageName = it->name == detectedControlName(it->message); // a type's "Fader 1" is kept
     it->encoding = msbFirst ? Encoding::abs14 : Encoding::abs14LsbFirst;
     it->message.number = msbFirst ? previous.number : incoming;
-    it->name = detectedControlName(it->message);
+    if (hasMessageName)
+        it->name = detectedControlName(it->message);
     return true;
 }
 
@@ -93,6 +95,66 @@ void placeAtNextFreeCell(Control& control, const std::vector<Control>& existing)
                 return;
             }
         }
+    }
+}
+
+void placeInKindRow(Control& control, const std::vector<Control>& existing) {
+    int kindRow = -1;
+    int lastRow = -1;
+    for (const auto& c : existing) {
+        if (c.id == control.id)
+            continue;
+        lastRow = std::max(lastRow, c.layout.row);
+        if (c.kind == control.kind)
+            kindRow = std::max(kindRow, c.layout.row);
+    }
+    if (kindRow >= 0) {
+        int nextCol = 0;
+        for (const auto& c : existing)
+            if (c.id != control.id && c.layout.row == kindRow)
+                nextCol = std::max(nextCol, c.layout.col + 1);
+        if (nextCol < kAutoLayoutColumns) {
+            control.layout.col = nextCol;
+            control.layout.row = kindRow;
+            return;
+        }
+    }
+    control.layout.col = 0;
+    for (int row = 0; row <= lastRow + 1; ++row) {
+        const bool empty = std::none_of(existing.begin(), existing.end(),
+                                        [&](const Control& c) { return c.id != control.id && c.layout.row == row; });
+        if (empty) {
+            control.layout.row = row;
+            return;
+        }
+    }
+}
+
+namespace {
+juce::String kindWord(ControlKind kind) {
+    switch (kind) {
+    case ControlKind::fader:
+        return "Fader";
+    case ControlKind::button:
+        return "Button";
+    case ControlKind::pad:
+        return "Pad";
+    case ControlKind::encoder:
+        return "Encoder";
+    case ControlKind::wheel:
+        return "Wheel";
+    case ControlKind::knob:
+    default:
+        return "Knob";
+    }
+}
+} // namespace
+
+juce::String numberedControlName(ControlKind kind, const std::vector<Control>& existing) {
+    for (int n = 1;; ++n) {
+        const auto name = kindWord(kind) + " " + juce::String(n);
+        if (std::none_of(existing.begin(), existing.end(), [&](const Control& c) { return c.name == name; }))
+            return name;
     }
 }
 
@@ -125,7 +187,8 @@ juce::String detectedControlName(const MessageSpec& spec) {
     }
 }
 
-Control makeDetectedControl(const RemoteEvent& event, const std::vector<Control>& existing) {
+Control makeDetectedControl(const RemoteEvent& event, const std::vector<Control>& existing,
+                            std::optional<ControlKind> chosenKind) {
     Control control;
     control.message = specFromEvent(event);
     control.id = juce::Uuid().toDashedString();
@@ -138,20 +201,24 @@ Control makeDetectedControl(const RemoteEvent& event, const std::vector<Control>
         control.kind = ControlKind::wheel;
         break;
     case MessageType::mmc:
-        // A single discrete command, exactly like a program change -- always a button.
         control.kind = ControlKind::button;
         break;
     case MessageType::nrpn:
-        // Detect can only see an NRPN whose address CCs it recognised; its value is a CC 6 / CC 38
-        // pair, so the control starts as the 14-bit encoding (the inspector can drop it to CC 6 only).
         control.kind = ControlKind::knob;
-        control.encoding = Encoding::abs14;
+        control.encoding = Encoding::abs14; // two data-entry bytes form one value
+        break;
+    case MessageType::cc:
+        control.kind = isButtonValue(event.rawValue) ? ControlKind::button : ControlKind::knob;
         break;
     default:
         control.kind = ControlKind::knob;
         break;
     }
-    placeAtNextFreeCell(control, existing);
+    if (chosenKind.has_value()) {
+        control.kind = *chosenKind;
+        control.name = numberedControlName(*chosenKind, existing);
+    }
+    placeInKindRow(control, existing);
     return control;
 }
 

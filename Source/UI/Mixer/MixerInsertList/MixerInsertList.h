@@ -56,6 +56,7 @@ namespace synth::ui {
 struct MixerRowLook;
 class MixerRowLookGlide;
 class MixerRowReveal;
+class MixerRowWash;
 
 class MixerInsertList
     : public juce::Component
@@ -93,7 +94,7 @@ public:
     std::function<void(juce::AudioProcessorGraph::NodeID)> onBeforeNodeRemoved;
     /** Fired as a press lands on the list, before any menu or picker it opens, with the row (-1: no row, or the gap
      *  "+"), and before a row's own button rebuilds the list. */
-    std::function<void(int row)> onRowPressed;
+    std::function<void(int row, bool keepSelection)> onRowPressed;
     /** The row at `position` in this list's coordinates ("+ Insert" included), or -1. */
     int rowIndexAt(juce::Point<int> position) const;
 
@@ -101,6 +102,9 @@ public:
      *  drawn (this list's coordinates). The commit normally rebuilds the mixer and destroys this list, so the panel
      *  keeps the settle and hands it to the NEW list's startSettleFrom(). */
     std::function<void(int finalRow, float fromY)> onSettlePending;
+    /** Fired with true just before a one-step move commits, and with false when it was refused after all: the build
+     * that follows glides the rows from where they were drawn. */
+    std::function<void(bool moving)> onStepMove;
     /** A module row's "Show on canvas" button, or a double-click on the row: the module's uuid. The owner selects that
      *  module (not its channel) and brings its card into view. */
     std::function<void(const juce::String& moduleUuid)> onFocusModule;
@@ -118,6 +122,12 @@ public:
     /** -1 clears; any other row is scrolled into the section's frame. */
     void setFocusedRow(int rowIndex);
     int getFocusedRow() const noexcept { return focusedRow_; }
+    /** The rows selected together, first..last (fewer than two: none). An edit of one of them acts on all. */
+    void setSelectedRows(int first, int last);
+    /** How far from its place row `rowIndex` is drawn while a glide runs. */
+    float drawnRowOffset(int rowIndex) const;
+    /** The row's name for the selection: the same row keeps it through a rebuild. Empty when out of range. */
+    juce::String getRowKey(int rowIndex) const;
     /** Row `rowIndex`'s bounds in this list's coordinates; empty when out of range. */
     juce::Rectangle<int> getRowBounds(int rowIndex) const;
     /** What a screen reader says for the row: "Insert 2, Compressor", "Insert 3, split into 2 paths, folded",
@@ -250,6 +260,8 @@ public:
     void toggleBypassForRow(int rowIndex);
     /** Names the bypass key for the buttons' tooltips ("B"); null leaves the tooltips without a key. */
     std::function<juce::String()> bypassShortcutText;
+    /** The tooltip line naming the keys that select and move rows; null leaves it out. */
+    std::function<juce::String()> rowKeysText;
     /** The row's bypass button -- the real child a click or a Space press reaches. Null out of range. */
     TrackShowModuleButton* getShowButtonForTest(int rowIndex) const noexcept {
         return rowIndex >= 0 && rowIndex < (int)showButtons_.size() ? showButtons_[(size_t)rowIndex].get() : nullptr;
@@ -291,12 +303,11 @@ public:
     // callbacks below call, exposed directly (the ChannelFlow suite's own `applyAddTrackMenuChoice`
     // precedent). Only valid on an editable chain with configure() already called. On a split chain a row moves
     // only within its own path, and a split row cannot be moved or removed.
-    void moveRow(int rowIndex, int delta);
+    /** Moves the row, or the selection it is in, one place up (-1) or down (1). False when it cannot go there. */
+    bool moveRow(int rowIndex, int delta);
     /** Moves row `fromRow` to row `toRow`'s place (one undo step), both within the same run of modules: the whole
      *  chain, or one path of a split. False (nothing changed) when either row is outside the run. */
     bool moveRowTo(int fromRow, int toRow);
-    /** Where a keyboard move of `rowIndex` by `delta` lands, or -1 when it cannot move that way. */
-    int keyboardMoveTarget(int rowIndex, int delta) const;
     void removeRow(int rowIndex);
     void addModule(const juce::String& moduleTypeName);
 
@@ -345,6 +356,7 @@ private:
     juce::String splitTooltip(int entryIndex) const;
     juce::Rectangle<int> splitIconBounds(int rowIndex) const;
     bool canMoveRow(int rowIndex, int delta) const;
+    bool moveBlockOnPath(int first, int last, int delta);
     bool headIsSoundSource(int from, int to) const;
     bool inSameRun(int row, int other) const;
     bool moveFeasible(int from, int to) const;
@@ -368,6 +380,7 @@ private:
     int rowNameTrim(int rowIndex) const;
     void addRowButtons(int rowIndex, const synth::MixerInsertEntry& entry);
     void pressFromButton(int rowIndex);
+    std::vector<int> bypassableEntries(int rowIndex) const;
     bool canAddAtEnd() const noexcept;
     bool isEmptyBusChain() const noexcept;
     AddTarget endTarget() const;
@@ -446,6 +459,7 @@ private:
     // Parallel too: the delete cross of a removable row, else null.
     std::vector<std::unique_ptr<juce::Button>> removeButtons_;
     std::unique_ptr<MixerRowReveal> reveal_;
+    std::unique_ptr<MixerRowWash> wash_;
 
     // Drag-reorder gesture: pressedRow_ is armed on a name-area press and stays set for the whole press; the
     // animator's keys are run offsets (row - dragRunFirst_) and its slots the run's static places.

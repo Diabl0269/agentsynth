@@ -30,6 +30,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponentInternal.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
@@ -407,7 +408,7 @@ TEST(CardBodyOverlap, NoCardPartsOverlapAndBlocksUnderTheControlsKeepTheGap) {
                 ModuleComponent card(processor.get(), juce::AudioProcessorGraph::NodeID(1), editor);
                 for (auto* child : card.getChildren())
                     if (auto* toggle = dynamic_cast<juce::ToggleButton*>(child);
-                        toggle != nullptr && toggle->getButtonText() == synth::cardbody::kShowEnvelopeText)
+                        toggle != nullptr && toggle->getTitle() == synth::ui::actiontext::kShowEnvelope)
                         toggle->setToggleState(state.envelopeGraph, juce::sendNotificationSync);
                 checkCard(card, type + ": " + state.describe() + (free ? " free" : ""), state.custom);
             }
@@ -930,6 +931,8 @@ TEST(CardLayoutResolution, EveryBuiltInTypeWithACodeDefaultResolvesFromItWhenNot
         EXPECT_EQ(resolved.defaultRevision, entry->defaultRevision) << type;
         // A layout saved at any earlier revision (or none) cannot hide it.
         for (int old = 0; old < entry->defaultRevision; ++old) {
+            if (type == "Sampler" && old == 5)
+                continue; // carried over, not dropped: its Start and End knobs became handles (SamplerRegionUpgrade)
             auto stale = entry->layout;
             stale.basedOn = type + "@" + juce::String(old);
             const auto fallthrough =

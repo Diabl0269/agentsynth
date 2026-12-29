@@ -21,6 +21,8 @@ struct PadSnapshot : public juce::ReferenceCountedObject {
         sampler::SampleData::Ptr sample; // PadKind::File, once decoded
         NoteInbox::Ptr inbox;            // PadKind::Instrument, while its module is in the patch
         int pitch = 60;                  // PadKind::Instrument: the note it sends before Tune
+        bool followsKey = true;          // the pad's own switch; the kit's is read on the audio thread
+        int root = -1;                   // PadKind::File: its recorded note, -1 unknown
     };
     std::array<Entry, kMaxPads> pads;
     std::array<std::int8_t, kMaxPads> tickOrder{}; // every pad, in the order the old one-voice-per-drum kit mixed

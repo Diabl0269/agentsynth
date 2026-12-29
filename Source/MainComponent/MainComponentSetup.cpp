@@ -14,9 +14,9 @@
 #include "MainComponentNameLinks.h"
 #include "MainComponentPoint.h"
 #include "MainComponentSnippetShareSeams.h"
+#include "MainComponentTouchedControl.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/MasterModule.h"
-#include "Modules/Snapshots/SnapshotRemoval.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
@@ -29,7 +29,6 @@
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
-#include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/ToolHintDuration.h"
 
 // The dock's persisted-visible flag used to be keyed "timelinePanelVisible" (the dock only ever
@@ -262,7 +261,8 @@ void MainComponent::wireAiChatAndAccount() {
             graphEditor.getAutoCreateMacroPortsOnDragEnabled(), mutation);
     });
     // A request shows the model each track as one line unless it names the track or the selection is in it.
-    aiService.setScopeContext(&graphEditor.getMacros(), [this] { return graphEditor.getSelectedNodes(); });
+    aiService.setScopeContext(&graphEditor.getMacros(),
+                              [this] { return aiScopeNodes(graphEditor, aiChatComponent, timelineDoc); });
     // An AI edit waits for a project to finish loading, as a canvas edit does (same refusal, same status message).
     aiService.setEditGate([this] { return graphEditor.getLoadReveal().refuseEdit(); });
     // A new song request carries the one selected MIDI clip's notes, so the plan is built around that melody.
@@ -279,17 +279,23 @@ void MainComponent::wireAiChatAndAccount() {
     aiChatComponent.setAccountService(&accountService);
     aiChatComponent.setShortcutManager(&shortcutManager);
     // The AI panel shows what is selected as chips above its field, and sends it with the next message.
-    aiChatComponent.setSelectionProvider([this] {
-        return readAISelection(graphEditor, timelinePanel, timelineDoc,
-                               synth::ui::beatsPerBarFor(&audioEngine.getTransport()));
+    const auto meter = [this] { return &audioEngine.getTransport().getTempoMap(); };
+    touchedControl_ = std::make_unique<MainComponentTouchedControl>(MainComponentTouchedControl::Sources{
+        graphEditor, timelinePanel.getRuler(), timelineDoc, [this] { return &bottomDock.getMixerPanel(); }, meter});
+    aiChatComponent.setSelectionProvider([this, meter] {
+        auto now = readAISelection(graphEditor, timelinePanel, timelineDoc, meter());
+        synth::selectionctx::add(now, touchedControl_ != nullptr ? touchedControl_->part() : std::nullopt);
+        return now;
     });
     wireAIContextSources(
         aiChatComponent, [this] { return librarySidebar_.get(); }, [this] { showSoundsSearching({}); });
     // "Ask Synthy about this" in the right-click menus opens the panel as the ask-about-selection key does.
-    wireAskSynthyMenu(aiChatComponent, shortcutManager, [this] {
-        if (!isAiPanelVisible && toggleAiPanelButton.onClick)
-            toggleAiPanelButton.onClick();
-    });
+    const auto notify = [this](const juce::String& message) { toast_->show(synth::ToastSurface::canvas, message); };
+    wireAskSynthyMenu(aiChatComponent, shortcutManager, {graphEditor, timelinePanel, timelineDoc, meter, notify},
+                      [this] {
+                          if (!isAiPanelVisible && toggleAiPanelButton.onClick)
+                              toggleAiPanelButton.onClick();
+                      });
     // A name in Synthy's reply that is a card, track or clip links to it (hover lights it, click selects it).
     nameLinks_ = wireNameLinks(graphEditor, timelinePanel, timelineDoc, *this,
                                {[this] { ensureCanvasShowing(); },
@@ -334,7 +340,7 @@ void MainComponent::wireGraphEditorCallbacks() {
     // and somewhere to say what it changed. The toast is a plain child laid out by resized(), raised when shown.
     toast_ = std::make_unique<synth::ToastHost>(*this, [this] {
         return timelinePanel.isVisible() && isParentOf(&timelinePanel)
-                   ? getLocalArea(&timelinePanel, timelinePanel.getLocalBounds())
+                   ? getLocalArea(&timelinePanel, timelinePanel.toastArea())
                    : juce::Rectangle<int>();
     });
     // Tab reaches the toast's action while it shows, from any region; the stop is not a region, so the registry's
@@ -406,12 +412,7 @@ void MainComponent::wireGraphEditorCallbacks() {
     graphEditor.getModDot().host.revealModulator = [this](const synth::ui::ModulatorInfo& modulator) {
         revealModulatorInTimeline(modulator);
     };
-    // Removing a module's last snapshot takes the cables and lanes on its ring along, in one step.
-    synth::ui::SnapshotPanels::of(graphEditor)->removeAll = [this](juce::AudioProcessorGraph::NodeID nodeId) {
-        auto& graph = audioEngine.getGraph();
-        undoManager.recordCombinedChange(graph, timelineDoc,
-                                         [&] { synth::removeAllSnapshots(graph, timelineDoc, nodeId); });
-    };
+    synth::ui::SnapshotPanels::of(graphEditor)->removeLanesToo(timelineDoc, undoManager);
     // Hosted-plugin cards resolve their layout against this store; the member outlives graphEditor.
     graphEditor.setPluginCardLayoutStore(&pluginCardLayoutStore);
     // Built-in cards resolve their per-type default against this store, and a default written from the

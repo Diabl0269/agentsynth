@@ -18,8 +18,10 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 
 - [`docs/modules/modules.md`](modules/modules.md) — hub: per-module specs (Oscillator, Filter, VCA, ADSR, LFO, Sequencer, Poly MIDI, Voice Mixer, Math, Hosted Plugin …)
 - [`docs/modules/sequencer-design.md`](modules/sequencer-design.md) — the sequencers' pattern as module state, playback, legacy adoption and the shared scale engine (card, pattern tools and chord picker still to come)
+- [`docs/modules/drum-sequencer.md`](modules/drum-sequencer.md) — the Drum Sequencer: eight patterns stored as clips, the Density and Variation rule, playback, saved state, why no menu offers it yet
 - [`docs/modules/sampler-instruments.md`](modules/sampler-instruments.md) — the Sampler's Instrument mode: regions, velocity layers, round robin, release sounds, the SFZ subset, dropped-file placement, saved sources, sound packs
 - [`docs/modules/sampler-granular.md`](modules/sampler-granular.md) — the Sampler's Granular mode: the grain cloud, grain shapes, pitch and stereo spread, scan and MIDI chords
+- [`docs/modules/sampler-unison.md`](modules/sampler-unison.md): the Sampler's Unison, Detune, Blend, Width and Glide, and how each mode copies its sound
 - [`docs/modules/drum-kit.md`](modules/drum-kit.md) — the Drum Kit's pads: the 32-slot pad table, per-pad knobs and group links, file pads, saved state and migration, the pads area on the card
 - [`docs/modules/pluck-mallet.md`](modules/pluck-mallet.md) — the Pluck (extended Karplus-Strong string) and Mallet (modal struck bar) instruments: parameters, algorithms, formulas
 - [`docs/modules/fx-modules.md`](modules/fx-modules.md) — FX specs and the shared Dual I/O / Output Level stages (Distortion, Delay, Reverb, Chorus, Phaser, Compressor, Multiband Compressor, Flanger, Limiter, Gate, Bitcrusher, Parametric EQ, Pitch Shifter, Ring Modulator)
@@ -75,6 +77,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/insert-motion.md`](layout/insert-motion.md) — the dragged module's ghost sliding to a gap, a cable splitting around an inserted module and joining over a deleted one, and outlines that follow the card's corners
 - [`docs/layout/duplicate-motion.md`](layout/duplicate-motion.md) — a duplicated track's row, mixer strip and canvas macro coming out of the original (and back on undo): the from-source plan variant, timings, Reduce Motion
 - [`docs/layout/draw-count-glide.md`](layout/draw-count-glide.md) — a Draw preview easing between cycle counts (shape window pen, timeline lane Draw box): `DrawCountGlide`, gating, guard
+- [`docs/layout/shape-formula.md`](layout/shape-formula.md) — shapes you draw or type: the maths a formula may use, how a drawing gets its formula, the "Draw or type" box and its big editor, and where it opens
 - [`docs/layout/visualizers.md`](layout/visualizers.md) — in-card signal displays and editors (frequency response, EQ curve, scope, threshold meter, wavetable, curve editor)
 - [`docs/layout/theming.md`](layout/theming.md) — the token reference (colours, metrics, typography, treatment), the font limitation, reload, themed widgets
 - [`docs/layout/theme-authoring.md`](layout/theme-authoring.md) — the `*.gtheme.json` schema, a worked example, and what each treatment parameter does
@@ -102,6 +105,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/mixer/strip-focus.md`](mixer/strip-focus.md) — a click focuses a mixer column, the outline follows the keyboard, Cmd+D duplicates the focused strip
 - [`docs/mixer/top-bar-keys.md`](mixer/top-bar-keys.md) — Cmd+Up puts a key ring on the mixer top bar (toolbar, zones filter and chips, pan law): stops, keys, screen-reader value
 - [`docs/mixer/edit-on-canvas.md`](mixer/edit-on-canvas.md) — the Edit on canvas button on every mixer column header: always shown, selects the channel and brings it into view
+- [`docs/mixer/row-selection.md`](mixer/row-selection.md) — Shift+Up/Down selects neighbouring insert or send rows; moving, removing and switching them as one
 - [`docs/mixer/row-motion.md`](mixer/row-motion.md) — how an added or removed insert or send row opens or closes, and what lands at once
 - [`docs/mixer/sends-and-buses.md`](mixer/sends-and-buses.md) — a bus is a Channel Strip, a send is an output leg, channel layout, parameter vs. state, pre/post and mute/bypass, the per-leg audible-solo mask, the send/bus UI, stems
 - [`docs/mixer/stem-export.md`](mixer/stem-export.md) — one render pass per strip, stem naming, buses are stems too, what sums back to the mix
@@ -114,7 +118,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/timeline/punch.md`](timeline/punch.md) — punch in and out: the range, its flags and commands, what a take replaces
 - [`docs/timeline/ruler.md`](timeline/ruler.md) — the ruler strip: tick density, the two gesture zones, the loop brace, markers
 - [`docs/timeline/tracks.md`](timeline/tracks.md) — track header rows: binding and channel chips, M/S/R, focus, drag-to-reorder, the row context menu
-- [`docs/timeline/take-comping.md`](timeline/take-comping.md) — loop-recording passes kept as take lanes, swipe comping into plain crossfaded clips, keys, save format
+- [`docs/timeline/take-comping.md`](timeline/take-comping.md) — take lanes under audio tracks: their clips edit like a track's, the Range tool picks what plays, recording into lanes, keys, save format
 - [`docs/timeline/track-folders.md`](timeline/track-folders.md) — folder rows that group tracks: the model, mute/solo folding, repair on reorder and load, keys
 - [`docs/timeline/add-track.md`](timeline/add-track.md) — the `"Add Track"` menu and every flow it starts (MIDI, Audio, Instrument, plugins, presets, markers), and Duplicate Track
 - [`docs/timeline/playhead.md`](timeline/playhead.md) — the playhead overlay, its two timers, latency compensation, follow-playhead
@@ -133,6 +137,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/depth-fade.md`](layout/depth-fade.md) — the window cross-fade when the Depth level changes
 - [`docs/timeline/automation-points.md`](timeline/automation-points.md) — selecting, moving (mouse, key taps and holds), duplicating and stretching an automation lane's points
 - [`docs/timeline/automation.md`](timeline/automation.md) — automation lanes folded out under their tracks, the Unassigned section, the curve editor
+- [`docs/timeline/modulators.md`](timeline/modulators.md) — the modulator rows under an automation lane and their amount lanes
 - [`docs/timeline/lane-motion.md`](timeline/lane-motion.md) — lane blocks and modulator rows growing in, shrinking away and gliding on undo and redo
 - [`docs/timeline/patch-section.md`](timeline/patch-section.md) — the Patch section: a heading per voice for lanes no track plays, the shared mark, and where lanes move on a group edit
 - [`docs/timeline/hand-on-a-lane.md`](timeline/hand-on-a-lane.md) — turning a knob whose lane plays: the hand wins, the lane shows it, then glides back
@@ -152,6 +157,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/control/midi-remote.md`](control/midi-remote.md) · [`docs/control/midi-remote-ui.md`](control/midi-remote-ui.md) — Controllers: external controller profiles, drawn surfaces, right-click MIDI Learn on every control, message-thread apply with gestures, scope-by-target-type persistence; the panel and coverage table
 - [`docs/control/midi-remote-mpe.md`](control/midi-remote-mpe.md) — Controllers v2 design (not built): MPE zone detection, member channels kept out of mappings, per-note bend/pressure/timbre into Poly MIDI
 - [`docs/control/midi-remote-mcu-hui.md`](control/midi-remote-mcu-hui.md) — Controllers v2 design (not built): Mackie Control / HUI protocol surfaces, sourced protocol tables, a source-routing sink, the motor-fader/LCD renderer
+- [`docs/control/midi-remote-launch-control-xl3.md`](control/midi-remote-launch-control-xl3.md) — Controllers: the Launch Control XL 3 runs the mixer by itself, sharing its port with the user's own assignments; the job table its lights, screen and the panel read
 - [`docs/control/midi-remote-osc.md`](control/midi-remote-osc.md) — Controllers v2 design (not built): OSC as a second source, with address keys, learn by address, feedback to host:port and the network trust boundary
 - [`docs/control/midi-remote-device-handshake.md`](control/midi-remote-device-handshake.md) — FRO339: a profile's optional open/close handshake bytes (e.g. the Launch Control XL 3's DAW-mode SysEx), `ControllerHandshakeCoordinator`, and its lifecycle wiring
 - [`docs/control/point-editing.md`](control/point-editing.md) — the one key and mouse map every point editor follows (curve editor, automation lanes; the morph map is the exception), Ctrl+T insert, and a checklist for a new one
@@ -163,7 +169,9 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/usage-guide.md`](ai/usage-guide.md) — user-facing guide: prompting, one message and one card for patch and timeline changes, troubleshooting
 - [`docs/ai/engine.md`](ai/engine.md) — AIIntegrationService/AIStateMapper architecture, request flow, the AI patch undo contract
 - [`docs/ai/patch-format.md`](ai/patch-format.md) — the JSON patch dialect: nodes/connections/params, `state`/`uuid`/`displayName`, reserved keys and forward compatibility
+- [`docs/ai/quick-controls.md`](ai/quick-controls.md) — knobs for a sound the project has: the `sounds` list, the `quickControls` answer and its gate, the card, Apply
 - [`docs/ai/patch-safety.md`](ai/patch-safety.md) — `validatePatch`, the non-authorable module set, constrained decoding/retry/repair, worked examples, the harnesses
+- [`docs/ai/edit-while-thinking.md`](ai/edit-while-thinking.md) — an edit made while a request is out: the note, the Recalculate offer and its price
 - [`docs/ai/patch-preview.md`](ai/patch-preview.md) — the edit-plan card's patch preview and `PatchDiff`'s snapshot-based diff
 - [`docs/ai/plan-placement.md`](ai/plan-placement.md) — where a plan's new part goes (New track, Replace, Merge) and plans that apply by themselves
 - [`docs/ai/plan-preset.md`](ai/plan-preset.md) — Save as preset on the edit-plan card: the patch part only, checked untrusted, written without applying
@@ -172,16 +180,20 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/arrangement-context.md`](ai/arrangement-context.md) — the read-only arrangement summary sent to the model
 - [`docs/ai/request-context.md`](ai/request-context.md) — what the patch part of a request shows: tracks collapsed to one line unless named or selected, and replace-as-merge
 - [`docs/ai/chat-component.md`](ai/chat-component.md) — AIChatComponent: bubbles, timeout, logging rules, the model-discovery and auth-token ordering contracts
+- [`docs/ai/chat-export.md`](ai/chat-export.md) — Exporting a chat: what the file holds and what it leaves out
+- [`docs/ai/chat-pins.md`](ai/chat-pins.md) — what the user adds to the AI chat: pinned chips, their ids and lifetime, the keep-after-send setting, Ask Synthy about this
 - [`docs/ai/providers.md`](ai/providers.md) — the provider registry, which provider a launch gets, hosted-mode disclosure
 - [`docs/ai/ollama-provider.md`](ai/ollama-provider.md) — OllamaProvider: fail-fast, the worker-thread contract, request cancellation
 - [`docs/ai/remote-provider.md`](ai/remote-provider.md) — RemoteProvider: wire contract, error-kind mapping, capability requests and one plan over two transports
 - [`docs/ai/gain-staging.md`](ai/gain-staging.md) — the pass after an AI build that lowers any new channel's fader whose peak is over -3 dBFS
 - [`docs/ai/song-steps.md`](ai/song-steps.md) — hosted whole songs: the free plan, the streamed build, the plan and build cards, the 404 fallback
+- [`docs/ai/song-change.md`](ai/song-change.md) — changing a song while it builds: the open field, the offer and its states, the swap, Escape and leaving
 - [`docs/ai/structured-output.md`](ai/structured-output.md) — schema generation, the vendored envelope codegen, grammar-compiler pitfalls
 - [`docs/ai/accounts.md`](ai/accounts.md) — sign-in surface, rotation-before-use, device id and trial, the title bar usage widget
 - [`docs/ai/knowledge.md`](ai/knowledge.md) — Knowledge: the short notes sent with each request (`tasteProfile`), reach and source, the card, the per-song switch, storage and undo
 - [`docs/ai/history.md`](ai/history.md) — server-side and local conversation history, retention, the history panel
 - [`docs/ai/mcp-server.md`](ai/mcp-server.md) — the opt-in local agent server (MCP): connecting Claude Code, the four patch tools, the loopback/Origin/token gate
+- [`docs/ai/command-line.md`](ai/command-line.md) — `agent-synth`, the command line client of that server: commands, exit codes, getting it on PATH on each system
 - [`docs/ai/feedback.md`](ai/feedback.md) — patch thumbs and their sync, general feedback, opt-in prompt collection
 
 ## Development: testing, CI & distribution

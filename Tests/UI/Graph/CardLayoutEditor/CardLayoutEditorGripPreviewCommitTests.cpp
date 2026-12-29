@@ -76,6 +76,7 @@ TEST(CardLayoutEditorGripPreviewCommit, ADropCommitsTheRowOrderTheLastDragEventS
     const auto id = addFilterWithOneGroup(rig);
     auto* editor = rig.openList(id);
     ASSERT_NE(editor, nullptr);
+    editor->setSize(editor->getWidth(), 1200); // every row on screen, so neither drag scrolls the list
     editor->triggerAddGroupForTest();
 
     // Across the new group's header: the control joins that group and sits under its header.

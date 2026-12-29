@@ -4,7 +4,7 @@
 #   1. Opens a project with three audio tracks (fixture cross-track-lanes.agsproj) and shows the Mixer tab.
 #   2. Presses the empty space under Audio 1's insert list (not its header): the strip is washed as selected.
 #   3. Cmd-presses the empty space of Audio 2's strip: both strips are selected.
-#   4. Presses Audio 3's fader: no ring shows, the selection stays as it was.
+#   4. Presses Audio 3's fader: no ring shows, and Audio 3 (outside the selection) is the one selected.
 #   5. Presses M: Audio 3 (the last pressed strip) mutes and its ring shows.
 record: true
 save_project: fro1970 strip press
@@ -27,7 +27,7 @@ steps:
   - mark: {check: 2, name: cmd-press-adds}
   - click: {id: "Audio 3 fader"}
   - wait: {settleMs: 300}
-  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 1,Audio 2", focusedColumn: "Audio 3", focusRingShown: false}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 3", focusedColumn: "Audio 3", focusRingShown: false}
   - mark: {check: 3, name: fader-press-shows-no-ring}
   - key: {keys: m, target: mixerPanel}
   - wait: {settleMs: 300}

@@ -49,8 +49,9 @@ struct Palette {
 // parentless CallOutBox window).
 Palette paletteFor(juce::Component& comp) {
     Palette p;
-    if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&comp.getLookAndFeel())) {
-        const auto& c = lf->getTheme().colors;
+    if (dynamic_cast<synth::theme::AppLookAndFeel*>(&comp.getLookAndFeel()) != nullptr) {
+        const auto& theme = synth::theme::themeOf(comp);
+        const auto& c = theme.colors;
         p.panel = c.surface;
         p.border = c.border;
         p.field = c.bg0;
@@ -59,7 +60,7 @@ Palette paletteFor(juce::Component& comp) {
         p.accent = c.accent;
         p.success = c.success;
         p.colors = c;
-        p.radius = lf->getTheme().metrics.cornerRadius;
+        p.radius = theme.metrics.cornerRadius;
     }
     return p;
 }

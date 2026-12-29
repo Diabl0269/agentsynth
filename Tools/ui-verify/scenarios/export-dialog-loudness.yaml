@@ -2,7 +2,7 @@
 #
 # What a user does:
 #   1. Opens a project whose track plays notes, opens the Mixer, plays a moment and stops: "Whole song" holds a number.
-#   2. Opens Export Audio (Cmd+K, "Export Audio", Return) and presses Return on Export.
+#   2. Opens Export Audio (Cmd+K, "Export Audio", Return), clicks Export and moves the pointer away.
 #   3. When the render is done, the page shows the file's loudness, and "Whole song" in the mixer still reads the same.
 motion: true
 record: true
@@ -29,7 +29,7 @@ steps:
   - expect: {id: "Format", exists: true, within_ms: 3000}
   - wait: {}
   - expect: {id: exportLoudness, showing: false}
-  - glide: {name: export-loudness-fades-in, frames: 24, do: {click: {id: "Export"}}}
+  - glide: {name: export-loudness-fades-in, frames: 24, do: {click: {id: "Export"}}, then: {hover: {id: window, x: 1200, y: 740}}}
   - expect: {id: exportLoudness, showing: true, contains: {text: "LUFS"}, within_ms: 10000}
   - wait: {}
   - mark: {check: 7, name: export-loudness}

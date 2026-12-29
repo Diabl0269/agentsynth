@@ -4,42 +4,12 @@
 // and types.
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
+#include "Modules/Sampler/SamplerGrainFeed.h"
+#include "Modules/Sampler/SamplerUnison.h"
 #include "Modules/SamplerModule.h"
+#include "SamplerSampleBlock.h"
 
 static_assert(SamplerModule::kMaxGrains == synth::sampler::GrainCloud::kMaxGrains);
-
-// Every value a Sample/Granular block reads once. `midiSemis` and `baseIncrement` change mid-block: a same-block
-// Note-On (legato, or a loop-restart Note-Off+Note-On pair) retunes them so the new note plays at its own pitch.
-struct SamplerModule::SampleBlock {
-    int ns = 0;
-    int sampleFrames = 0;
-    const float* srcL = nullptr;
-    const float* srcR = nullptr;
-    double rateRatio = 1.0;
-    float effectiveRootNote = 60.0f;
-    float midiSemis = 0.0f;
-    float basePitch = 0.0f;
-    float baseFineSemis = 0.0f;
-    float baseEnd = 1.0f;
-    bool reverse = false;
-    float baseStart = 0.0f;
-    float baseGrainMs = 80.0f;
-    float baseDensity = 20.0f;
-    float baseSpray = 0.0f;
-    float basePitchSpread = 0.0f;
-    float baseStereoSpread = 0.0f;
-    float baseScan = 0.0f;
-    synth::sampler::GrainShape shape = synth::sampler::GrainShape::Hann;
-    bool chords = false;
-    bool granular = false;
-    bool looping = true;
-    float grainNorm = 1.0f;
-    float cloudNorm = 1.0f; // grainNorm's Granular value in any mode: chord voices fading out after a mode switch
-    double baseIncrement = 1.0;
-    float modulatedStart = 0.0f;
-    double lastRegionEnd = 0.0; // the region at the block's last sample, for the playhead readout
-    double lastRegionLength = 0.0;
-};
 
 void SamplerModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     const int numSamples = buffer.getNumSamples();
@@ -53,12 +23,14 @@ void SamplerModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
         instrumentPlayer.release();
         playingFlag.store(false);
         voiceCountLatch.reset();
+        grainFeed->idleBlock(numSamples);
         return;
     }
     if (isInstrumentMode()) {
         chordVoices->reset();
         chordActive = chordTail = false;
         processInstrumentMode(buffer, midiMessages);
+        grainFeed->idleBlock(numSamples);
         voiceCountLatch.publish(instrumentPlayer.heldNoteCount(), numSamples, currentSampleRate, 1);
         return;
     }
@@ -67,6 +39,7 @@ void SamplerModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
     const int ns = juce::jmin(numSamples, kMaxBlock);
     midiWired = midiInputWired.load(std::memory_order_relaxed) || restoredFromState.load(std::memory_order_relaxed);
     cacheSampleInputs(buffer, ns, numSamples);
+    readUnisonInputs(buffer);
 
     // Clear every declared output channel.
     for (int ch = 0; ch < getTotalNumOutputChannels() && ch < numCh; ++ch)
@@ -78,11 +51,14 @@ void SamplerModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
         playingFlag.store(false);
         voiceCountLatch.publish(0, numSamples, currentSampleRate, 2); // silent; a new mode drops the old peak
         pushSilenceToVisualBuffer(numSamples);
+        grainFeed->idleBlock(numSamples);
         return;
     }
 
     // Render (MIDI note-on/off is consumed sample-accurately inside renderSampleFrame).
     SampleBlock block = beginSampleBlock(*sample, ns);
+    beginUnisonBlock(block, numSamples);
+    grainFeed->beginBlock(currentSampleRate, block.rateRatio);
     float* outL = buffer.getWritePointer(0);
     float* outR = (numCh > 1) ? buffer.getWritePointer(1) : nullptr;
     for (int i = 0; i < numSamples; ++i)
@@ -155,6 +131,7 @@ SamplerModule::SampleBlock SamplerModule::beginSampleBlock(const SampleData& sam
     // because grains sum incoherently.
     b.cloudNorm = 1.0f / std::sqrt(juce::jmax(1.0f, b.baseDensity * b.baseGrainMs * 0.001f));
     b.grainNorm = b.granular ? b.cloudNorm : 1.0f;
+    b.releaseStep = (float)(1.0 / (synth::sampler::kGranularReleaseSeconds * currentSampleRate));
 
     // Pitch only varies per sample when pitch CV is patched, so the common case pays for one std::pow per block
     // instead of one per sample.
@@ -168,6 +145,7 @@ SamplerModule::SampleBlock SamplerModule::beginSampleBlock(const SampleData& sam
 void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuffer& midiMessages, float* outL,
                                       float* outR) {
     const int idx = juce::jmin(i, b.ns - 1);
+    grainFeed->setFrame(i);
 
     bool midiNoteOnThisSample = false, midiEventThisSample = false;
     for (const auto metadata : midiMessages) {
@@ -179,6 +157,7 @@ void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuf
             b.midiSemis = midiNote - b.effectiveRootNote;
             b.baseIncrement = std::pow(2.0, (double)(b.basePitch + b.midiSemis + b.baseFineSemis) / 12.0) * b.rateRatio;
             midiNoteOnThisSample = true;
+            retargetGlide();
             if (chordsWanted(b)) {
                 chordVoices->noteOn(message.getNoteNumber());
                 smoothedLevel.setCurrentAndTargetValue(levelParam->get()); // as onGateRising: a note starts at Level
@@ -205,12 +184,13 @@ void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuf
     // --- per-sample parameter values (base + CV over the parameter's own span) ---
     const float pitchSemis =
         patched.pitch ? modulateNormalised(*pitchParam, b.basePitch, pitchCache[idx]) : b.basePitch;
-    const double increment = (patched.pitch || patched.fine)
-                                 ? std::pow(2.0, (double)(pitchSemis + b.midiSemis + b.baseFineSemis +
-                                                          (patched.fine ? fineCache[idx] : 0.0f)) /
-                                                     12.0) *
-                                       b.rateRatio
-                                 : b.baseIncrement;
+    const double noteIncrement = (patched.pitch || patched.fine)
+                                     ? std::pow(2.0, (double)(pitchSemis + b.midiSemis + b.baseFineSemis +
+                                                              (patched.fine ? fineCache[idx] : 0.0f)) /
+                                                         12.0) *
+                                           b.rateRatio
+                                     : b.baseIncrement;
+    const double increment = glidedIncrement(noteIncrement);
     const float position = juce::jlimit(0.0f, 1.0f, b.baseStart + (patched.position ? positionCache[idx] : 0.0f));
     b.modulatedStart = position;
     const float level =
@@ -233,16 +213,25 @@ void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuf
             chordEnvelopes = renderChordFrame(b, next, idx, pitchSemis, emptyRegion, chordLeft, chordRight);
     }
     if (!b.granular && playhead >= 0.0 && !emptyRegion) { // an empty region holds the head and stays silent
-        left = interpolate(b.srcL, b.sampleFrames, playhead);
-        right = interpolate(b.srcR, b.sampleFrames, playhead);
-        if (b.reverse)
-            advanceReverse(increment, regionStart, regionEnd, b.looping);
-        else
-            advanceForward(increment, regionStart, regionEnd, b.looping, b.sampleFrames);
+        if (b.stacked) {
+            renderSampleHeads(b, i, increment, regionStart, regionEnd, left, right);
+        } else {
+            unison->heads.restart();
+            left = interpolate(b.srcL, b.sampleFrames, playhead);
+            right = interpolate(b.srcR, b.sampleFrames, playhead);
+            const bool ranOff =
+                b.reverse ? advanceReverse(playhead, increment, regionStart, regionEnd, b.looping)
+                          : advanceForward(playhead, increment, regionStart, regionEnd, b.looping, b.sampleFrames);
+            if (ranOff)
+                envelopeTarget = 0.0f; // ramp out, then stop
+        }
     }
 
-    // --- click-free start/stop ramp ---
-    advanceEnvelope();
+    // --- click-free start/stop ramp; a Granular note releases more slowly than it starts ---
+    if (b.granular && envelope > envelopeTarget)
+        envelope = juce::jmax(envelopeTarget, envelope - b.releaseStep);
+    else
+        advanceEnvelope();
     const float gain = envelope * level;
     if (chordEnvelopes > 0.0f) {
         // Held notes sum incoherently: 1/sqrt of the summed envelopes is exactly 1 for one voice and continuous as
@@ -295,6 +284,7 @@ synth::sampler::GrainSpawn SamplerModule::granularSpawnAt(const SampleBlock& b, 
     next.grainMs = juce::jlimit(kMinGrainMs, kMaxGrainMs,
                                 b.baseGrainMs + (patched.grainSize ? grainSizeCache[idx] * kGrainMsSpan : 0.0f));
     next.regionEnd = regionEnd;
+    next.sampleLength = (double)(b.sampleFrames - 1);
     next.regionLength = regionLength;
     next.pitchSpread = patched.pitchSpread
                            ? modulateNormalised(*pitchSpreadParam, b.basePitchSpread, pitchSpreadCache[idx])
@@ -303,6 +293,7 @@ synth::sampler::GrainSpawn SamplerModule::granularSpawnAt(const SampleBlock& b, 
                             ? modulateNormalised(*stereoSpreadParam, b.baseStereoSpread, stereoSpreadCache[idx])
                             : b.baseStereoSpread;
     next.shape = b.shape;
+    next.unison = &unison->grains;
     return next;
 }
 
@@ -311,7 +302,7 @@ float SamplerModule::densityAt(const SampleBlock& b, int idx) const {
                         b.baseDensity + (patched.density ? densityCache[idx] * kDensitySpan : 0.0f));
 }
 
-// Scan moves the read centre at that fraction of the recorded speed while the gate is open; 0 holds it wherever it
+// Scan moves the read centre at that fraction of the recorded speed while the note sounds; 0 holds it wherever it
 // got to. The offset restarts at each note.
 double SamplerModule::scanStepAt(const SampleBlock& b, int idx) const {
     const float scan = patched.scan ? modulateNormalised(*scanParam, b.baseScan, scanCache[idx]) : b.baseScan;
@@ -320,7 +311,8 @@ double SamplerModule::scanStepAt(const SampleBlock& b, int idx) const {
 
 void SamplerModule::renderGranularFrame(const SampleBlock& b, synth::sampler::GrainSpawn next, int idx,
                                         double increment, bool emptyRegion, float& left, float& right) {
-    if (envelopeTarget > 0.0f && !emptyRegion) {
+    const bool sounding = envelopeTarget > 0.0f || envelope > 0.0f; // grains spawn under a release too
+    if (sounding && !emptyRegion) {
         next.increment = b.reverse ? -increment : increment;
         next.scanOffset = scanOffset;
         grainCloud->tick(next, densityAt(b, idx), currentSampleRate, random, motionRandom);
@@ -348,6 +340,7 @@ float SamplerModule::renderChordFrame(const SampleBlock& b, const synth::sampler
     frame.reverse = b.reverse;
     frame.emptyRegion = emptyRegion || !b.granular;
     frame.scanStep = scanStepAt(b, idx);
+    frame.releaseStep = b.releaseStep;
     return chordVoices->render(frame, random, motionRandom, left, right);
 }
 
@@ -367,7 +360,7 @@ void SamplerModule::finishSampleBlock(juce::AudioBuffer<float>& buffer, const ju
         if (offset == 0.0) {
             playheadNorm.store(juce::jlimit(0.0f, 1.0f, b.modulatedStart));
         } else {
-            double centre = (double)b.modulatedStart * b.lastRegionEnd + offset;
+            double centre = (double)b.modulatedStart * (double)(b.sampleFrames - 1) + offset;
             if (centre >= b.lastRegionEnd && b.lastRegionLength > 0.0)
                 centre -= b.lastRegionLength;
             playheadNorm.store(juce::jlimit(0.0f, 1.0f, (float)(centre / (double)(b.sampleFrames - 1))));
@@ -385,11 +378,27 @@ void SamplerModule::finishSampleBlock(juce::AudioBuffer<float>& buffer, const ju
         voiceCountLatch.publish(held ? 1 : 0, numSamples, currentSampleRate, 2); // one cloud or one read head
     }
 
+    publishGrainPicture(b, numSamples);
+
     if (auto* vb = getVisualBuffer())
         vb->pushBlock(buffer.getReadPointer(0), numSamples);
 }
 
+// Once per block: each voice's level and read line, and the region and Spray after their CV.
+void SamplerModule::publishGrainPicture(const SampleBlock& b, int numSamples) {
+    const double length = (double)(b.sampleFrames - 1);
+    const double position = (double)b.modulatedStart * length;
+    grainFeed->publishVoice(
+        0, synth::sampler::grainReadCentre(position, scanOffset, b.lastRegionEnd, b.lastRegionLength, length),
+        b.granular ? envelope : 0.0f);
+    chordVoices->publish(*grainFeed, position, b.lastRegionEnd, b.lastRegionLength, length);
+    const float spray = b.baseSpray + (patched.spray ? sprayCache[(size_t)(b.ns - 1)] : 0.0f);
+    grainFeed->publishRegion((float)(b.lastRegionEnd / length), juce::jlimit(0.0f, 1.0f, spray));
+    grainFeed->endBlock(numSamples);
+}
+
 void SamplerModule::processInstrumentMode(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages) {
+    readUnisonInputs(buffer);
     synth::sampler::PlayerBlockParams p;
     const auto knob = [&](const juce::RangedAudioParameter& param, float base, int channel) {
         return modulateNormalised(param, base, synth::sampler::blockMean(buffer, channel));
@@ -402,6 +411,7 @@ void SamplerModule::processInstrumentMode(juce::AudioBuffer<float>& buffer, cons
     p.voice.releaseSound = releaseSoundParam->get();
     p.voice.glideSeconds = knob(*glideParam, glideParam->get(), kGlideCVCh);
     p.voice.mono = monoParam->get();
+    p.voice.unison = unison->spec;
     p.voice.pitchSemis = (double)knob(*pitchParam, pitchParam->get(), kPitchCVCh) + (double)fineParam->get() / 100.0;
     p.level = levelParam->get();
     p.fineCvChannel = kFineCVCh;
@@ -462,37 +472,40 @@ void SamplerModule::onGateRising(float baseStart, float positionCV, float endPos
     playhead = (double)(reverse ? endPosition : position) * (double)(sampleFrames - 1);
     grainCloud->restartClock(); // fire the first grain immediately
     scanOffset = 0.0;           // a scan starts again from Start at every note
+    unison->heads.restart();
     envelopeTarget = 1.0f;
     smoothedLevel.setCurrentAndTargetValue(levelParam->get());
 }
 
-void SamplerModule::advanceForward(double increment, double regionStart, double regionEnd, bool looping,
+bool SamplerModule::advanceForward(double& head, double increment, double regionStart, double regionEnd, bool looping,
                                    int sampleFrames) {
-    playhead += increment;
-    if (playhead >= regionEnd) {
+    head += increment;
+    if (head >= regionEnd) {
         if (looping) {
-            playhead = regionStart;
+            head = regionStart;
         } else {
-            envelopeTarget = 0.0f; // ramp out, then stop
             // End pulled in: hold the head on it, so the ramp-out never reads past the region.
             if (regionEnd < (double)(sampleFrames - 1))
-                playhead = regionEnd;
+                head = regionEnd;
+            return true;
         }
-    } else if (playhead < 0.0) {
-        playhead = looping ? (double)(sampleFrames - 1) : 0.0;
+    } else if (head < 0.0) {
+        head = looping ? (double)(sampleFrames - 1) : 0.0;
     }
+    return false;
 }
 
-void SamplerModule::advanceReverse(double increment, double regionStart, double regionEnd, bool looping) {
-    playhead = std::min(playhead, regionEnd) - increment; // End moved down mid-note: join the region
-    if (playhead < regionStart) {
+bool SamplerModule::advanceReverse(double& head, double increment, double regionStart, double regionEnd, bool looping) {
+    head = std::min(head, regionEnd) - increment; // End moved down mid-note: join the region
+    if (head < regionStart) {
         if (looping) {
-            playhead = regionEnd;
+            head = regionEnd;
         } else {
-            envelopeTarget = 0.0f; // ramp out on the first frame of the region
-            playhead = regionStart;
+            head = regionStart; // ramp out on the first frame of the region
+            return true;
         }
     }
+    return false;
 }
 
 void SamplerModule::advanceEnvelope() {

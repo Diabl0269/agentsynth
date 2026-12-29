@@ -5,6 +5,7 @@
 // next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentInternal.h"
 #include "MainComponentShortcutHints.h"
@@ -263,6 +264,9 @@ void MainComponent::timerCallback() {
     // Message-thread driver, on the timer we already run: drains the gesture ring and polls
     // the transport (Write spans open on play; every open span commits on stop). Allocation-free
     // and — like everything else in this callback — completely silent.
+    // Armed is derived here and nowhere else. Never from a doc listener: switching off commits open takes, which would
+    // record an undo step inside the one that changed the mode.
+    automationRecorder.setGlobalRecordEnable(synth::AutomationRecorder::anyLaneRecords(timelineDoc));
     automationRecorder.update();
 
     // Mirrors AutomationRecorder's own playing->stopped edge detection (see its update()) —
@@ -270,7 +274,7 @@ void MainComponent::timerCallback() {
     // record button itself) commits exactly the same way an explicit Record-off click does. Read
     // unconditionally (cheap, lock-free) rather than only when the panel is visible: recording must
     // not depend on the timeline panel staying open.
-    const auto position = audioEngine.getTransport().getPositionSnapshot();
+    const auto position = audioEngine.getTransport().getDisplaySnapshot();
     // A MIDI take moves its ring into the take on every tick, panel shown or not, so the ring never fills.
     if (midiRecorder.isRecording())
         midiRecorder.drainLive();
@@ -379,6 +383,9 @@ void MainComponent::timerCallback() {
         // repaints only when new peak buckets actually arrived, never merely because the transport moved.
         updateLiveRecordingStrips(position.ppq);
     }
+
+    // The status bar's transport buttons follow on every tick: they show with the timeline closed too.
+    MainComponentStatusBarTransport::sync(*this);
 
     // The mixer's meters, on the SAME existing 10 Hz tick -- no new timer, nothing
     // at all while the mixer isn't showing ANYWHERE, exactly the Timeline panel's own precedent

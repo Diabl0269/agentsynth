@@ -12,11 +12,11 @@ namespace synth {
 namespace {
 
 constexpr float kTextHeight = 11.5f;
-constexpr int kPillPadX = 9;
+constexpr int kPillPadX = 8;
 constexpr float kRingDiameter = 11.0f; // the pill's dashed empty ring
-constexpr int kRingTextGap = 5;
+constexpr int kRingTextGap = 6;
 constexpr float kReducedMs = 80.0f;  // a plain fade under Reduce Motion, as the shared fades do
-constexpr float kPillMinPadX = 5.0f; // the side padding a narrow slot may squeeze the pill to before the ring goes
+constexpr float kPillMinPadX = 4.0f; // the side padding a narrow slot may squeeze the pill to before the ring goes
 const char* const kPillText = "Sign in";
 
 using ui::lerp;

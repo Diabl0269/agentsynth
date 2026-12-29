@@ -278,6 +278,7 @@ private:
     bool accessTokenDue() const;
     void endSession(const juce::String& logReason);
 
+    juce::String accountCallToken() const;
     void startJob(PendingJob::Kind kind, juce::String arg = {}, bool boolArg = false, bool onlyIfIdle = false);
     bool ensureWorkerRunning();
 

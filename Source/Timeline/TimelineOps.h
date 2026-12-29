@@ -13,6 +13,8 @@ class AppUndoManager; // Source/AppUndoManager.h — global namespace, like ever
 
 namespace synth {
 
+class TempoMapData; // Transport/TempoMap.h
+
 struct MacroFace;
 
 /** @brief Outcome of validating or applying a timeline-ops envelope. */
@@ -84,6 +86,14 @@ struct TimelineOpsHost {
         juce::ignoreUnused(name, memberUuids, face);
         return false;
     }
+    /** Inside recordBatch: puts `face` on the folded card of macro `macroId`, or with an empty id first groups the live
+     *  nodes `memberUuids` into a macro named `name`. Already validated; changes nothing that is heard. False = nothing
+     *  was changed. Offered by a host that canBuildCustomModules(). */
+    virtual bool applyQuickControls(const juce::String& macroId, const juce::String& name,
+                                    const std::vector<juce::String>& memberUuids, const MacroFace& face) {
+        juce::ignoreUnused(macroId, name, memberUuids, face);
+        return false;
+    }
     /** True if this host can make a second track with the sound of one that is there (duplicateTrackSound). */
     virtual bool canDuplicateTracks() const { return false; }
     /** Inside recordBatch, before a plan runs: a copy of `source` named `name` right below it, with its modules and
@@ -112,6 +122,8 @@ struct TimelineOpsHost {
         juce::ignoreUnused(snapshot);
         return false;
     }
+    /** The song's bar lines, for the bar numbers a preview names. Null = 4/4. */
+    virtual const TempoMapData* tempoMap() const { return nullptr; }
     /** Sets or clears the song key inside recordBatch (a card's Undo puts back "no key" too). False = unchanged. */
     virtual bool restoreSongKey(const std::optional<MusicalScale>& key) { return key.has_value() && setSongKey(*key); }
     /** True if this host can change the song key; a `setSongKey` op is rejected without one. */

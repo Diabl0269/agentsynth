@@ -24,7 +24,7 @@ Why the client's already-wrapped prompt text can travel as `userPrompt` alone is
 [the engine's request flow](engine.md#request-flow).
 
 **There is no conversational mode.** The service exposes no plain-chat capability; its
-calls are the capabilities `patch.generate` and `project.generate` and the routes `/v1/song/plan` and `/v1/song/build`. `AIIntegrationService::sendMessage()`
+calls are the capabilities `patch.generate` and `project.generate` and the routes `/v1/song/plan`, `/v1/song/build`, `/v1/song/change` and `/v1/song/change/build`. `AIIntegrationService::sendMessage()`
 calls `sendPrompt()` with a void `responseSchema` for ordinary chat turns, so
 `RemoteProvider::sendPrompt()` fails fast — no network call — with `AIErrorKind::Schema` when
 `responseSchema.isVoid()`, mirroring `OllamaProvider`'s no-model-selected precedent. It fails fast
@@ -63,6 +63,7 @@ checks `wasCancelled()` right after the network call returns.
 | HTTP 402, `error.code == "TRIAL_EXHAUSTED"` | `TrialExhausted` (see [the anonymous trial](accounts.md#device-id-and-anonymous-trial)) |
 | HTTP 402, any other or no code | `Quota` |
 | HTTP 503, `error.code == "SERVICE_CAPACITY_EXCEEDED"` | `ServiceCapacityExceeded` |
+| HTTP 409, `error.code == "BUILD_IN_PROGRESS"` | `Server`, with the server's `error.message` alone |
 | HTTP 400 / 404 | `Schema` — a client or request-shape problem, not worth retrying as-is |
 | HTTP 500 / 502 / 503 (any other code) / any other unexpected non-2xx | `Server` |
 | 2xx with no parseable `data` | `Schema` |
@@ -217,6 +218,15 @@ and finishes once. The body adds `productName` like a capability's. Failures go 
 connection (libcurl's progress callback, or the WinHTTP watchdog); lines still queued for the message thread are dropped.
 The transport seam is `StreamPerformer`; a provider built with only an `HttpPerformer` streams through it as one chunk.
 Details: [song steps](song-steps.md).
+
+### Requests beside a running build
+
+A song build holds the queue's one worker for minutes, and the first build's stream has to stay open while a change to it
+is planned and built. So `/v1/song/change` and `/v1/song/change/build` never enter the queue: `RemoteProviderRoutes.cpp`
+runs each on a thread of its own (`RemoteProvider::SideLanes`, at most 8 at once; one more is refused with a typed error).
+They are ordinary requests otherwise: the same `inFlight` table, so `cancel()` and the shutdown flags reach them, the same
+headers, token refresh and status mapping, and exactly one callback each. The destructor sets every `cancelled` flag
+first, joins the side threads, then retires the worker.
 
 ## Transport seam and platform support
 

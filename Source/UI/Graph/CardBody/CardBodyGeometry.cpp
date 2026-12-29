@@ -112,7 +112,7 @@ int layoutMixedGridRun(const std::vector<GridCell>& cells, int columns, int y, c
         const int last = std::min(count, first + gridColumns);
         int rowHeight = 0;
         for (int i = first; i < last; ++i) {
-            rowHeight = std::max(rowHeight, kLabelHeight + cells[(size_t)i].cellHeight);
+            rowHeight = std::max(rowHeight, kLabelHeight + cells[(size_t)i].cellHeight + cells[(size_t)i].below);
             if (!apply)
                 continue;
             column.contentX = column.narrowX = g.contentX + (i - first) * cellWidth;

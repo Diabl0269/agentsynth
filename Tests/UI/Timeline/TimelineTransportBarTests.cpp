@@ -178,9 +178,9 @@ TEST(TimelineTransportBarTest, EveryInteractiveChildHasATooltip) {
             ++tooltipClientsChecked;
         }
     }
-    // The 5 glyph buttons (the metronome's options and count-in are in its corner menu), the BPM/time-sig labels and
-    // the song key field.
-    EXPECT_EQ(tooltipClientsChecked, 8);
+    // The 5 glyph buttons (the metronome's options and count-in are in its corner menu), the BPM/time-sig labels, the
+    // Tap button, the song key field and the position readout.
+    EXPECT_EQ(tooltipClientsChecked, 10);
 }
 
 // ---- 7. RecordReadsRedWhenEngaged ----

@@ -96,4 +96,13 @@ inline constexpr double kBeatEpsilon = 1.0e-9;
 // to land on after a divide-then-subtract round trip through doubles.
 inline constexpr double kRowEpsilon = 1.0e-9;
 
+/** The dashed outline of a note that is not there yet, in the current colour: every preview draws its notes so. */
+inline void paintDashedNote(juce::Graphics& g, juce::Rectangle<float> note) {
+    juce::Path outline, dashed;
+    outline.addRoundedRectangle(note.reduced(0.5f, 1.0f), 2.0f);
+    const float dashes[] = {3.0f, 2.0f};
+    juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
+    g.fillPath(dashed);
+}
+
 } // namespace synth::ui::detail

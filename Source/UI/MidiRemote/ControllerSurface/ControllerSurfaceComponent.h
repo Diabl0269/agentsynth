@@ -4,6 +4,7 @@
 #include "MidiRemote/RemoteModel.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/ReorderDrag/ReorderFramePump.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -41,6 +42,18 @@ public:
         bool isWarning = false;       // orphaned target -> warning-colour label
         bool isMapped = false;        // paints the MIDI badge
         float initialValue = 0.0f;    // 0..1, same domain as noteActivity(); 0 for unmapped/orphaned/action targets
+        std::optional<ControllerCellLook> look; // a control with a job of its own
+        juce::String valueText;                 // its value in words, for a screen reader
+    };
+
+    /** What a row of controls does, written to the right of it. */
+    struct RowName {
+        juce::String name;  // "Pan"
+        juce::String place; // "Send 1 of 2"
+        std::vector<juce::String> controlIds;
+        juce::Rectangle<int> area; // set by the surface; empty = no room, not drawn
+
+        bool operator==(const RowName&) const = default;
     };
 
     /** One control's final grid position after a committed group (or single) move. */
@@ -56,11 +69,17 @@ public:
     /** Rebuilds the grid for a newly-selected profile (or clears it for an empty `profileId` --
      *  no controller selected). Structural only: call on profile switch, or when the shown
      *  profile's own control set/assignments change -- never on the activity tick. The current
-     *  selection survives the rebuild, minus any id no longer present. */
+     *  selection survives the rebuild, minus any id no longer present. Where only the jobs of the same controls
+     *  changed, the cells stay and their labels and values move to the new ones. */
     void setControls(const juce::String& profileId, const std::vector<CellModel>& cells);
+    /** After setControls. A row whose controls no longer sit side by side is not named. */
+    void setRowNames(std::vector<RowName> rows);
+    /** An automatic control's live value or lit state; a jump glides. A no-op for a control that is not shown. */
+    void setJobValue(const juce::String& controlId, float value, const juce::String& valueText);
 
     /** Replaces the empty-grid text ("No controller selected"); the next setControls resets it. */
     void setEmptyMessage(const juce::String& text);
+    const juce::String& getEmptyMessage() const noexcept { return emptyMessage_; }
 
     const juce::String& getProfileId() const noexcept { return profileId_; }
 
@@ -95,6 +114,12 @@ public:
     /** Test seam: the widget's current displayed value (0..1) for `controlId`, or -1.0f if
      *  no cell with that id is currently shown. */
     float getCellValueForTest(const juce::String& controlId) const;
+    const std::vector<RowName>& getRowNamesForTest() const noexcept { return rowNames_; }
+    /** Test seams for the label fade and the value glide (ControllerSurfaceJobs.cpp): let them run off screen, and
+     *  step both to `ms` after their first frame. */
+    void setJobMotionOffScreenForTest(bool on) noexcept { jobMotionOffScreen_ = on; }
+    void stepJobMotionForTest(double ms);
+    bool isJobMotionRunningForTest() const noexcept { return labelFade_.isRunning() || valueGlide_.isRunning(); }
     const ControllerSurfaceCell* findCellForTest(const juce::String& controlId) const;
     /** Non-const overload for a test driving a real mouseDown/mouseDrag/mouseUp on the cell found. */
     ControllerSurfaceCell* findCellForTest(const juce::String& controlId);
@@ -157,6 +182,18 @@ public:
     float getZoomLevelForTest() const noexcept { return zoomLevel_; }
     juce::Point<float> getPanOffsetForTest() const noexcept { return panOffset_; }
 
+    // ---- Following Detect (ControllerSurfaceFollow.cpp) --------------------------------------------
+    /** Turning it on makes revealControl() pan again, after a hand pan or zoom stopped it. */
+    void setViewFollow(bool follow);
+    bool isFollowingView() const noexcept { return following_; }
+    /** Glides the view just far enough to show `controlId`'s cell; a no-op when it is already in view, when
+     *  the cell is not on the grid, or once the user has moved the view by hand. */
+    void revealControl(const juce::String& controlId);
+    /** The same glide whether or not Detect is followed: for a control the keyboard went to. */
+    void bringIntoView(const juce::String& controlId);
+    bool isFollowGlidingForTest() const noexcept { return followGlide_.isRunning(); }
+    void completeFollowGlideForTest() { followGlide_.completeForTest(); }
+
     static constexpr int kCellSize = ControllerSurfaceCell::kCellSize;
     static constexpr int kCellMargin = ControllerSurfaceCell::kCellMargin;
     /** Zoom clamp, same shape as GraphEditor's own -- a control-surface grid never needs
@@ -172,6 +209,16 @@ private:
     void setSelectionInternal(std::vector<juce::String> ids, bool notify = true);
     void handleCellSelected(const juce::String& controlId, const juce::ModifierKeys& mods);
 
+    bool stepSelection(const juce::KeyPress& key);
+
+    // ---- The jobs of the controls (ControllerSurfaceJobs.cpp) -----------
+    bool updateJobsInPlace(const juce::String& profileId, const std::vector<CellModel>& models);
+    bool jobMotionRuns() const;
+    void startLabelFade();
+    void startValueGlide();
+    void paintRowNames(juce::Graphics& g) const;
+    void repaintRowNames();
+
     // ---- Controls growing in / shrinking away (ControllerSurfaceMotion.cpp) ----
     struct Departure {
         juce::Image image;
@@ -182,7 +229,9 @@ private:
     std::vector<Departure> pictureDepartures(const std::vector<CellModel>& keep) const;
     /** After the rebuild: the departures shrink away and the cells whose id is not in `previousIds` grow in. */
     void startCellMotion(std::vector<Departure> departures, const std::vector<juce::String>& previousIds, bool animate);
-    void applyMotionFrame(float elapsedMs);
+    void applyMotionFrame(double nowMs);
+    /** A cell's opacity and transform: its entrance (if it is still arriving) and its move glide together. */
+    void poseCell(ControllerSurfaceCell& cell);
     void landMotion();
     /** Where each existing cell is drawn now (its bounds plus its glide's offset), by control id. */
     using DrawnRects = std::map<juce::String, juce::Rectangle<float>>;
@@ -227,6 +276,8 @@ private:
     };
 
     void updateTransform();
+    /** A pan or zoom the user made: stop following Detect. */
+    void noteUserMovedView();
     void applyZoom(float newZoomLevel, juce::Point<float> screenAnchor);
     void restoreOrResetView(const juce::String& newProfileId);
 
@@ -239,13 +290,33 @@ private:
     double pulseSinceMs_ = 0.0;
     juce::OwnedArray<ControllerSurfaceCell> cells_;
     juce::OwnedArray<synth::ui::control_motion::ShrinkGhost> ghosts_;
-    std::vector<juce::Component::SafePointer<ControllerSurfaceCell>> arriving_;
+    struct Arrival {
+        double startMs = 0.0;
+        float progress = 0.0f; // 0..1
+    };
+    // By control id, so an entrance survives the rebuild that replaces its cell.
+    std::map<juce::String, Arrival> arrivals_;
+    std::vector<double> ghostStartMs_; // parallel to ghosts_
     std::unique_ptr<StateProbe> stateProbe_;
     std::unique_ptr<KeyedRectTween> moveTween_;
     std::set<std::int64_t> movingKeys_; // cells whose transform and opacity the move glide has set
     synth::ui::ReorderFramePump motionPump_{*this};
-    double motionStartMs_ = 0.0;
+    double motionStartMs_ = 0.0; // the newest arrival or departure
     bool motionReduced_ = false;
+
+    // Following Detect (ControllerSurfaceFollow.cpp).
+    bool following_ = false;
+    juce::VBlankAnimatorUpdater followVblank_{this};
+    synth::ui::AnimationDriver followGlide_;
+
+    // The jobs' motion (ControllerSurfaceJobs.cpp), on followVblank_ too.
+    std::vector<RowName> rowNames_;
+    std::vector<RowName> leavingRowNames_; // fading out while rowNamesMix_ < 1
+    float rowNamesMix_ = 1.0f;
+    float rowNamesMixFrom_ = 1.0f;
+    synth::ui::AnimationDriver labelFade_;
+    synth::ui::AnimationDriver valueGlide_;
+    bool jobMotionOffScreen_ = false; // test seam
 
     // Marquee drag state (ControllerSurfaceMarquee.cpp), in content-local (canvas) coordinates so
     // it survives pan/zoom: a Shift-press on empty grid space that turns into a drag once the
@@ -254,7 +325,7 @@ private:
     juce::Point<int> marqueeAnchor_;
     juce::Rectangle<int> marqueeRect_;
     bool marqueeActive_ = false;
-    bool marqueeArmed_ = false; // Shift was down at mouseDown -- this gesture can only ever be a marquee
+    bool marqueeArmed_ = false; // Cmd was down at mouseDown -- this gesture can only ever be a marquee
     bool marqueeAdditive_ = false;
 
     // Pan state (ControllerSurfaceMarquee.cpp): a plain press on empty space is pan-or-click,

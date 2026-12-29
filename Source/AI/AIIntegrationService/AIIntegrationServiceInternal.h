@@ -4,7 +4,6 @@
 // AIIntegrationServiceProjectEdit.cpp drives for both preview and apply. Never included outside
 // this directory. The mechanism is documented in docs/ai/timeline-ops.md#one-edit-plan.
 
-#include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/ModuleRequest.h"
 #include "AI/PlanRevert/PlanPlacement.h"
@@ -16,6 +15,11 @@
 #include <optional>
 #include <set>
 #include <vector>
+
+namespace synth {
+struct PlanChangeRow; // AIIntegrationService.h, like ConnectionRouter
+using ConnectionRouter = std::function<bool(const std::function<bool()>& mutation)>;
+} // namespace synth
 
 namespace synth::projectedit {
 
@@ -68,6 +72,7 @@ struct Plan {
     bool buildsInstrumentTracks = false;
     juce::var
         repairedRoot; // the response with the app's repairs (readPlan); the patch phase reads this, not the raw root
+    const TempoMapData* meter = nullptr; // the song's bar lines, for notes that name a bar
     juce::String request;                // the user's words the plan answers (readPlan's `request`)
     std::vector<PlanNote> notes;         // what readPlan dropped or ignored; those ops are already out of otherOps
     std::set<juce::uint32> unusableIds;  // ids that clashed: a writeLane naming one is ambiguous, so it is skipped
@@ -111,6 +116,17 @@ juce::var keepChannelStages(const juce::var& root, const juce::AudioProcessorGra
 /** What the person asked, without the reply-context block a card reply puts in front of it. */
 juce::String userWordsOf(const juce::String& request);
 
+/** The uids of the nodes `graph` has that `before` lacks. */
+std::set<juce::uint32> addedSince(const juce::AudioProcessorGraph& graph,
+                                  const std::set<juce::AudioProcessorGraph::NodeID>& before);
+
+/** Inside a merge's patch, before macro ports are minted for its cables: a stereo source whose left leg the patch
+ * routed through new modules (`freshIds`) to a module it already fed in `before` gets its right leg routed the same
+ * way. The old cables stay for cutCablesUnderInsertedEffects. Nothing for a request it would not cut for. */
+void routeRightLegsWithTheLeft(juce::AudioProcessorGraph& graph,
+                               const std::vector<juce::AudioProcessorGraph::Connection>& before,
+                               const std::set<juce::uint32>& freshIds, const juce::String& request);
+
 /** After a merge's patch: every cable in `before` between two modules that were already there and that the patch also
  *  routed through new modules only (`freshIds`) is cut so the new modules sit in the chain. No
  *  cut when `request` asks for parallel, send, alongside or blend. Adds one note per route. */
@@ -143,9 +159,11 @@ std::vector<PlanChangeRow> buildChangeRows(const RunResult& run, const juce::Aud
 /** A TimelineOpsHost that builds stand-ins on a scratch doc and graph, for previewing a plan. */
 class StandInHost final : public TimelineOpsHost {
 public:
-    StandInHost(TimelineDoc& doc, juce::AudioProcessorGraph& graph)
+    StandInHost(TimelineDoc& doc, juce::AudioProcessorGraph& graph, const TempoMapData* meter = nullptr)
         : doc_(doc)
-        , graph_(graph) {}
+        , graph_(graph)
+        , meter_(meter) {}
+    const TempoMapData* tempoMap() const override { return meter_; }
     std::optional<InstrumentTrackBuildResult> addInstrumentTrack(const juce::String& name,
                                                                  const juce::String& instrumentType, bool poly,
                                                                  const std::vector<InstrumentTrackInsert>& inserts,
@@ -171,6 +189,7 @@ private:
                   const juce::var& instrumentParams);
     TimelineDoc& doc_;
     juce::AudioProcessorGraph& graph_;
+    const TempoMapData* meter_ = nullptr;
 };
 
 } // namespace synth::projectedit

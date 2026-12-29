@@ -10,10 +10,13 @@
 #include "ModDotCanvasPicker.h"
 #include "ModDotSourcesPage.h"
 #include <functional>
-#include <set>
+#include <optional>
 
 class GraphEditor;
 
+namespace synth::ui::asksynthy {
+struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
+}
 namespace synth::ui {
 
 class ModDotController;
@@ -31,6 +34,9 @@ public:
 
     juce::AudioProcessorGraph::NodeID card() const noexcept { return card_; }
     int destChannel() const noexcept { return destChannel_; }
+    /** The panel is about its knob: that is the control anything in it touches, for the AI panel. */
+    asksynthy::ControlRef controlOwner() const;
+    std::optional<asksynthy::ControlRef> controlAt(const juce::Component& within) const;
     juce::Component* anchor() const noexcept { return anchor_.getComponent(); }
     /** Where focus goes when the panel closes, if not the anchor (the knob it was opened from by key or menu). */
     void setReturnFocus(juce::Component& target) { returnFocus_ = &target; }
@@ -80,7 +86,10 @@ public:
 
 private:
     void pickSource(const ModSourceItem& item);
-    void pickNode(juce::AudioProcessorGraph::NodeID node);
+    void pickHit(const ModDotCanvasPicker::Hit& hit, juce::Point<int> screenPoint);
+    ModDotCanvasPicker::Verdict judgePick(const ModDotCanvasPicker::Hit& hit) const;
+    std::vector<ModDotAddSourcePage::Choice> sourcesOf(juce::AudioProcessorGraph::NodeID node) const;
+    const ModSourceItem* sourceAtJack(const ModDotCanvasPicker::Hit& hit) const;
     void finishPick(juce::AudioProcessorGraph::NodeID attenuverter);
     void followSlot();
     int claimDestChannel();
@@ -111,7 +120,7 @@ private:
     std::vector<int> choiceSignature_;
     std::unique_ptr<ModDotCanvasPicker> picker_;
     std::unique_ptr<ModDotCanvasPicker> retiredPicker_;
-    std::set<juce::uint32> pickable_; // nodes a canvas pick may land on
+    std::vector<ModDotAddSourcePage::Choice> canvasSources_; // the outputs a canvas pick may land on, added ones too
     juce::VBlankAnimatorUpdater updater_;
     AnimationDriver openAnim_;
     ModDotController* controllerForClose_;

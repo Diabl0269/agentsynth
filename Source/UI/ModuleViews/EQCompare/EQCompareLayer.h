@@ -34,6 +34,9 @@ public:
     void mouseExit(const juce::MouseEvent& e) override;
     void mouseDown(const juce::MouseEvent& e) override;
 
+    /** The centres of more dots a label must not cover, in this component's coordinates. Optional. */
+    std::function<std::vector<juce::Point<float>>()> moreDots;
+
     /** Tests: one step as if on screen, `ms` after the one before. */
     void stepForTest(double ms);
     bool isRunningForTest() const { return isTimerRunning(); }

@@ -18,6 +18,7 @@
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
+#include <iterator>
 #include <map>
 #include <regex>
 #include <set>
@@ -230,7 +231,7 @@ struct ValueDrag {
 const char* const kTable = "FineDragEveryControl.ShiftDragMovesAboutATenthAsFarAsAPlainDragOnEveryValueControl";
 
 const std::vector<ValueDrag> kValueDrags = {
-    {"FineDragSlider", "Source/UI/Controls/FineDrag/FineDragSlider.h", kTable},
+    {"FineDragSlider", "Source/UI/Controls/FineDrag/FineDragSlider.cpp", kTable},
     {"CardKnobSlider", "Source/UI/Graph/ModuleComponent/CardKnobSlider.h", kTable},
     {"CardFader", "Source/UI/Graph/CardWidgets/CardFader.cpp", kTable},
     {"CardXYPad", "Source/UI/Graph/CardWidgets/CardXYPad.cpp", kTable},
@@ -248,6 +249,8 @@ const std::vector<ValueDrag> kValueDrags = {
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
     {"ModulatorBand", "Source/UI/Timeline/AutomationLanes/Modulators/ModulatorBand.cpp",
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
+    {"SampleRegionHandle", "Source/UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.cpp",
+     "SamplerRegionHandle.ShiftSlowsADrag"},
     {"MeterColourStopsEditor", "Source/UI/Settings/MeterColourStopsEditor.cpp",
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
     // The modulation-amount drags: a card knob's ring or Alt-drag (ModuleComponent) and the cable's midpoint knob
@@ -270,12 +273,13 @@ const std::map<std::string, std::string> kNotAValue = {
     {"DrumLaneScrollBar", "the lanes' scroll bar: the drag scrolls the view, no value"},
     {"ClipSizingButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"SnapModeButton", "a drag only cancels the press-and-hold timer of its side menu"},
+    {"HeaderChip", "a button: a drag moves nothing, the override only ignores the right mouse button"},
     {"PolarityChip", "a button: a drag moves nothing, the override only ignores the right mouse button"},
     {"PointOverlay", "a drag draws a box over the project; no value moves"},
     {"AiCardDragSource", "a drag starts a drag-and-drop of an AI card; no value moves"},
     {"SelectableChatText", "a drag selects message text; no value moves"},
     {"TimelineClipLaneArea", kPoints},
-    {"TakeBody", "sweeps a bar range to play from this take, no value is dragged"},
+    {"TakeHeader", kReorder},
     {"AudioClipEditorComponent", "drags the clip handles the lane shares (its entry above), Shift starts none of them"},
     {"TimelineSectionStrip", kReorder},
     {"CurveEditorComponent", kPoints},
@@ -303,6 +307,8 @@ const std::map<std::string, std::string> kNotAValue = {
     {"DragHandle", kReorder},
     {"ControllerSurfaceCell", "moves a cell of the controller layout, its slider shows a value and takes no mouse"},
     {"EQCurveComponent", kPoints},
+    {"FrameStrip", kReorder},
+    {"HarmonicBars", "draws heights across the bars under the pointer, like steps; Shift+Up/Down is the fine step"},
     {"StepGridComponent", "paints cells, nothing carries a value"},
     {"EdgeResizeHandle", kResize},
     {"PanelResizeHandle", kResize},
@@ -426,13 +432,16 @@ TEST(FineDragEveryControl, EveryJuceSliderIsAFineDragSlider) {
 TEST(FineDragEveryControl, NoSliderSwapsToJucesVelocityDragOnACommandControlOrAltKey) {
     // FineDragSlider switches juce::Slider's default key swap off in its constructors; nothing may switch it back on.
     const auto texts = synth::test::source_scan::sourceTexts();
-    const auto it = texts.find("Source/UI/Controls/FineDrag/FineDragSlider.h");
+    const auto it = texts.find("Source/UI/Controls/FineDrag/FineDragSlider.cpp");
     ASSERT_NE(it, texts.end());
     EXPECT_NE(it->second.find("setVelocityModeParameters(1.0, 1, 0.0, false)"), std::string::npos)
         << "FineDragSlider must turn off juce::Slider's Cmd/Ctrl/Alt velocity-mode swap";
-    EXPECT_NE(it->second.find("noModifierSwapsDragMode(); }"), std::string::npos) << "the default constructor";
+    static const std::regex call(R"(\bnoModifierSwapsDragMode\(\);)");
+    EXPECT_EQ(std::distance(std::sregex_iterator(it->second.begin(), it->second.end(), call), std::sregex_iterator()),
+              2)
+        << "both constructors must call it";
     for (const auto& [file, text] : texts)
-        if (file != "Source/UI/Controls/FineDrag/FineDragSlider.h" &&
+        if (file != "Source/UI/Controls/FineDrag/FineDragSlider.cpp" &&
             (text.find("setVelocityBasedMode(true)") != std::string::npos ||
              text.find("setModifierKeys") != std::string::npos))
             ADD_FAILURE() << file << ": turns on a velocity or modifier-key drag mode, Shift is the only fine-drag key";

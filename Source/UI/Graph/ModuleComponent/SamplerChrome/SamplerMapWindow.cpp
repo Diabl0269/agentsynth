@@ -2,6 +2,7 @@
 // editor's.
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapWindow.h"
 #include "UI/Layout/AppShortcutRelay.h"
+#include "UI/Layout/OpenedFrom.h"
 #include "UI/Layout/PopupMotion.h"
 
 namespace synth::ui {
@@ -57,6 +58,7 @@ std::function<void(std::unique_ptr<SamplerMapView>)>& samplerMapWindowHookForTes
 
 juce::DialogWindow* openSamplerMapWindow(std::unique_ptr<SamplerMapView> view, juce::Component* anchor) {
     view->setSize(SamplerMapView::kWidth, SamplerMapView::kHeight);
+    setOpenedFrom(*view, anchor);
     if (!view->onAppShortcut) {
         // An undo is followed at once rather than on the card's next tick.
         juce::Component::SafePointer<SamplerMapView> safeView(view.get());

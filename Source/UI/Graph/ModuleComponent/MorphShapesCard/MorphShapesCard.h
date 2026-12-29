@@ -35,13 +35,17 @@ public:
         juce::Component* card = nullptr;
         std::function<void()> relayout;
         std::function<void()> makeRoom;
+        /** The shape list may have changed: the card's knobs re-read whether they count. */
+        std::function<void()> shapesChanged;
         bool* settling = nullptr;
         std::function<void(juce::PopupMenu&)> showMenu;
         /** Shows a menu beside `screenArea` (the Pick shape button); unset falls back to showMenu. */
         std::function<void(juce::PopupMenu&, juce::Rectangle<int> screenArea)> showMenuAt;
         /** Opens the control menu of the parameter behind raw channel `channel` beside `screenArea`; unset shows none.
          */
-        std::function<void(int channel, juce::Rectangle<int> screenArea)> stripMenu;
+        std::function<void(int channel, juce::Rectangle<int> screenArea,
+                           const std::function<void(juce::PopupMenu&)>& extraItems)>
+            stripMenu;
         std::function<void(const std::function<void(synth::CardViewState&)>&)> rememberView;
         juce::String mapPlace;               ///< where the map sits, for the pill's tooltip ("under Edit shapes")
         std::function<bool()> customActive;  ///< the module is on its Custom type / shape
@@ -64,7 +68,7 @@ public:
 
     /** The card, module and adapter must outlive this (detach() first). Message thread only for every member. */
     MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<ModuleShapesAdapter> adapter, int morphXChannel,
-                    int morphYChannel, int morphZChannel);
+                    int morphYChannel, int morphZChannel, int morph4Channel);
     ~MorphShapesCard() override;
 
     /** Re-reads the type, the shape count and the remembered choice and shows or hides the parts. */
@@ -106,7 +110,8 @@ public:
     static constexpr int kMaxSquareSide = 400;
     /** The map's bounds in a content area `width` wide at `y`, at its full height (the fade scales it): its whole
      *  width, or a square of at most kMaxSquareSide when `square`. */
-    static juce::Rectangle<int> mapBoundsFor(int x, int y, int width, bool square, bool depth = false);
+    static juce::Rectangle<int> mapBoundsFor(int x, int y, int width, bool square, bool depth = false,
+                                             int extraBars = 0);
     /** The default (not square) map's height, px. */
     static int defaultMapHeight() noexcept;
     /** The app-wide square-map default (all Filter and LFO morph maps); false before the user sets it. */
@@ -140,6 +145,8 @@ public:
     ShapeWindowMap& getMap() noexcept { return map_; }
     juce::TextButton& getEditButton() noexcept { return editButton_; }
     juce::TextButton& getPickButton() noexcept { return pickButton_; }
+    /** Puts four shapes in the map's corners (see ShapeMapController::fourCorners) and shows the map. */
+    void fourCorners();
     /** Opens the shape picker beside the Pick shape button (what a press of the button does). */
     void openPicker();
     /** Applies a library shape picked from the picker: the target shape takes its curve, as one undo step. False on the
@@ -148,10 +155,25 @@ public:
     juce::ToggleButton& getToggle() noexcept { return toggle_; }
     /** The 3D pill: turns the map's depth on and off; greyed under two shapes while off. */
     juce::ToggleButton& get3DToggle() noexcept { return depthToggle_; }
+    /** The + pill after 3D: turns on the lowest of Morph 4, 5 and 6 that is off; greyed, with the reason, while the
+     *  map has too few shapes for it, and gone in 2D and with all three on. */
+    juce::ToggleButton& getAddDirectionButton() noexcept { return addButton_; }
     ShapeMapController& getController() noexcept { return *controller_; }
     ModuleShapesAdapter& getAdapter() noexcept { return *adapter_; }
 
+    /** The room requests since the last glide started, and the card height the last one asked with. */
+    int roomRequestsForTest() const noexcept { return roomRequests_; }
+    int roomHeightForTest() const noexcept { return roomHeight_; }
+    /** Test-mode state: the room requests, and the frames and longest frame gap of the last glide. */
+    void addTestState(juce::DynamicObject& into) const;
+
 private:
+    // The neighbours' room while the blocks glide, and the glide's frame figures.
+    bool isGliding() const noexcept;
+    void requestRoomForFinalSize();
+    void askForRoom();
+    void startGlideStats(double atMs) noexcept;
+    void noteGlideFrame() noexcept;
     bool mapWanted() const;
     int layoutPillRow(int y, int x, int width, bool apply, bool settling);
     void replaceShapeCurve(int target, const synth::shapes::LibraryShape& shape);
@@ -159,10 +181,15 @@ private:
     void dropOnMap(const synth::shapes::LibraryShape& shape, int dot, juce::Point<float> at);
     void openStripMenu(MorphMap::Axis axis, juce::Rectangle<int> screenArea);
     void extendMapMenu(juce::PopupMenu& menu);
+    void addFourCornersItem(juce::PopupMenu& menu);
+    void openEditButtonMenu(bool fromKeyboard);
     int mapFullHeight(bool settling) const;
     void pushStripModulation();
     void setUpDepthToggle();
     void syncDepthToggle();
+    void setUpAddDirection();
+    void syncAddDirection();
+    int extraBars() const;
     // MorphShapesCardCurve.cpp
     void setUpShownCurve();
     void setUpCurveView();
@@ -177,6 +204,7 @@ private:
     int morphXChannel_;
     int morphYChannel_;
     int morphZChannel_;
+    int morph4Channel_;
     ShapeWindowMap map_; ///< the map, which also takes a dragged library shape
 
     std::unique_ptr<juce::TextButton> editButtonOwned_; // a CardEditorKeyButton, made in the .cpp
@@ -186,6 +214,10 @@ private:
     juce::ToggleButton depthToggle_{"3D"};
     std::unique_ptr<juce::ButtonParameterAttachment> depthAttachment_;
     bool last3D_ = false;
+    juce::ToggleButton addButton_{"+"};
+    synth::CardBlockFade addFade_;
+    unsigned lastDirections_ = 0;
+    int lastShapeCount_ = 0; // what the card's knobs last read "enough shapes" from
     std::unique_ptr<ShapeMapController> controller_;
     synth::CardBlockFade editFade_;
     synth::CardBlockFade mapFade_;
@@ -194,6 +226,11 @@ private:
     synth::CardBlockFade squareFade_;
     juce::Component squareAnchor_; ///< what squareFade_ fades: invisible, no size, no part of the card's look
     bool lastSquare_ = false;
+    int roomRequests_ = 0;
+    int roomHeight_ = 0;
+    int glideFrames_ = 0;
+    double glideLastFrameMs_ = 0.0;
+    double glideLongestGapMs_ = 0.0;
     int lastMapWidth_ = 252; ///< the content width the map was last laid out in (the square's side follows it)
     std::unique_ptr<ShapeDropCurveEditor> curveViewOwned_;
     ShapeDropCurveEditor& curveView_;

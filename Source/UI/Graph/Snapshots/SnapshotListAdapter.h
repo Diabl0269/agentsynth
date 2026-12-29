@@ -37,7 +37,7 @@ public:
     /** Named with the lowest "Snapshot N" not in use. */
     ShapeItem makeShapeAt(float x, float y) const override;
     bool canBeEmpty() const override { return true; }
-    LfoCustomWave blendCurve() const override { return {}; } // a snapshot has no curve to draw
+    LfoCustomWave blendCurveAt(const ShapeCursor&) const override { return {}; } // a snapshot has no curve to draw
 
     bool isRestoring() const override;
     int restoreSerial() const override;
@@ -48,9 +48,10 @@ public:
     void beginCursorGesture() override;
     void endCursorGesture() override;
     bool is3D() const override;
-    float getCursorDepth() const override;
-    void setCursorDepth(float depth) override;
-    void beginDepthGesture() override;
+    /** The ring has three directions, so every axis but 0 rests in the middle and takes no edit. */
+    float getCursorDepth(int axis = 0) const override;
+    void setCursorDepth(float depth, int axis = 0) override;
+    void beginDepthGesture(int axis = 0) override;
     void endDepthGesture() override;
 
     juce::ApplicationProperties* getApplicationProperties() const override { return properties_; }

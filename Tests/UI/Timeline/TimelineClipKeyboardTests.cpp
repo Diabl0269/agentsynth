@@ -148,10 +148,10 @@ TEST(TimelineClipKeyboardTest, LeftOnTheFirstClipGoesBackToTheTrackRow) {
     f.enter(0);
     TrackId returnedTo;
     const auto previous = f.lane().onReturnToTrackHeaderRequested;
-    f.lane().onReturnToTrackHeaderRequested = [&](TrackId track) {
-        returnedTo = track;
+    f.lane().onReturnToTrackHeaderRequested = [&](synth::ClipRow row) {
+        returnedTo = row.track;
         if (previous)
-            previous(track);
+            previous(row);
     };
     EXPECT_TRUE(f.press(leftKey()));
     EXPECT_EQ(returnedTo, f.bass);
@@ -163,7 +163,7 @@ TEST(TimelineClipKeyboardTest, OptionLeftOnTheFirstClipStillMovesTheClip) {
     f.doc.moveClip(f.bass0, 2.0);
     f.enter(0);
     int returns = 0;
-    f.lane().onReturnToTrackHeaderRequested = [&](TrackId) { ++returns; };
+    f.lane().onReturnToTrackHeaderRequested = [&](synth::ClipRow) { ++returns; };
     EXPECT_TRUE(f.press(juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::altModifier, 0)));
     EXPECT_LT(f.doc.getClip(f.bass0)->startBeat, 2.0);
     EXPECT_EQ(returns, 0);

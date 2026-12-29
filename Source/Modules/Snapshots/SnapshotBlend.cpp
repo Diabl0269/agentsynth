@@ -1,5 +1,6 @@
 #include "SnapshotBlend.h"
 
+#include "Modules/Shapes/LockFreeHandoff.h"
 #include "Modules/Shapes/MorphShapes.h"
 #include <algorithm>
 #include <cmath>
@@ -53,7 +54,8 @@ void blendSnapshots(const SnapshotTable& table, const std::array<float, 3>& ring
 SnapshotBlend::SnapshotBlend(std::vector<juce::RangedAudioParameter*> params, const Controls& controls)
     : slots_(params.size())
     , targets_(params.size(), 0.0f)
-    , controls_(controls) {
+    , controls_(controls)
+    , handoff_(std::make_unique<LockFreeHandoff<SnapshotTable>>()) {
     for (size_t i = 0; i < params.size(); ++i) {
         slots_[i].param = params[i];
         slots_[i].stepped = dynamic_cast<const juce::AudioParameterFloat*>(params[i]) == nullptr;
@@ -62,6 +64,8 @@ SnapshotBlend::SnapshotBlend(std::vector<juce::RangedAudioParameter*> params, co
         p.store(0.5f, std::memory_order_relaxed);
 }
 
+SnapshotBlend::~SnapshotBlend() = default;
+
 // The generation goes first: the audio thread may then see it without its table (it plays on with the one it has), but
 // never a table it would ignore because it still reads 0.
 void SnapshotBlend::publish(std::unique_ptr<SnapshotTable> table) {
@@ -69,7 +73,7 @@ void SnapshotBlend::publish(std::unique_ptr<SnapshotTable> table) {
         for (auto& slot : slots_)
             slot.touched.store(false, std::memory_order_relaxed);
     generation_.store(table->generation, std::memory_order_release);
-    handoff_.publish(std::move(table));
+    handoff_->publish(std::move(table));
 }
 
 // valueNoted falls before the hand goes down, so a hold never replays the value of an earlier one.
@@ -120,8 +124,8 @@ void SnapshotBlend::prepare(double sampleRate) noexcept {
 void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples) noexcept {
     if (!isActive())
         return;
-    const bool adopted = handoff_.adopt();
-    const auto* table = handoff_.current();
+    const bool adopted = handoff_->adopt();
+    const auto* table = handoff_->current();
     if (table == nullptr)
         return;
     if (table->count() == 0) {

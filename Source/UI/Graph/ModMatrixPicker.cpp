@@ -5,8 +5,10 @@
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/Layout/RingStep.h"
 #include "UI/Layout/SearchMatch.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -505,6 +507,10 @@ void ModMatrixPicker::setFooter(std::unique_ptr<juce::Component> footer, int hei
 void ModMatrixPicker::clearFooter() { setFooter(nullptr, 0); }
 
 void ModMatrixPicker::paint(juce::Graphics& g) {
+    if (synth::theme::isInPopover(*this)) {
+        synth::theme::fillPopoverContent(g, *this);
+        return;
+    }
     const auto p = paletteFor(*this);
     auto bounds = getLocalBounds().toFloat();
     g.setColour(p.panel);
@@ -568,18 +574,14 @@ void ModMatrixPicker::setHighlight(int visibleItemIndex) {
         viewport_.setViewPosition(0, entry.y + entry.height - view.getHeight());
 }
 
-// The next pickable visible item after `from` in direction `step`, wrapping: Up from the first row lands on the last
-// and Down from the last on the first, like a macOS menu, VS Code quick-open, Raycast and Spotlight (a search list,
-// unlike a focus walk, wraps). Disabled rows are skipped, also across the wrap. `from` itself when no other row is
-// pickable (one item, or all disabled): the highlight stays and a pick on a disabled row does nothing.
+// The next pickable visible item after `from` in direction `step`, going round: Up from the first row lands on the last
+// and Down from the last on the first, like a macOS menu, VS Code quick-open, Raycast and Spotlight. Disabled rows are
+// skipped, also across the wrap. `from` itself when no other row is pickable (one item, or all disabled): the highlight
+// stays and a pick on a disabled row does nothing.
 int ModMatrixPicker::nextPickable(int from, int step) const {
-    const int count = (int)visibleItems_.size();
-    for (int k = 1; k < count; ++k) {
-        const int i = (((from + step * k) % count) + count) % count;
-        if (itemAtVisible(i).enabled)
-            return i;
-    }
-    return juce::jmax(from, 0);
+    const int next =
+        ringStep((int)visibleItems_.size(), from, step, [this](int i) { return itemAtVisible(i).enabled; });
+    return next >= 0 ? next : juce::jmax(from, 0);
 }
 
 // Keyboard focus stays in the search field and most rows have no component to read, so the move is spoken.

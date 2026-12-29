@@ -114,6 +114,10 @@ bool MainComponentTimelineOpsHost::setTempo(double bpm) {
     return true;
 }
 
+const synth::TempoMapData* MainComponentTimelineOpsHost::tempoMap() const {
+    return &owner_.audioEngine.getTransport().getTempoMap();
+}
+
 // Same for the song key.
 bool MainComponentTimelineOpsHost::setSongKey(const synth::MusicalScale& key) { return restoreSongKey(key); }
 
@@ -154,4 +158,11 @@ bool MainComponentTimelineOpsHost::buildCustomModule(const juce::String& name,
                                                      const std::vector<juce::String>& memberUuids,
                                                      const synth::MacroFace& face) {
     return owner_.graphEditor.getMacroController().addCustomModule(name, memberUuids, face).isNotEmpty();
+}
+
+// Inside recordBatch: knobs for a sound that is there already, on its own card (docs/ai/quick-controls.md).
+bool MainComponentTimelineOpsHost::applyQuickControls(const juce::String& macroId, const juce::String& name,
+                                                      const std::vector<juce::String>& memberUuids,
+                                                      const synth::MacroFace& face) {
+    return owner_.graphEditor.getMacroController().applyQuickControls(macroId, name, memberUuids, face);
 }

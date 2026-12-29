@@ -2,28 +2,27 @@
 #include "AI/AccountUsage.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentSelection.h"
+#include "AIChatComponentSteer.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "Branding.h"
 #include "ChatCrossFade.h"
+#include "ChatQuestion.h"
 #include "UI/Assistant/AccountSignIn.h"
 #include <algorithm>
 
 namespace synth {
 
 // Concern: the notices (docs/ai/chat-component.md, Notices) -- which failure gets which, what their buttons do, what a
-// sign-in or sign-out clears and sends, and the signed-out gate in front of a song request and a Build.
+// sign-in or sign-out clears and sends, and the signed-out gate in front of a song request, a question and a Build.
 
 namespace {
 
 using Kind = ChatNotice::Kind;
 
-bool isRetryable(AIProvider::AIErrorKind kind) {
-    using E = AIProvider::AIErrorKind;
-    return kind == E::Network || kind == E::Timeout || kind == E::Server || kind == E::RateLimit ||
-           kind == E::ServiceCapacityExceeded;
-}
+const char* const kQuestionWaitsReason = "Your question waits here and is sent once you are signed in.";
 
 // The failed notice's small line: what happened, without the server's address.
 juce::String plainReason(const AIProvider::AIError& error) {
@@ -56,27 +55,63 @@ std::shared_ptr<ChatNotice> AIChatComponent::makeLimitNotice() const {
     return notice;
 }
 
-// Quota and a wait that ran out are notices whatever the provider; the other kinds only for the hosted service (a
-// local server's own error text says what to fix, so it stays a plain bubble). Null: no notice for this error.
+// Every kind of failure leaves a next step. A hosted account failure asks to sign in; the rest offer Try again, with a
+// standard line for a hosted connection or server fault and the provider's own words otherwise (a local server's
+// error says what to fix). The switch names every kind and has no default, so a new one does not compile without one.
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic error "-Wswitch"
+#endif
 std::shared_ptr<ChatNotice> AIChatComponent::noticeFor(const AIProvider::AIError& error) const {
-    if (error.kind == AIProvider::AIErrorKind::Quota)
-        return makeLimitNotice();
-    const bool noAnswer = error.kind == AIProvider::AIErrorKind::Timeout;
-    if (!noAnswer && !aiService.isCurrentProviderHosted())
-        return {};
+    using E = AIProvider::AIErrorKind;
+    const bool hosted = aiService.isCurrentProviderHosted();
+    const auto said = (error.message.startsWith("Error: ") ? error.message.substring(7) : error.message).trim();
     auto notice = std::make_shared<ChatNotice>();
-    if (error.kind == AIProvider::AIErrorKind::Auth) {
+    auto askToSignIn = [&](const juce::String& whatHappened) {
         notice->kind = Kind::signInContinue;
-        notice->reason = "Nothing was spent. Your request is sent again once you are signed in.";
-    } else if (isRetryable(error.kind)) {
-        notice->kind = Kind::failed;
-        notice->noAnswer = noAnswer;
+        notice->reason = chatquestion::isQuestion(lastRequestText_)
+                             ? juce::String(kQuestionWaitsReason)
+                             : whatHappened + " Your request is sent again once you are signed in.";
+    };
+    switch (error.kind) {
+    case E::Quota:
+        return makeLimitNotice();
+    case E::Timeout:
+        notice->noAnswer = true;
         notice->reason = plainReason(error);
-    } else {
-        return {};
+        break;
+    case E::Network:
+    case E::Server:
+    case E::RateLimit:
+    case E::ServiceCapacityExceeded:
+        if (hosted)
+            notice->reason = plainReason(error);
+        else
+            notice->message = said;
+        break;
+    case E::Auth:
+        if (hosted)
+            askToSignIn("Nothing was spent.");
+        else
+            notice->message = said;
+        break;
+    case E::TrialExhausted:
+        if (hosted)
+            askToSignIn(said);
+        else
+            notice->message = said;
+        break;
+    case E::Schema:
+    case E::Cancelled:
+    case E::None:
+        notice->message = said;
+        break;
     }
     return notice;
 }
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 void AIChatComponent::pushNotice(std::shared_ptr<ChatNotice> notice, int elapsedMs) {
     MessageData data;
@@ -95,6 +130,7 @@ void AIChatComponent::removeNotices(const std::function<bool(const ChatNotice&)>
                    messages.end());
     if (messages.size() != before && firstBuiltMessage_ > messages.size())
         firstBuiltMessage_ = 0;
+    steer_->followIndex();
 }
 
 // Takes the notice a Try again is running for out of the chat; the picture of its bubble is what the reply
@@ -189,6 +225,8 @@ void AIChatComponent::resendNotice(const std::shared_ptr<ChatNotice>& notice) {
         updateChatDisplay();
         return;
     }
+    if (editWatch_->tryAgain(*notice))
+        return;
     if (notice->kind == Kind::failed)
         notice->busy = true;
     else
@@ -223,6 +261,11 @@ void AIChatComponent::accountChanged() {
         }
     if (redraw)
         updateChatDisplay();
+    editWatch_->refreshPrices();
+    if (authChanged && needsSignIn())
+        steer_->closeOffer(); // the build goes on; a change needs the account
+    steer_->syncField();
+    steer_->refreshOffer();
 
     for (size_t i = 0; i < messages.size(); ++i) {
         auto& session = messages[i].song;
@@ -243,19 +286,25 @@ void AIChatComponent::accountChanged() {
         resumeAfterSignIn();
 }
 
-bool AIChatComponent::askToSignInForSong(const juce::String& text) {
-    if (!needsSignIn() || !aiService.canPlanSongs() || !aiService.hasTimelineContext())
+bool AIChatComponent::askToSignInFirst(const juce::String& text, bool question, bool addBubble) {
+    if (!needsSignIn())
         return false;
-    const bool song = pendingSongPlanIndex() >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames());
-    if (!song)
+    const bool song = !question && aiService.canPlanSongs() && aiService.hasTimelineContext() &&
+                      (pendingSongPlanIndex() >= 0 || wantsNewSong(text));
+    if (!song && !question)
         return false;
     removeNotices([](const ChatNotice&) { return true; });
-    messages.push_back({"user", wordReplies_->bubbleText(text), ""});
-    cardReply_->stamp(messages.back());
-    wordReplies_->stamp(messages.back());
-    selection_->stamp(messages.back());
+    if (addBubble) {
+        messages.push_back({"user", wordReplies_->bubbleText(text), ""});
+        cardReply_->stamp(messages.back());
+        wordReplies_->stamp(messages.back());
+        selection_->stamp(messages.back());
+    }
     auto notice = std::make_shared<ChatNotice>();
-    notice->kind = Kind::signInRequest;
+    // A question makes nothing and names no price: it only says to sign in.
+    notice->kind = question ? Kind::signInContinue : Kind::signInRequest;
+    if (question)
+        notice->reason = kQuestionWaitsReason;
     notice->resendText = text;
     notice->resendReplyId = cardReply_->anchorId();
     notice->resendWords = wordReplies_->snapshot();
@@ -306,6 +355,8 @@ void AIChatComponent::resumeAfterSignIn() {
     const auto notice = messages.back().notice;
     messages.pop_back();
     pushNotice(signedInLine());
+    if (editWatch_->tryAgain(*notice))
+        return;
     wordReplies_->arm(notice->resendWords);
     selection_->arm(notice->resendSelection);
     sendRequest(notice->resendText, false, notice->resendReplyId);

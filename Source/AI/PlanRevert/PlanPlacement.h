@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Transport/TempoMap.h"
 #include <array>
+
 #include <juce_core/juce_core.h>
 #include <optional>
 #include <set>
@@ -39,6 +41,7 @@ struct Project {
     std::vector<TrackInfo> tracks;
     std::set<juce::uint32> liveModules; // every node uid in the patch
     int maxTracks = 256;
+    TempoMapData meter; // the song's bar lines; 4/4 until set
 };
 
 struct Request {
@@ -48,12 +51,25 @@ struct Request {
     double songBeats = 0.0;       // the song's length; 0 = read from the plan's clips
 };
 
+/** What one line under the row says happens to the person's project. */
+enum class Effect { added, removed, changed };
+
+struct Line {
+    Effect effect = Effect::changed;
+    juce::String text;
+    bool operator==(const Line& other) const { return effect == other.effect && text == other.text; }
+    bool operator!=(const Line& other) const { return !(*this == other); }
+};
+
+/** The lines as one sentence, for a screen reader, the chat's notes and test mode. No closing full stop. */
+juce::String joinedText(const std::vector<Line>& lines);
+
 /** One segment of the row. */
 struct Option {
-    juce::String label;   // "New track", "Replace", "Merge into Drums"
-    juce::String line;    // what this choice will do, naming the tracks
-    juce::String resting; // what it did, for the applied card
-    juce::String whyOff;  // empty = available
+    juce::String label;        // "New track", "Replace", "Merge into Drums"
+    std::vector<Line> lines;   // what this choice will do, one effect each, naming the tracks
+    std::vector<Line> resting; // what it did, for the applied card
+    juce::String whyOff;       // empty = available
     bool available() const { return whyOff.isEmpty(); }
 };
 
@@ -91,13 +107,13 @@ std::optional<Choice> choiceForKey(const juce::String& key);
 
 // -- shared by the PlanPlacement units ---------------------------------------------------------------------------
 
-/** Whole 4/4 bars covering `spans`, sorted, touching runs joined; bars nothing covers stay out. */
-std::vector<Span> wholeBars(std::vector<Span> spans);
+/** Whole bars of `meter` (null = 4/4) covering `spans`, sorted, touching runs joined; bars nothing covers stay out. */
+std::vector<Span> wholeBars(std::vector<Span> spans, const TempoMapData* meter = nullptr);
 bool overlaps(const std::vector<Span>& a, const std::vector<Span>& b);
 /** "bars 1-4 and 9-12", "bar 3". */
-juce::String barsText(const std::vector<Span>& bars);
+juce::String barsText(const std::vector<Span>& bars, const TempoMapData* meter = nullptr);
 /** A preview line for a person: "at 16-32" reads "in bars 5-8". What the model is sent stays in beats. */
-juce::String beatsAsBars(const juce::String& previewLine);
+juce::String beatsAsBars(const juce::String& previewLine, const TempoMapData* meter = nullptr);
 /** "Drums, Bass and Lead"; past three names "Drums, Bass and 2 more". */
 juce::String nameList(const std::vector<juce::String>& names);
 

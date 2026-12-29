@@ -13,6 +13,7 @@
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/AppShortcutRelay.h"
+#include "UI/Layout/OpenedFrom.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/EQWindow.h"
@@ -44,11 +45,19 @@ constexpr int kContentTop = (kCurveBottom > kPortLabelBottom ? kCurveBottom : kP
 constexpr int kRestingStripHeight = 22;
 } // namespace eqCard
 
-int ModuleComponent::parametricEQHeight() const {
+// The jacks grow with the keys in use: a few fit beside the curve, more push the strip and the lanes down.
+int ModuleComponent::parametricEQContentTop() {
+    int top = eqCard::kContentTop;
+    for (const int jack : drawnInputJackIndices())
+        top = std::max(top, getPortCenter(jack, true).y + synth::cardbody::kPortLabelClearance);
+    return top;
+}
+
+int ModuleComponent::parametricEQHeight() {
     using namespace eqCard;
-    // kContentTop already accounts for the curve, which is laid out beside the port labels. Below the strip come
+    // The content top already accounts for the curve, which is laid out beside the port labels. Below the strip come
     // the two lanes, a fixed height whichever band is selected, so a selection never resizes the card.
-    int h = kContentTop;
+    int h = parametricEQContentTop();
     h += (eqBand_ != nullptr ? eqBand_->stripHeight(getWidth() - kMargin * 2) : kRestingStripHeight) + kZoneGap;
     h += EqBandRow::kLaneZoneHeight;
     return h + kMargin; // bottom margin
@@ -79,7 +88,7 @@ void ModuleComponent::layoutParametricEQ() {
                 juce::Rectangle<int>(right - 2 * kSize - kIconGap, kChipRowTop, kSize, kSize).expanded(room));
     }
 
-    int y = kContentTop;
+    int y = parametricEQContentTop();
     if (eqBand_ != nullptr) {
         y += eqBand_->layoutStrip(kMargin, y, contentW) + kZoneGap;
         eqBand_->layoutLanes(kMargin, y, contentW);
@@ -133,6 +142,11 @@ void ModuleComponent::mouseDoubleClick(const juce::MouseEvent& e) {
     if (e.eventComponent != this || e.mods.isPopupMenu() || e.getPosition().y < kHeaderHeight ||
         getPortForPoint(e.getPosition()))
         return;
+    // The wave lets clicks through, so a drag on it still moves the card.
+    if (wavetableDisplay != nullptr && wavetableDisplay->getBounds().contains(e.getPosition())) {
+        wavetableDisplay->getPencil().triggerClick();
+        return;
+    }
     if (auto* button = cardEditorButton(); button != nullptr && button->onClick)
         button->onClick();
 }
@@ -162,6 +176,7 @@ void ModuleComponent::openEqWindow() {
         });
 
     content->onAppShortcut = synth::ui::makeAppShortcutRelay(this);
+    synth::ui::setOpenedFrom(*content, this);
     content->setUndoManager(undoManager);
     content->setShortcutManager(owner.getCardKeyboard().getShortcutManager());
     if (auto* source = owner.getCardKeyboard().getEqCompareSource())

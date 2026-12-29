@@ -7,6 +7,7 @@
 #include "UI/MidiRemote/AddController/AddControllerPopover.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 #include <algorithm>
 
@@ -241,9 +242,6 @@ void AddControllerPopover::resized() {
     okButton_.setBounds(buttons.removeFromRight(80));
 }
 
-void AddControllerPopover::paint(juce::Graphics& g) {
-    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
-    g.fillAll(lf != nullptr ? lf->getTheme().colors.surface : juce::Colours::black);
-}
+void AddControllerPopover::paint(juce::Graphics& g) { synth::theme::fillPopoverContent(g, *this); }
 
 } // namespace synth::ui

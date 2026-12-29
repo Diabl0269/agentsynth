@@ -5,6 +5,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentCommandPalette.h"
 #include "MainComponentShortcutHints.h"
@@ -14,7 +15,7 @@
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretch.h"
 #include "Telemetry/UsageStatsChoice.h"
-#include "UI/AddList/AddList.h"
+#include "UI/AddList/AddListOrigin.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
@@ -467,6 +468,9 @@ void MainComponent::assembleToolbar() {
                          {&bottomDock.getMixerPanel().getSidePaneButton(), "toggleSidePane"},
                          {&timelinePanel.getSidePaneButton(), "toggleSidePane"},
                          {&statusBar.getTransportButton(), "togglePlayback"},
+                         {&statusBar.getRecordButton(), "transportRecord"},
+                         {&statusBar.getLoopButton(), "transportToggleLoop"},
+                         {&statusBar.getMetronomeButton(), "transportToggleMetronome"},
                          {&aiChatComponent.getTitleBar().newChatButton(), synth::AIChatTitleBar::kNewChatAction},
                          {&aiChatComponent.getTitleBar().historyButton(), synth::AIChatTitleBar::kHistoryAction},
                          {&aiChatComponent.getTitleBar().exportButton(), synth::AIChatTitleBar::kExportAction}};
@@ -492,7 +496,10 @@ void MainComponent::wireStatusBar() {
     statusBar.getMasterMuteButton().setTitle("Mute master");
     statusBar.getMasterMuteButton().onClick = [this] {
         audioEngine.setMasterMute(!audioEngine.isMasterMuted());
-        statusBar.repaint();
+        // Lit and named by what the engine says, not by counting clicks.
+        const bool muted = audioEngine.isMasterMuted();
+        statusBar.getMasterMuteButton().setToggleState(muted, juce::dontSendNotification);
+        statusBar.getMasterMuteButton().setTooltip(muted ? "Unmute master" : "Mute master");
     };
 
     // Status bar play/stop: the SAME TransportService actions TimelineTransportBar's own play/stop
@@ -502,11 +509,15 @@ void MainComponent::wireStatusBar() {
     // call is what sets it, from the same PositionSnapshot poll TimelineTransportBar uses.
     statusBar.getTransportButton().onClick = [this] {
         auto& transport = audioEngine.getTransport();
+        if (transport.isDisplayHeld())
+            return; // a flatten is driving the transport
         if (transport.getPositionSnapshot().playing)
             transport.stop();
         else
             transport.play();
     };
+
+    MainComponentStatusBarTransport::wire(*this);
 
     // One unconditional icon/text pass at startup (subsequent calls only fire on narrow-mode flips).
     applyToolbarIcons();

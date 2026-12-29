@@ -1,4 +1,5 @@
 #include "CurveEditorComponent.h"
+#include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 
 #include "CurveEditorStateProbe.h"
 #include "UI/Layout/FadeAmount.h"
@@ -321,12 +322,22 @@ void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
     const CurveHitResult hit = hitTest(e.position);
 
     // A right-click starts no drag and opens no gesture -- it either shows a context menu (if a
-    // caller installed one) or is a plain no-op.
+    // caller installed one) or is a plain no-op. The point under it takes the keys either way: alone, or as the
+    // current one of the selection it is already in.
     if (e.mods.isPopupMenu()) {
         dragKind_ = DragKind::None;
         dragIndex_ = -1;
+        if (hit.kind == CurveHitKind::Node) {
+            if (isSelected(hit.index))
+                setSelection(selection_.selected(), hit.index, selection_.anchor().value_or(-1));
+            else
+                setSelectedIndex(hit.index);
+            repaint();
+        }
         if (onContextMenu)
             onContextMenu(e, hit);
+        else if (hit.kind == CurveHitKind::Node)
+            showPointMenu(hit.index, e.getScreenPosition());
         return;
     }
 

@@ -102,6 +102,8 @@ std::function<void(std::unique_ptr<ModCurveWindowContent>)>& modCurveWindowHookF
 } // namespace test_hooks
 
 /** Opens the enlarged editor, growing out of `anchor`. Null when a test hook took the content. */
-juce::DialogWindow* openModCurveWindow(std::shared_ptr<ModCurveEditTarget> target, juce::Component* anchor);
+/** `openedBy` (may be null): the card control the curve belongs to, which the window stays marked with. */
+juce::DialogWindow* openModCurveWindow(std::shared_ptr<ModCurveEditTarget> target, juce::Component* anchor,
+                                       juce::Component* openedBy = nullptr);
 
 } // namespace synth::ui

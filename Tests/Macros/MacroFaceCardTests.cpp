@@ -14,8 +14,10 @@
 #include "SnippetManager.h"
 #include "TestPaths.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroFaceGeometry.h"
 #include "UI/Macros/MacroCardComponent/MacroFaceMeasure.h"
@@ -150,8 +152,7 @@ TEST(MacroFaceCard, AFacelessMacroKeepsItsStripsAndItsSize) {
     EXPECT_EQ(card->getHeight(), detail::macroCardHeightFor(1));
     EXPECT_EQ(controller.macroCardStripWidths(macroId).first, detail::kMacroCardStripWidth);
     for (const auto& port : controller.macroCardPortLayout(macroId)) {
-        const int x = port.isInput ? detail::kMacroCardJackInsetX
-                                   : synth::LayoutUtil::kSingleWidth - detail::kMacroCardJackInsetX;
+        const int x = synth::ui::jackCentreX(synth::LayoutUtil::kSingleWidth, port.isInput); // a module card's own
         EXPECT_EQ(port.jackPos, juce::Point<int>(x, detail::kMacroPortRowsTop + detail::kMacroPortRowHeight / 2));
     }
 }
@@ -171,7 +172,7 @@ TEST(MacroFaceCard, JacksSitAlongTheTopAndEveryCableEndIsItsPaintedJack) {
 
     int rowsOut = 0, jacksOfStereo = 0;
     for (const auto& port : controller.macroCardPortLayout(p.macroId)) {
-        EXPECT_EQ(port.jackPos.x, port.isInput ? 10 : card->getWidth() - 10);
+        EXPECT_EQ(port.jackPos.x, synth::ui::jackCentreX(card->getWidth(), port.isInput));
         EXPECT_EQ(port.jackPos.y, macro_face::jackY(port.row));
         if (!port.isInput)
             rowsOut = std::max(rowsOut, port.row + 1);

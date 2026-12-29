@@ -44,7 +44,7 @@ public:
     std::function<void()> onGridChanged;
 
     /** The curve grid for the current choice; nullopt when it is free. */
-    std::optional<CurveGrid> grid() const;
+    std::optional<curvegrid::CurveGrid> grid() const;
     pitchgrid::Choice getChoice() const { return choice_; }
     /** Shows `choice` in the rows, as a click would, and remembers it. */
     void setChoice(const pitchgrid::Choice& choice);

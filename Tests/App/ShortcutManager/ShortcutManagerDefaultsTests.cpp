@@ -62,6 +62,7 @@ juce::StringArray panelActionIds() {
         "shapeEditorToolTriangle",
         "shapeEditorToolSaw",
         "shapeEditorToolSquare",
+        "shapeEditorToolSteps",
         // DrumMachineComponent::keyPressed
         "drumMachineToggleHit",
         "drumMachineToggleAccent",
@@ -69,6 +70,10 @@ juce::StringArray panelActionIds() {
         "drumMachineSofter",
         "drumMachineCarryRight",
         "drumMachineCarryLeft",
+        "drumMachineSelectLeft",
+        "drumMachineSelectRight",
+        "drumMachineSelectUp",
+        "drumMachineSelectDown",
         "drumMachinePlayClip",
         "drumMachineRowShorter",
         "drumMachineRowLonger",
@@ -139,6 +144,7 @@ juce::StringArray panelActionIds() {
         "timelineShapeTriangle",
         "timelineShapeSaw",
         "timelineShapeSquare",
+        "timelineShapeNoise",
         "timelineShapeMenu",
         "timelineJumpToLocator1",
         "timelineJumpToLocator2",
@@ -146,8 +152,7 @@ juce::StringArray panelActionIds() {
         "timelineZoomToSong",
         "timelineZoomToLoop",
         "timelineZoomPrevious",
-        // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
-        "timelineClipPrevious",
+        "timelineClipPrevious", // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
         "timelineClipNext",
         "timelineClipAbove",
         "timelineClipBelow",
@@ -160,15 +165,17 @@ juce::StringArray panelActionIds() {
         "timelineClipFadeOutShorter",
         "timelineClipGainUp",
         "timelineClipGainDown",
+        "timelineClipPitchUp",
+        "timelineClipPitchDown",
         "timelineClipDuplicateLinked",
         "timelineSplitAtPlayhead",
         "timelineRenderToAudioTrack",
         "timelineClipReverse",
         "timelineClipNormalize",
-        "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
-        "timelineMoveLaneUp",  // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
+        "timelineClipKeepSelection", // AudioClipEditorComponent::keyPressed, with a selected part
+        "timelineMakeSection",       // TimelineClipLaneArea::keyPressed, with a live range
+        "timelineMoveLaneUp", // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
         "timelineMoveLaneDown",
-        // TimelineTrackHeaderComponent::keyPressed
         "timelineMuteFocusedTrack",
         "timelineSoloFocusedTrack",
         "timelineArmFocusedTrack",
@@ -192,8 +199,10 @@ juce::StringArray panelActionIds() {
         "timelineTakeLaneUp",
         "timelineTakeLaneDown",
         "timelineSoloTake",
+        "timelineMakeSound",
         "timelineCompBar",
         "timelineKeepComposite",
+        "timelineInsertTakeLane",
     };
 }
 
@@ -267,6 +276,9 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportToggleTempoLane",
         // Import MIDI: File menu and command palette.
         "importMidi",
+        // Tap Tempo and the time display cycle: rebindable, no key until the user binds one.
+        "transportTapTempo",
+        "transportCycleTimeDisplay",
         "transportJumpToPreviousMarker",
         // Selection stepping.
         "selectNextModule",

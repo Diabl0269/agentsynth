@@ -25,12 +25,12 @@ int percent(float v) { return juce::roundToInt(v * 100.0f); }
 
 /** "Dot 2 of 4, shape Saw, position X 30%, Y 25%": where the dot is in the list and on the map, in words. */
 juce::String dotTitle(int index, int count, const juce::String& kind, const juce::String& name, float x, float y,
-                      std::optional<float> z) {
+                      std::optional<float> z, const juce::String& more) {
     auto title = "Dot " + juce::String(index + 1) + " of " + juce::String(count) + ", " + kind + " " + name +
                  ", position X " + juce::String(percent(x)) + "%, Y " + juce::String(percent(y)) + "%";
     if (z.has_value())
         title << ", depth " << percent(*z) << "%";
-    return title;
+    return title + more;
 }
 } // namespace
 
@@ -44,16 +44,6 @@ juce::Component* MorphMap::getStripStop(Axis axis) const {
     return axis == Axis::None ? nullptr : stripStops_[(int)axis - 1].get();
 }
 
-/** The Morph Z stop exists only in 3D; turning 3D off while it holds the keyboard hands it to the cursor. */
-void MorphMap::updateDepthStop() {
-    const bool shown = depthOn_ && cursorVisible_;
-    if (!shown && stripStops_[2]->hasKeyboardFocus(false))
-        takeFocus(*cursorStop_);
-    stripStops_[2]->setVisible(shown);
-    if (shown)
-        stripStops_[2]->placeOver(getStripBounds(Axis::Z).expanded(2.0f));
-}
-
 /** The names carry the values ("Dot 2 of 4, shape Saw, position X 30%, Y 25%", "Morph cursor, X 0.40, Y 0.62"): the
     stop is a plain focusable element, so its title is what a screen reader speaks when focus lands on it and after
     each key step. This runs on every move, insert, removal and rename, so the index and count never go stale. */
@@ -63,17 +53,25 @@ void MorphMap::refreshStopNames() {
         const auto& dot = dots_[(size_t)i];
         const auto name = dotName(i);
         dotStops_[(size_t)i]->setComponentID("morphDot" + juce::String(i)); // test mode finds a dot by index
-        dotStops_[(size_t)i]->setTitle(
-            dotTitle(i, (int)dots_.size(), kind, name, dot.x, dot.y, depthOn_ ? std::optional(dot.z) : std::nullopt));
+        juce::String more;
+        for (int axis = 1; depthOn_ && axis < kHiddenAxes; ++axis)
+            if (isAxisActive(axis))
+                more << ", " << words_.axis << " " << (axis + 3) << " " << percent(dot.extra[(size_t)(axis - 1)])
+                     << "%";
+        dotStops_[(size_t)i]->setTitle(dotTitle(i, (int)dots_.size(), kind, name, dot.x, dot.y,
+                                                depthOn_ ? std::optional(dot.z) : std::nullopt, more));
         dotStops_[(size_t)i]->setDescription(words_.dot + " on the " + words_.map.toLowerCase());
         dotStops_[(size_t)i]->setTooltip(name + " - drag to move, double-click to delete, Return for its menu");
     }
     cursorStop_->setComponentID("morphCursor"); // test mode finds the cursor and the strips by id
     stripStops_[0]->setComponentID("morphStripX");
     stripStops_[1]->setComponentID("morphStripY");
-    stripStops_[2]->setComponentID("morphStripZ");
-    cursorStop_->setTitle(words_.cursor + ", " + coordinateText(cursor_.x, cursor_.y) +
-                          (depthOn_ ? ", Z " + juce::String(ringDepth_, 2) : juce::String()));
+    juce::String depths = depthOn_ ? ", Z " + juce::String(ringDepth_, 2) : juce::String();
+    for (int axis = 1; depthOn_ && axis < kHiddenAxes; ++axis)
+        if (isAxisActive(axis))
+            depths << ", " << words_.axis << " " << (axis + 3) << " "
+                   << juce::String(ringExtra_[(size_t)(axis - 1)], 2);
+    cursorStop_->setTitle(words_.cursor + ", " + coordinateText(cursor_.x, cursor_.y) + depths);
     cursorStop_->setDescription("Where the " + kind + "s are blended");
     cursorStop_->setTooltip(words_.cursor + " - drag to blend " + kind + "s");
     stripStops_[0]->setTitle(words_.axis + " X, " + juce::String(cursor_.x, 2));
@@ -82,14 +80,7 @@ void MorphMap::refreshStopNames() {
     stripStops_[1]->setTitle(words_.axis + " Y, " + juce::String(cursor_.y, 2));
     stripStops_[1]->setDescription("Slider for the " + words_.ring + "'s vertical position");
     stripStops_[1]->setTooltip(words_.axis + " Y - drag to move the " + words_.ring + " up and down");
-    const int target = depthTarget();
-    const bool onDot = target >= 0;
-    stripStops_[2]->setTitle(onDot ? dotName(target) + " depth, " + juce::String(dots_[(size_t)target].z, 2)
-                                   : words_.axis + " Z, " + juce::String(ringDepth_, 2));
-    stripStops_[2]->setDescription(onDot ? "Slider for the selected " + kind + "'s depth"
-                                         : "Slider for the " + words_.ring + "'s depth");
-    stripStops_[2]->setTooltip(onDot ? "Depth of the selected " + kind + " - drag up and down"
-                                     : words_.axis + " Z - drag to move the " + words_.ring + " in depth");
+    refreshHiddenStopNames();
 }
 
 juce::String MorphMap::dotName(int index) const {
@@ -211,7 +202,8 @@ std::vector<juce::Component*> MorphMap::getWalkStops() const {
     add(cursorStop_.get());
     add(stripStops_[0].get());
     add(stripStops_[1].get());
-    add(stripStops_[2].get());
+    for (int i = 2; i < 6; ++i)
+        add(stripStops_[i].get());
     return stops;
 }
 
@@ -322,14 +314,17 @@ void MorphMap::showDotMenu(int index, bool fromKeyboard) {
                            });
 }
 
-void MorphMap::showBackgroundMenu() {
+void MorphMap::showBackgroundMenu(bool fromKeyboard) {
     juce::PopupMenu menu;
     extendMenu(menu);
+    const auto area = menuAreaAt(fromKeyboard ? getCursorCentre() : getPlotArea().getCentre(), kDotRadius + 5.0f);
     if (showMenu) {
-        showMenu(menu, menuAreaAt(getPlotArea().getCentre(), 4.0f));
+        menuFromKeyboard_ = fromKeyboard;
+        showMenu(menu, area);
+        menuFromKeyboard_ = false;
         return;
     }
-    menu.showMenuAsync(synth::ui::contextMenuOptions(std::nullopt));
+    menu.showMenuAsync(synth::ui::contextMenuOptions(fromKeyboard ? std::optional(area) : std::nullopt));
 }
 
 /** A screen area centred on a point of this map and reaching `reach` px each way, which a menu or popover opens beside:
@@ -356,11 +351,15 @@ bool MorphMap::showContextMenuForKeyboardFocus() {
             showDotMenu(i, true);
             return true;
         }
-    for (const Axis axis : {Axis::X, Axis::Y, Axis::Z})
+    for (const Axis axis : {Axis::X, Axis::Y, Axis::Z, Axis::Morph4, Axis::Morph5, Axis::Morph6})
         if (cursorVisible_ && stripStops_[(int)axis - 1]->hasKeyboardFocus(false)) {
             showStripMenu(axis);
             return true;
         }
+    if (extendMenu && (hasKeyboardFocus(false) || cursorStop_->hasKeyboardFocus(false))) {
+        showBackgroundMenu(true);
+        return true;
+    }
     return false;
 }
 

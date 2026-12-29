@@ -12,6 +12,8 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Modules/ThresholdMeterSource.h"
+#include "UI/Graph/RestoreGlideKey.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/ModuleViews/BandMeterComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/GainReductionMeterComponent.h"
@@ -36,7 +38,11 @@ std::unique_ptr<juce::Component> createThreshold(juce::AudioProcessor& module) {
     auto* src = dynamic_cast<ThresholdMeterSource*>(&module);
     if (src == nullptr)
         return nullptr;
-    return std::make_unique<ThresholdControlComponent>(*src, thresholdSliderParam(module));
+    auto* param = thresholdSliderParam(module);
+    auto view = std::make_unique<ThresholdControlComponent>(*src, param);
+    if (auto* slider = view->getSlider())
+        ui::glideOnRestore(*slider, ui::restoreGlideKey(module, *param));
+    return view;
 }
 
 int thresholdHeight(juce::AudioProcessor& module) {

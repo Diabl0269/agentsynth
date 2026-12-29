@@ -1,11 +1,13 @@
 // StepGridRandomizePanel.cpp -- the Randomize popover's controls and layout.
 #include "StepGridRandomizePanel.h"
-#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
+
+std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h; not included, that header is wide
 
 namespace {
 
@@ -44,7 +46,9 @@ StepGridRandomizePanel::StepGridRandomizePanel(const sequencer_ops::RandomizeSet
     };
     addAndMakeVisible(range_);
 
-    density_ = std::make_unique<synth::ui::FineDragSlider>(juce::Slider::LinearHorizontal, juce::Slider::NoTextBox);
+    density_ = makeFineDragSlider();
+    density_->setSliderStyle(juce::Slider::LinearHorizontal);
+    density_->setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
     density_->setRange(0.0, 100.0, 1.0);
     density_->setValue(std::round(settings_.density * 100.0f), juce::dontSendNotification);
     density_->setTitle("Steps that play");
@@ -106,7 +110,7 @@ void StepGridRandomizePanel::applyColours() {
 
 void StepGridRandomizePanel::lookAndFeelChanged() { applyColours(); }
 
-void StepGridRandomizePanel::paint(juce::Graphics& g) { g.fillAll(theme::themeOf(*this).colors.surfaceHi); }
+void StepGridRandomizePanel::paint(juce::Graphics& g) { theme::fillPopoverContent(g, *this); }
 
 void StepGridRandomizePanel::resized() {
     auto area = getLocalBounds().reduced(kPad);

@@ -215,10 +215,11 @@ never shown on hover; the title and description still reach a screen reader.
 "Open EQ Window" button. It is a content-only `juce::Component`, the same pattern as
 `SettingsWindow`; the caller wraps it in a `juce::DialogWindow` via `LaunchOptions::launchAsync()`.
 It hosts a second `EQCurveComponent` over the same module at 820x494 (resizable), the band strip under it, and a
-toolbar of the spectrum toggle and the Compare button, with room kept beside it for a Suggest button
-(`kReservedToolbarSlotWidth`), and a hint line between the curve and the chips (below). Escape ends a solo the window's curve started, else closes it. The curve in this window edits with the same keys as the
+toolbar of the spectrum toggle, the Compare button and the Suggest button (`kReservedToolbarSlotWidth` is their room),
+and a hint line between the curve and the chips (below). Escape ends a solo the window's curve started, else stops a
+Suggest or drops its suggestion, else closes the window. The curve in this window edits with the same keys as the
 card's curve (see the EQ curve's Keyboard table above); Tab visits the curve, the band chips (the selected one's power
-and headphones), the spectrum toggle and Compare, with the clash labels of a comparison and the hint line's link
+and headphones), the spectrum toggle, Compare, Suggest and a suggestion's row, with the clash labels of a comparison and the hint line's link
 between the curve and the chips.
 
 `ModuleComponent` holds the dialog as a `Component::SafePointer` and **deletes it in
@@ -270,6 +271,44 @@ The code is in `Source/UI/ModuleViews/EQCompare/`. `EQCompare` owns the parts an
 - **In the plugin** only this project's tracks can be heard, and the list says so.
 
 Guards: `EQCompare*` in `Tests/UI/ModuleViews/EQCompare/` and `CompareChannels.*`.
+
+### Suggesting bands
+
+The window's Suggest button listens to 8 seconds of what the EQ puts out and offers up to a few broad bands that even it
+out. They show as a dashed curve with hollow dots over the user's own and are heard at once; nothing is written until
+Apply. How the bands are found: [Suggesting bands](../modules/fx-modules.md#suggesting-bands); how they are heard without
+being saved or printed: [Trying a suggestion](../modules/fx-modules.md#trying-a-suggestion).
+
+The code is in `Source/UI/ModuleViews/EQSuggest/`. `EQSuggest` owns the parts and is made by `EQWindow::compareWith`:
+
+| Part | Does |
+|---|---|
+| `EQSuggestModel` | the states (idle, waiting for sound, listening, showing), the preview in the module, Apply |
+| `EQSuggestMeasure` | what was heard: one mean power per band over 8 s of sound, then frozen by value |
+| `EQSuggestGhost` | the dashed curve and hollow dots, eased. Drawn from the curve's hook `paintOverCurve` |
+| `EQSuggestButton`, `EQSuggestBar` | the button; the row under the toolbar with Amount, Before and After, Dismiss, Apply |
+| `EQSuggestText` | every word of it |
+
+- **What it hears**: the balance comes from the EQ's own output, before the fader, so a fader never changes the answer.
+  With tracks ticked in Compare it also hears the edited channel and the ticked ones after their faders, and only
+  compares those two with each other. It works with nothing ticked.
+- **What counts**: only sounding time. Before it counts it waits until the spectrum's window and release hold nothing
+  from before (a preview, a solo). An edit of the EQ, a solo or a changed tick starts the count again; automation of a
+  band does not, its curve is averaged instead.
+- **Free bands**: only slots the EQ does not show are used. Bands the user adds while a suggestion shows push out its
+  weakest at once, so Apply writes exactly what was heard.
+- **Apply** is one undo step for all bands and selects them. Amount scales the gains; at 0 % Apply is off.
+- **It ends** with Apply, Dismiss, Escape, an undo or redo, closing the window, or when no slot is left.
+- **Nothing pops**: the row slides in and the curve gives it the height; the dashed curve grows out of the user's own,
+  and goes back into it, or stands still while the real bands arrive under it. Under Reduce Motion it only fades.
+- **The hint line** keeps saying which side plays and that Escape drops the bands for as long as they show; what
+  Amount does stands in for it for a moment.
+- **When there is none** the hint line says why: already even, all 24 bands in use, muted, bypassed, a frozen track, or
+  another window trying one. The button is dimmed then but still answers.
+- **Keys**: Return presses the button; Tab goes Compare, Suggest, Amount, Before/After, Dismiss, Apply. Amount: arrows
+  5 %, with Shift 1 %. Return turns Before/After over. Space stays play and stop.
+
+Guards: `EQSuggest*` in `Tests/UI/ModuleViews/EQSuggest/`.
 
 ## ScopeComponent
 
@@ -393,7 +432,7 @@ Position (Warp) cable at the end of the last audio block while a note sounds, th
 with the sound, and a released note or a removed cable settles it on the knob. What counts as
 "sounding" is in [wavetable](../modules/wavetable.md#the-display). Between the audio thread's values
 the drawn position glides toward the live one (a one-pole of `kGlideMs`, 60 ms, under full
-Animations; a jump under Reduce Motion or Off, `motionMs`). The 15 Hz tick notices a moving position or warp
+Animations; a jump under Reduce Motion or Off, `motionMs`). Another table's wave eases in over 160 ms the same way. The 15 Hz tick notices a moving position or warp
 and starts a `MotionFramePump`, which draws it on display-rate frames until it rests (the tick never speeds
 up; test mode: `positionFramesPerSecond`). Getter, glide and frames:
 `WavetableLiveDisplayTests.cpp`. The guard over every display that does the same is
@@ -643,6 +682,17 @@ bigger one) and, held, glides it on (`MorphMapGlide`, the timeline cursor glide'
 second; two arrows are diagonal; one gesture for the whole hold; a refresh keeps the existing `Stop`s so the focused one
 survives), Return opens a dot's menu (Edit first), Delete removes it and focuses the next dot, F2 renames it, Shift+F10 opens its menu (a slider's too), Escape returns to the map.
 A press on a dot, the cursor or a slider (and a key step on any of them) shows a value readout beside the map (`MorphMapDragReadout.cpp`): the bare number ("0.42") for a slider, "X: 0.40, Y: 0.62" for the cursor and a dot, two decimals like the XY pad. It never covers the map: it is a `PointerChip` (a click-through child of the top-level component, so the map does not clip it) placed below the map under the X thumb, left of it level with the Y thumb, right of it level with a dot or the cursor, and on the opposite or another side when the window has no room or another control is there. It fades 160 ms in and 110 ms out, stays while the button is held, and after a key step lingers 1.2 s; hover tips are held off meanwhile. Test mode reports `dragReadout`, `dragReadoutAlpha`, `dragReadoutOverMap` and `topDot` (the dot painted on top) on `morphMapState`. Tests: `MorphMapNamesTests.cpp` (guard `TheReadoutNeverCoversTheMapAndStaysInTheWindow`), `scenarios/morph-map-drag-readout.yaml`.
+**Four corners** (`ShapeMapController::fourCorners`) is the map's one-step setup, on the right-click menu of a dot or of
+empty space, on the Edit shapes button's menu (right-click or Shift+F10; a map only shows from two shapes up) and on
+Shift+F10 from the focused map or cursor, with focus staying on the map. The first four shapes take top left, top right,
+bottom left and bottom right in list order, empty corners get a built-in shape not already used (LFO: soft sine,
+triangle, ramp up, square; Filter: the factory shapes), further shapes stay where they are and the cursor goes to the
+middle. It is applied with the motion of an undo (`AppUndoManager::runAsRestore`), so dots, cursor, knobs and the curve
+under the map ease into place. Only x and y change: every dot keeps its depth (and any further position value) and the cursor keeps its depth.
+An added shape is placed as Add places one: with 3D on at the cursor's depth, with 3D off with no depth stored. Deleting
+shapes afterwards, to fewer than four too, leaves the others in their places. It is one undo step (the cursor gesture brackets the whole graph) and turns a hidden map on. Dots and cursor
+glide there, new dots grow in, and the cursor ignores the modulated reading until audio has caught up.
+
 Overlapping dots stack by what was touched last (press, drag, key step, Tab or screen-reader focus, a pick by the
 owner): that dot is painted on top, and a press takes the topmost dot drawn under the pointer, else the nearest
 (`getStackOrder`, `dotAt`). Untouched dots keep list order; a rename keeps its level. Each map (card, shape window)
@@ -654,4 +704,6 @@ cursor's callbacks. The plot runs to the right edge, less a 6 px margin (`kPlotM
 lands on a slider (it lands on the Morph X / Y knob), and a right-click opens that knob's menu (`stripAt`,
 `stripAnchor`). Tab order: the map, each
 dot, the cursor, the X slider, the Y slider. With the module's 3D switch on, a third slider (Morph Z) takes the right
-edge and is the last Tab stop: see [3D](../modules/custom-filter.md#3d) (`MorphMapDepth.cpp`).
+edge: see [3D](../modules/custom-filter.md#3d) (`MorphMapDepth.cpp`). Directions 4 to 6 add a bar each to its right
+(`MorphMapDirections.cpp`, `setDirections`), every bar 20 px apart, and a caption above the plot names what they set; the
+bars are the last Tab stops, in order: see [Morph 4, 5 and 6](../modules/custom-filter.md#morph-4-5-and-6).

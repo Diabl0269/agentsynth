@@ -20,6 +20,18 @@ juce::String changeRowText(const PlanChangeRow& row) {
     return parts.joinIntoString(" ");
 }
 
+// "Drop, 32 bars, Am F, full": what a question about a plan's arrangement needs.
+juce::StringArray sectionLines(const songsteps::SongPlan& plan) {
+    juce::StringArray lines;
+    for (const auto& section : plan.sections) {
+        juce::StringArray facts{section.name, juce::String(section.bars) + " bars", section.chords,
+                                section.description.substring(0, 80)};
+        facts.removeEmptyStrings();
+        lines.add(facts.joinIntoString(", "));
+    }
+    return lines;
+}
+
 bool songCardIsTarget(const SongSession& song) {
     return song.phase == SongSession::Phase::ready || song.phase == SongSession::Phase::built;
 }
@@ -154,11 +166,30 @@ void AIChatComponent::CardReply::clear() {
     syncLit();
 }
 
-void AIChatComponent::CardReply::setAnchor(std::int64_t id) { anchor = indexOf(id) >= 0 ? id : 0; }
+void AIChatComponent::CardReply::setAnchor(std::int64_t id) {
+    anchor = indexOf(id) >= 0 ? id : 0;
+    setQuestion(false, 0);
+}
+
+void AIChatComponent::CardReply::setQuestion(bool isQuestion, std::int64_t planId) {
+    question = isQuestion;
+    waitingPlan = isQuestion ? planId : 0;
+}
 
 juce::String AIChatComponent::CardReply::modelText(const juce::String& userText) {
-    const int index = indexOf(anchor);
-    lastModel = index < 0 ? userText : cardreply::build(quoteOf(chat.messages[(size_t)index]), userText);
+    const int anchored = indexOf(anchor);
+    const int index = anchored >= 0 ? anchored : indexOf(waitingPlan);
+    lastModel = userText;
+    if (index >= 0) {
+        const auto& card = chat.messages[(size_t)index];
+        auto quote = quoteOf(card);
+        if (question) {
+            quote.use = anchored >= 0 ? cardreply::Quote::Use::question : cardreply::Quote::Use::waiting;
+            if (card.song)
+                quote.sections = sectionLines(card.song->reply.plan);
+        }
+        lastModel = cardreply::build(quote, userText);
+    }
     return lastModel;
 }
 

@@ -166,10 +166,16 @@ TEST(CardBodyConditions, ASwappedOutControlIsNeverInTheMoreRow) {
         const int index = plan.findParam(paramId);
         EXPECT_EQ(std::count(plan.more.begin(), plan.more.end(), index), 0) << paramId;
     }
-    EXPECT_EQ(body->getMoreButton()->getTitle(), "More controls (" + juce::String((int)plan.more.size()) + ")");
+    // The LFO's own rule takes Morph Z out while the map's 3D switch is off, so the row counts one fewer.
+    EXPECT_EQ(body->shownMoreCount(), (int)plan.more.size() - 1);
+    EXPECT_EQ(body->getMoreButton()->getTitle(), "More controls (" + juce::String(body->shownMoreCount()) + ")");
 
     body->setMoreUnfolded(true);
     EXPECT_FALSE(widget(canvas, id, "rateHz")->isVisible()) << "unfolding More never shows a swapped-out control";
+    EXPECT_FALSE(widget(canvas, id, "morphZ")->isVisible()) << "nor one a rule has taken out";
+    flip(canvas, id, "morph3d", 1.0f);
+    EXPECT_TRUE(widget(canvas, id, "morphZ")->isVisible());
+    EXPECT_EQ(body->getMoreButton()->getTitle(), "More controls (" + juce::String((int)plan.more.size()) + ")");
 }
 
 TEST(CardBodyConditions, AConditionalSectionGrowsTheCardPushesANeighbourAndGivesItBack) {

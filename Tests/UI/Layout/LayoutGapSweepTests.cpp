@@ -506,19 +506,13 @@ protected:
         mc_->resized();
     }
 
-    // The Undo History is judged in a pass of its own: open beside the Library and the AI panel at this width it leaves
-    // the main view narrower than the Timeline's transport bar can lay out in (a known gap of that bar, listed on its
-    // ticket), so the other regions are judged with it closed.
+    // Every region with the Undo History open beside the Library and the AI panel: the narrowest the main view gets at
+    // this width, which the Timeline's transport row answers by folding.
     void checkRegions(Findings& findings, const std::string& suffix, int token) {
         const auto regions = openRegions();
-        setUndoHistoryOpen(false);
-        for (const auto& region : regions)
-            if (region.id != "undoHistory")
-                checkRegion(findings, region, suffix, token);
         setUndoHistoryOpen(true);
         for (const auto& region : regions)
-            if (region.id == "undoHistory")
-                checkRegion(findings, region, suffix, token);
+            checkRegion(findings, region, suffix, token);
     }
 
     void setUndoHistoryOpen(bool open) {

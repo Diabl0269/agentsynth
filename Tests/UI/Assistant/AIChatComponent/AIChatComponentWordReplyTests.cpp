@@ -789,10 +789,10 @@ TEST_F(AIChatComponentTest, PresetsSamplesAndTheProjectAreAddedInOrderNoneTwiceA
     EXPECT_FALSE(chips.addSample("kick_09.wav", "")) << "nor the same sample";
     EXPECT_FALSE(chips.addWholeProject()) << "the project at most once";
     EXPECT_FALSE(chips.addPreset("  ")) << "no name, no chip";
-    EXPECT_EQ(chips.addedTexts(), "Preset: Night Bass|Preset: Poly Pad|Sample: kick_09.wav|Whole project")
-        << "presets, then samples, then the project, each in the order added";
-    EXPECT_EQ(chips.chipTexts(), "Preset: Night Bass | Preset: Poly Pad | Sample: kick_09.wav | Whole project");
-    EXPECT_TRUE(chips.chipRow->chip(0).getTooltip().contains("Added preset: Night Bass (modules: Saw, Filter)"));
+    EXPECT_EQ(chips.addedTexts(), "Whole project|Sample: kick_09.wav|Preset: Night Bass|Preset: Poly Pad")
+        << "in the order added";
+    EXPECT_EQ(chips.chipTexts(), "Whole project | Sample: kick_09.wav | Preset: Night Bass | Preset: Poly Pad");
+    EXPECT_TRUE(chips.chipRow->chip(2).getTooltip().contains("Added preset: Night Bass (modules: Saw, Filter)"));
     for (int i = 0; i < 4; ++i)
         chips.addSample("s" + juce::String(i) + ".wav");
     EXPECT_EQ(chips.chipRow->count(), 8);
@@ -805,7 +805,7 @@ TEST_F(AIChatComponentTest, TheXRemovesAnAddedChipWhateverElseTheRowHoldsAndTheP
     AddRig rig;
     sc::add(rig.selected, sc::cardsPart({"Filter"}));
     rig.chips().poll();
-    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Cutoff on Filter")});
     rig.chips().addPoint(1, "Bass");
     rig.chips().addPreset("Night Bass", "d");
     rig.chips().addSample("kick.wav");
@@ -814,18 +814,18 @@ TEST_F(AIChatComponentTest, TheXRemovesAnAddedChipWhateverElseTheRowHoldsAndTheP
         rig.chips().poll();
     EXPECT_EQ(rig.chips().addedTexts(), "Preset: Night Bass|Sample: kick.wav") << "the 5 Hz read does not drop them";
 
-    rig.chips().chipRow->removeButton(3).onClick();
+    rig.chips().chipRow->removeButton(2).onClick();
     EXPECT_EQ(rig.chips().addedTexts(), "Sample: kick.wav");
     EXPECT_EQ(rig.chips().pointCount(), 1) << "the point stays";
     EXPECT_EQ(rig.chips().chipRow->count(), 4);
-    EXPECT_EQ(rig.chips().chipRow->texts(), "Selected: Filter | About: Cutoff on Filter | Bass | Sample: kick.wav");
-    rig.chips().chipRow->removeButton(3).onClick();
+    EXPECT_EQ(rig.chips().chipRow->texts(), "Bass | About: Cutoff on Filter | Sample: kick.wav | Selected: Filter");
+    rig.chips().chipRow->removeButton(2).onClick();
     EXPECT_EQ(rig.chips().addedTexts(), "");
     rig.chips().poll();
     EXPECT_EQ(rig.chips().chipRow->count(), 3);
 }
 
-TEST_F(AIChatComponentTest, SendTakesTheAddedChipsAndPutsTheirLinesInTheModelText) {
+TEST_F(AIChatComponentTest, SendPutsTheAddedChipsLinesInTheModelTextAndKeepsThem) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     AddRig rig;
     rig.chips().addPreset("Night Bass", "modules: Saw, Filter");
@@ -838,8 +838,8 @@ TEST_F(AIChatComponentTest, SendTakesTheAddedChipsAndPutsTheirLinesInTheModelTex
         "Sample: kick_09.wav -- one-shot, 0.4 s, Drums\nProject: the whole project\n[End selection]\n"
         "make them fit together"))
         << rig.replies->prompts.strings.getLast();
-    EXPECT_EQ(rig.chips().addedTexts(), "") << "Send takes them";
-    EXPECT_EQ(rig.chips().chipRow->count(), 0);
+    EXPECT_EQ(rig.chips().addedTexts(), "Preset: Night Bass|Sample: kick_09.wav|Whole project") << "they stay";
+    EXPECT_EQ(rig.chips().chipRow->count(), 3);
 
     const auto& message = rig.chat->wordRepliesForTesting().messagesForTesting()[0];
     EXPECT_EQ(message.text, "make them fit together");
@@ -853,7 +853,7 @@ TEST_F(AIChatComponentTest, SendTakesTheAddedChipsAndPutsTheirLinesInTheModelTex
     EXPECT_TRUE(rig.chips().carriesProject());
 }
 
-TEST_F(AIChatComponentTest, TheWholeProjectMakesAQuestionAnEditRequestOnALocalModel) {
+TEST_F(AIChatComponentTest, AQuestionWithTheWholeProjectIsStillAnsweredInWordsOnALocalModelAndARequestIsAnEdit) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     {
         AddRig rig(/*hosted=*/false);
@@ -863,7 +863,12 @@ TEST_F(AIChatComponentTest, TheWholeProjectMakesAQuestionAnEditRequestOnALocalMo
     AddRig rig(/*hosted=*/false);
     rig.chips().addWholeProject();
     rig.typeAndSend("why is it so slow?");
-    EXPECT_TRUE(rig.replies->lastSchema.isObject()) << "with the project it goes the edit way: the combined schema";
+    EXPECT_FALSE(rig.replies->lastSchema.isObject()) << "the project goes along to be read, not edited";
+    ASSERT_FALSE(rig.replies->lastConversation.empty());
+    EXPECT_TRUE(rig.replies->lastConversation.back().content.contains("User question: "));
+    rig.chips().addWholeProject();
+    rig.typeAndSend("something slower");
+    EXPECT_TRUE(rig.replies->lastSchema.isObject()) << "a request with the project goes the edit way: combined schema";
     EXPECT_EQ(rig.replies->capabilityCalls, 0);
 }
 
@@ -945,7 +950,7 @@ TEST_F(AIChatComponentTest, ATrackOrClipPickedFromTheMenuJoinsTheAboutChip) {
         << "tracks, then clips; no cards";
     pick(rig.chips(), {"Track or clip"}, "Bass");
     pick(rig.chips(), {"Track or clip"}, "Hook");
-    EXPECT_EQ(rig.chips().chipTexts(), "About: Bass, Hook");
+    EXPECT_EQ(rig.chips().chipTexts(), "About: Bass | About: Hook");
 }
 
 TEST_F(AIChatComponentTest, AnEarlierAICardPickedFromTheMenuBecomesTheCardQuote) {

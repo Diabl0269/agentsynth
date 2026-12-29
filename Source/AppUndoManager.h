@@ -215,7 +215,7 @@ public:
 
     /** One undo step for a tempo / time signature / loop edit the caller already applied; a no-op when equal. */
     void recordTransportChange(std::function<void(const synth::TransportDoc&)> apply, const synth::TransportDoc& before,
-                               const synth::TransportDoc& after);
+                               const synth::TransportDoc& after, bool joinPreviousStep = false);
 
     /**
      * @brief Records a mutation that may touch BOTH the graph and the timeline in a single gesture
@@ -338,6 +338,8 @@ public:
      *  Returns how many steps it moved; 0 while a restore runs. */
     int jumpBy(int steps);
     bool isRestoring() const noexcept { return restoring_; }
+    /** True while a gesture or edit holds a graph capture whose undo step is not pushed yet. */
+    bool isUndoCaptureOpen() { return isCaptureHeld(); }
     /** True while an undo or redo runs, and after it until the next edit begins: for a view that catches up later. */
     bool isLatestStepRestore() const noexcept { return restoring_ || editSerial_ == editSerialAtRestore_; }
     /** True inside an undo/redo step whose after-restore hook will run (an action has fired fireBeforeRestore()). */

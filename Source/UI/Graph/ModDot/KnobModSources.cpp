@@ -5,6 +5,7 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModMatrixEndpoints.h"
+#include "UI/MidiRemote/NodeParamMenu.h"
 
 namespace synth::ui {
 
@@ -99,7 +100,7 @@ KnobModTarget knobModTarget(GraphEditor& editor, juce::AudioProcessorGraph::Node
         if (target.channelIndex != destChannel)
             continue;
         if (const auto* param = module->parameterForModTarget(target))
-            return {param->paramID, param->getName(100)};
+            return {param->paramID, midilearn::paramMenuName(module, *param)};
         return {target.paramId, target.name};
     }
     return {};

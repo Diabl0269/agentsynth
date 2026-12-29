@@ -10,7 +10,9 @@
 #include "ModuleComponent.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/ModuleViews/EQBandChip.h"
@@ -66,10 +68,22 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
             c = lengths;
             afterOwner = 1;
         }
+        // A length knob's picker is the knob's neighbour, not its child: it sorts as the knob, just after it.
+        if (auto* picker = dynamic_cast<synth::ui::NoteLengthKnob::Picker*>(c)) {
+            c = &picker->owner;
+            afterOwner = 1;
+        }
         // The open chip's power and headphones buttons sort as their chip, power then headphones.
         if (auto* chip = dynamic_cast<synth::ui::EQBandChip*>(c->getParentComponent())) {
             afterOwner = c->getX() < chip->getWidth() / 2 ? 1 : 2;
             c = chip;
+        }
+        // The Sampler's Start and End sit on the wave, above the Load row, and move: Tab reads them after that row,
+        // Start then End, wherever they are.
+        if (auto* handle = dynamic_cast<synth::ui::SampleRegionHandle*>(c);
+            handle != nullptr && handle->getTabAfter() != nullptr) {
+            afterOwner += handle->getEdge() == synth::ui::SampleRegionHandle::Edge::Start ? 1 : 3;
+            c = handle->getTabAfter();
         }
         const auto area = getLocalArea(c->getParentComponent(), c->getBounds());
         // The lane grid is read lane by lane, column by column, top to bottom: all its stops share the grid's own
@@ -82,8 +96,8 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
                 y = spot->gridY;
                 x = spot->gridX;
                 laneRank = 1 + (spot->lane * 100 + spot->column) * 100 + spot->row;
-                if (spot->sync)
-                    afterOwner = 2; // the Sync button shares its control's place: it follows the control and its dot
+                if (spot->sync) // the button shares its control's place: after the control and its dot, but before a
+                    afterOwner = spot->feelCell ? -1 : 2; // length knob (Sync, the knob, S T D)
             }
         // The Parametric EQ's two lanes read like a lane grid: Main column first, then Out.
         if (const auto spot = eqLaneStop(c)) {

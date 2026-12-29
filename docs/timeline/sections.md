@@ -28,7 +28,8 @@ open in the piano roll, and by the Settings toggle below.
   from the anchor (the last plain- or Cmd-clicked block) to the clicked one, and a second Shift-click moves the
   run's far end (Finder rules, `ListSelectionModel` in `Source/UI/Timeline/ListSelectionModel.h`, the same model
   the track list uses). Cmd+A with the strip focused selects every block; a click on empty strip clears. Every
-  selected block draws the accent ring; the anchor carries the focus ring and is the block the one-block verbs
+  selected block takes a clip's selected look (a lifted fill and a 2 px rim in its own hue, lighter on a dark theme and darker on a light one, faded in and out),
+  never the accent ring, which means keyboard focus alone; the anchor carries the focus ring and is the block the one-block verbs
   (Rename, V, Make unique, Change colour, Select its clips) act on. A plain press on one of several selected keeps
   the set, so the press can drag it, and narrows to that block on a release that did not drag. A Cmd- or
   Shift-press only changes the selection; a drag after it moves the set when the pressed block is in it. A
@@ -126,7 +127,7 @@ open in the piano roll, and by the Settings toggle below.
   and the placement plays it; one undo step, an outline on the placement and a toast such as "Verse B: Lead has
   its own part now. Switch with the B chip." (`TimelineClipLaneArea::onVariationAdded`).
 - **Strip menu** (right-click empty strip): Make sections from markers.
-- **From a range:** with the Range tool, the range menu's **Make section** (after "Delete range and close
+- **From a range:** with the Range tool, the range menu's **Make section** (after "Delete and close
   gap") or Shift+Cmd+J (`timelineMakeSection`, rebindable) turns the range into a section.
 - **The key from anywhere on the timeline:** Shift+Cmd+J works with focus on the strip, a lane or the panel
   (the panel handles it; MainComponent forwards it while the timeline is shown): it makes a section from the Range
@@ -166,7 +167,7 @@ open in the piano roll, and by the Settings toggle below.
   the pill, so it moves and fades with it). Near a strip end the pill stays inside the strip: the corner beside the line
   squares off as far as the notch needs and the notch's base is cut at the pill's side, so the tip stays exact. Hidden when the pointer is above the strip or after Esc. Its opacity follows the lift;
   when Shift flips the mode the old words fade into the new over 120 ms (`SectionStripMotion::startHintSwap`). While a
-  block is carried, the original keeps no selection outline or focus ring (its ghost wears them), so Shift's cover
+  block is carried, the original keeps no selected look or focus ring (its ghost wears them), so Shift's cover
   mode, which leaves the dimmed original in place, shows no stray box there. Test seam `getDropHintTextForTest`;
   guards `TimelineSectionStripDropHintTest.TheWordsNeverIntersectASectionTheGhostOrTheDropLine` and
   `SectionDropHintLook.*` (every line position and window edge; contrast against the strip, the lane and every grey
@@ -268,6 +269,12 @@ placement with the lowest start; its content is stamped onto every other placeme
   clips are replaced by copies with fresh ids (skipped on a track that would pass `kMaxClipsPerTrack`);
 - per lane, the target's points are replaced by the source's, shifted.
 
+**Source offsets under a tempo change.** An audio clip's offset into its file is in seconds, and repeats may play at
+different tempos, so stamping does not always copy it (`contentForSibling`, `TimelineDocSectionSourceOffsets.cpp`). The
+edit is read against what both placements held before: an offset the edit left alone (gain, move, rename) keeps the
+sibling's own; one advanced by the time between the clip's old start and its new one (a cut, a left trim) advances the
+sibling's by its own time over the same beats. Anything else, or a sibling with no matching clip, is copied.
+
 A clip made by a gesture (an empty-lane double-click or the Draw tool) is cut at the end of the placement it
 starts in (`TimelineDoc::capToPlacementEnd`), so a new clip never crosses into the next section for this sync to
 rewrite. Dragging an existing clip's right edge past its section's end, or its left edge before the section's start, stops there; while it is held a small text beside the pointer says "Make the section longer first" (`SectionLimitHint`, over `PointValueBubble`: it follows the pointer, fades out when dragged back, released, cancelled or hidden, and adds no toast). The Draw tool's drag past the end shows the same text. A plain move drag whose drop would trim a clip shows "Hold Option to grow the section" instead of a toast. Moving (by drag, with the hint above and no toast), copy-dragging, nudging by keyboard, pasting or duplicating a clip so it would run past its section's end trims the clip's end to it (`TimelineDoc::capClipToPlacement`, same undo step) and, outside a move drag, toasts "This clip now ends at its section's end. Hold Option to make the section longer instead." (linked duplicates are not trimmed). An Option copy-drag or Paste and Grow Section (Option+Cmd+V) instead makes the section longer (`TimelineDoc::growSectionsToFit`: to whole bars, every repeat by the same amount, later music and blocks shift, one undo step) and the clip keeps its length; the strip's blocks ease their right edge to the new length (`TimelineSectionStrip::lengthGlide_`, same time and curve as a block gliding to a new start; Reduce Motion and Animations Off follow the shared tween). In the piano roll, Extend (the prompt after resizing notes past the clip end) stops at the section's end, and a clip already ending there gets no prompt. While a note's edge drag is past a clip end that Extend could not follow, the hint "Make the section longer first" shows beside the pointer and no toast follows the release; a held Extend without the hint toasts "To make this clip longer, make the section longer first.".
@@ -295,7 +302,11 @@ section only when its span has the same length and identical content, otherwise 
 `insertTime` and `deleteTime` edit the whole song: clips, lane points, markers and placements all move; a
 placement that strictly contains an insert point stops being a placement and keeps its music. Every op
 validates first and changes nothing when it rejects. While any track is frozen, every op that moves time or sections is
-refused and says why ([locking](freeze.md#locking)). Ops that may split or trim audio take `secondsPerBeat`.
+refused and says why ([locking](freeze.md#locking)). Ops that may split or trim audio
+take `synth::SongTempo` (`TimelineTypes.h`): the tempo now plus the tempo map, so every cut finds its place in
+the file through the song's tempo changes. An op that takes bars out and then opens room (a make-room move, delete
+section and bars) first cuts, under a changing tempo, the clips crossing the later point, while they still sit where
+they were measured. Tempo changes themselves stay on their bars.
 
 ## Motion
 
@@ -343,7 +354,7 @@ A section edit moves the music with the blocks instead of popping it, in the cli
   it covers, and that one's exit starts at the dimmed opacity the drag showed it with (`Ghost::alpha`), never at full.
 - **Settle.** A dropped block is drawn by its ghost until the lift reaches 0, then by the real block. The ghost hands
   over as the same picture: its lifted look (raise, shadow, 1 px outline) goes with the lift, and the at-rest look the
-  real block will have (the 2 px selection outline, the focus ring on the anchor) comes in with `1 - lift`, so no frame
+  real block will have (the selected look, the focus ring on the anchor) comes in with `1 - lift`, so no frame
   of the landing pops.
 
 ## File format

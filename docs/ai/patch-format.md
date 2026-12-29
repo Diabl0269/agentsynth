@@ -60,7 +60,7 @@ is Hz (20 to 20000), not a 0 to 1 fraction. Oscillator has no `frequency` parame
 from the incoming MIDI note (or A4/440 Hz if none is connected) offset by `octave`, `coarse` and
 `fine`.
 
-A Parametric EQ node carries all 24 bands in the schema, catalog, patch context and node JSON (`band1On` ... `band24Slope`; band N's type is `bandNType`, a cut's slope `bandNSlope`); a patch may set any of them (a choice by name or index; an out-of-range one is rejected), and a band the patch leaves out stays off. The "Current patch state" the model is shown is the compact view (`graphToJSON(graph, /*forModel=*/true)`): a band that is off with all six parameters at their defaults is omitted; saving and undo keep every band. The module table in the system prompt lists the per-band parameters once as `bandN...` rows (N = 1-24; the catalog still lists every id), then ends the EQ with a note that bands are added, not slots filled (turn on as many as needed from the first free slot, set `bandNType` and for cuts `bandNSlope`), built from the module's own type and slope names.
+A Parametric EQ node carries all 24 bands in the schema, catalog, patch context and node JSON (`band1On` ... `band24KeyQ`; band N's type is `bandNType`, a cut's slope `bandNSlope`); a patch may set any of them (a choice by name or index; an out-of-range one is rejected), and a band the patch leaves out stays off. The "Current patch state" the model is shown is the compact view (`graphToJSON(graph, /*forModel=*/true)`): a band that is off with all seventeen parameters at their defaults is omitted; saving and undo keep every band. The module table in the system prompt lists the per-band parameters once as `bandN...` rows (N = 1-24; the catalog still lists every id), then ends the EQ with a note that bands are added, not slots filled (turn on as many as needed from the first free slot, set `bandNType` and for cuts `bandNSlope`), built from the module's own type and slope names.
 
 The same registry is exported as JSON by `AIStateMapper::getModuleCatalogJson()` (`Source/AI/AIStateMapper/AIStateMapperCatalog.cpp`; version 1: per authorable module `audioIn` (true when some input is a signal input: a channel reached only through a knob's mod cable, such as the Level of Drum Kit, Pluck and Mallet, does not count), `audioOut`, optional `category` and `params` of `{id, kind: float|choice|bool|int, min, max, default, choices, modulatable}` (`modulatable` is set when a modulation may name the parameter as `destParam`), plus `instrumentTracks` with the `addInstrumentTrack` instruments and the ADSR envelope's params). `AIEvalHarness --dump-module-catalog FILE` writes it; the hosted AI server vendors the output so it sees the real parameter ids. Tests: `Tests/AI/AIStateMapper/AIStateMapperCatalogTests.cpp`.
 
@@ -96,7 +96,7 @@ swoop on a bird call. Tests: `Tests/AI/LfoCurveTrustTests.cpp`.
 The LFO's Custom wave can also be a list of shapes the `morphX` / `morphY` params blend between, in the
 Filter's list format below (`{"shapes": [{"name", "position", "curve"}, ...]}`, the curve being the points
 object above, a bad curve becoming the triangle). It is read under the same caps as the Filter's: at most
-16 shapes, 64 points a curve, 3 map values clamped to 0..1, a name of at most 24 characters of letters,
+16 shapes, 64 points a curve, 6 map values clamped to 0..1, a name of at most 24 characters of letters,
 digits, space and `-`, every other key ignored. A state with a `shapes` key but no usable shape leaves the
 current shapes unchanged; the bare curve object above still sets one shape. The blend is inverse-distance
 over the map, as the Filter's. Tests: `Tests/AI/LfoCustomShapesTrustTests.cpp`.
@@ -179,7 +179,7 @@ a Sequencer or Poly Sequencer) and repairs a stray one before the answer is sent
 from a model anyway. `validatePatch` does not read `state`; the module clamps it. A project edit plan (the chat's Apply) takes
 the same route: its nodes are applied untrusted, so an LFO's curve previews and applies, and a Sampler's `state` is still
 dropped (`Tests/AI/LfoCurveTrustTests.cpp`, `AIChatComponentEditPlanTests.cpp`). The hosted `project.generate` prompt teaches the
-curve from prompt version 14; the app pins that version in `kProjectGeneratePromptVersion` once the server serving it is live.
+curve from prompt version 14.
 
 A `Hosted Plugin` node's `state` also carries the optional key `"cardLayout"` (the per-instance
 knob layout, see [`../control/plugin-card-layout.md`](../control/plugin-card-layout.md)): trusted-only
@@ -362,7 +362,7 @@ The model never writes `"macros"` (still refused above); it asks, and the app bu
   the modules, the macro and its face; a host that cannot group them puts everything back. A host without custom
   modules (`canBuildCustomModules()`, the plugin's and a patch-only apply) refuses a plan that carries one.
 - **The plan card** says it: "Adds a custom module "Wobble Bass" with 3 modules and 3 controls on its face."
-- **Who asks for it.** The hosted prompt (version 14, pinned by `kProjectGeneratePromptVersion`) teaches the key and
+- **Who asks for it.** The hosted prompt (from version 14; the pin is `kProjectGeneratePromptVersion`) teaches the key and
   its schema offers it; the model sends it only when the person asks for one module or a custom module. The app
   accepts it from either provider.
 
@@ -370,6 +370,11 @@ Tests: `Tests/AI/ModuleRequestTests.cpp` (every refusal, a valid request, the ca
 `Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditModuleTests.cpp` (the plan rules through the service, then
 the real host: one undo step, redo, save and reopen).
 Proof: `Tools/ui-verify/scenarios/ai-custom-module-apply.yaml`.
+
+## The quick controls request
+
+A plan root may instead carry `"quickControls"`: controls of a sound the project already has, to put on the front of its
+card. It has its own gate and must be the plan's only change: [quick-controls](quick-controls.md).
 
 ## Type strings round-trip
 

@@ -1,8 +1,7 @@
 // ModuleComponentInteraction.cpp -- automation/parameter callback reflection, macro/poly/dual-IO
 // state application, the module and macro-port right-click context menus, mouse handling (drag,
 // connection, selection, right-click-any-knob automate), and the inline title-rename editor.
-// ModuleComponent is declared in ModuleComponent.h; the rest of its implementation lives in the
-// sibling ModuleComponent*.cpp units next to this one.
+// The rest of ModuleComponent lives in the sibling ModuleComponent*.cpp units next to this one.
 #include "AI/AIStateMapper/AIStateMapper.h" // kMaxModuleDisplayNameChars — one cap for typed and loaded titles
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
@@ -25,6 +24,7 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.h"
 #include "UI/Graph/ControlStyle/ControlStyleMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandleSync.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -40,12 +40,10 @@ using namespace detail;
 
 // Automation -> UI reflection. `sliderParams`/`comboParams` are index-parallel to
 // `sliders`/`comboBoxes` (see the header), so this is a straight linear scan for pointer identity —
-// no name matching, no ambiguity between two params that happen to share a display name. A `param`
-// nobody built a control for (nullptr entries included) simply matches nothing and returns.
+// two params may share a display name. A `param` nobody built a control for matches nothing and returns.
 void ModuleComponent::reflectParameterValue(const juce::AudioProcessorParameter* param, float normalized) {
     if (param == nullptr || module == nullptr)
         return; // nothing to reflect into, or this component is mid-teardown (detachFromProcessor)
-
     if (snapshotsCard_ != nullptr && snapshotsCard_->reflect(param, normalized))
         return;
 
@@ -67,6 +65,7 @@ void ModuleComponent::reflectParameterValue(const juce::AudioProcessorParameter*
         // this is exactly the value the attachment itself would have pushed.
         const double denormalised = static_cast<double>(sliderParams[i]->convertFrom0to1(normalized));
         sliders[i]->setValue(denormalised, juce::dontSendNotification);
+        synth::ui::syncSampleRegionHandle(*sliders[i]);
         return;
     }
 
@@ -92,7 +91,8 @@ void ModuleComponent::reflectParameterValue(const juce::AudioProcessorParameter*
 // `screenAnchor` (screen coordinates) opens the menu beside a control that is not the slider itself (a morph map
 // slider), like showContextMenu's.
 void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* param,
-                                                std::optional<juce::Rectangle<int>> screenAnchor) {
+                                                std::optional<juce::Rectangle<int>> screenAnchor,
+                                                const std::function<void(juce::PopupMenu&)>& extraItems) {
     if (param == nullptr)
         return;
 
@@ -105,6 +105,10 @@ void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* para
     appendMidiLearnMenuItems(menu, param);
     synth::ui::cutoffsnap::appendMenuItems(menu, module, param, sliders[sliderParams.indexOf(param)]);
     synth::appendCardLayoutMenuItems(menu, owner, undoManager, nodeId, cardBody_.get(), param->paramID);
+    if (extraItems) {
+        menu.addSeparator();
+        extraItems(menu);
+    }
     // Through showContextMenuHook_, not showMenuAsync, so a test can capture the built menu headlessly.
     menuAnchor_ = screenAnchor;
     showContextMenuHook_(menu);
@@ -269,6 +273,13 @@ void ModuleComponent::updateDualIOTooltip() {
 }
 
 void ModuleComponent::applyDualIOLayoutChange() {
+    glidePortLayout([this] {
+        updateDualIOTooltip();
+        owner.completeStereoPairConnections(this);
+    });
+}
+
+void ModuleComponent::glidePortLayout(const std::function<void()>& rewire) {
     if (module == nullptr)
         return;
 
@@ -279,8 +290,8 @@ void ModuleComponent::applyDualIOLayoutChange() {
     if (glide != nullptr)
         glide->captureBefore();
     captureLogicalPortMaps();
-    updateDualIOTooltip();
-    owner.completeStereoPairConnections(this);
+    if (rewire)
+        rewire();
     if (!updateLayoutGliding())
         owner.handleModuleResized(this);
     if (glide != nullptr)
@@ -469,7 +480,8 @@ juce::PopupMenu ModuleComponent::buildModuleContextMenu() {
     deleteItem.action = [this] { owner.deleteModule(this); };
     m.addItem(deleteItem);
 
-    synth::ui::asksynthy::appendItem(m, {}); // the press that opened this menu already selected the card
+    // The press that opened this menu already selected the card.
+    synth::ui::asksynthy::appendItem(m, synth::selectionctx::Kind::cards, {});
 
     // This module's own menu also offers the macro it belongs to, as an appended submenu — never folded into the items
     // above, and never built when this module is in no macro (a module in no macro sees no change at all).

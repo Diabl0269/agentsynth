@@ -4,7 +4,20 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/KeyAuditionSoundTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/LoopStretchTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/LoopStretchFileTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/FormulaFromWaveTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/DrawnFormulaTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/WavetableOscillatorModule/WavetableOscillatorModuleDrawnTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/Formula/FormulaPanelGrownTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/Formula/FrameStripTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/AutomationLanes/AutomationLanesLfoShapeTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/ShapeFormulaTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/ShapeFormulaGridTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/WavetableOscillatorModule/WavetableOscillatorModuleLongFormulaTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/Formula/FormulaFieldTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/ShapeLibraryTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/Formula/FormulaPanelTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/WavetableOscillatorModule/WavetableOscillatorModuleFormulaTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/ModuleComponentWavetableFormulaTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/ShapesPlaceTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/ShapeLibraryWindowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/ShapeWindowDropTests.cpp

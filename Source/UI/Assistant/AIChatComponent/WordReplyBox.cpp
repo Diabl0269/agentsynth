@@ -107,6 +107,12 @@ void WordReplyBox::resized() {
     field_.setBounds(row);
 }
 
+void WordReplyBox::lookAndFeelChanged() {
+    const auto muted = synth::theme::themeOf(*this).colors.textMuted;
+    quoteLabel_.setColour(juce::Label::textColourId, muted);
+    field_.setTextToShowWhenEmpty("Reply to this...", muted);
+}
+
 void WordReplyBox::parentHierarchyChanged() {
     // Opened in its own window: the keys go straight to the field, so the reply can be typed at once.
     if (getParentComponent() != nullptr && isShowing())

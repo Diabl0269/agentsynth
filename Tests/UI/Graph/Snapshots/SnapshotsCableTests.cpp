@@ -1,12 +1,29 @@
 // Cables on the snapshot ring and what the card's knobs show: where a cable ends, what a drop on the button offers, the
 // dot's depth drag, and that a knob rests under modulation and never jumps after a hand lets go.
 #include "SnapshotsCardRig.h"
+#include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModMatrixPicker.h"
+#include "UI/Graph/PortPanel/CableCardDrop.h"
+#include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 
 using namespace snapshot_test;
 
 namespace {
+constexpr const char* kOutUuid = "b0510000-0000-0000-0000-000000000003";
+
+std::unique_ptr<synth::ui::ModMatrixPicker> dropOnButton(CardRig& rig) {
+    std::unique_ptr<synth::ui::ModMatrixPicker> picker;
+    synth::ui::test_hooks::snapTargetPickerHookForTest() = [&](auto p) { picker = std::move(p); };
+    rig.dropCable(kLfoUuid, rig.buttonPoint());
+    synth::ui::test_hooks::snapTargetPickerHookForTest() = nullptr;
+    return picker;
+}
+
+int cablesOn(CardRig& rig, int channel) {
+    return rig.editor->getModDot().knobSourceCount(rig.node(kDelayUuid)->nodeID, channel);
+}
+
 int snapX(CardRig& rig) { return rig.snapshots().channelFor(0); }
 
 float depthOf(CardRig& rig) {
@@ -25,7 +42,7 @@ TEST(SnapshotsCables, ADropOnTheButtonIsRefusedWithAReasonUntilThereAreTwoSnapsh
     rig.editor->onDropRefused = [&](const juce::String& text) { said.add(text); };
     for (int saved = 0; saved < 2; ++saved) {
         said.clear();
-        EXPECT_EQ(rig.dropOnButton(), nullptr) << saved;
+        EXPECT_EQ(dropOnButton(rig), nullptr) << saved;
         ASSERT_EQ(said.size(), 1) << saved;
         EXPECT_TRUE(said[0].containsIgnoreCase("two snapshots")) << said[0];
         EXPECT_EQ(rig.engine.getModulationRoutings().size(), 0u);
@@ -34,26 +51,26 @@ TEST(SnapshotsCables, ADropOnTheButtonIsRefusedWithAReasonUntilThereAreTwoSnapsh
         rig.openPanel(); // closes
     }
     ASSERT_EQ(rig.names().size(), 2);
-    EXPECT_NE(rig.dropOnButton(), nullptr);
+    EXPECT_NE(dropOnButton(rig), nullptr);
 }
 
 TEST(SnapshotsCables, ADropOnTheButtonOffersTheRingsInputsAndThePickIsOneUndoStep) {
     CardRig rig;
-    auto picker = rig.dropOnButton();
+    auto picker = dropOnButton(rig);
     ASSERT_NE(picker, nullptr);
     EXPECT_EQ(picker->getVisibleItemTextsForTest(), (std::vector<juce::String>{"Snap X", "Snap Y"}));
     const auto before = rig.json();
     picker->chooseVisibleItemForTest(0);
     rig.tick();
-    EXPECT_EQ(rig.cablesOn(snapX(rig)), 1);
+    EXPECT_EQ(cablesOn(rig, snapX(rig)), 1);
     ASSERT_TRUE(rig.undo.undo());
     EXPECT_EQ(rig.json(), before);
     EXPECT_FALSE(rig.undo.canUndo());
     ASSERT_TRUE(rig.undo.redo());
-    EXPECT_EQ(rig.cablesOn(snapX(rig)), 1);
+    EXPECT_EQ(cablesOn(rig, snapX(rig)), 1);
 
     rig.param("snap3D").setValueNotifyingHost(1.0f);
-    picker = rig.dropOnButton();
+    picker = dropOnButton(rig);
     ASSERT_NE(picker, nullptr);
     EXPECT_EQ(picker->getVisibleItemTextsForTest(), (std::vector<juce::String>{"Snap X", "Snap Y", "Snap Z"}));
 }
@@ -87,7 +104,7 @@ TEST(SnapshotsCables, ACableDroppedOnAPanelKnobModulatesIt) {
     rig.openPanel();
     auto& knob = rig.panel().knob(1);
     rig.dropCable(kLfoUuid, rig.onCanvas(knob, knob.getLocalBounds().toFloat().getCentre()));
-    EXPECT_EQ(rig.cablesOn(rig.snapshots().channelFor(1)), 1);
+    EXPECT_EQ(cablesOn(rig, rig.snapshots().channelFor(1)), 1);
 }
 
 TEST(SnapshotsCables, ADropOnThePanelNeverReachesTheCardUnderIt) {
@@ -217,4 +234,25 @@ TEST(SnapshotsCables, TheButtonsDotKeepsAGapFromTheGlyphInEveryState) {
     const auto glyph = juce::Rectangle<float>(11.0f, 11.0f).withCentre(button.getLocalBounds().toFloat().getCentre());
     EXPECT_GT(at.getDistanceFrom(glyph.getTopRight()), 1.0f);
     EXPECT_LT(reach, 6.0f);
+}
+
+TEST(SnapshotsCables, TheWholeCardLabelStaysAwayFromTheButtonAndTheOpenPanel) {
+    CardRig rig;
+    auto& drop = rig.editor->getPortPanel().cardDrop();
+    const auto labelAt = [&](juce::Point<int> canvasPoint) {
+        const auto screen = rig.canvas().localPointToGlobal(canvasPoint);
+        rig.editor->beginConnectionDrag(rig.cardOf(kLfoUuid), 0, /*isInput*/ false, /*isMidi*/ false, {0, 0});
+        rig.editor->dragConnection(screen);
+        const auto text = drop.labelText();
+        rig.editor->cancelLiveDragGestures();
+        return text;
+    };
+    const auto title = rig.card().getPosition().translated(40, 12);
+    EXPECT_TRUE(labelAt(title).isNotEmpty()) << "beside the button the whole card still takes the cable";
+    EXPECT_TRUE(labelAt(rig.buttonPoint()).isEmpty()) << "the button offers the ring instead";
+
+    rig.openPanel();
+    auto* out = rig.cardOf(kOutUuid);
+    out->setTopLeftPosition(rig.panel().getPosition());
+    EXPECT_TRUE(labelAt(out->getBounds().getCentre()).isEmpty()) << "the card is under the panel";
 }

@@ -137,6 +137,49 @@ TEST_F(AIScopeContext, ANameInsideAnotherWordDoesNotExpand) {
     EXPECT_TRUE(hasNode(currentPatch("BASS, please"), bassUuid));
 }
 
+// Regression test for FRO3338: "the osc's i added" left the oscillator tracks collapsed.
+TEST_F(AIScopeContext, AModuleKindWordExpandsTheTracksThatHoldThatKind) {
+    installScope();
+    auto& graph = patch.engine.getGraph();
+    auto trackIn = graph.addNode(synth::AIStateMapper::createModule("Track In"));
+    auto sampler = graph.addNode(synth::AIStateMapper::createModule("Sampler"));
+    for (auto* node : {trackIn.get(), sampler.get()})
+        node->properties.set("uuid", juce::Uuid().toDashedString());
+    graph.addConnection({{trackIn->nodeID, juce::AudioProcessorGraph::midiChannelIndex},
+                         {sampler->nodeID, juce::AudioProcessorGraph::midiChannelIndex}});
+    graph.addConnection({{sampler->nodeID, 0}, {patch.output->nodeID, 0}});
+    ASSERT_TRUE(editor.makeChannelFromNode(trackIn->nodeID, "Drums"));
+    const auto drumsUuid = nodeUuid(sampler.get());
+
+    const juce::StringArray requests{
+        "create a complex melody with the osc's i added, you can edit them and add fx on them",
+        "detune the osc",
+        "detune the OSCS",
+        juce::String::fromUTF8("detune the osc\xe2\x80\x99s"),
+        "swap the oscillator",
+        "detune my Oscillators",
+        "open the filters"};
+    for (const auto& request : requests) {
+        const auto json = currentPatch(request);
+        EXPECT_TRUE(hasNode(json, leadUuid)) << request;
+        EXPECT_TRUE(hasNode(json, bassUuid)) << request;
+        EXPECT_FALSE(hasNode(json, drumsUuid)) << request;
+    }
+}
+
+TEST_F(AIScopeContext, AModuleKindWordAddsNothingBesideANamedTrackOrInsideAnotherWord) {
+    installScope();
+    const auto named = currentPatch("make the bass osc brighter");
+    EXPECT_TRUE(hasNode(named, bassUuid));
+    EXPECT_FALSE(hasNode(named, leadUuid));
+    for (const char* request : {"oscillate the volume slowly", "add some oscillation", "add fx to it",
+                                "[Selected in the project]\nOscillator\n[End selection]\nadd fx to it"}) {
+        const auto json = currentPatch(request);
+        EXPECT_FALSE(hasNode(json, leadUuid)) << request;
+        EXPECT_FALSE(hasNode(json, bassUuid)) << request;
+    }
+}
+
 TEST_F(AIScopeContext, WithNoContextTheWholePatchIsSentAsBefore) {
     juce::var expected = synth::AIStateMapper::graphToJSON(patch.engine.getGraph(), /*forModel=*/true);
     for (auto& n : *expected.getProperty("nodes", {}).getArray())
@@ -221,4 +264,57 @@ TEST_F(AIScopeContext, ARequestThatNamesEveryTrackCollapsesNothing) {
     ASSERT_TRUE(service.lastContextWasCollapsed());
     currentPatch("tune the lead and the bass"); // both named: nothing left out
     EXPECT_FALSE(service.lastContextWasCollapsed());
+}
+
+class AIScopeContextRoles : public AIScopeContext {
+protected:
+    void renameTrack(const juce::String& from, const juce::String& to) {
+        for (const auto& macro : editor.getMacros().getAll())
+            if (macro.name == from) {
+                editor.getMacros().find(macro.id)->name = to;
+                return;
+            }
+        FAIL() << "no track called " << from;
+    }
+    juce::String addTrack(const juce::String& name) {
+        const auto [trackIn, filter] = addTrackChain(800);
+        EXPECT_TRUE(editor.makeChannelFromNode(trackIn->nodeID, name));
+        return nodeUuid(filter);
+    }
+};
+
+TEST_F(AIScopeContextRoles, ARoleWordOpensTheOnlyTrackOfThatRoleAsItsFullNameDoes) {
+    renameTrack("Bass", "Reese Bass");
+    installScope();
+    const auto byRole = currentPatch("Make the bass darker, but keep my wobble");
+    EXPECT_TRUE(hasNode(byRole, bassUuid));
+    EXPECT_FALSE(hasNode(byRole, leadUuid));
+    EXPECT_EQ(juce::JSON::toString(byRole),
+              juce::JSON::toString(currentPatch("Make the Reese Bass darker, but keep my wobble")));
+
+    const auto prompt = service.buildProjectRequestBody("Make the bass darker")["userPrompt"].toString();
+    EXPECT_FALSE(prompt.contains("- \"Reese Bass\":")) << prompt;
+    EXPECT_TRUE(prompt.contains("- \"Lead\":")) << prompt;
+}
+
+TEST_F(AIScopeContextRoles, ARoleWordThatFitsTwoTracksOpensNeither) {
+    renameTrack("Bass", "Reese Bass");
+    const auto subUuid = addTrack("Sub");
+    installScope();
+    const auto json = currentPatch("make the bass darker");
+    EXPECT_FALSE(hasNode(json, bassUuid));
+    EXPECT_FALSE(hasNode(json, subUuid));
+
+    const auto prompt = service.buildProjectRequestBody("make the bass darker")["userPrompt"].toString();
+    EXPECT_TRUE(prompt.contains("- \"Reese Bass\":")) << prompt;
+    EXPECT_TRUE(prompt.contains("- \"Sub\":")) << prompt;
+    EXPECT_TRUE(prompt.contains("name the track in the request"));
+}
+
+TEST_F(AIScopeContextRoles, ARoleWordNoTrackPlaysOpensNothing) {
+    renameTrack("Bass", "Reese Bass");
+    installScope();
+    const auto json = currentPatch("make the pad wider");
+    EXPECT_FALSE(hasNode(json, bassUuid));
+    EXPECT_FALSE(hasNode(json, leadUuid));
 }

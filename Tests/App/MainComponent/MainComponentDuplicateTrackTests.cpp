@@ -261,14 +261,14 @@ TEST_F(DuplicateTrackTest, AnUnboundTrackIsCopiedWithItsClipsAlone) {
 }
 
 namespace {
-// An unbound audio track holding a recording of three takes with a two-segment comp.
+// An unbound audio track holding a recording of three takes with the first one comped into the second half.
 synth::TrackId addTakenTrack(synth::TimelineDoc& doc) {
     const auto id = doc.addTrack(synth::TrackKind::Audio, "Vox");
     std::vector<synth::Take> takes;
     for (int i = 0; i < 3; ++i)
         takes.push_back({"Audio/take-" + juce::String(i + 1) + ".wav", 0.0, 0.0, 8.0, {}});
-    const int set = synth::addTakeSet(doc, id, takes, 0.5);
-    synth::swipeTakeComp(doc, id, set, 4.0, 8.0, 0, 0.5);
+    EXPECT_TRUE(synth::addTakes(doc, id, takes, {0.5}));
+    EXPECT_TRUE(doc.compTakeLane(doc.getTrack(id)->takeLanes.at(0).id, 4.0, 8.0, 0.5));
     return id;
 }
 
@@ -276,11 +276,25 @@ void expectTakesTravelled(const synth::TimelineDoc& doc, synth::TrackId source, 
     const auto* from = doc.getTrack(source);
     const auto* to = doc.getTrack(copy);
     ASSERT_NE(to, nullptr);
-    ASSERT_EQ(to->takeSets.size(), 1u);
-    EXPECT_EQ(to->takeSets, from->takeSets) << "same takes, same comp picks";
+    const auto expectSameAudio = [](const synth::Clip& now, const synth::Clip& was) {
+        EXPECT_EQ(now.assetRef, was.assetRef);
+        EXPECT_EQ(now.startBeat, was.startBeat);
+        EXPECT_EQ(now.lengthBeats, was.lengthBeats);
+        EXPECT_EQ(now.sourceStartSeconds, was.sourceStartSeconds);
+    };
+    ASSERT_EQ(to->takeLanes.size(), 3u);
+    ASSERT_EQ(from->takeLanes.size(), 3u);
+    for (size_t i = 0; i < from->takeLanes.size(); ++i) {
+        EXPECT_EQ(to->takeLanes[i].name, from->takeLanes[i].name);
+        ASSERT_EQ(to->takeLanes[i].clips.size(), from->takeLanes[i].clips.size());
+        for (size_t c = 0; c < from->takeLanes[i].clips.size(); ++c)
+            expectSameAudio(to->takeLanes[i].clips[c], from->takeLanes[i].clips[c]);
+    }
     ASSERT_EQ(to->clips.size(), from->clips.size());
-    for (const auto& clip : to->clips)
-        EXPECT_TRUE(synth::isCompClipOf(to->takeSets[0], clip.assetRef, clip.startBeat)) << "still a comp clip";
+    for (size_t i = 0; i < from->clips.size(); ++i) {
+        expectSameAudio(to->clips[i], from->clips[i]);
+        EXPECT_TRUE(synth::comesFromTakeLane(*to, to->clips[i])) << "still comped from a lane";
+    }
 }
 } // namespace
 
@@ -295,7 +309,7 @@ TEST_F(DuplicateTrackTest, CmdDKeepsTheRecordedTakesAndCompPicksAndOneUndoRemove
 
     ASSERT_TRUE(mc->getUndoManager().undo());
     ASSERT_EQ(doc().getTracks().size(), 1u) << "one Cmd+Z removes the copy";
-    EXPECT_EQ(doc().getTrack(source)->takeSets.size(), 1u) << "the original keeps its takes";
+    EXPECT_EQ(doc().getTrack(source)->takeLanes.size(), 3u) << "the original keeps its takes";
 }
 
 TEST_F(DuplicateTrackTest, PastingATrackKeepsItsRecordedTakesAndCompPicks) {

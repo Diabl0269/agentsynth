@@ -112,7 +112,9 @@ void DrumKitModule::strikeInstrumentPad(int index, const synth::drums::PadSnapsh
     const float amount = values.level * juce::jlimit(0.0f, 1.0f, velocity);
     if (inbox == nullptr || amount <= 0.0f)
         return;
-    const int pitch = juce::jlimit(0, 127, e.pitch + juce::roundToInt(values.tune));
+    // The sent pitch is what heldPitch_ keeps, so a key change while the note rings still ends the right note.
+    int pitch = juce::jlimit(0, 127, e.pitch + juce::roundToInt(values.tune));
+    pitch += shiftFor(e.followsKey, (float)pitch);
     inbox->push(pitch, juce::jlimit(1, 127, juce::roundToInt(amount * 127.0f)), eventOffset_);
     heldInbox_[(size_t)index] = inbox;
     heldPitch_[(size_t)index] = pitch;

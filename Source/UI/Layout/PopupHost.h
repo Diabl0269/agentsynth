@@ -64,6 +64,8 @@ public:
     bool isOpen() const;
     /** Fades the popover out; nothing when none is open. */
     void close();
+    /** close(), then the keys go where Escape would send them: for content that closes itself after doing its job. */
+    void closeReturningFocus();
     juce::CallOutBox* box() const { return box_.getComponent(); }
     juce::Component* content() const { return content_.getComponent(); }
 

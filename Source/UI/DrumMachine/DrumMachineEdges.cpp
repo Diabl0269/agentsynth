@@ -27,9 +27,8 @@ juce::Rectangle<int> DrumMachineComponent::edgeHandleBounds(int row) const {
     if (c == nullptr || pitch < 0)
         return {};
     const int height = rowHeightOf(slots_[(size_t)row]);
-    const double stepLen = getStepBeats();
-    const int x = static_cast<int>(std::lround(beatToX(c->startBeat + displayedEdge(pitch) * stepLen)));
-    const int stepPx = std::max(1, static_cast<int>(std::lround(stepLen * view_.pixelsPerBeat)));
+    const int x = static_cast<int>(std::lround(beatToX(c->startBeat + shownRowEndBeats(pitch))));
+    const int stepPx = std::max(1, static_cast<int>(std::lround(getStepBeats() * view_.pixelsPerBeat)));
     const int half = juce::jlimit(1, kMaxHandleHalfWidth, stepPx / 3);
     return juce::Rectangle<int>(x - half, rowTop(row), 2 * half + 1, height).getIntersection(gridRegion());
 }
@@ -44,9 +43,7 @@ int DrumMachineComponent::edgeHandleRowAt(juce::Point<int> pos) const {
 }
 
 void DrumMachineComponent::updateEdgeHover(juce::Point<int> pos) {
-    const int row = gesture_.kind == Gesture::Kind::EdgeDrag ? gesture_.cell.row
-                    : clipId_.isValid()                      ? edgeHandleRowAt(pos)
-                                                             : -1;
+    const int row = gesture_.kind == Gesture::Kind::EdgeDrag ? gesture_.cell.row : isOpen() ? edgeHandleRowAt(pos) : -1;
     if (row == hoverEdgeRow_)
         return;
     hoverEdgeRow_ = row;
@@ -86,7 +83,7 @@ void DrumMachineComponent::dragEdgeTo(double x) {
     const auto* c = clip();
     if (c == nullptr)
         return;
-    const double steps = (xToBeat(x) - c->startBeat) / getStepBeats();
+    const double steps = cellGrid().positionOf(xToBeat(x) - c->startBeat);
     const int boundary = static_cast<int>(std::lround(std::clamp(steps, 0.0, 1.0e6)));
     const int length = boundary >= getStepCount() ? 0 : juce::jlimit(1, synth::Clip::kMaxRowLengthSteps, boundary);
     // A press that has not left the edge's own step changes nothing, also when the end lies between two steps.
@@ -112,7 +109,6 @@ void DrumMachineComponent::paintRowEdges(juce::Graphics& g) {
     if (c == nullptr)
         return;
     const auto& colors = synth::theme::themeOf(*this).colors;
-    const double stepLen = getStepBeats();
     g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), kCountFontHeight, juce::Font::plain));
     for (int row = 0; row < static_cast<int>(slots_.size()); ++row) {
         const int pitch = slots_[(size_t)row].lane.pitch;
@@ -122,7 +118,7 @@ void DrumMachineComponent::paintRowEdges(juce::Graphics& g) {
         if (height < 8 || (length <= 0.0 && slides_.count(pitch) == 0 && !handle))
             continue;
         const float alpha = slots_[(size_t)row].reveal;
-        const float x = static_cast<float>(beatToX(c->startBeat + displayedEdge(pitch) * stepLen));
+        const float x = static_cast<float>(beatToX(c->startBeat + shownRowEndBeats(pitch)));
         const float top = static_cast<float>(rowTop(row));
         if (length > 0.0 || slides_.count(pitch) > 0) {
             g.setColour(colors.warning.withMultipliedAlpha(alpha));

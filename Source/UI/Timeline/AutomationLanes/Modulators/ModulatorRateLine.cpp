@@ -3,15 +3,17 @@
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
 
 #include "Modules/LfoRateDivisions.h"
-#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
+
+std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h; not included, that header is wide
 
 namespace {
 constexpr int kControlHeight = 17;
@@ -21,7 +23,7 @@ constexpr float kReadoutFontSize = 9.5f;
 } // namespace
 
 ModulatorRateLine::ModulatorRateLine()
-    : hz_(std::make_unique<synth::ui::FineDragSlider>()) {
+    : hz_(synth::ui::makeFineDragSlider()) {
     setComponentID("modulatorRateLine");
     setInterceptsMouseClicks(false, true); // a press between the controls is the row's
     note_.setChoices(synth::lfoRateDivisions());
@@ -147,7 +149,7 @@ void ModulatorRateLine::paintOverChildren(juce::Graphics& g) {
     if (hz_->isVisible()) {
         g.setColour(synth::theme::themeOf(*this).colors.textPrimary.withMultipliedAlpha(hz_->getAlpha()));
         g.setFont(juce::Font(juce::FontOptions(kReadoutFontSize)));
-        g.drawText(hz_->getTextFromValue(hz_->getValue()), readout_, juce::Justification::centredRight, false);
+        g.drawText(hz_->getTextFromValue(drawnValueOf(*hz_)), readout_, juce::Justification::centredRight, false);
     }
     for (juce::Component* c : std::initializer_list<juce::Component*>{&note_, hz_.get()})
         if (c->isVisible())

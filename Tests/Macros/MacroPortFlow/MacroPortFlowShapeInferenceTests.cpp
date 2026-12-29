@@ -1,6 +1,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MacroPortFlowTestHelpers.h"
 #include "Modules/FX/CompressorModule.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 // Topic: createMacroPortFromDroppedCable (a cable dropped on a collapsed card) and
 // maybeAutoCreateMacroPortsForDrag (a cable dragged across an expanded hull) infer a new macro

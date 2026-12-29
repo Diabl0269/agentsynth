@@ -2,6 +2,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Branding.h"
 #include "Mixer/MixerSends/MixerBusHead.h"
+#include "Modules/FinishBackgroundWork.h"
 #include "Music/SongKey.h"
 #include "PluginEditor.h"
 #include "UserSettings.h"
@@ -85,11 +86,27 @@ void AgentSynthAudioProcessor::changeProgramName(int index, const juce::String& 
 }
 
 void AgentSynthAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    finishBackgroundWorkForOfflineRender();
     engine.prepareForHost(sampleRate, samplesPerBlock, getTotalNumInputChannels(), getTotalNumOutputChannels());
 
     // The inner graph's latency (a hosted plugin's lookahead, compensated inside the graph) is
     // invisible to the DAW unless this wrapper reports it as its own.
     setLatencySamples(engine.getGraphLatencySamples());
+}
+
+void AgentSynthAudioProcessor::setNonRealtime(bool isNonRealtime) noexcept {
+    // The VST3 wrapper says it again before every block.
+    if (isNonRealtime == this->isNonRealtime())
+        return;
+    juce::AudioProcessor::setNonRealtime(isNonRealtime);
+    finishBackgroundWorkForOfflineRender();
+}
+
+// A host's bounce does not wait for a table made in the background, so what is still being made is finished before its
+// first block: a bounce is announced, prepared or given its state on whatever thread the host uses.
+void AgentSynthAudioProcessor::finishBackgroundWorkForOfflineRender() {
+    if (isNonRealtime())
+        synth::finishBackgroundWork(engine.getGraph());
 }
 
 void AgentSynthAudioProcessor::releaseResources() { engine.releaseFromHost(); }
@@ -112,6 +129,7 @@ void AgentSynthAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     for (int i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i)
         buffer.clear(i, 0, buffer.getNumSamples());
 
+    engine.getTransport().setHostOffline(isNonRealtime());
     engine.processHostBlock(buffer, midiMessages);
 
     // producesMidi() is false, so anything the graph left in the buffer (e.g. a Sequencer's note
@@ -199,6 +217,7 @@ void AgentSynthAudioProcessor::setStateInformation(const void* data, int sizeInB
     AIStateMapper::applyJSONToGraph(patch, engine.getGraph(), /*clearExisting=*/true, /*trusted=*/true);
     synth::routeAllBusFeedsThroughChains(engine.getGraph()); // a bus saved with sends on its strip
     engine.getTransport().setSongKey(songKey);
+    finishBackgroundWorkForOfflineRender();
     engine.updateModuleNames(); // a restored second Diva reads "Diva 2" right away
     // This path replaces the graph without going through publishTimeline, so it recounts the
     // mixer's soloed strips itself — a restored session's solo flags live in the strips' extra

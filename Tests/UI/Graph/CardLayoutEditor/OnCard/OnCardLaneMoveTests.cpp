@@ -382,7 +382,10 @@ TEST_F(LaneMoveTest, AnAdsrLookIsReorderedAloneAndNeverMovedToTheOtherLook) {
     ASSERT_TRUE(moved.has_value());
     EXPECT_NE(idsIn(*moved, "stages-time"), idsIn(rig.layout, "stages-time"));
     EXPECT_EQ(idsIn(*moved, "stages-tempo"), idsIn(rig.layout, "stages-tempo")) << "only the look it stands in";
-    EXPECT_EQ(idsIn(*moved, "stages-time").front(), grabbed);
+    const auto order = idsIn(*moved, "stages-time");
+    ASSERT_GE(order.size(), 2u);
+    EXPECT_EQ(order[0], "tempoSync") << "the lane's button is on its title, not a cell to land before";
+    EXPECT_EQ(order[1], grabbed);
 
     EXPECT_FALSE(synth::ui::moveLaneItem(rig.layout, rig.plan, grabbed, tempo, 0).has_value())
         << "the Tempo look is not on the card";

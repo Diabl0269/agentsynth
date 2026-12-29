@@ -341,3 +341,24 @@ TEST(ArrangementContextTest, ManySectionsAreBoundedWithAMoreTail) {
     EXPECT_LE(line.length(), 2000 / 4 + 40) << line.toStdString();
     EXPECT_TRUE(line.contains(" more")) << line.toStdString();
 }
+
+TEST(ArrangementContextTest, ASongThatIsNotFourFourSaysWhichBeatEachBarStartsAt) {
+    juce::AudioProcessorGraph graph;
+    TimelineDoc doc;
+    doc.addTrack(TrackKind::Midi, "Drums");
+
+    const synth::TempoMapData fourFour(120.0, 4, 4);
+    EXPECT_EQ(ArrangementContext::summarize(doc, graph, makeSnapshot(), 2000, &fourFour),
+              ArrangementContext::summarize(doc, graph, makeSnapshot()));
+
+    synth::TempoChangeList changes;
+    changes.count = 1;
+    changes.items[0].bar = 8;
+    changes.items[0].numerator = 4;
+    changes.items[0].denominator = 4;
+    const synth::TempoMapData changing(120.0, 3, 4, changes);
+    const auto summary = ArrangementContext::summarize(doc, graph, makeSnapshot(120.0, 3, 4), 2000, &changing);
+    EXPECT_TRUE(summary.contains("Bars: 3/4 from bar 1 (beat 0, 3 beats a bar); "
+                                 "4/4 from bar 9 (beat 24, 4 beats a bar)"))
+        << summary.toStdString();
+}

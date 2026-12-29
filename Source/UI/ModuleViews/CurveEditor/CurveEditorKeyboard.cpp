@@ -163,6 +163,8 @@ bool CurveEditorComponent::keyPressed(const juce::KeyPress& key) {
         return draw_.stepCount(key == juce::KeyPress(']') ? 1 : -1);
     if (draw_.getPen().has_value() && key == juce::KeyPress::returnKey && onPenApply)
         return onPenApply();
+    if (cornerKeyPressed(key))
+        return true;
     const auto action = pointKeyAction(key);
     if (keyHold_.active() && KeyHold::isArrow(key.getKeyCode()) && keyHold_.anyArrowDown())
         return true; // an arrow joining a running hold (or its auto-repeat): the hold reads it each frame

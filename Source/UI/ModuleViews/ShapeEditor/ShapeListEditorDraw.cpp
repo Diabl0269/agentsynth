@@ -1,5 +1,6 @@
 // ShapeListEditorDraw.cpp -- the shape window's Draw pen: choosing it, remembering it, the button that shows it, and
 // the keyboard route that applies it without a mouse. The stroke itself is CurveDrawGesture (the curve editor owns it).
+#include "Formula/ShapeFormulaRow.h"
 #include "ShapeDrawing.h"
 #include "ShapeListEditor.h"
 #include "ShapeWindowPrefs.h"
@@ -13,7 +14,7 @@ namespace synth::ui {
 namespace {
 
 std::optional<DrawShape> shapeNamed(const juce::String& name) {
-    for (const auto shape : kAllDrawShapes)
+    for (const auto shape : kWindowDrawShapes)
         if (name == drawShapeName(shape))
             return shape;
     return std::nullopt;
@@ -62,7 +63,7 @@ void ShapeListEditor::updatePenButton() {
         return (toolName + " " + toolKeys_.hint(tool)).trimEnd();
     };
     juce::StringArray tools{withKey(std::nullopt)};
-    for (const auto shape : kAllDrawShapes)
+    for (const auto shape : kWindowDrawShapes)
         tools.add(withKey(shape));
     const auto selectKey = toolKeys_.hint(std::nullopt);
     const auto again = selectKey.isEmpty() ? juce::String("Press again") : "Press again or " + selectKey;
@@ -79,6 +80,8 @@ void ShapeListEditor::updatePenButton() {
 
 void ShapeListEditor::setToolKeysAnchor(juce::Component* anchor) {
     toolKeys_.setAnchor(anchor);
+    if (formula_ != nullptr)
+        formula_->setKeysAnchor(anchor);
     updatePenButton();
 }
 
@@ -113,7 +116,7 @@ void ShapeListEditor::setPen(std::optional<DrawShape> pen) {
 }
 
 void ShapeListEditor::applyDrawShape(DrawShape shape) {
-    if (shape == DrawShape::Free || refuseWithoutShape())
+    if (shape == DrawShape::Free || shape == DrawShape::Steps || refuseWithoutShape())
         return;
     const auto range = adapter_->getDrawRange();
     auto stroke = wholeCurveStroke(shape, shapes_[(size_t)selected_].curve, range);
@@ -132,8 +135,9 @@ bool ShapeListEditor::applyPenToSelection() {
         return false;
     if (refuseWithoutShape())
         return true;
-    if (*pen_ == DrawShape::Free) {
-        showStatus("Free draws with the mouse: drag on the curve, or pick another pen to apply from the keyboard");
+    if (*pen_ == DrawShape::Free || *pen_ == DrawShape::Steps) {
+        showStatus(juce::String(drawShapeName(*pen_)) +
+                   " draws with the mouse: drag on the curve, or pick another pen to apply from the keyboard");
         return true;
     }
     const auto& model = curve_.getModel();
@@ -158,8 +162,8 @@ bool ShapeListEditor::applyPenToSelection() {
     return true;
 }
 
-/** The lane Draw tool's own flyout, so the six shapes, their icons and their order are the lane's, with a Select row
-    above them. A pick chooses the tool. Headless tests take the content through the lane's hook instead of a
+/** The lane Draw tool's own flyout, so the shapes, their icons and their order are the lane's, with a Select row above
+    them. A pick chooses the tool. Headless tests take the content through the lane's hook instead of a
     call-out. */
 std::unique_ptr<DrawShapeFlyout> ShapeListEditor::makeDrawFlyout() {
     juce::Component::SafePointer<ShapeListEditor> safe(this);
@@ -168,7 +172,8 @@ std::unique_ptr<DrawShapeFlyout> ShapeListEditor::makeDrawFlyout() {
         [safe](DrawShape shape) {
             if (safe != nullptr)
                 safe->setPen(shape);
-        });
+        },
+        std::vector<DrawShape>{kWindowDrawShapes.begin(), kWindowDrawShapes.end()});
     flyout->setSelectRow(
         {toolKeys_.hint(std::nullopt), !pen_.has_value(),
          [safe] {

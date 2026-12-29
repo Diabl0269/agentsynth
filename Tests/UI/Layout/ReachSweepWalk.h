@@ -24,6 +24,7 @@
 #include "UI/Chrome/CanvasToolbar/CanvasToolbar.h"
 #include "UI/Chrome/ToolbarComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusStepWithin.h"
@@ -453,7 +454,8 @@ private:
             w.queue.emplace_back(f);
     }
 
-    // Walks a ring that shows: Right until the ringed stop repeats, then Down, and queues where focus lands.
+    // Walks a ring that shows: Right until it comes to a stop it has already ringed (the arrows go round), then Down,
+    // and queues where focus lands.
     void walkRing(Walk& w, const std::string& sourceName) {
         const auto* region = registry().findById(w.id);
         if (region == nullptr)
@@ -461,6 +463,7 @@ private:
         // The ring sits where it was last left: Home first, so the walk covers every stop.
         if (auto* f = juce::Component::getCurrentlyFocusedComponent())
             press(w, *f, kHome);
+        std::set<juce::Component*> walked;
         for (int step = 0; step < kRingCap && w.keys < kKeyCap; ++step) {
             const auto* r = registry().findById(w.id);
             RingSource* source = nullptr;
@@ -483,7 +486,7 @@ private:
                           << (after ? describe(*after) : "none") << "\n";
             if (after != nullptr)
                 w.reached.insert(after);
-            if (!source->active() || after == before)
+            if (!source->active() || after == before || !walked.insert(after).second)
                 break;
         }
         if (auto* f = juce::Component::getCurrentlyFocusedComponent(); f != nullptr && w.keys < kKeyCap)
@@ -519,21 +522,25 @@ private:
     }
 
     // The canvas keeps keyboard focus on itself while arrows select cards; Return enters the selected card. Each
-    // visible card is selected and entered in turn so every card's controls are walked.
+    // visible card, a folded macro's included, is selected and entered in turn so every card's controls are walked.
     void enterEachCard(Walk& w) {
         auto& editor = mc_.getGraphEditor();
         if (!inRegion(&editor, w.id))
             return;
-        std::vector<juce::AudioProcessorGraph::NodeID> ids;
+        std::vector<std::function<void()>> selects;
         for (auto* card : editor.getModuleComponents())
             if (card != nullptr && card->getModule() != nullptr && card->isVisible())
-                ids.push_back(card->getNodeId());
+                selects.push_back([&editor, id = card->getNodeId()] { editor.selectModule(id, false); });
+        auto& macros = editor.getMacroController();
+        for (const auto& macro : editor.getMacros().getAll())
+            if (macro.collapsed) // one hidden inside another folded macro has no card, and its Return goes nowhere
+                selects.push_back([&macros, id = macro.id] { macros.selectMacro(id, false); });
         if (verbose())
-            std::cout << "[ reach ] " << scene_ << " / " << w.id << ": entering " << ids.size() << " cards\n";
-        for (auto id : ids) {
+            std::cout << "[ reach ] " << scene_ << " / " << w.id << ": entering " << selects.size() << " cards\n";
+        for (const auto& select : selects) {
             if (w.keys >= kKeyCap)
                 break;
-            editor.selectModule(id, false);
+            select();
             if (!takeFocus(editor))
                 break;
             press(w, editor, kReturn);

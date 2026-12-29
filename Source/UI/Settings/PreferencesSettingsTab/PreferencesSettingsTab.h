@@ -133,6 +133,8 @@ public:
     void setShowSectionsStripEnabled(bool enabled);
     bool isSectionsCoverOnDropEnabled() const;
     void setSectionsCoverOnDropEnabled(bool enabled);
+    bool isTrackButtonsClickedOnlyEnabled() const; // "Track buttons with several tracks selected"
+    void setTrackButtonsClickedOnlyEnabled(bool enabled);
     bool isDoubleClickSpansLocatorsEnabled() const;
     void setDoubleClickSpansLocatorsEnabled(bool enabled);
     bool isAskBeforeRemovingLfoEnabled() const;
@@ -474,6 +476,7 @@ private:
     void persistShareUsageStats(bool enabled);
     void persistShowFollowUpSuggestions(bool enabled);
     void syncFollowUpSuggestionsFromSettings();
+    void syncKeepAddedContextFromSettings();
     void setupAiControls(); // chained from setupUsageStatsControls' tail, before the category picker
     void layoutAiGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches, const SetVisibleFn& setGroupVisible);
     // The agent server rows (...AgentServer.cpp), chained from setupAiControls() and layoutAiGroup().
@@ -752,6 +755,9 @@ private:
     juce::Label sectionsDropLabel;
     juce::ComboBox sectionsDropCombo;
     juce::Label sectionsDropHint;
+    juce::Label trackButtonsLabel;
+    juce::ComboBox trackButtonsCombo;
+    juce::Label trackButtonsHint;
     juce::ToggleButton doubleClickSpansLocatorsToggle{"Timeline: double-click inside the locators spans them"};
     juce::ToggleButton askBeforeRemovingLfoToggle{"Ask before removing an LFO's last destination"};
     juce::ToggleButton toolHintToggle{"Timeline: show the tool name in the status bar when a tool is picked"};
@@ -841,6 +847,7 @@ private:
     // Privacy: opt-in toggle, the "What we collect" link, and the id row shown only while opted in.
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
     juce::ToggleButton applyPlansToggle{"Apply plans by themselves"};
+    juce::ToggleButton keepAddedContextToggle{"Keep added context after sending"};
     std::unique_ptr<synth::ui::AgentServerToggle> agentServerToggle; // the agent server switch; made in setup
     juce::Label agentServerPlainLine, agentServerStatusLabel;
     juce::TextButton agentServerCopyButton{"Copy setup"};

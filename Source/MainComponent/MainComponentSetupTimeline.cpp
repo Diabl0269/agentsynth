@@ -10,6 +10,7 @@
 #include "MainComponentAudioImport.h"
 #include "MainComponentConvertToMelody.h"
 #include "MainComponentInternal.h"
+#include "MainComponentMakeASound.h"
 #include "MainComponentMidiImport.h"
 #include "MainComponentRenderToAudio.h"
 #include "ShortcutManager/AppCommands.h"
@@ -28,11 +29,13 @@
 #include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
+#include "UI/Timeline/TrackSwitches.h"
 #include <algorithm>
 #include <limits>
 
@@ -100,12 +103,27 @@ void MainComponent::wireTimelinePanel() {
         else
             deleteTrackAfterConfirm(id);
     };
-    selectionHost.reorderTracks = [this](const std::vector<synth::TrackId>& order) {
-        performTrackEdit([this, order] {
-            for (size_t i = 0; i < order.size(); ++i)
-                timelineDoc.moveTrack(order[i], static_cast<int>(i));
-        });
+    selectionHost.moveTracks = [this](const std::vector<synth::TrackId>& tracks, int direction) {
+        performTrackEdit([this, tracks, direction] { timelineDoc.stepTracks(tracks, direction, /*pastTracks=*/true); });
         bottomDock.rebuildMixer();
+    };
+    selectionHost.switchSelected = [this](synth::TrackId acted, synth::ui::TrackSwitch which,
+                                          const std::function<void()>& actOnStrip, bool fromKey) {
+        const bool each = trackButtonsActOnClickedOnly();
+        if (each && !fromKey) {
+            actOnStrip();
+            return;
+        }
+        performTrackGroupEdit([&] {
+            actOnStrip();
+            const bool on = synth::ui::trackSwitchState(timelineDoc, &trackChannelLink_, acted, which);
+            for (const auto id : tracksActedOnBy(acted))
+                if (id != acted)
+                    synth::ui::setTrackSwitch(
+                        timelineDoc, &trackChannelLink_, id, which,
+                        each ? !synth::ui::trackSwitchState(timelineDoc, &trackChannelLink_, id, which) : on,
+                        [this](const std::function<void()>& edit) { performTrackEdit(edit); });
+        });
     };
     bottomDock.setTrackSelectionHost(std::move(selectionHost));
     // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.
@@ -131,7 +149,10 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
 
     // Wire the panel to the real transport + persisted settings.
     timelinePanel.setTransport(&audioEngine.getTransport());
-    audioEngine.getTransport().onTimeSignatureChanged = [this] { publishTimelineAndRebindRecorder(); }; // swing steps
+    audioEngine.getTransport().onTimeSignatureChanged = [this] {
+        publishTimelineAndRebindRecorder(); // swing steps
+        timelinePanel.timeSignatureChanged();
+    };
     timelinePanel.getTransportBar().onPlayStarted = [this] {
         countUsage(synth::telemetry::Feature::TimelineUsed); // Play / Stop button or Space started the timeline
     };
@@ -250,12 +271,7 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     // write (that would skip the undo bracket every other track edit goes through). Routed through
     // setOnArmTrack, the sibling forwarder to setOnGraphTopologyChanged/setOnMakeChannelForNode
     // above, rather than reaching through getMixerPanel() to set the panel's callback directly.
-    bottomDock.setOnArmTrack([this](synth::TrackId id) {
-        performTrackEdit([this, id] {
-            if (auto* track = timelineDoc.getTrack(id))
-                timelineDoc.setTrackArmed(id, !track->armed);
-        });
-    });
+    bottomDock.setOnArmTrack([this](synth::TrackId id) { toggleTrackArm(id); });
 
     // A mixer track column dropped in a new place reorders the timeline's tracks too (the mixer lists
     // track strips in timeline order): the same one-undo-step path the track list's own drag uses.
@@ -428,6 +444,13 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().clipProcess().onNormalize = [this](std::vector<synth::ClipId> ids) {
         MainComponentAudioImport::normalizeAudioClips(*this, ids);
     };
+    // The same two on a part selected in the audio clip editor, which cuts the clip as part of the same step.
+    timelinePanel.getClipLaneArea().clipProcess().onReversePart = [this](const auto& parts, const auto& cut) {
+        MainComponentAudioImport::reverseClipParts(*this, parts, cut);
+    };
+    timelinePanel.getClipLaneArea().clipProcess().onNormalizePart = [this](const auto& parts, const auto& cut) {
+        MainComponentAudioImport::normalizeClipParts(*this, parts, cut);
+    };
     // "Render to audio track": the lane area works out the spans; which of those tracks have a mixer channel, and the
     // render itself, need the graph and the engine, so both are answered here.
     timelinePanel.getClipLaneArea().renderableTracks = [this](const std::vector<synth::TrackId>& tracks) {
@@ -435,6 +458,21 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     };
     timelinePanel.getClipLaneArea().onRenderToAudioRequested = [this](std::vector<synth::ui::RenderSpan> spans) {
         MainComponentRenderToAudio::request(*this, spans);
+    };
+    // Make a sound (docs/timeline/take-comping.md#make-a-sound): a track header's menu, a clip's menu and the key all
+    // end here, which flattens what plays and opens the panel out of where it was asked from.
+    timelinePanel.onMakeSoundRequested = [this](synth::TrackId track, juce::Component& header) {
+        if (const auto span = MainComponentMakeASound::spanOfTrack(*this, track))
+            MainComponentMakeASound::open(*this, *span, header.getScreenBounds(), &header);
+        else
+            statusBar.showMessage("Nothing to make a sound from: this track has no clips that play");
+    };
+    timelinePanel.getClipLaneArea().onMakeSoundRequested = [this](synth::ClipId clip, juce::Rectangle<int> area) {
+        auto& lanes = timelinePanel.getClipLaneArea();
+        // A long or scrolled clip's middle can be far off the lanes, so the panel points at the part on screen.
+        const auto shown = area.getIntersection(lanes.getScreenBounds());
+        if (const auto span = MainComponentMakeASound::spanOfClip(*this, clip))
+            MainComponentMakeASound::open(*this, *span, shown.isEmpty() ? area : shown, nullptr, &lanes);
     };
     // Freeze and unfreeze (docs/timeline/freeze.md): the panel decides which (the chip, the menu item, the key, the
     // clip menu); the render and the one undo step are the host's.
@@ -448,9 +486,8 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     // Same division of labour for the authoring gestures: the lane area decides WHICH audio track
     // and WHICH beat (double-click on an empty audio row, or an OS file drop on one), and this owns
     // the import + clip creation, because only it knows the bundle root.
-    timelinePanel.getClipLaneArea().onAudioFileDropped = [this](synth::TrackId track, double startBeat,
-                                                                juce::File file) {
-        importAudioFileToClip(track, startBeat, file, synth::soundbrowser::rememberedLoopTempo(file));
+    timelinePanel.getClipLaneArea().onAudioFileDropped = [this](synth::ClipRow row, double startBeat, juce::File file) {
+        importAudioFileToClip(row, startBeat, file, synth::soundbrowser::rememberedLoopTempo(file));
     };
     // A Stretch edge drag of an audio clip: only this can render and import the stretched copy.
     timelinePanel.getClipLaneArea().onAudioClipStretchRequested = [this](synth::ClipId clip, double startBeat,

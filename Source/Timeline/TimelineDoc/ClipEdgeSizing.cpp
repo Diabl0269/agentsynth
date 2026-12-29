@@ -2,8 +2,11 @@
 // paints a drag's preview from it while the document still holds the clip as it was; the commit then runs
 // the same function inside TimelineDoc::resizeClipEdge, so the two can never disagree.
 #include "ClipEdgeSizing.h"
+#include "Timeline/ClipSourceTime.h"
 #include "Timeline/ControllerLanes.h"
+#include "Timeline/TimelineSnapshot.h"
 #include "TimelineDocInternal.h"
+#include "Transport/TempoMap.h"
 
 #include <algorithm>
 #include <cmath>
@@ -39,18 +42,51 @@ std::vector<MidiNote> stretched(const std::vector<MidiNote>& notes, double facto
     }
     return out;
 }
+
+// The earliest beat an audio clip's left edge can take: where it would read its asset from 0 s. The inverse of the
+// playback mapping (sourcePositionForClipBeat), which is the song's tempo map unless the clip follows the tempo.
+double audioStartFloorBeat(const Clip& clip, const TempoMapData& tempo) {
+    if (!(clip.sourceStartSeconds > 0.0))
+        return clip.startBeat;
+    if (!(clip.sourceBpm > 0.0) && tempo.hasTempoChanges())
+        return std::max(0.0, tempo.beatFromSeconds(tempo.secondsFromBeat(clip.startBeat) - clip.sourceStartSeconds));
+    const double secondsPerBeat = clipSecondsPerBeat(clip, 60.0 / tempo.bpmAtBeat(0.0));
+    return std::max(0.0, clip.startBeat - clip.sourceStartSeconds / secondsPerBeat);
+}
+
+// An audio clip's left Trim: the sound stays where it is in the song, so the read position moves with the edge, by the
+// same mapping playback uses (at a sample rate of 1 it answers in seconds). The end stays put.
+void trimAudioLeft(ClipEdgeResult& result, const Clip& clip, const TempoMapData& tempo) {
+    const double end = result.startBeat + result.lengthBeats;
+    const double floorBeat = audioStartFloorBeat(clip, tempo);
+    const bool atAssetStart = result.startBeat <= floorBeat;
+    result.startBeat = std::max(result.startBeat, floorBeat);
+    result.lengthBeats = end - result.startBeat;
+    result.sourceStartSeconds = atAssetStart && floorBeat > 0.0
+                                    ? 0.0
+                                    : sourcePositionForClipBeat(clip.startBeat, clip.sourceStartSeconds, clip.sourceBpm,
+                                                                result.startBeat, tempo.bpmAtBeat(0.0), 1.0, &tempo);
+    result.fadeInBeats = std::min(clip.fadeInBeats, result.lengthBeats);
+    result.fadeOutBeats = std::min(clip.fadeOutBeats, result.lengthBeats);
+}
 } // namespace
 
 // Right edge: the start stays, Trim and Carry contents both leave the notes alone (a note past the new end
 // is kept, unheard, exactly as resizeClip always did). Left edge: Trim re-bases the notes so they stay on
 // their beat, Carry contents leaves them clip-relative so they travel with the edge. Stretch scales either.
 ClipEdgeResult clipEdgeResult(const Clip& clip, ClipEdge edge, ClipSizingMode mode, double newStartBeat,
-                              double newLengthBeats) {
+                              double newLengthBeats, const TempoMapData* tempo) {
     ClipEdgeResult result;
     result.startBeat = edge == ClipEdge::Left ? newStartBeat : clip.startBeat;
     result.lengthBeats = newLengthBeats;
-    if (!clip.assetRef.isEmpty())
-        return result; // an audio clip has no notes to place
+    result.sourceStartSeconds = clip.sourceStartSeconds;
+    result.fadeInBeats = clip.fadeInBeats;
+    result.fadeOutBeats = clip.fadeOutBeats;
+    if (!clip.assetRef.isEmpty()) { // an audio clip has no notes to place
+        if (edge == ClipEdge::Left && mode == ClipSizingMode::Trim && tempo != nullptr)
+            trimAudioLeft(result, clip, *tempo);
+        return result;
+    }
 
     switch (mode) {
     case ClipSizingMode::Trim:
@@ -130,17 +166,38 @@ double glidedNoteX(ClipNoteGlide glide, double restingX, double restLeft, double
     return restingX;
 }
 
-// The window is the audio the clip plays now: from its source offset for its length in seconds at today's tempo. A
-// ratio above 1 is a shorter clip, as in soundbrowser::LoopTarget.
+namespace {
+
+// Both spans of a stretch in heard seconds, each read through the tempo where it lies: the clip's now, and the
+// dragged one. Empty when either is not a positive length of time.
+struct StretchSpans {
+    double oldSeconds = 0.0, newSeconds = 0.0;
+};
+std::optional<StretchSpans> stretchSpans(const Clip& clip, double newStartBeat, double newLengthBeats,
+                                         const SongTempo& song) {
+    const StretchSpans spans{clipSecondsBetween(clip, clip.startBeat, clip.startBeat + clip.lengthBeats, song),
+                             clipSecondsBetween(clip, newStartBeat, newStartBeat + newLengthBeats, song)};
+    const auto positive = [](double v) { return std::isfinite(v) && v > 0.0; };
+    if (!positive(spans.oldSeconds) || !positive(spans.newSeconds))
+        return std::nullopt;
+    return spans;
+}
+
+} // namespace
+
+// The window is the audio the clip plays now: from its source offset for as long as its span lasts. A ratio above 1 is
+// a shorter clip, as in soundbrowser::LoopTarget.
 // With an origin the same window is read back through it: time t in the clip's asset is offset + t * ratio in the
 // original, so the window, its length and the ratio all convert and the render is one pass over the original.
-std::optional<AudioStretchWindow> audioStretchWindow(const Clip& clip, double newLengthBeats, double secondsPerBeat,
-                                                     bool useOrigin) {
-    if (clip.assetRef.isEmpty() || !std::isfinite(newLengthBeats) || !(newLengthBeats > 0.0) ||
-        !std::isfinite(secondsPerBeat) || !(secondsPerBeat > 0.0) || !(clip.lengthBeats > 0.0))
+std::optional<AudioStretchWindow> audioStretchWindow(const Clip& clip, double newStartBeat, double newLengthBeats,
+                                                     const SongTempo& song, bool useOrigin) {
+    if (clip.assetRef.isEmpty())
         return std::nullopt;
-    const double lengthSeconds = clip.lengthBeats * secondsPerBeat;
-    const double ratio = clip.lengthBeats / newLengthBeats;
+    const auto spans = stretchSpans(clip, newStartBeat, newLengthBeats, song);
+    if (!spans)
+        return std::nullopt;
+    const double lengthSeconds = spans->oldSeconds;
+    const double ratio = spans->oldSeconds / spans->newSeconds;
 
     AudioStretchWindow window;
     if (useOrigin && clip.stretchOrigin) {
@@ -161,25 +218,48 @@ std::optional<AudioStretchWindow> audioStretchWindow(const Clip& clip, double ne
     return window;
 }
 
-double stretchShareOfOriginal(const Clip& clip, double lengthBeats) {
+// An audio clip's share is of heard time, matching the render; a MIDI clip's notes scale in beats.
+double stretchShareOfOriginal(const Clip& clip, double newStartBeat, double newLengthBeats, const SongTempo& song) {
     if (!(clip.lengthBeats > 0.0))
         return 1.0;
     // The origin's ratio is the original's length over the clip's, so the original is the clip's length times it.
-    const double originalBeats = clip.stretchOrigin ? clip.lengthBeats * clip.stretchOrigin->ratio : clip.lengthBeats;
-    return lengthBeats / originalBeats;
+    const double originRatio = clip.stretchOrigin ? clip.stretchOrigin->ratio : 1.0;
+    if (!clip.assetRef.isEmpty())
+        if (const auto spans = stretchSpans(clip, newStartBeat, newLengthBeats, song))
+            return spans->newSeconds / (spans->oldSeconds * originRatio);
+    return newLengthBeats / (clip.lengthBeats * originRatio);
 }
+
+namespace {
+
+// The fades of an audio clip about to stretch to the new span: each keeps the same share of the heard time.
+std::pair<double, double> stretchedFades(const Clip& clip, double newStartBeat, double newLengthBeats,
+                                         const SongTempo& song) {
+    const auto spans = stretchSpans(clip, newStartBeat, newLengthBeats, song);
+    if (!spans) {
+        const double factor = newLengthBeats / clip.lengthBeats;
+        return {clip.fadeInBeats * factor, clip.fadeOutBeats * factor};
+    }
+    const double scale = spans->newSeconds / spans->oldSeconds;
+    const double oldEnd = clip.startBeat + clip.lengthBeats;
+    const double inSeconds = clipSecondsBetween(clip, clip.startBeat, clip.startBeat + clip.fadeInBeats, song);
+    const double outSeconds = clipSecondsBetween(clip, oldEnd - clip.fadeOutBeats, oldEnd, song);
+    const double fadeIn = clipBeatAfter(clip, newStartBeat, inSeconds * scale, song) - newStartBeat;
+    const double fadeOutStart = clipBeatAfter(clip, newStartBeat, spans->newSeconds - outSeconds * scale, song);
+    return {fadeIn, newStartBeat + newLengthBeats - fadeOutStart};
+}
+
+} // namespace
 
 // Built from the public mutators rather than one new TimelineDoc member: the caller's recorded change makes them one
 // undo step, as importAudioFileToClip does with addClip and setClipAsset. The fades scale with the audio they cover.
 bool applyAudioClipStretch(TimelineDoc& doc, ClipId id, double newStartBeat, double newLengthBeats,
                            const juce::String& assetRef, double sourceStartSeconds,
-                           const std::optional<Clip::StretchOrigin>& origin) {
+                           const std::optional<Clip::StretchOrigin>& origin, const SongTempo& song) {
     const auto* clip = doc.getClip(id);
     if (clip == nullptr || clip->assetRef.isEmpty() || assetRef.isEmpty() || !(clip->lengthBeats > 0.0))
         return false;
-    const double factor = newLengthBeats / clip->lengthBeats;
-    const double fadeIn = clip->fadeInBeats * factor;
-    const double fadeOut = clip->fadeOutBeats * factor;
+    const auto [fadeIn, fadeOut] = stretchedFades(*clip, newStartBeat, newLengthBeats, song);
     // setClipAsset forgets any origin when the asset changes; the new one is recorded after it.
     bool ok = doc.setClipAsset(id, assetRef, sourceStartSeconds);
     ok = ok && doc.setClipStretchOrigin(id, origin);

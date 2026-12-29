@@ -14,6 +14,7 @@
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/ModuleViews/SampleWaveformComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -198,14 +199,15 @@ TEST(SourcesDefaultLayout, NoiseHasATypeSwitchThenColorAndLevelInTheirLanes) {
 TEST(SourcesDefaultLayout, SamplerHasItsWaveformThenTheModeRowAndTheLanes) {
     CardCanvas canvas;
     const auto sampler = build(canvas, "Sampler");
-    EXPECT_EQ(sectionTitles(sampler), (std::vector<juce::String>{"", "Pitch", "Shape", "Time", "Out"}));
+    EXPECT_EQ(sectionTitles(sampler), (std::vector<juce::String>{"", "Pitch", "Shape", "Out"}));
     EXPECT_EQ(kindOf(sampler, "playMode"), synth::CardBodyItem::Kind::Segmented);
     expectInSection(sampler, "mode", {"playMode", "loop", "reverse", "chords"});
     expectInSection(sampler, "pitch", {"pitch", "rootNote", "fine", "pitchSpread"});
     expectInSection(sampler, "shape", {"grainSize", "density", "spray", "scan"});
-    expectInSection(sampler, "time", {"start", "end"});
+    for (const auto* paramId : {"start", "end"})
+        EXPECT_EQ(widget(sampler, paramId), nullptr) << paramId << " is a handle on the waveform, not a body widget";
     expectInSection(sampler, "out", {"level"});
-    EXPECT_TRUE(sampler.body->hasMoreRow()) << "Grain Shape and Stereo Spread";
+    EXPECT_TRUE(sampler.body->hasMoreRow()) << "Grain Shape, Stereo Spread and the unison knobs";
     EXPECT_FALSE(sampler.body->hasFooter());
 
     // The waveform and its load row are card chrome above the body: one panel, not two.
@@ -241,9 +243,9 @@ TEST(SourcesDefaultLayout, SamplerGrainsDimUntilTheModeIsGranular) {
     EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
 }
 
-// Pitch Spread, Scan and Chords keep their places; Grain Shape and Stereo Spread wait in the More row. All five are
-// dimmed (and still operable) unless the mode is Granular, and a mode switch never resizes the card or overlaps two
-// controls.
+// Pitch Spread, Scan and Chords give their cells to Voices, Release and Release Sound in Instrument mode; Grain
+// Shape and Stereo Spread wait in the More row. Whatever shows is dimmed (and still operable) unless the mode is
+// Granular, and a mode switch never resizes the card or overlaps two controls.
 TEST(SourcesDefaultLayout, SamplerGranularControlsDimUnlessGranularAndNeverResizeTheCard) {
     CardCanvas canvas;
     const auto sampler = build(canvas, "Sampler");
@@ -252,14 +254,17 @@ TEST(SourcesDefaultLayout, SamplerGranularControlsDimUnlessGranularAndNeverResiz
         EXPECT_FALSE(widget(sampler, paramId)->isVisible()) << paramId << " waits in the folded More row";
     sampler.body->setMoreUnfolded(true);
     const auto size = sampler.card->getBounds();
-    EXPECT_EQ(size.getWidth(), 468) << "a wider card would overlap a saved neighbour";
+    EXPECT_EQ(size.getWidth(), 404) << "a wider card would overlap a saved neighbour";
 
     const juce::StringArray granularOnly{"grainShape", "pitchSpread", "stereoSpread", "scan", "chords"};
     for (const float mode : {0.0f, 1.0f, 2.0f}) { // Sample, Granular, Instrument
         flip(canvas, sampler, "playMode", mode);
         for (const auto& paramId : granularOnly) {
-            EXPECT_TRUE(widget(sampler, paramId)->isVisible()) << paramId;
-            expectDimmedAndOperable(sampler, paramId, mode != 1.0f);
+            const bool replaced =
+                mode == 2.0f && (paramId == "pitchSpread" || paramId == "scan" || paramId == "chords");
+            EXPECT_EQ(widget(sampler, paramId)->isVisible(), !replaced) << paramId << " in mode " << mode;
+            if (!replaced)
+                expectDimmedAndOperable(sampler, paramId, mode != 1.0f);
         }
         EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
         const auto& items = sampler.body->getPlan().items;
@@ -268,6 +273,69 @@ TEST(SourcesDefaultLayout, SamplerGranularControlsDimUnlessGranularAndNeverResiz
                 if (&first != &second && first.widget->isVisible() && second.widget->isVisible())
                     EXPECT_FALSE(first.widget->getBounds().intersects(second.widget->getBounds()))
                         << first.param->paramID << " over " << second.param->paramID << " in mode " << mode;
+    }
+}
+
+// The More row holds the unison knobs and, in Sample and Granular, the Glide that Instrument mode has on its card.
+TEST(SourcesDefaultLayout, SamplerMoreRowHoldsUnisonAndGlide) {
+    CardCanvas canvas;
+    const auto sampler = build(canvas, "Sampler");
+    for (const auto* paramId : {"unison", "detune", "blend", "width", "sampleGlide"})
+        EXPECT_FALSE(widget(sampler, paramId)->isVisible()) << paramId << " waits in the folded More row";
+    auto* more = sampler.body->getMoreButton();
+    EXPECT_EQ(more->getTitle(), "More controls (7)");
+    sampler.body->setMoreUnfolded(true);
+    const auto size = sampler.card->getBounds();
+
+    for (const auto* paramId : {"detune", "blend", "width"})
+        expectDimmedAndOperable(sampler, paramId, true);
+    flip(canvas, sampler, "unison", 4.0f);
+    for (const auto* paramId : {"detune", "blend", "width"})
+        expectDimmedAndOperable(sampler, paramId, false);
+
+    // Tab walks them in the order they were added, after the older More controls.
+    const auto tabbable = sampler.card->createKeyboardFocusTraverser()->getAllComponents(sampler.card);
+    std::vector<std::ptrdiff_t> at;
+    for (const auto* paramId : {"stereoSpread", "unison", "detune", "blend", "width", "sampleGlide"}) {
+        const auto found = std::find(tabbable.begin(), tabbable.end(), widget(sampler, paramId));
+        ASSERT_NE(found, tabbable.end()) << paramId;
+        at.push_back(found - tabbable.begin());
+    }
+    EXPECT_TRUE(std::is_sorted(at.begin(), at.end()));
+
+    for (const float mode : {1.0f, 2.0f, 0.0f}) { // Granular, Instrument, Sample
+        flip(canvas, sampler, "playMode", mode);
+        EXPECT_EQ(widget(sampler, "sampleGlide")->isVisible(), mode != 2.0f) << mode;
+        EXPECT_TRUE(widget(sampler, "unison")->isVisible()) << mode;
+        EXPECT_EQ(more->getTitle(), mode == 2.0f ? "More controls (6)" : "More controls (7)");
+        EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
+    }
+    flip(canvas, sampler, "playMode", 1.0f);
+    flip(canvas, sampler, "chords", 1.0f);
+    expectDimmedAndOperable(sampler, "sampleGlide", true);
+    flip(canvas, sampler, "chords", 0.0f);
+    expectDimmedAndOperable(sampler, "sampleGlide", false);
+}
+
+// A mode switch while the row is still opening: its Glide must end up as the new mode wants it, not as the fade
+// found it.
+TEST(SourcesDefaultLayout, SamplerModeSwitchWhileTheMoreRowOpensKeepsGlideRight) {
+    struct AnimateOffScreen {
+        AnimateOffScreen() { synth::ui::FadeVisibility::setAnimateOffScreenForTest(true); }
+        ~AnimateOffScreen() { synth::ui::FadeVisibility::setAnimateOffScreenForTest(false); }
+    } const animate;
+    for (const bool startsInInstrument : {false, true}) {
+        SCOPED_TRACE(startsInInstrument);
+        CardCanvas canvas;
+        const auto sampler = build(canvas, "Sampler");
+        flip(canvas, sampler, "playMode", startsInInstrument ? 2.0f : 0.0f);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        sampler.body->setMoreUnfolded(true);
+        synth::ui::FadeVisibility::stepAllForTest(0.5f);
+        flip(canvas, sampler, "playMode", startsInInstrument ? 0.0f : 2.0f);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        EXPECT_EQ(widget(sampler, "sampleGlide")->isVisible(), startsInInstrument);
+        EXPECT_TRUE(widget(sampler, "unison")->isVisible());
     }
 }
 
@@ -299,8 +367,7 @@ TEST(SourcesDefaultLayout, LfoRateSwapsHzAndDivisionInOneCell) {
     EXPECT_TRUE(division->isVisible());
     EXPECT_FALSE(hz->isVisible());
     EXPECT_TRUE(lfo.body->isSwappedOut(*hz));
-    EXPECT_LE(std::abs(hz->getBounds().getCentreY() - division->getBounds().getCentreY()), 1)
-        << "the one-row division is centred in the dial's cell";
+    EXPECT_EQ(hz->getBounds(), division->getBounds()) << "the length knob stands exactly where the Hz knob does";
     const auto hzTop = hz->getY();
 
     flip(canvas, lfo, "mode", 0.0f);
@@ -308,7 +375,7 @@ TEST(SourcesDefaultLayout, LfoRateSwapsHzAndDivisionInOneCell) {
     EXPECT_FALSE(division->isVisible());
     EXPECT_TRUE(lfo.body->isSwappedOut(*division));
     EXPECT_EQ(hz->getY(), hzTop);
-    EXPECT_GT(division->getY(), hzTop) << "the division sits mid-cell, under the caption";
+    EXPECT_EQ(hz->getBounds(), division->getBounds());
     EXPECT_EQ(lfo.card->getBounds(), size) << "a swap never resizes the card";
     EXPECT_EQ(widget(lfo, "level")->getBounds(), level) << "nor moves a neighbour";
     EXPECT_FALSE(lfo.body->hasMoreRow()) << "a swapped-out control never joins More";
@@ -466,9 +533,9 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         if (type == "Drum Kit" || type == "Oscillator")
             revision = 4;
         else if (type == "Sampler")
-            revision = 5; // the granular spreads, Scan and Chords joined
+            revision = 6; // Start and End left the card body for the waveform
         else if (type == "LFO")
-            revision = 4; // Morph Z joined the Morph lane
+            revision = 6; // Morph Z, then the large synced Rate knob, then Morph 4 to 6 joined
         else if (type == "Wavetable")
             revision = 4; // FM and its Ratio joined the Shape lane
         EXPECT_EQ(entry->defaultRevision, revision);

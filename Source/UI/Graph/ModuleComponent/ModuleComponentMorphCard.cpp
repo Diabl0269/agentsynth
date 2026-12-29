@@ -16,7 +16,6 @@
 #include "SamplerChrome/InstrumentChrome.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
-#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
@@ -61,7 +60,8 @@ void ModuleComponent::createMorphShapesCard() {
     synth::ui::MorphShapesCard::Host host;
     host.card = this;
     host.relayout = [this] { updateLayout(); };
-    host.makeRoom = [this] { owner.handleModuleResized(this); };
+    host.makeRoom = [this] { makeRoomAtFinalSize(); };
+    host.shapesChanged = [this] { refreshCardConditions(); };
     host.settling = &settlingFootprint_;
     host.showMenu = [this](juce::PopupMenu& menu) { showContextMenuHook_(menu); };
     host.showMenuAt = [this](juce::PopupMenu& menu, juce::Rectangle<int> screenArea) {
@@ -70,9 +70,10 @@ void ModuleComponent::createMorphShapesCard() {
         menuAnchor_.reset();
     };
     // A map slider's right-click (card or window) opens the usual knob menu of the Morph knob it moves.
-    host.stripMenu = [this](int channel, juce::Rectangle<int> screenArea) {
-        showAutomateMenuForSlider(synth::ui::paramForModChannel(dynamic_cast<ModuleBase*>(module), channel),
-                                  screenArea);
+    host.stripMenu = [this](int channel, juce::Rectangle<int> screenArea,
+                            const std::function<void(juce::PopupMenu&)>& extraItems) {
+        showAutomateMenuForSlider(synth::ui::paramForModChannel(dynamic_cast<ModuleBase*>(module), channel), screenArea,
+                                  extraItems);
     };
     host.rememberView = [this](const std::function<void(synth::CardViewState&)>& edit) { rememberCardView(edit); };
     host.title = [this] { return cardTitle(); };
@@ -90,6 +91,7 @@ void ModuleComponent::createMorphShapesCard() {
     const auto stylePill = [this] {
         synth::ui::setTogglePillStyle(morphCard_->getToggle(), true);
         synth::ui::setTogglePillStyle(morphCard_->get3DToggle(), true);
+        synth::ui::setTogglePillStyle(morphCard_->getAddDirectionButton(), true);
         if (morphCard_->hasCurveView())
             synth::ui::setTogglePillStyle(morphCard_->getCurveToggle(), true);
     };
@@ -108,7 +110,7 @@ void ModuleComponent::createMorphShapesCard() {
             synth::ui::cutoffsnap::wire(*cutoff, *filter, songKey);
         morphCard_ = std::make_unique<synth::ui::MorphShapesCard>(
             std::move(host), *filter, std::move(adapter), FilterModule::kMorphXCVChannel,
-            FilterModule::kMorphYCVChannel, FilterModule::kMorphZCVChannel);
+            FilterModule::kMorphYCVChannel, FilterModule::kMorphZCVChannel, FilterModule::kMorph4CVChannel);
         freqResponseComponent->onCustomDoubleClick = [this] {
             if (morphCard_ != nullptr)
                 morphCard_->openEditor(morphCard_->shownShape());
@@ -122,7 +124,7 @@ void ModuleComponent::createMorphShapesCard() {
     morphCard_ = std::make_unique<synth::ui::MorphShapesCard>(
         std::move(host), *lfo,
         std::make_shared<synth::ui::LfoShapesAdapter>(*lfo, undoManager, graph, nodeId, cardTitle()),
-        LFOModule::kMorphXChannel, LFOModule::kMorphYChannel, LFOModule::kMorphZChannel);
+        LFOModule::kMorphXChannel, LFOModule::kMorphYChannel, LFOModule::kMorphZChannel, LFOModule::kMorph4Channel);
     stylePill();
 }
 

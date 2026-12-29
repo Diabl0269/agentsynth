@@ -67,8 +67,8 @@ juce::File goldenFileFor(const juce::String& type) {
 juce::StringArray goldenTypes() {
     ModuleLibraryComponent library;
     auto types = library.getDraggableModuleNames();
-    for (const char* extra :
-         {"Track In", "Rec Tap", "Track Audio", "Channel Strip", "Master", "Hosted Plugin", "Amp Env", "Filter Env"})
+    for (const char* extra : {"Track In", "Rec Tap", "Track Audio", "Channel Strip", "Master", "Hosted Plugin",
+                              "Amp Env", "Filter Env", "Drum Sequencer"})
         types.addIfNotAlreadyThere(extra);
     return types;
 }
@@ -121,7 +121,8 @@ juce::String platformNeutral(const juce::String& text) {
             out += juce::String::charToString(c);
         }
     }
-    return out;
+    // The one tooltip here that names the key by platformCommandKeyName(): "Cmd" on macOS, "Ctrl" elsewhere.
+    return out.replace("Cmd places it freely", "Ctrl places it freely");
 }
 
 juce::String quoted(const juce::String& s) { return "\"" + s.replace("\n", "\\n") + "\""; }
@@ -164,7 +165,7 @@ juce::StringArray describeCardOfType(GraphEditor& editor, const juce::String& ty
     return lines;
 }
 
-// Up to 25 differing lines of one type's card, each naming the type.
+// Every differing line of one type's card, each naming the type, so a CI log is enough to correct the file.
 void expectMatchesGolden(const juce::String& type, const juce::StringArray& actual) {
     const auto file = goldenFileFor(type);
     juce::StringArray expected;
@@ -174,7 +175,7 @@ void expectMatchesGolden(const juce::String& type, const juce::StringArray& actu
 
     int reported = 0;
     const int common = std::min(expected.size(), actual.size());
-    for (int i = 0; i < common && reported < 25; ++i) {
+    for (int i = 0; i < common && reported < 300; ++i) {
         if (expected[i] != actual[i]) {
             ADD_FAILURE() << type << " line " << (i + 1) << "\n  expected: " << expected[i]
                           << "\n  actual:   " << actual[i];

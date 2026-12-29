@@ -59,6 +59,16 @@ constexpr const char* kModuleRules =
 {"nodes": [{"id": 20, "type": "Oscillator", "params": {"waveform": "Saw", "octave": -2}}, {"id": 21, "type": "Filter", "params": {"cutoff": 500, "resonance": 0.5}}, {"id": 22, "type": "LFO", "params": {"shape": "Sine", "rateSync": "1/8", "level": 0.7}}], "connections": [{"src": 20, "srcPort": 0, "dst": 21, "dstPort": 0}], "mode": "merge", "modulations": [{"source": 22, "dest": 21, "destParam": "cutoff"}], "module": {"name": "Wobble Bass", "members": [20, 21, 22], "face": {"rows": [{"title": "Tone", "items": [{"node": 21, "param": "cutoff", "label": "Cutoff"}]}, {"title": "Wobble", "items": [{"node": 22, "param": "level", "label": "Wobble"}, {"node": 22, "param": "rateSync", "label": "Speed", "widget": "choice"}]}]}}}
 )MODULE";
 
+constexpr const char* kQuickControlsRules =
+    R"QUICK(
+### Knobs on a sound that is already in the project
+- "Sounds in this project" lists every sound with its node ids. For "give me 4 macro knobs for this sound" write "nodes": [], "connections": [], "mode": "merge" and a "quickControls" key: {"sound": the name as listed, "members": all of its node ids, "controls": [{"node": a member id, "param": a parameter id of that module from the table}]}. Nothing in the sound changes, so write no other change.
+- Take the sound the person names, else the one with "selected": true, else the only one. Four controls unless they give a number ("count"): the ones heard most, at most two of one module, never one listed in "front". Fewer useful ones: list those and add "note", one short sentence.
+
+### Example: "4 macro knobs for this sound", with the sound "Warm Keys" (nodes 2, 3, 4, 5)
+{"nodes": [], "connections": [], "mode": "merge", "quickControls": {"sound": "Warm Keys", "members": [2, 3, 4, 5], "controls": [{"node": 3, "param": "cutoff"}, {"node": 3, "param": "resonance"}, {"node": 4, "param": "attack"}, {"node": 5, "param": "mix", "label": "Reverb"}]}}
+)QUICK";
+
 // Modules most sounds are built from; the rest arrive by name or hint.
 const char* const kCoreModules[] = {"Oscillator", "Filter", "LFO", "Distortion"};
 
@@ -130,12 +140,18 @@ bool hasWord(const juce::String& text, const juce::String& word) {
 
 } // namespace
 
-juce::String localProjectRules(const juce::String& productName, bool wholeSong, bool oneModule) {
-    return (juce::String(kRules) + (wholeSong ? kSongRules : "") + (oneModule && !wholeSong ? kModuleRules : ""))
+juce::String localProjectRules(const juce::String& productName, bool wholeSong, bool oneModule, bool quickControls) {
+    return (juce::String(kRules) + (wholeSong ? kSongRules : "") + (oneModule && !wholeSong ? kModuleRules : "") +
+            (quickControls && !wholeSong ? kQuickControlsRules : ""))
         .replace("{{product}}", productName);
 }
 
 bool asksForOneModule(const juce::String& request) { return hasWord(request.toLowerCase(), "module"); }
+
+bool asksForQuickControls(const juce::String& request) {
+    const auto text = request.toLowerCase();
+    return hasWord(text, "knob") || hasWord(text, "knobs") || hasWord(text, "quick controls");
+}
 
 juce::StringArray moduleTypesForRequest(const juce::String& request, const juce::StringArray& patchTypes,
                                         const juce::StringArray& available, bool wholeSong) {
@@ -159,13 +175,13 @@ juce::StringArray moduleTypesForRequest(const juce::String& request, const juce:
 }
 
 juce::String buildLocalProjectPrompt(const juce::String& productName, const juce::StringArray& moduleTypes,
-                                     bool wholeSong, bool oneModule) {
+                                     bool wholeSong, bool oneModule, bool quickControls) {
     // The table of modulation targets (module, target name, port) is left out: its "Cutoff | 1" rows teach a small
     // model to write destParam "cutoff_1"; the parameter ids in the module tables are what destParam takes.
     juce::String table = AIStateMapper::getModuleSchema(&moduleTypes);
     if (const int targets = table.indexOf("### Modulation Targets"); targets >= 0)
         table = table.substring(0, targets);
-    return localProjectRules(productName, wholeSong, oneModule) + "\n" + table;
+    return localProjectRules(productName, wholeSong, oneModule, quickControls) + "\n" + table;
 }
 
 } // namespace synth::projectgenerate

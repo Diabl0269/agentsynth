@@ -41,8 +41,10 @@ public:
     CardBody(std::unique_ptr<CardBodyHost> host, juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
              const std::vector<CardDimRule>& dimRules = {});
     /** A macro's face: `face`'s param items each name a member node `resolve` maps to the processor and parameter that
-     *  item binds. No views, More row or section conditions; each item's conditions read its own processor. */
-    CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve);
+     *  item binds. No views, More row or section conditions; each item's conditions read its own processor. `bandKnobs`
+     *  of its Macros knobs stand between the port names (layoutBand). */
+    CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve,
+             int bandKnobs = 0);
     /** The body for `module`'s card, its layout resolved for node `nodeId` against `store` (may be
      *  null); null when the card builds its own widgets (cardBodyBuildsWidgetsFor). Message thread only. */
     static std::unique_ptr<CardBody> createFor(ModuleComponent& card, juce::AudioProcessor& module,
@@ -60,19 +62,25 @@ public:
     // ---- Layout ----------------------------------------------------------------------------------
     /** Lays the sections out from `y`; returns the y below them. */
     int layout(int y, const cardbody::BodyGeometry& g, bool apply) const;
+    /** While the card is drawn `dx` px from the width it is laid out at, draws what stands on the right edge (the Out
+     *  lane, the mode row's right end) `dx` from its laid-out place; 0 puts it back (CardBodyRide.cpp). */
+    void rideRightEdge(int dx) const;
     /** Lays out the More row (a no-op without hidden parameters); returns the y below it. */
     int layoutMoreRow(int y, const cardbody::BodyGeometry& g, bool apply) const;
-    /** True when the layout has a footer section; the card's chrome toggles then join that row. */
+    /** True when the layout has a footer section. */
     bool hasFooter() const { return plan_.hasFooter(); }
     /** Lays out the footer row: its items, then `chromeToggles` (null entries skipped) as pills. */
     int layoutFooter(int y, const cardbody::BodyGeometry& g, bool apply,
                      const std::vector<juce::ToggleButton*>& chromeToggles) const;
+    /** The same for a folded macro's face, whose one button is `poly` (null without one): synth::layoutFaceFooter. */
+    int layoutFaceFooter(int y, const cardbody::BodyGeometry& g, bool apply, juce::ToggleButton* poly) const;
 
-    /** True when the layout has a mode row (a lane grid's top row); the card's chrome toggles then join it. */
+    /** The knobs a face shows between its port names: the height they take (0 with none), and placing them. */
+    int bandHeight() const;
+    void layoutBand(juce::Rectangle<int> area, const cardbody::BodyGeometry& g) const;
+
+    /** True when the layout has a mode row (a lane grid's top row). */
     bool hasModeRow() const { return plan_.hasModeRow(); }
-    /** Gives the mode row the card's chrome toggles (Show Envelope Graph), as pills at its right end after the layout's
-     * own controls; null entries are skipped. A body without a mode row keeps them for the card to place. */
-    void setModeRowChromeToggles(const std::vector<juce::ToggleButton*>& toggles);
 
     // ---- Conditions ------------------------------------------------------------------------------
     /** True for a swap-group member out of view only because a sibling is shown in its cell. */
@@ -145,6 +153,14 @@ public:
     /** The Threshold view, or null. */
     ThresholdControlComponent* getThresholdView() const;
     const CardBodyPlan& getPlan() const { return plan_; }
+    /** Draws a waveform choice's glyphs in `lnf`'s theme, keeping what is picked; any other combo is left alone. */
+    static void retintWaveformItems(juce::ComboBox& combo, juce::LookAndFeel& lnf);
+    /** Trades each section's item order for `items`, to read where a layout would put them; trade back before it draws.
+     */
+    void swapSectionItems(std::vector<std::vector<int>>& items) {
+        for (size_t i = 0; i < items.size() && i < plan_.sections.size(); ++i)
+            plan_.sections[i].items.swap(items[i]);
+    }
     /** The layout this body draws as explicit items: the resolved layout, or the automatic one
      *  written out (the same card when built from it). */
     CardLayout explicitLayout() const;
@@ -188,6 +204,8 @@ public:
 
     // ---- The More row ----------------------------------------------------------------------------
     bool hasMoreRow() const { return !plan_.more.empty(); }
+    /** The More row's controls that no rule has taken out now. */
+    int shownMoreCount() const;
     bool isMoreUnfolded() const { return moreUnfolded_; }
     /** Shows or hides the More row's widgets and resizes the card (make room / give it back). */
     void setMoreUnfolded(bool unfolded);
@@ -261,13 +279,26 @@ private:
             // The widget and its caption are pictured apart: the box around both can hold a neighbour (Sync).
             juce::Image image, captionImage;
             juce::Rectangle<int> widgetRect, captionRect;
+            // A length knob's cell: its number and picker alone, and where the dial is drawn.
+            juce::Image readoutImage;
+            juce::Rectangle<int> readoutRect;
+            double drawn = 0.0;
         };
         std::vector<Part> shown;
+        // The body's width and ride at the snapshot: what rides the right edge has not moved if only those changed.
+        int width = 0, ride = 0;
     };
+    /** Whether a swap-governed control left its cell, a ride along the card's right edge not counted. */
+    bool movedSince(const SwapSnapshot& snapshot, const SwapSnapshot::Part& part) const;
+    /** Whether an arriving control stands where the Out lane still is as the card starts to widen. */
+    bool underRidingLane(const SwapSnapshot& snapshot, juce::Rectangle<int> cell) const;
     SwapSnapshot snapshotForSwap() const;
     void pictureLeavingControls(SwapSnapshot& snapshot) const;
     /** `containerMs` > 0: the card glides with this change for that long, and the controls ride it. */
     void startSwapMotion(SwapSnapshot& snapshot, double containerMs = 0.0);
+    /** The knob taking over `part`'s cell when a flip swaps a knob for the length knob (or back), else -1. */
+    int knobTakingOver(const SwapSnapshot::Part& part) const;
+
     void styleFooterItems();
     void startWatchingConditions();
     void stopWatchingConditions(bool processorAlive);
@@ -279,6 +310,8 @@ private:
     // CardBodyFades.cpp
     void attachViewFade(int item);
     void attachMoreAndSectionFades();
+    void attachMoreFade();
+    int moreFadeCount_ = 0; ///< how many controls moreFade_ was attached over
     void relayoutForFade();
     void settleAfterFade();
     void refreshReveals() const;
@@ -303,6 +336,13 @@ private:
     juce::WeakReference<ModuleCardLayoutStore> store_;
     int builtFromRevision_ = 0;
     bool moreUnfolded_ = false;
+    mutable int rideDx_ = 0;       ///< How far rideRightEdge has moved its parts; a layout pass puts them home.
+    mutable int laidOutWidth_ = 0; ///< The card width of the last applied layout pass.
+    /** Controls faded because the riding lane still covers their cell, each with the alpha to give back. */
+    mutable std::vector<std::pair<juce::Component::SafePointer<juce::Component>, float>> covered_;
+    void uncoverRidden() const;
+    /** Fades whatever the riding Out lane still stands on, so a new column never shows through it. */
+    void coverUnderLane() const;
     bool moreOpenedByDrag_ = false;    ///< Set while a cable drag, not the person, holds the row open.
     bool peekHoldsNeighbours_ = false; ///< A cable opened the row: it grows over its neighbours without making room.
     /** The pause between a cable leaving the card and the row folding, so crossing the edge does not flicker. */

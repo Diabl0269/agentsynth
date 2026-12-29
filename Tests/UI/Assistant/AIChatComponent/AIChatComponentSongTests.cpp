@@ -21,11 +21,16 @@ using namespace song_chat_rig;
 TEST(SongRouting, WholeSongRequestsAreSongsAndEditsAreNot) {
     const juce::StringArray modules{"Filter", "Reverb", "Delay"};
     using synth::AIChatComponent;
-    for (const char* text : {"dark drum and bass", "make a song about rain", "write me a lofi tune", "acid techno",
-                             "create an instrumental from scratch", "give me a 174 bpm dnb track",
-                             "make me a chill track", "write a 2 minute house tune with drums, bass and chords",
-                             "compose a lofi banger", "schreib mir ein Lied", "make a 3-minute disco jam",
-                             "I want a slow experimental track", "a dark cinematic piece", "slow experimental track"})
+    for (const char* text :
+         {"dark drum and bass", "make a song about rain", "write me a lofi tune", "acid techno",
+          "create an instrumental from scratch", "give me a 174 bpm dnb track", "make me a chill track",
+          "write a 2 minute house tune with drums, bass and chords", "compose a lofi banger", "schreib mir ein Lied",
+          "make a 3-minute disco jam", "I want a slow experimental track", "a dark cinematic piece",
+          "slow experimental track",
+          // Near misses: a request worded like a question is still a request.
+          "could you make a song about rain?", "why don't you write me a lofi tune?", "how about a dark techno tune?",
+          "what about a lofi song", "what if it was a techno song", "is it possible to write a song about rain?",
+          "what key is this song in? write me a new song in that key"})
         EXPECT_TRUE(AIChatComponent::shouldPlanSong(juce::String::fromUTF8(text), modules)) << text;
     EXPECT_TRUE(AIChatComponent::shouldPlanSong(juce::String::fromUTF8("genera una canci\xC3\xB3n triste"), modules));
     for (const char* text :
@@ -34,7 +39,13 @@ TEST(SongRouting, WholeSongRequestsAreSongsAndEditsAreNot) {
           "add a house kick between the snare and the hat", "add a track", "new track with a bass",
           "make a bassline in A minor", "add a slow track", "make the dark track louder",
           "change this to F dominant Phrygian", "replace the drop with something calmer", "replace the chorus",
-          "replace the intro pads", "redo the second verse with a softer lead"})
+          "replace the intro pads", "redo the second verse with a softer lead",
+          // Questions: the words "song" and "drum and bass" name what is asked about, not a thing to make.
+          "tell me about the fx in our song", "tell me about my effects", "what key is this song in?",
+          "why does the drop sound thin?", "how does the sidechain work here", "explain what this patch does",
+          "what is drum and bass?", "is this song too long?", "can you explain what this track does",
+          "hey synthy, which chords are in the song?",
+          "create a complex melody with the osc's i added, you can edit them and add fx on them"})
         EXPECT_FALSE(AIChatComponent::shouldPlanSong(text, modules)) << text;
 }
 
@@ -118,6 +129,21 @@ TEST_F(AIChatComponentTest, BuildStreamsTheStepsCardThenAppliesTheEnvelopeAsTheS
     EXPECT_NE(rig.chat->getLastSongSessionForTesting()->detailsText, juce::String());
     EXPECT_TRUE(rig.chat->getLastSongSessionForTesting()->detailsText.startsWith("Your request: "))
         << "the built song's details open with the words it was asked with";
+}
+
+// Two presses before the card is redrawn are one paid request.
+TEST_F(AIChatComponentTest, PressingBuildTwiceSendsOneBuildRequest) {
+    SongRig rig;
+    rig.send("dark drum and bass");
+    auto* card = rig.planCard();
+    card->pressBuildForTesting();
+    card->pressBuildForTesting();
+    // Both presses are queued on the message loop, and it runs in order: once this has run, so have they.
+    bool both = false;
+    juce::MessageManager::callAsync([&both] { both = true; });
+    synth::test::waitUntil([&] { return both; });
+
+    EXPECT_EQ(std::count(rig.provider->routes.begin(), rig.provider->routes.end(), juce::String("/v1/song/build")), 1);
 }
 
 TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUsesWereSpent) {

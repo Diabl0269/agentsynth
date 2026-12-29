@@ -790,10 +790,13 @@ TEST(MixerChipSweepTest, EveryCallSiteThatSetsAnInlineLayoutIsSwept) {
         {"Source/UI/Layout/DetachablePanelHost/DockBackButton.h", "a detached window's Dock back (neutral)"},
         {"Source/UI/Layout/SidePane/SidePaneToggleButton.cpp", "the side pane button (neutral)"},
         {"Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.cpp", "the Draw tool's cell (neutral)"},
+        {"Source/UI/Timeline/AudioClipEditor/AudioClipEditorStrip.cpp",
+         "the audio clip editor's selection strip (neutral)"},
         {"Source/UI/Timeline/EditToolStrip.cpp", "the edit tools' cells (neutral)"},
         {"Source/UI/Timeline/FollowPlayheadButton.h", "Follow (neutral)"},
         {"Source/UI/Timeline/TimelineTransportBar.cpp", "the transport buttons (neutral)"},
-        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelLayout.cpp", "the timeline's Add Track and Snap"},
+        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTopBar.cpp", "the timeline's Add Track and Snap"},
+        {"Source/UI/Timeline/TransportRowFold.cpp", "the timeline's More button (neutral)"},
         {"Source/UI/Timeline/TempoLane/TempoLane.cpp", "the timeline's Tempo button, on the Add row"},
     };
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts())

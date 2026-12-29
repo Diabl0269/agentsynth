@@ -1,5 +1,5 @@
 // DrumKitPadNoteCardTests.cpp
-// The picked pad's "Plays on" note field (the key that triggers the pad, editable by keys and typing, one undo step,
+// The picked pad's "Trigger key" note field (the key that triggers the pad, editable by keys and typing, one undo step,
 // saved) and the Tune scale row (the Tune knob landing on a key's notes, the key following the song or its own, every
 // built-in scale), with the keyboard path to both.
 
@@ -64,11 +64,11 @@ const synth::MusicalScale kCMajor = synth::makeScaleFromMask(0, 0x0AB5, "Major")
 TEST(DrumKitPadNoteCard, TheNoteIsLabelledAsTheKeyThatPlaysThePad) {
     Scene scene;
     auto& controls = scene.controls();
-    EXPECT_EQ(controls.noteCaption().getText(), "Plays on");
+    EXPECT_EQ(controls.noteCaption().getText(), "Trigger key");
     EXPECT_EQ(controls.noteStepper().getValueText(), "D1 (38)");
-    EXPECT_EQ(controls.noteStepper().getTitle(), "Plays on key for Snare");
-    EXPECT_TRUE(controls.noteStepper().getTooltip().contains("plays when this note arrives"));
-    EXPECT_TRUE(controls.noteStepper().getTooltip().contains("not the drum's pitch"));
+    EXPECT_EQ(controls.noteStepper().getTitle(), "Trigger key for Snare");
+    EXPECT_TRUE(controls.noteStepper().getTooltip().contains("plays when this key arrives"));
+    EXPECT_TRUE(controls.noteStepper().getTooltip().contains("not the pitch you hear"));
     EXPECT_TRUE(controls.noteStepper().isVisible());
 }
 

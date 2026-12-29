@@ -39,6 +39,9 @@ StepResult cmdMidiInject(const juce::var& args, Scratch&, int) {
     const juce::MidiMessage message(data.getData(), (int)data.getSize(), used, 0, 0.0, false);
     if (used != (int)data.getSize())
         return StepResult::failed("midiInject: the bytes are not exactly one MIDI message");
+    // A test-mode launch opens no device, so MIDI Remote has to be told the source exists (hosted: it has one).
+    if (!mc->getAudioEngine().isHosted())
+        mc->getAudioEngine().addInjectedMidiSource(source);
     mc->getAudioEngine().handleIncomingMidiMessageFromSource(source, message);
     auto* o = new juce::DynamicObject();
     o->setProperty("sent", (int)data.getSize());

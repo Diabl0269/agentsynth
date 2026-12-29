@@ -16,7 +16,7 @@ struct HitDiff {
 };
 
 HitDiff diffHits(const std::vector<synth::MidiNote>& before, const std::vector<synth::MidiNote>& after,
-                 double stepBeats);
+                 const synth::DrumCellGrid& cells);
 
 /**
  * "Hits that change": the new plus gone hits of a take, averaged over fixed seeds, for every 5% of the amount slider.

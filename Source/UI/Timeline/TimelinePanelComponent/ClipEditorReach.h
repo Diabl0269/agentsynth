@@ -20,4 +20,8 @@ void closeEditorOnFrozenTrack(TimelinePanelComponent& panel, const synth::Timeli
 /** Gives keyboard focus to the open editor's grid. False, doing nothing, with no editor open. */
 bool focusOpenClipEditor(TimelinePanelComponent& panel);
 
+/** Lights the piano roll buttons that would help clip `id`, when it is the one open there. `functionsOnly` keeps
+    Quantise and Fit notes to key out of it; `sayIfNothing` answers a clip with nothing to fix. */
+void offerFixes(TimelinePanelComponent& panel, synth::ClipId id, bool functionsOnly, bool sayIfNothing);
+
 } // namespace synth::ui

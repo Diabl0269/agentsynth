@@ -11,10 +11,14 @@ The module outgrew one file and is split by concern:
 
 - `WavetableOscillatorModule.h`/`.cpp` — the module class: parameters, channel map, mode processing.
 - `WavetableOscillatorModuleRender.cpp` — the per-voice render loop and one sample of a stack.
+- `WavetableOscillatorModuleState.cpp` — saved state, file loading, the folder browser and the formula table.
+- `WavetableOscillatorModuleDrawn.cpp`, `DrawnTable.h`/`.cpp`, `TableSketch.h`/`.cpp` — a table drawn by hand, its saved
+  form, and what the "Draw or type" box edits.
 - `WavetableOscillatorModuleNotes.cpp` — MIDI note-ons, Gate edges and the restart hand-over.
 - `WavetableOscillatorModuleLiveDisplay.cpp` — the Position and Warp the display draws ([The display](#the-display)).
 - `WavetableOscillatorModuleVoicing.cpp` — the per-block unison ratios and gain mix.
 - `WavetableOscillatorModuleFm.cpp` — the FM knob's curve, its anti-alias bounds and its cable ([FM](#fm)).
+- `WavetableFormulaTable.h`/`.cpp` — builds a formula's table, a long one on a worker.
 - `WavetableTableBuilder.h`/`.cpp` — table geometry (mip constants, `Wavetable`) and `TableBuilder`,
   the FFT-based mip-pyramid synthesiser (see [Table synthesis](#table-synthesis)), in a `wavetable`
   namespace. `WavetableOscillatorModule` aliases these names back onto itself
@@ -25,7 +29,7 @@ The module outgrew one file and is split by concern:
 
 - **Tables**: six built-ins — `Basic Shapes` (sine → triangle → saw → square), `Harmonic Sweep`,
   `Pulse` (duty-cycle morph), `Formant`, `Bell`, `Digital` — plus `Loaded File` for a table read from
-  disk. Each built-in has 32 frames.
+  disk, made from a [formula](#a-formula-as-the-table) or [drawn](#a-table-you-draw-or-type). Each built-in has 32 frames.
 - **Position (the "3D" scan)**: `Position` (0–1) scans continuously through the frame stack. Reads
   are **bilinear** — linear within the frame (phase) and linear between the two adjacent frames — so
   morphing is click-free. `Interp` switches the within-frame read to 4-point Catmull-Rom (see
@@ -314,6 +318,49 @@ Frame-to-frame (scan) interpolation stays linear in both modes.
 - DC (bin 0) is discarded during analysis, so a loaded table cannot introduce a DC offset.
 - The call does **not** touch any parameter. The UI's "Load Wavetable..." button selects the
   `Loaded File` choice itself after a successful load.
+
+## A formula as the table
+
+`setFormula(const ShapeFormula&)` (message thread) makes a [formula](../layout/shape-formula.md) the loaded table: 32
+frames with `w` going 0 to 1 when the formula uses `w`, one frame when it does not. Each frame is normalised like the
+built-ins, and goes through the same mip pyramid and hand-over as a file.
+
+- A formula and a file are the same slot: setting one takes the other away, and both play as the `Loaded File` choice.
+  While a formula plays the card names that choice **Formula** and shows the text under the display.
+- **State**: `wavetableFormula`, the text, beside `wavetableFile` in the extra state, the binary state and a snippet's
+  sounds. The table is built again from the text on load, so a project needs no file for it. Untrusted patches cannot set
+  it, like every node state. A state without a formula takes the formula away, which is how undo returns to a built-in.
+- **A long formula is made on a worker** (`WavetableFormulaTable.h`). Its text is set at once, so a save or an undo made
+  meanwhile has it; the sound stays what it was until the table is ready: the formula or file before it, or the built-in
+  table picked in the menu. An oscillator with nothing to keep, as in a project just opened, is silent until then. A newer
+  formula, a file that loads or an undo cancels the one being made. While a project opens on screen the table is one of
+  its [deferred loads](../architecture/project-bundle.md), and the last eight tables are kept, so undo and paste have
+  theirs at once.
+- **A render that is not live waits**: `synth::finishBackgroundWork(graph)` runs before an offline render's first block
+  (`OfflineTransportDriver`) and before a plugin host's bounce, so a project always renders the same.
+- **Threads**: a plugin host may restore a session, or start its bounce, on a thread of its own, so `PendingFormulaTable`
+  takes any thread but the audio thread's. A table finished off the message thread reaches the sound at once and the
+  card's display with the next message.
+- The card and its tooltip show how a long formula starts; the box shows all of it.
+- A constant formula is silent, since a table has no DC.
+
+## A table you draw or type
+
+The pencil on the card's wave, a double-click on the wave, or the Table menu's last row, **Draw your own...**, opens the
+[box](../layout/shape-formula.md#the-box) under the pencil. That row is not a choice of the parameter (`WavetableTableBox`),
+so the parameter's choices and saved indices are unchanged. Use is one undo step: the table and the Table choice together.
+
+A formula that leads is set with `setFormula()`, as above. Anything else is a `DrawnTable`, set with `setDrawnTable()`:
+
+- **Frames**: 1 to 64, each a drawing, a formula, a frame of a built-in table, or samples (from a file, or after a
+  harmonic was changed). The box opens on the table playing, whatever it was made of, at the Position knob's frame
+  (`framesToDrawOn()`); a longer table gives 64 frames spread evenly over it.
+- **Between frames**: with Harmonics the built table has more frames than were drawn (at most 128), each harmonic's level
+  and phase part of the way between two of them. The Position knob then reads across those.
+- **It is the loaded slot**, as a file and a formula are: each takes the other two away. The card names it **Drawn**.
+- **State**: `wavetableDrawn`, `{between, frames}`, beside `wavetableFormula`, in the extra state, the binary state and a
+  snippet's sounds. The table is built again on load, so a project needs no file. `DrawnTable::fromVar()` takes a whole
+  valid table or nothing. An assistant is told only how many frames there are.
 
 ## Wavetable folder browser
 

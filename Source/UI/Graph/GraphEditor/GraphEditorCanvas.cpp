@@ -10,6 +10,7 @@
 #include "GraphEditorCableCurveChips.h"
 #include "GraphEditorCableMenu.h"
 #include "GraphEditorInternal.h"
+#include "GraphEditorKeyJacks.h"
 #include "GraphEditorPaintMemo.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/CableScope/CableScopeController.h"
@@ -160,6 +161,7 @@ void GraphEditor::updateComponents() {
     // Every structural edit (undo and redo included) passes here: a plugin parameter whose last cable went frees its
     // modulation slot.
     audioEngine.releaseUnconnectedHostedModSlots();
+    audioEngine.refreshSidechainKeys(); // a card built below shows a jack for every wired key
     const juce::ScopedValueSetter<bool> reentrancyGuard(updatingComponents, true);
     ++graph_editor_paint::workCounters().componentUpdates;
 
@@ -257,6 +259,7 @@ void GraphEditor::updateComponents() {
 
         moduleIndex++;
     }
+    synth::ui::syncKeyJacks(*this); // an undo, a send or a delete can plug or unplug a key
 
     // Reconcile macro membership against whatever nodes actually survived — the MacroSet
     // analogue of pruneSelection() above, and the ONE seam that keeps `macros` from ever
@@ -835,29 +838,17 @@ void GraphEditor::mouseDown(const juce::MouseEvent& e) {
             return;
         }
 
-        // Pressing an expanded macro's name chip drags the whole macro as a rigid body - checked
-        // before the attenuverter/empty-canvas-click logic below so the chip wins over whatever
-        // would otherwise be under it (in practice, empty canvas above the hull).
-        //
-        // Shift is excluded deliberately: it is the marquee modifier, and the chip is a small target, so letting it
-        // swallow Shift+drag would make marquees fail unpredictably near a hull's top edge.
-        // The chip's rigid-body drag start, shared with the hull-drag preference below so both
-        // gestures run the ONE beginSelectionDrag/dragSelectionBy/finalizeSelectionDrag path.
-        const auto beginMacroBodyDrag = [this, &localPos](const juce::String& macroId) {
-            macroController_.selectMacroForDrag(macroId); // kept when it is selected with others: they all move
-            if (undoManager)
-                macroDragUndo_ = undoManager->beginGesture(audioEngine.getGraph());
-            beginSelectionDrag();
-            macroController_.beginMacroUnitDrag(macroId); // holds the parent's border still while it drags
-            macroChipDragId = macroId;
-            macroChipDragStartCanvasPos = localPos.roundToInt();
-            pendingEmptyCanvasClick = false;
-            edgeScroll_->beginCanvasDrag(); // a lone member never arms the move, so nothing scrolls for it
-        };
-
-        if (auto macroId = macroController_.macroChipAt(localPos.roundToInt());
-            macroId.isNotEmpty() && !e.mods.isShiftDown()) {
-            beginMacroBodyDrag(macroId);
+        // An expanded macro's name chip drags the whole macro, checked before the attenuverter and empty-canvas logic
+        // below so it wins over what is under it. Shift-click adds or removes the macro; a Cmd press is held until the
+        // pointer moves (drag) or releases (the same toggle). Neither ever starts a box on this small target.
+        macroController_.holdChipPress({});
+        if (auto macroId = macroController_.macroChipAt(localPos.roundToInt()); macroId.isNotEmpty()) {
+            if (e.mods.isCommandDown())
+                macroController_.holdChipPress(macroId);
+            else if (e.mods.isShiftDown())
+                macroController_.toggleMacroInSelection(macroId);
+            else
+                beginMacroBodyDrag(macroId, localPos.roundToInt());
             return;
         }
 
@@ -867,35 +858,30 @@ void GraphEditor::mouseDown(const juce::MouseEvent& e) {
         auto attenId = getAttenuverterNodeAt(localPos.toFloat());
         if (attenId.uid != 0) {
             draggingAttenuverterNodeId = attenId;
-            beginModAmountGesture(); // shared with the card-knob ring-drag gesture
+            beginModAmountGesture(attenId); // shared with the card-knob ring-drag gesture
             return;
         }
 
         draggingAttenuverterNodeId = juce::AudioProcessorGraph::NodeID();
 
-        // Preference "moveMacroOnHullDrag" (off by default): an unmodified press on the empty space
-        // inside an expanded hull moves the macro like its name chip does. Checked after the chip and
-        // attenuverter so those keep winning; Shift stays the marquee. A macro with fewer than two
-        // members cannot arm a group drag, so it keeps panning rather than doing nothing.
-        if (moveMacroOnHullDragEnabled && !e.mods.isShiftDown()) {
+        // Preference "moveMacroOnHullDrag" (off by default): an unmodified press on the empty space inside an expanded
+        // hull moves the macro like its name chip does (checked after the chip and attenuverter, which keep winning).
+        // A macro with fewer than two members cannot arm a group drag, so it keeps panning rather than doing nothing.
+        if (moveMacroOnHullDragEnabled && !e.mods.isShiftDown() && !e.mods.isCommandDown()) {
             const auto hullId = macroController_.macroHullAt(localPos.roundToInt());
             const auto* hullMacro = hullId.isNotEmpty() ? getMacros().find(hullId) : nullptr;
             // Counted transitively: a parent with one direct member and a nested child still moves.
             if (hullMacro != nullptr && getMacros().descendantMembers(hullId).size() > 1) {
-                beginMacroBodyDrag(hullId);
+                beginMacroBodyDrag(hullId, localPos.roundToInt());
                 return;
             }
         }
 
-        // Shift starts a marquee; anything else keeps the historical drag-to-pan behaviour.
-        // Cmd/Ctrl alongside Shift makes the marquee additive.
-        if (e.mods.isShiftDown()) {
-            beginMarquee(localPos.roundToInt(), e.mods.isCommandDown() || e.mods.isCtrlDown());
-        } else {
-            // Deferred: only a press that never becomes a drag counts as "click empty canvas to
-            // deselect", so panning does not wipe the selection.
-            pendingEmptyCanvasClick = true;
-        }
+        // Cmd draws the selection box (Cmd+Shift adds to the selection); anything else is drag-to-pan.
+        if (e.mods.isCommandDown())
+            beginMarquee(localPos.roundToInt(), e.mods.isShiftDown());
+        else
+            pendingEmptyCanvasClick = true; // only a press that never becomes a drag deselects, so panning keeps it
     }
 }
 
@@ -903,6 +889,13 @@ void GraphEditor::mouseDrag(const juce::MouseEvent& e) {
     if (marqueeActive) {
         updateMarquee(content.getLocalPoint(this, e.getPosition()).roundToInt());
         return;
+    }
+
+    if (const auto held = macroController_.heldChipPress(); held.isNotEmpty()) {
+        if (e.getDistanceFromDragStart() < synth::ui::kHeldPressDragThreshold)
+            return;
+        macroController_.holdChipPress({});
+        beginMacroBodyDrag(held, content.getLocalPoint(this, e.getMouseDownPosition()).roundToInt());
     }
 
     if (macroChipDragId.isNotEmpty()) {
@@ -942,6 +935,12 @@ void GraphEditor::mouseUp(const juce::MouseEvent& e) {
         return;
     }
 
+    if (const auto held = macroController_.heldChipPress(); held.isNotEmpty()) {
+        macroController_.holdChipPress({});
+        macroController_.toggleMacroInSelection(held);
+        return;
+    }
+
     if (macroChipDragId.isNotEmpty()) {
         const auto canvasPos = content.getLocalPoint(this, e.getPosition()).roundToInt();
         // isSelectionDragActive() guards a single-member macro: beginSelectionDrag needs >1 member to arm, so a lone
@@ -974,12 +973,9 @@ void GraphEditor::mouseUp(const juce::MouseEvent& e) {
         commitModAmountGesture(); // shared gesture helper
     draggingAttenuverterNodeId = juce::AudioProcessorGraph::NodeID();
 
-    // A press on empty canvas that never turned into a pan is a plain click: deselect — UNLESS it
-    // landed inside an expanded macro's hull, in which case it selects
-    // that macro instead. Only reachable here at all because a click that landed ON a member
-    // module is consumed by that ModuleComponent's own mouseDown and never reaches the canvas —
-    // this is deliberately just the empty space inside the hull (between/around member cards),
-    // never a drag-to-move-the-macro gesture, so it can't steal the pan gesture.
+    // A press on empty canvas that never turned into a pan is a plain click: deselect, unless it landed inside an
+    // expanded macro's hull, which selects that macro (Shift-click adds or removes it). A click on a member card is
+    // consumed by that card, so this is only the space between and around them.
     if (pendingEmptyCanvasClick) {
         pendingEmptyCanvasClick = false;
         if (e.mods.isPopupMenu())
@@ -989,7 +985,10 @@ void GraphEditor::mouseUp(const juce::MouseEvent& e) {
         const auto hullMacroId = macroController_.macroHullAt(canvasPos);
         // The hull is big and reads as empty canvas: a single click on an already-selected macro's
         // hull clears. The second click of a double-click still selects (numClicks >= 2).
-        if (hullMacroId.isNotEmpty() && !(macroController_.isMacroSelected(hullMacroId) && e.getNumberOfClicks() < 2))
+        if (hullMacroId.isNotEmpty() && e.mods.isShiftDown())
+            macroController_.toggleMacroInSelection(hullMacroId);
+        else if (hullMacroId.isNotEmpty() &&
+                 !(macroController_.isMacroSelected(hullMacroId) && e.getNumberOfClicks() < 2))
             macroController_.selectMacro(hullMacroId, false);
         else
             clearSelection();

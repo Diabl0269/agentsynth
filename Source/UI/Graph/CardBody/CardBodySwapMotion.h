@@ -8,6 +8,8 @@
 // a new height with the change (the Macros count), the controls ride that glide instead (rideContainer): they
 // start on its first frame and land on its last, with its ease. A change that comes while one runs (a held arrow)
 // is added as its own wave on its own clock: arrivals still growing keep their progress, ghosts keep shrinking.
+// A control that stays put and only changes what it says (a knob swapped for the length knob) leaves a `fade`
+// picture that cross-fades over the new one, shrinking nothing and hiding nothing.
 // docs/layout/animation.md#controls-swapping-in-place.
 
 #include "UI/Layout/ControlMotion.h"
@@ -33,6 +35,7 @@ public:
         juce::Image image;
         juce::Rectangle<int> rect;
         std::optional<ui::control_motion::Axis> axis = std::nullopt;
+        bool fade = false; ///< fades out in place over the arrivals' time instead of shrinking
     };
 
     SwapMotion(juce::Component& card, std::vector<Departure> leaving, std::vector<Arrival> arriving);

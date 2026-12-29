@@ -15,14 +15,16 @@
 namespace synth::ui {
 
 bool DrumMachineComponent::gridDragFollows() const noexcept {
-    return gesture_.kind == Gesture::Kind::EdgeDrag || gesture_.kind == Gesture::Kind::Stroke;
+    const bool selecting = gesture_.kind == Gesture::Kind::BoxSelect || gesture_.kind == Gesture::Kind::CopyDrag;
+    return gesture_.kind == Gesture::Kind::EdgeDrag || gesture_.kind == Gesture::Kind::Stroke ||
+           (selecting && gesture_.moved);
 }
 
 // The raw pointer, not the stroke's (which is clamped inside the grid), so a pointer past the edge scrolls at full
 // speed.
 void DrumMachineComponent::trackGridDrag(juce::Point<int> pointer) {
     edgeLane_ = nullptr;
-    edgeScroll_->track(gridDragFollows(), pointer, gridRegion(), gesture_.kind == Gesture::Kind::Stroke);
+    edgeScroll_->track(gridDragFollows(), pointer, gridRegion(), gesture_.kind != Gesture::Kind::EdgeDrag);
 }
 
 void DrumMachineComponent::trackLaneDrag(DrumHitLane& lane, juce::Point<int> pointer, juce::Point<int> press) {
@@ -57,6 +59,10 @@ void DrumMachineComponent::edgeScrollTick() {
         edgeLane_->followScroll(static_cast<int>(std::lround(movedX)), edgeLane_->getLocalPoint(this, pointer));
     } else if (gesture_.kind == Gesture::Kind::EdgeDrag) {
         dragEdgeTo(static_cast<double>(pointer.x));
+    } else if (gesture_.kind == Gesture::Kind::BoxSelect) {
+        updateBoxSelect(pointer);
+    } else if (gesture_.kind == Gesture::Kind::CopyDrag) {
+        updateCopyDrag(pointer);
     } else {
         gesture_.lastPos -= juce::Point<float>(static_cast<float>(movedX), static_cast<float>(movedY));
         extendStroke(pointer.toFloat());

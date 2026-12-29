@@ -164,9 +164,9 @@ void PianoRollComponent::showGrooveMenu() {
     juce::Component::SafePointer<PianoRollComponent> safe(this);
     // Directly under the chip (it opens below the area it points at), as wide as the chip's group of rows needs.
     menu.showMenuAsync(juce::PopupMenu::Options()
-                           .withTargetScreenArea(localAreaToGlobal(grooveButtonBounds_))
+                           .withTargetScreenArea(localAreaToGlobal(menuAnchor(grooveButtonBounds_)))
                            .withPreferredPopupDirection(juce::PopupMenu::Options::PopupDirection::downwards)
-                           .withMinimumWidth(grooveButtonBounds_.getWidth() + 120),
+                           .withMinimumWidth(menuAnchor(grooveButtonBounds_).getWidth() + 120),
                        [safe](int result) {
                            if (safe == nullptr || result <= 0)
                                return;
@@ -199,7 +199,7 @@ bool PianoRollComponent::showFeelPanel() {
     }
 
     juce::Component::SafePointer<PianoRollComponent> safe(this);
-    const auto area = localAreaToGlobal(grooveButtonBounds_);
+    const auto area = localAreaToGlobal(menuAnchor(grooveButtonBounds_));
     const auto result = groove_->popover->open(
         [&] {
             auto panel = std::make_unique<GrooveFeelPanel>(shown, selected, groove_->amountPercent);
@@ -251,13 +251,8 @@ void PianoRollComponent::paintGrooveGhosts(juce::Graphics& g) {
         const auto rect = computeNoteRect(clip->startBeat + start, note->lengthBeats, note->pitch);
         if (rect.getRight() < 0 || rect.getX() > getWidth())
             continue;
-        juce::Path outline;
-        outline.addRoundedRectangle(rect.toFloat().reduced(0.5f, 1.0f), 2.0f);
-        juce::Path dashed;
-        const float dashes[] = {3.0f, 2.0f};
-        juce::PathStrokeType(1.0f).createDashedStroke(dashed, outline, dashes, 2);
         g.setColour(colour);
-        g.fillPath(dashed);
+        paintDashedNote(g, rect.toFloat());
     }
 }
 

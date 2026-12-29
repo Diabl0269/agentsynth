@@ -212,6 +212,10 @@ static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
         return saveProjectAsTemplate;
     if (actionId == "newFromTemplate")
         return newFromTemplate;
+    if (actionId == "transportTapTempo")
+        return transportTapTempo;
+    if (actionId == "transportCycleTimeDisplay")
+        return transportCycleTimeDisplay;
     return kNoCommand;
 }
 

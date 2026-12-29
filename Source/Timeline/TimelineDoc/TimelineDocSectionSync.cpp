@@ -8,6 +8,7 @@
 // of the group inside the same mutation, so one edit is one revision and one undo step. When several placements of
 // one group changed at once, the one with the lowest start wins. A freshly loaded document is cached without
 // stamping, so a file whose repeats differ keeps them until one is edited.
+#include "Timeline/Melody/HumTake.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 
@@ -53,7 +54,7 @@ bool sameClipContent(const Clip& a, const Clip& b) {
            a.swingStep == b.swingStep && a.humaniseStep == b.humaniseStep && a.mutedPitches == b.mutedPitches &&
            a.soloPitches == b.soloPitches && a.scale == b.scale && a.scaleVisible == b.scaleVisible &&
            a.noteRange == b.noteRange && a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm &&
-           a.ccLanes == b.ccLanes;
+           a.pitchSemitones == b.pitchSemitones && a.ccLanes == b.ccLanes && melody::sameTake(a.humTake, b.humTake);
 }
 
 bool samePlacementContent(const PlacementContent& a, const PlacementContent& b) {
@@ -135,7 +136,7 @@ double TimelineDoc::beatAfterGrowth(const std::vector<SectionGrowth>& growth, do
 }
 
 std::vector<SectionGrowth> TimelineDoc::growSectionsToFit(const std::vector<std::pair<double, double>>& spans,
-                                                          double beatsPerBar, double secondsPerBeat) {
+                                                          double beatsPerBar, const SongTempo& song) {
     std::map<std::int64_t, double> need; // section id -> beats to add
     for (const auto& [start, end] : spans) {
         const auto* placement = placementAt(start);
@@ -152,7 +153,7 @@ std::vector<SectionGrowth> TimelineDoc::growSectionsToFit(const std::vector<std:
         slot = std::max(slot, grow);
     }
     std::vector<SectionGrowth> growth;
-    if (need.empty() || !isFinitePositive(secondsPerBeat) || refuseTimeEdit())
+    if (need.empty() || !isFinitePositive(song.secondsPerBeat) || refuseTimeEdit())
         return growth;
     for (const auto& placement : placements)
         if (const auto it = need.find(placement.section.value); it != need.end())
@@ -162,7 +163,7 @@ std::vector<SectionGrowth> TimelineDoc::growSectionsToFit(const std::vector<std:
     SectionEditScope scope(*this);
     beginSectionEdit();
     for (const auto& step : growth)
-        insertTimeSteps(step.atBeat, step.lengthBeats, secondsPerBeat, false);
+        insertTimeSteps(step.atBeat, step.lengthBeats, song, false);
     applyMutation([&] {
         for (auto& section : sections)
             if (const auto it = need.find(section.id.value); it != need.end()) {
@@ -198,26 +199,36 @@ int TimelineDoc::placementOrdinal(PlacementId id) const {
 }
 
 const SectionPlacement* TimelineDoc::placementForClip(ClipId id) const {
-    const auto* clip = getClip(id);
-    return clip != nullptr ? placementAt(clip->startBeat) : nullptr;
+    const auto* clip = getClip(id); // a take lane's clips belong to no section: placements never share their takes
+    return clip != nullptr && !getRowForClip(id).isLane() ? placementAt(clip->startBeat) : nullptr;
 }
 
 // ------------------------------------------------------------------ content --
 
 namespace detail {
 
-void appendTrackContent(const Track& track, double startBeat, double lengthBeats, PlacementContent& out) {
-    const double endBeat = startBeat + lengthBeats;
+namespace {
+// The clips of `list` that start in [startBeat, endBeat), relative to startBeat.
+std::vector<Clip> clipsStartingIn(const std::vector<Clip>& list, double startBeat, double endBeat) {
     std::vector<Clip> held;
-    const auto first = std::lower_bound(track.clips.begin(), track.clips.end(), startBeat,
+    const auto first = std::lower_bound(list.begin(), list.end(), startBeat,
                                         [](const Clip& c, double beat) { return c.startBeat < beat; });
-    for (auto it = first; it != track.clips.end() && it->startBeat < endBeat; ++it) {
+    for (auto it = first; it != list.end() && it->startBeat < endBeat; ++it) {
         Clip copy = *it;
         copy.startBeat -= startBeat;
         held.push_back(std::move(copy));
     }
-    if (!held.empty())
+    return held;
+}
+} // namespace
+
+void appendTrackContent(const Track& track, double startBeat, double lengthBeats, PlacementContent& out) {
+    const double endBeat = startBeat + lengthBeats;
+    if (auto held = clipsStartingIn(track.clips, startBeat, endBeat); !held.empty())
         out.clips[track.id.value] = std::move(held);
+    for (const auto& lane : track.takeLanes)
+        if (auto held = clipsStartingIn(lane.clips, startBeat, endBeat); !held.empty())
+            out.laneClips[lane.id.value] = std::move(held);
 
     for (const auto& lane : track.lanes) {
         std::vector<AutomationLane::Breakpoint> heldPoints;
@@ -361,6 +372,24 @@ void TimelineDoc::stampContent(const PlacementContent& source, double targetStar
     }
     for (auto& track : tracks)
         stampTrack(track, source, targetStart, length, used ? &*used : nullptr);
+    if (keepFreeIds)
+        stampTakeLanes(source, targetStart);
+}
+
+// The takes a moved section carried: they were just cut from its old bars, so their ids are free.
+void TimelineDoc::stampTakeLanes(const PlacementContent& source, double targetStart) {
+    for (auto& track : tracks)
+        for (auto& lane : track.takeLanes) {
+            const auto found = source.laneClips.find(lane.id.value);
+            if (found == source.laneClips.end())
+                continue;
+            for (auto clip : found->second) {
+                clip.startBeat += targetStart;
+                if (getClip(clip.id) != nullptr)
+                    clip.id = ClipId{nextClipId++};
+                lane.clips.insert(std::lower_bound(lane.clips.begin(), lane.clips.end(), clip, clipLess), clip);
+            }
+        }
 }
 
 // ----------------------------------------------------------------- the sync --
@@ -492,7 +521,8 @@ void TimelineDoc::syncSections() {
         for (const auto& job : jobs) {
             auto* track = findTrack(job.track->id);
             for (const auto target : job.targets) {
-                stampTrack(*track, now.at(job.source.value), getPlacement(target)->startBeat, section.lengthBeats);
+                stampTrack(*track, contentForSibling(now.at(job.source.value), track->id, job.source, target),
+                           getPlacement(target)->startBeat, section.lengthBeats);
                 rewritten.insert(target.value);
                 if (std::find(lastStampedPlacements.begin(), lastStampedPlacements.end(), target) ==
                     lastStampedPlacements.end())
@@ -516,6 +546,7 @@ void TimelineDoc::syncSections() {
             storedStale.erase(section.id.value);
         }
     }
+    pendingSyncTempo.reset();
 }
 
 // ---------------------------------------------------------------- the scope --

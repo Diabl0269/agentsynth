@@ -1,0 +1,137 @@
+# Drum cells ran on over the bar line of a time-signature change, off the timeline's own grid.
+#
+# What a user does:
+#   1. Opens the drum machine on an empty 11-beat "Beat 1" clip, picks 1/8D in the Grid box: 15 cells of 0.75 beat, one
+#      of them across the line of bar 2. Clicks Kick on the first cell and on the one at beat 5.25.
+#   2. Puts the playhead in bar 2, opens "Tempo / Time Signature Change at Playhead" and types 7/8: the new cells fade in
+#      so each bar starts with one (beats 4 and 7.5), the last one of a bar shorter; the hits keep their beats.
+#   3. Clicks Kick on the first cell of bars 2 and 3 and on bar 1's short last cell, plays the clip, saves, starts the
+#      app again and opens the project: the hits are in the same cells.
+#   4. Keyboard, on the Snare row: Right walks every cell, the short sixth one included, and Return puts a hit in it and
+#      in the one after it.
+#   5. Cmd+Z takes the last five hits back, then the change itself: the cells run on again. Cmd+Shift+Z brings it all back.
+#   6. Looks at the cells in all four themes.
+# Beat b of the 11 is at x = 132 + 111.6 * b; the Kick row is at y = 62, the Snare row 24 px under it.
+motion: true
+pop_check: {undo: false}   # the scenario tests undo itself and needs the undo history untouched
+record: true
+save_project: drum cells restart at bar
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-three-bars.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: drumGridStep}
+  - wait: {settleMs: 500}
+  - click: {id: "Grid note length > Dotted"}
+  - wait: {settleMs: 500}
+  - click: {id: "Grid note length > 1/8 dotted"}
+  - wait: {settleMs: 700}
+  - expect: {id: drumMachineState, stepCount: 15, cellStarts: "0.0000,0.7500,1.5000,2.2500,3.0000,3.7500,4.5000,5.2500,6.0000,6.7500,7.5000,8.2500,9.0000,9.7500,10.5000"}
+  - click: {id: timelineDrumMachine, x: 175, y: 62}
+  - click: {id: timelineDrumMachine, x: 760, y: 62}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 1-one-signature}
+  - click: {id: timelineRuler, x: 576, y: 23}
+  - wait: {}
+  - key: {keys: cmd+k}
+  - wait: {}
+  - type: {text: tempo / time}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: "7/8", target: "Time signature from this bar, as N/D"}
+  - slowMotion: {factor: 6}
+  - glide:
+      name: cells-move-to-the-bar-lines
+      frames: 14
+      do: {key: {keys: return, target: "Time signature from this bar, as N/D"}}
+  - wait: {settleMs: 1500}
+  - slowMotion: {factor: 1}
+  - expect: {id: drumMachineState, stepCount: 16, cellStarts: "0.0000,0.7500,1.5000,2.2500,3.0000,3.7500,4.0000,4.7500,5.5000,6.2500,7.0000,7.5000,8.2500,9.0000,9.7500,10.5000", within_ms: 2000}
+  - screenshot: {name: 2-cells-start-at-each-bar}
+  - mark: {check: 1, name: cells-start-at-each-bar}
+  - click: {id: timelineDrumMachine, x: 620, y: 62}
+  - click: {id: timelineDrumMachine, x: 1010, y: 62}
+  - click: {id: timelineDrumMachine, x: 564, y: 62}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:0,5,6,7,11"}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - key: {keys: down}
+  - key: {keys: home}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - key: {keys: right}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:0,5,6,7,11;38:5,6"}
+  - screenshot: {name: 3-hits-by-keys}
+  - mark: {check: 3, name: keys-reach-the-short-cell}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - slowMotion: {factor: 6}
+  - glide: {name: undo-frames, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 1500}
+  - slowMotion: {factor: 1}
+  - expect: {id: drumMachineState, hits: "36:0,7", stepCount: 15, cellStarts: "0.0000,0.7500,1.5000,2.2500,3.0000,3.7500,4.5000,5.2500,6.0000,6.7500,7.5000,8.2500,9.0000,9.7500,10.5000", within_ms: 2000}
+  - mark: {check: 4, name: undo-runs-cells-on-again}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 300}
+  - wait: {settleMs: 700}
+  - expect: {id: drumMachineState, hits: "36:0,5,6,7,11;38:5,6", stepCount: 16, within_ms: 2000}
+  - click: {id: drumPlayClip}
+  - wait: {settleMs: 1500}
+  - expect: {id: drumMachineState, clipLoopRunning: true}
+  - click: {id: drumPlayClip}
+  - wait: {settleMs: 600}
+  - saveProject: {path: "${OUT}/drum-bars-saved.agsproj"}
+  - restart: {}
+  - openProject: {path: "${OUT}/drum-bars-saved.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 1200}
+  - expect: {id: drumMachineState, hits: "36:0,5,6,7,11;38:5,6", stepCount: 16, cellStarts: "0.0000,0.7500,1.5000,2.2500,3.0000,3.7500,4.0000,4.7500,5.5000,6.2500,7.0000,7.5000,8.2500,9.0000,9.7500,10.5000", within_ms: 3000}
+  - mark: {check: 2, name: same-hits-after-reopen}
+  - look: {theme: neon}
+  - wait: {settleMs: 900}
+  - screenshot: {name: 4-look-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 900}
+  - screenshot: {name: 4-look-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 900}
+  - screenshot: {name: 4-look-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 900}
+  - screenshot: {name: 4-look-obsidian}

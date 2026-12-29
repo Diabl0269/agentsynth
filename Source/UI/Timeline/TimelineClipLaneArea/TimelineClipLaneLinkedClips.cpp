@@ -60,7 +60,7 @@ juce::String TimelineClipLaneArea::getTooltip() {
 // draws the same mark. A clip on a track its variation owns reports the variation instead (`own`), even when it plays
 // once.
 TimelineClipLaneArea::SectionFollow TimelineClipLaneArea::sectionFollowOf(const synth::Clip& clip) const {
-    if (doc_ == nullptr)
+    if (doc_ == nullptr || doc_->getRowForClip(clip.id).isLane()) // a take lane is not part of a section's music
         return {};
     const auto* placement = doc_->placementAt(clip.startBeat);
     const auto* section = placement != nullptr ? doc_->getSection(placement->section) : nullptr;

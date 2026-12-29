@@ -18,6 +18,7 @@ void spliceRenderRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, {Entry{"timelineRenderToAudioTrack", ShortcutCategory::Timeline},
                          Entry{"timelineClipReverse", ShortcutCategory::Timeline},
                          Entry{"timelineClipNormalize", ShortcutCategory::Timeline},
+                         Entry{"timelineClipKeepSelection", ShortcutCategory::Timeline},
                          Entry{"timelineMakeSection", ShortcutCategory::Timeline}}); // Shift+Cmd+J, with a live range
 }
 
@@ -26,7 +27,8 @@ template <class Entry>
 void spliceClipLevelRows(std::vector<Entry>& rows) {
     std::vector<Entry> levelRows;
     for (const char* id : {"timelineClipFadeInShorter", "timelineClipFadeInLonger", "timelineClipFadeOutLonger",
-                           "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown"})
+                           "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown",
+                           "timelineClipPitchUp", "timelineClipPitchDown"})
         levelRows.push_back({id, ShortcutCategory::Timeline});
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "timelineClipMoveLater"; });
@@ -53,8 +55,10 @@ void spliceSnapRows(std::vector<Entry>& rows) {
 template <class Entry>
 void spliceDrumRowLengthRows(std::vector<Entry>& rows) {
     std::vector<Entry> lengthRows;
-    for (const char* id : {"drumMachineRowShorter", "drumMachineRowLonger", "drumMachineRowShorterBar",
-                           "drumMachineRowLongerBar", "drumMachineCarryRight", "drumMachineCarryLeft"})
+    for (const char* id :
+         {"drumMachineRowShorter", "drumMachineRowLonger", "drumMachineRowShorterBar", "drumMachineRowLongerBar",
+          "drumMachineCarryRight", "drumMachineCarryLeft", "drumMachineSelectLeft", "drumMachineSelectRight",
+          "drumMachineSelectUp", "drumMachineSelectDown"})
         lengthRows.push_back({id, ShortcutCategory::DrumMachine});
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "drumMachinePlayClip"; });
@@ -75,10 +79,14 @@ void spliceFolderRows(std::vector<Entry>& rows) {
 // Take lanes: show them, move between them, swipe a bar into the composite, keep it. Filed after the folder rows.
 template <class Entry>
 void spliceTakeRows(std::vector<Entry>& rows) {
-    const std::vector<Entry> takeRows{
-        {"timelineToggleTakeLanes", ShortcutCategory::Timeline}, {"timelineTakeLaneUp", ShortcutCategory::Timeline},
-        {"timelineTakeLaneDown", ShortcutCategory::Timeline},    {"timelineSoloTake", ShortcutCategory::Timeline},
-        {"timelineCompBar", ShortcutCategory::Timeline},         {"timelineKeepComposite", ShortcutCategory::Timeline}};
+    const std::vector<Entry> takeRows{{"timelineToggleTakeLanes", ShortcutCategory::Timeline},
+                                      {"timelineTakeLaneUp", ShortcutCategory::Timeline},
+                                      {"timelineTakeLaneDown", ShortcutCategory::Timeline},
+                                      {"timelineSoloTake", ShortcutCategory::Timeline},
+                                      {"timelineMakeSound", ShortcutCategory::Timeline},
+                                      {"timelineCompBar", ShortcutCategory::Timeline},
+                                      {"timelineKeepComposite", ShortcutCategory::Timeline},
+                                      {"timelineInsertTakeLane", ShortcutCategory::Timeline}};
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "timelineUngroupFolder"; });
     rows.insert(at + 1, takeRows.begin(), takeRows.end());
@@ -144,7 +152,9 @@ void spliceSongKeyRow(std::vector<Entry>& rows) {
                                       Entry{"transportTogglePunch", ShortcutCategory::General},
                                       Entry{"transportPunchToLoop", ShortcutCategory::General},
                                       Entry{"transportPunchToSelection", ShortcutCategory::General},
-                                      Entry{"transportClearPunch", ShortcutCategory::General}};
+                                      Entry{"transportClearPunch", ShortcutCategory::General},
+                                      Entry{"transportTapTempo", ShortcutCategory::General},
+                                      Entry{"transportCycleTimeDisplay", ShortcutCategory::General}};
     rows.insert(at + 1, added.begin(), added.end());
     rows.insert(
         std::find_if(rows.begin(), rows.end(),
@@ -254,8 +264,9 @@ void appendAIChatRows(std::vector<Entry>& rows) {
 // Shape Editor -- the tool keys read only by the shape window (ShapeToolKeys); last section.
 template <class Entry>
 void appendShapeEditorRows(std::vector<Entry>& rows) {
-    for (const char* id : {"shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine", "shapeEditorToolSine",
-                           "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare"})
+    for (const char* id :
+         {"shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine", "shapeEditorToolSine",
+          "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare", "shapeEditorToolSteps"})
         rows.push_back(Entry{id, ShortcutCategory::ShapeEditor});
 }
 
@@ -441,6 +452,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineShapeTriangle", ShortcutCategory::Timeline},
             {"timelineShapeSaw", ShortcutCategory::Timeline},
             {"timelineShapeSquare", ShortcutCategory::Timeline},
+            {"timelineShapeNoise", ShortcutCategory::Timeline},
             {"timelineShapeMenu", ShortcutCategory::Timeline},
             {"timelineJumpToLocator1", ShortcutCategory::Timeline},
             {"timelineJumpToLocator2", ShortcutCategory::Timeline},
@@ -449,7 +461,6 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineArmFocusedTrack", ShortcutCategory::Timeline},
             {"timelineMonitorFocusedTrack", ShortcutCategory::Timeline},
             {"timelineToggleTrackAutomation", ShortcutCategory::Timeline}, // folds the focused row's lanes (bare A)
-            // The focused track header's own row height (Option+= / Option+- / Option+0).
             {"timelineIncreaseTrackHeight", ShortcutCategory::Timeline},
             {"timelineDecreaseTrackHeight", ShortcutCategory::Timeline},
             {"timelineResetTrackHeight", ShortcutCategory::Timeline},
@@ -471,7 +482,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"timelineClipMoveLater", ShortcutCategory::Timeline},
             // Linked copies of the selected clips (Shift+Cmd+D), resolved by TimelineClipLaneArea.
             {"timelineClipDuplicateLinked", ShortcutCategory::Timeline},
-            // The focused automation lane up or down within its track (Alt+Up / Down).
+            // The focused track row, or automation lane within its track, up or down (Alt+Up / Down).
             {"timelineMoveLaneUp", ShortcutCategory::Timeline},
             {"timelineMoveLaneDown", ShortcutCategory::Timeline},
             // Deletes the focused track, after a question that can be turned off (Backspace or Delete).

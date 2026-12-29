@@ -118,7 +118,7 @@ void AutomationApplier::applyBlock(const AutomationBindingTable& table, const Bl
             continue;
 
         // Record modes — the full table is in the header. Everything here is a compare or a
-        // scan of eight relaxed atomic loads; no branch reaches memory the message thread can move.
+        // scan of a few relaxed atomic loads; no branch reaches memory the message thread can move.
         if (lane.recordMode == static_cast<int>(LaneRecordMode::Off))
             continue;
 

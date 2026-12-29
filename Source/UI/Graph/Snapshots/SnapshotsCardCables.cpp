@@ -13,9 +13,9 @@
 #include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/PluginKnobPicker/HostedModTargetPicker.h"
 #include "UI/Graph/PortPanel/PortConnector.h"
 #include "UI/Layout/ActionTexts.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
 
@@ -99,6 +99,12 @@ int SnapshotsCard::newestSnapChannel() const {
     return channel;
 }
 
+juce::ApplicationProperties* SnapshotsCard::appProperties() const { return editor().getModDot().host.appProperties; }
+
+int SnapshotsCard::sourcesOn(int axis) const {
+    return editor().getModDot().knobSourceCount(card_.getNodeId(), snapshots_.channelFor(axis));
+}
+
 ModDotButton* SnapshotsCard::modDotButton(int channel) const {
     for (int axis = 0; open_ && panel_ != nullptr && axis < kAxes; ++axis)
         if (snapshots_.channelFor(axis) == channel)
@@ -158,7 +164,7 @@ void SnapshotsCard::takeDrop(juce::AudioProcessorGraph::NodeID source, int sourc
         ModMatrixPicker::Item item;
         item.id = axis + 1;
         item.text = names[axis];
-        if (editor().getModDot().knobSourceCount(card_.getNodeId(), snapshots_.channelFor(axis)) > 0)
+        if (sourcesOn(axis) > 0)
             item.detail = "Modulated";
         items.push_back(std::move(item));
     }
@@ -178,11 +184,7 @@ void SnapshotsCard::takeDrop(juce::AudioProcessorGraph::NodeID source, int sourc
                                         /*isMidi=*/false, /*recordUndo=*/true);
         });
     picker->setAccessibleNames("Move the snapshot ring of " + card_.cardTitle(), "Search the ring's inputs");
-    if (auto& hook = test_hooks::snapTargetPickerHookForTest()) {
-        hook(std::move(picker));
-        return;
-    }
-    launchPopover(std::move(picker), juce::Rectangle<int>(screenPos, screenPos).expanded(4), &card_);
+    openModTargetPicker(std::move(picker), card_, screenPos, test_hooks::snapTargetPickerHookForTest());
 }
 
 // ---- moving ends ----

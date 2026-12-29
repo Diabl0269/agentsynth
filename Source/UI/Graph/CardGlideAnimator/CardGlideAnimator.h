@@ -83,6 +83,10 @@ public:
         std::function<std::vector<graph_editor_types::VisibleCable>()> visibleCables;
         std::function<juce::Colour(synth::ui::ModuleCategory)> categoryColour;
         std::function<void(juce::Graphics&, const graph_editor_types::VisibleCable&, float)> paintCable;
+        /** The fold arrow on a folding macro's border (MacroFoldAnimator::Hooks::paintFoldArrow). */
+        std::function<void(juce::Graphics&, const juce::String& macroId, juce::Rectangle<float> border, float openness,
+                           float alpha)>
+            paintFoldArrow;
     };
 
     struct Captured {
@@ -139,6 +143,7 @@ public:
     /** A card whose own editor animates it (the on-card layout editor) never slides as a snapshot: the snapshot is
      *  drawn over the editor and hides it. Its bounds still change at once. */
     void setCardExempt(uint32_t nodeUid, bool exempt);
+    bool isCardExempt(uint32_t nodeUid) const { return exempt_.count(nodeUid) != 0; }
     /** Test seam: animate even though the canvas is not showing. */
     void setForceAnimateForTest(bool force) noexcept { forceAnimate_ = force; }
     /** The fold of a macro's modules into its closed card and back, drawn by the same overlay. */

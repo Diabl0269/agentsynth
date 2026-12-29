@@ -10,10 +10,15 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 
+class AppUndoManager;
 class GraphEditor;
 class ModuleComponent;
 namespace graph_editor_types {
 struct VisibleCable;
+}
+
+namespace synth {
+class TimelineDoc;
 }
 
 namespace synth::ui {
@@ -30,10 +35,10 @@ public:
     /** `editor`'s own; null while the editor is still being built. */
     static SnapshotPanels* of(GraphEditor& editor) noexcept;
 
-    /** Takes every snapshot of a node away with the cables and lanes on its ring, as one undo step. Set by the app,
-     *  which has the timeline; unset, the cables go and lanes are not looked for. */
-    std::function<void(NodeID)> removeAll;
+    /** Takes every snapshot of a node away with the cables on its ring, as one undo step. */
     void removeSnapshots(NodeID node);
+    /** From here on the lanes on the ring go in that step too. Both outlive this. */
+    void removeLanesToo(TimelineDoc& doc, AppUndoManager& undo);
 
     /** `card`'s panel opened: any other one closes. */
     void opened(SnapshotsCard& card);
@@ -61,6 +66,8 @@ public:
     SnapshotsCard* cardFor(NodeID node) const;
 
 private:
+    std::function<void(NodeID)> removeAll_; // removeLanesToo()
+
     void showGhost();
 
     static juce::String uuidOf(const SnapshotsCard& card);

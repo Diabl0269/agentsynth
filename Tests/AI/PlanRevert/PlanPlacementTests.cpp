@@ -69,8 +69,8 @@ TEST(PlanPlacementTests, ANewPartOverBarsThatPlayAsksAndStartsOnANewTrack) {
     ASSERT_TRUE(placed.asks);
     EXPECT_EQ(placed.choice, Choice::newTrack);
     EXPECT_EQ(placed.option(Choice::newTrack).label, "New track");
-    EXPECT_EQ(placed.option(Choice::newTrack).line, "A second track Drums 2 will be added");
-    EXPECT_EQ(placed.option(Choice::newTrack).resting, "Added as a second track, Drums 2");
+    EXPECT_EQ(joinedText(placed.option(Choice::newTrack).lines), "A second track Drums 2 will be added");
+    EXPECT_EQ(joinedText(placed.option(Choice::newTrack).resting), "Added as a second track, Drums 2");
     EXPECT_EQ(op(placed.plan, 0)["name"].toString(), "Drums 2");
     EXPECT_EQ(op(placed.plan, 1)["track"].toString(), "Drums 2");
     EXPECT_EQ(op(plan, 0)["name"].toString(), "Drums") << "the plan that came in is never changed";
@@ -79,8 +79,8 @@ TEST(PlanPlacementTests, ANewPartOverBarsThatPlayAsksAndStartsOnANewTrack) {
 TEST(PlanPlacementTests, ReplaceClearsOnlyTheCoveredBarsAndPutsThePartOnTheTrackThatIsThere) {
     const auto placed = placePlan(newDrums(16, 32), project({track("Drums", {{0, 64}})}), pick(Choice::replace));
     ASSERT_TRUE(placed.current().available()) << placed.current().whyOff;
-    EXPECT_EQ(placed.current().line, "Clears bars 5-12 on Drums, then puts the new part there");
-    EXPECT_EQ(placed.current().resting, "Replaced bars 5-12 on Drums");
+    EXPECT_EQ(joinedText(placed.current().lines), "Clears bars 5-12 on Drums. Puts the new part there");
+    EXPECT_EQ(joinedText(placed.current().resting), "Cleared bars 5-12 on Drums. Put the new part there");
     EXPECT_EQ(opNames(placed.plan), (std::vector<juce::String>{"clearRange", "placeClips"}));
     EXPECT_EQ((double)op(placed.plan, 0)["startBeat"], 16.0);
     EXPECT_EQ((double)op(placed.plan, 0)["endBeat"], 48.0);
@@ -96,14 +96,14 @@ TEST(PlanPlacementTests, BarsBetweenTwoRunsAreNotCleared) {
               (std::vector<juce::String>{"clearRange", "clearRange", "placeClips", "placeClips"}));
     EXPECT_EQ((double)op(placed.plan, 0)["endBeat"], 16.0) << "whole bars";
     EXPECT_EQ((double)op(placed.plan, 1)["startBeat"], 32.0);
-    EXPECT_EQ(placed.current().line, "Clears bars 1-4 and 9-12 on Drums, then puts the new part there");
+    EXPECT_EQ(joinedText(placed.current().lines), "Clears bars 1-4 and 9-12 on Drums. Puts the new part there");
 }
 
 TEST(PlanPlacementTests, MergeAddsNoClearAndNamesTheTrack) {
     const auto placed = placePlan(newDrums(), project({track("Drums", {{0, 64}})}), pick(Choice::merge));
     EXPECT_EQ(placed.current().label, "Merge into Drums");
-    EXPECT_EQ(placed.current().line, "New notes play together with yours on Drums, with your sound");
-    EXPECT_EQ(placed.current().resting, "Merged into Drums");
+    EXPECT_EQ(joinedText(placed.current().lines), "New notes play together with yours on Drums, with your sound");
+    EXPECT_EQ(joinedText(placed.current().resting), "Merged into Drums");
     EXPECT_EQ(opNames(placed.plan), (std::vector<juce::String>{"placeClips"}));
     EXPECT_EQ(op(placed.plan, 0)["track"].toString(), "Drums");
 }
@@ -114,7 +114,7 @@ TEST(PlanPlacementTests, TheSameKindOfPartOnAnotherNameIsInTheWayToo) {
     ASSERT_TRUE(placed.asks);
     EXPECT_EQ(placed.current().label, "Merge into Kick pattern");
     const auto fresh = placePlan(newDrums(), project({track("Kick pattern", {{0, 64}})}), {});
-    EXPECT_EQ(fresh.current().line, "A second track Drums will be added") << "a free name is kept";
+    EXPECT_EQ(joinedText(fresh.current().lines), "A second track Drums will be added") << "a free name is kept";
 }
 
 TEST(PlanPlacementTests, NothingInTheWayAsksNothing) {
@@ -143,14 +143,14 @@ TEST(PlanPlacementTests, SeveralPartsAreNamedTogetherAndTheRestBecomeNewTracks) 
     const auto there = project({track("Drums", {{0, 64}}), track("Bass", {{0, 64}})});
     const auto merged = placePlan(plan, there, pick(Choice::merge));
     EXPECT_EQ(merged.current().label, "Merge into yours");
-    EXPECT_EQ(merged.current().line,
-              "New notes play together with yours on Drums and Bass, with your sounds; Lead becomes a new track");
+    EXPECT_EQ(joinedText(merged.current().lines),
+              "New notes play together with yours on Drums and Bass, with your sounds. Lead becomes a new track");
     EXPECT_EQ(opNames(merged.plan),
               (std::vector<juce::String>{"addInstrumentTrack", "placeClips", "placeClips", "placeClips"}));
     const auto replaced = placePlan(plan, there, pick(Choice::replace));
     EXPECT_EQ(opNames(replaced.plan)[1], "clearRange") << "one clear for the bars both share";
     EXPECT_EQ(json(op(replaced.plan, 1)["tracks"]), R"(["Drums", "Bass"])");
-    EXPECT_EQ(placePlan(plan, there, {}).current().line, "New tracks Drums 2 and Bass 2 will be added");
+    EXPECT_EQ(joinedText(placePlan(plan, there, {}).current().lines), "New tracks Drums 2 and Bass 2 will be added");
 }
 
 TEST(PlanPlacementTests, WhatHungOnATrackThatIsNotBuiltGoesWithIt) {
@@ -218,7 +218,7 @@ TEST(PlanPlacementTests, WritingOntoATrackThatPlaysOffersTheSameChoices) {
     ASSERT_EQ(fresh.copies.size(), 1u);
     EXPECT_EQ(fresh.copies[0].source, 0);
     EXPECT_EQ(fresh.copies[0].name, "Bass 2");
-    EXPECT_EQ(fresh.current().line, "A second track Bass 2 will be added, with the same sound");
+    EXPECT_EQ(joinedText(fresh.current().lines), "A second track Bass 2 will be added, with the same sound");
     EXPECT_EQ(op(fresh.plan, 0)["track"].toString(), "Bass 2");
     EXPECT_EQ(opNames(placePlan(plan, there, pick(Choice::replace)).plan),
               (std::vector<juce::String>{"clearRange", "placeClips"}));
@@ -318,7 +318,8 @@ TEST(PlanPlacementTests, ASectionPlayedAgainCountsWhereItPlays) {
                                  {"op": "placeSection", "name": "Verse", "beat": 32})");
     const auto placed = placePlan(plan, project({track("Drums", {{32, 48}})}), {});
     ASSERT_TRUE(placed.asks);
-    EXPECT_EQ(placed.option(Choice::replace).line, "Clears bars 1-4 and 9-12 on Drums, then puts the new part there");
+    EXPECT_EQ(joinedText(placed.option(Choice::replace).lines),
+              "Clears bars 1-4 and 9-12 on Drums. Puts the new part there");
 }
 
 TEST(PlanPlacementTests, ASongAsksOnceForAllItsParts) {
@@ -331,19 +332,19 @@ TEST(PlanPlacementTests, ASongAsksOnceForAllItsParts) {
     const auto there = project({track("Beat", {{0, 32}}), track("Vocals", {{0, 32}})});
     const auto fresh = placePlan(song, there, request);
     ASSERT_TRUE(fresh.asks);
-    EXPECT_EQ(fresh.current().line, "New tracks Drums and Bass will be added");
+    EXPECT_EQ(joinedText(fresh.current().lines), "New tracks Drums and Bass will be added");
 
     request.chosen = Choice::replace;
     const auto replaced = placePlan(song, there, request);
-    EXPECT_EQ(replaced.current().line, "Clears bars 1-32 on your MIDI tracks, then puts the song there");
+    EXPECT_EQ(joinedText(replaced.current().lines), "Clears bars 1-32 on your MIDI tracks. Puts the song there");
     EXPECT_EQ(opNames(replaced.plan)[2], "clearRange");
     EXPECT_FALSE(op(replaced.plan, 2).hasProperty("tracks")) << "every MIDI track";
     EXPECT_EQ((double)op(replaced.plan, 2)["endBeat"], 128.0);
 
     request.chosen = Choice::merge;
     const auto merged = placePlan(song, there, request);
-    EXPECT_EQ(merged.current().line,
-              "New notes play together with yours on Beat, with your sound; Bass becomes a new track");
+    EXPECT_EQ(joinedText(merged.current().lines),
+              "New notes play together with yours on Beat, with your sound. Bass becomes a new track");
     EXPECT_EQ(op(merged.plan, 1)["track"].toString(), "Beat");
 
     request.chosen = {};
@@ -359,8 +360,8 @@ TEST(PlanPlacementTests, ASongPutsOnePartOnEachOfYours) {
     request.song = true;
     request.chosen = Choice::merge;
     const auto placed = placePlan(song, project({track("Beat", {{0, 32}})}), request);
-    EXPECT_EQ(placed.current().line,
-              "New notes play together with yours on Beat, with your sound; Perc becomes a new track");
+    EXPECT_EQ(joinedText(placed.current().lines),
+              "New notes play together with yours on Beat, with your sound. Perc becomes a new track");
 }
 
 TEST(PlanPlacementTests, ReplaceIsOffWhenThePlanHasNoRoomForTheClear) {
@@ -397,4 +398,73 @@ TEST(PlanPlacementTests, APreviewLineNamesBarsForAPersonAndLeavesNamesAlone) {
               "adds midi track \"Hit at 0-4\"; places 1 clip (1 note) in bar 1 on \"Hit at 0-4\"");
     EXPECT_EQ(beatsAsBars("clears bars 5-8 on 1 track (Drums), removing 1 clip"),
               "clears bars 5-8 on 1 track (Drums), removing 1 clip");
+}
+
+namespace {
+
+const synth::TempoMapData kThreeFour(120.0, 3, 4);
+
+// 3/4 for eight bars (beats 0-24), then 4/4.
+synth::TempoMapData changingMeter() {
+    synth::TempoChangeList changes;
+    changes.count = 1;
+    changes.items[0].bar = 8;
+    changes.items[0].numerator = 4;
+    changes.items[0].denominator = 4;
+    return synth::TempoMapData(120.0, 3, 4, changes);
+}
+
+} // namespace
+
+TEST(PlanPlacementTests, BarsFollowTheSongsTimeSignature) {
+    EXPECT_EQ(barsText(wholeBars({{12, 24}}, &kThreeFour), &kThreeFour), "bars 5-8");
+    EXPECT_EQ(barsText(wholeBars({{13, 23}}, &kThreeFour), &kThreeFour), "bars 5-8") << "part of a bar is the bar";
+    const synth::TempoMapData sixEight(120.0, 6, 8); // three quarter-note beats a bar
+    EXPECT_EQ(barsText(wholeBars({{3, 6}}, &sixEight), &sixEight), "bar 2");
+    const auto changing = changingMeter();
+    EXPECT_EQ(barsText(wholeBars({{21, 28}}, &changing), &changing), "bars 8-9");
+    EXPECT_EQ(beatsAsBars("Places 1 clip at 24-32 on \"Drums\".", &changing),
+              "Places 1 clip in bars 9-10 on \"Drums\".");
+}
+
+TEST(PlanPlacementTests, ReplaceInThreeFourClearsExactlyTheBarsItNames) {
+    auto there = project({track("Drums", {{0, 36}})});
+    there.meter = kThreeFour;
+    const auto placed = placePlan(newDrums(12, 12), there, pick(Choice::replace));
+    EXPECT_EQ(joinedText(placed.current().lines), "Clears bars 5-8 on Drums. Puts the new part there");
+    EXPECT_EQ((double)op(placed.plan, 0)["startBeat"], 12.0);
+    EXPECT_EQ((double)op(placed.plan, 0)["endBeat"], 24.0);
+}
+
+TEST(PlanPlacementTests, ReplaceInSixEightAndAcrossAChangeClearsExactlyTheBarsItNames) {
+    auto there = project({track("Drums", {{0, 40}})});
+    there.meter = synth::TempoMapData(120.0, 6, 8);
+    auto placed = placePlan(newDrums(12, 12), there, pick(Choice::replace));
+    EXPECT_EQ(joinedText(placed.current().lines), "Clears bars 5-8 on Drums. Puts the new part there");
+    EXPECT_EQ((double)op(placed.plan, 0)["endBeat"], 24.0);
+
+    there.meter = changingMeter();
+    placed = placePlan(newDrums(21, 7), there, pick(Choice::replace));
+    EXPECT_EQ(joinedText(placed.current().lines), "Clears bars 8-9 on Drums. Puts the new part there");
+    EXPECT_EQ((double)op(placed.plan, 0)["startBeat"], 21.0);
+    EXPECT_EQ((double)op(placed.plan, 0)["endBeat"], 28.0);
+}
+
+TEST(PlanPlacementTests, EveryChoiceListsOneLinePerEffect) {
+    const auto plan = planOf(kNewDrums + place(R"("Drums")", 0, 16));
+    const auto placed = placePlan(plan, project({track("Drums", {{0, 16}})}), {});
+    ASSERT_TRUE(placed.asks);
+    const auto effects = [](const std::vector<Line>& lines) {
+        std::vector<Effect> out;
+        for (const auto& line : lines)
+            out.push_back(line.effect);
+        return out;
+    };
+    using E = std::vector<Effect>;
+    for (const auto* what : {&placed.option(Choice::newTrack).lines, &placed.option(Choice::newTrack).resting})
+        EXPECT_EQ(effects(*what), E{Effect::added});
+    for (const auto* what : {&placed.option(Choice::replace).lines, &placed.option(Choice::replace).resting})
+        EXPECT_EQ(effects(*what), (E{Effect::removed, Effect::added}));
+    for (const auto* what : {&placed.option(Choice::merge).lines, &placed.option(Choice::merge).resting})
+        EXPECT_EQ(effects(*what), E{Effect::changed});
 }

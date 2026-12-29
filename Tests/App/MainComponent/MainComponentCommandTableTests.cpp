@@ -144,6 +144,8 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     AppCommands::transportPunchToLoop,
     AppCommands::transportPunchToSelection,
     AppCommands::transportClearPunch,
+    AppCommands::transportTapTempo,
+    AppCommands::transportCycleTimeDisplay,
     // buildSelectionStepCommandRows(), appended after the transport rows.
     AppCommands::selectNextModule,
     AppCommands::selectPreviousModule,

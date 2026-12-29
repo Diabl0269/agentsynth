@@ -3,79 +3,16 @@
 #include "../../../TestWait.h"
 #include "AI/Mcp/McpAgentAsk.h"
 #include "AIChatComponentTestFixture.h"
+#include "PlaceRowRig.h"
 #include "PlanRig.h"
 #include "SongChatRig.h"
-#include "UI/Assistant/AIChatComponent/PlaceRow.h"
-#include "UserSettings.h"
 
+using namespace place_row_rig;
 using namespace plan_rig;
 using synth::PlaceRow;
 using synth::planplace::Choice;
 
 namespace {
-
-juce::String drumPlan(int startBeat, int beats, int pitch, bool newTrack = true, const juce::String& name = "Drums") {
-    juce::String ops;
-    if (newTrack)
-        ops << R"({"op":"addInstrumentTrack","name":")" << name << R"(","instrument":"Drum Kit"},)";
-    ops << R"({"op":"placeClips","track":")" << name << R"(","clips":[{"startBeat":)" << startBeat
-        << R"(,"lengthBeats":)" << beats << R"(,"notes":[{"startBeat":0,"lengthBeats":1,"pitch":)" << pitch
-        << R"(,"velocity":100}]}]})";
-    return R"({"timelineOps":[)" + ops + "]}";
-}
-
-// "start:pitch" of each clip, in order of start.
-juce::String musicOf(const synth::TimelineDoc& doc, const juce::String& name) {
-    for (const auto& track : doc.getTracks()) {
-        if (track.name != name)
-            continue;
-        std::vector<std::pair<double, int>> clips;
-        for (const auto& c : track.clips)
-            clips.emplace_back(c.startBeat, c.notes.empty() ? -1 : c.notes.front().pitch);
-        std::sort(clips.begin(), clips.end());
-        juce::StringArray parts;
-        for (const auto& [start, pitch] : clips)
-            parts.add(juce::String((int)start) + ":" + juce::String(pitch));
-        return parts.joinIntoString(" ");
-    }
-    return "no track";
-}
-
-template <typename T>
-std::vector<T*> allOf(juce::Component& root) {
-    std::vector<T*> found;
-    std::function<void(juce::Component&)> walk = [&](juce::Component& c) {
-        for (auto* child : c.getChildren()) {
-            if (auto* hit = dynamic_cast<T*>(child))
-                found.push_back(hit);
-            walk(*child);
-        }
-    };
-    walk(root);
-    return found;
-}
-
-PlaceRow* lastRow(synth::AIChatComponent& chat) {
-    const auto rows = allOf<PlaceRow>(chat);
-    return rows.empty() ? nullptr : rows.back();
-}
-
-bool asks(synth::AIChatComponent& chat) {
-    auto* row = lastRow(chat);
-    return row != nullptr && row->isShown() && row->getWantsKeyboardFocus();
-}
-
-void pickByKeys(PlaceRow& row, int rights) {
-    for (int i = 0; i < std::abs(rights); ++i)
-        row.keyPressed(juce::KeyPress(rights > 0 ? juce::KeyPress::rightKey : juce::KeyPress::leftKey));
-}
-
-void setAutoApply(juce::ApplicationProperties& props, bool on) {
-    if (on)
-        props.getUserSettings()->setValue(synth::kApplyPlansByThemselvesSettingKey, true);
-    else
-        props.getUserSettings()->removeValue(synth::kApplyPlansByThemselvesSettingKey);
-}
 
 // Drums play bars 1-16 as four clips; then the next answer is asked for.
 struct DrumsRig {
@@ -198,7 +135,7 @@ TEST_F(AIChatComponentTest, MergePlaysTogetherAndGoingBackAndForthNeverStacksVar
 TEST_F(AIChatComponentTest, TheRequestsWordsPickTheStartingChoice) {
     DrumsRig r;
     r.send("replace my drums", drumPlan(0, 16, 50));
-    EXPECT_EQ(r.row().lineText(), "Clears bars 1-4 on Drums, then puts the new part there");
+    EXPECT_EQ(r.row().lineText(), "Clears bars 1-4 on Drums. Puts the new part there");
     r.send("layer something on top of my drums", drumPlan(0, 16, 50));
     EXPECT_EQ(r.row().lineText(), "New notes play together with yours on Drums, with your sound");
 }
@@ -246,6 +183,39 @@ TEST_F(AIChatComponentTest, AReopenedChatKeepsTheChoiceWaitingAndApplied) {
         EXPECT_TRUE(row->lineText().contains(applied ? "Merged into Drums" : "together with yours on Drums"))
             << row->lineText();
     }
+}
+
+TEST_F(AIChatComponentTest, AReopenedChatKeepsOneLinePerEffect) {
+    DrumsRig r;
+    r.send("write a drum part", drumPlan(16, 16, 50));
+    pickByKeys(r.row(), 1);
+    r.click("Apply edit plan");
+    const auto applied = r.row().lines();
+    ASSERT_EQ(applied.size(), 2u);
+    Reopened opened(r);
+    auto* row = lastRow(opened.chat);
+    ASSERT_NE(row, nullptr);
+    EXPECT_TRUE(row->lines() == applied) << row->lineText();
+}
+
+TEST_F(AIChatComponentTest, AChatSavedWithOneSentenceReadsBackAsOneChangedLine) {
+    DrumsRig r;
+    r.send("write a drum part", drumPlan(16, 16, 50));
+    r.click("Apply edit plan");
+    const auto saved = synth::LocalHistoryStore::list(r.rig.historyDir);
+    ASSERT_EQ(saved.size(), 1u);
+    synth::LocalConversation conversation;
+    ASSERT_TRUE(synth::LocalHistoryStore::get(r.rig.historyDir, saved[0].id, conversation));
+    auto& content = conversation.messages[1].content;
+    const auto marker = juce::Base64::toBase64(juce::String(R"({"choice":"new","did":"Added as before"})"));
+    content = content.upToFirstOccurrenceOf("<!-- place:", true, false) + marker + " -->";
+    ASSERT_TRUE(
+        synth::LocalHistoryStore::save(r.rig.historyDir, conversation, synth::LocalHistoryStore::kRetainForever));
+    Reopened opened(r);
+    auto* row = lastRow(opened.chat);
+    ASSERT_NE(row, nullptr);
+    const std::vector<synth::planplace::Line> expected{{synth::planplace::Effect::changed, "Added as before"}};
+    EXPECT_TRUE(row->lines() == expected) << row->lineText();
 }
 
 TEST_F(AIChatComponentTest, TheExportSaysWhichWayThePlanWent) {
@@ -368,14 +338,14 @@ TEST_F(AIChatComponentTest, ASongOverMusicAsksAndTheChoiceSurvivesANewLength) {
     EXPECT_EQ(musicOf(s.rig.doc, "Kit"), "0:36") << "a plan never builds itself";
     pickByKeys(s.row(), 1);
     synth::test::flushMessageQueue();
-    EXPECT_EQ(s.row().lineText(), "Clears bars 1-48 on your MIDI tracks, then puts the song there");
+    EXPECT_EQ(s.row().lineText(), "Clears bars 1-48 on your MIDI tracks. Puts the song there");
     s.rig.provider->planAnswers = {song_chat_rig::kRePlanData};
     s.rig.planCard()->chooseForTesting(2, s.rig.chat->getLastSongSessionForTesting()->detailIndex);
     synth::test::waitUntil([&] { return s.rig.provider->planBodies.size() >= 2; });
     synth::test::flushMessageQueue();
     ASSERT_NE(s.rig.planCard(), nullptr);
     EXPECT_EQ(s.rig.chat->getLastSongSessionForTesting()->place->choice, Choice::replace);
-    EXPECT_EQ(s.row().lineText(), "Clears bars 1-80 on your MIDI tracks, then puts the song there");
+    EXPECT_EQ(s.row().lineText(), "Clears bars 1-80 on your MIDI tracks. Puts the song there");
 }
 
 TEST_F(AIChatComponentTest, TheSongsChoiceIsAppliedWhenTheBuildLands) {

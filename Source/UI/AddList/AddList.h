@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/AddList/AddListOrigin.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include <optional>
 #include <vector>
@@ -9,9 +10,6 @@ namespace synth::ui {
 // The rows of the one searchable "Add" list: tracks, modules, presets, snippets and markers together. This unit only
 // orders, groups and tags rows; the Timeline supplies the track rows and the module library the library rows, so
 // neither needs to know about the other.
-
-/** Which button opened the list; it decides which groups come first. */
-enum class AddListOrigin { Timeline, Canvas };
 
 /** Library rows get ids from here up, far above every id the Timeline's add menu uses (those stay under 10000). */
 constexpr int kAddListLibraryIdBase = 1 << 24;

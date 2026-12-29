@@ -196,7 +196,7 @@ showing, gated exactly like `BottomDockComponent::refreshMeters` — no free-run
 **Multi-select (FRO270).** Plain click replaces the selection with one control; shift-click adds a
 control to it (never removes one — there is no natural linear order on a 2D grid to "extend" a
 range along); cmd-click (`ModifierKeys::commandModifier`) toggles a control in/out. Pressing on
-EMPTY grid space and Shift-dragging draws a marquee rectangle — every control whose cell it
+EMPTY grid space and Cmd-dragging draws a marquee rectangle — every control whose cell it
 intersects becomes the selection on release (Cmd+Shift held adds to whatever was already selected,
 matching the module canvas's own additive-marquee modifier); a press with no drag on empty space,
 or Esc, clears it. The selection is owned by the surface itself and survives a live refresh
@@ -212,9 +212,9 @@ pan for the rest of that drag (the drag goes on and commits on release; the next
 [Every drag follows the
 view](../layout/layout.md#every-drag-follows-the-view).
 
-**Pan/zoom (FRO331).** A plain drag (no Shift) on EMPTY grid space pans the view instead of
-drawing a marquee — the Shift requirement above is what disambiguates the two gestures, mirroring
-`GraphEditor`'s own drag-to-pan/Shift-to-marquee split on the module canvas. Cmd+scroll (trackpad
+**Pan/zoom (FRO331).** A plain drag (no Cmd) on EMPTY grid space pans the view instead of
+drawing a marquee — the Cmd requirement above is what disambiguates the two gestures, mirroring
+`GraphEditor`'s own drag-to-pan/Cmd-to-marquee split ([one rule](../layout/selection.md#one-rule-for-every-editor)) on the module canvas. Cmd+scroll (trackpad
 pinch too) zooms anchored at the cursor/pinch point — the point under it stays fixed — clamped to
 roughly [0.4x, 2x], a smaller range than the module canvas's own [0.1x, 2x] since a control-surface
 cell has no benefit from zooming out further than "the whole grid fits." A plain scroll (no Cmd)
@@ -245,6 +245,10 @@ mirroring `deleteControl` for one). It is ONE controller-history step (`"Delete 
 controls"`) removing every selected control from the profile, and ONE project-history step removing
 every one of their project assignments — a single Cmd+Z on either history restores the whole group,
 not one control at a time.
+
+**Arrow keys.** With the surface focused, an arrow selects the nearest control that way (the first press the first
+control) and brings it into view; Left and Right stay in their row. With nothing further, Up and Down go on to the
+panel's next control. The selected control's name and assignment are announced to a screen reader.
 
 With 2+ controls selected the inspector shows *"N controls selected"* and disables every
 per-control field (name, kind, encoding, button mode, learn target, Forget) — there is no one
@@ -278,6 +282,11 @@ inactive page switches `RemoteEngine`'s active page for the selected profile, wh
 surface's cell labels (only the newly active page's project assignments show) and posts a status-bar
 line ("Page 2 of 3"). Implemented in `Source/UI/MidiRemote/ControllerSurface/ControllerSurfacePageStrip.{h,cpp}`,
 reusing `juce::TextButton` (no ad-hoc drawing) the same way `ControllerSurfaceToolbar`'s row does.
+
+A controller that runs by itself shows its mode switch before the pages, which are then labelled "Yours"
+([Launch Control XL 3](midi-remote-launch-control-xl3.md#in-the-controllers-panel)). In its
+[Control mode](midi-remote-launch-control-xl3.md#control-mode) the knob cells name the selected module's settings and
+the transport jobs, and glide and cross-fade as the selection or the page changes.
 
 ### Inspector (right)
 
@@ -371,12 +380,31 @@ re-bound automatically.
 ### Detect mode
 
 **Detect** toggles the surface into detection: every message the profile's device sends that
-is not yet a control appears as a new cell in touch order (kind guessed: CC → knob, note →
-pad, pitch bend → wheel, NRPN → knob; name "CC 21" / "C3" / "NRPN 1024"), pulsing until the next one arrives; an existing control's cell lights
-instead. A hint row reads *"Touch each knob, fader and button once. Rename or retype them
-afterwards. Turn an encoder left then right to detect its encoding."* Leaving Detect keeps
-everything. Detect never consumes messages, never assigns anything, and never touches the
-patch's MIDI flow.
+is not yet a control appears as a new cell, pulsing until the next one arrives; an existing control's cell
+lights instead. A hint row holds the **Control type** chooser (Auto, Knobs, Faders, Buttons, Pads,
+Encoders) and reads *"Touch each knob, fader and button once. Rename or retype them afterwards."*
+Leaving Detect keeps everything. Detect never consumes messages, never assigns anything, and never touches
+the patch's MIDI flow.
+
+- **Types.** Every session starts on **Auto**: a note is a pad, pitch bend a wheel, MMC a button, NRPN a
+  knob, and a CC is a button while its values are only 0 and 127, else a knob (name "CC 21" / "C3" /
+  "NRPN 1024"). Faders and knobs send the same message, so choose Faders for them. A button Auto added this
+  session turns into a knob (and moves to the knob row) at its first value in between, unless it was
+  retyped, renamed or moved since. A chosen type applies to every new control, named per type ("Fader 1",
+  "Fader 2"); known controls and chosen types never change.
+- **Rows.** Controls land in touch order. Each type continues its own row, else takes the first empty one.
+- **Notes.** A fader's touch sensor sends a note just before the fader moves, so a new note waits 400 ms:
+  movement drops it (and ignores that note for the rest of the session), a release without movement adds it
+  at once. Under Knobs, Faders or Encoders a note adds nothing and the row says *"That was a note. Try
+  Buttons or Pads."* Under Faders a pitch-bend or modulation-wheel message is a fader. Under Buttons or Pads
+  channel aftertouch is ignored.
+- **One undo step** removes the whole session ("Detect 8 faders, 8 buttons"); a Detect undo or redo leaves
+  Detect on, and the next control starts a new step. Detect's controls are profile edits, not project ones.
+- **View.** The surface slides to the newest or touched control until you pan or zoom by hand.
+- **Keyboard.** Tab goes from Detect to the chooser; Left/Right and Home/End change the type, Up/Down move
+  on through the panel. A row too narrow for six segments and the hint folds the chooser into a menu button.
+- **Empty controller.** The surface reads *"No controls yet. Press Detect to add them."*, and with Detect on
+  *"Move a control to add it."*
 
 How it is built (`Source/UI/MidiRemote/Detect/`, `MidiRemotePanelDetect.cpp`): the panel's single
 `RemoteEngine::drainActivity` pass feeds `DetectModeController`, which decides per event on a copy of
@@ -491,7 +519,8 @@ Nothing in the panel pops. The inspector and the orphan view cross-fade; the pag
 warning row, the undo cue, the inspector's control fields and the Add Controller button fade with
 `FadeVisibility`, and the two hint rows tween the toolbar's height so the surface slides. A control added to or
 removed from the shown controller grows in or shrinks away on the surface like controls on a card; a different
-controller replaces the grid at once. A cell an undo or redo of a move puts on another grid place glides there from where it is
+controller replaces the grid at once. A cell's entrance keeps running when the next control rebuilds the grid,
+and Detect's view follow glides for 200 ms (at once under Reduce Motion or Animations Off). A cell an undo or redo of a move puts on another grid place glides there from where it is
 drawn ([undo and redo glide](../layout/undo-glide.md)); a live drag stays direct. See
 [Fading things in and out](../layout/animation.md#fading-things-in-and-out).
 

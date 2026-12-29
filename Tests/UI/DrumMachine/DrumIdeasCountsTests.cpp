@@ -10,6 +10,8 @@ using namespace synth::ui::drumideas;
 
 namespace {
 
+const synth::DrumCellGrid kSixteenthCells(4.0, 0.25);
+
 Grid barsOf(int bars, double step = 0.25) { return {bars * 4.0, 4.0, step}; }
 
 bool has(const std::vector<synth::MidiNote>& notes, const synth::MidiNote& hit) {
@@ -22,7 +24,7 @@ bool has(const std::vector<synth::MidiNote>& notes, const synth::MidiNote& hit) 
 double meanChanged(const std::vector<synth::MidiNote>& base, const Grid& grid, double amount) {
     double total = 0.0;
     for (int seed = 1; seed <= 20; ++seed) {
-        const auto diff = diffHits(base, vary(base, grid, amount, seed).notes, grid.stepBeats);
+        const auto diff = diffHits(base, vary(base, grid, amount, seed).notes, grid.cellGrid());
         total += diff.added + diff.gone;
     }
     return total / 20.0;
@@ -95,10 +97,10 @@ TEST(DrumIdeasCountsTest, DiffHitsCountsCellsGainedAndLostAndIgnoresLoudness) {
     auto after = base;
     for (auto& note : after)
         note.velocity = 30;
-    EXPECT_EQ(diffHits(base, after, 0.25).added + diffHits(base, after, 0.25).gone, 0);
+    EXPECT_EQ(diffHits(base, after, kSixteenthCells).added + diffHits(base, after, kSixteenthCells).gone, 0);
     after.front().startBeat += 0.25;
-    EXPECT_EQ(diffHits(base, after, 0.25).added, 1);
-    EXPECT_EQ(diffHits(base, after, 0.25).gone, 1);
+    EXPECT_EQ(diffHits(base, after, kSixteenthCells).added, 1);
+    EXPECT_EQ(diffHits(base, after, kSixteenthCells).gone, 1);
 }
 
 // Prints what a full count of a long busy clip costs; the panel takes it in 4 ms slices.

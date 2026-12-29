@@ -3,7 +3,6 @@
 // SnapshotsPanel.h -- the floating panel of a card's snapshots: Add snapshot, the map with the ring, and the ring's own
 // knobs. It is a child of the canvas, not a popover: it stays open while the card's knobs are turned, takes cables and
 // follows its card. SnapshotsCard owns it and moves it. Message thread only. See docs/modules/snapshots.md.
-#include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/ModRingFades.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -16,6 +15,11 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
+
+class GraphEditor;
+namespace graph_editor_types {
+struct VisibleCable;
+}
 
 namespace synth::ui {
 
@@ -51,6 +55,8 @@ public:
     /** Automation or the ring's modulation moved snapX, snapY or snapZ. */
     bool reflect(const juce::AudioProcessorParameter& param, float normalized);
     void focusMap();
+    /** The dot at a cable's end: the wire's colour, dimmed while the port panel points at another cable. */
+    static juce::Colour cableEndColour(GraphEditor& editor, const graph_editor_types::VisibleCable& cable);
     /** Lights the dot a knob edit went to for a moment. */
     void flash(int index);
 
@@ -59,8 +65,8 @@ public:
     int addSnapshot(std::optional<juce::Point<float>> at = {});
 
     // ---- the ring's knobs ----
-    CardKnobSlider& knob(int axis) { return *knobs_[(size_t)axis]; }
-    const CardKnobSlider& knob(int axis) const { return *knobs_[(size_t)axis]; }
+    juce::Slider& knob(int axis) { return *knobs_[(size_t)axis]; }
+    const juce::Slider& knob(int axis) const { return *knobs_[(size_t)axis]; }
     /** The knob is part of what the panel shows (or fades in). */
     bool isKnobShown(int axis) const;
     juce::RangedAudioParameter* param(int axis) const { return params_[(size_t)axis]; }
@@ -107,7 +113,7 @@ private:
     IconButton close_;
     juce::TextButton add_;
     MorphMap map_;
-    std::array<std::unique_ptr<CardKnobSlider>, kAxes> knobs_;
+    std::array<std::unique_ptr<juce::Slider>, kAxes> knobs_; // CardKnobSliders, made in buildKnobs()
     std::array<juce::Label, kAxes> captions_;
     juce::ToggleButton depth_{"3D"};
     std::array<juce::RangedAudioParameter*, kAxes> params_{};

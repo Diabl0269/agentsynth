@@ -236,12 +236,15 @@ void State::relight() {
 bool State::mouseDown(const juce::MouseEvent& e) {
     pressed_ = -1;
     forwarded_ = false;
-    if (!enabled_ || e.mods.isPopupMenu())
+    if (!enabled_)
         return false;
     refresh();
-    pressed_ = linkAt(e.getPosition());
-    if (pressed_ < 0)
+    const int index = linkAt(e.getPosition());
+    if (index != focused_)
+        moveFocus(index); // Return acts on the link last pressed, never on the one the arrows left
+    if (index < 0 || e.mods.isPopupMenu())
         return false;
+    pressed_ = index;
     press_ = std::make_unique<juce::MouseEvent>(e);
     owner_.setHighlightedRegion({});
     return true;

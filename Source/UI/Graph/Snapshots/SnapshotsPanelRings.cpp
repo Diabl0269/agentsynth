@@ -134,12 +134,17 @@ void SnapshotsPanel::paintRings(juce::Graphics& g) {
         }
 }
 
+juce::Colour SnapshotsPanel::cableEndColour(GraphEditor& editor, const graph_editor_types::VisibleCable& cable) {
+    const auto focused = editor.getPortPanel().highlightedCable();
+    const bool dimmed = focused.has_value() && *focused != cable.id;
+    return editor.colourForCable(cable).withMultipliedAlpha(dimmed ? kPortPanelDimAlpha : 1.0f);
+}
+
 // The canvas draws no dot over the panel, so the panel draws the ones that belong to it.
 void SnapshotsPanel::paintLandingDots(juce::Graphics& g) {
     if (!owner_.isOpen())
         return;
     auto& editor = owner_.editor();
-    const auto focused = editor.getPortPanel().highlightedCable();
     for (const auto& cable : editor.buildVisibleCables()) {
         if (cable.destNodeId != owner_.card().getNodeId().uid || !cable.landsOnKnob)
             continue;
@@ -147,8 +152,7 @@ void SnapshotsPanel::paintLandingDots(juce::Graphics& g) {
             if (owner_.snapshots().channelFor(axis) != cable.destChannel || !isKnobShown(axis))
                 continue;
             const float d = ModuleComponent::kKnobLandingDotDiameter;
-            const bool dimmed = focused.has_value() && *focused != cable.id;
-            g.setColour(editor.colourForCable(cable).withMultipliedAlpha(dimmed ? kPortPanelDimAlpha : 1.0f));
+            g.setColour(cableEndColour(editor, cable));
             g.fillEllipse(juce::Rectangle<float>(d, d).withCentre(landingPoint(axis)));
         }
     }

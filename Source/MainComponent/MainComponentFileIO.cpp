@@ -16,6 +16,7 @@
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
 #include "MainComponentProjectTemplates.h"
+#include "MainComponentReviewChat.h"
 #include "Project/ProjectTemplates.h"
 #include "ProjectBundle.h"
 #include "Timeline/AssetManager.h"
@@ -239,6 +240,7 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTempl
         projectLoad_->graphBuilt(false);
         return false;
     }
+    automationRecorder.onDocumentReplaced();
     assetSourceDir_ = juce::File(); // the timeline came from this bundle too
     // The engine's own pan law follows the just-loaded bundle -- absent means Balance
     // (an existing project's mix is never changed underfoot), never left at whatever the
@@ -292,6 +294,8 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTempl
     MainComponentAudioImport::backfillMissingPeaks(*this);
     countUsage(synth::telemetry::Feature::ProjectOpened); // a user opened a project bundle (not during startup wiring)
     projectLoad_->graphBuilt(true); // last: the view is restored, so the reveal starts where the user will look
+    if (!asTemplate)
+        MainComponentReviewChat::showFrom(*this, bundleDir);
     return true;
 }
 
@@ -332,6 +336,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
         projectLoad_->graphBuilt(false);
         return false;
     }
+    automationRecorder.onDocumentReplaced();
     assetSourceDir_ = juce::File();
     // Same "follows the just-loaded state" rule as loadBundleFromFile.
     audioEngine.setMixerPanLaw(loadedPanLaw);
@@ -372,6 +377,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     hideWelcomeScreen();
     countUsage(synth::telemetry::Feature::ProjectOpened); // a user restored a project from its autosave
     projectLoad_->graphBuilt(true);
+    MainComponentReviewChat::showFrom(*this, bundleDir);
     return true;
 }
 

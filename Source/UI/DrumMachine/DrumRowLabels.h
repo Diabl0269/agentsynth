@@ -6,6 +6,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace synth::ui {
@@ -32,12 +33,22 @@ public:
     /** Fired for a user toggle of a row's M or S. */
     std::function<void(int pitch, bool on)> onMuteToggled;
     std::function<void(int pitch, bool on)> onSoloToggled;
+    /** Fired when either button goes down on a row's name, before its click or its menu. */
+    std::function<void(int pitch)> onRowPressed;
     /** Fired when a row's name is pressed (click, Space or an accessibility press). */
     std::function<void(int pitch)> onRowClicked;
     /** Fired for a right-click on a row's name, with the pointer's screen position. */
     std::function<void(int pitch, juce::Point<int> screenPoint)> onRowContextMenu;
 
     void setRows(std::vector<Row> rows);
+    /** Which row control `component` is: the row's pitch and its column (0 name, 1 mute, 2 solo). */
+    struct ControlRef {
+        int pitch = 0;
+        int column = 0;
+    };
+    std::optional<ControlRef> controlOf(const juce::Component* component) const;
+    /** The row's control in `column`, or null when `pitch` has no row. */
+    juce::Button* getControl(int pitch, int column) const;
     /** The kit whose hits light the rows: each shown pad lights the row on its note. No kit puts every light out. */
     void setKit(const KitRows* kit);
     /** How brightly the row on `pitch` is lit, 0 to 1. */

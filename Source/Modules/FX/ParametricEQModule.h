@@ -1,10 +1,19 @@
 #pragma once
 
 #include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
+#include "Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h"
 #include "Modules/ModuleBase.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <juce_dsp/juce_dsp.h>
+#include <memory>
+#include <vector>
+
+namespace synth::eq {
+class EqPreview;
+class EqDynamics;
+} // namespace synth::eq
 
 /** Parametric EQ with 24 fixed band slots, each with its own type and (for cuts) slope.
  *
@@ -35,7 +44,12 @@ public:
     /** Bands 5-24 each own three raw CV channels (Freq, Gain, Q) from here on, reached only through their knobs. */
     static constexpr int kFirstBandCvChannel = 17;
     static constexpr int kBandCvFields = 3;
-    static constexpr int kTotalInputChannels = kFirstBandCvChannel + (kMaxBands - kOriginalBands) * kBandCvFields;
+    /** Eight stereo keys, raw: Key 1 L, Key 1 R, Key 2 L, ... */
+    static constexpr int kFirstKeyChannel = kFirstBandCvChannel + (kMaxBands - kOriginalBands) * kBandCvFields;
+    static constexpr int kNumKeys = 8;
+    static constexpr int kTotalInputChannels = kFirstKeyChannel + kNumKeys * 2;
+    /** A channel with no jack of its own on the card maps to this plus its raw number, past every jack. */
+    static constexpr int kUndrawnJackBase = 64;
     /** Raw CV channel of band `band`'s Freq (field 0), Gain (1) or Q (2): the original four keep their old channels. */
     static int bandCvChannel(int band, int field) noexcept;
 
@@ -52,6 +66,14 @@ public:
     };
     using BandSnapshots = std::array<BandSnapshot, kMaxBands>;
 
+    /** What a dynamic band is doing right now. */
+    struct BandLiveState {
+        /** The gain being played; a band that is not moving reads its Gain. */
+        float gainNowDb = 0.0f;
+        /** The level it listens to, on the scale of its Threshold; -100 while it is not listening. */
+        float levelDb = -100.0f;
+    };
+
     ParametricEQModule();
     ~ParametricEQModule() override;
 
@@ -60,9 +82,12 @@ public:
 
     juce::String getInputPortLabel(int i) const override;
     juce::String getOutputPortLabel(int i) const override { return stereoOutputLabel(i); }
-    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(kNumCvInputs); }
+    int getVisibleInputPortCount() const override;
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
     LogicalPort mapInputChannel(int raw) const override;
+    int sidechainKeyIndexOf(int raw) const override;
+    /** The keys that have jacks, bit n = Key n + 1: every wired one, the lowest free one, and always Key 1. */
+    juce::uint32 getShownKeys() const noexcept;
     bool hasStereoAudioInputPair() const override { return true; }
     LogicalPort mapOutputChannel(int raw) const override { return mapStereoPairOutput(raw); }
     std::vector<ModulationTarget> getModulationTargets() const override;
@@ -103,16 +128,59 @@ public:
     /** Turns the lowest free slot on at `freqHz` as `type` (gain 0, default Q); returns it, or -1. */
     int addBand(float freqHz, BandType type);
 
-    // ---------- solo audition (any thread; not saved) ----------
+    // ---------- dynamic bands ----------
 
-    /** Plays only band `band`'s region while it is on; an invalid band clears the solo. */
-    void setSoloBand(int band) { soloBand.store(isValidBand(band) ? band : -1, std::memory_order_relaxed); }
-    void clearSolo() { soloBand.store(-1, std::memory_order_relaxed); }
-    int getSoloBand() const { return soloBand.load(std::memory_order_relaxed); }
+    /** False for a cut, a Notch or a Band Pass: such a band keeps its dynamic settings but they do nothing. */
+    bool canBandBeDynamic(int band) const;
+    bool isBandDynamic(int band) const;
+    /** The key band `band` listens to (0 = Key 1), or -1 for this EQ's own sound. */
+    int getBandKey(int band) const;
+    /** A dynamic setting (threshold, ratio...) of a band whose Dynamic is off. */
+    bool isParameterIdle(const juce::String& paramId) const override;
+    void setBandKey(int band, int key);
+    /** True while the band's key has no cable, so it listens to this EQ's own sound instead. Any thread. */
+    bool isBandSourceMissing(int band) const;
+    /** Any thread, lock-free. */
+    BandLiveState getBandLiveState(int band) const;
+    /** Every dynamic setting of a band back to its default: for a slot about to be reused. */
+    void resetBandDynamics(int band);
+    void copyBandDynamics(int fromBand, int toBand);
+    /** Who plugged a key when a source was picked from a list; an empty uuid means a cable the user made, or none. */
+    struct PickedKey {
+        juce::String sourceUuid;
+        /** The source's name when it was picked, to name it once it is gone. */
+        juce::String sourceName;
+    };
+    PickedKey getPickedKey(int key) const;
+    void setPickedKey(int key, const PickedKey& picked);
 
-    /** The bands switched off but kept, {"keptOff": [band numbers]}; void when there are none. */
+    // ---------- auditions (any thread; not saved) ----------
+    // A solo and "hear what it listens to" replace each other: one band is auditioned at a time.
+
+    /** Plays only band `band`'s region while it is on; an invalid band clears the audition. */
+    void setSoloBand(int band) { audition.store(isValidBand(band) ? band : -1, std::memory_order_relaxed); }
+    void clearSolo() { audition.store(-1, std::memory_order_relaxed); }
+    int getSoloBand() const {
+        const int now = audition.load(std::memory_order_relaxed);
+        return now < kMaxBands ? now : -1;
+    }
+    /** Plays what band `band` listens to, through its detector's filter; an invalid band clears the audition. */
+    void setKeyListenBand(int band) {
+        audition.store(isValidBand(band) ? kMaxBands + band : -1, std::memory_order_relaxed);
+    }
+    int getKeyListenBand() const { return std::max(-1, audition.load(std::memory_order_relaxed) - kMaxBands); }
+
+    // ---------- trying a suggestion (message thread; not saved, not undone) ----------
+
+    /** Plays suggested bands after the EQ's own, their gains scaled by `amount`; false while another owner's play. */
+    bool setPreview(const void* owner, const std::vector<synth::eq::EqSuggestedBand>& bands, float amount);
+    void clearPreview(const void* owner);
+    bool isPreviewShowing() const noexcept;
+
+    /** The bands switched off but kept, {"keptOff": [band numbers]}, and the picked keys, {"pickedKeys": [{"key",
+     *  "source", "name"}]}; void when there are neither. */
     juce::var getExtraState() const override;
-    /** Trusted only: a void or unknown state keeps no band. */
+    /** Trusted only: a void or unknown state keeps no band and no picked key. */
     void setExtraState(const juce::var& state) override;
 
     float getOutputGainDb() const { return outputGainParam->get(); }
@@ -159,6 +227,19 @@ private:
         juce::AudioParameterFloat* q = nullptr;
         juce::AudioParameterChoice* type = nullptr;
         juce::AudioParameterChoice* slope = nullptr;
+        juce::AudioParameterBool* dyn = nullptr;
+        juce::AudioParameterFloat* start = nullptr;
+        juce::AudioParameterFloat* threshold = nullptr;
+        juce::AudioParameterFloat* ratio = nullptr;
+        juce::AudioParameterFloat* attack = nullptr;
+        juce::AudioParameterFloat* release = nullptr;
+        juce::AudioParameterChoice* when = nullptr;
+        juce::AudioParameterChoice* listen = nullptr;
+        juce::AudioParameterChoice* listenRange = nullptr;
+        juce::AudioParameterFloat* keyFreq = nullptr;
+        juce::AudioParameterFloat* keyQ = nullptr;
+
+        std::array<juce::RangedAudioParameter*, 11> dynamics() const;
     };
 
     static bool isValidBand(int band) noexcept { return band >= 0 && band < kMaxBands; }
@@ -166,14 +247,28 @@ private:
     void parameterGestureChanged(int, bool) override {}
     void addBandParameters(int band);
     void addTypeAndSlopeParameters(int band);
+    void addDynamicsParameters(int band);
     BandType typeOf(int band) const noexcept;
     int slopeOf(int band) const noexcept;
     static float readCV(const juce::AudioBuffer<float>& buffer, int channel, int numSamples) noexcept;
     void readTargetsAndCV(const juce::AudioBuffer<float>& buffer, int numSamples);
     void clearCvOutputs(juce::AudioBuffer<float>& buffer) const noexcept;
-    void updateCoefficients();
+    /** `numSamples` is the block about to be rendered; 0 settles every band on its settings. */
+    void updateCoefficients(int numSamples);
+    void updateDynamicBand(int band, float freqHz, float gainDb, float q, bool justOn, int numSamples) noexcept;
     void updateSoloCoefficients(const float* freq, const float* q);
+    /** The raw channel of the left leg band `band` listens to, 0 for the EQ's own input. */
+    int listenChannelOf(int band) const noexcept;
+    int requestedAudition() const noexcept;
+    void copyAuditioned(int set, int which, const juce::AudioBuffer<float>& buffer, int numAudioCh, int start,
+                        int numSamples);
+    void renderBands(juce::AudioBuffer<float>& buffer, int numAudioCh, int start, int numSamples);
+    void restDynamics() noexcept;
     void filterRange(juce::AudioBuffer<float>& buffer, int numAudioCh, int start, int numSamples);
+    /** True while an export or a host's offline render runs: then neither a solo nor a preview may sound. */
+    bool areAuditionsSuspended() const noexcept;
+    void dropAuditions() noexcept;
+    void moveSmoothers(int numSamples) noexcept;
     void renderSoloed(juce::AudioBuffer<float>& buffer, int numAudioCh, int numSamples);
 
     // [channel][band][stage]; coefficients are shared by both channels (state lives in the Filter).
@@ -185,8 +280,10 @@ private:
     std::array<std::array<Filter, kNumAudioChannels>, 2> soloFilters;
     std::array<Coefs::Ptr, 2> soloCoefficients;
     std::array<juce::AudioBuffer<float>, 2> soloScratch;
-    std::atomic<int> soloBand{-1};
-    /** The band the solo filters are designed for (audio thread only); changes only while soloMix is at 0. */
+    /** What the user auditions: a band's solo (0-23), what a band listens to (24-47), or nothing (-1). */
+    std::atomic<int> audition{-1};
+    /** What the solo filters are designed for (audio thread only); changes only while soloMix is at 0. A solo is its
+     *  band number; "what band b listens to" is b + 24 * (1 + raw channel), so a change of source cross-fades too. */
     int appliedSolo = -1;
     /** The solo filter set designed for `appliedSolo` (audio thread only). */
     int soloSet = 0;
@@ -198,6 +295,11 @@ private:
     /** 0 = the EQ output, 1 = the soloed band-pass: the solo cross-fades instead of switching. */
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> soloMix{0.0f};
     static constexpr double kSoloFadeSeconds = 0.015;
+    /** This block belongs to an export (audio thread only). */
+    bool auditionsOff = false;
+    /** Made with the module and never replaced; behind a pointer so this widely included header stays light. */
+    const std::unique_ptr<synth::eq::EqPreview> preview;
+    const std::unique_ptr<synth::eq::EqDynamics> dynamics;
 
     double lastSampleRate = 44100.0;
 
@@ -208,6 +310,7 @@ private:
 
     std::array<BandParams, kMaxBands> bands{};
     std::array<std::atomic<bool>, kMaxBands> kept{};
+    std::array<PickedKey, kNumKeys> pickedKeys; // message thread only
     std::array<std::atomic<bool>, kMaxBands> wasOn{};
     juce::AudioParameterFloat* outputGainParam = nullptr;
 
@@ -218,4 +321,6 @@ private:
     std::array<std::atomic<bool>, kMaxBands> freqCVActive{};
     std::array<std::atomic<bool>, kMaxBands> gainCVActive{};
     std::array<std::atomic<bool>, kMaxBands> qCVActive{};
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE(ParametricEQModule)
 };

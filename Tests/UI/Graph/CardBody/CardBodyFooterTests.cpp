@@ -2,7 +2,7 @@
 //
 // Source/UI/Graph/CardBody/CardBodyFooter.cpp: a layout's footer section (CardSection::kFooterId) is
 // one compact row at the bottom of the body, above the More row. A toggle is the small pill, a level a
-// horizontal fader, and the card's chrome toggles (Show Envelope Graph) join the row as pills; Show Scope
+// horizontal fader, and a caller's extra toggles join the row as pills; Show Scope
 // is a chip in the card header, never in the footer. Also the size estimate against a real card for layouts
 // with conditions, a footer and a More row.
 

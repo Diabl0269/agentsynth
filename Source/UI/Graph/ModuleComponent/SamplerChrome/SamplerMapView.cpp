@@ -3,6 +3,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapView.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 
@@ -74,6 +75,12 @@ SamplerMapView::SamplerMapView(SamplerModule& sampler, ApplyEdit applyEdit)
 
     fieldKeys_ = std::make_unique<ArrowKeyNavigation>(fields_);
     refresh(-1);
+    // An undo reaches the map through poll(), which is too late for the values to glide: a restore asks first.
+    for (int f = 0; f < SamplerMapFields::NumFields; ++f) {
+        auto& field = fields_.getField((SamplerMapFields::Field)f);
+        glideOnRestore(field, "sampleMap/" + juce::String(f), {});
+        refreshBeforeGlide(field, [this] { poll(); });
+    }
     noticeFade_.snapTo(builtIn_);
 }
 

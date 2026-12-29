@@ -7,6 +7,8 @@
 
 namespace synth {
 
+class TempoMapData;
+
 // What dragging a clip's edge does to the notes inside it. The order is the menu's and the cycle's order.
 enum class ClipSizingMode {
     Trim,          // notes keep their beat on the timeline; the edge crops them
@@ -16,19 +18,25 @@ enum class ClipSizingMode {
 
 enum class ClipEdge { Left, Right };
 
-// One edge drag's outcome for a MIDI clip: where the clip lands and its notes, clip-relative and sorted.
+// One edge drag's outcome: where the clip lands, its notes (clip-relative and sorted) and, for an audio clip, where it
+// reads its asset from and its fades.
 struct ClipEdgeResult {
     double startBeat = 0.0;
     double lengthBeats = 0.0;
     std::vector<MidiNote> notes;
     std::vector<CcLane> ccLanes;
+    double sourceStartSeconds = 0.0;
+    double fadeInBeats = 0.0;
+    double fadeOutBeats = 0.0;
 };
 
 // The single rule for an edge drag to [newStartBeat, newStartBeat + newLengthBeats). The clip-lane preview
 // and TimelineDoc::resizeClipEdge both call it, so what a drag shows is what the drop does. The span must be
-// finite with a positive length; a Right edge keeps clip.startBeat whatever `newStartBeat` says.
+// finite with a positive length; a Right edge keeps clip.startBeat whatever `newStartBeat` says. A left Trim of an
+// audio clip needs `tempo`: its sound then keeps its song time, and the edge stops where the asset begins (so the
+// returned start can be later than the one asked for, the end unchanged).
 ClipEdgeResult clipEdgeResult(const Clip& clip, ClipEdge edge, ClipSizingMode mode, double newStartBeat,
-                              double newLengthBeats);
+                              double newLengthBeats, const TempoMapData* tempo = nullptr);
 
 // How the notes inside a clip move on screen while an undo or redo glides the clip from its old place to its restored
 // one. The doc holds the restored notes at once; this says how to draw them back at their old place and bring them
@@ -57,11 +65,12 @@ ClipNoteGlide classifyClipNoteGlide(double oldLength, double newLength, const st
 double glidedNoteX(ClipNoteGlide glide, double restingX, double restLeft, double restWidth, double drawnLeft,
                    double drawnWidth);
 
-// What a Stretch edge drag of an audio clip to `newLengthBeats` reads and renders: the asset `sourceRef`, the window of
-// it the clip shows, and how many times faster to play that window to fill the new length. With `useOrigin` and a
-// stretch origin on the clip, the source is the original asset and the ratio is cumulative, so stretching again never
-// starts from a stretched copy. `backToOriginal` is a cumulative ratio of exactly 1: the window of the original is the
-// answer and nothing needs rendering. nullopt for a MIDI clip, or a length or tempo that is not finite and positive.
+// What a Stretch edge drag of an audio clip to [newStartBeat, + newLengthBeats) reads and renders: the asset
+// `sourceRef`, the window of it the clip shows, and how many times faster to play that window to fill the new length.
+// With `useOrigin` and a stretch origin on the clip, the source is the original asset and the ratio is cumulative, so
+// stretching again never starts from a stretched copy. `backToOriginal` is a cumulative ratio of exactly 1: the window
+// of the original is the answer and nothing needs rendering. nullopt for a MIDI clip, or a length or tempo that is not
+// finite and positive.
 struct AudioStretchWindow {
     juce::String sourceRef;
     double startSeconds = 0.0;
@@ -71,23 +80,24 @@ struct AudioStretchWindow {
     // What the clip records as its origin once it points at the render of this window; nullopt when backToOriginal.
     std::optional<Clip::StretchOrigin> origin;
 };
-std::optional<AudioStretchWindow> audioStretchWindow(const Clip& clip, double newLengthBeats, double secondsPerBeat,
-                                                     bool useOrigin = true);
+std::optional<AudioStretchWindow> audioStretchWindow(const Clip& clip, double newStartBeat, double newLengthBeats,
+                                                     const SongTempo& song, bool useOrigin = true);
 
-// The clip at `lengthBeats` as a share of the audio it was first stretched from (1.0 = the original's own length): the
-// length over the clip's current length, scaled back through its stretch origin when it has one, so a second stretch
-// reads against the original, not against the last render. A clip with no origin is its own original.
-double stretchShareOfOriginal(const Clip& clip, double lengthBeats);
+// The clip stretched to [newStartBeat, + newLengthBeats) as a share of the audio it was first stretched from (1.0 = the
+// original's own length): the time the new span takes over the time the clip takes now (beats for a MIDI clip), scaled
+// back through its stretch origin when it has one, so a second stretch reads against the original, not the last render.
+double stretchShareOfOriginal(const Clip& clip, double newStartBeat, double newLengthBeats, const SongTempo& song);
 
 /** A Stretch drag of a clip that follows the song's tempo: it keeps its audio and takes a tempo that fits the new
  *  span. False, with the doc unchanged, when the tempo would leave Clip's range. Call inside a recorded change. */
 bool applyWarpedClipStretch(TimelineDoc& doc, ClipId id, double newStartBeat, double newLengthBeats);
 // Points audio clip `id` at `assetRef` (read from `sourceStartSeconds`) over [newStartBeat, + newLengthBeats), fades
-// scaled alike, and records `origin` (nullopt clears it). The stretched copy is read from 0 s. Call inside one
-// recorded change; false (possibly part-applied) when a mutator refuses.
+// scaled with the audio under them, and records `origin` (nullopt clears it). The stretched copy is read from 0 s.
+// Call inside one recorded change; false (possibly part-applied) when a mutator refuses.
 bool applyAudioClipStretch(TimelineDoc& doc, ClipId id, double newStartBeat, double newLengthBeats,
                            const juce::String& assetRef, double sourceStartSeconds = 0.0,
-                           const std::optional<Clip::StretchOrigin>& origin = std::nullopt);
+                           const std::optional<Clip::StretchOrigin>& origin = std::nullopt,
+                           const SongTempo& song = SongTempo{0.5});
 
 const char* clipSizingModeName(ClipSizingMode mode) noexcept;
 const char* clipSizingModeDescription(ClipSizingMode mode) noexcept;

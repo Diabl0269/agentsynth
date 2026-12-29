@@ -43,6 +43,10 @@ class ModDotPanelFrame;
 
 /** The amount a source added from the dot's panel starts at: a quarter way, clearly audible with room both ways. */
 inline constexpr float kModDotNewSourceDepth = 0.25f;
+/** That depth as the pointer's label says it: "+25%". */
+inline juce::String newSourceDepthText() {
+    return "+" + juce::String(juce::roundToInt(kModDotNewSourceDepth * 100.0f)) + "%";
+}
 
 class ModDotController {
 public:
@@ -170,6 +174,7 @@ private:
         float startAmount = 0.0f;
         bool started = false;
         std::shared_ptr<void> undo; // AppUndoManager::Gesture, open once `started`
+        std::shared_ptr<void> hand; // holdParameter on the amount, over the same stretch
         bool doubleClick = false;   // handled on the press; the rest of the press does nothing
     };
 

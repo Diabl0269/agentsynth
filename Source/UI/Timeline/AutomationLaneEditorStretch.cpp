@@ -20,14 +20,6 @@ bool isAltShift(const juce::KeyPress& key, int code) {
 }
 
 bool isSideHandle(StretchHandle handle) { return handle == StretchHandle::Left || handle == StretchHandle::Right; }
-
-std::vector<double> beatsOf(const std::vector<LaneBreakpoint>& points) {
-    std::vector<double> beats;
-    beats.reserve(points.size());
-    for (const auto& p : points)
-        beats.push_back(p.beat);
-    return beats;
-}
 } // namespace
 
 //==============================================================================

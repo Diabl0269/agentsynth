@@ -180,6 +180,9 @@ RemoteSinkRouter::handleMessage(sourceKey, msg)      // MIDI thread (standalone 
   is not a second mechanism.
 - A port bound to a protocol surface is **never** a generic source, even for learn. Its messages never
   reach the collector, `ExternalMidiModule` or a recording take.
+- One surface **shares** its port instead (`ProtocolSurface::sharesPort()`): the
+  [Launch Control XL 3](midi-remote-launch-control-xl3.md#one-port-shared-with-the-users-assignments), where the engine is
+  asked first and the surface takes what the user's own assignments left.
 - `AudioEngine`'s existing `ScopedRemoteSinkCall` teardown guard covers the router. The router itself
   must be torn down after its owned surfaces are detached (same ordering as `RemoteEngine`).
 

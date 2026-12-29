@@ -16,7 +16,8 @@ constexpr double kStateTolerance = 1.0e-6;
 bool near(double a, double b) { return std::abs(a - b) < kStateTolerance; }
 
 bool sameGrid(const Grid& a, const Grid& b) {
-    return near(a.lengthBeats, b.lengthBeats) && near(a.beatsPerBar, b.beatsPerBar) && near(a.stepBeats, b.stepBeats);
+    return near(a.lengthBeats, b.lengthBeats) && near(a.beatsPerBar, b.beatsPerBar) && near(a.stepBeats, b.stepBeats) &&
+           a.cells.sameCells(b.cells);
 }
 
 bool sameNote(const synth::MidiNote& a, const synth::MidiNote& b) {

@@ -12,8 +12,11 @@
 #include "PianoRollComponent.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/PianoRoll/NoteGlide.h"
 
+#include "PianoRollFixes.h"
 #include "PianoRollHeaderChip.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/FocusRing.h"
@@ -112,6 +115,11 @@ void PianoRollComponent::paintFocusedNoteRing(juce::Graphics& g) {
         rect = gridRegion().reduced(3);
     if (rect.isEmpty())
         return;
+    if (!wholeGrid) { // the ring grows with a returning note
+        const float scale = noteGlide_->presence().lookFor(getFocusedNote()).scale;
+        rect = rect.withSizeKeepingCentre(juce::roundToInt((float)rect.getWidth() * scale),
+                                          juce::roundToInt((float)rect.getHeight() * scale));
+    }
     // The ring keeps clear of the keys column and the header, exactly like the note it surrounds.
     const juce::Graphics::ScopedSaveState state(g);
     g.reduceClipRegion(gridRegion());
@@ -141,6 +149,10 @@ void PianoRollComponent::initHeaderChips() {
         chip->setComponentID(spec.componentId);
         chip->setClickingTogglesState(spec.toggles);
         chip->onClick = [this, id] { activateHeaderButton(id); };
+        chip->onFocusChange = [this] {
+            if (fixes_ != nullptr) // null while the roll is torn down
+                fixes_->pointedAtChanged();
+        };
         addAndMakeVisible(*chip);
         headerChips_[chipIndex(id)] = std::move(chip);
     }
@@ -150,6 +162,13 @@ void PianoRollComponent::initHeaderChips() {
     viewSwitch_->setComponentID("pianoRollViewSwitch");
     viewSwitch_->setTooltip("Show this clip as a drum grid or as a piano roll (Return switches)");
     viewSwitch_->setArrowsSelect(false);
+    viewSwitch_->setGlidesSelection(true);
+    viewSwitch_->setSegmentGlyph(0, synth::theme::Glyph::ViewDrumGrid);
+    viewSwitch_->setSegmentGlyph(1, synth::theme::Glyph::ViewNotes);
+    moreButton_ = std::make_unique<HeaderMoreButton>();
+    addChildComponent(*moreButton_);
+    moreButton_->setComponentID("pianoRollHeaderMore");
+    moreButton_->fill = [this](juce::PopupMenu& menu) { fillMoreMenu(menu); };
     viewSwitch_->setSelectedIndex(1, juce::dontSendNotification);
     viewSwitch_->onChange = [this](int index) {
         if (index == 0 && onDrumMachineRequested && clipId_.isValid())
@@ -167,6 +186,7 @@ void PianoRollComponent::initHeaderChips() {
         stops.push_back(viewSwitch_.get()); // hidden, so no stop, off a Drum Kit track
         stops.push_back(&clipLoop_->button());
         stops.push_back(&hearNotes_->button());
+        stops.push_back(moreButton_.get());
         std::stable_sort(stops.begin(), stops.end(), [](auto* a, auto* b) { return a->getX() < b->getX(); });
         stops.push_back(&velocityBox_);
         for (auto* stop : velocityLane_->tabStops()) // per lane: its chip, remove (add on the last) and plot
@@ -192,10 +212,11 @@ void PianoRollComponent::setDrumKitTrack(bool isDrumKit) {
     repaint();
 }
 
-void PianoRollComponent::setViewSwitchSlot(juce::Rectangle<int> slot) {
-    if (viewSwitchSlot_ == slot)
+void PianoRollComponent::setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip) {
+    if (viewSwitchSlot_ == slot && drumBackChip_ == backChip)
         return;
     viewSwitchSlot_ = slot;
+    drumBackChip_ = backChip;
     resized();
     repaint();
 }
@@ -263,6 +284,9 @@ void PianoRollComponent::activateHeaderButton(HeaderButtonId which) {
 }
 
 juce::String PianoRollComponent::headerTooltipText(HeaderButtonId which) const {
+    if (fixes_ != nullptr)
+        if (const auto suggested = fixes_->tooltip(which); suggested.isNotEmpty())
+            return suggested;
     switch (which) {
     case HeaderButtonId::Back:
         return "Close the piano roll and go back to the clips (Esc)";

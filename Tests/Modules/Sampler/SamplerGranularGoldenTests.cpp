@@ -20,7 +20,8 @@ constexpr double kRate = 44100.0;
 constexpr int kBlock = 512;
 constexpr int kBlocks = 8;
 constexpr int kStride = 97;
-// The values were recorded on arm64; x86 rounds the float grain math differently in the last bits (about 1e-6).
+// kTriggered was recorded on x86 and the other values on arm64; the two round the float grain math differently in the
+// last bits (about 1e-6).
 constexpr double kTolerance = 1e-5;
 constexpr int kPicked = (kBlock * kBlocks + kStride - 1) / kStride;
 
@@ -104,8 +105,12 @@ void dump(const char* name, const juce::AudioBuffer<float>& out) {
 }
 
 void expectGolden(const char* name, const juce::AudioBuffer<float>& out, const Golden& golden) {
-    if (juce::SystemStats::getEnvironmentVariable("SAMPLER_GOLDEN_DUMP", {}).isNotEmpty())
-        dump(name, out);
+    // A failing case prints its tables too, so a run on another machine (CI) shows what it rendered.
+    const juce::ScopeGuard dumpTables{[&] {
+        if (::testing::Test::HasFailure() ||
+            juce::SystemStats::getEnvironmentVariable("SAMPLER_GOLDEN_DUMP", {}).isNotEmpty())
+            dump(name, out);
+    }};
     EXPECT_GT(TestAudioHelpers::computeRMS(out, 0), 1e-3f) << name << ": the case must make sound";
     for (int ch = 0; ch < 2; ++ch) {
         double a = 0.0, s = 0.0;
@@ -141,7 +146,7 @@ TEST(SamplerGranularGolden, FreeRunStereoPitchedCloud) {
     expectGolden("kFreeRun", renderBlocks(*module, {}), kFreeRun);
 }
 
-// A trigger cable gates the cloud (open for three blocks, then closed: the 64-sample fade out), grains read
+// A trigger cable gates the cloud (open for three blocks, then closed: the release fade), grains read
 // backwards, Start 0.3 and End pulled in to 0.6 (grains wrap at the region end), pitched down with Fine.
 TEST(SamplerGranularGolden, TriggeredReversedRegion) {
     auto module = granularModule();

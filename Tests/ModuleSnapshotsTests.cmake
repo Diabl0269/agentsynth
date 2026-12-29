@@ -9,6 +9,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotListAdapterTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsPanelTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsCableTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsControlKindTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsKeyboardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsMotionTests.cpp
 )

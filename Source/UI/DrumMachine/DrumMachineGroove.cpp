@@ -62,10 +62,9 @@ void DrumMachineComponent::showSwing() {
 
 void DrumMachineComponent::setSwing(double swing) {
     const auto* c = clip();
-    if (c == nullptr || !synth::Clip::isValidSwing(swing) || swing == c->swing)
+    if (c == nullptr || isDraft() || !synth::Clip::isValidSwing(swing) || swing == c->swing)
         return;
-    const auto id = clipId_;
-    record([this, id, swing] { doc_->setClipSwing(id, swing); });
+    record([this, swing](synth::ClipId id) { doc_->setClipSwing(id, swing); });
     refreshFromDoc();
 }
 
@@ -105,10 +104,9 @@ void DrumMachineComponent::showHumanise() {
 
 void DrumMachineComponent::setHumanise(double amount) {
     const auto* c = clip();
-    if (c == nullptr || !synth::Clip::isValidHumanise(amount) || amount == c->humanise)
+    if (c == nullptr || isDraft() || !synth::Clip::isValidHumanise(amount) || amount == c->humanise)
         return;
-    const auto id = clipId_;
-    record([this, id, amount] { doc_->setClipHumanise(id, amount); });
+    record([this, amount](synth::ClipId id) { doc_->setClipHumanise(id, amount); });
     refreshFromDoc();
 }
 
@@ -129,8 +127,8 @@ void DrumMachineComponent::refreshGroove() {
 double DrumMachineComponent::swingDelayAt(int step) const {
     const auto* c = clip();
     return c == nullptr ? 0.0
-                        : synth::groove::swingDelayBeats(c->swing, step * getStepBeats(), ownStepBeats(c->swingStep),
-                                                         c->lengthBeats);
+                        : synth::groove::swingDelayBeats(c->swing, cellGrid().start(step),
+                                                         cellsOf(ownStepBeats(c->swingStep)), c->lengthBeats);
 }
 
 // A swung step plays up to half a step late, so its hits flash when the playhead reaches that time, not on entering
@@ -148,15 +146,15 @@ void DrumMachineComponent::flashStepHits(int step) {
 void DrumMachineComponent::flushSwungFlashes(double relativeBeat) {
     if (pendingSwung_.empty())
         return;
-    const double stepLen = getStepBeats();
+    const auto& cells = cellGrid();
     for (auto it = pendingSwung_.begin(); it != pendingSwung_.end();) {
-        const double due = *it * stepLen + swingDelayAt(*it);
+        const double due = cells.start(*it) + swingDelayAt(*it);
         const bool reached = relativeBeat >= due;
         if (reached)
             flashStepHits(*it);
         // Gone once flashed, or once the playhead is back before the step (a seek or a wrap). A swing written on a
         // coarser grid than the one on screen can be due after the playhead has left the step.
-        const bool left = relativeBeat < *it * stepLen - drumgrid::kBeatEpsilon;
+        const bool left = relativeBeat < cells.start(*it) - drumgrid::kBeatEpsilon;
         it = reached || left ? pendingSwung_.erase(it) : std::next(it);
     }
 }

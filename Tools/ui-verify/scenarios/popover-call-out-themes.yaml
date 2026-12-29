@@ -1,0 +1,61 @@
+# A popover that opens from a button (Randomize) has the same lighter panel, neutral line and shadow in every theme.
+record: true
+save_project: Randomize panel stands out
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Randomize notes in the scale}
+  - expect: {id: randomizeRangePicker, showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: randomize-obsidian}
+  - key: {keys: escape}
+  - expect: {id: randomizeRangePicker, exists: false, within_ms: 2000}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - click: {id: Randomize notes in the scale}
+  - expect: {id: randomizeRangePicker, showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: randomize-neon}
+  - key: {keys: escape}
+  - expect: {id: randomizeRangePicker, exists: false, within_ms: 2000}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - click: {id: Randomize notes in the scale}
+  - expect: {id: randomizeRangePicker, showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: randomize-warm}
+  - key: {keys: escape}
+  - expect: {id: randomizeRangePicker, exists: false, within_ms: 2000}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - click: {id: Randomize notes in the scale}
+  - expect: {id: randomizeRangePicker, showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: randomize-daylight}
+  - key: {keys: escape}
+  - expect: {id: randomizeRangePicker, exists: false, within_ms: 2000}

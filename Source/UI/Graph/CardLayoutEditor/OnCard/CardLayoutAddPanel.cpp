@@ -120,6 +120,7 @@ void CardLayoutAddPanel::rebuildRows(const juce::String& keepChosen) {
             if (onPick)
                 onPick(juce::String(id));
         };
+        row->onPress = [this, row] { choose(rows_.indexOf(row)); };
         row->onDrag = [this, id](CardLayoutAddRow::DragPhase phase, juce::Point<int> at) {
             if (onDrag)
                 onDrag(juce::String(id), phase, at);

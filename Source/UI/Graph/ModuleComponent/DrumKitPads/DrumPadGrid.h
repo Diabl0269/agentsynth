@@ -7,6 +7,7 @@
 // docs/modules/drum-kit.md#the-card.
 
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "Music/MusicalScale.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/HitLight.h"
 #include "UI/Layout/KeyboardContextMenu.h"
@@ -122,6 +123,19 @@ public:
     /** Test seam: the marks' fade, to step or finish it without VBlank frames. */
     AnimationDriver& markDriverForTest() noexcept { return markFade_; }
 
+    /** The song key the pads follow (unset: none). */
+    std::function<std::optional<synth::MusicalScale>()> songKey;
+    /** Re-reads the note each following pad sounds; cheap when nothing moved. */
+    void refreshNotes();
+    /** The note on pad `index`'s tile, empty when it shows none. */
+    juce::String noteShown(int index) const;
+    /** True when the song key moved pad `index` off its own note. */
+    bool noteMoved(int index) const;
+    /** How opaque pad `index`'s note is drawn now, 0 to 1. */
+    float noteAlpha(int index) const noexcept { return notes_[(size_t)index].alpha; }
+    /** Test seam: the notes' fade, to step or finish it without VBlank frames. */
+    AnimationDriver& noteDriverForTest() noexcept { return noteFade_; }
+
     /** Re-reads the pad count, names and kinds. */
     void refresh();
 
@@ -172,6 +186,9 @@ private:
     friend class Cell;
 
     void paintPad(juce::Graphics& g, int index, juce::Rectangle<int> area) const;
+    void paintNote(juce::Graphics& g, int index, juce::Rectangle<int> area) const;
+    void startNoteFade(bool appearing);
+    void stepNotes(float t);
     juce::String linkedModule(int index) const;
     void moveRingTo(int index, bool animate);
     void setDropTarget(int index);
@@ -211,6 +228,13 @@ private:
     MarkAlphas markAlpha_{}, markFrom_{}, markTarget_{};
     bool markReduced_ = false;
     AnimationDriver markFade_;
+    struct NoteMark {
+        juce::String text;
+        bool moved = false;
+        float alpha = 0.0f, from = 0.0f, target = 0.0f;
+    };
+    std::array<NoteMark, synth::drums::kMaxPads> notes_{};
+    AnimationDriver noteFade_;
     std::array<juce::Colour, synth::drums::kMaxPads> colours_{};
     std::unique_ptr<RestoredColourGlide> colourGlide_; // made by the constructor
     HitLights lights_{*this};

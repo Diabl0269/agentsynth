@@ -222,8 +222,7 @@ ControllerProfile
   The MIDI path reads these; they are immutable once published.
 - `PolyMidiModule` gains the `mpe` bool parameter (default false). It is a plain parameter, so it
   persists, undoes and is AI-visible like any other. `AIStateMapper::kMaxPortIndex` (64) already
-  admits raw channels 16–31, but its comment ("poly buses top out at 16 — see PolyMidiModule") and the
-  Poly MIDI entry in the AI module docs must be updated for the two new fans.
+  admits raw channels 16–31, but the Poly MIDI entry in the AI module docs must be updated for the two new fans.
 
 ## Threading
 

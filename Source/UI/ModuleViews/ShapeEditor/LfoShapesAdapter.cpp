@@ -61,8 +61,8 @@ int LfoShapesAdapter::getMaxShapes() const { return LfoCustomShapes::kMaxShapes;
 /** A copy of the blend the cursor is on, kept to the points it needs, so the new shape plays as the LFO does now. */
 ShapeItem LfoShapesAdapter::makeShapeAt(float x, float y) const {
     const std::optional<float> z = lfo_.getDisplayMorphZ();
-    const auto table =
-        LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getModulatedMorphX(), lfo_.getModulatedMorphY(), z);
+    const auto table = LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getModulatedMorphX(),
+                                                     lfo_.getModulatedMorphY(), z, lfo_.getModulatedExtra());
     ShapeItem item;
     item.curve = curveFromTable(table);
     item.position = {x, y};
@@ -71,9 +71,9 @@ ShapeItem LfoShapesAdapter::makeShapeAt(float x, float y) const {
     return item;
 }
 
-LfoCustomWave LfoShapesAdapter::blendCurve() const {
-    const auto table = LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getModulatedMorphX(),
-                                                     lfo_.getModulatedMorphY(), lfo_.getDisplayMorphZ());
+LfoCustomWave LfoShapesAdapter::blendCurveAt(const ShapeCursor& cursor) const {
+    const auto table =
+        LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), cursor.at.x, cursor.at.y, cursor.depth, cursor.extra);
     LfoCustomWave wave;
     wave.points.reserve(table.size());
     for (size_t k = 0; k < table.size(); ++k)
@@ -88,14 +88,25 @@ std::vector<ShapeStartFrom> LfoShapesAdapter::getStartFrom() const {
     return out;
 }
 
+/** Sine, triangle, saw and square: one for each corner at most, so an unused one is always left. */
+std::vector<ShapeStartFrom> LfoShapesAdapter::getCornerFills() const {
+    using Preset = LfoCustomWave::Preset;
+    std::vector<ShapeStartFrom> out;
+    for (const auto preset : {Preset::SoftSine, Preset::Triangle, Preset::RampUp, Preset::Square})
+        out.push_back({kPresetNames[static_cast<int>(preset)], LfoCustomWave::preset(preset)});
+    return out;
+}
+
 /** The time axis is one cycle, so the grid is the LFO card's: the shared note lengths, triplets included. */
+std::optional<curvegrid::AxisGuides> LfoShapesAdapter::getAxisGuides() const { return std::nullopt; }
+
 std::optional<ShapeGridOffer> LfoShapesAdapter::getGridOffer() const {
     ShapeGridOffer offer;
     offer.control = ShapeGridOffer::Control::noteLengthBox;
     offer.names = curvegrid::noteLengthNames();
     offer.title = "Shape grid";
     offer.tooltip = "Grid: snap points to a note length across the cycle (Off: free)";
-    offer.gridFor = [](const juce::String& name) -> std::optional<CurveEditorComponent::CurveGrid> {
+    offer.gridFor = [](const juce::String& name) -> std::optional<curvegrid::CurveGrid> {
         const int divisions = curvegrid::noteLengthDivisions(name);
         if (divisions <= 0)
             return std::nullopt;

@@ -235,6 +235,42 @@ TEST_F(AudioTakesFlowTest, PunchedTakeReplacesOnlyTheRangeAndUndoRestoresIt) {
     EXPECT_EQ(doc.getTrack(track)->clips[0].assetRef, firstAsset);
 }
 
+// Regression test for FRO3333: a punch under a tempo change cut the old clip at one tempo, so what followed the punch
+// read the wrong audio.
+TEST_F(AudioTakesFlowTest, PunchingUnderATempoChangeKeepsTheOldTakesAudioAfterTheRange) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    buildInputPatch();
+    startDevice(2);
+    auto& doc = mc->getTimelineDoc();
+    const auto track = armedAudioTrack("Vox", deviceInput(0, 1));
+    auto& transport = mc->getAudioEngine().getTransport();
+    ASSERT_TRUE(transport.setTimeSignature(1, 4)); // one beat a bar, so the change can fall on beat 1
+    synth::TempoChangeList changes;
+    changes.items[0].bar = 1;
+    changes.items[0].bpm = 60.0;
+    changes.count = 1;
+    ASSERT_TRUE(transport.setTempoChanges(changes));
+    driveBlocks(2);
+
+    pressRecord();
+    driveBlocks(500);
+    pressRecord();
+    ASSERT_EQ(doc.getTrack(track)->clips.size(), 1u);
+    transport.stop();
+    driveBlocks(2);
+    transport.setPunch(2.0, 3.0, true);
+    pressRecord();
+    driveBlocks(600);
+    pressRecord();
+
+    const auto& clips = doc.getTrack(track)->clips;
+    ASSERT_EQ(clips.size(), 3u) << "before the range, the new take, after the range";
+    const auto& map = transport.getTempoMap();
+    EXPECT_NEAR(clips.back().startBeat, 3.0, 0.05);
+    EXPECT_NEAR(clips.back().sourceStartSeconds - clips.front().sourceStartSeconds,
+                map.secondsFromBeat(clips.back().startBeat) - map.secondsFromBeat(clips.front().startBeat), 1.0e-6);
+}
+
 // Regression test for FRO3265: quitting during a take on a saved project did not ask, and the take was lost.
 TEST_F(AudioTakesFlowTest, QuittingDuringAnAudioTakeAsksAndSaveKeepsTheTake) {
     buildInputPatch();

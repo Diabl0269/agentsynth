@@ -12,14 +12,6 @@
 namespace synth::ui {
 
 namespace {
-std::vector<double> beatsOf(const std::vector<LaneBreakpoint>& points) {
-    std::vector<double> beats;
-    beats.reserve(points.size());
-    for (const auto& p : points)
-        beats.push_back(p.beat);
-    return beats;
-}
-
 double holdClockMs(const KeyGlideHost& host) { return host.nowMs ? host.nowMs() : 0.0; }
 } // namespace
 

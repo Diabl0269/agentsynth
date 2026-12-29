@@ -1,7 +1,6 @@
 // The Sounds view's preview: Auto-play on plays on select, off stays silent until Shift+Space, Shift+Space stops, the
 // settings persist, instruments and missing files never play, the Play/Stop button follows the player, and the waveform
 // repaints only the playhead's strip.
-#include "../App/MainComponent/MainComponentTestFixture.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "SoundBrowser/SoundPreviewPlayer.h"
 #include "SoundBrowserTestKit.h"

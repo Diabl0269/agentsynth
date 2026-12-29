@@ -135,7 +135,8 @@ enum class ModuleType {
     ChannelStrip,
     // Internal-only: the mix bus every strip feeds (docs/mixer/mixer.md#node-types); excluded as ChannelStrip is.
     Master,
-    MidiCc // Turns one MIDI controller (mod wheel, expression, ...) into a CV.
+    MidiCc,       // Turns one MIDI controller (mod wheel, expression, ...) into a CV.
+    DrumSequencer // Eight drum patterns played into a kit; in no menu yet and never authorable by a model.
 };
 
 // True for a MIDI-DRIVEN INSTRUMENT type — the shared predicate behind MainComponent's add-track
@@ -555,10 +556,14 @@ public:
         return p;
     }
 
-    /** Whether a cable currently lands on any PortRole::Sidechain input. Written on the message
-        thread by synth::publishSidechainConnections, read once per block by the audio thread. */
-    void setSidechainConnected(bool connected) { sidechainConnected_.store(connected, std::memory_order_relaxed); }
-    bool isSidechainConnected() const { return sidechainConnected_.load(std::memory_order_relaxed); }
+    /** Which key pair a raw input belongs to (0 = the first), -1 when it is no key input. */
+    virtual int sidechainKeyIndexOf(int raw) const { return mapInputChannel(raw).role == PortRole::Sidechain ? 0 : -1; }
+    /** Which keys a cable lands on, bit n = key n. Written on the message thread by
+        synth::publishSidechainConnections, read once per block by the audio thread. */
+    void setSidechainKeyMask(juce::uint32 keys) { sidechainKeys_.store(keys, std::memory_order_relaxed); }
+    juce::uint32 getSidechainKeyMask() const { return sidechainKeys_.load(std::memory_order_relaxed); }
+    void setSidechainConnected(bool connected) { setSidechainKeyMask(connected ? 1u : 0u); }
+    bool isSidechainConnected() const { return getSidechainKeyMask() != 0; }
 
     // Opt-in output-level stage for modules whose output is audio. Not added in the ctor: scaling a pitch or gate CV
     // output breaks it (detunes, drops a gate under 0.5). Call it AFTER the module's own addParameter() calls, so the
@@ -592,7 +597,6 @@ public:
         module is still rendering, one transition behind. */
     bool isBypassed() const { return outputStage_.bypassedForRender(bypassedParam->get()); }
     void setBypassed(bool b) { bypassedParam->setValueNotifyingHost(b ? 1.0f : 0.0f); }
-
     /** Whether this module opted into `addMuteParameter()` (internal-only nodes such as Track In and Track Audio do
      *  not). A caller fanning `setMuted` out over arbitrary modules MUST check this first: `isMuted()` assumes it. */
     bool hasMuteParameter() const { return mutedParam != nullptr; }
@@ -602,6 +606,7 @@ public:
     void setAuditionAudible(bool on) noexcept { outputStage_.setAuditionAudible(on); }
     bool isAuditionAudible() const noexcept { return outputStage_.auditionAudible(); }
     void setChainFrozen(bool on) noexcept { outputStage_.setFrozen(on); }
+    bool isChainFrozen() const noexcept { return outputStage_.frozen(); }
     void setCableProbe(synth::CableProbe* probe) noexcept { outputStage_.setCableProbe(probe); }
     synth::ListenPoint& listenPoint() noexcept { return outputStage_.listenPoint(); }
 
@@ -815,6 +820,8 @@ public:
     // remote model pick that filename would turn a patch suggestion into an arbitrary file read.
     // Return a void var when there is nothing to persist, so untouched modules add no JSON noise.
     virtual juce::var getExtraState() const { return {}; }
+    /** Waits for sound still being made on another thread and puts it in place: synth::finishBackgroundWork(). */
+    virtual void finishBackgroundWork() {}
     virtual void setExtraState(const juce::var& state) { juce::ignoreUnused(state); }
     // The one exception, opt-in per module: a "state" from untrusted model output reaches this
     // instead of setExtraState. Override it only when the state is pure data (no file, path or
@@ -845,6 +852,8 @@ public:
     bool isSnapParam(const juce::String& id) const;
     /** A Snap channel while the module has no snapshots: nothing may be cabled to it. */
     bool isHiddenSnapChannel(int rawChannel) const noexcept;
+    // True while a switch on the module keeps the parameter from doing anything: a list that adds automation skips it.
+    virtual bool isParameterIdle(const juce::String&) const { return false; }
 
     // Which optional panels this module's card has open (scope / response / spectrum). Message thread
     // only; never read by audio. Saved as the node's "cardView" key and, like "state", restored on the
@@ -904,7 +913,7 @@ private:
     // 64 bytes incl. NUL = TimelineSnapshot::kMaxStringBytes, so strcmp vs a bindingUuid compares equal truncations.
     char nodeUuid_[64] = {};
     std::atomic<bool> nodeUuidSet_{false};
-    std::atomic<bool> sidechainConnected_{false};
+    std::atomic<juce::uint32> sidechainKeys_{0};
     // Right-borrows-Left normalling. Message-thread write via setNormalLeftToRight;
     // audio-thread read once per block via applyLeftRightNormalling().
     std::atomic<bool> normalLeftToRight_{false};

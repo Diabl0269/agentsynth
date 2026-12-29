@@ -14,3 +14,6 @@ target_sources(Core PRIVATE
     Source/AppUndoManagerStepLabels.h
     Source/AppUndoManagerStepLabels.cpp
 )
+
+# A module's stored snapshots, whose removal is one undo step.
+include(cmake/ModuleSnapshotSources.cmake)

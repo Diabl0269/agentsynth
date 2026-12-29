@@ -26,6 +26,8 @@ public:
 
     /** Says `notice` instead of the keys, until it is empty again. */
     void setNotice(const juce::String& notice);
+    /** Says `hint` before a notice and the keys, until it is empty again: what the user is doing right now. */
+    void say(EqHint hint);
 
     /** Re-reads the curve's ShortcutManager and follows its rebinds. Call after setting or changing it. */
     void followShortcuts();
@@ -54,6 +56,7 @@ private:
     EQCurveComponent& curve_;
     juce::ChangeBroadcaster* watched_ = nullptr;
     juce::String notice_;
+    EqHint said_;
     EqHint shown_;
     EqHint leaving_;
     float progress_ = 1.0f;

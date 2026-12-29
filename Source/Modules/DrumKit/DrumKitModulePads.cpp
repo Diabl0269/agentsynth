@@ -327,6 +327,60 @@ bool DrumKitModule::setPad(int index, const synth::drums::Pad& pad) {
     return true;
 }
 
+bool DrumKitModule::followsSongKey() const noexcept { return followParam_->get(); }
+
+bool DrumKitModule::setPadFollowsKey(int index, bool follows) {
+    if (index < 0 || index >= kMaxPads || pads_.pads[(size_t)index].followsKey == follows)
+        return false;
+    pads_.pads[(size_t)index].followsKey = follows;
+    publishPads();
+    return true;
+}
+
+bool DrumKitModule::setPadRoot(int index, int note) {
+    note = juce::jlimit(-1, 127, note);
+    if (index < 0 || index >= kMaxPads || pads_.pads[(size_t)index].root == note)
+        return false;
+    pads_.pads[(size_t)index].root = note;
+    publishPads();
+    return true;
+}
+
+// The same choice of sound a strike makes: an instrument, a file, a recording, else the built-in drum.
+synth::drums::PadPitch DrumKitModule::padPitch(int index) const {
+    using synth::drums::Pitched;
+    const auto& p = pad(index);
+    const float tune = padParameter(juce::jlimit(0, kMaxPads - 1, index), PadParam::Tune)->get();
+    if (p.kind == PadKind::Instrument)
+        return {Pitched::Yes, juce::jlimit(0, 127, p.instrumentPitch + juce::roundToInt(tune))};
+    if (p.kind == PadKind::File) {
+        if (p.root < 0)
+            return {Pitched::NoRoot, 0};
+        return {Pitched::Yes, juce::roundToInt((float)p.root + tune)};
+    }
+    if (p.kind == PadKind::Kit && padPlaysRecording(index))
+        return {Pitched::Recorded, 0};
+    const int tom = synth::drums::tomIndexForSound(p.sound);
+    const float hz = synth::drums::builtInHz(p.sound, tom, synth::drums::tomHzForIndex(tom));
+    if (hz <= 0.0f)
+        return {Pitched::NoPitch, 0};
+    return {Pitched::Yes, juce::roundToInt(synth::drums::midiOfHz(hz) + tune)};
+}
+
+int DrumKitModule::soundingNote(int index, const std::optional<synth::MusicalScale>& songKey) const {
+    const auto pitch = padPitch(index);
+    if (pitch.pitched != synth::drums::Pitched::Yes || !followsSongKey() || !pad(index).followsKey || !songKey)
+        return pitch.own;
+    return pitch.own + synth::drums::keyShift(pitch.own, *songKey);
+}
+
+// A project saved before the switch has no value and keeps playing its own notes; a node the model just wrote gets the
+// new-kit default.
+void DrumKitModule::applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) {
+    if (trusted && !storedParams.contains(kFollowSongKeyId))
+        *followParam_ = false;
+}
+
 void DrumKitModule::setTuneScale(bool followSong, const std::optional<synth::MusicalScale>& key) {
     pads_.tuneFollowsSong = followSong;
     pads_.tuneKey = key;
@@ -339,6 +393,7 @@ bool DrumKitModule::setPadFile(int index, const juce::File& file) {
     p.kind = PadKind::File;
     p.file = file.getFullPathName();
     p.name = file.getFileNameWithoutExtension().substring(0, 64);
+    p.root = synth::drums::rootNoteInName(file.getFileNameWithoutExtension());
     return setPad(index, p);
 }
 
@@ -372,6 +427,7 @@ void DrumKitModule::resetPad(int index) {
     p.colour = now.colour; // the colour belongs to the pad, not to what it plays
     p.revealed = now.revealed;
     p.instrumentPitch = now.instrumentPitch;
+    p.followsKey = now.followsKey;
     setPad(index, p);
 }
 
@@ -428,6 +484,8 @@ void DrumKitModule::publishPads() {
         const bool linked = p.kind == PadKind::Instrument && padLinkUuid_[(size_t)i] == p.instrumentUuid;
         e.inbox = linked ? padInboxes_[(size_t)i] : nullptr;
         e.pitch = p.instrumentPitch;
+        e.followsKey = p.followsKey;
+        e.root = p.root;
         if (e.sample != nullptr && !retainedSamples_.contains(e.sample.get()))
             retainedSamples_.add(e.sample);
         snap->tickOrder[(size_t)i] = (std::int8_t)i;

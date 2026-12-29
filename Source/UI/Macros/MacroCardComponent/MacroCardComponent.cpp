@@ -1,15 +1,15 @@
 #include "MacroCardComponent.h"
+#include "MacroCardFaceGrowth.h"
 #include "MacroCardInk.h"
-#include "MacroFaceGeometry.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
+#include "UI/Graph/CardOrder.h"
 #include "UI/Graph/CardOutline.h"
-#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
-#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/CardDepth.h"
@@ -18,10 +18,15 @@
 // MacroGroupControllerGeometry.cpp (macroCardPortLayout) rather than re-derived here.
 using namespace detail;
 
+bool synth::ui::isFoldedMacroCard(const juce::Component& canvasChild) {
+    return dynamic_cast<const MacroCardComponent*>(&canvasChild) != nullptr;
+}
+
 MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     : owner(owner)
     , macroId(std::move(macroId)) {
     portGlide_ = std::make_unique<synth::ui::MacroCardPortGlide>(*this);
+    faceGrowth_ = std::make_unique<synth::MacroCardFaceGrowth>(*this);
     portGlide_->onFrame = [this] {
         setSize(getWidth(), portGlide_->height());
         repaint();
@@ -30,6 +35,7 @@ MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     setInterceptsMouseClicks(true, false);
     setComponentID("macroCard"); // test mode (docs/development/test-mode.md#ids); `name` tells several apart
     showContextMenuHook_ = [this](juce::PopupMenu& menu) { showMenuByDefault(menu); };
+    makeFoldButton();
 }
 
 MacroCardComponent::~MacroCardComponent() {
@@ -89,21 +95,13 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     synth::theme::paintCardInnerShade(g, bounds.reduced(1.0f), synth::ui::kMacroCardCornerRadius,
                                       synth::theme::themeOf(*this)); // Rich only
 
-    if (isShowingFace())
-        paintFace(g, *macro, ink, macroColour, themeColors);
-    if (nameEditor != nullptr)
-        return; // editor covers the name; member-count line still reads fine underneath
-
-    auto textArea = getContentArea();
-    textArea.removeFromTop(20); // the title row itself is drawn via getTitleRowBounds() below
-    const auto titleRow = getTitleRowBounds();
-    g.setColour(themeColors.textPrimary);
-    g.setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
-    g.drawText(macro->name.isNotEmpty() ? macro->name : "Macro", titleRow, juce::Justification::centredLeft);
-
     const bool faced = isShowingFace();
+    if (faced)
+        paintFace(g);
+    paintHeader(g, *macro, themeColors);
+
     if (!faced) {
-        auto countRow = textArea.removeFromBottom(14);
+        const auto countRow = getContentArea().removeFromBottom(14);
         g.setFont(juce::Font(juce::FontOptions(11.0f)));
         g.setColour(themeColors.textMuted);
         g.drawText(getModuleCountText(), countRow, juce::Justification::bottomLeft);
@@ -134,73 +132,10 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     }
     // ---- End content preview ----
 
-    paintPortStrips(g, *macro, themeColors);
-
-    const auto chevronBounds = getExpandButtonBounds();
-
-    // Bypass/mute indeterminate indicator (docs/macros/ports.md#bypass-and-mute): "mixed-state
-    // members show an indeterminate indicator." Two fixed badge slots sit just left of the expand
-    // chevron -- mute nearer the chevron, bypass further out -- so their positions never shift
-    // depending on which is actually drawn (a jumping badge would be worse than a missing one).
-    // AllOff draws nothing (absence == off, matching an un-pressed per-module bypass/mute button);
-    // AllOn is a solid dot; Mixed is a half-filled dot, the usual tri-state-checkbox idiom for
-    // "some, not all" -- read fresh from owner.macroBypassState/macroMuteState on every paint, the
-    // same live-query approach macroCardPortLayout above already uses, so this can never show a
-    // stale state (GraphEditor::setMacroBypassed/setMacroMuted repaint this card explicitly after
-    // every fan-out for exactly that reason -- unlike a member's own header button, this card has
-    // no parameter listener of its own to notice the change).
-    auto paintToggleBadge = [&g](juce::Rectangle<float> bounds, juce::Colour colour,
-                                 GraphEditor::MacroToggleState state) {
-        if (state == GraphEditor::MacroToggleState::AllOff)
-            return;
-
-        g.setColour(colour);
-        if (state == GraphEditor::MacroToggleState::AllOn) {
-            g.fillEllipse(bounds);
-            return;
-        }
-
-        // Mixed: fill only the left half, then outline the whole circle.
-        {
-            juce::Graphics::ScopedSaveState clipGuard(g);
-            g.reduceClipRegion(juce::Rectangle<int>((int)bounds.getX(), (int)bounds.getY(),
-                                                    (int)(bounds.getWidth() * 0.5f) + 1, (int)bounds.getHeight() + 1));
-            g.fillEllipse(bounds);
-        }
-        g.drawEllipse(bounds, 1.2f);
-    };
-
-    // colors.warning is the bypass family (ModMatrixComponent's own bypass toggle uses it);
-    // colors.error is documented as "error / mute" on Theme::Colors itself.
-    paintToggleBadge(getToggleBadgeBounds(false), themeColors.warning,
-                     owner.getMacroController().macroBypassState(macro->id));
-    paintToggleBadge(getToggleBadgeBounds(true), themeColors.error,
-                     owner.getMacroController().macroMuteState(macro->id));
-
-    // The card is the folded macro, so its fold arrow is closed (points right); pressing it opens it.
-    constexpr float kChevronSize = 8.0f;
-    synth::theme::paintDisclosureChevron(
-        g, juce::Rectangle<float>(kChevronSize, kChevronSize).withCentre(chevronBounds.getCentre()), 0.0f,
-        themeColors.textMuted);
-
-    paintCableDropHint(g, *macro, themeColors);
-}
-
-juce::Rectangle<float> MacroCardComponent::getExpandButtonBounds() const {
-    constexpr float kSize = 20.0f;
-    constexpr float kMargin = 8.0f;
-    return juce::Rectangle<float>(getWidth() - kMargin - kSize, kMargin, kSize, kSize);
-}
-
-juce::Rectangle<float> MacroCardComponent::getToggleBadgeBounds(bool mute) const {
-    const auto chevron = getExpandButtonBounds();
-    const float y = chevron.getCentreY() - kToggleBadgeSize * 0.5f;
-    // The mute (inner) slot sits directly left of the chevron; the bypass (outer) slot sits
-    // directly left of THAT slot, whether or not either is actually drawn (see paint()'s comment
-    // on why the slots are fixed rather than compacted).
-    const float innerSlotX = chevron.getX() - kToggleBadgeGap - kToggleBadgeSize;
-    const float x = mute ? innerSlotX : innerSlotX - kToggleBadgeGap - kToggleBadgeSize;
-    return juce::Rectangle<float>(x, y, kToggleBadgeSize, kToggleBadgeSize);
+    // On the face's panel the jacks and their names take the theme's own inks, as on a module card.
+    const auto& portColors = faced ? synth::theme::themeOf(*this).colors : themeColors;
+    paintPortStrips(g, *macro, portColors);
+    paintCableDropHint(g, *macro, portColors);
 }
 
 juce::Rectangle<int> MacroCardComponent::getContentArea() const {
@@ -218,26 +153,10 @@ juce::Rectangle<int> MacroCardComponent::getPreviewArea() const {
     return area.reduced(0, 2);
 }
 
-juce::Rectangle<int> MacroCardComponent::getTitleRowBounds() const {
-    auto textArea = getContentArea();
-    auto titleRow = textArea.removeFromTop(20);
-    // Reserve room for the expand chevron AND both bypass/mute badges (getToggleBadgeBounds) —
-    // keeps a long macro name's text from painting under either, and keeps the double-click
-    // rename zone off them too. Derived from getToggleBadgeBounds' own outer edge rather than a
-    // second copy of the "28 + 2 slots" arithmetic, so the two can never drift apart.
-    // With the fixed-width strips the chevron and badges sit in the output strip, beyond this column, so only the
-    // part that actually intrudes into the title row is reserved.
-    int reservedFrom = (int)getToggleBadgeBounds(false).getX();
-    if (editButton_ != nullptr)
-        reservedFrom = juce::jmin(reservedFrom, getEditButtonBounds().getX() + synth::ui::kCardChipRoom - 4);
-    const int reserve = juce::jmax(0, titleRow.getRight() - reservedFrom);
-    titleRow.removeFromRight(reserve);
-    return titleRow;
-}
-
 void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
     owner.commitAnyOpenTitleRename();
     finishRename(true);
+    heldCmdPress_ = false;
 
     if (e.mods.isRightButtonDown()) {
         // Captured BEFORE the reselect below, which otherwise destroys any external batch
@@ -254,10 +173,10 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     }
 
-    // A side's '+' opens the add-port choice menu and its '-' removes the bottom port - checked at the SAME precedence
-    // getExpandButtonBounds() has below (before shift/cmd multi-select and the drag-arm fallback), so neither steals a
-    // card body drag or an expand click. A press on a port dot arms a port press below instead of the body drag: a drag
-    // pulls a cable out of the jack, a click opens the port connections panel (armPortPress, mouseUp).
+    // A side's '+' opens the add-port choice menu and its '-' removes the bottom port - checked before Shift/Cmd
+    // multi-select and the drag-arm fallback, so neither steals a card body drag. A press on a port dot arms a port
+    // press below instead of the body drag: a drag pulls a cable out of the jack, a click opens the port connections
+    // panel (armPortPress, mouseUp).
     for (const bool isInput : {true, false}) {
         if (getAddPortButtonBounds(isInput).contains(e.position)) {
             auto menu = buildAddPortMenu(isInput);
@@ -270,13 +189,13 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
         }
     }
 
-    if (getExpandButtonBounds().contains(e.position)) {
-        closeOwnPortPanel();
-        owner.getMacroController().setMacroCollapsed(macroId, false);
+    // Cmd is held until the pointer moves (the card drags) or releases (adds or removes the macro, as Shift-click
+    // does).
+    if (e.mods.isCommandDown()) {
+        heldCmdPress_ = true;
         return;
     }
-
-    if (e.mods.isShiftDown() || e.mods.isCommandDown()) {
+    if (e.mods.isShiftDown()) {
         owner.getMacroController().toggleMacroInSelection(macroId);
         return;
     }
@@ -284,12 +203,16 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
     if (armPortPress(e))
         return; // a jack, like a module's: never moves the card
 
+    startBodyDrag(e);
+}
+
+void MacroCardComponent::startBodyDrag(const juce::MouseEvent& e) {
     owner.getMacroController().selectMacroForDrag(macroId); // kept when it is selected with others: they all move
 
     dragStartPosition = getPosition();
     bodyDragActive = true;
     dragger.startDraggingComponent(this, e);
-    owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getPosition());
+    owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getMouseDownPosition());
     owner.beginMacroCardDrag(macroId);
 }
 
@@ -297,6 +220,12 @@ void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
     if (portPress_.has_value()) {
         dragPortPress(e);
         return;
+    }
+    if (heldCmdPress_) {
+        if (e.getDistanceFromDragStart() < synth::ui::kHeldPressDragThreshold)
+            return;
+        heldCmdPress_ = false;
+        startBodyDrag(e);
     }
     if (!bodyDragActive)
         return;
@@ -320,6 +249,10 @@ void MacroCardComponent::mouseUp(const juce::MouseEvent& e) {
             owner.endConnectionDrag(e.getScreenPosition()); // a no-op when Esc already dropped the cable
         else
             portReleased(e);
+        return;
+    }
+    if (std::exchange(heldCmdPress_, false)) {
+        owner.getMacroController().toggleMacroInSelection(macroId);
         return;
     }
     if (!bodyDragActive)
@@ -374,7 +307,7 @@ void MacroCardComponent::mouseMove(const juce::MouseEvent& e) {
     // The ONE place hoveredPortUuid_ is armed — macroCardPortForPoint() is the SAME hit-test the
     // drop-target path (GraphEditor::endConnectionDrag) and the tooltip both read, so hovering,
     // pointing and clicking can never disagree about which jack the mouse is on. Nothing is painted for a hover.
-    hoveredChevron_ = getExpandButtonBounds().contains(e.position);
+    hoveredCutTitle_ = titleIsCut() && getTitleRowBounds().contains(e.getPosition());
     const auto hit = owner.getMacroController().macroCardPortForPoint(macroId, e.getPosition());
     const std::optional<juce::String> newHover =
         hit.has_value() ? std::optional<juce::String>(hit->nodeUuid) : std::nullopt;
@@ -387,27 +320,7 @@ void MacroCardComponent::mouseMove(const juce::MouseEvent& e) {
 
 void MacroCardComponent::mouseExit(const juce::MouseEvent&) {
     hoveredPortUuid_.reset();
-    hoveredChevron_ = false;
-}
-
-void MacroCardComponent::beginRename() {
-    finishRename(false);
-    const auto* macro = owner.getMacros().find(macroId);
-    if (macro == nullptr)
-        return;
-
-    nameEditor = std::make_unique<juce::TextEditor>("macroNameEditor");
-    nameEditor->setMultiLine(false);
-    nameEditor->setReturnKeyStartsNewLine(false);
-    nameEditor->setJustification(juce::Justification::centredLeft);
-    nameEditor->setText(macro->name, juce::dontSendNotification);
-    nameEditor->setBounds(getLocalBounds().reduced(8, 4));
-    nameEditor->onReturnKey = [this] { finishRename(true); };
-    nameEditor->onEscapeKey = [this] { finishRename(false); };
-    nameEditor->onFocusLost = [this] { finishRename(true); };
-    addAndMakeVisible(*nameEditor);
-    nameEditor->selectAll();
-    nameEditor->grabKeyboardFocus();
+    hoveredCutTitle_ = false;
 }
 
 void MacroCardComponent::finishRename(bool commit) {
@@ -481,8 +394,9 @@ juce::String MacroCardComponent::getTooltip() {
         if (auto tip = portTooltip(*hoveredPortUuid_, hoveredPortJack_); tip.isNotEmpty())
             return tip;
 
-    if (hoveredChevron_)
-        return synth::ui::actiontext::kShowModulesInside;
+    if (hoveredCutTitle_)
+        if (const auto* macro = owner.getMacros().find(macroId))
+            return macro->name;
 
     const auto names = owner.getMacroController().macroMemberNames(macroId);
     constexpr int kMaxNamesShown = 10;

@@ -2,7 +2,6 @@
 // where the ring sits on the map and writes them into the live parameters.
 #pragma once
 
-#include "Modules/Shapes/LockFreeHandoff.h"
 #include <array>
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -10,6 +9,9 @@
 #include <vector>
 
 namespace synth {
+
+template <class Table>
+class LockFreeHandoff; // Modules/Shapes/LockFreeHandoff.h; not included, this header is wide
 
 /** What the audio thread reads of a module's snapshots. Immutable once published. */
 struct SnapshotTable {
@@ -41,6 +43,7 @@ public:
     };
 
     SnapshotBlend(std::vector<juce::RangedAudioParameter*> params, const Controls& controls);
+    ~SnapshotBlend();
 
     // -- message thread ------------------------------------------------------------------------------------
     /** An empty table hands the parameters back to their knobs. */
@@ -92,7 +95,7 @@ private:
     std::vector<Slot> slots_;
     std::vector<float> targets_; // one per slot, audio thread only
     Controls controls_;
-    LockFreeHandoff<SnapshotTable> handoff_;
+    const std::unique_ptr<LockFreeHandoff<SnapshotTable>> handoff_;
     std::atomic<int> generation_{0}; // of the newest table; 0 once the audio thread has let go of the parameters
     std::atomic<bool> dropHolds_{false};
     std::array<std::atomic<float>, 3> played_;

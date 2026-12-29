@@ -279,7 +279,7 @@ TEST(EQCompareWindow, TheButtonFitsTheSmallestWindowAndNeverMoves) {
     EXPECT_GE(at.getX(), rig.window->getSpectrumToggle().getRight());
     EXPECT_LE(at.getRight(), rig.window->getWidth());
     EXPECT_EQ(at.getWidth(), EQCompareButton::idealWidth());
-    EXPECT_GE(rig.window->getReservedToolbarSlot().getWidth(), 110) << "room for a Suggest button beside it";
+    EXPECT_GT(rig.window->getSuggest()->getButton().getX(), at.getRight()) << "Suggest sits beside it";
     rig.model().toggle({"Vocal", "Bass"});
     EXPECT_EQ(button.getButtonText(), "Compare 2");
     EXPECT_TRUE(button.getToggleState()) << "lit";

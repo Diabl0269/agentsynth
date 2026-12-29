@@ -19,14 +19,14 @@ namespace synth::ui {
 class SnapshotKnobDisplay {
 public:
     struct Control {
-        juce::Component* component = nullptr; // a slider, a combo box or a toggle
+        juce::Component* component = nullptr; // a slider, a combo box, a row of segments or a toggle
         juce::RangedAudioParameter* param = nullptr;
     };
     struct Host {
         std::function<std::vector<Control>()> controls;
         /** An automation lane is writing `param` right now: it wins over the snapshots. */
         std::function<bool(const juce::RangedAudioParameter& param)> laneDrives;
-        /** A combo box or a toggle changed: the card's layout may depend on it. */
+        /** A control with nothing between two choices changed: the card's layout may depend on it. */
         std::function<void()> steppedChanged;
         std::function<double()> nowMs; // unset: the system clock
     };

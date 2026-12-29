@@ -1,0 +1,37 @@
+# A Launch Control XL 3's faders, knobs and buttons did nothing until each was assigned; now they run the mixer at once.
+#
+# What a user does: has the controller added (fixture MidiRemoteLcxl3/Controllers/launch-control-xl-3.json, input
+# "fake-lcxl3"; no output resolves, so nothing is sent back), starts a project with two Oscillator tracks and opens the
+# Mixer tab, then on the device pushes fader 1 up, turns the first pan knob left and presses the first top button: the
+# first strip's level rises, its pan goes left and it is soloed. The device is the test-mode midiInject step on the
+# engine's own MIDI seam: CC 5 and CC 29 on channel 16, CC 37 on channel 1. The first fader message only says where the
+# fader stands (Scale takeover).
+record: true
+save_project: lcxl3-runs-the-mixer
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteLcxl3"}
+  - restart: {}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - screenshot: {name: before}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 5, 60]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 5, 100]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 5, 127]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xBF, 29, 0]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xB0, 37, 127]}
+  - midiInject: {source: fake-lcxl3, bytes: [0xB0, 37, 0]}
+  - wait: {settleMs: 600}
+  - expect: {id: "Oscillator 1 fader", value: 12.0, within_ms: 2000}
+  - screenshot: {name: mixer-follows}
+  - mark: {check: 1, name: lcxl3-moves-mixer}

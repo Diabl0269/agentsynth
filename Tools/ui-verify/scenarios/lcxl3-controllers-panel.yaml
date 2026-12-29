@@ -1,0 +1,51 @@
+# The Controllers tab showed a Launch Control XL 3 as blank knobs; now a Mixer / Control switch says which mode is on and
+# every knob, fader and button is named after the job it already has.
+#
+# What a user does: has the controller added (fixture MidiRemoteLcxl3), starts a project with two Oscillator tracks,
+# opens the Controllers tab and picks the controller: Mixer is lit and the faders carry the channel names. Pressing
+# Control slides the switch over; the Left arrow brings Mixer back.
+record: true
+motion: true
+save_project: lcxl3-controllers-panel
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteLcxl3"}
+  - restart: {}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: window, x: 1308, y: 671}
+  - wait: {settleMs: 600}
+  - drag: {from: window, fromX: 800, fromY: 657, to: window, toX: 800, toY: 300}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 64, y: 345}
+  - wait: {settleMs: 600}
+  - expect: {id: controllerModeSwitch, showing: true, within_ms: 3000}
+  - screenshot: {name: mixer-mode}
+  - glide: {name: switch-to-control, frames: 12, do: {click: {id: "controllerModeSwitch > Control"}}}
+  - wait: {settleMs: 400}
+  - screenshot: {name: control-mode}
+  - glide: {name: arrow-back-to-mixer, frames: 12, do: {key: {keys: left}}}
+  - wait: {settleMs: 400}
+  - screenshot: {name: mixer-mode-again}
+  - mark: {check: 1, name: lcxl3-panel-modes}
+  - key: {keys: down}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - screenshot: {name: keyboard-on-the-controls}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {name: panel-neon}
+  - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {name: panel-warm}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {name: panel-daylight}

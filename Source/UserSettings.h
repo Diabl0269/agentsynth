@@ -22,8 +22,8 @@ inline bool& automationUserFolders() {
 } // namespace detail
 
 /** Redirects every later synth::userSettingsOptions()/userSettingsRootDirectory() call in this process under `dir`.
- *  Call once, before any ApplicationProperties is constructed (Tests/TestMain.cpp before RUN_ALL_TESTS(), or an
- *  automation launch's applySettingsDirForLaunch). Empty string restores normal behaviour. */
+ *  Call once, before any ApplicationProperties is constructed (Tests/TestMain.cpp before RUN_ALL_TESTS(), an
+ *  automation launch's applySettingsDirForLaunch, or `agent-synth --settings-dir`). Empty string restores it. */
 inline void setSettingsDirOverride(const juce::String& dir) { detail::settingsDirOverride() = dir; }
 /** True while a settings-dir override is in force (tests, or an automation launch). */
 inline bool hasSettingsDirOverride() { return detail::settingsDirOverride().isNotEmpty(); }
@@ -150,5 +150,8 @@ inline constexpr const char* kSoundBrowserMatchKeySettingKey = "soundBrowserMatc
 inline constexpr const char* kShowFollowUpSuggestionsSettingKey = "showFollowUpSuggestions";
 // Settings, AI: an edit plan with nothing in its way goes into the project as it arrives. Off to begin with.
 inline constexpr const char* kApplyPlansByThemselvesSettingKey = "applyPlansByThemselves";
+
+// Settings > AI "Keep added context after sending" (on by default): pinned chips stay until removed or a new chat.
+inline constexpr const char* kKeepAddedContextSettingKey = "keepAddedContextAfterSending";
 
 } // namespace synth

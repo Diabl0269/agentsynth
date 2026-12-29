@@ -13,7 +13,6 @@
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "CardBodyTestHelpers.h"
-#include "Modules/FX/ParametricEQModule.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/OscillatorModule.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
@@ -152,7 +151,10 @@ TEST(CardBodyWidgetKind, TheAutomaticLayoutWrittenOutBuildsTheSameCard) {
         if (card == nullptr || card->getCardBody() == nullptr || !card->getCardBody()->drawsFromLayout())
             continue;
         const auto explicitLayout = card->getCardBody()->explicitLayout();
-        EXPECT_TRUE(explicitLayout.hidden.isEmpty());
+        // Only what the code default itself keeps in the More row (the Sampler's Note Glide) is written as hidden.
+        const auto codeDefault = card->getCardBody()->codeDefaultLayout();
+        for (const auto& id : explicitLayout.hidden)
+            EXPECT_TRUE(codeDefault.has_value() && codeDefault->hidden.contains(id)) << id;
         const auto written = canvas.add(synth::AIStateMapper::createModule(type), 0, 0, explicitLayout);
         canvas.editor.updateComponents();
         auto* rebuilt = canvas.card(written);
@@ -160,6 +162,7 @@ TEST(CardBodyWidgetKind, TheAutomaticLayoutWrittenOutBuildsTheSameCard) {
         ASSERT_NE(rebuilt, nullptr);
         EXPECT_EQ(rebuilt->getWidth(), card->getWidth());
         EXPECT_EQ(rebuilt->getHeight(), card->getHeight());
+        EXPECT_EQ(rebuilt->getCardBody()->shownMoreCount(), card->getCardBody()->shownMoreCount());
         ASSERT_EQ(rebuilt->getNumChildComponents(), card->getNumChildComponents());
         for (int i = 0; i < card->getNumChildComponents(); ++i) {
             EXPECT_EQ(rebuilt->getChildComponent(i)->getBounds(), card->getChildComponent(i)->getBounds()) << i;
@@ -171,10 +174,12 @@ TEST(CardBodyWidgetKind, TheAutomaticLayoutWrittenOutBuildsTheSameCard) {
 // Every band parameter is edited by the EQ card's own selected-band row, so the generic card body builds no widget
 // for any of them (and registers no MIDI learn target of its own); the output trim keeps its widget.
 TEST(CardBodyWidgetKind, TheEqCardBodyLeavesEveryBandToTheSelectedBandRow) {
-    ParametricEQModule eq;
+    const auto owned = synth::AIStateMapper::createModule("Parametric EQ");
+    auto& eq = dynamic_cast<ModuleBase&>(*owned);
     const auto plan = synth::CardBodyPlan::forModule(eq, std::nullopt);
-    for (int b = 1; b <= ParametricEQModule::kMaxBands; ++b)
-        for (const char* suffix : {"On", "Freq", "Gain", "Q", "Type", "Slope"})
+    for (int b = 1; b <= 24; ++b)
+        for (const char* suffix : {"On", "Freq", "Gain", "Q", "Type", "Slope", "Dyn", "Start", "Thresh", "Ratio",
+                                   "Attack", "Release", "When", "Listen", "ListenRange", "KeyFreq", "KeyQ"})
             EXPECT_EQ(plan.findParam("band" + juce::String(b) + suffix), -1) << b << suffix;
     EXPECT_GE(plan.findParam("outputGain"), 0);
 }

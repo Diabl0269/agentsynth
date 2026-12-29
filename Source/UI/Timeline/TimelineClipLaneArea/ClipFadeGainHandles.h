@@ -87,6 +87,9 @@ public:
     // Where the three handles sit on a clip drawn in `clipRect`; `shown` false when the clip is too small for them.
     static Rects rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat, const Values& values,
                           int handleSize = kHandleSize);
+    // Where a clip's pitch tag is drawn: its bottom right, under both rows the handles can take, so nothing covers it
+    // and it does not move on selection. Empty when the clip is too small to hold it there.
+    static juce::Rectangle<int> pitchTagBounds(juce::Rectangle<int> clipRect, int tagWidth);
     static Handle handleAt(const Rects& rects, juce::Point<int> pos);
     // The values a drag of `handle` reaches: `snappedBeat` is the pointer's beat (already snapped), `dy` the pointer's
     // pixels moved down since the press. Fades are clamped to the clip and cannot cross each other.
@@ -99,6 +102,9 @@ public:
     // ---- The lane's calls ----
     bool press(const juce::MouseEvent& e);
     void drag(const juce::MouseEvent& e);
+    /** drag() for a pointer that has not moved while the view scrolled under it. */
+    void dragTo(juce::Point<int> pos);
+    bool isDraggingFade() const noexcept { return active_ == Handle::FadeIn || active_ == Handle::FadeOut; }
     void release();
     void cancel();
     bool handleKey(const juce::KeyPress& key);
@@ -137,7 +143,7 @@ private:
     class LaneHost;
     bool commit(synth::ClipId id, const Values& values);
     const synth::Clip* clipWithHandles(synth::ClipId id) const;
-    const std::vector<synth::CrossfadeFades>& crossfadeOf(const synth::Track& track);
+    const std::vector<synth::CrossfadeFades>& crossfadeOf(const std::vector<synth::Clip>& row);
 
     std::unique_ptr<Host> ownedHost_; // the lane's adapter; null for a surface that is its own host
     Host& host_;
@@ -149,7 +155,7 @@ private:
     Values start_, preview_;
     int pressY_ = 0;
     int grabDx_ = 0; // px from the grabbed fade's end to the pointer at the press
-    std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint
+    std::map<const synth::Clip*, std::vector<synth::CrossfadeFades>> crossfades_; // per row, rebuilt each paint
 };
 
 } // namespace synth::ui

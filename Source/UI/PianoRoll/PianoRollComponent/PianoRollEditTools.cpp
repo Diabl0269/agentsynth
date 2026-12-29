@@ -183,7 +183,8 @@ void PianoRollComponent::beginVelocityScrub(juce::Point<int> pos) {
 void PianoRollComponent::beginMarquee(juce::Point<int> anchor, bool additive) {
     dragMode_ = DragMode::Marquee;
     marqueeAdditive_ = additive;
-    marqueeAnchor_ = anchor;
+    // A row in topRowPosition_'s space, so an edge scroll mid-drag moves the corner with the notes under it.
+    marqueeAnchor_ = {xToBeat((double)anchor.x), topRowPosition_ - (anchor.y - canvasTop()) / pixelsPerSemitone_};
     marqueeRect_ = juce::Rectangle<int>(anchor, anchor);
     marqueeBaseSelection_ = selection_.getSelected(); // what an additive marquee adds to and a cancel puts back
     if (!additive)
@@ -192,7 +193,10 @@ void PianoRollComponent::beginMarquee(juce::Point<int> anchor, bool additive) {
 }
 
 void PianoRollComponent::updateMarquee(juce::Point<int> current) {
-    marqueeRect_ = juce::Rectangle<int>(marqueeAnchor_, current);
+    const juce::Point<int> corner(juce::roundToInt(beatToX(marqueeAnchor_.x)),
+                                  canvasTop() +
+                                      juce::roundToInt((topRowPosition_ - marqueeAnchor_.y) * pixelsPerSemitone_));
+    marqueeRect_ = juce::Rectangle<int>(corner, current);
     auto hits = noteHitTestMarquee(marqueeRect_, collectNoteRects());
 
     if (marqueeAdditive_) {

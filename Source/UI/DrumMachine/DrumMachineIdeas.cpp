@@ -3,6 +3,7 @@
 // right, and outlines the cells that changed.
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/HeaderMoreButton.h"
 
 #include "DrumIdeasPanel.h"
 
@@ -37,7 +38,7 @@ void DrumMachineComponent::setupIdeas() {
 
 drumideas::Grid DrumMachineComponent::ideaGrid() const {
     const auto* c = clip();
-    return {c != nullptr ? c->lengthBeats : 0.0, beatsPerBar(), getStepBeats()};
+    return {c != nullptr ? c->lengthBeats : 0.0, beatsPerBar(), getStepBeats(), cellGrid()};
 }
 
 DrumIdeasContext DrumMachineComponent::ideasContext() const {
@@ -59,7 +60,7 @@ DrumIdeasContext DrumMachineComponent::ideasContext() const {
 }
 
 void DrumMachineComponent::openIdeasPanel() {
-    if (!clipId_.isValid())
+    if (!isOpen())
         return;
     juce::Component::SafePointer<DrumMachineComponent> safe(this);
     auto panel = std::make_unique<DrumIdeasPanel>(
@@ -99,14 +100,17 @@ void DrumMachineComponent::openIdeasPanel() {
         hook(std::move(panel));
         return;
     }
-    synth::ui::launchPopover(std::move(panel), ideasButton_.getScreenBounds(), &ideasButton_,
-                             {.trigger = &ideasButton_});
+    // A narrow header has Ideas in its More menu: the panel then comes out of that button.
+    juce::Button& anchor = ideasButton_.getWidth() > 0 ? static_cast<juce::Button&>(ideasButton_) : *moreButton_;
+    synth::ui::launchPopover(std::move(panel), anchor.getScreenBounds(), &anchor, {.trigger = &anchor});
 }
 
 void DrumMachineComponent::focusIdeasButton() {
     ++ideasFocusReturns_;
-    if (ideasButton_.isShowing()) // the editor may have gone from the screen with the panel still open
-        ideasButton_.grabKeyboardFocus();
+    // In a narrow header the panel came out of the More button, so focus goes back there.
+    juce::Component& opener = ideasButton_.getWidth() > 0 ? static_cast<juce::Component&>(ideasButton_) : *moreButton_;
+    if (opener.isShowing()) // the editor may have gone from the screen with the panel still open
+        opener.grabKeyboardFocus();
 }
 
 void DrumMachineComponent::announce(const juce::String& text) {
@@ -117,15 +121,15 @@ void DrumMachineComponent::announce(const juce::String& text) {
 //==============================================================================
 // Replaces the clip's notes with `notes` in one undo step, running `setGrid` (when given) first in it; a starter also
 // stores its genre on the clip in that same step.
-void DrumMachineComponent::applyIdeaNotes(std::vector<synth::MidiNote> notes, const std::function<void()>& setGrid,
+void DrumMachineComponent::applyIdeaNotes(std::vector<synth::MidiNote> notes,
+                                          const std::function<void(synth::ClipId)>& setGrid,
                                           const juce::String& announcement, int drumStyle) {
-    if (clip() == nullptr)
+    if (clip() == nullptr || (isDraft() && notes.empty()))
         return;
-    const auto id = clipId_;
     record(
-        [this, id, setGrid, drumStyle, notes = std::move(notes)] {
+        [this, setGrid, drumStyle, notes = std::move(notes)](synth::ClipId id) {
             if (setGrid)
-                setGrid();
+                setGrid(id);
             doc_->clearNotes(id);
             for (const auto& note : notes)
                 doc_->addNote(id, note);
@@ -145,9 +149,9 @@ void DrumMachineComponent::fillWithStarter(drumideas::Style style) {
     if (clip() == nullptr)
         return;
     const int steps = drumideas::requiredStepsPerBar(style);
-    std::function<void()> setGrid;
+    std::function<void(synth::ClipId)> setGrid;
     if (!drumgrid::gridHolds(getStepBeats(), beatsPerBar() / steps))
-        setGrid = [this, id = clipId_, steps] { doc_->setClipStepsPerBar(id, steps); };
+        setGrid = [this, steps](synth::ClipId id) { doc_->setClipStepsPerBar(id, steps); };
     applyIdeaNotes(drumideas::starter(style, ideaGrid()), setGrid, "Filled with " + drumideas::styleName(style),
                    static_cast<int>(style));
 }
@@ -159,9 +163,9 @@ void DrumMachineComponent::addFill(drumideas::Fill fill, bool everyFourthBar) {
     if (c == nullptr)
         return;
     const synth::DrumStep sixteenth{synth::NoteKind::straight, drumideas::kFillDenominator};
-    std::function<void()> setGrid;
+    std::function<void(synth::ClipId)> setGrid;
     if (!drumgrid::gridHolds(getStepBeats(), sixteenth.beats()))
-        setGrid = [this, id = clipId_, sixteenth] { doc_->setClipDrumStep(id, sixteenth); };
+        setGrid = [this, sixteenth](synth::ClipId id) { doc_->setClipDrumStep(id, sixteenth); };
     auto result = drumideas::addFill(c->notes, ideaGrid(), fill, everyFourthBar);
     applyIdeaNotes(std::move(result), setGrid,
                    drumideas::fillName(fill) + " added" + (everyFourthBar ? " every 4th bar" : "") +
@@ -206,7 +210,7 @@ void DrumMachineComponent::outlinePatternChange(const std::vector<synth::MidiNot
     const bool own = ownEditPending_;
     ownEditPending_ = false;
     if (!own)
-        markChanged(drumideas::changedCells(seenNotes_, now, getStepBeats()));
+        markChanged(drumideas::changedCells(seenNotes_, now, cellGrid()));
     seenNotes_ = now;
 }
 

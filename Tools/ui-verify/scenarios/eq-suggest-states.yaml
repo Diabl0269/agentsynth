@@ -1,0 +1,41 @@
+# Waiting for sound, pausing, and the smallest window of Suggest in the EQ window, on the song of eq-suggest-mouse.
+#
+# What a user does: presses Suggest with the song stopped (it waits and says how to play), plays (it listens), makes the
+# window as small as it goes with the suggestion showing, and compares two tracks at the same time.
+motion: true
+record: true
+save_project: eq-suggest-states
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, text: "Waiting for sound", state: waiting, within_ms: 3000}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: waiting-for-sound}
+  - key: {keys: space, target: eqWindowCurve}
+  - expect: {id: eqSuggest, state: listening, within_ms: 3000}
+  - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
+  - expect: {id: eqSuggest, settled: true, within_ms: 2000}
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 352}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: smallest-window}
+  - key: {keys: escape, target: eqWindowCurve}
+  - expect: {id: eqSuggest, state: idle, barShown: false, within_ms: 1500}
+  - click: {id: eqCompare}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - click: {id: "eqCompareRow:Vocal"}
+  - click: {id: "eqCompareRow:Keys"}
+  - click: {id: eqCompare}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
+  - expect: {id: eqSuggest, settled: true, within_ms: 2000}
+  - wait: {settleMs: 1000}
+  - mark: {check: 3, name: smallest-window-comparing-two}
+  - resizeWindow: {id: eqWindowCurve, width: 820, height: 494}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: opening-size-comparing-two}

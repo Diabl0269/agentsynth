@@ -13,6 +13,7 @@
 #include "UI/Layout/SurfacePress.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerSendList.h"
+#include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/Timeline/DeleteTrackKey.h"
 
 namespace synth::ui {
@@ -309,7 +310,7 @@ int MixerPanelComponent::columnIndexOf(const juce::Component* c) const {
 }
 
 // No scroll: the column is under the pointer already. A pressed control that takes the keyboard itself (the rename
-// editor, the colour dot, a bypass button) keeps it and draws its own ring, so the strip draws none. Anything else
+// editor, the colour dot) keeps it and draws its own ring, so the strip draws none. Anything else
 // (a fader, a knob, a row, the strip itself) hands the keyboard to the panel, so the column's keys work at
 // once: left alone, JUCE would give it to the column's first focusable child, the colour dot. The ring is
 // read back from where the keys really are, never set by the press, and shows from the next key on (FocusVisible.h).
@@ -341,12 +342,17 @@ void MixerPanelComponent::focusColumnFromClick(const juce::MouseEvent& e) {
         pressRowOfControl(*pressedOn);
     else if (!isRowList(pressedOn) && (onSurface || pressedOn == nullptr || !pressedOn->getWantsKeyboardFocus()))
         grabKeyboardFocus();
+    pressPartRow(e);
     keyboardAway_ = isKeyboardAwayNow();
     syncFocusVisuals();
     repaint();
-    // On a strip such a press is a press on its track: the timeline row's selection rules.
+    // On a strip such a press is a press on its track: the timeline row's selection rules. A plain press on a control
+    // selects a strip outside the selection too, before the control acts; inside it, or with Cmd or Shift, the
+    // selection stays as it is.
     if (strip != nullptr && onSurface)
         selectFromStripPress(e, index);
+    else if (strip != nullptr && !e.mods.isCommandDown() && !e.mods.isShiftDown())
+        claimTrackSelection(pressed.feedingTracks.size() == 1 ? pressed.feedingTracks.front() : synth::TrackId{});
 }
 
 // The copy's column arrives through the rebuild; focus stays on this strip (resolveFocusAfterRebuild matches it by
@@ -377,6 +383,10 @@ void MixerPanelComponent::fillFocusedColumnState(juce::DynamicObject& into) cons
     const bool inRows = shown && rowFocus_.has_value();
     into.setProperty("focusedRow", inRows ? getDescription() : juce::String());
     into.setProperty("focusedRowIndex", inRows ? rowFocus_->index : -1);
+    // The rows selected together (0 when only the focused one is), and the first of them.
+    const auto selectedRows = inRows ? selectedRowRange() : std::nullopt;
+    into.setProperty("selectedRowCount", selectedRows ? selectedRows->second - selectedRows->first + 1 : 0);
+    into.setProperty("selectedRowFirst", selectedRows ? selectedRows->first : -1);
     // The side pane's list holds the keys (Left from the first strip): the channel its cursor is on.
     into.setProperty("zonesCursor", zonesPane_.getKeyboardCursorName());
     // The columns of each zone in the order they are laid out, by title (the pinned groups' saved order shows here).
@@ -420,6 +430,7 @@ bool MixerPanelComponent::renameFocusedColumn() {
 }
 
 bool MixerPanelComponent::toggleFocusedMuted() {
+    const juce::ScopedValueSetter<bool> fromKey(switchFromKey_, true);
     if (focusedColumnIndex_ < 0 || focusedColumnIndex_ >= (int)columnEntries_.size())
         return false;
     auto& entry = columnEntries_[(size_t)focusedColumnIndex_];
@@ -435,6 +446,7 @@ bool MixerPanelComponent::toggleFocusedMuted() {
 }
 
 bool MixerPanelComponent::toggleFocusedSoloed() {
+    const juce::ScopedValueSetter<bool> fromKey(switchFromKey_, true);
     if (focusedColumnIndex_ < 0 || focusedColumnIndex_ >= (int)columnEntries_.size())
         return false;
     auto& entry = columnEntries_[(size_t)focusedColumnIndex_];
@@ -445,6 +457,7 @@ bool MixerPanelComponent::toggleFocusedSoloed() {
 }
 
 bool MixerPanelComponent::armFocusedTrack() {
+    const juce::ScopedValueSetter<bool> fromKey(switchFromKey_, true);
     if (focusedColumnIndex_ < 0 || focusedColumnIndex_ >= (int)columnEntries_.size())
         return false;
     const auto& entry = columnEntries_[(size_t)focusedColumnIndex_];
@@ -452,7 +465,8 @@ bool MixerPanelComponent::armFocusedTrack() {
         return false;
     if (!onArmTrack)
         return false;
-    onArmTrack(entry.feedingTracks.front());
+    switchOnSelection(entry.component, TrackSwitch::Arm,
+                      [this, track = entry.feedingTracks.front()] { onArmTrack(track); });
     return true;
 }
 

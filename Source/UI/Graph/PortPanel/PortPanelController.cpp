@@ -2,6 +2,7 @@
 // docs/layout/cables.md#port-connections-panel.
 
 #include "PortPanelController.h"
+#include "CableCardDrop.h"
 
 #include <utility>
 
@@ -11,12 +12,12 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPanelFrame.h"
 #include "UI/Graph/ModDot/ModDotPanelLaunch.h"
-#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 namespace synth::ui {
 
 PortPanelController::PortPanelController(GraphEditor& editor)
-    : editor_(editor) {}
+    : editor_(editor)
+    , cardDrop_(std::make_unique<CableCardDrop>(editor)) {}
 
 PortPanelController::~PortPanelController() {
     pending_.stopTimer();
@@ -143,7 +144,10 @@ void PortPanelController::launch(juce::Component& anchor, juce::Rectangle<int> j
     dismissed_ = false;
     const auto jack = anchor.localAreaToGlobal(jackArea);
     if (panelLauncher) {
-        raw->onDismiss = [this] {
+        // Weak: a panel another one replaced is no longer tracked, so it can be dismissed after this is gone.
+        raw->onDismiss = [this, self = juce::WeakReference<PortPanelController>(this)] {
+            if (self == nullptr)
+                return;
             dismissed_ = true;
             clearHighlight();
             clearPreview();
@@ -165,15 +169,21 @@ void PortPanelController::launch(juce::Component& anchor, juce::Rectangle<int> j
     options.bindDismiss =
         [this, safe = juce::Component::SafePointer<PortConnectionsPanel>(raw)](std::function<void()> closeFrame) {
             if (safe != nullptr)
-                safe->onDismiss = [this, closeFrame = std::move(closeFrame)] {
-                    dismissed_ = true;
-                    clearHighlight();
-                    clearPreview();
-                    restoreFocus();
+                safe->onDismiss = [this, self = juce::WeakReference<PortPanelController>(this),
+                                   closeFrame = std::move(closeFrame)] {
+                    if (self != nullptr) {
+                        dismissed_ = true;
+                        clearHighlight();
+                        clearPreview();
+                        restoreFocus();
+                    }
                     closeFrame();
                 };
         };
-    frame_ = launchInFrame(std::move(panel), anchor, jack, options);
+    auto* frame = launchInFrame(std::move(panel), anchor, jack, options);
+    frame_ = frame;
+    if (frame != nullptr)
+        letCurveBoxSitOver(*frame);
 }
 
 void PortPanelController::close() {
@@ -184,6 +194,7 @@ void PortPanelController::close() {
 }
 
 void PortPanelController::tick() {
+    cardDrop_->tick();
     if (auto* open = getPanel())
         open->sync();
 }

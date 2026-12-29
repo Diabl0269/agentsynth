@@ -13,6 +13,7 @@
 #include "AudioEngine/ConnectionIndex.h"
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "Mixer/MasterSplice.h"
+#include "Modules/ModuleFileStateKeys.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
 #include <map>
@@ -81,6 +82,21 @@ bool producesAutoConnectedAudio(const juce::String& typeName) {
         "Phaser",        "Compressor",    "Flanger",        "Limiter",    "Bitcrusher",
         "Pitch Shifter", "Parametric EQ", "Ring Modulator", "Gate",       "Multiband Compressor"};
     return audioNodeTypes.count(typeName) > 0;
+}
+
+// A long formula would spend more of the model's context than the rest of the project, and the model cannot write one
+// back: a Wavetable ignores a model's "state". It sees the start.
+void shortenFormulaForModel(const juce::var& extraState) {
+    constexpr int kShown = 200;
+    const auto formula = extraState.getProperty(module_file_keys::kWavetableFormula, {}).toString();
+    if (formula.length() > kShown)
+        extraState.getDynamicObject()->setProperty(module_file_keys::kWavetableFormula,
+                                                   formula.substring(0, kShown) + "...");
+    // The frames of a table made by hand are far longer still, and mean nothing to it.
+    if (const auto drawn = extraState.getProperty(module_file_keys::kWavetableDrawn, {}); drawn.isObject())
+        extraState.getDynamicObject()->setProperty(
+            module_file_keys::kWavetableDrawn,
+            "drawn by hand, " + juce::String(drawn.getProperty("frames", {}).size()) + " frames");
 }
 
 } // namespace
@@ -236,6 +252,8 @@ juce::String AIStateMapper::getFactoryTypeName(juce::AudioProcessor* processor) 
             return "Comparator";
         case ModuleType::MidiCc:
             return "MIDI CC";
+        case ModuleType::DrumSequencer:
+            return "Drum Sequencer";
         case ModuleType::ExternalMidi:
             return "External MIDI";
         case ModuleType::TimelineMidiSource:
@@ -341,6 +359,7 @@ juce::var AIStateMapper::nodeToJSON(juce::AudioProcessorGraph::Node& node, bool 
     // Params, denormalized (a choice by name). One no surface shows is left out at its default (see
     // detail::isUnexposedParam), so the JSON of a module that gained it is unchanged.
     juce::DynamicObject::Ptr params = new juce::DynamicObject();
+    const auto hiddenEqBands = forModel ? detail::untouchedEqBands(*processor) : 0u;
     for (auto* param : processor->getParameters()) {
         if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
             if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(param);
@@ -349,7 +368,8 @@ juce::var AIStateMapper::nodeToJSON(juce::AudioProcessorGraph::Node& node, bool 
                 continue;
             if (forModel && isSnapParamId(p->paramID))
                 continue;
-            if (forModel && detail::isDisabledDefaultEqBandParam(*processor, p->paramID))
+            if (const int band = hiddenEqBands != 0 ? detail::eqBandOf(p->paramID) : 0;
+                band > 0 && (hiddenEqBands >> (band - 1) & 1u) != 0)
                 continue;
             const float value = restingValueOf(*param); // the live one moves with the snapshot ring
             if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(param)) {
@@ -371,6 +391,8 @@ juce::var AIStateMapper::nodeToJSON(juce::AudioProcessorGraph::Node& node, bool 
     // module has some, so every other node's JSON is byte-identical to before.
     if (auto* mb = dynamic_cast<ModuleBase*>(processor)) {
         juce::var extraState = mb->getExtraState();
+        if (forModel)
+            shortenFormulaForModel(extraState);
         if (!extraState.isVoid())
             n->setProperty("state", extraState);
         // Which card panels are open (scope / response / spectrum): presentation only, so it has

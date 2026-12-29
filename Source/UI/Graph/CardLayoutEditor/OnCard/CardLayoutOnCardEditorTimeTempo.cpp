@@ -6,7 +6,6 @@
 #include "CardLayoutOnCardEditor.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
-#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"

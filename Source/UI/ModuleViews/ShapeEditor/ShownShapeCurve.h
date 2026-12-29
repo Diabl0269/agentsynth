@@ -25,18 +25,26 @@ public:
     std::function<void()> onShownChanged;
     /** An edit on the curve was written to the list. */
     std::function<void()> onEdited;
+    /** A gesture on the curve is about to open (true, before its undo bracket) or has closed (false). */
+    std::function<void(bool)> onGesture;
     /** The editor's screen-reader description, before the part that names the shape or the blend. */
     void setDescription(const juce::String& text);
 
     /** The shape on screen, or -1 for the blend. */
     int shape() const { return shown_; }
     bool isBlend() const { return shown_ < 0; }
+    /** A drag on the curve or a run is open. */
     bool isGestureOpen() const noexcept { return gestureOpen_; }
     /** Re-reads the selection, the list and the cursor. Costs nothing while none of them moved. */
     void sync();
     /** The dashed line of what plays, behind an edited shape. */
     void setBlendLineShown(bool shown);
     bool isBlendLineShown() const noexcept { return blendLine_; }
+    /** A run of changes made beside the curve (typing its formula), one undo step: begin, a curve each time, end. They
+     *  go to the shape shown at the start, which stays shown until the end. Does nothing on the blend. */
+    void beginRun();
+    void setRunCurve(const LfoCustomWave& curve);
+    void endRun();
     /** Changes the shown shape's curve as one undo step; false, with the read-only hint, on the blend. */
     bool edit(const std::function<void(LfoCustomWave&)>& change);
 
@@ -44,13 +52,13 @@ private:
     struct Read {
         int shown = -1;
         int generation = 0;
-        juce::Point<float> cursor;
-        std::optional<float> depth;
+        ShapeCursor cursor;
         bool operator==(const Read&) const = default;
     };
     Read read() const;
     void load(const Read& now);
     void write();
+    void writeCurve(const LfoCustomWave& curve);
     void syncMarker(const Read& now);
     bool listUnchangedFor(const std::vector<ShapeItem>& shapes) const;
     void describe();

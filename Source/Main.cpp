@@ -1,6 +1,7 @@
 #include "AI/AccountService.h"
 #include "AI/Mcp/McpPatchTools.h"
 #include "AI/Mcp/McpServerController.h"
+#include "AI/ReviewChatFile.h"
 #include "AutomationLaunch.h"
 #include "Branding.h"
 #include "MainComponent/MainComponent.h"
@@ -15,6 +16,7 @@
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/MacPeerDroppedKeyRelay.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Telemetry/UsageStatsChoice.h"
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeLaunch.h"
 #include "TestMode/TestModeParentWatch.h"
@@ -84,11 +86,18 @@ public:
                                             juce::SystemStats::getEnvironmentVariable(synth::kNoKeychainEnvVar, {}),
                                             juce::SystemStats::getEnvironmentVariable(synth::kNoAudioDeviceEnvVar, {}));
 
+        // Only a release build records and sends usage statistics; must be allowed before the window is built.
+#if AGENTSYNTH_RELEASE_BUILD
+        synth::telemetry::allowUsageStatsSendingForProcess(true);
+#endif
+
         // The fixed test account (no sign-in, no keychain) exists only in a build compiled with test mode, and must be
         // allowed before the window builds its AccountService.
 #if AGENTSYNTH_AUTOMATION
         synth::AccountService::allowTestAccountForProcess(synth::isTestAccountLaunch(
             getCommandLineParameterArray(), juce::SystemStats::getEnvironmentVariable(synth::kTestAccountEnvVar, {})));
+        // A project may bring the chat a reviewer should try, also when a person opens it without --automation.
+        synth::reviewchat::allowForProcess(true);
         // A script-launched instance must not outlive its script. Watched from here, so a slow start is covered too.
         if (const auto parent = synth::automationParentPidFromArgs(getCommandLineParameterArray()))
             parentWatch_ = synth::testmode::watchParent(*parent);

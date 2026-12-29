@@ -368,7 +368,7 @@ private:
 
 // The registry MainComponent builds must be exactly the documented regions, in the documented Tab-cycle order
 // (Toolbar, Library, Canvas toolbar, Canvas, Dock tabs, Timeline, Routing pane, Scale pane, Mixer, Controllers, AI
-// Panel, Undo History, Mod Matrix).
+// Panel, Undo History, Mod Matrix, Status bar).
 TEST_F(FocusRegionMainComponentTest, RegistersExactlyTheDocumentedRegionsInOrder) {
     // The mixer panel joined as a 7th region, registered right after "timeline" -- the two
     // share one dock (one tab visible at a time), so it belongs next to the region it splits from,
@@ -382,7 +382,7 @@ TEST_F(FocusRegionMainComponentTest, RegistersExactlyTheDocumentedRegionsInOrder
         ids.add(region.id);
     EXPECT_EQ(ids, juce::StringArray({"toolbar", "library", "canvasToolbar", "canvas", "dockTabs", "timeline",
                                       "timelineRouting", "scaleAssist", "mixer", "midiRemote", "aiPanel", "undoHistory",
-                                      "modMatrix"}));
+                                      "modMatrix", "statusBar"}));
 
     // Every region's root must actually be the live component it claims to wrap.
     auto& regs = mc.getFocusRegionsForTest();
@@ -445,8 +445,10 @@ TEST_F(FocusRegionMainComponentTest, TabCycleOnlyVisitsOpenRegionsAndWraps) {
     EXPECT_EQ(regs.nextOpenRegionId("toolbar", true), "library");
     EXPECT_EQ(regs.nextOpenRegionId("library", true), "canvasToolbar");
     EXPECT_EQ(regs.nextOpenRegionId("canvasToolbar", true), "canvas");
-    EXPECT_EQ(regs.nextOpenRegionId("canvas", true), "toolbar") << "wraps forward, skipping the closed ones";
-    EXPECT_EQ(regs.nextOpenRegionId("toolbar", false), "canvas") << "wraps backward too";
+    EXPECT_EQ(regs.nextOpenRegionId("canvas", true), "statusBar") << "skipping the closed ones";
+    EXPECT_EQ(regs.nextOpenRegionId("statusBar", true), "toolbar") << "wraps forward";
+    EXPECT_EQ(regs.nextOpenRegionId("toolbar", false), "statusBar") << "wraps backward too";
+    EXPECT_EQ(regs.nextOpenRegionId("statusBar", false), "canvas");
 
     // Opening the timeline (via the real command, not a fake) adds the dock's tab strip and then the
     // timeline panel at their registered positions.
@@ -454,7 +456,7 @@ TEST_F(FocusRegionMainComponentTest, TabCycleOnlyVisitsOpenRegionsAndWraps) {
     ASSERT_TRUE(mc.isBottomDockConfiguredVisible());
     EXPECT_EQ(regs.nextOpenRegionId("canvas", true), "dockTabs");
     EXPECT_EQ(regs.nextOpenRegionId("dockTabs", true), "timeline");
-    EXPECT_EQ(regs.nextOpenRegionId("timeline", true), "toolbar") << "wraps back to the top";
+    EXPECT_EQ(regs.nextOpenRegionId("timeline", true), "statusBar") << "the status bar is last";
 }
 
 // The routing pane is a Tab stop right after the track list, only while the side pane is open on the Timeline; the
@@ -466,13 +468,13 @@ TEST_F(FocusRegionMainComponentTest, TabVisitsTheRoutingPaneAfterTheTimelineOnly
 
     ASSERT_TRUE(mc.getCommandManager().invokeDirectly(AppCommands::focusTimeline, false));
     mc.getTimelinePanel().getSidePane().setOpen(false);
-    EXPECT_EQ(regs.nextOpenRegionId("timeline", true), "toolbar") << "closed side pane: no routing stop";
+    EXPECT_EQ(regs.nextOpenRegionId("timeline", true), "statusBar") << "closed side pane: no routing stop";
     EXPECT_FALSE(regs.findById("timelineRouting")->isCurrentlyOpen());
 
     mc.getTimelinePanel().getSidePane().setOpen(true);
     EXPECT_EQ(regs.nextOpenRegionId("timeline", true), "timelineRouting");
-    EXPECT_EQ(regs.nextOpenRegionId("timelineRouting", true), "toolbar") << "no scale pane while no clip is open";
-    EXPECT_EQ(regs.nextOpenRegionId("toolbar", false), "timelineRouting") << "Shift+Tab reverses";
+    EXPECT_EQ(regs.nextOpenRegionId("timelineRouting", true), "statusBar") << "no scale pane while no clip is open";
+    EXPECT_EQ(regs.nextOpenRegionId("statusBar", false), "timelineRouting") << "Shift+Tab reverses";
     EXPECT_EQ(regs.nextOpenRegionId("timelineRouting", false), "timeline");
     EXPECT_FALSE(regs.findById("scaleAssist")->isCurrentlyOpen());
 }

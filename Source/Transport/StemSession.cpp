@@ -4,6 +4,7 @@
 #include "BounceGuards.h"
 #include "Mixer/MixerSends/MixerSends.h"
 #include "Mixer/TrackChannelLink.h"
+#include "Modules/TimelineAudioSourceModule.h"
 #include "OfflineTransportDriver.h"
 #include "PathLatency.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -133,6 +134,7 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
     deviceWasAttached_ = engine_.suspendDeviceCallback();
     externalMidiGuard_ = std::make_unique<ExternalMidiSuspendGuard>(engine_);
     liveLoudnessGuard_ = std::make_unique<MasterLoudnessSuspendGuard>(engine_.getMasterLoudness());
+    auditionGuard_ = std::make_unique<AuditionSuspendGuard>(transport);
     // Before the driver re-prepares the graph: a freshly prepared strip adopts its parameters without a fade, so an
     // un-muted source sounds from the first sample instead of fading in.
     unmuteRequestedStrips(graph);
@@ -145,7 +147,7 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
 
     // ---- No strips means nothing to export - fail before touching the destination folder ----
     auto entries = collectStemStrips(graph);
-    if (!sessionOptions_.onlyStrips.empty()) {
+    if (!sessionOptions_.onlyStrips.empty() || !sessionOptions_.onlySources.empty()) {
         const auto& wanted = sessionOptions_.onlyStrips;
         entries.erase(std::remove_if(entries.begin(), entries.end(),
                                      [&wanted](const StemStripEntry& entry) {
@@ -153,6 +155,13 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
                                      }),
                       entries.end());
     }
+    // Tracks with no channel: one entry per wanted "Track Audio" node, after the strips.
+    std::vector<StemStripEntry> sourceEntries;
+    for (const auto& id : sessionOptions_.onlySources)
+        if (auto* node = graph.getNodeForId(id))
+            if (auto* source = dynamic_cast<TimelineAudioSourceModule*>(node->getProcessor()))
+                sourceEntries.push_back({id, nullptr, source});
+    entries.insert(entries.end(), sourceEntries.begin(), sourceEntries.end());
     if (entries.empty()) {
         restoreTransportAndEngine();
         setupFailed_ = true;
@@ -182,12 +191,14 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
         StemWriter sw;
         sw.nodeId = entries[i].nodeId;
         sw.strip = entries[i].strip;
+        sw.source = entries[i].source;
         const auto number = juce::String((int)i + 1).paddedLeft('0', nameWidth);
         // Named after the track that feeds this strip, not the strip's own graph-node
         // instance name (that used to be "Channel Strip N" - distinct across strips, but useless) -
         // see stemStripName's own comment.
-        const auto legalName =
-            juce::File::createLegalFileName(stemStripName(graph, entries[i].nodeId, (int)i + 1, timelineDoc));
+        const auto legalName = juce::File::createLegalFileName(
+            entries[i].source != nullptr ? "Track " + juce::String((int)i + 1)
+                                         : stemStripName(graph, entries[i].nodeId, (int)i + 1, timelineDoc));
         sw.finalFile = destinationFolder_.getChildFile(number + " - " + legalName + "." + extension);
         sw.tapBuffer.setSize(2, options_.blockSize);
         sw.tapBuffer.clear();
@@ -229,7 +240,9 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
     // Every writer opened cleanly - only now arm the taps. A partial failure above must never leave
     // any strip's tap pointing at a buffer this session is about to destroy.
     for (auto& stem : stems_) {
-        if (sessionOptions_.tapStripInput)
+        if (stem.source != nullptr)
+            stem.source->setOutputTapBuffer(&stem.tapBuffer);
+        else if (sessionOptions_.tapStripInput)
             stem.strip->setInputTapBuffer(&stem.tapBuffer);
         else if (sessionOptions_.tapBeforeSolo)
             stem.strip->setLiveTapBuffer(&stem.tapBuffer);
@@ -252,6 +265,10 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
     preRollBlocksRemaining_ = juce::jmax(0, sessionOptions_.preRollBlocks);
     expectedTotalSamples_ =
         (preRollBlocksRemaining_ + expectedRangeBlocks + tailBlocksTotal) * (juce::int64)options_.blockSize;
+    // Whole blocks overshoot the range. A file that becomes a clip the range long must not: the extra samples make the
+    // clip's end a cut edge, which plays with a second fade.
+    if (sessionOptions_.endOnTheRange)
+        fileLength_ = (juce::int64)std::llround(rangeSamples);
 
     rangeBlocksRemaining_ = (int)juce::jlimit<juce::int64>(1, kMaxRangeBlocks, expectedRangeBlocks * 2 + 64);
     tailBlocksRemaining_ = (int)juce::jmin<juce::int64>(tailBlocksTotal, kMaxRangeBlocks);
@@ -282,6 +299,11 @@ StemSession::~StemSession() {
 
 void StemSession::disarmAllTaps() noexcept {
     for (auto& stem : stems_) {
+        if (stem.source != nullptr) {
+            if (stem.source->getOutputTapBuffer() == &stem.tapBuffer)
+                stem.source->setOutputTapBuffer(nullptr);
+            continue;
+        }
         if (stem.strip == nullptr)
             continue;
         // Only the tap this session armed: a live tap another owner pointed elsewhere is left alone.
@@ -322,6 +344,7 @@ void StemSession::restoreTransportAndEngine() {
 
     externalMidiGuard_.reset();
     liveLoudnessGuard_.reset();
+    auditionGuard_.reset();
 
     for (auto& [strip, wasMuted] : unmuted_)
         strip->setMuted(wasMuted);

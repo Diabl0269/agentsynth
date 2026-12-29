@@ -22,9 +22,12 @@ public:
     /** Called with the value drawn on every frame, and with the final one at the end: for a readout outside the slider.
      */
     std::function<void(double value)> onDrawnValue;
+    /** For a slider that is only polled, or told of a change later: re-reads its value from the model. Run inside the
+     *  restore, before the bracket looks at where the slider ends up. */
+    std::function<void()> refreshFromModel;
 
-    /** True from the moment a restore moved the value until it is drawn at rest. */
-    bool isActive() const noexcept;
+    /** True from the moment a restore moved the value until it is drawn at rest, or the value changes again. */
+    bool isActive() const;
     double drawnProportion() const;
     /** Below 1 only during the Reduce Motion fade. */
     float alpha() const;
@@ -34,6 +37,9 @@ public:
     /** Every glide made from now on runs off screen, also in a slider a restore builds. */
     static void forceAllForTest(bool force);
     void forceAnimateForTest(bool force);
+    /** Draws the slider travelling from `proportion` of its travel to its value, the value box saying the new value
+     *  at once: a control that took another's place (a knob swapped for the length knob on a Sync flip). */
+    void glideFrom(double proportion);
     void stepForTest(double ms);
 
 private:
@@ -53,6 +59,7 @@ private:
     double resting_ = 0.0;
     int waited_ = 0;
     bool forced_ = false;
+    bool pointerOnly_ = false;               // glideFrom(): the value box is not counted along
     std::unique_ptr<KeyedPointTween> tween_; // made on the first glide: most sliders never need one
 };
 
@@ -68,6 +75,7 @@ public:
     void release();
 
 private:
+    static void refreshPolledSliders();
     struct Drawn {
         juce::String key;
         double proportion = 0.0;

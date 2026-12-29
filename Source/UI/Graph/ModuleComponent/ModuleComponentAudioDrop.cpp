@@ -11,6 +11,7 @@
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 namespace {
@@ -46,6 +47,27 @@ void ModuleComponent::createSamplerControls() {
             owner.drumKit.openSoundPacks();
     };
     if (auto* sampler = dynamic_cast<SamplerModule*>(module)) {
+        host.addControl = [this](juce::Slider& control, synth::ui::CardControlGestures& gestures,
+                                 juce::RangedAudioParameter& param, juce::Label& caption) {
+            sliders.add(&control);
+            sliderParams.add(&param);
+            sliderLabels.add(&caption);
+            control.addMouseListener(this, false);
+            registerMidiLearnable(control, &param);
+            wireCardControlGestures(control, gestures, &param);
+        };
+        host.cableEndsMove = [this] {
+            syncModDotButtons();
+            owner.notifyModuleContentChanged();
+        };
+        host.cableEndsGlide = [this] { glideCableEnds(); };
+        host.repaintLive = [this](juce::Rectangle<int> area) {
+            if (rasterCache != nullptr)
+                rasterCache->repaintLive(area);
+            else
+                repaint(area);
+        };
+        host.isParkedCableDot = [this](juce::Point<int> p) { return parkedDotChannelAt(p).has_value(); };
         instrumentChrome_ = std::make_unique<synth::ui::SamplerChrome>(host, *sampler);
     } else if (auto* kit = dynamic_cast<DrumKitModule*>(module)) {
         // The body re-reads its conditions when the instrument changes.

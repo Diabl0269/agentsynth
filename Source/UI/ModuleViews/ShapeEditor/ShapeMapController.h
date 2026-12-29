@@ -8,6 +8,7 @@
 #include "UI/Layout/MotionFramePump.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include <functional>
+#include <optional>
 
 namespace synth::ui {
 
@@ -33,6 +34,8 @@ public:
     int shownShape() const;
     /** The cursor is on shape `index`, so close that what plays is that shape. */
     bool ringSitsOn(int index) const;
+    /** The menu item's text. */
+    static constexpr const char* kFourCornersText = "Four corners";
     /** Pushes only the cursor (a glide after an undo or redo, otherwise at once); true when it moved. */
     bool syncCursor();
     /** The owner's gated tick: pushes the cursor and, once it moves, follows it on display-rate frames until it rests
@@ -54,14 +57,27 @@ public:
     int insertShapeAfter(int index);
     bool deleteShape(int index);
     void renameShape(int index, const juce::String& name);
+    /** Puts the first four shapes in the map's corners (adding built-in ones for the empty corners) and the cursor in
+     *  the middle, all gliding there. What is selected stays selected. One undo step. */
+    void fourCorners();
+    /** The cursor as the module hears it; while that reading is still the one from before fourCorners(), where the
+     *  ring was put. */
+    juce::Point<float> getHeardCursor() const;
+    /** getHeardCursor() with the depth and the extra directions: the one cursor every shown blend is computed at. */
+    ShapeCursor getBlendCursor() const;
 
 private:
+    void pushDots(bool glide, bool keepSelection = false);
+    bool isStale(juce::Point<float> reading, bool restored);
+    std::optional<juce::Point<float>> staleReading_;
     int addShapeAtIndex(float x, float y, int listIndex, const std::function<void(ShapeItem&)>& customise = {});
     juce::String uniqueName(const std::vector<ShapeItem>& shapes, const juce::String& wanted) const;
     void changed();
     void commitDotColour(int index, std::optional<juce::uint32> original, std::optional<juce::uint32> chosen);
 
     bool syncDepth(bool glide);
+    bool syncDirections(int shapeCount);
+    void placeOnDirections(ShapeItem& shape) const;
     bool restoreSince(RestoreWatch& watch) const;
     bool followFrame();
 

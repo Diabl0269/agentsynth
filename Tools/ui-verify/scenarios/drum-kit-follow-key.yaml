@@ -1,0 +1,106 @@
+# The Drum Kit follows the song key: a saved kit opens with the switch off, switching it on puts each tonal pad on the
+# nearest note of the key, a key change moves the notes, one pad opts out, switching off brings every note back, and
+# the tuned drums move too.
+#
+# What a user does:
+#   1. Opens a project whose Drum Kit pads 7 and 8 play "Pluck" on F#3 and F3 (fixture drum-kit-follow-key.agsproj).
+#   2. Picks D Natural Minor as the song key, then flips "Follow song key".
+#   3. Changes the song key to E Natural Minor.
+#   4. Picks pad 8 and unticks "Follow key".
+#   5. Flips "Follow song key" off.
+#   6. Flips it on again and picks F# Major, where the kick and the toms move as well.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+record: true
+save_project: FRO1402 test
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-follow-key.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {padNotes: ""}, within_ms: 3000}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTransportSongKey}
+  - expect: {id: keyPicker, showing: true, within_ms: 2000}
+  - type: {text: d natural minor, target: keyPickerSearch}
+  - wait: {settleMs: 300}
+  - click: {id: "D Natural Minor, D E F G A A# C"}
+  - wait: {settleMs: 600}
+  # Switch on.
+  - mark: {check: 1, name: switch-on-d-minor}
+  - click: {id: "card:Drum Kit > drumFollowSongKey"}
+  - wait: {settleMs: 800}
+  - getState: {id: "card:Drum Kit > drumPads"}
+  - screenshot: {id: "card:Drum Kit", name: follow-on-d-minor}
+  # The key changes.
+  - mark: {check: 2, name: change-to-e-minor}
+  - click: {id: timelineTransportSongKey}
+  - expect: {id: keyPicker, showing: true, within_ms: 2000}
+  - type: {text: e natural minor, target: keyPickerSearch}
+  - wait: {settleMs: 300}
+  - click: {id: "E Natural Minor, E F# G A B C D"}
+  - wait: {settleMs: 800}
+  - getState: {id: "card:Drum Kit > drumPads"}
+  - screenshot: {id: "card:Drum Kit", name: follow-e-minor}
+  # Pad 8 opts out.
+  - click: {id: "card:Drum Kit > drumPads", x: 231, y: 76, mods: [shift]}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Drum Kit", name: follow-pad8-picked}
+  - mark: {check: 3, name: untick-pad-8}
+  - click: {id: "card:Drum Kit > drumPadFollowKey"}
+  - wait: {settleMs: 800}
+  - getState: {id: "card:Drum Kit > drumPads"}
+  - screenshot: {id: "card:Drum Kit", name: follow-pad8-unticked}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  # Switch off: every pad is back on its own note.
+  - mark: {check: 4, name: switch-off}
+  - click: {id: "card:Drum Kit > drumFollowSongKey"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {padNotes: ""}, within_ms: 2000}
+  - screenshot: {id: "card:Drum Kit", name: follow-off}
+  # On again, in a key the kick and the toms are not in.
+  - click: {id: "card:Drum Kit > drumFollowSongKey"}
+  - click: {id: "card:Drum Kit > drumPads", x: 36, y: 28, mods: [shift]}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: drums-follow}
+  - click: {id: timelineTransportSongKey}
+  - expect: {id: keyPicker, showing: true, within_ms: 2000}
+  - type: {text: f# major, target: keyPickerSearch}
+  - wait: {settleMs: 300}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - getState: {id: "card:Drum Kit > drumPads"}
+  - screenshot: {id: "card:Drum Kit", name: follow-drums-f-sharp}
+  # One still per theme: Obsidian first, then Neon, Warm and Daylight picked in Settings > Appearance.
+  - mark: {check: 6, name: themes-obsidian}
+  - screenshot: {id: "card:Drum Kit", name: theme-obsidian}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {}
+  - screenshot: {id: "card:Drum Kit", name: theme-neon}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {}
+  - screenshot: {id: "card:Drum Kit", name: theme-warm}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {}
+  - screenshot: {id: "card:Drum Kit", name: theme-daylight}

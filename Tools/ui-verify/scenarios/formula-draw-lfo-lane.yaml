@@ -1,0 +1,65 @@
+# Feature: an LFO's row in the timeline takes a shape you draw: its wave menu ends in Draw your own...
+#
+# What a user does: opens the wave menu of LFO 1's row, picks Draw your own..., sees the LFO's own wave, draws over it,
+# presses Use in the LFO: the row and the card show the new wave. One Cmd+Z brings the old one back.
+settings:
+  themeId: warm
+record: true
+motion: true
+save_project: formula draw lfo lane
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: wave-menu}
+  - mark: {check: 1, name: menu-ends-in-draw-your-own}
+  - key: {keys: up}
+  - key: {keys: return, instant: "only the focus ring moves here; the box fades in as its own window"}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
+  - expect: {id: formulaUse, enabled: true}
+  - mark: {check: 2, name: starts-from-the-lfos-wave}
+  - click: {id: formulaPenFree}
+  - mouseDown: {id: formulaPicture, x: 8, y: 60}
+  - mouseMoveHeld: {id: formulaPicture, x: 18, y: 49}
+  - mouseMoveHeld: {id: formulaPicture, x: 29, y: 39}
+  - mouseMoveHeld: {id: formulaPicture, x: 40, y: 31}
+  - mouseMoveHeld: {id: formulaPicture, x: 50, y: 25}
+  - mouseMoveHeld: {id: formulaPicture, x: 60, y: 22}
+  - mouseMoveHeld: {id: formulaPicture, x: 71, y: 22}
+  - mouseMoveHeld: {id: formulaPicture, x: 82, y: 24}
+  - mouseMoveHeld: {id: formulaPicture, x: 92, y: 28}
+  - mouseMoveHeld: {id: formulaPicture, x: 102, y: 35}
+  - mouseMoveHeld: {id: formulaPicture, x: 113, y: 43}
+  - mouseMoveHeld: {id: formulaPicture, x: 124, y: 51}
+  - mouseMoveHeld: {id: formulaPicture, x: 134, y: 60}
+  - mouseMoveHeld: {id: formulaPicture, x: 144, y: 68}
+  - mouseMoveHeld: {id: formulaPicture, x: 155, y: 76}
+  - mouseMoveHeld: {id: formulaPicture, x: 166, y: 81}
+  - mouseMoveHeld: {id: formulaPicture, x: 176, y: 85}
+  - mouseMoveHeld: {id: formulaPicture, x: 186, y: 87}
+  - mouseMoveHeld: {id: formulaPicture, x: 197, y: 88}
+  - mouseMoveHeld: {id: formulaPicture, x: 208, y: 86}
+  - mouseMoveHeld: {id: formulaPicture, x: 218, y: 82}
+  - mouseMoveHeld: {id: formulaPicture, x: 228, y: 78}
+  - mouseMoveHeld: {id: formulaPicture, x: 239, y: 72}
+  - mouseMoveHeld: {id: formulaPicture, x: 250, y: 66}
+  - mouseMoveHeld: {id: formulaPicture, x: 260, y: 60}
+  - mouseUp: {id: formulaPicture, x: 260, y: 60}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: drawn-over}
+  - click: {id: formulaUse}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaPanel, exists: false, within_ms: 3000}
+  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: row-after}
+  - mark: {check: 4, name: lfo-plays-the-drawing}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: row-undone}

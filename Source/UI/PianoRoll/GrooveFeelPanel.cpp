@@ -1,7 +1,8 @@
 #include "GrooveFeelPanel.h"
-#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/PianoRoll/AmountSlider.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -13,7 +14,7 @@ constexpr int kLabelW = 56;
 
 GrooveFeelPanel::GrooveFeelPanel(std::vector<Source> sources, int selected, int amountPercent)
     : sources_(std::move(sources))
-    , amountSlider_(std::make_unique<FineDragSlider>()) {
+    , amountSlider_(makeAmountSlider(kRow)) {
     setTitle("Feel of another clip");
     setComponentID("grooveFeelPanel");
 
@@ -42,10 +43,6 @@ GrooveFeelPanel::GrooveFeelPanel(std::vector<Source> sources, int selected, int 
     summary_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(summary_);
 
-    amountSlider_->setSliderStyle(juce::Slider::LinearHorizontal);
-    amountSlider_->setTextBoxStyle(juce::Slider::TextBoxRight, false, 44, kRow);
-    amountSlider_->setRange(0.0, 100.0, 5.0);
-    amountSlider_->setTextValueSuffix("%");
     amountSlider_->setTitle("Amount");
     amountSlider_->setComponentID("grooveFeelAmount");
     amountSlider_->setTooltip(
@@ -120,28 +117,11 @@ bool GrooveFeelPanel::keyPressed(const juce::KeyPress& key) {
 }
 
 void GrooveFeelPanel::paint(juce::Graphics& g) {
-    juce::Colour bg = juce::Colours::darkgrey.darker(0.4f);
-    juce::Colour border = juce::Colours::grey.darker();
-    juce::Colour text = juce::Colours::white;
-    juce::Colour muted = juce::Colours::grey;
-    float radius = 6.0f;
-    if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel())) {
-        const auto& c = lf->getTheme().colors;
-        bg = c.surface;
-        border = c.border;
-        text = c.textPrimary;
-        muted = c.textMuted;
-        radius = lf->getTheme().metrics.cornerRadius;
-    }
-    const auto b = getLocalBounds().toFloat();
-    g.setColour(bg);
-    g.fillRoundedRectangle(b, radius);
-    g.setColour(border);
-    g.drawRoundedRectangle(b.reduced(0.5f), radius, 1.0f);
-    title_.setColour(juce::Label::textColourId, text);
-    fromLabel_.setColour(juce::Label::textColourId, muted);
-    amountLabel_.setColour(juce::Label::textColourId, muted);
-    summary_.setColour(juce::Label::textColourId, muted);
+    synth::theme::fillPopoverContent(g, *this);
+    const auto& c = synth::theme::themeOf(*this).colors;
+    title_.setColour(juce::Label::textColourId, c.textPrimary);
+    for (auto* label : {&fromLabel_, &amountLabel_, &summary_})
+        label->setColour(juce::Label::textColourId, c.textMuted);
 }
 
 void GrooveFeelPanel::resized() {

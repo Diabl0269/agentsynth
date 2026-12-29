@@ -7,7 +7,6 @@
 #include "SnapshotsCard.h"
 #include "SnapshotsPanel.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphStripModulation.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -46,7 +45,7 @@ void SnapshotsPanel::detach(bool processorAlive) {
 void SnapshotsPanel::wireMap() {
     adapter_ = std::make_unique<SnapshotListAdapter>(owner_.module(), owner_.snapshots(), owner_.undo(),
                                                      owner_.editor().getAudioEngine().getGraph());
-    adapter_->setApplicationProperties(owner_.editor().getModDot().host.appProperties);
+    adapter_->setApplicationProperties(owner_.appProperties());
     adapter_->cardName = [this] { return owner_.card().cardTitle(); };
     adapter_->removeAll = [this] {
         if (auto* panels = SnapshotPanels::of(owner_.editor()))
@@ -95,8 +94,8 @@ void SnapshotsPanel::wireMap() {
         owner_.showMenu(menu, map_.menuOpenedFromKeyboard() ? std::optional(area) : std::nullopt);
     };
     map_.onStripMenu = [this](MorphMap::Axis axis, juce::Rectangle<int> area) {
-        if (axis != MorphMap::Axis::None)
-            owner_.showParamMenu(params_[(size_t)axis - 1], area);
+        if (const int index = (int)axis - 1; index >= 0 && index < kAxes)
+            owner_.showParamMenu(params_[(size_t)index], area);
     };
     map_.onNotice = [this](const juce::String& text) {
         if (owner_.editor().onStatusMessage)

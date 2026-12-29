@@ -57,11 +57,14 @@ struct ReadoutLanes : LanesPanel {
         e->mouseUp(makeClickEvent(*e, p, leftButton()));
     }
     static juce::String text(AutomationLaneHeaderComponent* h) { return h->getReadout().getDisplayedText(); }
-    // Whether any pixel of the painted slot is (nearly) `colour`.
+    // Whether any pixel of the painted slot is (nearly) `colour`. Painted at four times its size, so the small text
+    // has fully covered pixels whatever the platform's rasteriser does to a thin stroke.
     static bool paintsColour(AutomationLaneHeaderComponent* h, juce::uint32 colour) {
         auto& readout = h->getReadout();
-        juce::Image image(juce::Image::ARGB, readout.getWidth(), readout.getHeight(), true, juce::SoftwareImageType());
+        juce::Image image(juce::Image::ARGB, readout.getWidth() * 4, readout.getHeight() * 4, true,
+                          juce::SoftwareImageType());
         juce::Graphics g(image);
+        g.addTransform(juce::AffineTransform::scale(4.0f));
         readout.paintEntireComponent(g, false);
         const juce::Colour want(colour);
         for (int y = 0; y < image.getHeight(); ++y)
@@ -116,13 +119,12 @@ TEST(AutomationLanesHeaderReadoutTest, ClickingEmptySpaceReturnsToThePlayheadVal
     EXPECT_EQ(ReadoutLanes::text(f.headerA), "20.0");
 }
 
-TEST(AutomationLanesHeaderReadoutTest, SeveralSelectedPointsShowTheCursorPointElseTheFirst) {
+TEST(AutomationLanesHeaderReadoutTest, SeveralSelectedPointsShowHowManyThereAre) {
     ReadoutLanes f;
     f.editorA->getPointSelection().setSelection({2.0, 3.0});
-    f.editorA->getPointSelection().setCursor(3.0);
-    EXPECT_EQ(ReadoutLanes::text(f.headerA), "40.0") << "the cursor point";
-    f.editorA->getPointSelection().setCursor(std::nullopt);
-    EXPECT_EQ(ReadoutLanes::text(f.headerA), "60.0") << "no cursor: the first selected point";
+    EXPECT_EQ(ReadoutLanes::text(f.headerA), "2 points");
+    f.editorA->getPointSelection().setSelection({1.0, 2.0, 3.0});
+    EXPECT_EQ(ReadoutLanes::text(f.headerA), "3 points");
 }
 
 TEST(AutomationLanesHeaderReadoutTest, MovingAndNudgingTheSelectedPointUpdatesTheText) {
@@ -159,12 +161,12 @@ TEST(AutomationLanesHeaderReadoutTest, TheAccessibleNameAndTooltipSayWhichValueI
     ReadoutLanes f;
     auto& readout = f.headerA->getReadout();
     EXPECT_EQ(readout.getTitle(), "cutoff value at playhead");
-    EXPECT_EQ(readout.getTooltip(), "Value at the playhead");
+    EXPECT_EQ(readout.getTooltip(), "Select a point to type its value");
     EXPECT_EQ(readout.getDescription(), "20.0");
 
     f.click(f.editorA, f.at(f.editorA, 2.0, 60.0));
     EXPECT_EQ(readout.getTitle(), "cutoff selected point value");
-    EXPECT_EQ(readout.getTooltip(), "Value of the selected point");
+    EXPECT_TRUE(readout.getTooltip().startsWith("Value of the selected point"));
     EXPECT_EQ(readout.getDescription(), "60.0");
     EXPECT_TRUE(readout.isAccessible());
 }

@@ -104,6 +104,8 @@ public:
     static bool isSnapTarget(const ModulationTarget& target);
     static constexpr int kAxes = 3;
     bool isSnapChannel(int channel) const;
+    /** How many sources move the ring along `axis`. */
+    int sourcesOn(int axis) const;
     /** The panel knob a cable on `channel` ends on, or null while it ends on the button. */
     juce::Slider* knobForChannel(int channel) const;
     /** That knob's bounds in the card's coordinates, at rest (whatever the panel's motion shows). */
@@ -128,6 +130,7 @@ public:
     void showParamMenu(juce::RangedAudioParameter* param, std::optional<juce::Rectangle<int>> screenArea);
     void showMenu(juce::PopupMenu& menu, std::optional<juce::Rectangle<int>> screenArea);
     const ShortcutManager* shortcuts() const;
+    juce::ApplicationProperties* appProperties() const;
     juce::String armedParamId() const;
     double armedSinceMs() const;
     /** The cable ends are about to move: they glide from where they are. */

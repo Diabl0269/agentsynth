@@ -2,7 +2,10 @@
 // docs/modules/modulation.md#the-mod-dot-menu.
 
 #include "ModDotPanelLaunch.h"
+#include "ModDotCanvasPicker.h"
 #include "UI/Layout/AppShortcutRelay.h"
+#include "UI/Layout/OpenedFrom.h"
+#include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 
 namespace synth::ui {
 
@@ -11,6 +14,7 @@ ModDotPanelFrame* launchInFrame(std::unique_ptr<juce::Component> content, juce::
     const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(anchorScreenBounds);
     const auto area =
         display != nullptr ? display->userArea : juce::Desktop::getInstance().getDisplays().getTotalBounds(true);
+    setOpenedFrom(*content, &anchor);
     auto* frame = new ModDotPanelFrame(std::move(content), anchor, anchorScreenBounds, area);
     // The window sits outside the app window's tree: it takes the anchor's look (a plugin editor scopes its own) and
     // needs a tooltip window of its own.
@@ -31,6 +35,26 @@ ModDotPanelFrame* launchInFrame(std::unique_ptr<juce::Component> content, juce::
     frame->onClosed = [frame] { juce::MessageManager::callAsync([frame] { delete frame; }); };
     frame->showOnDesktop();
     return frame;
+}
+
+void letCurveBoxSitOver(ModDotPanelFrame& frame) {
+    frame.keepOpenOnPressAt = [](juce::Point<int> screenPoint) { return modCurvePopoverContains(screenPoint); };
+    frame.escapeGoesElsewhere = [] {
+        if (!isModCurvePopoverOpen())
+            return false;
+        closeModCurvePopover();
+        return true;
+    };
+    frame.onClosed = [closed = frame.onClosed] {
+        closeModCurvePopover();
+        if (closed)
+            closed();
+    };
+}
+
+bool somethingOverPanelHoldsKeys(const ModDotCanvasPicker* picker) {
+    return isModCurvePopoverOpen() || (picker != nullptr && picker->choiceList() != nullptr) ||
+           juce::Component::getNumCurrentlyModalComponents() > 0;
 }
 
 } // namespace synth::ui

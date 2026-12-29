@@ -20,6 +20,7 @@ void DrumMachineComponent::setupLanes() {
         names.add(drumLaneSpec(static_cast<DrumLaneKind>(i)).name);
     chips_.setLanes(names);
     chips_.onToggle = [this](int index, bool shown) { setLaneShown(static_cast<DrumLaneKind>(index), shown); };
+    chips_.onLeave = [this] { grabKeyboardFocus(); };
 
     laneScroller_ = std::make_unique<DrumLaneScroller>();
     laneScroller_->setGutterWidth(kLabelColumnWidth);
@@ -35,6 +36,14 @@ void DrumMachineComponent::setupLanes() {
         mapping.gutterWidth = kLabelColumnWidth;
         mapping.stepRange = [this](int step) { return stepXRange(step); };
         mapping.stepAt = [this](int x) { return stepAtX(x); };
+        mapping.barCutsAt = [this](int step) { return barCutsIn(step, cellGrid()); };
+        mapping.barLineXs = [this] { return barLineXs(); };
+        // A bar beside a bar line gives up what the grid's cell does, so a bar and its hit stay the same width.
+        mapping.barInsets = [this](int step) {
+            const auto& cells = cellGrid();
+            const auto range = stepXRange(step);
+            return barLineInsets(range.getLength(), 2, cells.start(step), cells.length(step));
+        };
         auto* lane = band.lane.get();
         mapping.glideOf = [this](synth::NoteId id) {
             return DrumHitLane::BlockGlide{blockTween_.offsetFor(id.value), blockTween_.alphaFor(id.value)};
@@ -45,8 +54,15 @@ void DrumMachineComponent::setupLanes() {
         mapping.onDragEnd = [this] { stopEdgeScroll(); };
         band.lane->setMapping(std::move(mapping));
         band.lane->onPreviewChanged = [this] { showLanePreview(); };
+        band.lane->onHitFocused = [this](int step) { ensureCellVisible({focus_.row, step}, true, false); };
         band.lane->onCommit = [this, kind](const std::vector<DrumHitLane::Hit>& changed) { commitLane(kind, changed); };
     }
+    labels_.onRowPressed = [this](int pitch) {
+        if (const int row = rowOfPitch(pitch); row >= 0)
+            focus_.row = row;
+        grabKeyboardFocus();
+        repaint();
+    };
     labels_.onRowClicked = [this](int pitch) { setSelectedPitch(pitch); };
 }
 
@@ -96,7 +112,7 @@ void DrumMachineComponent::commitLane(DrumLaneKind kind, const std::vector<DrumH
     }
     if (edits.empty() || clip() == nullptr)
         return;
-    record([this, kind, edits] {
+    record([this, kind, edits](synth::ClipId) {
         for (const auto& [hits, value] : edits)
             applyDrumLaneValue(*doc_, kind, hits, value);
     });
@@ -107,9 +123,9 @@ juce::Range<int> DrumMachineComponent::stepXRange(int step) const {
     const auto* c = clip();
     if (c == nullptr || step < 0)
         return {};
-    const double stepLen = getStepBeats();
-    const int x0 = static_cast<int>(std::lround(beatToX(c->startBeat + step * stepLen)));
-    const int x1 = static_cast<int>(std::lround(beatToX(c->startBeat + (step + 1) * stepLen)));
+    const auto& cells = cellGrid();
+    const int x0 = static_cast<int>(std::lround(beatToX(c->startBeat + cells.start(step))));
+    const int x1 = static_cast<int>(std::lround(beatToX(c->startBeat + cells.end(step))));
     return {x0, std::max(x0 + 1, x1)};
 }
 

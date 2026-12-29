@@ -454,18 +454,21 @@ TEST(ModuleDesignLanguage, TabWalksEveryCardHeaderLeftToRight) {
 using Columns = std::vector<std::vector<int>>;
 
 TEST(LanePacker, ColumnsFillTopToBottomBeforeTheNextColumnStarts) {
-    // Knob cells are 76 high in a 166 band: two fit a column, the third starts the next.
+    // Cells 76 high: two fit a column of the stack band, the third starts the next.
     EXPECT_EQ(synth::cardbody::packLaneColumns({76, 76, 76}, synth::cardbody::kLaneStackBand), (Columns{{0, 1}, {2}}));
     EXPECT_EQ(synth::cardbody::packLaneColumns({76, 76, 76, 76, 76}, synth::cardbody::kLaneStackBand),
               (Columns{{0, 1}, {2, 3}, {4}}));
     // A cell that does not fit what is left of the column goes to the next one; a tall cell takes its own column.
-    EXPECT_EQ(synth::cardbody::packLaneColumns({100, 76}, synth::cardbody::kLaneStackBand), (Columns{{0}, {1}}));
+    EXPECT_EQ(
+        synth::cardbody::packLaneColumns({synth::cardbody::kLaneStackBand - 75, 76}, synth::cardbody::kLaneStackBand),
+        (Columns{{0}, {1}}));
     EXPECT_EQ(synth::cardbody::packLaneColumns({152, 76}, synth::cardbody::kLaneStackBand), (Columns{{0}, {1}}));
     EXPECT_TRUE(synth::cardbody::packLaneColumns({}, synth::cardbody::kLaneStackBand).empty());
     // A lane of several columns is balanced: the Sequencer's Time lane (BPM, Rate, Steps) puts Rate over Steps beside
     // BPM instead of BPM over Rate beside Steps.
-    EXPECT_EQ(synth::cardbody::packLaneColumns({89, 55, 55}, synth::cardbody::kLaneStackBand + 13),
-              (Columns{{0}, {1, 2}}));
+    EXPECT_EQ(
+        synth::cardbody::packLaneColumns({89, 55, 55}, synth::cardbody::kLaneStackBand + synth::cardbody::kLaneCellGap),
+        (Columns{{0}, {1, 2}}));
 }
 
 TEST(LanePacker, ALoneCellIsItsOwnColumnSoTheLaneCentresIt) {
@@ -523,7 +526,7 @@ std::vector<Expected> expectations() {
          {{"tempoSync", "time", "timeDiv"}, {"feedback", "pingPong"}, kOut},
          {{"tempoSync", Kind::Toggle},
           {"time", Kind::KnobLarge},
-          {"timeDiv", Kind::Choice},
+          {"timeDiv", Kind::KnobLarge},
           {"pingPong", Kind::Toggle},
           {"mix", Kind::Knob},
           {"outputLevel", Kind::Knob}}},

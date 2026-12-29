@@ -2,11 +2,12 @@
 
 #include "GlyphTextButton.h"
 #include "SongCardBase.h"
-#include "SongSession.h"
 #include <functional>
 #include <memory>
 
 namespace synth {
+
+struct SongSession;
 
 namespace wordreply {
 struct Sent;
@@ -22,10 +23,12 @@ struct ChatNotice {
     Kind kind = Kind::failed;
     juce::String refillDate;        // the quota kinds: "1 Jan 2027", empty when the server sent none
     juce::String reason;            // failed and signInContinue: the small line
+    juce::String message;           // failed: the provider's own words, shown in place of the standard line
     juce::String resendText;        // the kept request; empty when `song` is rebuilt instead
     std::int64_t resendReplyId = 0; // the card that request was asked on top of (a message id), or 0
     std::shared_ptr<const wordreply::Sent> resendWords; // the replies to quoted words that request carried, or null
     std::shared_ptr<const selectionctx::Snapshot> resendSelection; // the selection that request carried, or null
+    std::int64_t recalculates = 0;     // the card (a message id) that request was to replace, or 0
     std::shared_ptr<SongSession> song; // the song card whose build this notice stands for, or null
     bool canSendAgain = false;         // quotaFree: the account has uses again
     bool busy = false;                 // its request is out again
@@ -57,7 +60,7 @@ public:
     void parentHierarchyChanged() override;
     void lookAndFeelChanged() override { applyColours(); }
 
-    /** Gives Try again the keyboard, so Return retries at once. Nothing for the other kinds. */
+    /** Gives the next step (Try again, or Sign in to continue) the keyboard, so Return takes it at once. */
     void focusRetry();
 
     const ChatNotice& notice() const { return *notice_; }

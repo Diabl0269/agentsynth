@@ -4,7 +4,6 @@
 // the accent, and the theme's muted grey falls under the readable contrast on that wash in most themes; so the text is
 // moved toward white or black until it reads on the plain strip and on the washed one alike (same colour in both, so
 // it does not shift while the wash fades in). A part outside a strip (the Master column) keeps the colour it asked for.
-#include "UI/Theme/ReadableText.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vector>
 
@@ -15,14 +14,16 @@ class StripBackdrop {
 public:
     virtual ~StripBackdrop() = default;
     virtual std::vector<juce::Colour> backdropFills() const = 0;
+    /** The fill as it is drawn now, part way while the wash fades. */
+    virtual juce::Colour drawnBackdrop() const = 0;
 };
 
+/** The strength of the accent wash that marks a selected strip, and a selected row inside one. */
+inline constexpr float kSelectionWashAlpha = 0.14f;
+
 /** `text` readable on every fill of the strip `part` sits in; unchanged when `part` is in no strip. */
-inline juce::Colour readableOnStrip(const juce::Component& part, juce::Colour text) {
-    for (auto* p = part.getParentComponent(); p != nullptr; p = p->getParentComponent())
-        if (const auto* backdrop = dynamic_cast<const StripBackdrop*>(p))
-            return synth::theme::nudgeToReadable(text, backdrop->backdropFills());
-    return text;
-}
+juce::Colour readableOnStrip(const juce::Component& part, juce::Colour text);
+/** The same with `wash` laid over each of those fills. */
+juce::Colour readableOnStrip(const juce::Component& part, juce::Colour text, juce::Colour wash);
 
 } // namespace synth::ui

@@ -494,3 +494,27 @@ TEST(AIPatchValidation, AppDataPastTheModelNodeLimitIsAcceptedAndAModelPatchIsNo
                                                       /*allowInternalModuleTypes=*/true);
     EXPECT_TRUE(appData.ok) << appData.message;
 }
+
+// The same split for a cable's raw channel: whatever jack a module has, a project with a cable on it opens again.
+TEST(AIPatchValidation, EveryModulesHighestInputIsWithinTheAppDataPortLimitAndAModelsStaysLower) {
+    juce::AudioProcessorGraph graph;
+    const auto cableTo = [](const juce::String& type, int port) {
+        return juce::JSON::parse(R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":")" + type +
+                                 R"("}],"connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":)" + juce::String(port) +
+                                 "}]}");
+    };
+    for (const auto& type : AIStateMapper::authorableModuleTypes()) {
+        const auto module = AIStateMapper::createModule(type);
+        ASSERT_NE(module, nullptr) << type;
+        const int highest = juce::jmax(module->getTotalNumInputChannels(), module->getTotalNumOutputChannels()) - 1;
+        if (highest < 0)
+            continue;
+        const auto saved = AIStateMapper::validatePatch(cableTo(type, highest), graph, /*clearExisting=*/true,
+                                                        /*trusted=*/false, /*allowInternalModuleTypes=*/true);
+        EXPECT_TRUE(saved.ok) << type << " channel " << highest << ": " << saved.message;
+    }
+    const auto model = AIStateMapper::validatePatch(cableTo("Parametric EQ", AIStateMapper::kMaxPortIndex + 1), graph,
+                                                    /*clearExisting=*/true, /*trusted=*/false);
+    EXPECT_FALSE(model.ok);
+    EXPECT_EQ(model.error, PatchValidationError::ConnectionInvalidPort);
+}

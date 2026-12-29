@@ -3,6 +3,11 @@
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
+
+namespace synth::theme {
+enum class Glyph;
+}
 
 namespace synth::ui {
 
@@ -31,6 +36,17 @@ public:
     int getSelectedIndex() const noexcept { return selected_; }
     /** Out-of-range indices are ignored. */
     void setSelectedIndex(int index, juce::NotificationType notification);
+    /** No segment chosen (a mode this switch does not list). onChange is not fired. */
+    void clearSelection();
+    /** Default false. True slides the chosen segment's fill to its new place, and fades it when the choice comes or
+     *  goes; unseen, or with animations off, it lands at once. */
+    void setGlidesSelection(bool glides) noexcept { glidesSelection_ = glides; }
+    /** Where the fill is drawn, in segments from the left edge, and how solid it is. */
+    float getFillPosition() const noexcept { return fillNow_.position; }
+    float getFillAlpha() const noexcept { return fillNow_.alpha; }
+    /** Test seams: let an off-screen strip slide its fill, and step the slide to `ms` after its first frame. */
+    void setFillGlideOffScreenForTest(bool on) noexcept { fillGlideOffScreen_ = on; }
+    void stepFillGlideForTest(double ms) { fillGlide_.stepForTest(ms); }
     /** Default true: arrows and Home/End move the selection. False for a switch that changes the view (a mode,
      *  not a value): the arrows are left to the bar of controls it sits in, and Return picks the next
      *  segment (the last wraps to the first). */
@@ -39,9 +55,14 @@ public:
     /** A greyed segment (default: all are live) cannot be picked by a press, a key or a screen reader; keys step
      *  over it. setSelectedIndex still selects it. */
     void setSegmentEnabled(int index, bool enabled);
+    /** What the tooltip says while the pointer is on a greyed segment. */
+    void setDisabledSegmentTooltip(const juce::String& tip) { disabledTooltip_ = tip; }
     bool isSegmentEnabled(int index) const noexcept {
         return index >= 0 && index < segments_.size() && segments_[index]->isEnabled();
     }
+    /** Default true. False leaves Up/Down to the parent (a row that steps focus with them); Left/Right and
+     *  Home/End still select. */
+    void setUpDownSelects(bool upDownSelects) noexcept { upDownSelects_ = upDownSelects; }
     int getNumSegments() const noexcept { return segments_.size(); }
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
@@ -68,6 +89,21 @@ public:
     void stepDotGlideForTest(double ms) { dotGlide_.stepForTest(ms); }
     void setDotGlideOffScreenForTest(bool on) noexcept { dotGlideOffScreen_ = on; }
 
+    /** A picture standing for segment `index`'s word while the switch is compact. */
+    void setSegmentGlyph(int index, synth::theme::Glyph glyph);
+    /** Compact shows the segments' pictures in place of their words (a narrow header); the words stay the screen
+     *  reader's names and become the tooltip. Words and pictures cross-fade on screen. */
+    void setCompact(bool compact);
+    bool isCompact() const noexcept { return compact_; }
+    /** With setGlidesSelection: the fill slides from segment `index` to the chosen one, so an editor that takes over
+     *  from its sibling shows the choice moving. Off screen, or with animations off, it is already there. */
+    void slideFrom(int index);
+    int getHoveredSegment() const noexcept { return hovered_; }
+
+    juce::String getTooltip() override;
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseEnter(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
     void resized() override;
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -82,6 +118,17 @@ private:
     /** The first live segment from `from` going by `step`; the chosen one when there is none. */
     int liveSegment(int from, int step) const;
     void fitLabelPadding();
+    void choose(int index);
+    void moveFill();
+
+    struct Fill {
+        float position = 0.0f;
+        float alpha = 0.0f;
+    };
+    /** Whether a glide can be seen; otherwise a change lands at once. */
+    bool glides() const { return (isShowing() || dotGlideOffScreen_) && !animationsOff(); }
+    void setHovered(int index);
+    juce::Rectangle<float> segmentArea(float position) const;
 
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;
@@ -90,8 +137,22 @@ private:
     juce::VBlankAnimatorUpdater vblank_{this};
     AnimationDriver dotGlide_;
     bool dotGlideOffScreen_ = false; ///< test seam
-    bool tight_ = false;             ///< Too narrow to pad its words: the focus ring moves out over the border.
+    Fill fillNow_;
+    AnimationDriver fillGlide_;
+    bool glidesSelection_ = false;
+    bool fillGlideOffScreen_ = false; ///< test seam
+    bool tight_ = false;              ///< Too narrow to pad its words: the focus ring moves out over the border.
     bool arrowsSelect_ = true;
+    bool upDownSelects_ = true;
+    std::vector<std::optional<synth::theme::Glyph>> glyphs_;
+    float compactNow_ = 0.0f; ///< 0 words, 1 pictures
+    bool compact_ = false;
+    int hovered_ = -1;
+    int pointerSegment_ = -1; ///< the segment under the pointer, greyed or not
+    juce::String disabledTooltip_;
+    float hoverNow_ = 0.0f;
+    int hoverShown_ = -1; ///< the segment the hover wash is drawn on, kept while it fades out
+    AnimationDriver compactGlide_, hoverGlide_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CardSegmentedSwitch)
 };

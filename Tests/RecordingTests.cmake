@@ -23,6 +23,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentRenderToAudioColdStartTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/RenderPreRollTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/RenderEdgeDeclickTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentMakeASoundTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentPeaksBackfillTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Chrome/RenderProgressDialogTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRoutingPaneAudioInputTests.cpp

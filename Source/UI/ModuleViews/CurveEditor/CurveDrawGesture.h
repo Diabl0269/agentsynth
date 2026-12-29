@@ -59,6 +59,9 @@ public:
      *  width. Set by the count gesture and the step keys, restored by the window from its saved preference. */
     void setCycleWidth(std::optional<double> width) noexcept { cycleWidth_ = width; }
     std::optional<double> getCycleWidth() const noexcept { return cycleWidth_; }
+    /** Default true: while a grid snaps, one cycle per cell. False: the grid only snaps the ends, and the count stays
+     *  the user's. */
+    void setGridSetsCycles(bool sets) noexcept { gridSetsCycles_ = sets; }
     /** Tells the host the remembered width changed, so it can save it. */
     std::function<void(double width)> onCycleWidthChanged;
     /** A short sentence for the host's status line (the count after a key step, why a key did nothing). */
@@ -98,6 +101,7 @@ public:
 
 private:
     std::pair<float, float> boxLevels(const juce::Point<double>& a, const juce::Point<double>& b) const;
+    juce::Point<double> drawnAt(const juce::MouseEvent& e) const;
     ShapeDrawStroke stroke(const juce::Point<double>& a, const juce::Point<double>& b) const;
     double effectiveCycleWidth() const;
     bool countApplies() const;
@@ -111,6 +115,7 @@ private:
     std::optional<DrawShape> pen_;
     Band band_;
     std::optional<double> cycleWidth_;
+    bool gridSetsCycles_ = true;
     bool active_ = false;
     std::unique_ptr<CycleCountStepper>
         stepper_;                           ///< Option is down while it is held: the box is frozen and up/down counts.

@@ -2,6 +2,7 @@
 // the output, the CV lands where the knob would, and an unpatched module sounds exactly as it did with its old
 // channels. See docs/modules/fx-modules.md#output-level-shared-stage.
 
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/FX/BitcrusherModule.h"
 #include "Modules/FX/ChorusModule.h"
 #include "Modules/FX/CompressorModule.h"
@@ -10,7 +11,6 @@
 #include "Modules/FX/FlangerModule.h"
 #include "Modules/FX/GateModule.h"
 #include "Modules/FX/LimiterModule.h"
-#include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/PhaserModule.h"
 #include "Modules/FX/PitchShifterModule.h"
 #include "Modules/FX/ReverbModule.h"
@@ -57,7 +57,11 @@ const std::vector<Case>& cases() {
         {"Filter", 1, 32, maker<FilterModule>()},
         {"Compressor", 2, 10, maker<CompressorModule>()},
         {"Limiter", 2, 6, maker<LimiterModule>()},
-        {"Parametric EQ", 2, 15, maker<ParametricEQModule>()},
+        {"Parametric EQ", 2, 15,
+         [] {
+             return std::unique_ptr<ModuleBase>(
+                 dynamic_cast<ModuleBase*>(synth::AIStateMapper::createModule("Parametric EQ").release()));
+         }},
     };
     return all;
 }
@@ -249,7 +253,7 @@ TEST(OutputLevelCv, TheNewTargetsAreAppendedLastAndHaveNoGutterJack) {
                 const bool eqBand =
                     module->getModuleType() == ModuleType::ParametricEQ && target.paramId.startsWith("band");
                 EXPECT_TRUE(target.paramId == "outputLevel" || target.paramId == "pan" || target.paramId == "mix" ||
-                            target.paramId == "morphZ" || eqBand)
+                            target.paramId.startsWith("morph") || eqBand)
                     << target.name;
             }
     }

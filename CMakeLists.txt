@@ -326,6 +326,7 @@ add_library(Core STATIC
     Source/Transport/PathLatency.h
     Source/Transport/StemSession.cpp
     Source/Transport/StemSession.h
+    Source/Transport/BarSpan.h
     Source/Transport/TempoMap.h
     Source/Transport/TransportDoc.cpp
     Source/Transport/TransportService.cpp
@@ -386,6 +387,7 @@ add_library(Core STATIC
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModule.h
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModule.cpp
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleRender.cpp
+    Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleState.cpp
     Source/Modules/WavetableOscillatorModule/WavetableTableBuilder.h
     Source/Modules/WavetableOscillatorModule/WavetableTableBuilder.cpp
     Source/Modules/SequencerModule.h
@@ -571,7 +573,6 @@ include(cmake/ParametricEQSources.cmake)
 include(cmake/ListeningSources.cmake)
 include(cmake/MultibandCompressorSources.cmake)
 include(cmake/SequencerSources.cmake)
-include(cmake/ModuleSnapshotSources.cmake)
 include(cmake/UndoSources.cmake)
 # Hosting third-party plugins uses JUCE's built-in hosting only — no new dependency pins, and therefore no new
 # licences to clear (the VST3 and AU host code ships inside juce_audio_processors, which we already link). CLAP is

@@ -1,13 +1,15 @@
-// TimelineListDragFollowTests.cpp -- the three reorders in the timeline's track list (a track row, a lane header, a
-// modulator row) scroll the list while the pointer is held at its top or bottom edge, faster nearer the edge, with the
-// dragged row staying under the pointer; moving back in, the release and Esc stop it, and the drop is one step. The
-// checklist is ../../Layout/ViewportDragFollow.h; real mouse events go through each row's own handlers.
+// TimelineListDragFollowTests.cpp -- the reorders in the timeline's track list (a track row, a take lane, a lane
+// header, a modulator row) scroll the list while the pointer is held at its top or bottom edge, faster nearer the edge,
+// with the dragged row staying under the pointer; moving back in, the release and Esc stop it, and the drop is one
+// step. The checklist is ../../Layout/ViewportDragFollow.h; real mouse events go through each row's own handlers.
 
 #include "../../Layout/ViewportDragFollow.h"
 #include "../AutomationLanes/AutomationLanesModulatorHost.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
+#include "UI/Timeline/TakeLanes/TakeLaneParts.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include <memory>
 
 using namespace automation_lanes_test;
@@ -92,6 +94,25 @@ TEST(TimelineListDragFollow, ATrackRowHeldAtTheListEdgeScrollsTheListAndStaysUnd
         return surfaceFor<synth::ui::TimelineTrackHeaderComponent>(
             rig, row, 3.0f, 10.0f, [r = rig.get()] { return r->host.edits; },
             [panel] { return panel->sendEscapeToTrackDragForTest(); });
+    });
+}
+
+TEST(TimelineListDragFollow, ATakeLaneHeldAtTheListEdgeScrollsTheListAndStaysUnderThePointer) {
+    viewport_drag_follow::expectFollows([] {
+        auto rig = std::make_shared<ListRig>();
+        const auto track = rig->f.doc.addTrack(synth::TrackKind::Audio, "Vox");
+        for (int i = 0; i < 30; ++i) // lanes are low rows, so it takes many to scroll a long way
+            rig->f.doc.addTakeLane(track);
+        auto* panel = &rig->f.panel;
+        panel->takeLanes().setExpanded(track, true);
+        panel->takeLanes().landMotionForTest();
+        const synth::ClipRow lane{track, rig->f.doc.getTrack(track)->takeLanes.front().id};
+        auto* header = panel->takeLanes().headerFor(lane);
+        const float grabY = header != nullptr ? (float)header->getHeight() * 0.5f : 0.0f;
+        return surfaceFor<synth::ui::TakeHeader>(
+            rig, [panel, lane] { return panel->takeLanes().headerFor(lane); }, 40.0f, grabY,
+            [r = rig.get()] { return r->host.edits; },
+            [panel] { return panel->takeLanes().dragSessionForTest().sendEscapeForTest(); });
     });
 }
 

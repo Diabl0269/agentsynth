@@ -15,7 +15,7 @@
 #include "TestPaths.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
@@ -166,9 +166,7 @@ struct Rig {
     }
     juce::Slider& knob() { return dynamic_cast<juce::Slider&>(*card()->getCardBody()->findWidget("cutoff")); }
     double drawnCutoff() { return synth::ui::drawnValueOf(knob()); }
-    synth::ui::SliderValueGlide& glide() {
-        return *dynamic_cast<synth::ui::RestoreGlidingSlider&>(knob()).valueGlide();
-    }
+    synth::ui::SliderValueGlide& glide() { return *synth::ui::valueGlideOf(knob()); }
     /** What the card's response curve is told about the Cutoff knob. */
     std::optional<synth::ui::DrawnControl> curveFollows() {
         for (auto* child : card()->getChildren())

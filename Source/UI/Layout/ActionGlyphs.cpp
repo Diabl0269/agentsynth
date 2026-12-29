@@ -131,6 +131,24 @@ void paintResponseGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Co
     g.strokePath(curve, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+// Attack up to a peak, decay to a held level, then the release.
+void paintEnvelopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    juce::Path outline;
+    outline.startNewSubPath(at(0.75f, 10.5f));
+    outline.lineTo(at(3.75f, 1.5f));
+    outline.lineTo(at(6.25f, 5.5f));
+    outline.lineTo(at(8.75f, 5.5f));
+    outline.lineTo(at(11.25f, 10.5f));
+    g.setColour(ink);
+    g.strokePath(outline, juce::PathStrokeType(kRingThickness * unit * strokeScale, juce::PathStrokeType::curved,
+                                               juce::PathStrokeType::rounded));
+}
+
 // Four bars of different heights standing on a baseline.
 void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
     const auto glyph = squareIn(area);

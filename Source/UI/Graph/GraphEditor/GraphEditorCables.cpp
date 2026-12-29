@@ -12,6 +12,7 @@
 #include "GraphEditor.h"
 #include "GraphEditorCableCurveChips.h"
 #include "GraphEditorInternal.h"
+#include "GraphEditorKeyJacks.h"
 #include "GraphEditorPaintMemo.h"
 #include "UI/Graph/CanvasLayer/CableFlowDots.h"
 #include "UI/Graph/CanvasLayer/CanvasStaticLayer.h"
@@ -20,7 +21,6 @@
 #include "UI/Graph/GraphEditor/CableEndName.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/MacroGroupController/MacroNesting.h"
-#include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Layout/CableCurve.h"
@@ -451,10 +451,11 @@ void GraphEditor::disconnectCable(const VisibleCable& cable, const std::vector<V
         juce::AudioProcessorGraph::Connection c{{srcId, cable.id.srcPort}, {dstId, cable.id.dstPort}};
         graph.removeConnection(c);
     };
-    auto removeEdges = [removeCableEdges, cable, sameConnection] {
+    auto removeEdges = [this, removeCableEdges, cable, sameConnection] {
         removeCableEdges(cable);
         for (const auto& other : sameConnection)
             removeCableEdges(other);
+        synth::ui::syncKeyJacks(*this);
     };
 
     if (touchesMacroPort) {

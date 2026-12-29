@@ -85,7 +85,8 @@ Remove LFO and Cancel (Tab order = the visual order) and calls its box **Remembe
 with **Keep track** and **Remove track** (Return), and the track-delete question for a track with a macro mirrors it with **Keep macro**
 and **Remove macro** (Return).
 
-Every alert and name prompt shares those keys (`installAlertKeys`, reached through `PopupMotion::attach`). No button
+Every alert and name prompt shares those keys (`installAlertKeys`, reached through `PopupMotion::attach`), and one that
+asks for text opens in its field with the suggested text selected, Tab going on to the buttons. No button
 may keep a window-wide Return shortcut (`Button::addShortcut`): JUCE clicks a shortcut button when the key is
 released, so Return on a focused **Keep** button would also press **Remove**.
 
@@ -138,6 +139,34 @@ stands for keyboard focus asks `showsFocusRing(*this)` or `focusMarksShown()` fi
 never a flag of its own. `ReachSweepShell.APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt` presses two controls
 of every class in every focus region of every scene and compares the window after the press and after the next key; a
 painter that skips the question, or a region no scene opens, fails it. `FocusVisibleTests.cpp` pins the rule itself.
+
+A right press is the exception: it shows the ring at once on what it pressed, while its menu is open and after, so the
+ring says what the menu is about. It does so only when the keys end up on the pressed component or a parent of it (a
+parent may paint the ring on the pressed part of itself); a right press on something that takes no focus lights no ring
+elsewhere. This lives in `FocusVisible.cpp` alone, never in a widget: some parents take the keys from a mouse listener
+that runs after the watcher, so it asks again on each focus change until the next press or key, and that second look only
+turns the ring on. `ReachSweepShell.ARightPressShowsTheFocusRingOnWhatItPressedInEveryRegion` presses every region with
+the right button and judges with the menu still open.
+
+### A press moves the keys
+
+A left press or a right press on anything the keyboard can reach makes it what the keys act on, whether it is a real
+component or a cursor its owner paints (a step cell, a morph dot, a mixer row). A new painted cursor:
+
+- moves on **both** buttons, in `mouseDown`, **before** any `isPopupMenu()` return and before a menu opens;
+- on a right press does nothing else: no drag, seek, toggle or edit starts;
+- keeps a multi-selection when the pressed item is already in it, and selects the item alone when it is not;
+- joins the press sweep: a row in one of the `Tests/UI/Layout/PressFocus*SweepTests.cpp` tables (the curve
+  and morph map rows are in `Tests/UI/Layout/PointEditing/PointEditorSharedMouseTests.cpp`) and in `PressFocusSweepNames.h`. `PressFocusRegistry.EveryPaintedCursorIsInThePressSweepOrSaysWhyNot` fails for a file that
+  asks whether focus marks show and is on no row and has no stated reason.
+
+An owner whose `mouseDown` hands the keys to a part of itself or to a neighbour (a morph map's dot, the take a header
+names) calls `rightPressIsOn(part)` (`FocusVisible.h`) there, or the right press would show no ring on it.
+
+Where rows share one owner and a press can also land beside them, a press on another part ends the row
+(`MixerPanelComponent::pressPartRow`), or Delete would act on a row the user has left. A bar with a roving ring (`KeyRing`, `ToolbarComponent`, `CanvasToolbar`) moves its slot
+to the pressed button without starting the ring or taking the keys, so Return never presses an older one; the module
+library keeps its row the same way.
 
 Every ring is that one stroke: a painter never sets its own width. A ring that stands off a control (a fader's cap,
 a ticked box, the active dock tab, the Morph Map's plot) sits `kFocusRingGap` (3 px, `FocusRing.h`) outside it, or for the
@@ -212,7 +241,28 @@ reading order is not left to right. A stop is skipped unless it is enabled, visi
 non-empty rectangle, and the step helper's Up/Down (`neighbourStop` over `shownFocusableDescendants`, `FocusStepWithin.h`) skips zero-size
 controls the same way, so a key
 never lands on something that shows nothing. `makeKeyRingProbe(ring, id)` gives the owner a hidden child that reports
-the ringed control's name to test mode (`topBarRing`). The main Toolbar and Canvas toolbar keep their own, older ring.
+the ringed control's name to test mode (`topBarRing`). The main Toolbar and Canvas toolbar keep their own, older ring, with the same keys ([Arrows go round in a bar](#arrows-go-round-in-a-bar)).
+
+## Arrows go round in a bar
+
+In a bar of buttons, **Left on the first one goes to the last, Right on the last goes to the first**; Home and End jump
+to the ends; hidden and disabled stops are skipped, across the wrap too; with one stop in use the ring stays on it. The
+ring is simply at the other end, nothing slides. There is no preference and no hop from one bar to the next: Tab moves
+between areas, Down or Escape leaves a bar for what it belongs to. One helper, `ringStep`
+(`Source/UI/Layout/RingStep.h`), does the walk for every bar and for a search list's highlight:
+
+| Bar | Down / Escape |
+|---|---|
+| Timeline top bar, Mixer top bar (`KeyRing`) | Down to the first control below, Escape back to the panel |
+| Main toolbar | the view in the main area |
+| Canvas toolbar | the canvas |
+| [Lane chips](../layout/lane-chips.md) | the editor's grid |
+| The audio clip editor's selection strip (`EditorTabWalk::setArrowRing`) | Down to the waveform; Escape clears the selected part and lands there. Tab walks on through the strip to the back chip |
+| The AI panel's title bar | As the rest of the AI panel: Down steps on to the panel's next control (the next button in the row first), Escape goes back to the panel |
+
+Not a bar, so the old ends stay: [tab strips](#tab-strips), lists in Settings and dialogs, rows where the last step
+already leads somewhere (the EQ band chips go on to "+", the piano roll and drum machine headers back to the grid).
+Guards: `RingStepTests.cpp` and each bar's keyboard tests.
 
 ## The reach test
 
@@ -313,7 +363,7 @@ mouse.
 The Filter card (Custom type), the LFO card (Custom shape) and the shape editor window use `MorphMap`; the audit covers
 them as the `MorphShapesCard` (both cards) and `ShapeEditorWindow` surfaces (no baseline gaps). The map is a Tab stop with the soft region
 outline, and each dot, the cursor and the two edge sliders is a transparent, mouse-inert stop over the painted thing
-(the `PianoRollHeaderChip` idea) with the solid focus ring: Tab goes map, dots, cursor, Morph X, Morph Y. From a focused dot, the cursor or a strip, Tab and Shift+Tab (the region-cycle bindings, `focusCycleDirection`) walk that same list by index and, past either end, leave through the normal region cycle, so a dot is never a trap and the arrows stay free to move it. Names carry
+(the `PianoRollHeaderChip` idea) with the solid focus ring: Tab goes map, dots, cursor, Morph X, Morph Y, then Morph Z and Morph 4 to 6 when they show. Each of those four bars is named for what it sets (the selected shape, or the position), a greyed one says why, and Shift+F10 on a 4, 5 or 6 bar offers **Remove this direction**. From a focused dot, the cursor or a strip, Tab and Shift+Tab (the region-cycle bindings, `focusCycleDirection`) walk that same list by index and, past either end, leave through the normal region cycle, so a dot is never a trap and the arrows stay free to move it. Names carry
 values and are re-set on every change, including a move, an insert and a removal: a dot reads its place in the list, its
 shape and its position ("Dot 2 of 4, shape ah, position X 20%, Y 25%"), the rest "Morph cursor, X 0.40, Y 0.62", "Morph X, 0.40"; tooltips
 read "<name> - drag to move, double-click to delete, Return for its menu", "Morph cursor - drag to blend shapes". Keys, all inside the
@@ -471,7 +521,8 @@ same step works in side panes (`PaneKeys`, `optionStepPane`), popovers, dialogs 
 (`optionStepWithin`) and between a module card's controls. A new control that reads arrow key codes itself must return
 false when Alt is down; guards: `OptionStepTests.cpp` (every dialog and card) and `PaneKeysWalk.h` (panes).
 
-**Exception: a search list's highlight wraps.** The "stops at the ends" rule is for moving *focus* between controls.
+**A search list's highlight wraps too.** A list of controls stops at its ends (the table above), as tab strips do; a
+[bar](#arrows-go-round-in-a-bar) and a search list go round.
 The highlighted row of a search list (the picker behind Cmd+K, the Mod Matrix, Replace with, the instrument picker and
 the Add list, `ModMatrixPicker::nextPickable`; the Key picker follows it) is a selection inside one control, and there
 Up on the first row goes to the last and Down on the last to the first. Research (from using them, not re-measured in

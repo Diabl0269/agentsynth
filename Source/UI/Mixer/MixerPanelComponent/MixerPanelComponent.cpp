@@ -13,6 +13,7 @@
 #include "Mixer/MixerSends/MixerSends.h"
 #include "MixerPanelInternal.h"
 #include "Modules/ChannelStripModule.h"
+#include "Timeline/TrackFolders.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -178,6 +179,7 @@ void MixerPanelComponent::configure(juce::AudioProcessorGraph& graph, synth::Tim
     };
     masterColumn_->onResetAllMetersRequested = [this] { resetAllMeterReadouts(); };
     masterColumn_->getInsertList().bypassShortcutText = [this] { return bypassShortcutText(); };
+    masterColumn_->getInsertList().rowKeysText = [this] { return rowKeysText(); };
     // Master's chain node is only known once its column is set; the settle names it per call.
     wireInsertReorder(masterColumn_->getInsertList(), {});
     wireHeaderMenus();
@@ -313,8 +315,8 @@ std::vector<juce::uint32> currentTrackColours(const synth::TimelineDoc& doc) {
     std::vector<juce::uint32> colours;
     for (const auto& track : doc.getTracks()) {
         colours.push_back(track.colourArgb);
-        if (track.kind == synth::TrackKind::Folder)
-            colours.push_back(track.muted ? 1u : 0u); // a folder's M rings and dims its tracks' strips too
+        // A folder's M rings and dims the strips of every track inside it, and moving a track in or out changes that.
+        colours.push_back(synth::mutingFolderOf(doc, track) != nullptr ? 1u : 0u);
     }
     return colours;
 }
@@ -387,6 +389,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     staleCheckPending_ = false;
     rebuildPending_ = false;
     ++rebuildCount_;
+    const bool rowsMoved = std::exchange(rowsMoved_, false);
     // Whether this rebuild is an undo's or redo's: one inside the restore, or the first after it (a bypass or a rename
     // restores no structure, so the panel's refresh runs once the restore has finished). Same rule as RestoreWatch.
     if (undoManager_ != nullptr) {
@@ -482,7 +485,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
         if (snapshot.hasMaster) {
             for (const auto& column : snapshot.columns)
                 if (column.kind == synth::MixerColumn::Kind::Master) {
-                    masterColumn_->setRestoreRebuild(restoredRebuild_);
+                    masterColumn_->setRestoreRebuild(restoredRebuild_ || rowsMoved);
                     masterColumn_->setAddedInsertRows(rowArrivals_[column.uuid].inserts.newKeys());
                     masterColumn_->setColumn(column);
 
@@ -528,7 +531,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     for (const auto& [uuid, snapshot] : rowMotions)
         for (auto& column : stripColumns_)
             if (column != nullptr && column->getUuid() == uuid)
-                column->playRowMotion(snapshot, restoredRebuild_, rowArrivals_[uuid]);
+                column->playRowMotion(snapshot, restoredRebuild_, rowArrivals_[uuid], rowsMoved);
 
     // A dropped send row glides into its slot on the new column of the same strip; the pending
     // settle is cleared whether or not that column exists.

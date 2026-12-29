@@ -298,6 +298,28 @@ void paintSpeaker(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(waves, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), place);
 }
 
+// The Speaker's body with a cross where its waves were, the whole shape centred on the 24 x 24 grid.
+void paintMute(juce::Graphics& g, juce::Rectangle<float> area) {
+    const float side = std::min(14.0f, std::min(area.getWidth(), area.getHeight()));
+    const auto square = juce::Rectangle<float>(side, side).withCentre(area.getCentre());
+    const auto place = juce::AffineTransform::scale(side / 24.0f).translated(square.getX(), square.getY());
+    juce::Path body;
+    body.startNewSubPath(1.5f, 9.0f);
+    body.lineTo(6.5f, 9.0f);
+    body.lineTo(12.5f, 4.0f);
+    body.lineTo(12.5f, 20.0f);
+    body.lineTo(6.5f, 15.0f);
+    body.lineTo(1.5f, 15.0f);
+    body.closeSubPath();
+    g.fillPath(body, place);
+    juce::Path cross;
+    cross.startNewSubPath(16.0f, 9.0f);
+    cross.lineTo(21.5f, 15.0f);
+    cross.startNewSubPath(21.5f, 9.0f);
+    cross.lineTo(16.0f, 15.0f);
+    g.strokePath(cross, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), place);
+}
+
 // A short cable, an open plug at the left and a filled one at the right, on a 24 x 24 grid drawn at 14 px like Link.
 void paintCable(juce::Graphics& g, juce::Rectangle<float> area) {
     const float side = std::min(14.0f, std::min(area.getWidth(), area.getHeight()));
@@ -609,6 +631,25 @@ void paintSocialGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> are
 }
 } // namespace
 
+// The two clip views on a 14 px grid: the drum grid's pads, or the piano roll's note bars.
+static void paintViewGlyph(juce::Graphics& g, bool drumGrid, juce::Rectangle<float> area) {
+    const auto box = area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight()),
+                                                juce::jmin(area.getWidth(), area.getHeight()));
+    const float unit = box.getWidth() / 14.0f;
+    const auto bar = [&](float x, float y, float w, float h) {
+        g.fillRoundedRectangle(box.getX() + x * unit, box.getY() + y * unit, w * unit, h * unit, unit);
+    };
+    if (drumGrid) {
+        for (int row = 0; row < 2; ++row)
+            for (int col = 0; col < 3; ++col)
+                bar(0.5f + 4.6f * (float)col, 2.5f + 5.0f * (float)row, 3.8f, 4.0f);
+        return;
+    }
+    bar(0.5f, 9.5f, 6.0f, 2.8f);
+    bar(4.0f, 5.6f, 6.0f, 2.8f);
+    bar(7.5f, 1.7f, 6.0f, 2.8f);
+}
+
 void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juce::Colour colour) {
     g.setColour(colour);
     switch (glyph) {
@@ -686,6 +727,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
     case Glyph::Speaker:
         paintSpeaker(g, area);
         break;
+    case Glyph::Mute:
+        paintMute(g, area);
+        break;
     case Glyph::Cable:
         paintCable(g, area);
         break;
@@ -727,6 +771,10 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::DashedLine:
         paintDashedLine(g, area);
+        break;
+    case Glyph::ViewDrumGrid:
+    case Glyph::ViewNotes:
+        paintViewGlyph(g, glyph == Glyph::ViewDrumGrid, area);
         break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:

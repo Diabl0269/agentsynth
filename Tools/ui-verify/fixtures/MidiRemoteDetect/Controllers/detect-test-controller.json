@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "detect-test-controller",
+  "name": "Test Surface",
+  "input": {
+    "identifier": "test-detect",
+    "name": "Test Surface"
+  },
+  "passMapped": false,
+  "controls": [],
+  "actions": []
+}

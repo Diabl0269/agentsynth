@@ -42,6 +42,7 @@ public:
 
     void resized() override;
     void parentHierarchyChanged() override;
+    void lookAndFeelChanged() override;
 
 private:
     class ReplyField;

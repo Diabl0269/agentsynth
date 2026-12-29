@@ -11,6 +11,7 @@
 #include "UI/Mixer/MixerRowLookGlide.h"
 #include "UI/Mixer/MixerRowRemoveButton.h"
 #include "UI/Mixer/MixerRowReveal.h"
+#include "UI/Mixer/MixerRowWash.h"
 #include "UI/Mixer/MixerRowsMotion.h"
 #include "UI/Mixer/MixerSections/MixerSectionViewport.h"
 #include "UI/Mixer/MixerStripText.h"
@@ -50,6 +51,7 @@ MixerInsertList::MixerInsertList()
     setMouseClickGrabsKeyboardFocus(false);
     reveal_ = std::make_unique<MixerRowReveal>(
         *this, [this](juce::Point<int> p) { return rowIndexAt(p); }, [this] { placeRows(); });
+    wash_ = std::make_unique<MixerRowWash>(*this);
 }
 
 MixerInsertList::~MixerInsertList() {
@@ -76,6 +78,7 @@ void MixerInsertList::setEntries(const std::vector<synth::MixerInsertEntry>& ent
     rowDrag_.discard();      // a lifted row cannot outlive the rows it was lifted from
     animatingSplit_ = -1;
     reveal_->reset();
+    wash_->reset();
     entries_ = entries;
     dangling_ = dangling;
     linear_ = linear;
@@ -369,7 +372,7 @@ void MixerInsertList::addRowButtons(int rowIndex, const synth::MixerInsertEntry&
 
 void MixerInsertList::pressFromButton(int rowIndex) {
     if (onRowPressed)
-        onRowPressed(rowIndex);
+        onRowPressed(rowIndex, true);
 }
 
 int MixerInsertList::rowNameTrim(int rowIndex) const {
@@ -395,6 +398,22 @@ juce::String MixerInsertList::bypassTooltip(int rowIndex) const {
     return formatShortcutHint(base, bypassShortcutText ? bypassShortcutText() : juce::String());
 }
 
+// The modules a bypass of the row reaches: its own, every one under a split row, and so for each row of the selection
+// it is in (an open split and its own rows name the same modules, each once).
+std::vector<int> MixerInsertList::bypassableEntries(int rowIndex) const {
+    std::set<int> found;
+    const auto [first, last] = wash_->rowsActedOn(rowIndex);
+    for (int row = first; row <= last; ++row) {
+        const int entryIndex = visible_[(size_t)row];
+        const bool isSplit = entries_[(size_t)entryIndex].kind == Kind::Split;
+        for (int i = entryIndex; i < (isSplit ? subtreeEnd(entryIndex) : entryIndex + 1); ++i)
+            if (entries_[(size_t)i].kind == Kind::Module)
+                found.insert(i);
+    }
+    return {found.begin(), found.end()};
+}
+
+// Every row of a selection takes the state this row turns to.
 // The module's own bypass parameter is part of the graph state, so one captured before/after pair is a complete
 // undo step -- for a split row too, which flips every module under it inside that one pair. The change reaches the
 // canvas card through the parameter itself; onMutated refreshes every mixer view. The rebuild it triggers destroys
@@ -403,17 +422,11 @@ void MixerInsertList::toggleBypassForRow(int rowIndex) {
     const auto* row = entryForRow(rowIndex);
     if (row == nullptr || graph_ == nullptr || undoManager_ == nullptr)
         return;
-    const int entryIndex = visible_[(size_t)rowIndex];
-    const bool isSplit = row->kind == Kind::Split;
-    const int first = isSplit ? entryIndex + 1 : entryIndex;
-    const int last = isSplit ? subtreeEnd(entryIndex) : entryIndex + 1;
-    const bool target = isSplit ? !isSplitBypassed(entryIndex) : !row->bypassed;
+    const bool target = row->kind == Kind::Split ? !isSplitBypassed(visible_[(size_t)rowIndex]) : !row->bypassed;
 
     std::vector<std::pair<int, ModuleBase*>> modules;
-    for (int i = first; i < last; ++i) {
+    for (const int i : bypassableEntries(rowIndex)) {
         const auto& entry = entries_[(size_t)i];
-        if (entry.kind != Kind::Module)
-            continue;
         auto* node = graph_->getNodeForId(entry.nodeId);
         if (auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr)
             modules.emplace_back(i, module);
@@ -546,6 +559,11 @@ juce::String MixerInsertList::getRowUuid(int rowIndex) const {
     return entry != nullptr && entry->kind == Kind::Module ? entry->uuid : juce::String();
 }
 
+juce::String MixerInsertList::getRowKey(int rowIndex) const {
+    const auto* entry = entryForRow(rowIndex);
+    return entry != nullptr ? MixerRowsMotion::insertKey(*entry) : juce::String();
+}
+
 juce::String MixerInsertList::getTooltip() {
     return tooltipAt(pointer_.x >= 0 ? pointer_ : synth::ui::pointerIn(*this));
 }
@@ -567,9 +585,10 @@ juce::String MixerInsertList::tooltipAt(juce::Point<int> mouse) const {
             return "Path " + juce::String(entry->path + 1) + " is wired straight through: click to add an effect to it";
         if (entry->kind == Kind::Split)
             return splitIconBounds(row).contains(mouse) ? juce::String("Split") : splitTooltip(visible_[(size_t)row]);
-        return entry->name + (isEditable()
-                                  ? ": drag to reorder, double-click to show it on the canvas, right-click for more"
-                                  : ": a branching chain, edit it on the canvas");
+        if (!isEditable())
+            return entry->name + ": a branching chain, edit it on the canvas";
+        return entry->name + ": drag to reorder, double-click to show it on the canvas, right-click for more" +
+               (rowKeysText ? "\n" + rowKeysText() : juce::String());
     }
     if (!isEditable())
         return "A branching chain: edit it on the canvas";
@@ -602,7 +621,7 @@ int MixerInsertList::rowIndexAt(juce::Point<int> position) const {
 void MixerInsertList::paintRow(juce::Graphics& g, int i, float lift) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto text = theme.colors.textPrimary;
-    const auto muted = readableOnStrip(*this, theme.colors.textMuted);
+    const auto muted = wash_->readable(theme.colors.textMuted, i);
     const auto disabled = theme.colors.textDisabled;
     const int entryIndex = visible_[(size_t)i];
     const auto& entry = entries_[(size_t)entryIndex];
@@ -617,6 +636,7 @@ void MixerInsertList::paintRow(juce::Graphics& g, int i, float lift) {
     g.reduceClipRegion(row);
     // A growing row reveals from the top: lay it out at full height and let the clip show what fits.
     auto full = row.withHeight(kRowHeight);
+    wash_->paint(g, i, full);
     paintReorderLift(g, full.toFloat(), lift, theme.colors.surfaceHi, theme.colors.accent);
     for (int level = 1; level <= entry.depth; ++level) {
         // One rail per level, in the colour of the path this row sits on at that level.

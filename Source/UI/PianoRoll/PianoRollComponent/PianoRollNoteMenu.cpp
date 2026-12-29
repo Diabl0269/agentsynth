@@ -13,7 +13,7 @@ namespace synth::ui {
 juce::PopupMenu PianoRollComponent::buildNoteContextMenu(synth::NoteId id) {
     juce::PopupMenu menu;
     juce::Component::SafePointer<PianoRollComponent> safe(this);
-    asksynthy::appendItem(menu, [safe, id] {
+    asksynthy::appendItem(menu, selectionctx::Kind::notes, [safe, id] {
         if (safe == nullptr || safe->selection_.contains(id))
             return;
         safe->selection_.setSelection({id});

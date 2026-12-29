@@ -2,6 +2,7 @@
 // (MainComponentCommandTable.cpp appends them after the focus and help rows).
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentStatusBarTransport.h"
 #include "ShortcutManager/AppCommands.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "ToastHost.h"
@@ -9,6 +10,7 @@
 #include "Transport/PunchCommands.h"
 #include "Transport/TransportService.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
+#include "UI/Timeline/TransportReadout.h"
 
 namespace {
 // The current marker beats, for jumpToAdjacentMarker (MarkerJump.h) -- getMarkers() is
@@ -28,16 +30,6 @@ bool glidedJump(MainComponent& m, bool jumped) {
     if (jumped)
         m.getTimelinePanel().getPlayhead().armLocateGlide();
     return jumped;
-}
-
-// With the timeline closed the transport bar is off screen, so a toggle key says what it did and offers to show the
-// timeline. Button::triggerClick() posts its click, so the new state exists one message later: the toast is queued
-// behind the click and reads the state then, never inverting a copy here.
-void sayAfterClick(MainComponent& m, const juce::String& what, std::function<bool()> isOn) {
-    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainComponent>(&m), what, isOn] {
-        if (safe != nullptr)
-            safe->toastHiddenTimeline(what + (isOn() ? " on" : " off"));
-    });
 }
 
 // What Set Punch Range to Selection reads, as Set Loop to Selection does: a live range, else the selected clips' span.
@@ -109,6 +101,38 @@ std::vector<Spec> buildPunchRows() {
     };
 }
 
+// Tap tempo and the time display cycle (docs/timeline/transport.md), a template over the private row type like the
+// punch rows. Both work with the timeline closed, where they say what they did.
+template <class Spec>
+std::vector<Spec> buildTapAndTimeRows() {
+    return {
+        {AppCommands::transportTapTempo,
+         "Tap Tempo",
+         "Tap in time with the song: the tempo follows the taps",
+         "Transport",
+         "transportTapTempo",
+         {},
+         [](MainComponent& m) {
+             const int key = m.getShortcutManager().getBinding("transportTapTempo").getKeyCode();
+             if (const auto bpm = m.getTimelinePanel().getTransportBar().tapTempoFromKey(key))
+                 m.toastHiddenTimeline("Tempo " + juce::String(*bpm, 1) + " BPM");
+             return true;
+         }},
+        {AppCommands::transportCycleTimeDisplay,
+         "Cycle Time Display",
+         "Switch the position readout and the ruler between bars, minutes and seconds, and both",
+         "Transport",
+         "transportCycleTimeDisplay",
+         {},
+         [](MainComponent& m) {
+             auto& bar = m.getTimelinePanel().getTransportBar();
+             bar.cycleTimeDisplayMode();
+             m.toastHiddenTimeline("Time display: " + synth::ui::timeDisplayModeName(bar.getTimeDisplayMode()));
+             return true;
+         }},
+    };
+}
+
 } // namespace
 
 // ---- Transport: promoted to command-dispatched actions (docs/control/midi-remote.md#action-targets's
@@ -147,7 +171,7 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          {},
          [](MainComponent& m) {
              auto& transport = m.audioEngine.getTransport();
-             if (!transport.getPositionSnapshot().playing) {
+             if (!transport.isDisplayHeld() && !transport.getPositionSnapshot().playing) {
                  transport.play();
                  m.countUsage(synth::telemetry::Feature::TimelineUsed); // the user started the timeline transport
              }
@@ -163,7 +187,7 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
              if (m.timelinePanel.stopClipLoopIfRunning())
                  return true;
              auto& transport = m.audioEngine.getTransport();
-             if (transport.getPositionSnapshot().playing)
+             if (!transport.isDisplayHeld() && transport.getPositionSnapshot().playing)
                  transport.stop();
              return true;
          }},
@@ -174,12 +198,7 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportToggleLoop",
          {},
          [](MainComponent& m) {
-             m.timelinePanel.getTransportBar().getLoopButton().triggerClick();
-             // The button's own light follows the transport on the next poll; the transport document holds the answer
-             // at once (and says off when the locators span no range).
-             sayAfterClick(m, "Loop", [safe = juce::Component::SafePointer<MainComponent>(&m)] {
-                 return safe != nullptr && safe->getAudioEngine().getTransport().getDocumentState().loopEnabled;
-             });
+             MainComponentStatusBarTransport::toggleLoop(m);
              return true;
          }},
         {AppCommands::transportRecord,
@@ -189,11 +208,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportRecord",
          {},
          [](MainComponent& m) {
-             auto& button = m.timelinePanel.getTransportBar().getRecordButton();
-             button.triggerClick();
-             sayAfterClick(m, "Record", [safe = juce::Component::SafePointer<juce::Button>(&button)] {
-                 return safe != nullptr && safe->getToggleState();
-             });
+             m.timelinePanel.getTransportBar().getRecordButton().triggerClick();
+             MainComponentStatusBarTransport::syncAfterClick(m);
              return true;
          }},
         {AppCommands::transportToggleMetronome,
@@ -203,11 +219,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportToggleMetronome",
          {},
          [](MainComponent& m) {
-             auto& button = m.timelinePanel.getTransportBar().getMetronomeButton();
-             button.triggerClick();
-             sayAfterClick(m, "Metronome", [safe = juce::Component::SafePointer<juce::Button>(&button)] {
-                 return safe != nullptr && safe->getToggleState();
-             });
+             m.timelinePanel.getTransportBar().getMetronomeButton().triggerClick();
+             MainComponentStatusBarTransport::syncAfterClick(m);
              return true;
          }},
         {AppCommands::setSongKey,
@@ -330,11 +343,13 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
     };
     const auto punchRows = buildPunchRows<MainComponent::CommandSpec>();
     rows.insert(rows.end(), punchRows.begin(), punchRows.end());
+    const auto tapRows = buildTapAndTimeRows<MainComponent::CommandSpec>();
+    rows.insert(rows.end(), tapRows.begin(), tapRows.end());
     return rows;
 }
 
 // ---- A closed timeline says so (docs/layout/chrome.md#toast): a key that changes something only the timeline shows
-// (the grid, the selected track, the loop) toasts what it did, with a button that opens the timeline.
+// (the grid, the selected track, a punch range) toasts what it did, with a button that opens the timeline.
 // A popped-out timeline is on screen in its own window, so it is told plainly like a docked one.
 void MainComponent::showTimelineMessage(const juce::String& message) {
     if (!isTimelineReachable() && !bottomDock.getTimelineHost().isDetached())

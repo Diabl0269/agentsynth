@@ -1,0 +1,44 @@
+# The pinned and selected chips in the four themes: two pinned clips and a clicked card, one still per theme.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are stills; a theme switch repaints the whole window at once"}
+save_project: fro3015 chips in four themes
+skip_reopen_check: "chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro3015-two-clips.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1100}
+  - wait: {settleMs: 800}
+  - click: {id: timelineClipLaneArea, x: 60, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {pins: "Clip: Bass"}, within_ms: 3000}
+  - click: {id: timelineClipLaneArea, x: 60, y: 90, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {pins: "Clip: Lead"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Sequencer", x: 60, y: 12}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Selected: Sequencer"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: themes-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: themes-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: themes-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: themes-daylight}

@@ -1,9 +1,12 @@
 #pragma once
 
 // SnapshotsCardTestHooks.h -- lets a headless test take the list a cable dropped on the Snapshots button opens.
-#include "UI/Graph/ModMatrixPicker.h"
 #include <functional>
 #include <memory>
+
+namespace synth::ui {
+class ModMatrixPicker;
+}
 
 namespace synth::ui::test_hooks {
 

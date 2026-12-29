@@ -1,11 +1,13 @@
 // PerNoteBar.cpp -- the per-note settings row: wiring each control to the adapter as live, undoable edits, and
 // the key row's fade.
 #include "PerNoteBar.h"
-#include "UI/Controls/FineDrag/FineDragSlider.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
+
+std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h; not included, that header is wide
 
 namespace {
 using Mode = synth::CustomFilterPerNote::Mode;
@@ -57,7 +59,7 @@ PerNoteBar::PerNoteBar(ShapeListAdapter& adapter)
     };
     addAndMakeVisible(mode_);
 
-    smoothness_ = std::make_unique<synth::ui::FineDragSlider>();
+    smoothness_ = makeFineDragSlider();
     smoothness_->setSliderStyle(juce::Slider::LinearHorizontal);
     smoothness_->setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
     smoothness_->setRange(0.0, 1.0, 0.01); // an arrow key steps 5 ms of glide
@@ -66,6 +68,12 @@ PerNoteBar::PerNoteBar(ShapeListAdapter& adapter)
     smoothness_->setWantsKeyboardFocus(true);
     smoothness_->setTooltip("Smoothness: how a new note reaches its shape, from a hard jump to a 500 ms glide");
     smoothness_->setExplicitFocusOrder(2);
+    // The editor follows an undo on its next tick; the restore asks for the value before the bar is drawn.
+    glideOnRestore(*smoothness_, "perNote/smoothness", {});
+    refreshBeforeGlide(*smoothness_, [this] {
+        if (!dragging_)
+            smoothness_->setValue(adapter_.getPerNote().smoothness, juce::dontSendNotification);
+    });
     smoothness_->onDragStart = [this] {
         dragging_ = true;
         adapter_.beginEdit();

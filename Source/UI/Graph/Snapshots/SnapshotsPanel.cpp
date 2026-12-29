@@ -9,8 +9,7 @@
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
-#include "UI/Graph/ModDot/ModDotController.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/FocusRegion.h"
@@ -69,7 +68,6 @@ SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     add_.setTitle("Add snapshot");
     add_.setComponentID("snapshotsAdd");
     add_.setWantsKeyboardFocus(true);
-    add_.setMouseClickGrabsKeyboardFocus(false);
     add_.onClick = [this] { addSnapshot(); };
     addAndMakeVisible(add_);
 
@@ -90,8 +88,9 @@ void SnapshotsPanel::buildKnobs() {
     for (int axis = 0; axis < kAxes; ++axis) {
         const auto i = (size_t)axis;
         params_[i] = dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(&module, kSnapParamIds[i]));
-        knobs_[i] = std::make_unique<CardKnobSlider>();
-        auto& knob = *knobs_[i];
+        auto made = std::make_unique<CardKnobSlider>();
+        auto& knob = *made;
+        knobs_[i] = std::move(made);
         const auto name = params_[i]->getName(100);
         knob.setComponentID(name);
         knob.setTitle(name);
@@ -115,7 +114,6 @@ void SnapshotsPanel::buildKnobs() {
     depth_.setTitle("3D");
     depth_.setComponentID("snapshots3D");
     depth_.setWantsKeyboardFocus(true);
-    depth_.setMouseClickGrabsKeyboardFocus(false);
     setButtonTooltip(depth_, "Give the map a third direction, Snap Z");
     addChildComponent(depth_);
     if (auto* param = dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(&module, kSnap3DParamId))) {

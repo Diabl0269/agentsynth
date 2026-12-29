@@ -24,6 +24,7 @@ public:
      *  chip carries (empty for most). */
     struct Choice {
         juce::String name, kind, detail;
+        juce::String id = {}; ///< the card's, track's or clip's id (namelinks::PartRef)
     };
     static constexpr int kMaxRows = 8;
     static constexpr int kRowHeight = 24; ///< the chips' own height

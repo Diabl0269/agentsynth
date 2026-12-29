@@ -9,10 +9,12 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/FocusVisible.h"
+#include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
 #include "UI/Timeline/TrackFreezeUi.h"
-#include <cmath>
 #include <limits>
 
 namespace synth::ui {
@@ -63,36 +65,41 @@ void TimelinePanelComponent::wireDrumMachine() {
         const bool onSwitch = drum_->grid.getTabWalk().focusedStop() == &drum_->grid.getViewSwitch();
         closeDrumMachine();
         openPianoRoll(id);
+        if (auto* lit = dynamic_cast<CardSegmentedSwitch*>(pianoRoll_.findChildWithID("pianoRollViewSwitch")))
+            lit->slideFrom(0);
         if (auto* other = pianoRoll_.findChildWithID("pianoRollViewSwitch"); onSwitch && other != nullptr)
             pianoRoll_.getTabWalk().focusStop(*other);
     };
     grid.onAuditionNote = [this](int pitch, float velocity01, bool on) {
-        auditionClipNote(drum_->grid.getClipId(), pitch, velocity01, on);
+        auditionNoteOnTrack(drum_->grid.getTrackId(), pitch, velocity01, on);
     };
+    grid.onClipCreated = [this](synth::ClipId id) { clipSelection_.setSelection({id}); };
     wireClipPreview();
     wireAudioClipEditor();
     // A clip on a Drum Kit track takes its rows from the kit's pads; the panel's timer keeps them current.
     grid.kitRowsProvider = [this](KitRows& rows) {
-        const auto* track = doc_ != nullptr ? doc_->getTrackForClip(drum_->grid.getClipId()) : nullptr;
-        return track != nullptr && trackHeaderHost_ != nullptr && trackHeaderHost_->drumKitRows(track->id, &rows);
+        const auto track = drum_->grid.getTrackId();
+        return track.isValid() && trackHeaderHost_ != nullptr && trackHeaderHost_->drumKitRows(track, &rows);
     };
     // Show all and the row menu's Hide pad / Show pad reach the kit through the host, the same undo steps as the card.
     grid.onToggleShowAllKitPads = [this] {
-        const auto* track = doc_ != nullptr ? doc_->getTrackForClip(drum_->grid.getClipId()) : nullptr;
-        if (track != nullptr && trackHeaderHost_ != nullptr)
-            trackHeaderHost_->toggleShowAllDrumKitPads(track->id);
+        const auto track = drum_->grid.getTrackId();
+        if (track.isValid() && trackHeaderHost_ != nullptr)
+            trackHeaderHost_->toggleShowAllDrumKitPads(track);
         drum_->grid.refreshKitRows();
     };
     grid.onSetKitPadsShown = [this](const std::vector<int>& pads, bool shown) {
-        const auto* track = doc_ != nullptr ? doc_->getTrackForClip(drum_->grid.getClipId()) : nullptr;
-        if (track != nullptr && trackHeaderHost_ != nullptr)
-            trackHeaderHost_->setDrumKitPadsShown(track->id, pads, shown);
+        const auto track = drum_->grid.getTrackId();
+        if (track.isValid() && trackHeaderHost_ != nullptr)
+            trackHeaderHost_->setDrumKitPadsShown(track, pads, shown);
     };
     pianoRoll_.onDrumMachineRequested = [this](synth::ClipId id) {
         const auto* from = pianoRoll_.findChildWithID("pianoRollViewSwitch");
         const bool onSwitch = from != nullptr && pianoRoll_.getTabWalk().focusedStop() == from;
         closePianoRoll();
         openDrumMachine(id);
+        if (drum_->grid.isOpen())
+            drum_->grid.getViewSwitch().slideFrom(1);
         if (onSwitch && drum_->grid.isOpen())
             drum_->grid.getTabWalk().focusStop(drum_->grid.getViewSwitch());
     };
@@ -101,8 +108,10 @@ void TimelinePanelComponent::wireDrumMachine() {
 // Both views of a drum clip show the same switch in the same place. The drum toolbar is the reference, so its rect is
 // handed to the roll rather than worked out twice.
 void TimelinePanelComponent::placeRollViewSwitch() {
-    if (pianoRoll_.isOpen() && isDrumKitClip(pianoRoll_.getClipId()))
-        pianoRoll_.setViewSwitchSlot(drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()));
+    if (!pianoRoll_.isOpen() || !isDrumKitClip(pianoRoll_.getClipId()))
+        return;
+    const auto slot = drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()); // lays the drum toolbar out first
+    pianoRoll_.setViewSwitchSlot(slot, drum_->grid.getBackButtonBounds());
 }
 
 // What Play / Stop (Space, its command, a controller) does first: end a clip editor's loop instead of starting the
@@ -160,40 +169,21 @@ void TimelinePanelComponent::wireClipPreview() {
     wire(pianoRoll_, [this] { return pianoRoll_.getClipId(); });
 }
 
-// The clip under the playhead on `trackId`, else a new one-bar "Beat N" starting at the bar the playhead is in. The
-// position is the transport's own, not the drawn (latency-shifted) one, so the bar is the one the user is looking at.
+// The clip under the playhead on `trackId`, else the empty grid on the bar the playhead is in, which adds nothing to
+// the song until a hit is made. The position is the transport's own, not the drawn (latency-shifted) one, so the bar is
+// the one the user is looking at.
 bool TimelinePanelComponent::openDrumMachineOnTrack(synth::TrackId trackId) {
     const auto* track = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;
     if (track == nullptr || track->kind != synth::TrackKind::Midi ||
         TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, trackId))
         return false;
     const double playhead = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
-    synth::ClipId target;
     for (const auto& clip : track->clips)
-        if (!target.isValid() && playhead >= clip.startBeat && playhead < clip.startBeat + clip.lengthBeats)
-            target = clip.id;
-
-    if (!target.isValid()) {
-        const double bar = beatsPerBarFor(transport_);
-        const double start = std::floor(std::max(0.0, playhead) / bar) * bar;
-        const auto nameTaken = [track](const juce::String& name) {
-            return std::any_of(track->clips.begin(), track->clips.end(),
-                               [&name](const synth::Clip& clip) { return clip.name == name; });
-        };
-        int number = 1;
-        while (nameTaken("Beat " + juce::String(number)))
-            ++number;
-        const auto name = "Beat " + juce::String(number);
-        const auto mutate = [&] { target = doc_->addClip(trackId, start, bar, name); };
-        if (undoManager_ != nullptr)
-            undoManager_->recordTimelineChange(*doc_, mutate);
-        else
-            mutate();
-        if (!target.isValid())
-            return false; // the track is full
-        clipSelection_.setSelection({target});
-    }
-    openDrumMachine(target);
+        if (playhead >= clip.startBeat && playhead < clip.startBeat + clip.lengthBeats) {
+            openDrumMachine(clip.id);
+            return drum_->grid.isOpen();
+        }
+    showDrumMachine([trackId, playhead](DrumMachineComponent& grid) { grid.openDraft(trackId, playhead); });
     return drum_->grid.isOpen();
 }
 
@@ -208,6 +198,17 @@ void TimelinePanelComponent::openClipEditor(synth::ClipId id) {
         openDrumMachine(id);
     else
         openPianoRoll(id);
+    // A converted melody opened later than it was made still gets its lights.
+    if (const auto functionsOnly = clipLaneArea_.clipFixes().takeWaiting(id))
+        offerFixes(*this, id, *functionsOnly, false);
+}
+
+// After the editor of clip `id` opened: lights the fixes that would help it, the keys on the first of them when the
+// user got here with the keyboard.
+void offerFixes(TimelinePanelComponent& panel, synth::ClipId id, bool functionsOnly, bool sayIfNothing) {
+    auto& roll = panel.getPianoRoll();
+    if (roll.isOpen() && roll.getClipId() == id)
+        roll.getFixes().offer({functionsOnly, sayIfNothing, focusMarksShown()});
 }
 
 void TimelinePanelComponent::closeClipEditor() {
@@ -220,12 +221,17 @@ void TimelinePanelComponent::closeClipEditor() {
 }
 
 void TimelinePanelComponent::openDrumMachine(synth::ClipId id) {
+    showDrumMachine([id](DrumMachineComponent& grid) { grid.openClip(id); });
+}
+
+// `open` puts a clip or the empty grid into the drum machine; the panel then shows it over the clip lanes.
+void TimelinePanelComponent::showDrumMachine(const std::function<void(DrumMachineComponent&)>& open) {
     if (pianoRoll_.isOpen())
         closePianoRoll();
     if (audioEditor_->editor.isOpen())
         closeAudioClipEditor();
     auto& grid = drum_->grid;
-    grid.openClip(id);
+    open(grid);
     if (!grid.isOpen())
         return;
     clipLaneFade_.setShown(false);
@@ -235,6 +241,11 @@ void TimelinePanelComponent::openDrumMachine(synth::ClipId id) {
     resized(); // the toolbar row above the ruler appears, exactly as for the piano roll
     ruler_.setMappingOverride(&grid.getViewState(), grid.leftGutterWidth());
     playhead_.repaint();
+}
+
+void TimelinePanelComponent::timeSignatureChanged() {
+    if (drum_ != nullptr)
+        drum_->grid.followTimeSignature();
 }
 
 // Leaving cross-fades a picture of the grid as it was over the lanes, as closePianoRoll does for the roll.

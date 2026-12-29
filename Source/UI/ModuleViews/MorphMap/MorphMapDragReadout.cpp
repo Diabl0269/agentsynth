@@ -76,10 +76,12 @@ juce::String MorphMap::readoutTextFor() const {
         return number(cursor_.y);
     case ReadoutFor::StripZ: {
         const int target = depthTarget();
+        const auto value = number(hiddenValue(target, readoutAxis_));
         if (target < 0)
-            return number(ringDepth_);
-        const auto& dot = dots_[(size_t)target];
-        return dotName(target) + ": depth " + number(dot.z);
+            return value;
+        const juce::String what =
+            readoutAxis_ == 0 ? "depth " : words_.axis + " " + juce::String(readoutAxis_ + 3) + " ";
+        return targetName() + ": " + what + value;
     }
     case ReadoutFor::Cursor:
         return "X: " + number(cursor_.x) + ", Y: " + number(cursor_.y);
@@ -110,8 +112,8 @@ void MorphMap::placeReadout() {
         level = {strip.getCentreX(), strip.getY() + strip.getHeight() * getDrawnCursor().y};
         order = {Side::Left, Side::Right, Side::Below, Side::Above};
     } else if (readoutFor_ == ReadoutFor::StripZ) {
-        const auto strip = getStripBounds(Axis::Z);
-        level = {strip.getCentreX(), strip.getBottom() - strip.getHeight() * getShownDepth()};
+        const auto strip = getHiddenStripBounds(readoutAxis_);
+        level = {strip.getCentreX(), strip.getBottom() - strip.getHeight() * getShownDepth(readoutAxis_)};
         order = {Side::Right, Side::Left, Side::Below, Side::Above};
     } else {
         level = readoutFor_ == ReadoutFor::Cursor ? getCursorCentre() : getDotCentre(readoutDot_);

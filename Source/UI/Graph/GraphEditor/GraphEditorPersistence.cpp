@@ -11,7 +11,6 @@
 #include "Project/SafeFileWrite.h"
 #include "ProjectBundle.h"
 #include "SnippetManager.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 
 // patchDocument holds the top-level JSON keys this build doesn't understand (e.g. a future
 // "timeline"), stashed on load and re-merged on save so re-saving with an older build never destroys

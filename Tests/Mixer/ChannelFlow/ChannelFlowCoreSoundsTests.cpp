@@ -464,15 +464,16 @@ juce::var planWithModulations(const juce::String& modulationsJson) {
 }
 
 const char* kStandInOnlyAndShared =
-    R"([[{"source": 110, "dest": 100, "amount": 0.3, "destParam": "detune"},
+    R"([[{"source": 110, "dest": 100, "amount": 0.3, "destParam": "warpAmount"},
         {"source": 110, "dest": 100, "amount": 0.2, "destParam": "level"}]])";
 
 int attenuverterCount(juce::AudioProcessorGraph& graph) { return countNamed(graph, "Attenuverter"); }
 
 } // namespace
 
-// Regression test for the recorded-strings songs: the plan modulated the Wavetable stand-in's "detune", which the
-// Sampler the app builds in its place does not have, and validatePatch refused the whole patch.
+// Regression test for the recorded-strings songs: the plan modulated a parameter of the Wavetable stand-in that the
+// Sampler the app builds in its place does not have, and validatePatch refused the whole patch. "warpAmount" is such a
+// parameter; "detune" was one until the Sampler gained it.
 TEST_F(ChannelFlowTest, AModulationOnAStandInOnlyParamIsDroppedWhenThePackBuildsASampler) {
     SoundsRig rig(true);
     const auto plan = planWithModulations(kStandInOnlyAndShared);
@@ -482,8 +483,8 @@ TEST_F(ChannelFlowTest, AModulationOnAStandInOnlyParamIsDroppedWhenThePackBuilds
     ASSERT_NE(firstOf<SamplerModule>(rig.graph(), "Sampler"), nullptr);
     int dropped = 0;
     for (const auto& note : applied.notes)
-        dropped += note.contains("detune") ? 1 : 0;
-    EXPECT_EQ(dropped, 1) << "the detune modulation is dropped with a note";
+        dropped += note.contains("warpAmount") ? 1 : 0;
+    EXPECT_EQ(dropped, 1) << "the warp modulation is dropped with a note";
     EXPECT_EQ(applied.notes.size(), 1) << "and nothing else is";
     EXPECT_EQ(attenuverterCount(rig.graph()) - before, 2) << "the filter's LFO and the level modulation stay";
 }
@@ -495,7 +496,18 @@ TEST_F(ChannelFlowTest, ThePreviewBuildsTheSamplerTooAndDropsTheSameModulation) 
     EXPECT_EQ(preview.notes.size(), 1);
 }
 
-TEST_F(ChannelFlowTest, WithoutThePackTheStandInKeepsItsDetuneModulation) {
+TEST_F(ChannelFlowTest, ADetuneModulationOnTheStandInNowReachesTheSampler) {
+    SoundsRig rig(true);
+    const auto plan = planWithModulations(R"([[{"source": 110, "dest": 100, "amount": 0.3, "destParam": "detune"}]])");
+    const int before = attenuverterCount(rig.graph());
+    const auto applied = rig.mc.getAiService().applyProjectEdit(plan);
+    ASSERT_TRUE(applied.ok) << applied.message;
+    ASSERT_NE(firstOf<SamplerModule>(rig.graph(), "Sampler"), nullptr);
+    EXPECT_EQ(applied.notes.size(), 0);
+    EXPECT_EQ(attenuverterCount(rig.graph()) - before, 2) << "the filter's LFO and the detune modulation";
+}
+
+TEST_F(ChannelFlowTest, WithoutThePackTheStandInKeepsItsWarpModulation) {
     SoundsRig rig(false);
     const auto applied = rig.mc.getAiService().applyProjectEdit(planWithModulations(kStandInOnlyAndShared));
     ASSERT_TRUE(applied.ok) << applied.message;

@@ -12,7 +12,7 @@ namespace synth {
 class GlyphTextButton : public juce::TextButton {
 public:
     static constexpr int kGlyphSide = 14;
-    static constexpr int kGlyphGap = 5;
+    static constexpr int kGlyphGap = 6;
     static constexpr float kFontHeight = 13.0f;
 
     // Both paint paths (with a glyph here, without one in the look and feel) draw at the size fitWidth() measures.

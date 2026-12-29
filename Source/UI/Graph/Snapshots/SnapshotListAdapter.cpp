@@ -151,10 +151,11 @@ void SnapshotListAdapter::endCursorGesture() {
 }
 
 bool SnapshotListAdapter::is3D() const { return snapshots_.is3D(); }
-float SnapshotListAdapter::getCursorDepth() const { return snapshots_.currentRing()[2]; }
 
-void SnapshotListAdapter::setCursorDepth(float depth) {
-    auto* z = axisParam(2);
+float SnapshotListAdapter::getCursorDepth(int axis) const { return axis == 0 ? snapshots_.currentRing()[2] : 0.5f; }
+
+void SnapshotListAdapter::setCursorDepth(float depth, int axis) {
+    auto* z = axis == 0 ? axisParam(2) : nullptr;
     if (z == nullptr)
         return;
     const bool oneShot = !depthGestureOpen_ && !cursorGestureOpen_;
@@ -165,8 +166,8 @@ void SnapshotListAdapter::setCursorDepth(float depth) {
         endDepthGesture();
 }
 
-void SnapshotListAdapter::beginDepthGesture() {
-    if (!std::exchange(depthGestureOpen_, true))
+void SnapshotListAdapter::beginDepthGesture(int axis) {
+    if (axis == 0 && !std::exchange(depthGestureOpen_, true))
         beginGesture(2, 2);
 }
 

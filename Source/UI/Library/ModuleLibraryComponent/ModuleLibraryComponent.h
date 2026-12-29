@@ -61,7 +61,7 @@ public:
     static constexpr int kPinnedChromeHeight = kSearchHeight + kTopStripHeight;
     static constexpr int kFirstRowY = 10; // gap between the pinned chrome and the first entry row
     static constexpr int kHeaderHeight = 25;
-    static constexpr int kHeaderGap = 5; // extra breathing room above every header but the first
+    static constexpr int kHeaderGap = 6; // extra breathing room above every header but the first
     static constexpr int kItemHeight = 32;
 
     // The "?" help button sharing the collapse-all strip's row — see getHelpButtonBounds().
@@ -365,6 +365,7 @@ public:
     // -------------------------------------------------------------------------
 
     bool keyPressed(const juce::KeyPress& key) override;
+    void focusOfChildComponentChanged(FocusChangeType) override { repaint(); } // the row's outline comes and goes
     /** Opens the keyboard-focused row's right-click menu at that row. Snippet rows (Export..., Delete Snippet) and the
      *  Snippets header (Import...) have one; false for any other row or with no row focused. */
     bool showContextMenuForKeyboardFocus() override;

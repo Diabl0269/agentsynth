@@ -135,6 +135,17 @@ TEST(AIStateMapperTest, FilterResonanceModeRoundTripsAndAnOldSaveLoadsPeak) {
     EXPECT_EQ(modeOf(authored), "Whole Shape");
 }
 
+// The Parametric EQ's row: the same seventeen ids for each of its 24 bands, spelled once.
+static juce::String parametricEqParamIds() {
+    juce::StringArray ids{"bypassed", "dualIO", "mix", "muted", "outputGain", "pan"};
+    for (int band = 1; band <= 24; ++band)
+        for (const char* suffix : {"Attack", "Dyn", "Freq", "Gain", "KeyFreq", "KeyQ", "Listen", "ListenRange", "On",
+                                   "Q", "Ratio", "Release", "Slope", "Start", "Thresh", "Type", "When"})
+            ids.add("band" + juce::String(band) + suffix);
+    ids.sort(false);
+    return ids.joinIntoString(", ");
+}
+
 // Golden: the exact paramIDs every factory module exposes.
 //
 // paramIDs are this app's real parameter ABI — presets, undo snapshots, AI patches and (next)
@@ -172,32 +183,36 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Delay", "bypassed, dualIO, feedback, mix, muted, outputLevel, pan, pingPong, snap3D, snapX, snapY, snapZ, "
                   "tempoSync, time, timeDiv"},
         {"Distortion",
-         "bypassed, drive, dualIO, mix, muted, outputLevel, oversampling, pan, snap3D, snapX, snapY, snapZ, type"},
-        {"Drum Kit", "bypassed, clapDecay, clapLevel, clapRecorded, clapTune, closedDecay, cowbellDecay, "
-                     "cowbellLevel, cowbellRecorded, cowbellTune, cymbalDecay, cymbalLevel, cymbalRecorded, "
-                     "cymbalTune, dualIO, hatLevel, hatRecorded, hatTune, kickDecay, kickLevel, kickRecorded, "
-                     "kickTune, level, muted, openDecay, pad10Decay, pad10Level, pad10Start, pad10Tune, pad11Decay, "
-                     "pad11Level, pad11Start, pad11Tune, pad12Decay, pad12Level, pad12Start, pad12Tune, pad13Decay, "
-                     "pad13Level, pad13Start, pad13Tune, pad14Decay, pad14Level, pad14Start, pad14Tune, pad15Decay, "
-                     "pad15Level, pad15Start, pad15Tune, pad16Decay, pad16Level, pad16Start, pad16Tune, pad17Decay, "
-                     "pad17Level, pad17Start, pad17Tune, pad18Decay, pad18Level, pad18Start, pad18Tune, pad19Decay, "
-                     "pad19Level, pad19Start, pad19Tune, pad1Decay, pad1Level, pad1Start, pad1Tune, pad20Decay, "
-                     "pad20Level, pad20Start, pad20Tune, pad21Decay, pad21Level, pad21Start, pad21Tune, pad22Decay, "
-                     "pad22Level, pad22Start, pad22Tune, pad23Decay, pad23Level, pad23Start, pad23Tune, pad24Decay, "
-                     "pad24Level, pad24Start, pad24Tune, pad25Decay, pad25Level, pad25Start, pad25Tune, pad26Decay, "
-                     "pad26Level, pad26Start, pad26Tune, pad27Decay, pad27Level, pad27Start, pad27Tune, pad28Decay, "
-                     "pad28Level, pad28Start, pad28Tune, pad29Decay, pad29Level, pad29Start, pad29Tune, pad2Decay, "
-                     "pad2Level, pad2Start, pad2Tune, pad30Decay, pad30Level, pad30Start, pad30Tune, pad31Decay, "
-                     "pad31Level, pad31Start, pad31Tune, pad32Decay, pad32Level, pad32Start, pad32Tune, pad3Decay, "
-                     "pad3Level, pad3Start, pad3Tune, pad4Decay, pad4Level, pad4Start, pad4Tune, pad5Decay, "
-                     "pad5Level, pad5Start, pad5Tune, pad6Decay, pad6Level, pad6Start, pad6Tune, pad7Decay, "
-                     "pad7Level, pad7Start, pad7Tune, pad8Decay, pad8Level, pad8Start, pad8Tune, pad9Decay, "
-                     "pad9Level, pad9Start, pad9Tune, snareDecay, snareLevel, snareRecorded, snareTune, tomDecay, "
-                     "tomLevel, tomRecorded, tomTune"},
+         "bypassed, drive, dualIO, mix, muted, outputLevel, oversampling, pan, snap3D, snapX, snapY, snapZ, "
+         "type"},
+        {"Drum Kit",
+         "bypassed, clapDecay, clapLevel, clapRecorded, clapTune, closedDecay, cowbellDecay, "
+         "cowbellLevel, cowbellRecorded, cowbellTune, cymbalDecay, cymbalLevel, cymbalRecorded, "
+         "cymbalTune, dualIO, followSongKey, hatLevel, hatRecorded, hatTune, kickDecay, kickLevel, kickRecorded, "
+         "kickTune, level, muted, openDecay, pad10Decay, pad10Level, pad10Start, pad10Tune, pad11Decay, "
+         "pad11Level, pad11Start, pad11Tune, pad12Decay, pad12Level, pad12Start, pad12Tune, pad13Decay, "
+         "pad13Level, pad13Start, pad13Tune, pad14Decay, pad14Level, pad14Start, pad14Tune, pad15Decay, "
+         "pad15Level, pad15Start, pad15Tune, pad16Decay, pad16Level, pad16Start, pad16Tune, pad17Decay, "
+         "pad17Level, pad17Start, pad17Tune, pad18Decay, pad18Level, pad18Start, pad18Tune, pad19Decay, "
+         "pad19Level, pad19Start, pad19Tune, pad1Decay, pad1Level, pad1Start, pad1Tune, pad20Decay, "
+         "pad20Level, pad20Start, pad20Tune, pad21Decay, pad21Level, pad21Start, pad21Tune, pad22Decay, "
+         "pad22Level, pad22Start, pad22Tune, pad23Decay, pad23Level, pad23Start, pad23Tune, pad24Decay, "
+         "pad24Level, pad24Start, pad24Tune, pad25Decay, pad25Level, pad25Start, pad25Tune, pad26Decay, "
+         "pad26Level, pad26Start, pad26Tune, pad27Decay, pad27Level, pad27Start, pad27Tune, pad28Decay, "
+         "pad28Level, pad28Start, pad28Tune, pad29Decay, pad29Level, pad29Start, pad29Tune, pad2Decay, "
+         "pad2Level, pad2Start, pad2Tune, pad30Decay, pad30Level, pad30Start, pad30Tune, pad31Decay, "
+         "pad31Level, pad31Start, pad31Tune, pad32Decay, pad32Level, pad32Start, pad32Tune, pad3Decay, "
+         "pad3Level, pad3Start, pad3Tune, pad4Decay, pad4Level, pad4Start, pad4Tune, pad5Decay, "
+         "pad5Level, pad5Start, pad5Tune, pad6Decay, pad6Level, pad6Start, pad6Tune, pad7Decay, "
+         "pad7Level, pad7Start, pad7Tune, pad8Decay, pad8Level, pad8Start, pad8Tune, pad9Decay, "
+         "pad9Level, pad9Start, pad9Tune, snareDecay, snareLevel, snareRecorded, snareTune, tomDecay, "
+         "tomLevel, tomRecorded, tomTune"},
+        {"Drum Sequencer", "bpm, bypassed, chance, density, pattern, run, swing, syncToTransport, variation"},
         {"Envelope Follower", "attack, bypassed, detection, muted, release, sensitivity"},
         {"External MIDI", "bypassed, channel, deviceIndex"},
-        {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morphX, morphY, "
-                   "morphZ, muted, outputLevel, pan, poly, resonance, resonanceMode, shift"},
+        {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morph4, morph4d, "
+                   "morph5, morph5d, morph6, morph6d, morphX, morphY, morphZ, muted, outputLevel, pan, poly, "
+                   "resonance, resonanceMode, shift"},
         {"Filter Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
                        "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
         {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, "
@@ -206,8 +221,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         // The host module has no parameters of its own beyond bypass/mute — the hosted
         // plugin's own parameters are exposed to the graph separately, as automation lanes.
         {"Hosted Plugin", "bypassed, dualIO, muted"},
-        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morphX, morphY, morphZ, muted, phase, rateHz, "
-                "rateSync, retrig, shape"},
+        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morph4, morph4d, morph5, morph5d, "
+                "morph6, morph6d, morphX, morphY, morphZ, muted, phase, rateHz, rateSync, retrig, shape"},
         {"Limiter", "bypassed, ceiling, dualIO, inputGain, muted, pan, release, threshold"},
         {"MIDI CC", "bypassed, controller, muted"},
         {"MIDI Keyboard", "bypassed, octave"},
@@ -237,26 +252,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
          "blend, bypassed, coarse, detune, dualIO, fine, fixedRate, glide, glideCurve, glideMode, legato, "
          "level, muted, octave, pan, "
          "phase, poly, pulseWidth, randomPhase, rateMode, unison, waveform, width"},
-        {"Parametric EQ",
-         "band10Freq, band10Gain, band10On, band10Q, band10Slope, band10Type, band11Freq, band11Gain, "
-         "band11On, band11Q, band11Slope, band11Type, band12Freq, band12Gain, band12On, band12Q, band12Slope, "
-         "band12Type, band13Freq, band13Gain, band13On, band13Q, band13Slope, band13Type, band14Freq, "
-         "band14Gain, band14On, band14Q, band14Slope, band14Type, band15Freq, band15Gain, band15On, band15Q, "
-         "band15Slope, band15Type, band16Freq, band16Gain, band16On, band16Q, band16Slope, band16Type, "
-         "band17Freq, band17Gain, band17On, band17Q, band17Slope, band17Type, band18Freq, band18Gain, "
-         "band18On, band18Q, band18Slope, band18Type, band19Freq, band19Gain, band19On, band19Q, band19Slope, "
-         "band19Type, band1Freq, band1Gain, band1On, band1Q, band1Slope, band1Type, band20Freq, band20Gain, "
-         "band20On, band20Q, band20Slope, band20Type, band21Freq, band21Gain, band21On, band21Q, band21Slope, "
-         "band21Type, band22Freq, band22Gain, band22On, band22Q, band22Slope, band22Type, band23Freq, "
-         "band23Gain, band23On, band23Q, band23Slope, band23Type, band24Freq, band24Gain, band24On, band24Q, "
-         "band24Slope, band24Type, band2Freq, band2Gain, band2On, band2Q, band2Slope, band2Type, band3Freq, "
-         "band3Gain, band3On, band3Q, band3Slope, band3Type, band4Freq, band4Gain, band4On, band4Q, "
-         "band4Slope, band4Type, band5Freq, band5Gain, band5On, band5Q, band5Slope, band5Type, band6Freq, "
-         "band6Gain, band6On, band6Q, band6Slope, band6Type, band7Freq, band7Gain, band7On, band7Q, "
-         "band7Slope, band7Type, band8Freq, band8Gain, band8On, band8Q, band8Slope, band8Type, band9Freq, "
-         "band9Gain, band9On, band9Q, band9Slope, band9Type, bypassed, dualIO, mix, muted, outputGain, pan"},
-        {"Phaser", "bypassed, centreFreq, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, snapX, "
-                   "snapY, snapZ"},
+        {"Parametric EQ", parametricEqParamIds()},
+        {"Phaser", "bypassed, centreFreq, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, "
+                   "snapX, snapY, snapZ"},
         {"Pitch Shifter", "bypassed, dualIO, feedback, fine, mix, muted, outputLevel, pan, pitch, shiftHz, "
                           "shiftMode, window"},
         {"Pluck",
@@ -274,9 +272,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Ring Modulator", "bypassed, character, drive, dualIO, mix, muted, outputLevel, oversampling, pan"},
         {"Sample & Hold", "bypassed, clock, holdMode, level, muted, offset, rate, slew, source, trigThreshold"},
         {"Sampler",
-         "attack, bypassed, chords, density, dualIO, end, feel, fine, glide, grainShape, grainSize, level, loop, mono, "
-         "muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, scan, spray, start, "
-         "stereoSpread, tone, voices"},
+         "attack, blend, bypassed, chords, density, detune, dualIO, end, feel, fine, glide, grainShape, grainSize, "
+         "level, loop, mono, muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, "
+         "sampleGlide, scan, spray, start, stereoSpread, tone, unison, voices, width"},
         {"Sequencer",
          "bpm, bypassed, chance, followSongKey, gate, rate, run, scale, scaleRoot, steps, syncToTransport, "
          "transpose, velocity"},
@@ -414,6 +412,7 @@ TEST(AIStateMapperTest, UntrustedPatchRejectsInternalOnlyModuleTypes) {
     internalTypes.add("Macro MIDI Out");
     internalTypes.add("Channel Strip");
     internalTypes.add("Master");
+    internalTypes.add("Drum Sequencer");
 
     for (const auto& type : internalTypes) {
         const juce::var json =

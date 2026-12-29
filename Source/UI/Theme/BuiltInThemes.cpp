@@ -14,6 +14,9 @@ Theme makeObsidian() {
     t.colors.surface = juce::Colour(0xff1B1F26);
     t.colors.surfaceHi = juce::Colour(0xff232833);
     t.colors.border = juce::Colour(0xff2A2F38);
+    t.colors.popoverGround = juce::Colour(0xff303743);
+    t.colors.popoverHover = juce::Colour(0xff3F4857);
+    t.colors.popoverEdge = juce::Colour(0xff717B8B);
     t.colors.accent = juce::Colour(0xff00D1FF);
     t.colors.accent2 = juce::Colour(0xff00D1FF);
     t.colors.audioWire = juce::Colour(0xffE8EDF2);
@@ -114,6 +117,9 @@ Theme makeNeon() {
     t.colors.surface = juce::Colour(0x991E1238);
     t.colors.surfaceHi = juce::Colour(0xb3301C56);
     t.colors.border = juce::Colour(0xff34215C);
+    t.colors.popoverGround = juce::Colour(0xff341F60);
+    t.colors.popoverHover = juce::Colour(0xff472C80);
+    t.colors.popoverEdge = juce::Colour(0xff8068B4);
     t.colors.accent = juce::Colour(0xffFF2BD6);
     t.colors.accent2 = juce::Colour(0xff22E0FF);
     t.colors.audioWire = juce::Colour(0xffFFFFFF);
@@ -221,6 +227,9 @@ Theme makeWarm() {
     t.colors.surface = juce::Colour(0xff2C2620);
     t.colors.surfaceHi = juce::Colour(0xff3A332A);
     t.colors.border = juce::Colour(0xff3E352B);
+    t.colors.popoverGround = juce::Colour(0xff453C31);
+    t.colors.popoverHover = juce::Colour(0xff564B3D);
+    t.colors.popoverEdge = juce::Colour(0xff908069);
     t.colors.accent = juce::Colour(0xffFF9E3D);
     t.colors.accent2 = juce::Colour(0xff9E5A1E);
     t.colors.audioWire = juce::Colour(0xffF2E8D5);
@@ -327,6 +336,9 @@ Theme makeDaylight() {
     t.colors.surface = juce::Colour(0xffFFFFFF);   // module cards / panels
     t.colors.surfaceHi = juce::Colour(0xffF1F3F5); // raised surface
     t.colors.border = juce::Colour(0xffCED4DA);    // hairline borders
+    t.colors.popoverGround = juce::Colour(0xffFFFFFF);
+    t.colors.popoverHover = juce::Colour(0xffE9ECEF);
+    t.colors.popoverEdge = juce::Colour(0xff868E96);
     t.colors.accent = juce::Colour(0xff4263EB);    // primary accent (indigo; white text on it reads 4.97:1)
     t.colors.accent2 = juce::Colour(0xff15AABF);   // secondary accent (cyan)
     t.colors.audioWire = juce::Colour(0xff212529); // audio signal wires (dark for contrast)

@@ -27,6 +27,7 @@ public:
     bool growsFromOpener() const override { return true; }
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 
     juce::String headlineText() const { return headline_.getText(); }
     juce::String detailText() const { return detail_.getText(); }

@@ -1,7 +1,9 @@
 // ParametricEQModule: parameters, ports and the band model. Rendering is in ParametricEQModuleProcess.cpp, the
 // band maths in ParametricEQFilterDesign.cpp. docs/modules/fx-modules.md#parametric-eq-module.
 #include "Modules/FX/ParametricEQModule.h"
+#include "Modules/FX/ParametricEQ/ParametricEQDynamics.h"
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
+#include "Modules/FX/ParametricEQ/ParametricEQPreview.h"
 #include "Modules/ModulationLaws.h"
 #include "Modules/ParameterText.h"
 
@@ -55,11 +57,14 @@ void setChoice(juce::AudioParameterChoice* param, int index) {
 // Parameter order is the saved model's contract for positional lookups (ModuleBase::addOutputLevelParameter): the
 // four shown bands' On/Freq/Gain/Q, Output, Muted, Mix and Pan keep the indices the four-band module gave them, and
 // everything this module grew is appended after Pan: bands 5-24's On/Freq/Gain/Q (band by band), then every band's
-// Type and Slope (band1Type, band1Slope, band2Type, ...). An old patch has none of the appended keys, so each keeps
+// Type and Slope (band1Type, band1Slope, band2Type, ...), then every band's eleven dynamic settings
+// (addDynamicsParameters), band by band. An old patch has none of the appended keys, so each keeps
 // its default: slots 1-4 default to the types they always had, so the old patch loads and sounds the same.
+// Inputs: 0-1 audio, 2-14 CV (2-5 the bells' bespoke curves), 15 Mix, 16 Pan, 17-76 bands 5-24's CV, 77-92 the keys.
 ParametricEQModule::ParametricEQModule()
-    : ModuleBase("Parametric EQ", kTotalInputChannels,
-                 2) { // 0-1 audio, 2-14 CV (2-5 the bells' bespoke curves), 15 Mix, 16 Pan
+    : ModuleBase("Parametric EQ", kTotalInputChannels, 2)
+    , preview(std::make_unique<synth::eq::EqPreview>())
+    , dynamics(std::make_unique<synth::eq::EqDynamics>()) {
     for (int b = 0; b < kOriginalBands; ++b)
         addBandParameters(b);
     addParameter(outputGainParam = new juce::AudioParameterFloat("outputGain", "Output", gainRange(), 0.0f,
@@ -71,6 +76,8 @@ ParametricEQModule::ParametricEQModule()
         addBandParameters(b);
     for (int b = 0; b < kMaxBands; ++b)
         addTypeAndSlopeParameters(b);
+    for (int b = 0; b < kMaxBands; ++b)
+        addDynamicsParameters(b);
     for (auto& band : bands)
         band.on->addListener(this);
     enableVisualBuffer(true);
@@ -80,6 +87,15 @@ ParametricEQModule::~ParametricEQModule() {
     for (auto& band : bands)
         band.on->removeListener(this);
 }
+
+bool ParametricEQModule::setPreview(const void* owner, const std::vector<synth::eq::EqSuggestedBand>& bandsToTry,
+                                    float amount) {
+    return preview->set(owner, bandsToTry, amount);
+}
+
+void ParametricEQModule::clearPreview(const void* owner) { preview->clear(owner); }
+
+bool ParametricEQModule::isPreviewShowing() const noexcept { return preview->isShowing(); }
 
 // The on/off parameter's display name doubles as the card's row label ("1 Low Shelf", not "Band 1 On").
 void ParametricEQModule::addBandParameters(int b) {
@@ -129,15 +145,23 @@ int ParametricEQModule::bandCvChannel(int band, int field) noexcept {
 juce::String ParametricEQModule::getInputPortLabel(int i) const {
     // Appended after the original four (ch2-5) so saved patches that modulate B2/B3 keep working; see
     // docs/modules/modulation.md#every-continuous-parameter-is-a-target. Bands 5-24's channels follow Pan and have no
-    // jack of their own.
+    // jack of their own; the keys' jacks follow Pan's on the card.
     const juce::String cv[] = {"B2 Freq", "B2 Gain", "B3 Freq", "B3 Gain", "B1 Freq", "B1 Gain", "B4 Freq", "B4 Gain",
                                "B1 Q",    "B2 Q",    "B3 Q",    "B4 Q",    "Output",  "Mix",     "Pan"};
-    if (i >= kFirstBandCvChannel && i < kTotalInputChannels) {
-        const int slot = i - kFirstBandCvChannel;
+    if (const int raw = i - kUndrawnJackBase; raw >= kFirstBandCvChannel && raw < kFirstKeyChannel) {
+        const int slot = raw - kFirstBandCvChannel;
         static constexpr const char* kField[kBandCvFields] = {"Freq", "Gain", "Q"};
         return "B" + juce::String(kOriginalBands + 1 + slot / kBandCvFields) + " " + kField[slot % kBandCvFields];
     }
-    return stereoInputLabel(i, kNumCvInputs, cv);
+    const int firstKeyJack = stereoVisibleInputCount(kNumCvInputs);
+    if (i < firstKeyJack)
+        return stereoInputLabel(i, kNumCvInputs, cv);
+    for (int raw = kFirstKeyChannel; raw < kTotalInputChannels; ++raw)
+        if (mapInputChannel(raw).visibleJackIndex == i) {
+            const juce::String name = "Key " + juce::String(sidechainKeyIndexOf(raw) + 1);
+            return isDualIO() ? name + ((raw - kFirstKeyChannel) % 2 == 0 ? " L" : " R") : name;
+        }
+    return {};
 }
 
 // The two bell bands sweep with their own laws (applyFreqCV, applyGainCV); every other knob follows the default.
@@ -171,16 +195,56 @@ std::vector<ModulationTarget> ParametricEQModule::getModulationTargets() const {
     return targets;
 }
 
-// Raw channels past Pan are reached only through a band's knob: they never take a jack, so each maps to a jack index
-// of its own beyond the visible ones.
+int ParametricEQModule::sidechainKeyIndexOf(int raw) const {
+    return raw >= kFirstKeyChannel && raw < kTotalInputChannels ? (raw - kFirstKeyChannel) / 2 : -1;
+}
+
+juce::uint32 ParametricEQModule::getShownKeys() const noexcept {
+    juce::uint32 shown = getSidechainKeyMask() & ((1u << kNumKeys) - 1u);
+    for (int key = 0; key < kNumKeys; ++key)
+        if ((shown & (1u << key)) == 0) {
+            shown |= 1u << key;
+            break;
+        }
+    return shown | 1u;
+}
+
+int ParametricEQModule::getVisibleInputPortCount() const {
+    int keys = 0;
+    for (auto shown = getShownKeys(); shown != 0; shown &= shown - 1)
+        ++keys;
+    return stereoVisibleInputCount(kNumCvInputs) + keys * (isDualIO() ? 2 : 1);
+}
+
+// Raw channels past Pan up to the keys are reached only through a band's knob: they never take a jack, so each maps to
+// a jack index of its own past every jack, and so does a key that is not shown. The shown keys take the jacks after
+// Pan in order, with no gap, each split or joined with the Dual I/O toggle as the audio pair is.
 LogicalPort ParametricEQModule::mapInputChannel(int raw) const {
     if (raw < kFirstBandCvChannel)
         return mapStereoPairInput(raw, kNumCvInputs);
     LogicalPort port;
-    port.visibleJackIndex = raw;
+    port.visibleJackIndex = kUndrawnJackBase + raw;
     port.role = PortRole::ModCV;
     port.isPolyGroupHead = true;
     port.polyVoiceSpan = 1;
+    const int key = sidechainKeyIndexOf(raw);
+    if (key < 0)
+        return port;
+
+    port.role = PortRole::Sidechain;
+    const int leg = (raw - kFirstKeyChannel) % 2;
+    if (!isDualIO()) {
+        port.visibleJackIndex -= leg;
+        port.isPolyGroupHead = leg == 0;
+        port.polyVoiceSpan = leg == 0 ? 2 : 1;
+    }
+    const auto shown = getShownKeys();
+    if ((shown & (1u << key)) != 0) {
+        int before = 0;
+        for (int k = 0; k < key; ++k)
+            before += (int)((shown >> k) & 1u);
+        port.visibleJackIndex = stereoVisibleInputCount(kNumCvInputs) + (isDualIO() ? before * 2 + leg : before);
+    }
     return port;
 }
 
@@ -240,6 +304,9 @@ void ParametricEQModule::setBandEnabled(int band, bool enabled) {
         return;
     bands[(size_t)band].on->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
     kept[(size_t)band].store(false, std::memory_order_relaxed);
+    // A deleted band's audition would otherwise sound again the moment its slot is reused.
+    if (int heard = audition.load(std::memory_order_relaxed); !enabled && heard >= 0 && heard % kMaxBands == band)
+        audition.compare_exchange_strong(heard, -1, std::memory_order_relaxed);
 }
 
 void ParametricEQModule::setBandSwitchedOff(int band) {
@@ -269,16 +336,28 @@ bool ParametricEQModule::isBandShown(int band) const {
 }
 
 // Only an off band's mark is saved: an on band is shown by its parameter, and a fresh or older EQ saves nothing. The
-// band numbers are 1-based, as the parameter ids are.
+// band and key numbers are 1-based, as the parameter ids and the jacks are.
 juce::var ParametricEQModule::getExtraState() const {
     juce::Array<juce::var> off;
     for (int b = 0; b < kMaxBands; ++b)
         if (kept[(size_t)b].load(std::memory_order_relaxed) && !bands[(size_t)b].on->get())
             off.add(b + 1);
-    if (off.isEmpty())
+    juce::Array<juce::var> picked;
+    for (int key = 0; key < kNumKeys; ++key)
+        if (const auto& pick = pickedKeys[(size_t)key]; pick.sourceUuid.isNotEmpty()) {
+            auto* entry = new juce::DynamicObject();
+            entry->setProperty("key", key + 1);
+            entry->setProperty("source", pick.sourceUuid);
+            entry->setProperty("name", pick.sourceName);
+            picked.add(juce::var(entry));
+        }
+    if (off.isEmpty() && picked.isEmpty())
         return {};
     auto* obj = new juce::DynamicObject();
-    obj->setProperty("keptOff", off);
+    if (!off.isEmpty())
+        obj->setProperty("keptOff", off);
+    if (!picked.isEmpty())
+        obj->setProperty("pickedKeys", picked);
     return juce::var(obj);
 }
 
@@ -289,6 +368,20 @@ void ParametricEQModule::setExtraState(const juce::var& state) {
         for (const auto& v : *list)
             if (const int b = (int)v - 1; isValidBand(b) && (v.isInt() || v.isInt64() || v.isDouble()))
                 kept[(size_t)b].store(true, std::memory_order_relaxed);
+    pickedKeys = {};
+    if (const auto* list = state.getProperty("pickedKeys", {}).getArray())
+        for (const auto& v : *list)
+            setPickedKey((int)v.getProperty("key", 0) - 1,
+                         {v.getProperty("source", {}).toString(), v.getProperty("name", {}).toString()});
+}
+
+ParametricEQModule::PickedKey ParametricEQModule::getPickedKey(int key) const {
+    return key >= 0 && key < kNumKeys ? pickedKeys[(size_t)key] : PickedKey{};
+}
+
+void ParametricEQModule::setPickedKey(int key, const PickedKey& picked) {
+    if (key >= 0 && key < kNumKeys)
+        pickedKeys[(size_t)key] = picked;
 }
 
 void ParametricEQModule::setBandFreq(int band, float freqHz) {
@@ -356,6 +449,7 @@ int ParametricEQModule::addBand(float freqHz, BandType type) {
     setBandFreq(band, freqHz);
     setBandGain(band, 0.0f);
     setBandQ(band, kDefaultQ);
+    resetBandDynamics(band);
     setBandEnabled(band, true);
     return band;
 }

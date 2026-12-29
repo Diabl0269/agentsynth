@@ -3,6 +3,7 @@
 #include "DrumKitPadVoice.h"
 #include "DrumKitPads.h"
 #include "DrumPadHits.h"
+#include "DrumPadPitch.h"
 #include "DrumVoices.h"
 #include "Modules/ModSlotHost.h"
 #include "Modules/ModTargetList.h"
@@ -42,6 +43,8 @@ class DrumKitModule
     , private juce::AudioProcessorParameter::Listener {
 public:
     static constexpr int kNumChannels = 2;
+    /** Appended after the pad parameters, so every older parameter keeps its index. */
+    static constexpr const char* kFollowSongKeyId = "followSongKey";
     /** Level, then each group knob in declaration order (a group cable is read when a pad of the group is struck).
         Append only: saved cables keep their channel. */
     static constexpr std::array<synth::ModTargetSpec, 23> kModTargets{{
@@ -158,7 +161,22 @@ public:
     /** The scale the card's pad Tune knobs land on: the song key while `followSong`, else `key` (none: any semitone).
      *  Never changes how a pad sounds. */
     void setTuneScale(bool followSong, const std::optional<synth::MusicalScale>& key);
-    /** Makes pad `index` play `file` (decoded now); false when it cannot be read. */
+    // ---- Following the song key ----
+    /** The kit's switch; a new kit has it on, a saved one without the value off. */
+    juce::AudioParameterBool& followSongKeyParameter() const noexcept { return *followParam_; }
+    bool followsSongKey() const noexcept;
+    void applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) override;
+    /** Pad `index`'s own switch; false when it already read so. */
+    bool setPadFollowsKey(int index, bool follows);
+    /** The note pad `index`'s file was recorded at (-1: unknown); false when it already read so. */
+    bool setPadRoot(int index, int note);
+    /** Pad `index`'s own note, or why it has none. */
+    synth::drums::PadPitch padPitch(int index) const;
+    /** What pad `index` sounds with `songKey` as the song's key; its own note when it does not follow. Only
+        meaningful while padPitch(index).pitched is Yes. */
+    int soundingNote(int index, const std::optional<synth::MusicalScale>& songKey) const;
+    /** Makes pad `index` play `file` (decoded now; its root note is read from the name); false when it cannot be read.
+     */
     bool setPadFile(int index, const juce::File& file);
     /** Every pad plays the loaded kit (its region for the pad's sound, the built-in drum without one). */
     void fillPadsWithKit();
@@ -249,6 +267,8 @@ private:
 
     // Pads, audio thread (DrumKitModulePadAudio.cpp)
     void acquirePads() noexcept;
+    void readSongKey() noexcept;
+    int shiftFor(bool padFollows, float ownNote) const noexcept;
     void pollGroupLinks() noexcept;
     PadValues padValuesAt(int index, int sound, const juce::AudioBuffer<float>& cv, int sample) const noexcept;
     void triggerNote(int note, float velocity, const juce::AudioBuffer<float>& cv, int sample) noexcept;
@@ -275,6 +295,9 @@ private:
     int firstFreeModSlot() const;
 
     juce::AudioParameterFloat* levelParam = nullptr;
+    juce::AudioParameterBool* followParam_ = nullptr;
+    synth::MusicalScale songKey_; // audio thread: this block's key, when hasSongKey_
+    bool hasSongKey_ = false;     // audio thread: the kit follows and the song has a key
     std::array<juce::AudioParameterBool*, kNumGroups> recorded_{};
     std::array<bool, kNumGroups> lastRecorded_{}; // message thread
     synth::ModTargetList mods_{kModTargets};

@@ -3,13 +3,13 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/SnapshotRemoval.h"
 #include "SnapshotsCard.h"
 #include "SnapshotsPanel.h"
 #include "UI/Graph/CardOrder.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -42,10 +42,17 @@ juce::String SnapshotPanels::uuidOf(const SnapshotsCard& card) {
     return "node:" + juce::String(id.uid);
 }
 
-// The app's hook has the timeline, so a lane on the ring goes too; without it (an editor on its own) there is none.
+void SnapshotPanels::removeLanesToo(TimelineDoc& doc, AppUndoManager& undo) {
+    removeAll_ = [this, &doc, &undo](NodeID node) {
+        auto& graph = editor_.getAudioEngine().getGraph();
+        undo.recordCombinedChange(graph, doc, [&] { removeAllSnapshots(graph, doc, node); });
+    };
+}
+
+// An editor on its own has no timeline, so no lane to look for.
 void SnapshotPanels::removeSnapshots(NodeID node) {
-    if (removeAll) {
-        removeAll(node);
+    if (removeAll_) {
+        removeAll_(node);
         return;
     }
     auto& graph = editor_.getAudioEngine().getGraph();
@@ -154,15 +161,13 @@ bool SnapshotPanels::paintButtonDot(juce::Graphics& g, const graph_editor_types:
     const auto* snapshots = cardFor(NodeID{cable.destNodeId});
     if (snapshots == nullptr || !snapshots->isSnapChannel(cable.destChannel))
         return false;
-    const auto focused = editor_.getPortPanel().highlightedCable();
-    const float alpha = focused.has_value() && *focused != cable.id ? kPortPanelDimAlpha : 1.0f;
     const auto disc = [&](float radius, juce::Colour colour) {
         g.setColour(colour);
         g.fillEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(cable.p2));
     };
     disc(SnapshotsButton::kDotRadius + SnapshotsButton::kDotGap,
          synth::theme::windowBackgroundFor(synth::theme::themeOf(editor_)));
-    disc(SnapshotsButton::kDotRadius, editor_.colourForCable(cable).withMultipliedAlpha(alpha));
+    disc(SnapshotsButton::kDotRadius, SnapshotsPanel::cableEndColour(editor_, cable));
     return true;
 }
 

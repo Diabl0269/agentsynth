@@ -40,6 +40,8 @@ steps:
   - key: {keys: right}
   - key: {keys: right}
   - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
   - wait: {settleMs: 300}
   - key: {keys: right}
   - expect: {id: timelineTopBarRing, topBarRing: "Snap"}

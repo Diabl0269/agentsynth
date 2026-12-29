@@ -1,0 +1,86 @@
+# The drum machine's rows and lanes are reachable from the keyboard alone (FRO3306).
+# Opens the Drum Kit clip, adds a kick hit, shows the Loudness lane from the chips, then: Tabs from the last drum's Solo
+# into the lane, lowers the hit with Down, undoes a step, leaves with Alt+Right; then steps up the drums' Solo, Mute and
+# name (the grid scrolls to them) and mutes a drum with Return.
+record: true
+motion: true
+pop_check: {off: "the pop watch between keys drops keyboard focus out of the editor, so the clips carry the motion"}
+save_project: drum-keyboard-lanes
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+shift+t}
+  - wait: {}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {}
+  - key: {keys: tab}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, hasFocus: true, within_ms: 1500}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: drumMachineState, contains: {velocities: "36:0=100"}, within_ms: 1500}
+  - key: {keys: shift+tab}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Lanes, within_ms: 1500}
+  - key: {keys: return}
+  - wait: {}
+  - screenshot: {name: 01-lane-open}
+  - key: {keys: shift+tab}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Loudness lane, within_ms: 1500}
+  - key: {keys: shift+tab}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Solo Cowbell, within_ms: 1500}
+  - screenshot: {name: 02-last-solo}
+  - key: {keys: tab}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Loudness lane, within_ms: 1500}
+  - screenshot: {name: 03-lane-focused}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - wait: {}
+  - expect: {id: drumMachineState, contains: {velocities: "36:0=60"}, within_ms: 1500}
+  - screenshot: {name: 04-lane-lowered}
+  - mark: {check: 1, name: lane-value-down}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - expect: {id: drumMachineState, contains: {velocities: "36:0=65"}, within_ms: 1500}
+  - expect: {id: drumMachineState, focused: Loudness lane}
+  - key: {keys: alt+right}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Lanes, within_ms: 1500}
+  - key: {keys: shift+tab}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Loudness lane, within_ms: 1500}
+  - key: {keys: shift+tab}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Solo Cowbell, within_ms: 1500}
+  - glide: {name: row-scroll, frames: 14, do: {key: {keys: up}}}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Solo Cymbal, within_ms: 1500}
+  - screenshot: {name: 05-row-above}
+  - key: {keys: shift+tab}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Mute Cymbal, within_ms: 1500}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: drumRowMute49, toggleState: true, within_ms: 1500}
+  - screenshot: {name: 06-row-muted}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: drumRowMute49, toggleState: false, within_ms: 1500}
+  - key: {keys: shift+tab}
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Cymbal row, within_ms: 1500}
+  - screenshot: {name: 07-row-name}
+  - mark: {check: 2, name: drum-name-focused}

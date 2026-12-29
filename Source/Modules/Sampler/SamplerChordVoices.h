@@ -8,6 +8,11 @@
 
 namespace synth::sampler {
 
+class GrainFeed;
+
+/** How long a Granular note (the one cloud or a chord voice) takes to fade out once released. */
+constexpr double kGranularReleaseSeconds = 0.030;
+
 /** What every chord voice shares for one output sample. `spawn.increment` is ignored (each voice has its own). */
 struct ChordFrame {
     const float* srcL = nullptr;
@@ -20,7 +25,8 @@ struct ChordFrame {
     double rateRatio = 1.0;        // source rate / engine rate
     bool reverse = false;
     bool emptyRegion = false;
-    double scanStep = 0.0; // frames the scan offset moves per sample while a note is held
+    double scanStep = 0.0;    // frames the scan offset moves per sample while a note sounds
+    float releaseStep = 1.0f; // envelope fall per sample of a released voice
 };
 
 /** Up to kMaxVoices held notes, each its own cloud, envelope, grain clock and scan offset. Audio thread only. */
@@ -48,6 +54,12 @@ public:
      *  of the envelopes (the caller's loudness normaliser). */
     float render(const ChordFrame& frame, juce::Random& spray, juce::Random& motion, float& left,
                  float& right) noexcept;
+
+    /** Voice i reports its grains to `feed` as slot i + 1. Before rendering. */
+    void setReporter(GrainFeed& feed) noexcept;
+    /** Publishes each voice's level and read centre; `position` and the region are in frames, `length` the sample's
+     *  last frame. */
+    void publish(GrainFeed& feed, double position, double regionEnd, double regionLength, double length) const noexcept;
 
 private:
     struct Voice {

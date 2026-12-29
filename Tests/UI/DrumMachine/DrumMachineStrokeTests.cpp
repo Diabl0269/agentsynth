@@ -224,20 +224,20 @@ TEST(DrumMachineStrokeTest, AStrokeAuditionsAtMostOneHitEveryFortyMilliseconds) 
     EXPECT_LT(f.auditions.size(), 2u * 16u) << "a burst of sixteen cells in a few milliseconds is throttled";
 }
 
-TEST(DrumMachineStrokeTest, ShiftRightCarriesAHitAndShiftLeftOverAnEmptyCellErases) {
+TEST(DrumMachineStrokeTest, CommandRightCarriesAHitAndCommandLeftOverAnEmptyCellErases) {
     StrokeFixture f;
     f.addHit(38, 2);
     f.settle();
     f.grid.setFocusCell({f.grid.rowOfPitch(38), 2});
-    const auto shiftRight = juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::shiftModifier, 0);
-    EXPECT_TRUE(f.grid.keyPressed(shiftRight));
-    EXPECT_TRUE(f.grid.keyPressed(shiftRight));
+    const auto right = juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::commandModifier, 0);
+    EXPECT_TRUE(f.grid.keyPressed(right));
+    EXPECT_TRUE(f.grid.keyPressed(right));
     EXPECT_EQ(f.countAt(38), 3) << "the hit is carried onto steps 3 and 4";
     EXPECT_EQ(f.grid.getFocusCell().step, 4);
     f.grid.setFocusCell({f.grid.rowOfPitch(38), 6});
-    const auto shiftLeft = juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0);
-    EXPECT_TRUE(f.grid.keyPressed(shiftLeft)); // from empty step 6 onto empty step 5: nothing to erase
-    EXPECT_TRUE(f.grid.keyPressed(shiftLeft)); // onto step 4: erases the hit
+    const auto left = juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::commandModifier, 0);
+    EXPECT_TRUE(f.grid.keyPressed(left)); // from empty step 6 onto empty step 5: nothing to erase
+    EXPECT_TRUE(f.grid.keyPressed(left)); // onto step 4: erases the hit
     EXPECT_EQ(f.countAt(38), 2);
 }
 

@@ -1,10 +1,13 @@
 #pragma once
 
+#include "MacroFaceHeader.h"
 #include "Modules/CardLayout.h"
 #include <array>
 #include <functional>
 #include <optional>
 #include <set>
+
+class ModuleBase;
 
 namespace synth {
 
@@ -22,6 +25,7 @@ struct MacroFace {
     double widthStep = 1.0;
     /** Every param item's `node` names the member that owns the parameter (a uuid in a project). */
     CardLayout layout;
+    MacroFaceHeader header;
 
     static bool isWidthStep(double width);
 
@@ -35,9 +39,12 @@ struct MacroFace {
     void remapNodes(const std::function<std::optional<juce::String>(const juce::String&)>& map);
 
     bool operator==(const MacroFace& other) const noexcept {
-        return widthStep == other.widthStep && layout == other.layout;
+        return widthStep == other.widthStep && layout == other.layout && header == other.header;
     }
 };
+
+/** True when a face can show `param` of `module` as a plain control (a knob, fader, switch or choice). */
+bool macroFaceDraws(const ModuleBase& module, const juce::RangedAudioParameter& param);
 
 /** Answers the paramIds of a built-in, non-port module node by uuid; nullopt for anything else. */
 using MacroFaceParamLookup = std::function<std::optional<juce::StringArray>(const juce::String& nodeUuid)>;

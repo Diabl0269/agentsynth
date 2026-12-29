@@ -11,7 +11,7 @@ namespace {
 constexpr float kLabelFontSize = 8.5f;
 constexpr int kLabelWidth = 40;
 constexpr int kLabelHeight = 11;
-constexpr int kLabelInset = 3;
+constexpr int kLabelInset = 4;
 constexpr int kLabelsGone = 3 * kLabelHeight; // shorter than this the three labels would overlap
 constexpr int kLabelsWhole = 40;              // the default lane row
 const float kDash[] = {4.0f, 3.0f};

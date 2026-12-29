@@ -1,3 +1,4 @@
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/FX/BitcrusherModule.h"
 #include "Modules/FX/ChorusModule.h"
 #include "Modules/FX/CompressorModule.h"
@@ -5,7 +6,6 @@
 #include "Modules/FX/FlangerModule.h"
 #include "Modules/FX/GateModule.h"
 #include "Modules/FX/LimiterModule.h"
-#include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/PhaserModule.h"
 #include "Modules/FX/PitchShifterModule.h"
 #include "Modules/FX/ReverbModule.h"
@@ -77,9 +77,9 @@ TEST_F(ModuleBypassTest, BypassedEffectPassesAudioThrough) {
     // Create a buffer with the right number of input channels
     int numChannels = filter.getTotalNumInputChannels();
     // 8 voice audio + 3 shared CV + the 8-wide Audio R block added in #219 + the 8-wide Pitch block
-    // and the Key Track CV above it, then the Custom type's four CV channels.
+    // and the Key Track CV above it, then the Custom type's CV channels (Morph X..6).
     EXPECT_EQ(numChannels, FilterModule::kNumChannels);
-    EXPECT_EQ(numChannels, 36);
+    EXPECT_EQ(numChannels, 39);
 
     juce::AudioBuffer<float> buffer(numChannels, blockSize);
     // juce::AudioBuffer's constructor does NOT zero its memory, and FilterModule reads channels 1-3
@@ -753,7 +753,8 @@ TEST(FXBypassTest, PitchShifterMuteSilencesOutput) {
 // --- Parametric EQ --- (6 channels: audio on 0+1, CV on 2-5)
 
 TEST(FXBypassTest, ParametricEQBypassPassesDryAudio) {
-    ParametricEQModule module;
+    const auto owned = synth::AIStateMapper::createModule("Parametric EQ");
+    auto& module = dynamic_cast<ModuleBase&>(*owned);
     module.prepareToPlay(44100.0, 512);
 
     juce::AudioBuffer<float> buffer(6, 512);
@@ -775,7 +776,8 @@ TEST(FXBypassTest, ParametricEQBypassPassesDryAudio) {
 
 // The EQ's CV jacks are inputs only (two outputs), so bypass leaves them as the graph handed them in.
 TEST(FXBypassTest, ParametricEQBypassLeavesInputOnlyCVChannels) {
-    ParametricEQModule module;
+    const auto owned = synth::AIStateMapper::createModule("Parametric EQ");
+    auto& module = dynamic_cast<ModuleBase&>(*owned);
     module.prepareToPlay(44100.0, 512);
 
     juce::AudioBuffer<float> buffer(6, 512);
@@ -794,7 +796,8 @@ TEST(FXBypassTest, ParametricEQBypassLeavesInputOnlyCVChannels) {
 }
 
 TEST(FXBypassTest, ParametricEQMuteSilencesOutput) {
-    ParametricEQModule module;
+    const auto owned = synth::AIStateMapper::createModule("Parametric EQ");
+    auto& module = dynamic_cast<ModuleBase&>(*owned);
     module.prepareToPlay(44100.0, 512);
 
     juce::AudioBuffer<float> buffer(6, 512);

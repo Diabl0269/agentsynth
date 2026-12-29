@@ -15,6 +15,7 @@
 #include "UI/Graph/ModDot/ModSourceCatalog.h"
 #include "UI/Graph/ModMatrixEndpoints.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ParameterHand.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorSections.h"
 #include "UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h"
@@ -484,9 +485,9 @@ float MainComponent::getNodeParameter(const juce::String& uuid, const juce::Stri
     return param != nullptr ? param->convertFrom0to1(param->getValue()) : 0.0f;
 }
 
-// The canvas knobs' own undo idiom (one gesture from the press to the release), driven here directly rather than
-// through begin/endChangeGesture. The write itself still notifies, so the card follows live. An End whose parameter is
-// gone still ends the gesture.
+// The canvas knobs' own undo idiom (one gesture from the press to the release), with the parameter gesture held for the
+// same stretch so automation record hears the move. The write itself notifies, so the card follows live. An End whose
+// parameter is gone still ends both.
 void MainComponent::setNodeParameter(const juce::String& uuid, const juce::String& paramId, float value,
                                      synth::ui::ParameterEditPhase phase) {
     auto* node = findNodeByUuid(uuid);
@@ -494,15 +495,23 @@ void MainComponent::setNodeParameter(const juce::String& uuid, const juce::Strin
     using Phase = synth::ui::ParameterEditPhase;
     auto& graph = audioEngine.getGraph();
     if (param == nullptr) {
-        if (phase == Phase::End)
+        if (phase == Phase::End) {
+            nodeParameterHand_.reset();
             undoManager.endGesture(graph, nodeParameterGesture_);
+        }
         return;
     }
     if (phase == Phase::Begin)
         nodeParameterGesture_ = undoManager.beginGesture(graph);
     else if (phase == Phase::Once)
         undoManager.captureBeforeState(graph);
+    if (phase == Phase::Begin || phase == Phase::Once) {
+        nodeParameterHand_.reset();
+        nodeParameterHand_ = synth::ui::holdParameter(graph, node->nodeID, paramId);
+    }
     param->setValueNotifyingHost(param->convertTo0to1(value));
+    if (phase == Phase::End || phase == Phase::Once)
+        nodeParameterHand_.reset();
     if (phase == Phase::End)
         undoManager.endGesture(graph, nodeParameterGesture_);
     else if (phase == Phase::Once)
@@ -534,7 +543,7 @@ void MainComponent::showNodeOnCanvas(const juce::String& uuid) {
 }
 
 //==============================================================================
-// Sections -> amount lanes (docs/timeline/automation.md#migration-from-sections)
+// Sections -> amount lanes (docs/timeline/modulators.md#migration-from-sections)
 
 // A `level` lane the sections UI drew as an LFO's band rather than as a lane row: the LFO modulates another
 // lane on the same track, and nothing modulates the level lane itself.

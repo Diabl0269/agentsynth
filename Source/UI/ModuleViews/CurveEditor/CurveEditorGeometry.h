@@ -52,6 +52,8 @@ public:
     /** A node dot's drawn radius, and the widest it grows (selected or hovered, plus its 2 px outline). */
     static constexpr float kNodeRadiusPx = 5.0f;
     static constexpr float kNodeMaxExtentPx = kNodeRadiusPx + 1.5f + 1.0f;
+    /** Half the side of a corner, the radius of a smooth point, where corners are drawn as squares. */
+    static constexpr float kCornerRadiusPx = 4.0f;
     /** Horizontal inset so the first and last node (at the component's left and right ends) draw whole. */
     static constexpr float kNodeInsetPx = 8.0f;
     static_assert(kNodeInsetPx >= kNodeMaxExtentPx, "the inset must hold a whole dot");

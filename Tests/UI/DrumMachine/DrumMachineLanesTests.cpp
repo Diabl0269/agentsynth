@@ -7,7 +7,6 @@
 #include "DrumDocFollower.h"
 #include "DrumMachineGrooveFixture.h"
 #include "UI/DrumMachine/DrumCellMarks.h"
-#include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
@@ -679,7 +678,7 @@ TEST(DrumMachineVelocityGlide, AnEditLandsAtOnceAndAnUndoGlidesTheFillAndFadesTh
 TEST(DrumMachineVelocityGlide, ASecondUndoMidGlideStartsFromWhereTheFillIsDrawn) {
     GlideFixture f;
     f.accent();
-    f.grid.keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0));
+    f.grid.keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier, 0));
     f.grid.finishMotionsForTest();
     ASSERT_FLOAT_EQ(f.drawn(), 117.0f);
     ASSERT_TRUE(f.undo.undo()); // 117 -> 127
@@ -781,7 +780,7 @@ struct DrumBed {
     bool restore(bool forward) { return forward ? undo.redo() : undo.undo(); }
 };
 
-/** The hit's fill, edited from the keyboard: Shift+Enter accents it (100 to 127 and the tick), Shift+Down steps the
+/** The hit's fill, edited from the keyboard: Shift+Enter accents it (100 to 127 and the tick), Cmd+Down steps the
  *  loudness down (100 to 90). */
 class DrumGridHitSurface : public Surface {
 public:
@@ -791,7 +790,8 @@ public:
     }
     void move() override {
         const auto mods = accent_ ? juce::KeyPress::returnKey : juce::KeyPress::downKey;
-        bed_.grid.keyPressed(juce::KeyPress(mods, juce::ModifierKeys::shiftModifier, 0));
+        bed_.grid.keyPressed(
+            juce::KeyPress(mods, accent_ ? juce::ModifierKeys::shiftModifier : juce::ModifierKeys::commandModifier, 0));
         bed_.grid.finishMotionsForTest();
     }
     bool undo() override { return bed_.restore(false); }

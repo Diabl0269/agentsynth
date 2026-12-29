@@ -1,6 +1,8 @@
 // ShapeListEditor.cpp -- the shape editor window's content: layout, selection, the curve editor wiring and the
 // buttons. The chips are in ShapeListEditorInternal.h.
 #include "ShapeListEditor.h"
+#include "Formula/ShapeFormulaRow.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "PitchGridRows.h"
 #include "ShapeDrawing.h"
 #include "ShapeListEditorInternal.h"
@@ -12,6 +14,7 @@
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/ModuleViews/CurveEditor/CurveGrid.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
 #include "UI/Settings/AccountButtonStyle.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -22,20 +25,19 @@
 
 namespace synth::ui {
 
+std::optional<curvegrid::AxisGuides> ShapeListAdapter::getAxisGuides() const { return std::nullopt; }
+
 namespace {
 constexpr int kMargin = 14;
 constexpr int kGap = 8;
 constexpr int kMapSize = 340;
 constexpr int kButtonHeight = 28;
 constexpr int kToolbarHeight = 26;
-constexpr int kBottomBarHeight = 36;
 constexpr float kMinButtonPad = ShapeDrawPenButton::kMinSidePad; // Windows fonts need only 3 in the Ring row
 constexpr float kMaxButtonPad = 14.0f;
 constexpr int kPollHz = 10;
 constexpr int kStatusHeight = 36;
 constexpr juce::uint32 kStatusShowMs = 4000;
-
-constexpr const char* kPickADotFirst = "This is the blend: pick a dot first";
 
 void styleButton(juce::TextButton& button, const juce::String& explanation) {
     button.setTitle(button.getButtonText());
@@ -101,6 +103,12 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     curve_.onInsertRefused = [this](const juce::String& why) { showStatus(why); };
     shownCurve_ = std::make_unique<ShownShapeCurve>(curve_, controller_, *adapter_);
     shownCurve_->setDescription(curveDescription(*adapter_));
+    shownCurve_->onGesture = [this](bool open) {
+        if (open)
+            finishTyping();
+        else
+            showFormula();
+    };
     shownCurve_->onEdited = [this] {
         shapes_ = adapter_->getShapes();
         lastGeneration_ = adapter_->getGeneration();
@@ -161,6 +169,12 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
         addAndMakeVisible(*perNote_);
     }
 
+    if (libraryKind() == synth::shapes::ShapeKind::Lfo) {
+        curve_.setCornersEditable(true);
+        buildFormulaRow(order - 1);
+        doneButton_.setExplicitFocusOrder(order);
+    }
+
     controller_.onSelect = [this](int) { followSelection(); };
     map_.onCursorSelected = [this](bool) { followSelection(); };
     controller_.onFollowFrame = [this] { shownCurve_->sync(); };
@@ -198,6 +212,13 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     };
     map_.setEditItemShown(false); // a press already selected the dot; there is no separate edit step here
     map_.showMenu = [this](juce::PopupMenu& menu, juce::Rectangle<int> area) { showMenuNow(menu, area); };
+    map_.extendMenu = [this](juce::PopupMenu& menu) {
+        juce::Component::SafePointer<ShapeListEditor> safe(this);
+        menu.addItem(ShapeMapController::kFourCornersText, [safe] {
+            if (safe != nullptr)
+                safe->controller_.fourCorners();
+        });
+    };
     map_.onStripMenu = [this](MorphMap::Axis axis, juce::Rectangle<int> area) {
         if (onStripMenu)
             onStripMenu(axis, area);
@@ -246,6 +267,7 @@ void ShapeListEditor::stepChipColourGlideForTest(double ms) {
 ShapeDrawRange ShapeListEditor::getDrawRange() const { return adapter_->getDrawRange(); }
 
 void ShapeListEditor::setSelected(int index) {
+    finishTyping();
     if (index < 0 && adapter_->hasCursor())
         map_.selectCursor();
     else
@@ -253,11 +275,13 @@ void ShapeListEditor::setSelected(int index) {
     followSelection();
 }
 
-/** The map holds the selection; the chips, the curve and the buttons follow it. */
+/** The map holds the selection; the chips, the curve, its formula and the buttons follow it. */
 void ShapeListEditor::followSelection() {
+    finishTyping(); // it goes to the shape it was typed on
     selected_ = controller_.shownShape();
     chips_->setSelected(selected_);
     shownCurve_->sync();
+    showFormula();
     updateButtonStates();
 }
 
@@ -300,7 +324,7 @@ void ShapeListEditor::timerCallback() {
     }
     pollResponse();
     controller_.pollCursor(); // the map's cursor follows Morph X/Y modulation, at display rate while it moves
-    if (map_.is3D() != laidOut3D_)
+    if (map_.is3D() != laidOut3D_ || map_.getShownDirections() != laidOutDirections_)
         resized(); // the map's height follows its margins
     if (pitchRows_ != nullptr)
         pitchRows_->poll();
@@ -351,6 +375,7 @@ void ShapeListEditor::updateButtonStates() {
 
 /** One button press as one undo step: the mutation runs between beginEdit and endEdit. */
 void ShapeListEditor::edit(const std::function<void(std::vector<ShapeItem>&)>& mutate) {
+    finishTyping();
     adapter_->beginEdit();
     mutate(shapes_);
     adapter_->setShapes(shapes_);
@@ -400,6 +425,8 @@ bool ShapeListEditor::keyPressed(const juce::KeyPress& key) {
         return true;
     if (pickToolFromKey(key))
         return true;
+    if (curve_.hasCorners() && curve_.hasKeyboardFocus(true) && isMenuKeyFrom(toolKeys_.getAnchor(), key))
+        return curve_.showPointMenuForKeyboard();
     if (key != juce::KeyPress::escapeKey)
         return onAppShortcut && onAppShortcut(key);
     if (onDone)
@@ -430,17 +457,23 @@ void ShapeListEditor::paint(juce::Graphics& g) {
 
 void ShapeListEditor::resized() {
     auto area = getLocalBounds().reduced(kMargin);
-    auto bottom = area.removeFromBottom(perNote_ != nullptr ? PerNoteBar::kHeight : kBottomBarHeight);
+    auto bottom = area.removeFromBottom(bottomBarHeight());
     area.removeFromBottom(kGap);
     doneButton_.setBounds(
-        bottom.removeFromRight(96).removeFromTop(kBottomBarHeight).withSizeKeepingCentre(96, kButtonHeight));
+        bottom.removeFromRight(96).removeFromTop(PerNoteBar::kRowHeight).withSizeKeepingCentre(96, kButtonHeight));
     bottom.removeFromRight(kGap);
     if (perNote_ != nullptr)
         perNote_->setBounds(bottom);
+    if (formula_ != nullptr) // under the curve, as wide as what is left of Done
+        formula_->setBounds(bottom.withTrimmedLeft(kMapSize + kMargin));
 
     auto left = area.removeFromLeft(kMapSize);
     laidOut3D_ = map_.is3D();
-    const int mapHeight = MorphMap::squareHeightFor(kMapSize, laidOut3D_); // the plot stays square
+    laidOutDirections_ = map_.getShownDirections();
+    int extraBars = 0;
+    for (unsigned bits = laidOutDirections_; bits != 0; bits >>= 1)
+        extraBars += (int)(bits & 1u);
+    const int mapHeight = MorphMap::squareHeightFor(kMapSize, laidOut3D_, extraBars); // the plot stays square
     map_.setBounds(left.removeFromTop(juce::jmin(left.getHeight(), mapHeight)));
     statusLabel_.setBounds(left.removeFromTop(kStatusHeight).withTrimmedTop(kGap));
     area.removeFromLeft(kMargin);

@@ -29,7 +29,9 @@ MixerEq          MixerResetMeters MixerAddBus
 ```
 
 Appended after these (see [chrome](chrome.md#snap-mode-picker)): `ToolbarSearch`, the three clip sizing glyphs and the Snap
-mode picker's `SnapModeBoth`, `SnapModeTime` and `SnapModeLevel`.
+mode picker's `SnapModeBoth`, `SnapModeTime` and `SnapModeLevel`, then `ClipKeepOnly` (a crop mark: Keep only this in the
+audio clip editor) and its `ClipReverse` (a triangle
+pointing back to the start) and `ClipNormalize` (a level raised to a line).
 
 **Ordinals are append-only.** New entries go immediately before `kCount`, never grouped in beside a
 related icon, so every existing enum ordinal — and the `IconLibraryTests.cpp` spot-checks against
@@ -139,6 +141,9 @@ A colour that is not one of the four placeholders is left exactly as the SVG wro
 can mix role colours with fixed ones. `ActionSave` is drawn entirely in fixed colours (the floppy's
 black, silver and white, with the "Agent / Synth" label as outlines); `ActionFeedback` uses the
 colour, soft and paper roles only, and the top bar gives it its own green group.
+
+A plain white glyph (every tinted icon) recolours too: all of it takes the group colour, so a `ToolbarButton` can show
+`ToolSplit` or `ModuleDelete` on any theme without a second drawing of it.
 
 The recolour is one pass over every fill and stroke that classifies a colour before writing it, so
 a role colour that equals another placeholder is never mapped twice, and any extra opacity a shape

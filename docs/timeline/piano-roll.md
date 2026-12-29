@@ -77,7 +77,7 @@ A drawn "◀ Clips" back button (top-left of the header strip) and Escape (when 
 a first Escape only clears the selection) both call the roll's own `requestClose()`, which closes
 itself immediately, so `isOpen()` is accurate even with no owner wired, and fires
 `onCloseRequested`; the panel wires that to `closePianoRoll()`, which re-shows `clipLaneArea_`. The chip and the
-clip name after it are shared with the drum machine's header (`UI/Layout/ClipEditorHeader.h`).
+clip name after it are shared with the drum machine's header (`UI/Layout/ClipEditorHeader.h`). On a Drum Kit clip the roll uses the drum view's chip rect, so a narrow window shrinks it to the triangle in both views.
 
 If the edited clip disappears from the doc — any mutation, from any path, since
 `TimelinePanelComponent::timelineChanged()` calls `pianoRoll_.refreshFromDoc()` on every doc
@@ -292,15 +292,20 @@ Everything below is `EditTool::Select`'s table; the other five tools replace it 
 **Edit tools**). Each previews locally — a member delta, length or velocity read back by `paint()`
 through `effectiveGeometryFor()` — and commits ONCE via `AppUndoManager::recordTimelineChange` on
 mouse-up, so a multi-note move, scrub or delete is one undo step. **Undo of a delete selects the notes it returns** (the
-roll sees an undo or redo through `RestoreWatch`, diffs its note ids and scrolls the first returned note into view; one
+roll sees an undo or redo through `RestoreWatch`, diffs its note ids and glides the first returned note into view (at once under Reduce Motion); one
 returned note is the focused note, so Alt+Left/Right and Delete act on it); a redo that deletes them again leaves nothing
 selected, as Delete does. A paste, duplicate or edit from another view never takes the selection.
+
+**An undo or redo that adds or removes notes moves them** (`NotePresence`): a returned note grows from its own middle
+(110 ms, `easeOutBackGrow`) and a removed one shrinks into it (`easeInCubic`), with its velocity stick rising or
+sinking alongside; reversing mid-way continues from the size drawn. A leaving note is drawn only, never hit. Reduce
+Motion fades instead; Animations Off and a hidden roll land at once. Notes added or deleted directly land at once.
 
 | Gesture | Effect |
 |---|---|
 | **Single click on empty grid** | DESELECTS (click-through). Creates nothing, writes no undo step |
 | **Double-click on empty grid** | Creates ONE note: pitch from the row, start at the **left line of the grid cell clicked** (floor, never the nearest line; exactly where clicked when Snap is Off), length exactly **one snap division** (1 bar quantise → a 1-bar note; 1/4 → a quarter; 1/16 beat when Snap is Off), velocity 100, channel 1. Selected, one undo step. Snapping up past the clip's end steps back one division rather than creating nothing |
-| **Drag from empty grid** | Marquee (intersection hit-test) — a plain drag REPLACES the selection; Shift or Cmd/Ctrl makes it additive. A press that never crosses the drag threshold is still just the deselect click above, the same deferred-click promotion the clip lanes use, and the roll has no drag-to-pan (scrolling is wheel-only) |
+| **Drag from empty grid** | Marquee (intersection hit-test) — a plain drag REPLACES the selection; Shift or Cmd/Ctrl makes it additive. A press that never crosses the drag threshold is still just the deselect click above, the same deferred-click promotion the clip lanes use, and the roll has no drag-to-pan (scrolling is wheel-only). The box's first corner stays on the beat and pitch row it started on, so an edge scroll grows the box over what scrolls in |
 | Click a note | Selects it; **Shift** toggles it in or out of the selection, **Cmd** adds it (never removes — the drag that may follow scrubs the whole selection) |
 | Drag a note's body | Moves it plus every other selected note, by one shared snapped beat delta and one shared semitone delta |
 | Drag within 5 px of a note's right edge | Resizes (trims) **every selected note** by one shared length delta, Snap-quantised. The grabbed note takes the pointer's own (snapped, division-floored) length; every other snapshotted note gets its OWN original length plus that delta, floored individually at `kMinNoteLengthBeats` — see **Multi-note resize**. Grabbing a note that is not in the selection replaces the selection with it, so it resizes alone |
@@ -326,8 +331,7 @@ with no standalone mode that would leave that toolbar behind. The timeline chip 
 full coverage.
 
 **Creating a note is the double-click.** A single click on empty grid is a plain deselect, and a
-plain drag from empty grid does nothing at all; the marquee is reached only through Shift, decided
-entirely at `mouseDown`. JUCE dispatches `mouseDoubleClick` from `internalMouseUp` — i.e. AFTER the
+drag from empty grid is the marquee (plain replaces, Shift or Cmd adds); neither draws a note. JUCE dispatches `mouseDoubleClick` from `internalMouseUp` — i.e. AFTER the
 second `mouseDown`/`mouseUp` pair — so the deselect, or the select-a-note, has already happened by
 the time the create or delete runs; the double-click is the last word either way.
 
@@ -358,10 +362,16 @@ for after playing or importing a part: **Legato** (each note is stretched, or sh
 that start together count as one place and the last note stays), **Fixed length** (the grid step, 1/16 to a whole note),
 **Transpose** (up or down 1 to 7 semitones or 12), **Scale velocity** (50 to 150%, kept inside 1 to 127), **Set
 velocity** (32 to 127), **Delete overlapping notes** (of two notes of one pitch where the later starts before the
-earlier ends, the later goes) and **Delete duplicate notes** (same pitch and start, the later goes). They act on the
+earlier ends, the later goes) and **Delete duplicate notes** (same pitch and start, the later goes). These act on the
 selected notes, or every note when none is selected, like Quantise, and each pick is ONE undo step (`performMidiFunction`
 in `PianoRollMidiFunctions.cpp`: `moveNote`, `resizeNote`, `setNoteVelocity` and `removeNote` in one
 `recordTimelineChange`; linked clips share the result through the usual sync).
+
+Below them are the fixes of [Fix clip](clips.md#fix-clip), on the whole clip whatever is selected: **Clean up short
+notes**, **Fix octave jumps**, **Quantise amount...** (a panel at the chip: how far each note goes to the grid, 0 to
+100%, previewed as dashed notes; Apply is one undo step, Cancel and Esc change nothing) and **Back to original take**. A
+row that would help has a dot and the number of notes it would change, a row with nothing to do is dimmed, and the row
+under the pointer or the arrow keys shows its result as dashed notes (`PianoRollFixes`).
 
 The maths is pure, in `Timeline/MidiFunctions.h` (`plan()` answers what each target note becomes; the notes outside the
 targets are never read as neighbours). Six verbs are also rebindable actions, unbound by default and in the command
@@ -371,8 +381,8 @@ transposing by one row keeps the arrow keys.
 
 Motion: the notes' geometry is final at once and the drawn start, length and pitch trail it, easing over 160 ms
 (`NoteGlide`, a `KeyedTween` pair, the same glide an undo or redo of any of these takes). A drag commit, a nudge and
-every other live edit land plain, and Reduce Motion or Animations Off land every glide plain. A deleted note is gone at
-once, as with the Delete key; a velocity change repaints at once (the velocity strip's own glide runs on undo only).
+every other live edit land plain, and Reduce Motion or Animations Off land every glide plain. A note the pick deletes is gone
+at once, as with the Delete key (an undo or redo of it grows or shrinks it, below); a velocity change repaints at once (the velocity strip's own glide runs on undo only).
 
 ## Groove: swing, timing drift and another clip's feel
 

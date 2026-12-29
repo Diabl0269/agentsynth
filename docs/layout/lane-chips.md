@@ -13,7 +13,8 @@ values), and several lanes can be on at once. The first user is the sequencer ca
   `"cardView": {"lanes": ["pitch", "velocity", ...]}`. A node showing the default lanes (Pitch and Velocity) saves
   nothing. Lane ids are `pitch`, `gate`, `velocity`, `chance`, `repeat`, `slide`, `nudge`, `condition`, `filter`;
   unknown ids are ignored on load and lanes the module cannot show (Slide on the Poly Sequencer) are dropped.
-- **Accessibility:** the row is one Tab stop; Left and Right move the focused chip (the accent focus ring follows it),
+- **Accessibility:** the row is one Tab stop; Left and Right move the focused chip (the accent focus ring follows it, going round
+  at the ends), Home and End jump to the ends, hidden and disabled chips are skipped, Down and Escape go back to the grid,
   Return toggles it (Space stays the song's play key). Every chip is also a toggle button titled "<Lane> lane" with the tooltip "Show the <Lane> lane", so
   a screen reader and the mouse reach each one directly. The row itself is a group.
 - **Motion:** the chip's pill eases like every toggle pill; the lane it controls folds with the owner's motion and

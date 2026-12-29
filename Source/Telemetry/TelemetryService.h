@@ -11,9 +11,9 @@ namespace synth::telemetry {
  * @class TelemetryService
  * @brief The owner of usage statistics for one running app: recorder, sender and the minute timer.
  *
- * Created by MainComponent for the standalone app only. The setting `shareUsageStats` is the one source of
- * truth for "on"; the owner calls applySetting() at start and again whenever the settings file changes.
- * Docs: docs/development/usage-statistics.md.
+ * Created by MainComponent for the standalone app of a release build only (isUsageStatsSendingAllowed). The setting
+ * `shareUsageStats` is the one source of truth for "on"; the owner calls applySetting() at start and again whenever the
+ * settings file changes. Docs: docs/development/usage-statistics.md.
  */
 class TelemetryService : private juce::Timer {
 public:

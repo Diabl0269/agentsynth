@@ -1,0 +1,59 @@
+# Feature: a folder can hold another folder. Collapse, mute, undo and redo work at every level.
+#
+# What a user does:
+#   1. Opens a project with five tracks and groups the two drum tracks (Kick, Snare) into a folder.
+#   2. Picks that folder and the Bass track and groups them: a folder with a folder in it, each level further in.
+#   3. Undoes the group and redoes it: the rows glide out and back in.
+#   4. Collapses the inner folder, then the outer one. Reopens the outer one: the inner one is still collapsed.
+#   5. Mutes the outer folder: every row inside, at both levels, dims and shows the ringed M.
+record: true
+motion: true
+save_project: nested folder group collapse mute
+settings:
+  timelinePanelHeight: 420
+steps:
+  - copyFixture: {name: nested-folders.agsproj}
+  - openProject: {path: "${SCRATCH}/nested-folders.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 5}, within_ms: 2000}
+  - click: {id: Kick, x: 60, y: 8, instant: "a click selects the row: the selection wash is instant"}
+  - click: {id: Snare, x: 60, y: 8, mods: [shift], instant: "a click selects the row"}
+  - key: {keys: cmd+g}
+  - wait: {settleMs: 600}
+  - expect: {id: "Folder folder", exists: true}
+  - click: {id: "Folder folder", x: 110, y: 8, instant: "a click selects the row"}
+  - click: {id: Bass, x: 60, y: 8, mods: [cmd], instant: "a click selects the row"}
+  - glide: {name: group-a-folder, frames: 36, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: cmd+g}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Folder 2 folder", exists: true}
+  - mark: {check: 1, name: folder-inside-a-folder}
+  - glide: {name: undo-group, frames: 36, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Folder 2 folder", exists: false}
+  - mark: {check: 2, name: undo-takes-the-outer-folder-away}
+  - glide: {name: redo-group, frames: 36, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Folder 2 folder", exists: true}
+  - mark: {check: 3, name: redo-brings-it-back}
+  - click: {id: "Folder folder", x: 110, y: 8, instant: "a click selects the row"}
+  - glide: {name: collapse-inner, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: left}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: inner-folder-collapsed}
+  - click: {id: "Folder 2 folder", x: 110, y: 8, instant: "a click selects the row"}
+  - glide: {name: collapse-outer, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: left}}}
+  - wait: {settleMs: 500}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
+  - mark: {check: 5, name: both-folders-collapsed}
+  - click: {id: "Folder 2 folder", x: 110, y: 8, instant: "a click selects the row"}
+  - glide: {name: reopen-outer, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: right}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 6, name: inner-one-still-collapsed}
+  - click: {id: "Folder folder", x: 110, y: 8, instant: "a click selects the row"}
+  - key: {keys: right}
+  - wait: {settleMs: 500}
+  - click: {id: "Folder 2 folder", x: 110, y: 8, instant: "a click selects the row"}
+  - glide: {name: mute-outer, frames: 24, crop: {x: 0, y: 580, w: 440, h: 296}, do: {key: {keys: m}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 7, name: outer-mute-rings-every-m-inside}

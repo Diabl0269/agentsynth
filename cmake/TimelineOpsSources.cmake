@@ -25,12 +25,15 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineDoc/SectionPalette.h
     Source/Timeline/TimelineDoc/TimelineDocSections.cpp
     Source/Timeline/TimelineDoc/TimelineDocSectionSync.cpp
+    Source/Timeline/TimelineDoc/TimelineDocSectionSourceOffsets.cpp
     Source/Timeline/TimelineDoc/TimelineDocSectionVariations.cpp
     Source/Timeline/TimelineDoc/TimelineDocSectionSerialization.cpp
     Source/Timeline/TimelineValidatorSections.cpp
     Source/Timeline/TimelineValidatorSections.h
     Source/Timeline/TimelineDoc/TimelineDocFolders.cpp
     Source/Timeline/TimelineDoc/TimelineDocFreeze.cpp
+    Source/Timeline/TrackFolderNesting.cpp
+    Source/Timeline/TrackFolderNesting.h
     Source/Timeline/TrackFolders.h
     Source/Timeline/TakeComp.cpp
     Source/Timeline/TakeComp.h
@@ -39,4 +42,6 @@ target_sources(Core PRIVATE
     Source/Transport/PunchCommands.cpp
     Source/Transport/PunchCommands.h
     Source/Timeline/TimelineDoc/TimelineDocTakes.cpp
+    Source/Timeline/TimelineDoc/TimelineDocTakeSerialization.cpp
+    Source/Timeline/TimelineDoc/TimelineVarReaders.h
 )

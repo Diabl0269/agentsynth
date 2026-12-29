@@ -1,10 +1,12 @@
 // The Place row on its own: one Tab stop, the arrows and a click pick a segment, a segment that is off is stepped over
 // and says why, a long track name gives way before the words do, and nothing changes in one frame.
 #include "AI/PlanRevert/PlanPlacement.h"
+#include "UI/Assistant/AIChatComponent/EffectMark.h"
 #include "UI/Assistant/AIChatComponent/PlaceRow.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/BuiltInThemes.h"
 #include <gtest/gtest.h>
 
 using synth::PlaceRow;
@@ -17,9 +19,18 @@ PlaceState asking(const juce::String& track = "Drums") {
     PlaceState s;
     s.asks = true;
     s.settled = true;
-    s.options[0] = {"New track", "A second track " + track + " 2 will be added", "Added as " + track + " 2", ""};
-    s.options[1] = {"Replace", "Bars 1-16 on " + track + " will be replaced", "Replaced bars 1-16 on " + track, ""};
-    s.options[2] = {"Merge into " + track, "New notes play together with yours on " + track, "Merged into " + track,
+    s.options[0] = {"New track",
+                    {{synth::planplace::Effect::added, "A second track " + track + " 2 will be added"}},
+                    {{synth::planplace::Effect::added, "Added as " + track + " 2"}},
+                    ""};
+    s.options[1] = {"Replace",
+                    {{synth::planplace::Effect::removed, "Clears bars 1-16 on " + track},
+                     {synth::planplace::Effect::added, "Puts the new part there"}},
+                    {{synth::planplace::Effect::removed, "Cleared bars 1-16 on " + track}},
+                    ""};
+    s.options[2] = {"Merge into " + track,
+                    {{synth::planplace::Effect::changed, "New notes play together with yours on " + track}},
+                    {{synth::planplace::Effect::changed, "Merged into " + track}},
                     ""};
     return s;
 }
@@ -174,7 +185,7 @@ TEST(PlaceRow, AfterApplyOnlyTheLineIsLeft) {
     Rig r(asking());
     const int asked = r.row.heightNow(360);
     r.state.choice = Choice::merge;
-    r.state.resting = "Merged into Drums";
+    r.state.resting = {{synth::planplace::Effect::changed, "Merged into Drums"}};
     r.row.show(&r.state, true);
     EXPECT_EQ(r.row.lineText(), "Merged into Drums");
     EXPECT_FALSE(r.row.getWantsKeyboardFocus());
@@ -192,7 +203,7 @@ TEST(PlaceRow, TheLineNeverCrossesTheSegmentsAsTheyLeave) {
     ASSERT_GT(highlightPixels(r.row, r.row.segmentBounds(Choice::newTrack)), 0);
 
     const AnimateOffScreen animate;
-    r.state.resting = "Added as Drums 2";
+    r.state.resting = {{synth::planplace::Effect::added, "Added as Drums 2"}};
     r.row.show(&r.state, true);
     synth::ui::FadeAmount::stepAllForTest(0.4f);
     const int now = r.row.heightNow(360);
@@ -232,4 +243,52 @@ TEST(PlaceRow, NothingToAskTakesNoRoom) {
     Rig r(s);
     EXPECT_FALSE(r.row.isShown());
     EXPECT_EQ(r.row.extraHeight(360, 8), 0);
+}
+
+TEST(PlaceRow, EachEffectHasItsOwnLineAndTheHeightFollowsTheCount) {
+    Rig r(asking());
+    const int one = r.row.heightNow(360);
+    r.press(juce::KeyPress::rightKey);
+    ASSERT_EQ(r.row.lines().size(), 2u);
+    EXPECT_GE(r.row.heightNow(360), one + synth::effectmark::kSize);
+    EXPECT_EQ(r.row.lineText(), "Clears bars 1-16 on Drums. Puts the new part there");
+    EXPECT_GT(r.row.heightNow(150), r.row.heightNow(360)) << "a narrow card wraps the words under each other";
+}
+
+TEST(PlaceRow, TheHeightGlidesBetweenDifferentLineCounts) {
+    Rig r(asking());
+    const int one = r.row.heightNow(360);
+    const AnimateOffScreen animate;
+    r.press(juce::KeyPress::rightKey);
+    r.row.stepSlideForTest(1.0f);
+    const int two = r.row.heightNow(360);
+    r.press(juce::KeyPress::leftKey);
+    r.row.stepSlideForTest(0.5f);
+    EXPECT_GT(r.row.heightNow(360), one);
+    EXPECT_LT(r.row.heightNow(360), two);
+    r.row.stepSlideForTest(1.0f);
+    EXPECT_EQ(r.row.heightNow(360), one);
+}
+
+TEST(PlaceRow, EveryMarkReadsInEveryTheme) {
+    const auto contrast = [](juce::Colour a, juce::Colour b) {
+        const auto luminance = [](juce::Colour x) {
+            const auto channel = [](float v) {
+                return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f);
+            };
+            return 0.2126f * channel(x.getFloatRed()) + 0.7152f * channel(x.getFloatGreen()) +
+                   0.0722f * channel(x.getFloatBlue());
+        };
+        const float hi = juce::jmax(luminance(a), luminance(b)), lo = juce::jmin(luminance(a), luminance(b));
+        return (hi + 0.05f) / (lo + 0.05f);
+    };
+    using synth::planplace::Effect;
+    for (const auto& theme : synth::theme::builtInThemes())
+        for (const auto effect : {Effect::added, Effect::removed, Effect::changed}) {
+            const auto& c = theme.colors;
+            const auto hue = synth::effectmark::hue(effect, c);
+            const auto behind = effect == Effect::removed ? hue : c.bg1.overlaidWith(hue.withMultipliedAlpha(0.16f));
+            EXPECT_GE(contrast(synth::effectmark::ink(effect, c), behind), 3.0f)
+                << theme.name << " " << synth::effectmark::word(effect);
+        }
 }

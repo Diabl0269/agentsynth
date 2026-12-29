@@ -241,7 +241,7 @@ TEST_F(ShortcutManagerTransportActionsInvokeTest, TransportBarTooltipsNameTheirS
         return synth::ui::formatShortcutHint(base, shortcutHintFor(&shortcuts, actionId, {}));
     };
     EXPECT_EQ(bar.getRecordButton().getTooltip(),
-              expected("Record (arms the first armed track; implies Play)", "transportRecord"));
+              expected("Record (records onto the armed tracks; implies Play)", "transportRecord"));
     EXPECT_EQ(bar.getPlayStopButton().getTooltip(), expected("Play / Stop", "togglePlayback"));
     EXPECT_EQ(bar.getLoopButton().getTooltip(), expected("Loop", "transportToggleLoop"));
 #if JUCE_MAC

@@ -2,6 +2,7 @@
 // key ring entered with Cmd+Up from the panel, which keeps real focus. Drives a real, off-screen MainComponent through
 // MixerPanelComponent::keyPressed, like MixerPanelKeyboardFocusTests.cpp.
 #include "../../TestWait.h"
+#include "../Chrome/ToolbarButton/PlainTextButtons.h"
 #include "../Layout/PaintedBounds.h"
 #include "../Timeline/TimelinePanel/TimelinePanelTestEvents.h"
 #include "AI/AIProvider.h"
@@ -116,6 +117,34 @@ TEST(MixerTopBarRingTest, CmdUpEntersAndTheStopsRunInReadingOrder) {
     EXPECT_EQ(f.ring().getRingedStop(), expected.front());
     ASSERT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::endKey)));
     EXPECT_EQ(f.ring().getRingedStop(), expected.back());
+}
+
+TEST(MixerTopBarRingTest, ArrowsGoRoundAtBothEndsPastGreyedStops) {
+    RingFixture f;
+    ASSERT_TRUE(f.panel->keyPressed(cmdUp()));
+    const auto all = f.ring().getStops();
+    ASSERT_GT(all.size(), 3u);
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::leftKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all.back());
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all.front());
+
+    all.front()->setEnabled(false);
+    all.back()->setEnabled(false);
+    f.panel->keyPressed(plain(juce::KeyPress::homeKey));
+    f.panel->keyPressed(plain(juce::KeyPress::leftKey));
+    EXPECT_EQ(f.ring().getRingedStop(), all[all.size() - 2]);
+    f.panel->keyPressed(plain(juce::KeyPress::rightKey));
+    EXPECT_EQ(f.ring().getRingedStop(), all[1]);
+
+    for (auto* stop : all)
+        stop->setEnabled(stop == all[1]);
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all[1]);
+    all[1]->setEnabled(false);
+    EXPECT_TRUE(f.ring().getStops().empty());
+    f.ring().handleKey(plain(juce::KeyPress::rightKey));
+    EXPECT_FALSE(f.ring().isActive()) << "nothing left to ring";
 }
 
 TEST(MixerTopBarRingTest, ClosingTheSidePaneDropsTheZonesStops) {
@@ -320,4 +349,15 @@ TEST(MixerMouseDragUndo, ASendKnobDragIsOneUndoStepAndUndoRestoresIt) {
         ASSERT_NE(restored, nullptr);
         EXPECT_NEAR(restored->getValue(), before, 1.0e-3) << (pan ? "send pan" : "send level");
     }
+}
+
+TEST(ToolbarBarsUseToolbarButton, TheMixerToolbarHasNoPlainTextButton) {
+    MixerZonesRig r(1);
+    auto& toolbar = r.panel->getToolbarForTest();
+    using namespace synth::test::toolbar_bars;
+    std::vector<juce::Component*> found;
+    collectTextButtons(toolbar, toolbar.getLocalBounds(), found);
+    for (auto* button : found)
+        EXPECT_TRUE(isAllowed(*button)) << "a plain TextButton in the Mixer toolbar, use ToolbarButton: "
+                                        << describe(*button);
 }

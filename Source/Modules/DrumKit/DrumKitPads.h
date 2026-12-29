@@ -33,6 +33,10 @@ struct Pad {
     juce::String file;           // PadKind::File: absolute path
     juce::String instrumentUuid; // PadKind::Instrument: the module it plays
     int instrumentPitch = 60;
+    /** Whether this pad moves with the song key while the kit does (saved only when false). */
+    bool followsKey = true;
+    /** PadKind::File: the note the file was recorded at, -1 when nobody knows it (the pad then stays put). */
+    int root = -1;
     /** An opaque ARGB the person picked; 0: the colour of the slot's own drum, whatever the pad plays now. */
     std::uint32_t colour = 0;
     bool shown = true;
@@ -42,7 +46,7 @@ struct Pad {
     bool operator==(const Pad& o) const {
         return kind == o.kind && sound == o.sound && note == o.note && name == o.name && file == o.file &&
                instrumentUuid == o.instrumentUuid && instrumentPitch == o.instrumentPitch && colour == o.colour &&
-               shown == o.shown && revealed == o.revealed;
+               shown == o.shown && revealed == o.revealed && followsKey == o.followsKey && root == o.root;
     }
     bool operator!=(const Pad& o) const { return !(*this == o); }
 };
@@ -77,6 +81,10 @@ juce::String soundName(int sound);
 juce::String noteName(int note);
 /** The note a typed "D1", "c#2" or "38" means, nullopt for anything else or outside 0..127. */
 std::optional<int> parseNote(const juce::String& text);
+
+/** The note a file name ends in or carries as a word of its own ("vox A#3" is 70), -1 for none. A bare number is
+    never a note. */
+int rootNoteInName(const juce::String& fileStem);
 
 /** True for the closed and pedal hats, which choke every open hat. */
 inline bool chokesOpenHat(int sound) noexcept { return sound == 42 || sound == 44; }

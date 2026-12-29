@@ -1,7 +1,9 @@
 #include "ToolbarComponent.h"
+#include "TestMode/TestModeStateProvider.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
+#include "UI/Layout/RingStep.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 // ---------------------------------------------------------------------------
@@ -13,16 +15,40 @@ ToolbarComponent::ToolbarComponent() {
     // find anyway; opting in here is what makes a grab land on the toolbar itself instead of failing.
     setWantsKeyboardFocus(true);
     setTitle("Toolbar");
+    synth::testmode::setStateProvider(
+        *this, [this](juce::DynamicObject& into) { into.setProperty("ringed", getFocusedButtonName()); });
 }
 
 // The buttons give up keyboard focus of their own: the toolbar is the single Tab stop and its roving
 // ring is the only focus indicator, so a focused button could never double the ring or swallow the
 // arrow keys before they reach keyPressed().
 void ToolbarComponent::setButtons(std::array<juce::DrawableButton*, NumSlots> btns) {
+    stopListening();
     buttons_ = btns;
     for (auto* b : buttons_)
-        if (b != nullptr)
+        if (b != nullptr) {
             b->setWantsKeyboardFocus(false);
+            b->addMouseListener(this, false);
+            listenedTo_.emplace_back(b);
+        }
+}
+
+ToolbarComponent::~ToolbarComponent() { stopListening(); }
+
+// The buttons are the main window's, so any of them may be gone first.
+void ToolbarComponent::stopListening() {
+    for (auto& b : listenedTo_)
+        if (b != nullptr)
+            b->removeMouseListener(this);
+    listenedTo_.clear();
+}
+
+// A press on a button puts the ring's place there, so Return presses the button last used and not an older one. The
+// button still leaves the keyboard where it was.
+void ToolbarComponent::mouseDown(const juce::MouseEvent& e) {
+    for (int slot = 0; slot < NumSlots; ++slot)
+        if (buttons_[(size_t)slot] != nullptr && e.eventComponent == buttons_[(size_t)slot] && isNavigable(slot))
+            setFocusedSlot(slot);
 }
 
 // ---------------------------------------------------------------------------
@@ -253,9 +279,9 @@ bool ToolbarComponent::keyPressed(const juce::KeyPress& key) {
         return false;
 
     if (key.isKeyCode(juce::KeyPress::leftKey)) {
-        setFocusedSlot(navigableSlotFrom(current, -1));
+        setFocusedSlot(synth::ui::ringStep(NumSlots, current, -1, [this](int slot) { return isNavigable(slot); }));
     } else if (key.isKeyCode(juce::KeyPress::rightKey)) {
-        setFocusedSlot(navigableSlotFrom(current, 1));
+        setFocusedSlot(synth::ui::ringStep(NumSlots, current, 1, [this](int slot) { return isNavigable(slot); }));
     } else if (key.isKeyCode(juce::KeyPress::homeKey)) {
         setFocusedSlot(navigableSlotFrom(-1, 1));
     } else if (key.isKeyCode(juce::KeyPress::endKey)) {
@@ -268,6 +294,8 @@ bool ToolbarComponent::keyPressed(const juce::KeyPress& key) {
         if (button->onClick)
             button->onClick();
         repaint();
+    } else if (key.isKeyCode(juce::KeyPress::downKey) || key.isKeyCode(juce::KeyPress::escapeKey)) {
+        return onLeave != nullptr && onLeave();
     } else {
         return false;
     }

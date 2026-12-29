@@ -1,0 +1,37 @@
+# Feature: the LFO's shape window shows the curve as a formula, under the curve. Drawing writes it, typing reshapes the
+# curve at once, and a run of typing is one undo step.
+#
+# What a user does: opens the Custom LFO's Edit shapes window, draws a stroke with the free pen and reads the formula
+# change, then types a formula over it, presses Return, and undoes and redoes it.
+settings:
+  themeId: neon
+record: true
+motion: true
+save_project: formula shape lfo
+steps:
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: return, target: "card:LFO 1 > Edit shapes"}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - expect: {id: shapeFormula, showing: true}
+  - mark: {check: 1, name: formula-under-the-curve}
+  - key: {keys: "2", target: Shape curve}
+  - drag: {from: Shape curve, to: Shape curve, fromX: 90, fromY: 200, toX: 380, toY: 60, steps: 14}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: drawing-writes-the-formula}
+  - key: {keys: "1", target: Shape curve}
+  - click: {id: shapeFormula}
+  - key: {keys: cmd+a}
+  - type: {text: "sin(3*pi*x)*x"}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: typing-reshapes-the-curve}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z, target: Shape curve}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: undone}
+  - key: {keys: cmd+shift+z, target: Shape curve}
+  - wait: {settleMs: 600}
+  - expect: {id: shapeFormula, text: "sin(3*pi*x)*x"}
+  - screenshot: {id: screen, name: redone}

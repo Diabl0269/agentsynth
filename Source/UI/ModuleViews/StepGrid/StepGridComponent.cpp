@@ -49,6 +49,7 @@ StepGridComponent::StepGridComponent(SequencerModuleBase& module)
     const auto available = availableLanes(module.isPoly());
     for (int i = 0; i < (int)available.size(); ++i)
         chips_.setShown(i, (lanes_ & sequencerLaneBit(available[(size_t)i])) != 0);
+    chips_.onLeave = [this] { grabKeyboardFocus(); };
     chips_.onToggle = [this](int index, bool shown) {
         const auto lane = availableLanes(module_.isPoly())[(size_t)index];
         setLanes((std::uint16_t)(shown ? (lanes_ | sequencerLaneBit(lane)) : (lanes_ & ~sequencerLaneBit(lane))));

@@ -1,7 +1,7 @@
 // DrumMachineComponent: the paint stroke. Pressing an empty cell and dragging adds a hit to every cell the pointer
 // passes; the same stroke started on a hit removes the hits it passes. The first cell decides add or remove, and the
 // stroke follows the pointer to any row. Hits are previewed (they grow in with a faint outline) and written on release
-// as ONE undo step. Shift+Right/Left is the keyboard form: it carries the focused cell's hit (or its emptiness) along.
+// as ONE undo step. Cmd+Right/Left is the keyboard form: it carries the focused cell's hit (or its emptiness) along.
 
 #include "DrumCellBorder.h"
 #include "DrumMachineComponent.h"
@@ -39,7 +39,7 @@ void DrumMachineComponent::extendStroke(juce::Point<float> pos) {
     float minRow = 1.0e6f;
     for (const auto& slot : slots_)
         minRow = std::min(minRow, static_cast<float>(rowHeightOf(slot)));
-    const float stepPx = static_cast<float>(std::max(1.0, beatToX(getStepBeats()) - beatToX(0.0)));
+    const float stepPx = static_cast<float>(std::max(1.0, beatToX(cellGrid().shortestLength()) - beatToX(0.0)));
     const float pitch = std::max(1.0f, std::min(stepPx, minRow) * 0.5f);
     const int samples =
         juce::jlimit(1, kMaxSamplesPerMove, static_cast<int>(std::ceil(from.getDistanceFrom(pos) / pitch)));
@@ -79,9 +79,9 @@ void DrumMachineComponent::commitStroke(const Gesture& stroke) {
         repaint();
         return;
     }
-    const auto id = clipId_;
     std::vector<synth::MidiNote> added;
     std::vector<synth::NoteId> removed;
+    const auto& cells = cellGrid();
     for (const auto& [pitch, step] : stroke.strokeCells) {
         if (stroke.erase) {
             const auto it = cells_.find(drumgrid::cellKey(pitch, step));
@@ -90,8 +90,8 @@ void DrumMachineComponent::commitStroke(const Gesture& stroke) {
             continue;
         }
         synth::MidiNote note;
-        note.startBeat = static_cast<double>(step) * getStepBeats();
-        note.lengthBeats = getStepBeats();
+        note.startBeat = cells.start(step);
+        note.lengthBeats = cells.length(step);
         note.pitch = pitch;
         note.velocity = juce::jlimit(1, 127, stroke.strokeVelocity);
         added.push_back(note);
@@ -99,7 +99,7 @@ void DrumMachineComponent::commitStroke(const Gesture& stroke) {
     // Set before the write: the document change reaches refreshFromDoc() from inside record(), and a key that is not
     // settled by then grows (or shrinks) again from scratch.
     settledKeys_ = stroke.strokeKeys;
-    record([this, id, added, removed] {
+    record([this, added, removed](synth::ClipId id) {
         for (const auto& note : added)
             doc_->addNote(id, note);
         for (const auto noteId : removed)
@@ -125,10 +125,10 @@ void DrumMachineComponent::cancelStroke(const Gesture& stroke) {
     }
 }
 
-// Shift+Right/Left: the focus moves a step and carries the cell's state onto the cell it lands on. From a hit that
+// Cmd+Right/Left: the focus moves a step and carries the cell's state onto the cell it lands on. From a hit that
 // paints a hit (with its loudness) there; from an empty cell it erases the hit there. Each press is one undo step.
 bool DrumMachineComponent::carryFocus(int dStep) {
-    if (slots_.empty() || !clipId_.isValid())
+    if (slots_.empty() || !isOpen())
         return false;
     const int pitch = getLanePitch(focus_.row);
     const int target = juce::jlimit(0, std::max(0, getStepCount() - 1), focus_.step + dStep);

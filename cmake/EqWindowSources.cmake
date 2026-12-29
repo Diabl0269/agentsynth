@@ -30,4 +30,18 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/EQCompare/EQCompareText.cpp
     Source/UI/ModuleViews/EQCompare/EqCompareSource.h
     Source/UI/ModuleViews/EQCompare/EqCompareSource.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggest.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggest.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestBar.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestBar.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestButton.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestButton.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestMeasure.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestMeasure.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestModel.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestModel.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestText.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestText.cpp
 )

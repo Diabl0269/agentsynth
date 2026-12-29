@@ -101,25 +101,7 @@ public:
         layoutColumn();
     }
 
-    // Opaque themed panel — a manually-hosted CallOutBox (see the class comment) or a floating
-    // pinned host may not necessarily inherit synth::theme::AppLookAndFeel. Mirrors
-    // MidiDestinationPicker::paint().
-    void paint(juce::Graphics& g) override {
-        juce::Colour bg = juce::Colours::darkgrey.darker(0.4f);
-        juce::Colour border = juce::Colours::grey.darker();
-        float radius = 6.0f;
-        if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel())) {
-            const auto& c = lf->getTheme().colors;
-            bg = c.surface;
-            border = c.border;
-            radius = lf->getTheme().metrics.cornerRadius;
-        }
-        auto b = getLocalBounds().toFloat();
-        g.setColour(bg);
-        g.fillRoundedRectangle(b, radius);
-        g.setColour(border);
-        g.drawRoundedRectangle(b.reduced(0.5f), radius, 1.0f);
-    }
+    void paint(juce::Graphics& g) override;
 
     /** Escape closes the popover the same way its close icon does. */
     bool keyPressed(const juce::KeyPress& key) override {
@@ -577,8 +559,8 @@ private:
     void applyThemeColours() {
         juce::Colour text = juce::Colours::white;
         juce::Colour muted = juce::Colours::lightgrey;
-        if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel())) {
-            const auto& c = lf->getTheme().colors;
+        if (dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()) != nullptr) {
+            const auto& c = synth::theme::themeOf(*this).colors;
             text = c.textPrimary;
             muted = c.textMuted;
         }

@@ -201,3 +201,26 @@ TEST(TempoLaneTest, AClosedLaneIsNoKeyboardStopAndAnOpenOneIs) {
     lane.setOpen(false, false);
     EXPECT_FALSE(lane.curveEditor().isVisible());
 }
+
+// Regression test for FRO3269: a tempo ramp loaded before the panel's first poll (the timeline was hidden at load) was
+// taken as the poll's baseline, so the lane stayed flat and the flag showed no slope until the next tempo edit.
+TEST(TempoLaneTest, ARampLoadedBeforeTheFirstPollIsDrawnOnIt) {
+    synth::TransportService transport;
+    synth::ui::TimelinePanelComponent panel;
+    panel.setTransport(&transport);
+    panel.setSize(1200, 420);
+
+    synth::TempoChangeList changes;
+    changes.put({4, 60.0, 0, 0, true}); // ramps from the project's 120 into 60 at bar 5
+    ASSERT_TRUE(transport.setTempoChanges(changes));
+    panel.updateFromTransport(transport.getPositionSnapshot(), 0.0);
+
+    const auto points = panel.getTempoLane().shownPointsForTest();
+    ASSERT_EQ(points.size(), 2u) << "the lane draws the ramp";
+    EXPECT_EQ(points.front().curve, static_cast<int>(synth::BreakpointCurve::Linear));
+
+    const auto chips = panel.getRuler().buildTempoChips();
+    ASSERT_EQ(chips.size(), 1u);
+    EXPECT_EQ(chips[0].slope, -1) << "the flag shows that the tempo falls into it";
+    EXPECT_FLOAT_EQ(chips[0].glyph, 1.0f) << "and at full strength at once: a load does not fade";
+}

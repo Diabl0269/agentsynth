@@ -2,6 +2,7 @@
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/RingStep.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -64,6 +65,48 @@ void EditorTabWalk::land(juce::Component& target, bool forward) {
         walkedRound_ = forward;
     else
         walkedRound_.reset();
+    if (onLanded_)
+        onLanded_(target);
+}
+
+// A stop of the arrow ring: the same keys as stepAlongStops below (plain from a stop that did not use them, Alt from
+// one that did), but they never leave the ring; Down does, to the grid.
+bool EditorTabWalk::stepRoundRing(const juce::KeyPress& key, juce::Component* originatingComponent) {
+    const auto mods = key.getModifiers();
+    if (!ring_ || mods.isShiftDown() || mods.isCommandDown() || mods.isCtrlDown())
+        return false;
+    if (originatingComponent != &home_ && !mods.isAltDown())
+        return false;
+    const auto stops = getStops();
+    std::vector<juce::Component*> ring;
+    for (auto* member : ring_())
+        if (std::find(stops.begin(), stops.end(), member) != stops.end())
+            ring.push_back(member);
+    const auto found = std::find(ring.begin(), ring.end(), focused());
+    if (found == ring.end())
+        return false;
+    const int count = (int)ring.size();
+    const int at = (int)(found - ring.begin());
+    const auto all = [](int) { return true; };
+    int next = -1;
+    if (key.isKeyCode(juce::KeyPress::leftKey))
+        next = ringStep(count, at, -1, all);
+    else if (key.isKeyCode(juce::KeyPress::rightKey))
+        next = ringStep(count, at, 1, all);
+    else if (key.isKeyCode(juce::KeyPress::homeKey))
+        next = 0;
+    else if (key.isKeyCode(juce::KeyPress::endKey))
+        next = count - 1;
+    else if (key.isKeyCode(juce::KeyPress::downKey)) {
+        land(home_, true);
+        walkedRound_.reset();
+        return true;
+    } else {
+        return false;
+    }
+    if (next != at)
+        land(*ring[(size_t)next], true);
+    return true;
 }
 
 // Left/Right on a focused stop: the neighbour on that side, and past either end the grid. A plain arrow reaches here
@@ -80,7 +123,7 @@ bool EditorTabWalk::stepAlongStops(const juce::KeyPress& key, juce::Component* o
         return false;
     const auto stops = getStops();
     const auto at = std::find(stops.begin(), stops.end(), focused());
-    if (at == stops.end())
+    if (at == stops.end() || (keeps_ && keeps_(key, **at)))
         return false;
     const int next = (int)(at - stops.begin()) + (left ? -1 : 1);
     if (next < 0 || next >= (int)stops.size()) {
@@ -93,9 +136,9 @@ bool EditorTabWalk::stepAlongStops(const juce::KeyPress& key, juce::Component* o
 }
 
 // The listener sits on the grid, so a key reaches it from the grid and from every child the key bubbles through; the
-// focused component says which one sent it. A child that is not a stop (a row name, a lane) keeps the region cycle.
+// focused component says which one sent it. A child that is not a stop keeps the region cycle.
 bool EditorTabWalk::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) {
-    if (stepAlongStops(key, originatingComponent))
+    if (stepRoundRing(key, originatingComponent) || stepAlongStops(key, originatingComponent))
         return true;
     if (originatingComponent != &home_)
         return false; // a watched stop's own listener claims only its Alt+arrows

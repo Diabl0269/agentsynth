@@ -1,4 +1,4 @@
-// Right-click MIDI Learn on the transport bar's four glyph buttons
+// Right-click MIDI Learn on the transport bar's five learnable buttons
 // docs/control/midi-remote-ui.md#right-click-midi-learn--coverage). Unlike the module card
 // and the mixer column, every target here is an
 // ACTION target (docs/control/midi-remote.md#action-targets), not a graph parameter -- the bar
@@ -36,6 +36,8 @@ juce::String TimelineTransportBar::actionIdForGlyph(GlyphButton::Glyph glyph) {
         return "transportToggleLoop";
     case GlyphButton::Glyph::Metronome:
         return "transportToggleMetronome";
+    case GlyphButton::Glyph::Tap:
+        return "transportTapTempo";
     case GlyphButton::Glyph::ReturnToStart:
         return {}; // not a MIDI Learn target
     }
@@ -51,6 +53,8 @@ TimelineTransportBar::GlyphButton* TimelineTransportBar::glyphButtonForAction(co
         return &loopButton_;
     if (actionId == actionIdForGlyph(GlyphButton::Glyph::Metronome))
         return &metronomeButton_;
+    if (actionId == actionIdForGlyph(GlyphButton::Glyph::Tap))
+        return &tapButton_;
     return nullptr;
 }
 
@@ -64,6 +68,8 @@ juce::String TimelineTransportBar::displayNameForGlyph(GlyphButton::Glyph glyph)
         return "Loop";
     case GlyphButton::Glyph::Metronome:
         return "Metronome";
+    case GlyphButton::Glyph::Tap:
+        return "Tap Tempo";
     case GlyphButton::Glyph::ReturnToStart:
         return "Return to Start";
     }
@@ -76,22 +82,26 @@ juce::String TimelineTransportBar::displayNameForGlyph(GlyphButton::Glyph glyph)
 
 void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
     auto* button = dynamic_cast<GlyphButton*>(e.eventComponent);
-    if (button == nullptr || !e.mods.isPopupMenu() || actionIdForGlyph(button->getGlyph()).isEmpty())
-        return; // not a MIDI-learnable glyph button, or a left-click (the button's own business)
+    if (button == nullptr || !e.mods.isPopupMenu())
+        return; // not a glyph button, or a left-click (the button's own business)
+    showActionMenu(actionIdForGlyph(button->getGlyph()), *button);
+}
+
+void TimelineTransportBar::showActionMenu(const juce::String& actionId, juce::Component& anchor) {
+    auto* button = glyphButtonForAction(actionId);
+    if (button == nullptr)
+        return; // not a MIDI Learn target
 
     // The metronome's menu also opens its options, so it shows without the MIDI Remote host (headless build).
     const bool isMetronome = button->getGlyph() == GlyphButton::Glyph::Metronome;
     if (!onMidiLearnRequested && !isMetronome)
         return; // headless build, or the MIDI Remote host isn't wired
 
-    const juce::String actionId = actionIdForGlyph(button->getGlyph());
-    juce::String label;
-    if (onQueryMidiMappingsForActions) {
-        const auto mappings = onQueryMidiMappingsForActions();
-        const auto found = mappings.find(actionId);
-        if (found != mappings.end())
-            label = found->second;
-    }
+    refreshMidiLearnBadges(); // a menu names the mapping as it is now, not as of the last poll
+    const juce::String label = getMidiLearnState(actionId).label;
+    // Another surface's button (the status bar's) anchors the options popover itself; ours resolves its own fold.
+    const juce::Component::SafePointer<juce::Component> otherAnchor(&anchor != button ? &anchor : nullptr);
+    const bool usesOtherAnchor = otherAnchor != nullptr;
 
     juce::Component::SafePointer<TimelineTransportBar> safeThis(this);
 
@@ -115,9 +125,9 @@ void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
 
     juce::PopupMenu menu;
     if (isMetronome) {
-        menu.addItem("Metronome Options...", [safeThis] {
-            if (safeThis != nullptr)
-                safeThis->openMetronomeOptions();
+        menu.addItem("Metronome Options...", [safeThis, otherAnchor, usesOtherAnchor] {
+            if (safeThis != nullptr && (!usesOtherAnchor || otherAnchor != nullptr))
+                safeThis->openMetronomeOptions(otherAnchor);
         });
         if (onMidiLearnRequested)
             menu.addSeparator();
@@ -128,6 +138,17 @@ void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
+}
+
+TimelineTransportBar::MidiLearnState TimelineTransportBar::getMidiLearnState(const juce::String& actionId) const {
+    MidiLearnState state;
+    state.armed = actionId.isNotEmpty() && actionId == midiLearnArmedActionId_;
+    state.armedSinceMs = midiLearnArmedSinceMs_;
+    // The label as refreshMidiLearnBadges() last cached it: paint and the polls ask often, and the query builds a map.
+    for (const auto& [glyph, badge] : midiLearnMappedBadges_)
+        if (badge.mapped && actionIdForGlyph(glyph) == actionId)
+            state.label = badge.label;
+    return state;
 }
 
 // ============================================================================
@@ -150,10 +171,11 @@ void TimelineTransportBar::setMidiLearnArmedAction(const juce::String& actionId)
 // ============================================================================
 
 void TimelineTransportBar::collectPickCandidates(std::vector<PickCandidate>& out) const {
-    for (const GlyphButton* button :
-         std::initializer_list<const GlyphButton*>{&playStopButton_, &recordButton_, &loopButton_, &metronomeButton_})
-        out.push_back(
-            {const_cast<GlyphButton*>(button), synth::midi::PickTarget::action(actionIdForGlyph(button->getGlyph()))});
+    for (const GlyphButton* button : std::initializer_list<const GlyphButton*>{
+             &playStopButton_, &recordButton_, &loopButton_, &metronomeButton_, &tapButton_})
+        if (button->isVisible()) // a folded button is not on screen to be picked
+            out.push_back({const_cast<GlyphButton*>(button),
+                           synth::midi::PickTarget::action(actionIdForGlyph(button->getGlyph()))});
 }
 
 juce::String TimelineTransportBar::findMidiLearnableActionForTest(const juce::Component* component) const {
@@ -191,7 +213,7 @@ void TimelineTransportBar::refreshMidiLearnBadges() {
     const auto mappings = onQueryMidiMappingsForActions();
     bool changed = false;
     for (auto glyph : {GlyphButton::Glyph::PlayStop, GlyphButton::Glyph::Record, GlyphButton::Glyph::Loop,
-                       GlyphButton::Glyph::Metronome}) {
+                       GlyphButton::Glyph::Metronome, GlyphButton::Glyph::Tap}) {
         const auto found = mappings.find(actionIdForGlyph(glyph));
         const bool mapped = found != mappings.end();
         const juce::String label = mapped ? found->second : juce::String();
@@ -231,13 +253,13 @@ void TimelineTransportBar::paintMidiLearnOverlays(juce::Graphics& g) {
     for (const auto& [glyph, state] : midiLearnMappedBadges_) {
         if (!state.mapped)
             continue;
-        if (auto* button = glyphButtonForAction(actionIdForGlyph(glyph)))
+        if (auto* button = glyphButtonForAction(actionIdForGlyph(glyph)); button != nullptr && button->isVisible())
             synth::ui::midilearn::paintMidiMappedBadge(g, button->getBounds(), badgeColour);
     }
 
     if (midiLearnArmedActionId_.isEmpty())
         return;
-    if (auto* button = glyphButtonForAction(midiLearnArmedActionId_))
+    if (auto* button = glyphButtonForAction(midiLearnArmedActionId_); button != nullptr && button->isVisible())
         synth::ui::midilearn::paintMidiLearnArmedOutline(g, button->getBounds(), armedColour, midiLearnArmedSinceMs_);
 }
 

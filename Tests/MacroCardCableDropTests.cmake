@@ -5,7 +5,11 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardDropHintTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardDropSlideTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceCardTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardHeaderTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceHeaderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceEditorTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceSuggestionTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceMotionTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroFaceControlsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardInkTests.cpp
 )

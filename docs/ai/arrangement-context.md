@@ -58,6 +58,10 @@ When the document has markers, one `"Markers (beats): \"Intro\" @ 0, \"Drop\" @ 
 not at all, so the result is never cut mid-line — and a dropped tail is marked deterministically
 with `"... [+K more tracks]"`.
 
+A song that is not plain 4/4 gets one more line after the header, naming the beat each time signature starts at, so
+"bars 5 to 8" becomes the right beats: `Bars: 3/4 from bar 1 (beat 0, 3 beats a bar); 4/4 from bar 9 (beat 24, 4 beats
+a bar)`. A 4/4 song's summary does not change. The sections line numbers bars through the same changes.
+
 Tests: `Tests/Timeline/ArrangementContextTests.cpp` — tracks, clips and lanes rendered across bound,
 unbound and orphaned states; track-granularity truncation; the markers line (order, bound, one-line names, a markers-only doc); the empty-doc case; the file-path-leak
 pin; plus a seam-level test that the injected request gains an `## Arrangement` section exactly when

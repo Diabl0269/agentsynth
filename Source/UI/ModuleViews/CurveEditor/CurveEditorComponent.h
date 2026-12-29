@@ -2,7 +2,7 @@
 
 #include "CurveDrawGesture.h"
 #include "CurveEditorGeometry.h"
-#include "CurveGridTypes.h"
+#include "CurveGrid.h"
 #include "CurveMarkerStyle.h"
 #include "CurveModel.h"
 #include "UI/Layout/KeyGlide/KeyHold.h"
@@ -21,6 +21,7 @@
 namespace synth::ui {
 class FadeAmount;
 class LaneToolCursors;
+class PointValueField;
 struct TweenColour;
 } // namespace synth::ui
 
@@ -121,10 +122,10 @@ public:
      *  units, which aren't seconds). */
     void setTimeLabelFormatter(std::function<juce::String(double)> formatter);
 
-    using GridLine = CurveGridLine;
-    using CurveGrid = synth::ui::CurveGrid;
-    using AxisGuide = CurveAxisGuide;
-    using AxisGuides = CurveAxisGuides;
+    using GridLine = curvegrid::GridLine;
+    using CurveGrid = curvegrid::CurveGrid;
+    using AxisGuide = curvegrid::AxisGuide;
+    using AxisGuides = curvegrid::AxisGuides;
     /** Below this many pixels apart, the fainter of two lines is not drawn (it still snaps). */
     static constexpr float kMinLineGapPx = 5.0f;
     /** `nullopt` (the default) draws today's nice-tick time grid instead -- an ordinary envelope
@@ -277,6 +278,8 @@ public:
     std::vector<int> stackOrder() const;
     /** Every selected point, ascending. */
     const std::vector<int>& getSelectedIndices() const noexcept { return selection_.selected(); }
+    /** Selects no point: for an owner that now shows another curve, whose points none were picked. */
+    void clearSelection() { setSelectedIndex(-1); }
 
     /** The selected point as spoken, e.g. "Point 3 of 5, time 0.25, level 0.80"; a summary when none is. */
     juce::String getAccessibilityValueText() const;
@@ -319,6 +322,21 @@ public:
     std::vector<juce::Point<float>> drawPreviewLine(const LfoCustomWave& wave) const;
     static juce::Path drawPreviewPath(const std::vector<juce::Point<float>>& line);
     void commitDrawnCurve(const LfoCustomWave& wave);
+
+    // ---------- corners (CurveEditorCorners.cpp) ----------
+    /** Points are corners (squares) or smooth (round): C switches the selected ones and a right-click on a point opens
+     *  its menu while onContextMenu is unset. A Free stroke then finds its own corners. Off by default. */
+    void setCornersEditable(bool editable);
+    bool hasCorners() const noexcept { return corners_; }
+    /** One gesture; false when nothing changed (the two end points stay corners). */
+    bool setSelectedSmooth(bool smooth);
+    bool toggleCorners();
+    /** The menu of the cursor point: Corner, Smooth, Type its position..., Delete. */
+    juce::PopupMenu makePointMenu();
+    /** Opens it at the cursor point (the first point when none is picked). */
+    bool showPointMenuForKeyboard();
+    /** Opens the small field beside the cursor point that takes "across, up", each -1 to 1. */
+    void typePointPosition();
 
     // ---------- mouse ----------
     void mouseDown(const juce::MouseEvent& e) override;
@@ -385,6 +403,12 @@ private:
     static constexpr float kMarkerDotRadius = 4.0f;
 
     CurveEditorGeometry currentGeometry() const;
+    bool cornerKeyPressed(const juce::KeyPress& key);
+    bool showPointMenu(int index, juce::Point<int> screenPosition);
+    void movePointTo(int index, juce::Point<double> place);
+    bool showsPoint(int index) const;
+    bool isCrowded() const;
+    void paintPoint(juce::Graphics& g, juce::Point<float> at, float radius, bool square, bool filled) const;
     void beginGesture();
     void endGesture();
     /** Writes the already-snapped target to node `index` honouring its movable flags, keeps the
@@ -485,6 +509,7 @@ private:
     struct ClipBend {
         float bend = 0.0f;
         bool hasBend = false;
+        bool smooth = false;
     };
     using Clip = PointClip<ClipBend>;
     static Clip& clipboard();
@@ -582,6 +607,7 @@ private:
     struct LeavingDot {
         juce::Point<float> at; ///< as drawn when the switch began
         float scale = 1.0f;
+        bool square = false; ///< a corner of a setCornersEditable curve
     };
     std::vector<LeavingDot> leavingDots_;
     juce::Colour leavingColour_;
@@ -629,6 +655,8 @@ private:
 
     CurveDrawGesture draw_{*this};
     std::optional<juce::String> tooltipBeforePen_;
+    bool corners_ = false;
+    std::unique_ptr<PointValueField> positionField_; ///< "Type its position...", made when first opened.
     std::unique_ptr<LaneToolCursors> penCursors_;
     std::unique_ptr<juce::Component> cursorProbe_; // answers test mode's getState: the cursor and the pen
     KeyedPointTween pointTween_{*this};

@@ -14,7 +14,7 @@ namespace synth::ui {
 namespace {
 
 constexpr int kFollowWidth = 62;
-constexpr int kBarGap = 3;
+constexpr int kBarGap = 4;
 constexpr int kFollowGap = 6;
 constexpr int kBarWidth = 52;
 constexpr double kPulseMs = 220.0;
@@ -118,14 +118,13 @@ void StepGridPageStrip::paintOverChildren(juce::Graphics& g) {
 }
 
 void StepGridPageStrip::mouseDown(const juce::MouseEvent& e) {
-    if (e.mods.isPopupMenu())
-        return;
     const int page = pageAt(e.getPosition());
-    if (page >= 0) {
-        focused_ = page;
-        if (onViewPage)
-            onViewPage(page);
-    }
+    if (page < 0)
+        return;
+    focused_ = page;
+    repaint();
+    if (!e.mods.isPopupMenu() && onViewPage)
+        onViewPage(page);
 }
 
 bool StepGridPageStrip::keyPressed(const juce::KeyPress& key) {

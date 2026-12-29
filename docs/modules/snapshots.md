@@ -77,7 +77,8 @@ The live parameter moves with the ring, so on the message thread `getValue()` is
 | Live | `getValue()` | what is playing right now |
 
 Resting is the blend at the unmodulated ring, computed from the stored snapshots and never read from the live
-parameter. For every parameter that no snapshot drives, both functions return `getValue()`.
+parameter. For every parameter that no snapshot drives, both functions return `getValue()`. A mapped controller's takeover, lights
+and screen read the shown value too.
 
 **A new message-thread reader that saves, compares or starts an edit uses `restingValueOf` or `shownValueOf`.**
 `SnapshotRestingValueTest` captures 50 times under a playing LFO and requires one identical text.
@@ -135,7 +136,8 @@ last dot) hands them to the map, or to Add (`SnapshotsPanel::rescueKeys`). Esc g
 ring where it is. With none selected the nearest dot lights while a knob is turned.
 
 **What the knobs show.** The blend writes live values without telling anyone, so `SnapshotKnobDisplay` is the one writer
-of a driven control. It leaves a held knob alone, keeps a released one for the engine's own wait and then eases it back
+of a driven control. A switch, a menu, a row of segments and the length knob of a synced time (with its feel picker)
+take the nearest snapshot's choice; a turn of the length knob stays in the feel it shows. It leaves a held knob alone, keeps a released one for the engine's own wait and then eases it back
 in the engine's 0.3 s, follows a playing lane, and glides every knob in 160 ms when the ring is moved by hand. Under a
 cable on the ring the knobs rest and each one's modulation ring shows how far the sound is from rest
 (`SnapshotsCard::ringInfos`: live minus shown). No depth band is drawn: how far a knob can travel depends on the whole

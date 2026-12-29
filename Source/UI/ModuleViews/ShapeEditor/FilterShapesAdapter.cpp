@@ -1,7 +1,9 @@
 // FilterShapesAdapter.cpp -- the Filter's Custom shapes behind the generic shape list interface.
 #include "FilterShapesAdapter.h"
 #include "Modules/Filter/CustomFilterBlend.h"
-#include "PitchGridCurve.h"
+#include "Modules/Shapes/ShapeLibrary.h"
+#include "PitchGrid.h"
+#include "UI/ModuleViews/CurveEditor/CurveGrid.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -46,7 +48,8 @@ int FilterShapesAdapter::getMaxShapes() const { return CustomFilterShapes::kMaxS
  * filter does now. */
 ShapeItem FilterShapesAdapter::makeShapeAt(float x, float y) const {
     const auto blend = customfilter::blendedGridDb(filter_.getCustomShapes(), filter_.getModulatedMorphX(),
-                                                   filter_.getModulatedMorphY(), filter_.getDisplayMorphZ());
+                                                   filter_.getModulatedMorphY(), filter_.getDisplayMorphZ(),
+                                                   filter_.getModulatedExtra());
     ShapeItem item;
     item.curve = customfilter::curveFromGridDb(blend, 16);
     item.position = {x, y};
@@ -55,9 +58,9 @@ ShapeItem FilterShapesAdapter::makeShapeAt(float x, float y) const {
     return item;
 }
 
-LfoCustomWave FilterShapesAdapter::blendCurve() const {
-    const auto blend = customfilter::blendedGridDb(filter_.getCustomShapes(), filter_.getModulatedMorphX(),
-                                                   filter_.getModulatedMorphY(), filter_.getDisplayMorphZ());
+LfoCustomWave FilterShapesAdapter::blendCurveAt(const ShapeCursor& cursor) const {
+    const auto blend =
+        customfilter::blendedGridDb(filter_.getCustomShapes(), cursor.at.x, cursor.at.y, cursor.depth, cursor.extra);
     LfoCustomWave wave;
     wave.points.reserve(blend.size());
     for (size_t i = 0; i < blend.size(); ++i)
@@ -67,8 +70,8 @@ LfoCustomWave FilterShapesAdapter::blendCurve() const {
 }
 
 /** Frequency across (100, 1k and 10k labelled on the log axis) and dB up, with 0 dB as the bright line. */
-std::optional<CurveEditorComponent::AxisGuides> FilterShapesAdapter::getAxisGuides() const {
-    CurveEditorComponent::AxisGuides guides;
+std::optional<curvegrid::AxisGuides> FilterShapesAdapter::getAxisGuides() const {
+    curvegrid::AxisGuides guides;
     guides.x = {{CustomFilterShapes::hzToX(100.0f), "100"},
                 {CustomFilterShapes::hzToX(1000.0f), "1k"},
                 {CustomFilterShapes::hzToX(10000.0f), "10k"}};
@@ -103,10 +106,11 @@ const std::vector<float>* FilterShapesAdapter::updateSpectrum() {
 /** The card's Show response curve: the shapes blended at the morph cursor, shifted, scaled and given the resonant
     bell, from the module's live (modulated) values. */
 std::vector<float> FilterShapesAdapter::responseDb() const {
-    return synth::customfilter::responseGridDb(
-        filter_.getCustomShapes(), filter_.getModulatedMorphX(), filter_.getModulatedMorphY(),
-        filter_.getModulatedShift(), filter_.getModulatedDepth(), filter_.getCurrentCutoff(),
-        filter_.getModulatedResonance(), filter_.getResonanceMode(), filter_.getDisplayMorphZ());
+    return synth::customfilter::responseGridDb(filter_.getCustomShapes(), filter_.getModulatedMorphX(),
+                                               filter_.getModulatedMorphY(), filter_.getModulatedShift(),
+                                               filter_.getModulatedDepth(), filter_.getCurrentCutoff(),
+                                               filter_.getModulatedResonance(), filter_.getResonanceMode(),
+                                               filter_.getDisplayMorphZ(), filter_.getModulatedExtra());
 }
 
 std::vector<ShapeStartFrom> FilterShapesAdapter::getStartFrom() const {
@@ -115,6 +119,13 @@ std::vector<ShapeStartFrom> FilterShapesAdapter::getStartFrom() const {
         const auto preset = static_cast<CustomFilterShapes::Preset>(i);
         out.push_back({CustomFilterShapes::presetName(preset), CustomFilterShapes::presetCurve(preset)});
     }
+    return out;
+}
+
+std::vector<ShapeStartFrom> FilterShapesAdapter::getCornerFills() const {
+    std::vector<ShapeStartFrom> out;
+    for (const auto& shape : synth::shapes::ShapeLibrary::factoryShapes(synth::shapes::ShapeKind::Filter))
+        out.push_back({shape.name, shape.curve});
     return out;
 }
 

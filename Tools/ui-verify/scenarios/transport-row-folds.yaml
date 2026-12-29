@@ -1,0 +1,57 @@
+# The Timeline's top row folds what no longer fits into a More button, instead of squeezing or losing it.
+#
+# What a user does (fixture clip-and-sequencer.agsproj):
+#   1. Shows the Timeline as the main view, on a wide window: every control of the top row is there.
+#   2. Opens the AI panel and the Undo History beside the Library on a 1400 px window: the least used controls fade out
+#      and a More button fades in.
+#   3. Presses More: every folded control is listed there; picks Follow Playhead, which turns on.
+#   4. Closes the Undo History, then the AI panel: the controls fade back and More leaves.
+record: true
+motion: true
+pop_check: {ignore: [statusBarStrip]}   # the status bar's CPU readout ticks on its own
+save_project: transport-row-folds
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 900}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 1-wide}
+  - resizeWindow: {id: toggleAiPanel, width: 1400, height: 900}
+  - click: {id: toggleAiPanel}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 3}
+  - glide: {name: controls-fold, frames: 80, crop: {x: 200, y: 42, w: 900, h: 40}, do: {key: {keys: "alt+cmd+z"}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  # The Undo History opens with its search field focused: its blinking caret is not what this checks.
+  - click: {id: timelineClipLaneArea, x: 200, y: 300}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: row-folded}
+  - screenshot: {name: 2-narrow}
+  - glide: {name: more-menu-opens, frames: 12, do: {click: {id: timelineTransportMore}}}
+  - wait: {}
+  - mark: {check: 2, name: more-menu}
+  - screenshot: {name: 3-more-menu}
+  - hover: {id: "menuRow:Follow Playhead"}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineFollowPlayheadToggle, toggleState: true, within_ms: 3000}
+  - click: {id: timelineTransportMore}
+  - wait: {}
+  - mark: {check: 2, name: follow-on-in-menu}
+  - screenshot: {name: 4-follow-on}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 3}
+  - glide: {name: controls-return, frames: 80, crop: {x: 200, y: 42, w: 900, h: 40}, do: {key: {keys: "alt+cmd+z"}}}
+  # The AI panel's room brings back the last two, and More leaves.
+  - glide: {name: more-leaves, frames: 80, crop: {x: 200, y: 42, w: 1200, h: 40}, do: {click: {id: toggleAiPanel}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineTransportMore, showing: false}
+  - mark: {check: 1, name: row-unfolded}
+  - screenshot: {name: 5-unfolded}

@@ -13,7 +13,6 @@
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/PopupMotion.h"
@@ -64,9 +63,7 @@ SnapshotsCard::SnapshotsCard(ModuleComponent& card, ModuleBase& module, ModuleSn
     button_.setComponentID("snapshotsButton");
     button_.dotIsLive = [this] {
         for (int axis = 0; axis < kAxes; ++axis)
-            if (const int channel = snapshots_.channelFor(axis);
-                knobForChannel(channel) == nullptr &&
-                editor().getModDot().knobSourceCount(card_.getNodeId(), channel) > 0)
+            if (knobForChannel(snapshots_.channelFor(axis)) == nullptr && sourcesOn(axis) > 0)
                 return true;
         return false;
     };

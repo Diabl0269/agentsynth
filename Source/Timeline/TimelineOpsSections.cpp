@@ -1,5 +1,6 @@
 // Concern: reading, describing and applying the timelineOps `makeSection` and `placeSection` ops.
 #include "TimelineOpsSections.h"
+#include "Transport/BarSpan.h"
 
 #include "TimelineDoc/SectionPalette.h"
 #include "TimelineDoc/TimelineDoc.h"
@@ -14,10 +15,13 @@ namespace synth {
 
 namespace {
 
-// Seconds per beat the section edits split any audio clip at: the app's fallback tempo. The ops here only ever cut
-// clips the same batch placed, and a MIDI clip has no source offset to get wrong.
-constexpr double kSplitSecondsPerBeat = 0.5;
-constexpr double kBeatsPerBar = 4.0;
+// The tempo the section edits cut audio at: the host's song, else the app's fallback tempo.
+SongTempo sectionOpTempo(const TempoMapData* meter) {
+    if (meter == nullptr)
+        return {0.5};
+    return {60.0 / meter->bpmAtBeat(0.0), meter};
+}
+
 constexpr int kMaxPreviewedSections = 4;
 
 bool readNumber(const juce::var& v, double& out) {
@@ -86,8 +90,8 @@ SectionId uniqueSectionNamed(const TimelineDoc& doc, const juce::String& name, i
     return matches == 1 ? found : SectionId{};
 }
 
-juce::String barText(double beat) {
-    return juce::String(static_cast<juce::int64>(std::floor(beat / kBeatsPerBar)) + 1);
+juce::String barText(const TempoMapData* meter, double beat) {
+    return juce::String(static_cast<juce::int64>(bars::numberAt(meter, beat)));
 }
 
 juce::String foldPhrase(const juce::String& verb, const juce::String& noun, int count, const juce::StringArray& shown) {
@@ -125,7 +129,8 @@ juce::String readPlaceSectionOp(juce::DynamicObject& op, PlaceSectionOpFields& o
     return readBeat(op, "beat", out.beat);
 }
 
-juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress) {
+juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress,
+                              const TempoMapData* meter) {
     MakeSectionOpFields fields;
     if (const auto error = readMakeSectionOp(op, fields); error.isNotEmpty())
         return error;
@@ -141,7 +146,7 @@ juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, Section
         taken.push_back(section.name);
     const auto made =
         doc.makeSection(fields.startBeat, fields.endBeat, uniqueNameAmong(fields.name, taken),
-                        sectionColourFor(static_cast<int>(doc.getSections().size())), kSplitSecondsPerBeat);
+                        sectionColourFor(static_cast<int>(doc.getSections().size())), sectionOpTempo(meter));
     if (!made.isValid())
         return "asks for bars that overlap another section.";
     progress.made.push_back(fields);
@@ -149,7 +154,8 @@ juce::String runMakeSectionOp(juce::DynamicObject& op, TimelineDoc& doc, Section
     return {};
 }
 
-juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress) {
+juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, SectionOpsProgress& progress,
+                               const TempoMapData* meter) {
     PlaceSectionOpFields fields;
     if (const auto error = readPlaceSectionOp(op, fields); error.isNotEmpty())
         return error;
@@ -178,7 +184,7 @@ juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, Sectio
         if (fields.beat < placement.startBeat + placedLength && placement.startBeat < fields.beat + length)
             return "places \"" + fields.name + "\" over another section at beat " + numberText(fields.beat) + ".";
     }
-    if (!doc.placeSection(id, fields.beat, SectionDropMode::Cover, kSplitSecondsPerBeat).isValid()) {
+    if (!doc.placeSection(id, fields.beat, SectionDropMode::Cover, sectionOpTempo(meter)).isValid()) {
         const auto refusal = doc.takeRefusal();
         return refusal.isNotEmpty() ? "is refused: " + refusal + "." : juce::String("could not place the section.");
     }
@@ -186,12 +192,12 @@ juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, Sectio
     return {};
 }
 
-juce::String describeMadeSections(const std::vector<MakeSectionOpFields>& made) {
+juce::String describeMadeSections(const std::vector<MakeSectionOpFields>& made, const TempoMapData* meter) {
     if (made.empty())
         return {};
-    auto one = [](const MakeSectionOpFields& m) {
-        const auto lastBar = juce::String(static_cast<juce::int64>(std::ceil(m.endBeat / kBeatsPerBar)));
-        const auto firstBar = barText(m.startBeat);
+    auto one = [meter](const MakeSectionOpFields& m) {
+        const auto lastBar = juce::String(static_cast<juce::int64>(bars::lastNumber(meter, m.startBeat, m.endBeat)));
+        const auto firstBar = barText(meter, m.startBeat);
         return m.name + " (bars " + firstBar + (firstBar == lastBar ? "" : "-" + lastBar) + ")";
     };
     juce::StringArray shown;
@@ -200,10 +206,10 @@ juce::String describeMadeSections(const std::vector<MakeSectionOpFields>& made) 
     return foldPhrase(made.size() == 1 ? "makes section" : "makes", "sections", static_cast<int>(made.size()), shown);
 }
 
-juce::String describePlacedSections(const std::vector<PlaceSectionOpFields>& placed) {
+juce::String describePlacedSections(const std::vector<PlaceSectionOpFields>& placed, const TempoMapData* meter) {
     if (placed.empty())
         return {};
-    auto one = [](const PlaceSectionOpFields& p) { return p.name + " at bar " + barText(p.beat); };
+    auto one = [meter](const PlaceSectionOpFields& p) { return p.name + " at bar " + barText(meter, p.beat); };
     juce::StringArray shown;
     for (size_t i = 0; i < placed.size() && i < static_cast<size_t>(kMaxPreviewedSections); ++i)
         shown.add(one(placed[i]));

@@ -1,10 +1,12 @@
 // ShapeDrawing.cpp -- lane draw shapes as shape curves: drawOnCurve and the strokes the mouse and the keyboard make.
 #include "ShapeDrawing.h"
+#include "Modules/Shapes/FewPoints.h"
 #include "Timeline/AutomationRecorder.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/CustomLfoWaveFit.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/LaneShapeGenerator.h"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace synth::ui {
 
@@ -123,6 +125,21 @@ std::vector<Point> fittedPoints(const ShapeDrawStroke& s, int maxPoints) {
     return out;
 }
 
+/** The stroke as corners and smooth points: looser until it takes a handful, since a hand's own wobble is not worth a
+    point. */
+std::vector<Point> roundedPoints(const ShapeDrawStroke& s, int maxPoints) {
+    std::vector<Point> line;
+    for (const auto& r : freehandReadings(s.freehand)) {
+        line.push_back({(float)r.beat, (float)r.before});
+        if (r.after != r.before)
+            line.push_back({(float)r.beat, (float)r.after});
+    }
+    for (const float tolerance : {0.015f, 0.02f, 0.03f, 0.05f})
+        if (auto points = synth::shapes::fewPoints(line, tolerance, std::min(maxPoints, 48)))
+            return *points;
+    return fittedPoints(s, maxPoints);
+}
+
 /** One peak on each of `peaks` (ascending, inside the stretch): each line owns the stretch from the midpoint with its
     left neighbour to the midpoint with its right one (the stroke's ends for the first and last), the shape is low at
     those edges and at its top on the line. The lines are not evenly spaced on the curve's log-frequency axis
@@ -194,6 +211,9 @@ std::vector<Point> peakedPoints(const ShapeDrawStroke& s, const std::vector<doub
             break;
         case DrawShape::Free:
         case DrawShape::Line:
+        case DrawShape::Steps:   // follows the mouse: steppedCurve()
+        case DrawShape::Noise:   // a lane shape only (kWindowDrawShapes)
+        case DrawShape::Formula: // replaces the whole curve from its box, never a stroke
             break;
         }
     }
@@ -209,6 +229,53 @@ LfoCustomWave spliced(const LfoCustomWave& current, const std::vector<Point>& dr
     out.points.insert(out.points.end(), drawn.begin(), drawn.end());
     std::stable_sort(out.points.begin(), out.points.end(), [](const Point& a, const Point& b) { return a.x < b.x; });
     return out;
+}
+
+/** `current` with every cell the pen went through held at the last level it had there. The curve keeps its levels right
+    up to both ends of the stretch. */
+LfoCustomWave steppedCurve(const LfoCustomWave& current, const ShapeDrawStroke& s) {
+    const int cells = std::max(1, (int)std::lround(1.0 / s.cycleWidth));
+    const auto cellOf = [&](double x) { return std::clamp((int)std::floor(x * cells + kEps), 0, cells - 1); };
+    std::vector<std::optional<float>> levels((size_t)cells);
+    int previous = -1;
+    float from = 0.0f;
+    for (const auto& p : s.freehand) {
+        const int cell = cellOf((double)p.x);
+        const int way = cell > previous ? 1 : -1;
+        if (previous >= 0)
+            for (int c = previous + way; c != cell && cell != previous; c += way) // a fast hand skips cells
+                levels[(size_t)c] = from + (p.y - from) * (float)(c - previous) / (float)(cell - previous);
+        levels[(size_t)cell] = p.y;
+        previous = cell;
+        from = p.y;
+    }
+    const auto drawn = [&](int c) { return c >= 0 && c < cells && levels[(size_t)c].has_value(); };
+    std::vector<Point> steps;
+    const auto add = [&steps](double x, float y) {
+        const auto n = steps.size();
+        if (n >= 2 && steps[n - 1].y == y && steps[n - 2].y == y)
+            steps.back().x = (float)x; // one run at one level
+        else if (n == 0 || steps.back().x != (float)x || steps.back().y != y)
+            steps.push_back({(float)x, y});
+    };
+    int first = -1, last = -1;
+    for (int c = 0; c < cells; ++c) {
+        if (!drawn(c))
+            continue;
+        if (first < 0) {
+            first = c;
+            if (c > 0)
+                add((double)c / cells, current.evaluate(std::nextafter((float)c / (float)cells, 0.0f)));
+        }
+        add((double)c / cells, *levels[(size_t)c]);
+        add((double)(c + 1) / cells, *levels[(size_t)c]);
+        last = c;
+    }
+    if (first < 0)
+        return current;
+    if (last + 1 < cells)
+        add((double)(last + 1) / cells, current.evaluate((float)(last + 1) / (float)cells));
+    return spliced(current, steps, (double)first / cells, (double)(last + 1) / cells);
 }
 
 /** `wave` as the outcome of a stroke over `current`: sanitised, and unchanged when it says the same. */
@@ -249,6 +316,13 @@ ShapeDrawResult drawOnCurve(const LfoCustomWave& current, const ShapeDrawStroke&
                 return finish(std::move(wave), 0.0);
         }
         return tooMany();
+    }
+
+    if (s.shape == DrawShape::Steps) {
+        if (s.freehand.empty() || s.cycleWidth <= kEps)
+            return result;
+        auto wave = steppedCurve(current, s);
+        return (int)wave.points.size() > LfoCustomWave::kMaxPoints ? tooMany() : finish(std::move(wave), 0.0);
     }
 
     const double span = s.x1 - s.x0;
@@ -320,7 +394,7 @@ ShapeDrawResult commitOnCurve(const LfoCustomWave& current, const ShapeDrawStrok
     const int room = LfoCustomWave::kMaxPoints - kept;
     if (room < 2)
         return thinned;
-    auto wave = spliced(current, fittedPoints(s, room), x0, x1);
+    auto wave = spliced(current, s.roundsPoints ? roundedPoints(s, room) : fittedPoints(s, room), x0, x1);
     // A stroke of nothing but corners can fit no shorter than it thins.
     if ((int)wave.points.size() > LfoCustomWave::kMaxPoints || wave.points.size() > thinned.curve.points.size())
         return thinned;
@@ -357,6 +431,13 @@ ShapeDrawStroke spanStroke(DrawShape shape, const LfoCustomWave& current, const 
     s.lo = range.lo;
     s.hi = range.hi;
     s.cycleWidth = (x1 - x0) / (double)juce::jmax(1, range.cycles);
+    if (shape == DrawShape::Steps) { // the curve itself, in steps
+        constexpr int kSteps = 16;
+        s.cycleWidth = 1.0 / kSteps;
+        for (int i = 0; i < kSteps; ++i)
+            if (const double middle = (i + 0.5) / kSteps; middle >= x0 && middle <= x1)
+                s.freehand.push_back({(float)middle, current.evaluate((float)middle)});
+    }
     if (shape == DrawShape::Line) {
         s.y0 = current.evaluate((float)x0);
         s.y1 = current.evaluate((float)juce::jmin(x1, 0.999999));

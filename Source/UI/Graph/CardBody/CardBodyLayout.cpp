@@ -35,6 +35,10 @@ std::vector<Cell> cellsOf(const CardBodyPlan& plan, const std::vector<int>& indi
             ++i;
             continue;
         }
+        if (item.inBand) { // it stands between a face's port names
+            ++i;
+            continue;
+        }
         if (item.collapses && !item.shown) { // a rule took its cell away: the controls after it close up
             ++i;
             continue;
@@ -225,7 +229,8 @@ int layoutRun(const CardBodyPlan& plan, juce::AudioProcessor* module, const std:
     if (isGridKind(kind)) {
         std::vector<cardbody::GridCell> grid;
         for (size_t i = 0; i < run.size(); ++i)
-            grid.push_back({captioned[i], gridCellHeight(run[i].runKind), gridWidgetWidth(run[i].runKind)});
+            grid.push_back({captioned[i], gridCellHeight(run[i].runKind), gridWidgetWidth(run[i].runKind),
+                            cardBodyFeelRoom(plan, run[i].group, run[i].item)});
         y = cardbody::layoutMixedGridRun(grid, columns, y, g, apply);
     } else if (kind == Kind::XYPad) {
         std::vector<cardbody::GridCell> pads;
@@ -270,7 +275,9 @@ struct FreeCell {
 juce::Point<int> cellSizeOf(const CardBodyPlan& plan, const Cell& cell, int columns, const cardbody::BodyGeometry& g) {
     if (cell.runKind == Kind::XYPad && cell.item >= 0)
         return cardBodyCellSize(plan.items[(size_t)cell.item], columns, g);
-    return cardBodyCellSize(cell.runKind, columns, g);
+    auto size = cardBodyCellSize(cell.runKind, columns, g);
+    size.y += cardBodyFeelRoom(plan, cell.group, cell.item); // the S | T | D picker under a length knob
+    return size;
 }
 
 // The cell's natural size: a view's by its factory, any other kind's by cardBodyCellSize.
@@ -481,8 +488,10 @@ RowBlock rowBlockOf(const CardBodyPlan& plan, int sectionIndex, const cardbody::
 std::vector<RowBlock> rowBlocksFrom(const CardBodyPlan& plan, int first, const cardbody::BodyGeometry& g) {
     std::vector<RowBlock> blocks;
     for (int s = first; s < (int)plan.sections.size() && plan.sections[(size_t)s].row; ++s) {
+        if (plan.sections[(size_t)s].flows())
+            break;
         const auto& section = plan.sections[(size_t)s];
-        if (section.visible || section.holding)
+        if ((section.visible || section.holding) && !section.inBand)
             blocks.push_back(rowBlockOf(plan, s, g));
     }
     return blocks;
@@ -619,8 +628,11 @@ int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor* modul
             continue;
         }
         if (section.row) {
-            if (s == 0 || !plan.sections[(size_t)s - 1].row)
-                y = layoutRowGroup(plan, module, s, y, g, apply);
+            const auto* before = s > 0 ? &plan.sections[(size_t)s - 1] : nullptr;
+            if (before == nullptr || !before->row || before->flow != section.flow)
+                y = section.flows()
+                        ? layoutCardBodyFlow(plan, module, s, placedAbove ? y + cardbody::kBlockGap : y, g, apply)
+                        : layoutRowGroup(plan, module, s, y, g, apply);
             placedAbove = placedAbove || y > groupTop;
             continue;
         }
@@ -641,7 +653,7 @@ int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor* modul
             placedAbove = placedAbove || y > groupTop;
             continue;
         }
-        if (!section.visible && !section.holding) // a holding one is still on its way out
+        if (section.inBand || (!section.visible && !section.holding)) // a holding one is still on its way out
             continue;
         // An untitled section under another one keeps the block gap from it: its first captions would otherwise
         // sit against the value boxes above, and Edit Layout's outlines (which keep clear room round every caption)
@@ -693,6 +705,11 @@ void placeCellIn(const CardBodyPlan& plan, juce::AudioProcessor* module, const C
 
 int CardBody::layout(int y, const cardbody::BodyGeometry& g, bool apply) const {
     refreshReveals();
+    if (apply) {
+        uncoverRidden();
+        rideDx_ = 0;
+        laidOutWidth_ = g.width;
+    }
     const int bottom = layoutCardBodySections(plan_, module_, y, g, apply);
     if (apply)
         fitCaptionInsets(plan_);

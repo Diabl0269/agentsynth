@@ -7,7 +7,6 @@
 #include "AppUndoManager.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
-#include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/Snapshots/SnapshotKnobDisplay.h"
 #include "UI/Graph/Snapshots/SnapshotPanels.h"
@@ -140,14 +139,6 @@ struct CardRig : Rig {
         auto& button = feature().button();
         return onCanvas(button, button.getLocalBounds().toFloat().getCentre());
     }
-    std::unique_ptr<synth::ui::ModMatrixPicker> dropOnButton(const char* fromUuid = kLfoUuid) {
-        std::unique_ptr<synth::ui::ModMatrixPicker> picker;
-        synth::ui::test_hooks::snapTargetPickerHookForTest() = [&](auto p) { picker = std::move(p); };
-        dropCable(fromUuid, buttonPoint());
-        synth::ui::test_hooks::snapTargetPickerHookForTest() = nullptr;
-        return picker;
-    }
-    int cablesOn(int channel) { return editor->getModDot().knobSourceCount(node(kDelayUuid)->nodeID, channel); }
     std::optional<graph_editor_types::VisibleCable> snapCable() {
         for (const auto& cable : editor->buildVisibleCables())
             if (cable.destNodeId == node(kDelayUuid)->nodeID.uid && feature().isSnapChannel(cable.destChannel))

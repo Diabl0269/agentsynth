@@ -6,6 +6,7 @@
 // a member outlives the member's controls. docs/layout/macro-cards.md#a-folded-macro-with-a-face.
 // Include this header only where a host is built or driven (the MacroFace units); never from a widely included header.
 
+#include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/ModuleComponent/ModRingFades.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
@@ -39,6 +40,8 @@ public:
     /** Opens the menu of the control `from` is or sits in; false when it is no face control. `screenAnchor` puts the
      *  menu beside a control (the menu key) instead of at the pointer. */
     bool showControlMenu(juce::Component* from, std::optional<juce::Rectangle<int>> screenAnchor);
+    /** The face control that is or holds `within`, on the member module it belongs to. */
+    std::optional<ui::asksynthy::ControlRef> controlAt(const juce::Component& within) const;
 
     // ---- What is drawn over the controls (MacroFaceMarks.cpp) ------------------------------------------------
     /** Keeps the tooltips the card just gave its controls under the mapping and automation lines. */

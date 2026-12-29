@@ -37,7 +37,7 @@ juce::Rectangle<int> lerpRect(juce::Rectangle<int> from, juce::Rectangle<int> to
 std::vector<int> CardLayoutOnCardEditor::cellsOfSection(int section) const {
     std::vector<int> indices;
     for (int i = 0; i < (int)cells_.size(); ++i)
-        if (cells_[(size_t)i].section == section)
+        if (cells_[(size_t)i].section == section && !cells_[(size_t)i].band)
             indices.push_back(i);
     return indices;
 }
@@ -64,13 +64,16 @@ juce::Rectangle<int> CardLayoutOnCardEditor::sectionArea(int section) const {
     const auto& sections = body->getPlan().sections;
     if (sections[(size_t)section].lane)
         return laneAreaOf(section);
+    if (sections[(size_t)section].flows())
+        return flowAreaOf(section);
     const auto topOf = [&sections](int i) {
         const auto& s = sections[(size_t)i];
         return s.cellTop - (s.hasHeader() ? cardbody::kSectionHeaderHeight : 0);
     };
     int bottom = cardArea().getBottom();
     for (int i = section + 1; i < (int)sections.size(); ++i)
-        if (sections[(size_t)i].visible && !sections[(size_t)i].footer && sections[(size_t)i].tabGroup < 0) {
+        if (sections[(size_t)i].visible && !sections[(size_t)i].inBand && !sections[(size_t)i].footer &&
+            sections[(size_t)i].tabGroup < 0) {
             bottom = topOf(i);
             break;
         }
@@ -90,7 +93,8 @@ int CardLayoutOnCardEditor::dropSectionAt(int y) const {
     if (!s.hasHeader() || y >= s.cellTop - cardbody::kSectionHeaderHeight / 2)
         return section;
     for (int i = section - 1; i >= 0; --i)
-        if (sections[(size_t)i].visible && !sections[(size_t)i].footer && sections[(size_t)i].tabGroup < 0)
+        if (sections[(size_t)i].visible && !sections[(size_t)i].inBand && !sections[(size_t)i].footer &&
+            sections[(size_t)i].tabGroup < 0)
             return i;
     return section;
 }
@@ -231,6 +235,12 @@ void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
         repaint();
         return;
     }
+    if (isFlowSection(cells_[(size_t)drag_.cell].section)) { // a group that arranges itself gives places, not spots
+        dragFlowTo(pointer);
+        updateDropSlot();
+        repaint();
+        return;
+    }
     // The control may leave its group for another one: the group under the pointer is the one it would land in.
     const int own = cells_[(size_t)drag_.cell].section;
     const int under = cardArea().contains(pointer) ? dropSectionAt(pointer.y) : -1;
@@ -325,7 +335,9 @@ void CardLayoutOnCardEditor::restoreBaseline() {
     for (int i = 0; i < (int)cells_.size() && i < (int)drag_.baseline.size(); ++i)
         if (i != drag_.cell)
             glideNeighbourTo(i, drag_.baseline[(size_t)i]);
-    glideRoomKeys({});
+    for (const auto& [key, stood] : drag_.keyBaseline)
+        glideKeyTo(key, stood);
+    drag_.flow = {};
 }
 
 // A neighbour of the dragged control is to be at `want`: it glides there from where it is drawn now (reduced motion,
@@ -436,6 +448,14 @@ void CardLayoutOnCardEditor::releaseOn(const juce::MouseEvent&) {
             return;
         }
     }
+    const auto flow = drag_.flow;
+    const bool flowCell = cell >= 0 && cell < (int)cells_.size() && isFlowSection(cells_[(size_t)cell].section);
+    const auto flowLayout = moved && !hide && flowCell ? withFlowMove(cell, flow) : std::nullopt;
+    if (moved && !hide && flowCell && !flowLayout) { // back in its own place: nothing is written
+        drag_.baseline = baseline;
+        cancelDrag();
+        return;
+    }
     endDrag();
     if (moved && hide)
         hideDragged(cell, zoneFrom);
@@ -443,10 +463,14 @@ void CardLayoutOnCardEditor::releaseOn(const juce::MouseEvent&) {
         commitLaneNudge(cell, start, lane.nudge, true);
     else if (laneLayout)
         commitLaneDrop(cell, *laneLayout, lane);
+    else if (flowLayout)
+        commitFlowMove(cell, *flowLayout, flow);
     else if (moved && !dropped.isEmpty() && target >= 0 && target != cells_[(size_t)cell].section)
         commitMoveToSection(cell, dropped, target, placed);
     else if (moved && !dropped.isEmpty())
         commitRowDrop(cell, start, placed, baseline, dropped);
+    if (neighbours_.isActive()) // nothing was written
+        settleNeighbours();
 }
 
 // A control let go below the card goes the way Backspace takes it: shrinking away from where it was let go, to
@@ -531,6 +555,8 @@ void CardLayoutOnCardEditor::cancelDrag() {
                 moves.push_back({groupKey, keyRectOf(groupKey), home, kPushMs, false});
         }
     endDrag();
+    if (neighbours_.isActive() && !closing_ && !closed_)
+        settleNeighbours();
     if (closing_ || closed_ || !canAnimate() || prefersReducedMotion()) // no glide will run: home at once
         for (int i = 0; i < (int)cells_.size() && i < (int)baseline.size(); ++i)
             if (i != cell)
@@ -682,17 +708,22 @@ void CardLayoutOnCardEditor::writeSection(int section, const std::vector<std::pa
 // where they were drawn to where the card put them: a resize is never a pop (docs/layout/animation.md,
 // "Edit Layout writes glide"). Reduce Motion, Animations Off and a canvas that is not on screen land at once.
 void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide glide) {
+    writeThrough([this, &layout] { source_->apply(fitWidthStep(layout), applyToAll_); }, glide);
+}
+
+void CardLayoutOnCardEditor::writeThrough(const std::function<void()>& write, WriteGlide glide) {
     if (source_ == nullptr)
         return;
     const auto cellsBefore = cells_;
     const auto shapesBefore = groupShapes_;
     const auto imageBefore = cardImage_;
-    settleCard(); // the write sees the card as laid out; the glide starts from what was drawn, remembered above
-    std::optional<CardGlideAnimator::Scope> scope;
+    std::optional<CardGlideAnimator::Scope> scope; // opened first: it glides each neighbour from where it is drawn
     if (auto* graph = graphEditor_.getComponent())
         scope.emplace(graph->getCardGlide(), /*restore=*/true);
+    neighbours_.putBack();
+    settleCard(); // the write sees the card as laid out; the glide starts from what was drawn, remembered above
     writing_ = true;
-    source_->apply(fitWidthStep(layout), applyToAll_);
+    write();
     writing_ = false;
     keepHomes_ = true;
     syncToCard();
@@ -700,11 +731,29 @@ void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide gl
     scope.reset();
     if (!closed_ && glideHold_ == 0)
         animateRestore(cellsBefore, shapesBefore, imageBefore, glide == WriteGlide::Restore);
+    // The caller glides only the controls it moved: a card that changed its width moves everything on it.
+    if (const auto was = shapesBefore.find(kCardKey); !closed_ && glideHold_ > 0 && heldFrom_.cells.empty() &&
+                                                      was != shapesBefore.end() && card_ != nullptr &&
+                                                      was->second.getWidth() != card_->getWidth())
+        heldFrom_ = {cellsBefore, shapesBefore};
 }
 
 // From where every cell stood to where it is now: the pushed ones glide aside, the dropped one settles.
 // Nothing slides under Reduce Motion or with nothing on screen.
 void CardLayoutOnCardEditor::startGlide(std::vector<Move> moves) {
+    if (const auto from = std::exchange(heldFrom_, {}); !from.cells.empty() && card_ != nullptr) {
+        const auto moving = [&moves](const juce::String& key) {
+            return std::any_of(moves.begin(), moves.end(), [&key](const Move& m) { return m.key == key; });
+        };
+        std::vector<Move> rest;
+        for (const auto& was : from.cells)
+            if (const int cell = indexOfCell(was.key); cell >= 0)
+                rest.push_back(
+                    {was.key, rectDrawnAs(cells_[(size_t)cell], was), cells_[(size_t)cell].rect, kPushMs, false});
+        addShapeMoves(rest, from.shapes, kPushMs);
+        std::erase_if(rest, [&moving](const Move& m) { return moving(m.key); });
+        moves.insert(moves.end(), rest.begin(), rest.end());
+    }
     if (closing_ || closed_ || !canAnimate() || prefersReducedMotion())
         return;
     // A drag preview's neighbours still gliding are taken on from where they are drawn: one glide, no second animator.

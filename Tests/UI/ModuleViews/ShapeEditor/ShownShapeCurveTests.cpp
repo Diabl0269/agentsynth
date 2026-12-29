@@ -44,12 +44,14 @@ std::function<float(float)> playedNow(MorphHost& host) {
     std::vector<float> table;
     if (auto* lfo = dynamic_cast<LFOModule*>(host.node->getProcessor())) {
         const auto blend = synth::LfoShapeBlender::blendedTable(lfo->getCustomShapes(), lfo->getModulatedMorphX(),
-                                                                lfo->getModulatedMorphY(), lfo->getDisplayMorphZ());
+                                                                lfo->getModulatedMorphY(), lfo->getDisplayMorphZ(),
+                                                                lfo->getModulatedExtra());
         table.assign(blend.begin(), blend.end());
     } else {
         auto* filter = dynamic_cast<FilterModule*>(host.node->getProcessor());
         table = synth::customfilter::blendedGridDb(filter->getCustomShapes(), filter->getModulatedMorphX(),
-                                                   filter->getModulatedMorphY(), filter->getDisplayMorphZ());
+                                                   filter->getModulatedMorphY(), filter->getDisplayMorphZ(),
+                                                   filter->getModulatedExtra());
         for (auto& db : table)
             db = juce::jlimit(0.0f, 1.0f, synth::CustomFilterShapes::dbToY(db));
     }
@@ -243,6 +245,12 @@ TEST_F(ModuleComponentTest, EveryEditOfTheBlendIsRefusedWithTheHint) {
         refused("Delete");
         EXPECT_TRUE(curve.keyPressed(key(juce::KeyPress::upKey)));
         refused("an arrow");
+        // What only a curve with corners has (the LFO's window): a point's menu, corner or smooth, a typed place.
+        EXPECT_FALSE(curve.setSelectedSmooth(true));
+        curve.typePointPosition();
+        EXPECT_EQ(curve.findChildWithID("pointValueField"), nullptr);
+        EXPECT_TRUE(curve.showPointMenuForKeyboard()) << "used up, with the hint";
+        refused("a corner edit");
         EXPECT_TRUE(curve.getDrawnDotsForTest().empty()) << "no points on the blend";
     });
 }
@@ -380,7 +388,8 @@ TEST_F(ModuleComponentTest, TheLfoBlendIsTheTableThatPlaysWithTheModulatedCursor
             ASSERT_GT(lfo->getModulatedMorphX(), lfo->getCurrentMorphX() + 0.2f);
             host->tick();
             const auto table = synth::LfoShapeBlender::blendedTable(lfo->getCustomShapes(), lfo->getModulatedMorphX(),
-                                                                    lfo->getModulatedMorphY(), lfo->getDisplayMorphZ());
+                                                                    lfo->getModulatedMorphY(), lfo->getDisplayMorphZ(),
+                                                                    lfo->getModulatedExtra());
             for (int i = 0; i < 64; ++i)
                 EXPECT_NEAR(levelAt(host->curve().getModel(), (float)(i * 16) / 1024.0f), table[(size_t)(i * 16)],
                             1.0e-3f);

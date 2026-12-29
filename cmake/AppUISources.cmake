@@ -22,6 +22,8 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentFileIO.cpp
     Source/MainComponent/MainComponentTelemetry.cpp
     Source/MainComponent/MainComponentTransportDoc.cpp
+    Source/MainComponent/MainComponentStatusBarTransport.h
+    Source/MainComponent/MainComponentStatusBarTransport.cpp
     Source/MainComponent/MainComponentExportMidi.cpp
     Source/MainComponent/MainComponentExportMidiSeams.h
     Source/MainComponent/MainComponentCollectArchive.cpp
@@ -70,6 +72,8 @@ set(APPUI_SOURCES
     Source/MidiRemote/MidiLearnControllerPick.cpp
     Source/MidiRemote/MidiLearnControllerHistory.cpp
     Source/MidiRemote/MidiLearnControllerFocusBank.cpp
+    Source/MidiRemote/OnCardParameters.cpp
+    Source/MidiRemote/OnCardParameters.h
     Source/MidiRemote/MidiLearnControllerHandshake.cpp
     Source/MidiRemote/ProfileEditHistory.h
     Source/MidiRemote/ProfileEditHistory.cpp
@@ -79,6 +83,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineRulerComponent.h
     Source/UI/Timeline/TimelineRulerComponent.cpp
     Source/UI/Timeline/TimelineZoomDepth.cpp
+    Source/UI/Timeline/TimelineClockLabels.cpp
     Source/UI/Timeline/TimelineViewFit.cpp
     Source/UI/Timeline/TimelinePlayheadOverlay.h
     Source/UI/Timeline/TimelinePlayheadOverlay.cpp
@@ -106,8 +111,12 @@ set(APPUI_SOURCES
     Source/UI/Timeline/CursorGlide/PhysicalKeyState.cpp
     Source/UI/Timeline/TrackChannelLinkController.h
     Source/UI/Timeline/TrackChannelLinkController.cpp
+    Source/UI/Timeline/TrackSwitches.cpp
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
+    Source/UI/Timeline/TimelineRulerClock.cpp
+    Source/UI/Timeline/TransportReadout.h
+    Source/UI/Timeline/TransportReadout.cpp
     Source/UI/Timeline/TimelineTransportBarMidiLearn.cpp
     Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
     Source/UI/Timeline/TimelineTransportBarMetronomeButton.cpp
@@ -136,6 +145,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneEditTools.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneLinkedClips.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneRange.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneRows.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneKeyboard.cpp
     Source/UI/Timeline/ClipAccessibilityText.h
     Source/UI/Timeline/ClipKeyboardNav.h
@@ -158,6 +168,7 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerLoudnessReadouts.h
     Source/UI/Mixer/MixerLoudnessReadouts.cpp
     Source/UI/Mixer/MixerValueField.h
+    Source/UI/Mixer/MixerStripText.cpp
     Source/UI/Mixer/MixerValueField.cpp
     Source/UI/Mixer/MixerFaderTaper.h
     Source/UI/Mixer/MixerFaderSlider.h
@@ -294,6 +305,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/HitLight.cpp
     Source/UI/Layout/FocusVisible.h
     Source/UI/Layout/FocusVisible.cpp
+    Source/UI/Layout/Suggested.h
+    Source/UI/Layout/Suggested.cpp
     Source/UI/Layout/KeyRing.h
     Source/UI/Layout/KeyRing.cpp
     Source/UI/Layout/TooltipHelpHandler.h
@@ -323,6 +336,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/AutomationLaneEditor.cpp
     Source/UI/Timeline/AutomationLaneEditorPoints.cpp
     Source/UI/Timeline/AutomationLaneEditorValueField.cpp
+    Source/UI/Timeline/AutomationLaneEditorPointMenu.cpp
     Source/UI/Timeline/AutomationLaneEditorStretch.cpp
     Source/UI/Timeline/AutomationLaneEditorDrawnPoints.cpp
     Source/UI/Timeline/AutomationLaneEditorCurvePath.cpp
@@ -433,6 +447,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/MacroGroupController/MacroGroupController.h
     Source/UI/Graph/MacroGroupController/MacroGroupControllerInternal.h
     Source/UI/Graph/MacroGroupController/MacroGroupControllerDisplacement.cpp
+    Source/UI/Graph/MacroGroupController/MacroGroupControllerPreview.cpp
+    Source/UI/Graph/NeighbourPreview/NeighbourPreview.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerGeometry.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerFold.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerFoldPack.cpp
@@ -487,6 +503,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentAudioDrop.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentWavetable.cpp
+    Source/UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.h
+    Source/UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentLayout.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentPaint.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentModChip.cpp
@@ -526,6 +544,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h
+    Source/UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerChromeLoad.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentChoices.h
@@ -572,9 +591,11 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelComponent.cpp
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelDetect.cpp
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelHosted.cpp
+    Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelModes.cpp
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp
     Source/UI/MidiRemote/Detect/DetectModeController.h
     Source/UI/MidiRemote/Detect/DetectModeController.cpp
+    Source/UI/MidiRemote/Detect/DetectTypeRow.cpp
     Source/UI/MidiRemote/AddController/AddControllerPopover.h
     Source/UI/MidiRemote/AddController/AddControllerPopover.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceToolbar.h
@@ -590,8 +611,11 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceGroupDrag.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceMotion.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceView.cpp
+    Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceFollow.cpp
+    Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceJobs.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.h
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.cpp
+    Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCellJob.cpp
     Source/UI/MidiRemote/Inspector/ControlInspectorComponent.h
     Source/UI/MidiRemote/Inspector/ControlInspectorComponent.cpp
     Source/UI/MidiRemote/ActionPicker/ActionPickerComponent.cpp
@@ -632,7 +656,6 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/CurveEditor/CurveEditorGeometry.h
     Source/UI/ModuleViews/CurveEditor/CurveEditorGeometry.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorComponent.h
-    Source/UI/ModuleViews/CurveEditor/CurveGridTypes.h
     Source/UI/ModuleViews/CurveEditor/CurveEditorComponent.cpp
     Source/UI/ModuleViews/StepGrid/StepGridModel.h
     Source/UI/ModuleViews/StepGrid/StepGridModel.cpp
@@ -741,8 +764,11 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/DefaultCardLayouts.h
     Source/UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h
+    Source/UI/Graph/CardBody/DefaultLayouts/SamplerRegionUpgrade.cpp
+    Source/UI/Graph/CardBody/DefaultLayouts/SamplerRegionUpgrade.h
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsEffects.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsMacros.cpp
+    Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsMorph.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsSequencers.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsEnvelopes.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h
@@ -802,12 +828,16 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBody.cpp
     Source/UI/Graph/CardBody/CardBody.h
     Source/UI/Graph/CardBody/CardBodyConditions.cpp
+    Source/UI/Graph/CardBody/CardBodyBand.cpp
     Source/UI/Graph/CardBody/CardBodyFooter.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.h
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneTitle.cpp
+    Source/UI/Graph/CardBody/CardBodyLaneTitle.h
     Source/UI/Graph/CardBody/CardBodyLaneView.h
+    Source/UI/Graph/CardBody/CardBodyFlow.cpp
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp
     Source/UI/Graph/CardBody/CardBodyLayoutWalk.h
@@ -817,6 +847,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyMoreRow.cpp
     Source/UI/Graph/CardBody/CardBodyPlan.cpp
     Source/UI/Graph/CardBody/CardBodyPlan.h
+    Source/UI/Graph/CardBody/CardBodyRide.cpp
     Source/UI/Graph/CardBody/CardBodySwapMotion.cpp
     Source/UI/Graph/CardBody/CardBodyTabs.cpp
     Source/UI/Graph/CardBody/CardBodyViews.cpp
@@ -838,6 +869,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ShapedOutputRing.cpp
     Source/UI/Graph/ModuleComponent/ShapedOutputRing.h
     Source/UI/Graph/ModuleComponent/ModuleComponentShapedRing.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorKeyJacks.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorKeyJacks.h
     Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.cpp
     Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.h
     Source/UI/Graph/CardBody/ModuleCardLayoutBinding.cpp
@@ -868,6 +901,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutEditBar.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutEditBar.h
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutHeaderPanel.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutHeaderPanel.h
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.h
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorAdd.cpp
@@ -875,10 +910,12 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorDrag.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorFollow.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorGroups.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorHeader.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorHideDrag.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorKeyboard.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorPanel.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorScope.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorArrange.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorTimeTempo.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorTestSeams.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOutline.cpp

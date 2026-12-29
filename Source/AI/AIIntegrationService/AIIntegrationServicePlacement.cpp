@@ -1,5 +1,6 @@
 // Concern: where a plan's new part goes (docs/ai/timeline-ops.md#where-a-new-part-goes): the project as PlanPlacement
 // reads it, and the second tracks a "New track" choice makes before the plan runs.
+#include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/PlanRevert/PlanPlacement.h"
 #include "AIIntegrationServiceInternal.h"
 #include "Modules/MasterModule.h"
@@ -86,6 +87,8 @@ planplace::Project describeProject(const TimelineDoc& doc, const juce::AudioProc
                                    const TimelineOpsHost* host) {
     planplace::Project project;
     project.maxTracks = TimelineDoc::kMaxTracks;
+    if (host != nullptr && host->tempoMap() != nullptr)
+        project.meter = *host->tempoMap();
     for (auto* node : graph.getNodes())
         project.liveModules.insert(node->nodeID.uid);
     const auto cables = cablesOf(graph);
@@ -152,6 +155,10 @@ bool StandInHost::duplicateTrackSound(TrackId source, const juce::String& name) 
 
 namespace synth {
 
+const TempoMapData* AIIntegrationService::tempoMap() const {
+    return timelineOpsHost != nullptr ? timelineOpsHost->tempoMap() : nullptr;
+}
+
 planplace::Project AIIntegrationService::describeProjectForPlacement() const {
     return timelineDoc != nullptr ? projectedit::describeProject(*timelineDoc, audioGraph, timelineOpsHost)
                                   : planplace::Project();
@@ -162,14 +169,16 @@ planplace::Placement AIIntegrationService::placementOf(const juce::var& plan, co
 }
 
 // Reads the request once per plan, so a preview and its apply place by the same words. Null without a request, or in a
-// build with no timeline to place anything on.
-std::shared_ptr<const planplace::Placement> AIIntegrationService::placeWith(projectedit::Plan& plan,
-                                                                            const planplace::Request* request) const {
+// build with no timeline to place anything on. `doc` and `graph` are the project the plan is read against; both outlive
+// the plan.
+std::shared_ptr<const planplace::Placement>
+AIIntegrationService::placeWith(projectedit::Plan& plan, const planplace::Request* request, const TimelineDoc& doc,
+                                const juce::AudioProcessorGraph& graph) const {
     if (request == nullptr || timelineDoc == nullptr)
         return nullptr;
     auto placed = std::make_shared<planplace::Placement>();
-    plan.place = [this, &plan, placed, request = *request](const juce::var& repaired) {
-        *placed = placementOf(repaired, request);
+    plan.place = [this, &plan, &doc, &graph, placed, request = *request](const juce::var& repaired) {
+        *placed = planplace::placePlan(repaired, projectedit::describeProject(doc, graph, timelineOpsHost), request);
         plan.copies = placed->copies;
         return placed->plan;
     };

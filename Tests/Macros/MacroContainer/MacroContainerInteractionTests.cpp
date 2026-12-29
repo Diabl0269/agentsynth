@@ -26,7 +26,7 @@
 
 // ============================================================================
 // Collapse button: a visible affordance on the EXPANDED hull, mirroring
-// MacroCardComponent::getExpandButtonBounds on the collapsed card, at the opposite end of the same
+// MacroCardComponent::getFoldButton on the collapsed card, at the opposite end of the same
 // top-of-hull row the name chip occupies.
 // ============================================================================
 
