@@ -202,6 +202,9 @@ void GrainPictureModel::addLenses(const Grain& grain, const Frame& frame, float 
     lens.alpha = alpha;
     lens.grow = grow;
     lens.loudness = loudness;
+    lens.detune = birth.detune;
+    lens.spread = birth.spread;
+    lens.copies = birth.copies;
     lens.shape = birth.shape;
     lens.row = grain.row;
 

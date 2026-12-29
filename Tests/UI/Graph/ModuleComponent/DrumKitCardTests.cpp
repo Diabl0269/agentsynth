@@ -278,7 +278,7 @@ TEST(DrumKitCard, TheDrumMachineButtonIsLiveWithNoTrackAndSaysWhatAPressDoes) {
 
     scene.canvas.editor.drumKit.hasTrack = [](NodeID) { return true; };
     scene.chrome().refreshDrumMachineButton();
-    EXPECT_TRUE(button.getTooltip().contains("clip under the playhead")) << button.getTooltip();
+    EXPECT_TRUE(button.getTooltip().contains("at the playhead")) << button.getTooltip();
 }
 
 TEST(DrumKitCard, TheDrumMachineButtonOpensTheGridForThisKitWhenATrackPlaysIt) {

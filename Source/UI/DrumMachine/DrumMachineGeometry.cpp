@@ -182,8 +182,11 @@ void DrumMachineComponent::ensureCellVisible(Cell cell, bool horizontal, bool ve
     if (c == nullptr || slotIndexForRow(cell.row) < 0)
         return;
     if (host_ != nullptr) { // every row is in view, and the steps come in pages
-        if (horizontal)
-            showPage(cell.step / getStepsPerPage());
+        if (const int page = cell.step / getStepsPerPage(); horizontal && page != page_) {
+            if (host_->pageTurnedByKeys)
+                host_->pageTurnedByKeys();
+            showPage(page);
+        }
         return;
     }
     const auto grid = gridRegion();

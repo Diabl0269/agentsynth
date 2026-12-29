@@ -6,7 +6,7 @@
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Modules/DrumSequencer/DrumSequencerModule.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
-#include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PortPanel/PortConnector.h"
@@ -36,7 +36,12 @@ NodeID drumSequencerPlaying(juce::AudioProcessorGraph& graph, NodeID kit) {
 
 DrumSequencerCardView* drumSequencerViewOf(const ModuleComponent& card) {
     auto* body = card.getCardBody();
-    return body != nullptr ? dynamic_cast<DrumSequencerCardView*>(body->findView(CardView::DrumGrid)) : nullptr;
+    return body != nullptr ? dynamic_cast<DrumSequencerCardView*>(cardBodyViewOf(*body, CardView::DrumGrid)) : nullptr;
+}
+
+void detachDrumSequencerView(const ModuleComponent& card) {
+    if (auto* view = drumSequencerViewOf(card))
+        view->detach();
 }
 
 // Without a record the cable is part of a larger edit that also makes the card (the port panel's new module), so its

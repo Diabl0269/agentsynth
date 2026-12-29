@@ -1,6 +1,6 @@
 // SamplerGrainFeedTests.cpp
-// What the Granular engine tells the card's grain picture: a birth per spawn (where, how long, pitch, side),
-// one voice per held note, a queue that drops when full without allocating, and a sound that is bit for
+// What the Granular engine tells the card's grain picture: a birth per spawn (where, how long, pitch, side), one per
+// Unison set, one voice per held note, a queue that drops when full without allocating, and a sound that is bit for
 // bit the same whether anyone reads it.
 
 #include "../Filter/AllocationCounter.h"
@@ -95,6 +95,7 @@ TEST(SamplerGrainFeed, ABirthSaysWhereTheGrainReadsAndForHowLong) {
         EXPECT_NEAR(b.semitones, 0.0f, 0.01f);
         EXPECT_FLOAT_EQ(b.pan, 0.0f);
         EXPECT_FLOAT_EQ(b.gain, 1.0f);
+        EXPECT_EQ(b.copies, 1);
         EXPECT_EQ(b.voice, 0);
     }
     for (size_t i = 1; i < births.size(); ++i)
@@ -127,6 +128,22 @@ TEST(SamplerGrainFeed, AReversedGrainCoversBackwards) {
     ASSERT_FALSE(births.empty());
     EXPECT_LT(births.front().span, 0.0f);
     EXPECT_NEAR(births.front().semitones, 0.0f, 0.01f);
+}
+
+TEST(SamplerGrainFeed, UnisonIsOneBirthForTheSetWithItsSpread) {
+    Rig rig;
+    const auto single = rig.listen(20).size();
+    Rig stacked;
+    setParam(stacked.module, "unison", 3.0f);
+    setParam(stacked.module, "detune", 30.0f);
+    setParam(stacked.module, "width", 1.0f);
+    const auto births = stacked.listen(20);
+    ASSERT_FALSE(births.empty());
+    EXPECT_EQ(births.size(), single);
+    EXPECT_EQ(births.front().copies, 3);
+    EXPECT_GT(births.front().detune, 0.0f);
+    EXPECT_GT(births.front().spread, 0.0f);
+    EXPECT_GT(births.front().gain, 0.0f);
 }
 
 TEST(SamplerGrainFeed, EveryHeldNoteReportsAsItsOwnVoice) {
@@ -198,11 +215,12 @@ TEST(SamplerGrainFeed, AFullQueueKeepsTheOldestAndDropsWithoutAllocating) {
 }
 
 TEST(SamplerGrainFeed, TheSoundIsTheSameReadOrUnread) {
-    const auto play = [](int listening, bool chord) {
+    const auto play = [](int listening, int unison, bool chord) {
         Rig rig;
         setParam(rig.module, "spray", 0.3f);
         setParam(rig.module, "pitchSpread", 3.0f);
         setParam(rig.module, "stereoSpread", 0.8f);
+        setParam(rig.module, "unison", (float)unison);
         if (chord)
             rig.module.setMidiInputWired(true);
         if (listening > 0)
@@ -217,11 +235,12 @@ TEST(SamplerGrainFeed, TheSoundIsTheSameReadOrUnread) {
         }
         return rig.out;
     };
-    for (const bool chord : {false, true}) {
-        const auto unheard = play(0, chord);
-        EXPECT_EQ(unheard, play(1, chord)) << "queued and never read, chord " << chord;
-        EXPECT_EQ(unheard, play(2, chord)) << "read every block, chord " << chord;
-    }
+    for (const int unison : {1, 4})
+        for (const bool chord : {false, true}) {
+            const auto unheard = play(0, unison, chord);
+            EXPECT_EQ(unheard, play(1, unison, chord)) << "queued and never read, unison " << unison;
+            EXPECT_EQ(unheard, play(2, unison, chord)) << "read every block, unison " << unison;
+        }
 }
 
 // The thread contract, for ThreadSanitizer: the audio thread writes while another thread reads.

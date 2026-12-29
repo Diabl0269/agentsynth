@@ -104,7 +104,7 @@ void DrumKitChrome::refreshDrumMachineButton() {
     pollsSinceRefresh_ = 0;
     const bool track = host_.drumMachineAvailable && host_.drumMachineAvailable();
     const bool cabled = !track && host_.drumSequencerCabled && host_.drumSequencerCabled();
-    drumMachineButton_.setTooltip(track    ? "Open the drum machine on the clip under the playhead"
+    drumMachineButton_.setTooltip(track    ? "Open the drum machine at the playhead"
                                   : cabled ? "Go to the Drum Sequencer that plays this kit"
                                            : "Add a Drum Sequencer that plays this kit, and go to it");
 }

@@ -5,7 +5,6 @@
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponent.h"
 #include "Modules/DrumKit/DrumKitModule.h"
-#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
@@ -95,6 +94,11 @@ void ModuleComponent::pollDrumSequencerCard() {
             apply();
     };
     hooks.audition = [kitOf](int pitch, float, bool on) { auditionPad(kitOf(), pitch, on); };
+    hooks.moduleIsLive = [card] {
+        const auto* node =
+            card != nullptr ? card->owner.getAudioEngine().getGraph().getNodeForId(card->nodeId) : nullptr;
+        return node != nullptr && card->isBoundTo(node->getProcessor());
+    };
     hooks.undoManager = undoManager;
     hooks.settings = owner.getModDot().host.appProperties;
     view->setHooks(std::move(hooks));

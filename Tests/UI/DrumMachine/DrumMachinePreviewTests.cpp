@@ -9,8 +9,10 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/DrumMachine/DrumRowLabels.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include <cmath>
@@ -708,6 +710,17 @@ TEST(DrumMachineEmptyGridTest, ItClosesWhenItsTrackGoesOrAnotherProjectArrives) 
         ASSERT_TRUE(f.doc.fromVar(f.doc.toVar())); // a load, not an undo
         EXPECT_FALSE(f.grid().isOpen());
     }
+    {
+        EmptyGrid f;
+        ASSERT_TRUE(f.open());
+        synth::TrackFreeze freeze;
+        freeze.assetRef = "Audio/freeze-1.wav";
+        freeze.stripUuid = "strip";
+        freeze.lengthBeats = 10.0;
+        freeze.bpm = 120.0;
+        ASSERT_TRUE(f.doc.setTrackFreeze(f.drums, freeze));
+        EXPECT_FALSE(f.grid().isOpen()) << "a frozen track's grid closes";
+    }
 }
 
 TEST(DrumMachineEmptyGridTest, AClipEmptiedOfItsHitsStaysAClipAndADeletedClipCloses) {
@@ -778,4 +791,53 @@ TEST(DrumMachineEmptyGridTest, TheControlsThatNeedAClipAreGreyedAndSayWhy) {
     EXPECT_TRUE(grid.getViewSwitch().isSegmentEnabled(1));
     ASSERT_TRUE(f.undo.undo());
     EXPECT_FALSE(play.isEnabled()) << "undo greys them again";
+}
+
+// The empty grid's header is a clip's header: at every editor width the same controls sit in the same places, none
+// overlapping, and "No clip yet" has the room a clip's name would have.
+TEST(DrumMachineEmptyGridTest, TheHeaderLaysOutLikeAClipsAtEveryWidth) {
+    EmptyGrid f;
+    ASSERT_TRUE(f.open());
+    const int trackColumn = f.panel.getWidth() - f.grid().getWidth();
+    const auto parts = [&f] {
+        auto& grid = f.grid();
+        std::vector<juce::Rectangle<int>> out;
+        for (const juce::Component* c : {static_cast<juce::Component*>(&grid.getViewSwitch()),
+                                         static_cast<juce::Component*>(&grid.getStepsCombo()),
+                                         static_cast<juce::Component*>(&grid.getSwingField()),
+                                         static_cast<juce::Component*>(&grid.getHumaniseField()),
+                                         static_cast<juce::Component*>(&grid.getIdeasButton())})
+            if (!c->getBounds().isEmpty())
+                out.push_back(c->getBounds());
+        if (grid.getMoreButton().isVisible())
+            out.push_back(grid.getMoreButton().getBounds());
+        return out;
+    };
+    for (const int width : {520, 660, 860, 1200}) {
+        f.panel.setSize(trackColumn + width, 360);
+        ASSERT_EQ(f.grid().getWidth(), width);
+        const auto draft = parts();
+        for (size_t i = 0; i < draft.size(); ++i) {
+            EXPECT_LE(draft[i].getRight(), width) << width << ": part " << i;
+            for (size_t j = i + 1; j < draft.size(); ++j)
+                EXPECT_FALSE(draft[i].intersects(draft[j])) << width << ": parts " << i << " and " << j;
+        }
+        const int nameRoom =
+            f.grid().getViewSwitch().getX() - synth::ui::clipEditorNameLeft(f.grid().getBackButtonBounds());
+        const int textWidth = juce::GlyphArrangement::getStringWidthInt(
+            juce::Font(juce::Font::getDefaultMonospacedFontName(), synth::theme::themeOf(f.grid()).type.value + 1.0f,
+                       juce::Font::plain),
+            "No clip yet");
+        if (width >= 1200)
+            EXPECT_GE(nameRoom, textWidth) << "the name is laid out in full";
+        else
+            EXPECT_LT(nameRoom, synth::ui::kClipNameMinWidth)
+                << "the header this narrow has no name, a clip's or \"No clip yet\"";
+        EmptyGrid real;
+        real.panel.setSize(trackColumn + width, 360);
+        real.panel.openDrumMachine(real.doc.addClip(real.drums, 0.0, 4.0, "Beat 1"));
+        EXPECT_EQ(f.grid().getViewSwitch().getBounds(), real.grid().getViewSwitch().getBounds()) << width;
+        EXPECT_EQ(f.grid().getIdeasButton().getBounds(), real.grid().getIdeasButton().getBounds()) << width;
+        EXPECT_EQ(f.grid().getStepsCombo().getBounds(), real.grid().getStepsCombo().getBounds()) << width;
+    }
 }
