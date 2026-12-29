@@ -1,0 +1,87 @@
+# FRO3241: undo with the All EQs window open, on the ten-track song. The EQ on screen, the ticks and the selected band
+# stay.
+#
+# What a user does: opens the Guitar's EQ, ticks Vocal and Keys, adds a band and undoes it, redoes and undoes again,
+# switches Bass's EQ off by its power and undoes, adds an EQ to the track without one (first removing Kick's) and undoes,
+# deletes the EQ on screen and undoes, and undoes twice quickly.
+motion: true
+record: true
+save_project: all-eqs-undo
+pop_check: {undo: false}   # every undo and redo here is a step of the walk itself
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: true, within_ms: 3000}
+  - click: {id: "allEqsRow:Vocal > Compare with Vocal"}
+  - click: {id: "allEqsRow:Keys > Compare with Keys"}
+  - expect: {id: eqCompareLayer, compared: 2, within_ms: 1500}
+  - click: {id: eqWindowCurve, x: 300, y: 120, clicks: 2}
+  - wait: {settleMs: 500}
+  - expect: {id: eqWindowStrip, bandCount: 3, within_ms: 2000}
+  - mark: {check: 1, name: a-band-added}
+  - glide: {name: undo-band, frames: 14, do: {key: {keys: cmd+z, target: eqWindowCurve}}}
+  - expect: {id: eqWindowStrip, bandCount: 2, within_ms: 2000}
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: true}
+  - expect: {id: eqCompareLayer, compared: 2}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: band-undone-ticks-kept}
+  - glide: {name: power-off, frames: 14, do: {click: {id: "allEqsRow:Bass > Switch off Bass EQ for the whole song"}}}
+  - expect: {id: "allEqsRow:Bass > Switch on Bass EQ for the whole song", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: bass-off}
+  - glide: {name: undo-power, frames: 14, do: {key: {keys: cmd+z, target: eqWindowCurve}}}
+  - expect: {id: "allEqsRow:Bass > Switch off Bass EQ for the whole song", exists: true, within_ms: 3000}
+  - expect: {id: eqCompareLayer, compared: 2}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: power-undone}
+  - click: {id: eqWindowCurve, x: 300, y: 120, clicks: 2}
+  - wait: {settleMs: 400}
+  - click: {id: eqWindowCurve, x: 520, y: 260, clicks: 2}
+  - wait: {settleMs: 500}
+  - expect: {id: eqWindowStrip, bandCount: 4, within_ms: 2000}
+  - key: {keys: cmd+z, target: eqWindowCurve}
+  - key: {keys: cmd+z, target: eqWindowCurve}
+  - expect: {id: eqWindowStrip, bandCount: 2, within_ms: 3000}
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: true}
+  - expect: {id: eqCompareLayer, compared: 2}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: two-quick-undos}
+  - click: {id: "allEqsRow:Vocal > Edit Vocal"}
+  - expect: {id: "allEqsRow:Vocal > Editing Vocal", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - click: {id: "allEqsRow:Guitar > Edit Guitar"}
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  # An EQ added from the list: undo takes it away and the window moves on, redo brings it back.
+  - glide: {name: add-eq, frames: 14, do: {click: {id: "allEqsRow:Synths > Add EQ to Synths"}}}
+  - expect: {id: "allEqsRow:Synths > Editing Synths", exists: true, within_ms: 4000}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+z, target: eqWindowCurve}
+  - expect: {id: "allEqsRow:Synths > Add EQ to Synths", exists: true, within_ms: 3000}
+  - expect: {id: eqWindowCurve, exists: true}
+  - wait: {settleMs: 600}
+  - mark: {check: 9, name: added-eq-undone}
+  - key: {keys: cmd+shift+z, target: eqWindowCurve}
+  - expect: {id: "allEqsRow:Synths > Edit Synths", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 10, name: added-eq-redone}
+  - click: {id: "allEqsRow:Guitar > Edit Guitar"}
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 420}   # the card is in reach beside the window
+  - wait: {settleMs: 600}
+  - click: {id: "card:Parametric EQ 5", x: 300, y: 12}
+  - glide: {name: delete-edited, frames: 14, do: {key: {keys: delete}}}
+  - expect: {id: "card:Parametric EQ 5", showing: false, within_ms: 3000}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 6, name: edited-eq-deleted}
+  - glide: {name: undo-delete, frames: 14, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Parametric EQ 5", showing: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 7, name: delete-undone}
+  - resizeWindow: {id: eqWindowCurve, width: 1127, height: 560}
+  - wait: {settleMs: 800}
+  - mark: {check: 8, name: list-back-after-undo}
