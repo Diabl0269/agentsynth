@@ -74,7 +74,9 @@ juce::String TimelineClipLaneArea::sizingReadout() const {
     if (clip == nullptr || resizeOriginalLength_ <= 0.0)
         return {};
     // The document is untouched mid-drag, so the clip still has the length the drag started from.
-    return juce::String(juce::roundToInt(synth::stretchShareOfOriginal(*clip, previewLength_) * 100.0)) + "%";
+    const double start = dragMode_ == DragMode::ResizeLeft ? previewStart_ : resizeOriginalStart_;
+    const double share = synth::stretchShareOfOriginal(*clip, start, previewLength_, songTempo());
+    return juce::String(juce::roundToInt(share * 100.0)) + "%";
 }
 
 // A small dark pill at the clip's top right. Fixed black and white rather than theme tokens, like the clip's own
