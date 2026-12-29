@@ -7,6 +7,7 @@
 #include "TestMode/TestModeStateProvider.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/EQCompare/EQCompareMenu.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
 

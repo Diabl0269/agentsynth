@@ -1,7 +1,9 @@
 #include "AllEqsToolbar.h"
 
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/ModuleViews/EQSuggest/EQSuggestControls.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 
 namespace synth::ui {

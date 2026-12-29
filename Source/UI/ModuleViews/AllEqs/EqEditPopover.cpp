@@ -4,6 +4,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Mixer/MixerEqThumbnail.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include "UI/Theme/Theme.h"
 
 namespace synth::ui {
@@ -119,8 +120,8 @@ void EqEditPopover::letGo() {
         row->letGo();
 }
 
-std::vector<EqEditPopover::Row*> EqEditPopover::getRows() const {
-    std::vector<Row*> rows;
+std::vector<juce::Button*> EqEditPopover::getRows() const {
+    std::vector<juce::Button*> rows;
     for (const auto& row : rows_)
         rows.push_back(row.get());
     return rows;

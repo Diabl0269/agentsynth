@@ -9,6 +9,7 @@
 #include "UI/ModuleViews/AllEqs/EqEditLineParts.h"
 #include "UI/ModuleViews/AllEqs/EqEditPopover.h"
 #include "UI/ModuleViews/EQCompare/EQComparePopover.h"
+#include <gtest/gtest.h>
 
 namespace {
 using namespace synth::ui;

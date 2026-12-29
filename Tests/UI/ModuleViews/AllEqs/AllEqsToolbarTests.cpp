@@ -1,11 +1,13 @@
 // AllEqsToolbarTests.cpp -- the All EQs window's toolbar (docs/layout/visualizers.md#the-all-eqs-window): the spectrum
 // toggle and Suggest outlive every body, are disabled with none, and the suggestion row slides out under the toolbar.
 
+#include "../../../TestWait.h"
 #include "../EQSuggest/EQSuggestRig.h"
 #include "FakeEqListProject.h"
 #include "TestMode/TestModeStateProvider.h"
 #include "UI/ModuleViews/AllEqs/AllEqsShell.h"
 #include "UI/ModuleViews/EQSuggest/EQSuggestControls.h"
+#include <gtest/gtest.h>
 
 namespace {
 using namespace synth::ui;

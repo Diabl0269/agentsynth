@@ -39,7 +39,7 @@ public:
     void letGo();
     bool growsFromOpener() const override { return true; }
     void focusCurrentRow();
-    std::vector<Row*> getRows() const;
+    std::vector<juce::Button*> getRows() const;
 
     void paint(juce::Graphics& g) override;
     void resized() override;
