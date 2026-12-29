@@ -7,6 +7,7 @@
 
 #include "PianoRollComponent.h"
 #include "UI/PianoRoll/NoteGlide.h"
+#include "UI/PianoRoll/NoteOverrideGlide.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "AppUndoManager.h"
@@ -305,15 +306,16 @@ synth::ui::NotePaint PianoRollComponent::resolveNoteColourFor(int pitch, int vel
     synth::theme::Colors colors;
     if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
         colors = lf->getTheme().colors;
+    const auto overrides = noteColours_ != nullptr ? noteColours_->drawn() : synth::ui::NoteColourOverrides();
     const bool outOfScale = (bool)isInScale_ && !isInScale_(pitch);
     // A scale change fading: the tint is blended between the in-scale and out-of-scale looks by how far it has got.
     if (scaleFade_.active) {
         const float out = shownRowFor(pitch).out;
-        const auto in = synth::ui::resolveNoteColour(colors, pitch, velocity, selected, muted, false, overrides_);
-        const auto off = synth::ui::resolveNoteColour(colors, pitch, velocity, selected, muted, true, overrides_);
+        const auto in = synth::ui::resolveNoteColour(colors, pitch, velocity, selected, muted, false, overrides);
+        const auto off = synth::ui::resolveNoteColour(colors, pitch, velocity, selected, muted, true, overrides);
         return {in.fill.interpolatedWith(off.fill, out), in.border.interpolatedWith(off.border, out)};
     }
-    return synth::ui::resolveNoteColour(colors, pitch, velocity, selected, muted, outOfScale, overrides_);
+    return synth::ui::resolveNoteColour(colors, pitch, velocity, selected, muted, outOfScale, overrides);
 }
 
 synth::ui::NotePaint PianoRollComponent::notePaintFor(const synth::MidiNote& note) const {
@@ -445,8 +447,12 @@ PianoRollComponent::NoteGeometry PianoRollComponent::effectiveGeometryFor(const 
 //==============================================================================
 // ---- Simple accessors (moved out of the header — see PianoRollComponent.h for each contract) ----
 void PianoRollComponent::setNoteColourOverrides(const synth::ui::NoteColourOverrides& overrides) {
-    overrides_ = overrides;
-    repaint();
+    synth::theme::Colors colors;
+    if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
+        colors = lf->getTheme().colors;
+    if (noteColours_ == nullptr)
+        noteColours_ = std::make_unique<synth::ui::NoteOverrideGlide>(*this);
+    noteColours_->set(overrides, colors.noteFill);
 }
 
 synth::ui::ScaleAssistPanel& PianoRollComponent::getScaleAssistPanel() noexcept { return scalePanel_; }

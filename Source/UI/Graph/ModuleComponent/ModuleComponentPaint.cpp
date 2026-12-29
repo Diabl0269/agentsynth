@@ -320,10 +320,10 @@ void ModuleComponent::paintMacroPortWidget(juce::Graphics& g) {
     // paints its dot in THAT colour; otherwise the kind tint (audioWire for MIDI, accent for
     // AudioCV) — the same fallback the collapsed card's MacroCardComponent uses, so an expanded
     // docked widget and a collapsed card read a port's jack identically.
-    // A restore eases the colour (MacroColourGlide.h); an armed live preview never does.
+    // An undo, a redo or a picked colour eases it, a colour dragged in the picker does not (MacroColourGlide.h).
     const auto jackColour = [&](juce::Colour kindTint) {
         const auto resting = effectiveMacroPortJackColour(ownership.port, kindTint);
-        if (portColourPreview_.has_value() || ownership.macro == nullptr || ownership.port == nullptr)
+        if (ownership.macro == nullptr || ownership.port == nullptr)
             return resting;
         return owner.getMacroController().drawnPortColour(ownership.macro->id, ownership.port->nodeUuid, resting);
     };

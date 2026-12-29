@@ -305,7 +305,7 @@ public:
     void showRowMenu(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     bool showContextMenuForKeyboardFocus() override;
     bool openColourForKeyboardFocus() override;
-    /** The colour row `pitch` is drawn in now, and the glide an undo or redo runs it through. */
+    /** The colour row `pitch` is drawn in now, and the glide an undo or a colour pick runs it through. */
     juce::Colour drawnRowColour(int pitch) const;
     RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     juce::String getTooltip() override;
@@ -531,7 +531,7 @@ private:
     void showGridChoice();
     void syncLanes(bool animate);
     bool pullKitRows();
-    void noteRowColours(const KitRows& fresh); // called by every pull, so only the sync of an undo or redo eases
+    void noteRowColours(const KitRows& fresh); // called by every pull, so only an undo or a colour pick eases
     void addKitPadItems(juce::PopupMenu& menu, int pitch) const;
     bool applyKitPadChoice(int pitch, int itemId);
     void refreshShowAllButton();

@@ -132,6 +132,11 @@ juce::Colour MacroPortConfigDialog::getRowDisplayColourForTest(int row) const {
                                                         : juce::Colours::transparentBlack;
 }
 
+void MacroPortConfigDialog::stepRowColourGlideForTest(int row, double ms) {
+    if (row >= 0 && row < (int)rowControls_.size())
+        rowControls_[row]->swatchGlide().stepForTest(ms);
+}
+
 bool MacroPortConfigDialog::getRowHasCustomColourForTest(int row) const {
     return (row >= 0 && row < (int)rowControls_.size()) && rowControls_[row]->hasCustomColourForTest();
 }

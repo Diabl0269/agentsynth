@@ -2,6 +2,7 @@
 #include "MacroPortConfigDialogInternal.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <map>
 
 namespace synth::ui {
 
@@ -338,12 +339,19 @@ int MacroPortConfigDialog::idealDialogHeight() {
 void MacroPortConfigDialog::rebuildRowComponents() {
     if (rowDrag_.animator().isPressed() || rowDrag_.animator().isDragging())
         rowDrag_.discard();
+    // Closing the picker rebuilds the rows while the picked colour may still be easing into its swatch.
+    std::map<juce::String, juce::Colour> easing;
+    for (auto* rc : rowControls_)
+        if (rc->swatchGlide().isGliding())
+            easing[rc->nodeUuid] = rc->colourSwatch.colour;
     rowControls_.clear();
 
     for (const auto& row : rows_) {
         auto* rc = new PortRowComponent(*this, row);
         rowControls_.add(rc);
         rowsContent_.addAndMakeVisible(rc);
+        if (const auto it = easing.find(row.nodeUuid); it != easing.end())
+            rc->continueSwatchFrom(it->second);
     }
 }
 

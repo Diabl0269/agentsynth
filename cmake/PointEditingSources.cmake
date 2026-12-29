@@ -11,6 +11,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/KeyGlide/KeyGlideHost.cpp
     Source/UI/Layout/KeyGlide/KeyHold.h
     Source/UI/Layout/KeyGlide/KeyHold.cpp
+    Source/UI/Layout/KeyGlide/ColourPick.h
+    Source/UI/Layout/KeyGlide/ColourPick.cpp
     Source/UI/Layout/KeyGlide/KeyedTween.h
     Source/UI/Layout/KeyGlide/KeyedTween.cpp
     Source/UI/Layout/KeyGlide/RestoredColourGlide.cpp

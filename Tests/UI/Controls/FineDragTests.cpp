@@ -275,6 +275,9 @@ const char* const kForward = "forwards the drag to its parent, whose entry decid
 
 const std::map<std::string, std::string> kNotAValue = {
     {"DrumLaneScrollBar", "the lanes' scroll bar: the drag scrolls the view, no value"},
+    {"ColourPickerPopup",
+     "a listener on its sliders, which are FineDragSliders and own the value; it only tells a drag from "
+     "a typed value"},
     {"ClipSizingButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"SnapModeButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"HeaderChip", "a button: a drag moves nothing, the override only ignores the right mouse button"},

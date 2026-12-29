@@ -60,7 +60,36 @@ module's card, a mixer column or a mod matrix row.
 
 An undo or redo moves every changed visual property (position, size, colour, count) with the shared glide; colours ease through `KeyedColourTween`.
 
-`KeyedColourTween` (`Layout/KeyGlide/KeyedColourTween.h`) is `KeyedTween` over `TweenColour` (linear 0..1 channels), so it has the same 160 ms `easeOutCubic`, the same Animations Off, hidden-owner and Reduce Motion rules (a colour lands at once under Reduce Motion: `fadeWhenReduced` is false) and the default whole-owner repaint. The morph map keys each dot's RESOLVED colour (the picked one, else its palette slot) in `colourTween_` and starts a glide only on a restore with the same dot count; the live colour picker preview stays instant. The shape window's chips glide the same way (each chip owns a tween), triggered by the same `RestoreWatch`. A track's colour glides on every surface that shows it, each on its own `RestoredColourGlide` (`Layout/KeyGlide/RestoredColourGlide.h`: a `KeyedColourTween` plus the app's `RestoreWatch`), so the header stripe and swatch, the clips, the mixer strip's dot and stripe, the automation lane stripe and curve, and the modulator row's tag move in step without shared state; a section's colour (its strip blocks and the lane edge lines), a marker's (its flag and stem), the By hand key strip's shape dots and the routing pane's track stripe glide the same way; a macro's colour (its open border and name chip, its collapsed card, and the card of a macro its track's colour picker recolours with the track) and each port's jack (card and docked widget) glide on one `MacroColourGlide` (`Graph/MacroGroupController/MacroColourGlide.h`, owned by `MacroGroupController`, synced from `syncMacroCards`); every fill derives from the drawn colour, the model keeps the resting one. Guards: the `Morph map dot colour`, `Shape window chip colour` and `Track colour (...)`, `Automation lane colour (header)` and `Modulator row colour`, `Section colour (strip)`, `Ruler marker colour`, `Per-note key strip colour` and `Track colour (routing pane)`, `Module card colour`, `Macro card colour`, `Macro port colour` and `Linked macro colour` entries in `UndoGlideSurfaces`; the shrink-only `colourSurfacesNotYetCovered()` is empty, and a new colour surface needs an entry, not a line there.
+`KeyedColourTween` (`Layout/KeyGlide/KeyedColourTween.h`) is `KeyedTween` over `TweenColour` (linear 0..1 channels), so it has the same 160 ms `easeOutCubic`, the same Animations Off, hidden-owner and Reduce Motion rules (a colour lands at once under Reduce Motion: `fadeWhenReduced` is false) and the default whole-owner repaint. The morph map keys each dot's RESOLVED colour (the picked one, else its palette slot) in `colourTween_` and starts a glide only on a restore with the same dot count, or on a colour picked in one step (next section). The shape window's chips glide the same way (each chip owns a tween), triggered by the same `RestoreWatch`. A track's colour glides on every surface that shows it, each on its own `RestoredColourGlide` (`Layout/KeyGlide/RestoredColourGlide.h`: a `KeyedColourTween` plus the app's `RestoreWatch`), so the header stripe and swatch, the clips, the mixer strip's dot and stripe, the automation lane stripe and curve, and the modulator row's tag move in step without shared state; a section's colour (its strip blocks and the lane edge lines), a marker's (its flag and stem), the By hand key strip's shape dots and the routing pane's track stripe glide the same way; a macro's colour (its open border and name chip, its collapsed card, and the card of a macro its track's colour picker recolours with the track) and each port's jack (card and docked widget) glide on one `MacroColourGlide` (`Graph/MacroGroupController/MacroColourGlide.h`, owned by `MacroGroupController`, synced from `syncMacroCards`); every fill derives from the drawn colour, the model keeps the resting one. Guards: the `Morph map dot colour`, `Shape window chip colour` and `Track colour (...)`, `Automation lane colour (header)` and `Modulator row colour`, `Section colour (strip)`, `Ruler marker colour`, `Per-note key strip colour` and `Track colour (routing pane)`, `Module card colour`, `Macro card colour`, `Macro port colour` and `Linked macro colour` entries in `UndoGlideSurfaces`; the shrink-only `colourSurfacesNotYetCovered()` is empty, and a new colour surface needs an entry, not a line there.
+
+## A picked colour glides, a dragged one does not
+
+A colour picked in `ColourPickerPopup` in one step fades on every surface that shows it, over the same 160 ms: a
+favourite, a typed value, an arrow key, a press in the square, the hue bar or on a slider, and Escape (or an undo) putting
+the old colour back. A drag in the square, the hue bar or a slider, and the scroll wheel on a slider, land at once: the
+colour stays under the pointer. A press eases because it can jump far; the first drag movement after it ends that ease and
+follows directly, so the drag never trails. Reduce Motion and Animations Off land everything at once.
+
+The colour itself is never tweened in the popup. Several tracks or pads picked together each ease from their own drawn
+colour, and closing the popup does not cut the ease short. The popup only says which kind of change it is writing:
+`previewNow(colour, dragged)` holds a `ColourPick` (`Layout/KeyGlide/ColourPick.h`) while the owner writes the model.
+
+- A surface that syncs in the same call reads `ColourPick::isPicking()`. `RestoredColourGlide::note()` does this for its
+  owners: it eases inside a pick and drops a running ease on any other new colour.
+- A surface that syncs later (the morph map's poll, the shape window, the mixer's rebuild) keeps an `int` and asks
+  `ColourPick::takeSince()` beside its `RestoreWatch`. A drag after the pick makes the answer no.
+- The close puts the old colour back and then records the new one as the undo step. Both writes sit inside one pick, so
+  each surface goes on from the colour it is drawn in and neither write shows.
+- A port's previewed colour is not in the model, so `MacroColourGlide::previewPort()` hands it to the glide. The note
+  colours of Settings and the piano roll ease through `NoteOverrideGlide`.
+
+Not covered: the meter colour stops and the cable colours in Settings, whose surfaces draw stored colours with no tween
+(cable colours also use a plain `juce::ColourSelector`, not this popup).
+
+Guards: `PickerColourSurfaces` (`Tests/UI/Layout/PickerColourSurfaces*`) walks every picker user and every place each one
+shows in: between the two colours on a pick, final at once on a drag, no flash at the close, back on Escape, instant under
+Reduce Motion. Its source scan fails when a new `ColourPickerPopup` is built and not registered. `ColourPickGestures` holds
+which gesture is which.
 
 ## Cables after their card
 

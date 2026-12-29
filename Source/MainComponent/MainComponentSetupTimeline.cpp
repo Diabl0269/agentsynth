@@ -297,6 +297,9 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     // A strip's right-click "Duplicate Track" is the timeline row's action (Cmd+D), copy and mixer channel together.
     bottomDock.setOnDuplicateTrack([this](synth::TrackId id) { duplicateOneTrack(id, /*focusCopyRow=*/false); });
 
+    // A strip coloured by a macro (a bus, a shared channel) re-tints while that macro's own picker is open.
+    graphEditor.getMacroController().onMacroColourShown = [this] { bottomDock.refreshMixerTrackColours(); };
+
     // A mixer column's colour dot opens the SAME picker the track's Timeline swatch does (preview with no undo, one
     // undo step on commit, the track's channel macro following), so a pick recolours the track everywhere. The
     // mixer re-tints from timelineChanged like it does for a Timeline-side pick.

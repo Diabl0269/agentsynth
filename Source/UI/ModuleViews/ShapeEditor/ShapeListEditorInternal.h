@@ -65,7 +65,8 @@ public:
     }
 
     int getIndex() const noexcept { return index_; }
-    /** With `glide` (an undo or redo), a changed colour eases from the one drawn now to the new one. */
+    /** With `glide` (an undo, a redo or a colour pick), a changed colour eases from the one drawn now to the new one.
+     */
     void setColour(const std::optional<juce::uint32>& colour, int slot, bool glide = false) {
         if (colour_ == colour && slot_ == slot)
             return;

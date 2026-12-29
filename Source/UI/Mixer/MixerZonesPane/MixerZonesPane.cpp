@@ -99,13 +99,21 @@ void MixerZonesPane::edgeFollowFrameForTest() { follower_->frameForTest(); }
 
 MixerZonesPane::~MixerZonesPane() = default;
 
-void MixerZonesPane::setChannels(std::vector<MixerZoneChannel> channels) {
+void MixerZonesPane::setChannels(std::vector<MixerZoneChannel> channels, bool restored) {
     // A rebuild under a held drag would leave it waiting on rows that are about to change; a drop being
     // committed (committing_) is the one rebuild the drag survives.
     if (!committing_ && (reorder_.isDragging() || reorder_.isPressed()))
         discardRowDrag();
     channels_ = std::move(channels);
-    rebuildList();
+    rebuildList(restored);
+}
+
+void MixerZonesPane::setChannelColour(const juce::String& channelId, juce::Colour colour, bool restored) {
+    for (auto& channel : channels_)
+        if (channel.id == channelId)
+            channel.colour = colour; // kept for the next rebuild of the list (a filter, a chip)
+    if (const auto row = rows_.find(channelId); row != rows_.end())
+        row->second->setColour(colour, restored);
 }
 
 const MixerZoneChannel* MixerZonesPane::findChannel(const juce::String& id) const {
@@ -166,14 +174,14 @@ MixerZonesRow& MixerZonesPane::rowFor(const MixerZoneChannel& channel) {
 
 // Rows are reused by channel id, so a drop that changes the list keeps the very components the settle
 // animation is moving. Rows of channels that no longer exist are destroyed; rows the filter hides stay.
-void MixerZonesPane::rebuildList() {
+void MixerZonesPane::rebuildList(bool restored) {
     items_ = buildItems();
     for (auto it = rows_.begin(); it != rows_.end();)
         it = findChannel(it->first) == nullptr ? rows_.erase(it) : std::next(it);
     for (const auto& channel : channels_) {
         auto& row = rowFor(channel);
         row.setHideShortcutText(hideKeyText_);
-        row.setChannel(channel);
+        row.setChannel(channel, restored);
         row.setHighlightQuery(filter_->getText().trim());
         const bool listed = std::any_of(items_.begin(), items_.end(), [&](const Item& item) {
             return !item.isHeader && item.channelId == channel.id;

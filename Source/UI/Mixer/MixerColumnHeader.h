@@ -286,7 +286,7 @@ public:
     std::function<void(const juce::MouseEvent&)> onContextMenu;
 
     juce::Colour getColour() const noexcept { return colour_; }
-    /** The colour the dot and the stripe are drawn in now: trails getColour() while an undo or redo glides. */
+    /** The colour the dot and the stripe are drawn in now: trails getColour() while an undo or a pick eases. */
     juce::Colour getDrawnColour() const;
     /** A header built during a restore to replace one drawn at `from` eases from there. */
     void glideColourFrom(juce::Colour from);

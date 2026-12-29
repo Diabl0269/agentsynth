@@ -370,8 +370,9 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     const auto* folder = synth::mutingFolderOf(doc_, *t);
     const bool byFolder = showMuteState(muteButton_, showMuted, folder != nullptr ? folder->name : "");
     muteButton_.setTooltip(byFolder ? mutedByFolderTooltip(folder->name) : juce::String("Mute this track"));
-    // The stripe and swatch dim by the one drawn-muted rule. An undo or redo, or a change of that state, eases them
-    // from the colour drawn now; a picker preview or another edit lands at once (RestoredColourGlide, DrawnMuted.h).
+    // The stripe and swatch dim by the one drawn-muted rule. An undo, a redo, a colour pick or a change of that
+    // state eases them from the colour drawn now; a drag in the picker or another edit lands at once
+    // (RestoredColourGlide, DrawnMuted.h).
     const bool drawnMuted = DrawnMuteStates::read(doc_, linkSurface()).trackMuted(trackId_);
     const auto wasColour = resolvedColour_;
     resolvedColour_ = drawnTrackColour(*t, trackIndex(), drawnMuted);

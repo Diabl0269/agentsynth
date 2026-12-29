@@ -165,7 +165,7 @@ void MixerPanelComponent::publishChannelsToPane(const synth::MixerSnapshot& snap
     channelIds_.clear();
     for (const auto& channel : channels)
         channelIds_.push_back(channel.id);
-    zonesPane_.setChannels(std::move(channels));
+    zonesPane_.setChannels(std::move(channels), restoredRebuild_);
 }
 
 // A side-pane row dropped elsewhere in its group. A track channel's place in the mixer IS its track's place

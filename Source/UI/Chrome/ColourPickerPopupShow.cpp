@@ -1,8 +1,27 @@
 #include "UI/Chrome/ColourPickerFields.h"
 #include "UI/Chrome/ColourPickerPopup.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/PopupHost.h"
 
 namespace synth::ui {
+
+/** Watches the selector's sliders for the two moves the colour follows directly. The slider handles the event before
+ *  its listeners, so the selector already holds the new colour here. */
+class ColourPickerPopup::SliderDrags : public juce::MouseListener {
+public:
+    explicit SliderDrags(ColourPickerPopup& owner)
+        : owner_(owner) {}
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (e.mouseWasDraggedSinceMouseDown())
+            owner_.previewSliderDrag();
+    }
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override {
+        owner_.previewSliderDrag();
+    }
+
+private:
+    ColourPickerPopup& owner_;
+};
 
 ColourPickerPopup::ColourPickerPopup(juce::Colour initial, juce::PropertiesFile* props,
                                      std::function<void(juce::Colour)> onPreview,
@@ -19,6 +38,10 @@ ColourPickerPopup::ColourPickerPopup(juce::Colour initial, juce::PropertiesFile*
     selector_.setCurrentColour(initial, juce::dontSendNotification);
     selector_.addChangeListener(this);
     nameSelectorSliders();
+    sliderDrags_ = std::make_unique<SliderDrags>(*this);
+    for (auto* child : selector_.getChildren())
+        if (auto* slider = dynamic_cast<juce::Slider*>(child))
+            slider->addMouseListener(sliderDrags_.get(), false);
 
     hsb_ = std::make_unique<Hsb>();
     saturationBrightness_ = std::make_unique<SaturationBrightnessField>();
@@ -27,8 +50,9 @@ ColourPickerPopup::ColourPickerPopup(juce::Colour initial, juce::PropertiesFile*
     addAndMakeVisible(*hueBar_);
     saturationBrightness_->setExplicitFocusOrder(1);
     hueBar_->setExplicitFocusOrder(2);
-    saturationBrightness_->onChange = [this](const Hsb& hsb) { applyFieldEdit(hsb); };
-    hueBar_->onChange = [this](const Hsb& hsb) { applyFieldEdit(hsb); };
+    const auto edit = [this](const Hsb& hsb, bool dragged) { applyFieldEdit(hsb, dragged); };
+    saturationBrightness_->onChange = edit;
+    hueBar_->onChange = edit;
     followColour(initial);
 
     addAndMakeVisible(addFavouriteButton_);
@@ -82,14 +106,58 @@ void ColourPickerPopup::followColour(juce::Colour colour) {
     hueBar_->setHsb(*hsb_);
 }
 
-void ColourPickerPopup::applyFieldEdit(const Hsb& hsb) {
+void ColourPickerPopup::applyFieldEdit(const Hsb& hsb, bool dragged) {
     *hsb_ = hsb;
     hueKept_ = hsb_->hue;
     saturationBrightness_->setHsb(*hsb_);
     hueBar_->setHsb(*hsb_);
     const auto colour = hsb_->toColour();
     selector_.setCurrentColour(colour, juce::dontSendNotification);
-    previewNow(colour);
+    previewNow(colour, dragged);
+}
+
+void ColourPickerPopup::previewNow(juce::Colour c, bool dragged) {
+    const ColourPick pick(dragged ? ColourPick::Kind::Drag : ColourPick::Kind::Pick);
+    lastColour_ = c;
+    if (onPreview_)
+        onPreview_(lastColour_);
+}
+
+void ColourPickerPopup::commitOnce() {
+    if (committed_)
+        return;
+    committed_ = true;
+    // Reconcile with the selector's OWN current colour before reading lastColour_. The
+    // selector's displayed state (header swatch + R/G/B/hex fields) is updated synchronously
+    // inside juce::ColourSelector::setCurrentColour, before it even queues its change
+    // broadcast — but a real slider drag or hex-field edit reaches OUR previewNow() only once
+    // that broadcast is asynchronously dispatched (juce::Slider commits a drag/text edit with
+    // sendNotificationSync on the SLIDER, yet ColourSelector::changeColour() forwards it to
+    // setCurrentColour with the default, ASYNC notification). If this popup is torn down
+    // between "the user finishes an edit" and "that broadcast reaches us" — e.g. the same
+    // click that commits a hex-field edit via focus-loss is also the click that dismisses the
+    // juce::CallOutBox — lastColour_ is still one edit stale, and the committed colour would
+    // silently differ from the value the header/fields last showed (the reported bug: picker
+    // shows 9600FF, applied track colour is whatever was picked before it). previewNow() here
+    // is idempotent when there is nothing to reconcile (every consumer's preview write is a
+    // no-op on an unchanged colour, e.g. TimelineDoc::setTrackColour), so this is safe to run
+    // unconditionally rather than only in the race.
+    // The owners put the old colour back and then record the picked one; inside a pick each surface keeps going
+    // from the colour it is drawn in, so neither write shows.
+    const ColourPick pick(ColourPick::Kind::Pick);
+    previewNow(selector_.getCurrentColour(), false);
+    if (onCommit_)
+        onCommit_(lastColour_);
+}
+
+juce::MouseListener& ColourPickerPopup::sliderListenerForTest() { return *sliderDrags_; }
+
+void ColourPickerPopup::previewSliderDrag() {
+    const auto colour = selector_.getCurrentColour();
+    if (colour == lastColour_)
+        return;
+    followColour(colour);
+    previewNow(colour, true);
 }
 
 void ColourPickerPopup::show(juce::Rectangle<int> screenArea, juce::Colour initial, juce::PropertiesFile* props,

@@ -12,6 +12,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/CurveEditor/CurveGrid.h"
@@ -291,11 +292,12 @@ bool ShapeListEditor::refuseWithoutShape() {
 
 /** Everything the list drives: the chips, the map and the curve. */
 void ShapeListEditor::syncAll() {
-    const bool restored = chipsWatch_.take(adapter_->isRestoring(), adapter_->restoreSerial());
-    chips_->setShapes(shapes_, restored);
+    const bool picked = ColourPick::takeSince(chipPickSeen_);
+    const bool eased = chipsWatch_.take(adapter_->isRestoring(), adapter_->restoreSerial()) || picked;
+    chips_->setShapes(shapes_, eased);
     controller_.refresh();
     if (perNote_ != nullptr)
-        perNote_->refresh(shapes_, restored); // its key dots follow the chips
+        perNote_->refresh(shapes_, eased); // its key dots follow the chips
     followSelection();
     resized();
 }

@@ -9,6 +9,7 @@
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/PointEditing/DoubleClickPress.h"
 #include "UI/Layout/PointEditing/PointStack.h"
 #include "UI/Layout/PointerChip/PointerChip.h"
@@ -159,10 +160,14 @@ bool MorphMap::cursorAt(juce::Point<float> point) const {
 // ---------------------------------------------------------------------------------------------------------------
 
 void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved, bool keepSelection) {
+    const bool picked = ColourPick::takeSince(colourPickSeen_) && dots.size() == dots_.size();
+    const auto drawnBefore = picked ? drawnDotColours() : std::vector<juce::Colour>();
     auto before = std::move(dots_);
     dots_ = std::move(dots);
     keepStack(before);
     startMoveGlide(before, glideMoved);
+    if (picked)
+        easePickedColours(drawnBefore);
     startDotMotion(before);
     const bool wasOnCursor = cursorSelected_;
     const bool returned = followSelectedShape(before, glideMoved && !keepSelection);

@@ -224,8 +224,7 @@ void MixerColumnHeader::setColour(juce::Colour colour, bool restored) {
     if (colour_ == colour)
         return;
     // The dot's slot is always held (layoutSlots()), but a kind mark gives way to a colour, so lay out and
-    // repaint. An undo or redo (`restored`) eases a colour change between two visible colours; any other
-    // change lands at once.
+    // repaint. An undo or redo (`restored`) or a colour pick eases a colour change; any other lands at once.
     const auto was = shownColour();
     colour_ = colour;
     const auto now = shownColour();
