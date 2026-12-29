@@ -377,8 +377,10 @@ private:
 
         // PRIMARY range. Capped at the loop end when this block wraps: everything from
         // loopWrapSample on belongs to the next pass, and info.endPpq is the UNWRAPPED virtual end
-        // (it overshoots loopEndPpq), so using it here would emit beats the transport never plays.
-        emitRange(snapshot, track, midiMessages, info.startPpq, wraps ? info.loopEndPpq : info.endPpq,
+        // (it overshoots loopEndPpq), so using it here would emit beats the transport never plays. A wrap at the
+        // block's end is capped too: endPpq is read back from a rounded sample and can miss the loop end either way.
+        emitRange(snapshot, track, midiMessages, info.startPpq,
+                  wraps || info.wrapsAtBlockEnd ? info.loopEndPpq : info.endPpq,
                   /*baseOffset=*/0, beatsPerSample, lastSample, transportPass_);
 
         if (info.wrapsAtBlockEnd) {
