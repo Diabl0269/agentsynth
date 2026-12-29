@@ -204,6 +204,7 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
          "pad7Level, pad7Start, pad7Tune, pad8Decay, pad8Level, pad8Start, pad8Tune, pad9Decay, "
          "pad9Level, pad9Start, pad9Tune, snareDecay, snareLevel, snareRecorded, snareTune, tomDecay, "
          "tomLevel, tomRecorded, tomTune"},
+        {"Drum Sequencer", "bpm, bypassed, chance, density, pattern, run, swing, syncToTransport, variation"},
         {"Envelope Follower", "attack, bypassed, detection, muted, release, sensitivity"},
         {"External MIDI", "bypassed, channel, deviceIndex"},
         {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morph4, morph4d, "
@@ -406,6 +407,7 @@ TEST(AIStateMapperTest, UntrustedPatchRejectsInternalOnlyModuleTypes) {
     internalTypes.add("Macro MIDI Out");
     internalTypes.add("Channel Strip");
     internalTypes.add("Master");
+    internalTypes.add("Drum Sequencer");
 
     for (const auto& type : internalTypes) {
         const juce::var json =

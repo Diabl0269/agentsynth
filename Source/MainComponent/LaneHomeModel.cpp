@@ -40,7 +40,7 @@ void addNodes(juce::AudioProcessorGraph& graph, OwnershipGraph& input, std::map<
             input.controlNodes.insert(key);
         if (type == ModuleType::Attenuverter)
             input.hiddenNodes.insert(key);
-        if (type == ModuleType::Sequencer || type == ModuleType::PolySequencer)
+        if (type == ModuleType::Sequencer || type == ModuleType::PolySequencer || type == ModuleType::DrumSequencer)
             input.noteSources.insert(key);
     }
 }
