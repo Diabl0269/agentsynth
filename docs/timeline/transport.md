@@ -131,8 +131,8 @@ as the labels.
 
 ## Position readout
 
-`TransportReadout` (`Source/UI/Timeline/TransportReadout.h`) shows the playhead position in one of three modes: bars and
-beats, minutes and seconds (`position / song length`), or both on two lines. A click, Return on the focused readout, or
+`TransportReadout` (`Source/UI/Timeline/TransportReadout.h`) shows the playhead position in one of three modes: "Bars
+and beats", "Time" (`position / song length` in minutes and seconds) or "Both bars and time" on two lines. A click, Return on the focused readout, or
 the rebindable "Cycle Time Display" action steps through them; the choice is the user setting `transportTimeDisplay`, so
 it survives a restart. Its box has one fixed width and the digits are monospaced, so no mode moves the controls beside
 it, and a switch cross-fades the old lines into the new.
@@ -142,7 +142,8 @@ The song length is the end of the last clip. `formatClock` rounds once and then 
 The text is drawn in the theme's monospaced family (`juce::Font::getDefaultMonospacedFontName()`, which
 `AppLookAndFeel::getTypefaceForFont` resolves to `theme.type.monoFamily`).
 
-**The ruler follows the same mode:** in Time and Both each labelled bar shows its clock time beside its number.
+**The ruler reads in the same mode** at every zoom, and its right-click menu sets it too
+([ruler](ruler.md#bars-time-or-both)).
 
 **Bars and beats:** `TimelineTransportBar::formatBarBeat` is a static, pure helper: `"BAR.BEAT.TICKS"`, 1-based bar
 (zero-padded to 3 digits), 1-based beat, ticks = 1/960 of a beat, with `beatsPerBar = tsNum * 4 / tsDen`. Pinned in

@@ -30,10 +30,12 @@ CardLayout filterLayout() {
              {param("resonance"), param("drive"), showWhen(param("shift"), "filterType", {"Custom"}),
               showWhen(param("depth"), "filterType", {"Custom"}),
               underColumns(showWhen(param("resonanceMode"), "filterType", {"Custom"}))}),
-        smallKnobs(lane("motion", "Motion",
-                        {param("keyTrack"), showWhen(param("morphX"), "filterType", {"Custom"}),
-                         showWhen(param("morphY"), "filterType", {"Custom"}),
-                         showWhen(param("morphZ"), "morph3d", {"true"})})),
+        smallKnobs(
+            lane("motion", "Motion",
+                 {param("keyTrack"), showWhen(param("morphX"), "filterType", {"Custom"}),
+                  showWhen(param("morphY"), "filterType", {"Custom"}), showWhen(param("morphZ"), "morph3d", {"true"}),
+                  showWhen(param("morph4"), "morph4d", {"true"}), showWhen(param("morph5"), "morph5d", {"true"}),
+                  showWhen(param("morph6"), "morph6d", {"true"})})),
         outLane({param("mix"), param("pan"), labelled(param("outputLevel"), "Output")}),
     };
     return layout;
@@ -113,7 +115,9 @@ CardDimRule filterDepthRule() {
 } // namespace
 
 void registerFilterDynamicsCardLayouts(DefaultCardLayouts& defaults) {
-    defaults.add("Filter", filterLayout(), 10, {filterDepthRule()});
+    auto filterRules = morphDirectionRules({"filterType"});
+    filterRules.push_back(filterDepthRule());
+    defaults.add("Filter", filterLayout(), 11, std::move(filterRules));
     defaults.add("Compressor", compressorLayout(), 3);
     defaults.add("Limiter", limiterLayout(), 3);
     defaults.add("Gate", gateLayout(), 3);

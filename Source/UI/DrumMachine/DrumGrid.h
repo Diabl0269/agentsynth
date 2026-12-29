@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Timeline/DrumCellGrid.h"
+#include "Timeline/DrumDensity.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -15,7 +16,7 @@ namespace synth::ui::drumgrid {
 
 constexpr int kNewHitVelocity = 100;
 constexpr int kAccentVelocity = 127;
-constexpr int kAccentThreshold = 120;
+constexpr int kAccentThreshold = synth::kDrumAccentVelocity;
 constexpr double kBeatEpsilon = 1.0e-6;
 
 inline bool isAccent(int velocity) noexcept { return velocity >= kAccentThreshold; }

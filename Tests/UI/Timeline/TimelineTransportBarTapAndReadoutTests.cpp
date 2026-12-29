@@ -235,7 +235,7 @@ TEST_F(BarFixture, ClickingTheReadoutCyclesTheMode) {
     EXPECT_EQ(bar.getTimeDisplayMode(), TimeDisplayMode::Time);
     bar.setReadoutShortcut("Ctrl+D");
     EXPECT_TRUE(bar.getReadout().getTooltip().contains("(Ctrl+D)"));
-    EXPECT_TRUE(bar.getReadout().getTitle().contains("Minutes and seconds"));
+    EXPECT_TRUE(bar.getReadout().getTitle().contains("Time"));
 }
 
 TEST_F(BarFixture, TheReadoutKeepsItsWidthInEveryMode) {

@@ -190,11 +190,14 @@ TimelinePanelComponent::TimelinePanelComponent()
     // but this keeps tab-order/z-order matching visual left-to-right order).
     addAndMakeVisible(transportBar_);
     transportBar_.setComponentID("timelineTransportBar");
-    // The clock readout's song length is where the last clip ends; its mode also decides whether the ruler labels
-    // its bars with their time.
+    // The clock readout's song length is where the last clip ends. Its mode is also what the ruler and the grid finer
+    // than a beat count in; a pick in the ruler's menu goes through it, so there is one choice.
     transportBar_.songEndBeat = [this] { return doc_ != nullptr ? doc_->getArrangementEndBeat() : 0.0; };
-    transportBar_.onTimeDisplayModeChanged = [this](TimeDisplayMode mode) {
-        ruler_.setShowClockLabels(timeDisplayShowsClock(mode));
+    transportBar_.onTimeDisplayModeChanged = [this](TimeDisplayMode mode) { ruler_.setTimeDisplayMode(mode); };
+    ruler_.onTimeDisplayModeChosen = [this](TimeDisplayMode mode) { transportBar_.setTimeDisplayMode(mode); };
+    ruler_.onFineTicksChanged = [this] {
+        if (viewState_.pixelsPerBeat > TimelineViewState::kMaxPixelsPerBeat)
+            repaint(gridLanesBounds_);
     };
 
     initSnapCombo();

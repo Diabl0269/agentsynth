@@ -130,12 +130,13 @@ DrumMachineComponent::Cell DrumMachineComponent::clampedCellAt(juce::Point<int> 
 }
 
 //==============================================================================
-void DrumMachineComponent::beginBoxSelect(Cell cell, juce::Point<int> pos) {
+void DrumMachineComponent::beginBoxSelect(Cell cell, juce::Point<int> pos, bool additive) {
     gesture_ = {};
     gesture_.kind = Gesture::Kind::BoxSelect;
     gesture_.cell = cell;
     gesture_.startX = pos.x;
     gesture_.startY = pos.y;
+    gesture_.shift = additive; // latched: the edge scroll extends the box without modifiers
     selection_->beforeBox = selection_->cells;
 }
 
@@ -145,7 +146,10 @@ void DrumMachineComponent::updateBoxSelect(juce::Point<int> pos) {
         return;
     gesture_.moved = true;
     const auto end = clampedCellAt(pos);
-    setSelection(cellBox(gesture_.cell, end));
+    auto box = cellBox(gesture_.cell, end);
+    if (gesture_.shift)
+        box.insert(selection_->beforeBox.begin(), selection_->beforeBox.end());
+    setSelection(std::move(box));
     focus_ = end;
     repaint();
 }

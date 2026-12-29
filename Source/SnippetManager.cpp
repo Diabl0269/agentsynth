@@ -99,7 +99,7 @@ struct SnippetNameComparator {
 // A node whose "state" is pure data (no file or resource name) and re-parsed with clamping on load, so a snippet file
 // may carry it: the sequencers' pattern.
 bool stateIsSafeInSnippetFile(const juce::var& type) {
-    return type == juce::var("Sequencer") || type == juce::var("Poly Sequencer");
+    return type == juce::var("Sequencer") || type == juce::var("Poly Sequencer") || type == juce::var("Drum Sequencer");
 }
 
 // The node key that carries a module's still-missing sound names through the in-app clipboard.

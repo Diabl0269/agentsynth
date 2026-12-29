@@ -61,5 +61,6 @@ endif()
 
 include(cmake/PluginSleepSources.cmake) # Core and AppUI both exist here
 include(${CMAKE_CURRENT_LIST_DIR}/AgentServerSources.cmake) # the opt-in local agent server (AppUI)
+include(${CMAKE_CURRENT_LIST_DIR}/TelemetryReleaseSources.cmake) # the release-only usage statistics flag
 # The silent device an automation launch renders through (Core units).
 include(${CMAKE_CURRENT_LIST_DIR}/SilentDeviceSources.cmake)

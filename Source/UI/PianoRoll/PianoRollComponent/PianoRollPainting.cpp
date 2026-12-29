@@ -651,6 +651,8 @@ void PianoRollComponent::paintMarquee(juce::Graphics& g) {
     const juce::Colour accentColour = theme.colors.accent;
     const float lineWidth = theme.metrics.guideLineWidth;
 
+    const juce::Graphics::ScopedSaveState clip(g);
+    g.reduceClipRegion(gridRegion()); // a scrolled box's far corner can lie past the grid
     const auto bandF = marqueeRect_.toFloat();
     g.setColour(accentColour.withAlpha(0.12f));
     g.fillRect(bandF);

@@ -23,10 +23,12 @@ void setPosition(ShapeItem& shape, float x, float y) {
     shape.position[1] = clamp01(y);
 }
 
-void setDepthOf(ShapeItem& shape, float z) {
-    if (shape.position.size() < 3)
-        shape.position.resize(3, 0.5f);
-    shape.position[2] = clamp01(z);
+/** Sets the dot's place on hidden axis `axis` (0 is depth); the list only grows. */
+void setHiddenOf(ShapeItem& shape, int axis, float value) {
+    const auto at = (size_t)(2 + axis);
+    if (shape.position.size() <= at)
+        shape.position.resize(at + 1, 0.5f);
+    shape.position[at] = clamp01(value);
 }
 
 float positionOf(const ShapeItem& shape, int axis) {
@@ -58,7 +60,7 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
         if (g == MorphMap::Gesture::Cursor)
             adapter_.beginCursorGesture();
         else if (g == MorphMap::Gesture::Depth)
-            adapter_.beginDepthGesture();
+            adapter_.beginDepthGesture(map_.getGestureAxis());
         else
             adapter_.beginEdit();
     };
@@ -84,15 +86,18 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
             onChanged();
     };
     map_.onDepthMoved = [this](float z) { adapter_.setCursorDepth(z); };
-    map_.onDotDepthMoved = [this](int index, float z) {
+    const auto moveHidden = [this](int index, int axis, float value) {
         auto shapes = adapter_.getShapes();
         if (index < 0 || index >= (int)shapes.size())
             return;
-        setDepthOf(shapes[(size_t)index], z);
+        setHiddenOf(shapes[(size_t)index], axis, value);
         adapter_.setShapes(shapes);
         if (onChanged)
             onChanged();
     };
+    map_.onDotDepthMoved = [moveHidden](int index, float z) { moveHidden(index, 0, z); };
+    map_.onDotExtraMoved = moveHidden;
+    map_.onExtraMoved = [this](int axis, float value) { adapter_.setCursorDepth(value, axis); };
     map_.onAddAt = [this](float x, float y) { addShapeAt(x, y); };
     map_.onSelect = [this](int index) {
         if (onSelect)
@@ -134,9 +139,15 @@ void ShapeMapController::refresh() {
 void ShapeMapController::pushDots(bool glide, bool keepSelection) {
     std::vector<MorphMap::Dot> dots;
     for (const auto& shape : adapter_.getShapes())
-        dots.push_back({shape.name, positionOf(shape, 0), positionOf(shape, 1), shape.colour, shape.colourIndex,
-                        positionOf(shape, 2)});
+        dots.push_back({shape.name,
+                        positionOf(shape, 0),
+                        positionOf(shape, 1),
+                        shape.colour,
+                        shape.colourIndex,
+                        positionOf(shape, 2),
+                        {positionOf(shape, 3), positionOf(shape, 4), positionOf(shape, 5)}});
     map_.set3D(adapter_.is3D());
+    syncDirections((int)dots.size());
     map_.setDots(std::move(dots), glide, keepSelection);
     map_.setCursorVisible(adapter_.hasCursor());
 }
@@ -175,11 +186,27 @@ bool ShapeMapController::syncDepth(bool glide) {
     const bool on = adapter_.is3D();
     bool moved = on != map_.is3D();
     map_.set3D(on);
-    if (on && std::abs(map_.getDepth() - adapter_.getCursorDepth()) > 1.0e-4f) {
-        map_.setDepth(adapter_.getCursorDepth(), glide);
-        moved = true;
+    moved |= syncDirections((int)map_.getDots().size());
+    for (int axis = 0; on && axis <= synth::morph::kExtraDirections; ++axis) {
+        if (axis > 0 && (map_.getShownDirections() & (1u << (axis - 1))) == 0)
+            continue;
+        const float depth = adapter_.getCursorDepth(axis);
+        if (std::abs(map_.getDepth(axis) - depth) > 1.0e-4f) {
+            map_.setDepth(depth, glide, axis);
+            moved = true;
+        }
     }
     return moved;
+}
+
+/** Which of Morph 4..6 the map shows and which of those count; true when either changed. */
+bool ShapeMapController::syncDirections(int shapeCount) {
+    const unsigned on = adapter_.directionsOn();
+    const unsigned active = synth::morph::effectiveMask(on, shapeCount);
+    if (on == map_.getShownDirections() && active == map_.getActiveDirections())
+        return false;
+    map_.setDirections(on, active);
+    return true;
 }
 
 // The tick only notices the motion; while the frames run they do the following, and the tick leaves the cursor to
@@ -250,11 +277,12 @@ int ShapeMapController::addShapeAtIndex(float x, float y, int listIndex,
         return -1;
     adapter_.beginEdit();
     ShapeItem shape = adapter_.makeShapeAt(clamp01(x), clamp01(y));
-    if (customise)
-        customise(shape);
     shape.name =
         uniqueName(shapes, shape.name.isEmpty() ? "Shape " + juce::String((int)shapes.size() + 1) : shape.name);
     setPosition(shape, x, y);
+    placeOnDirections(shape);
+    if (customise)
+        customise(shape); // a halfway shape's own place wins over the ring's
     const int index = juce::jlimit(0, (int)shapes.size(), listIndex);
     insertWithFreshSlot(shapes, index, std::move(shape));
     adapter_.setShapes(shapes);
@@ -264,6 +292,12 @@ int ShapeMapController::addShapeAtIndex(float x, float y, int listIndex,
     if (onSelect)
         onSelect(index);
     return index;
+}
+
+void ShapeMapController::placeOnDirections(ShapeItem& shape) const {
+    for (int i = 0; i < synth::morph::kExtraDirections; ++i)
+        if ((adapter_.directionsOn() & (1u << i)) != 0)
+            setHiddenOf(shape, i + 1, adapter_.getCursorDepth(i + 1));
 }
 
 /** The candidate on a 5 x 5 grid furthest from every existing dot, so the Add button never stacks a shape on one. */
@@ -314,8 +348,12 @@ int ShapeMapController::insertShapeAfter(int index) {
     const auto& from = shapes[(size_t)index];
     const auto& to = shapes[(size_t)index + 1];
     std::function<void(ShapeItem&)> halfwayDepth;
-    if (from.position.size() > 2 || to.position.size() > 2)
-        halfwayDepth = [z = (positionOf(from, 2) + positionOf(to, 2)) * 0.5f](ShapeItem& s) { setDepthOf(s, z); };
+    const auto size = juce::jmax(from.position.size(), to.position.size());
+    if (size > 2)
+        halfwayDepth = [from, to, size](ShapeItem& s) {
+            for (int i = 2; i < (int)size; ++i)
+                setHiddenOf(s, i - 2, (positionOf(from, i) + positionOf(to, i)) * 0.5f);
+        };
     return addShapeAtIndex((positionOf(from, 0) + positionOf(to, 0)) * 0.5f,
                            (positionOf(from, 1) + positionOf(to, 1)) * 0.5f, index + 1, halfwayDepth);
 }
@@ -339,6 +377,7 @@ void ShapeMapController::fourCorners() {
         item.name = uniqueName(shapes, fill.name);
         // Placed as an added shape is: with 3D on it takes the cursor's depth, with 3D off it stores none.
         item.position = adapter_.makeShapeAt(0.5f, 0.5f).position;
+        placeOnDirections(item);
         insertWithFreshSlot(shapes, (int)shapes.size(), std::move(item));
     }
     for (int i = 0; i < juce::jmin(kNumCorners, (int)shapes.size()); ++i)

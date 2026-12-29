@@ -50,6 +50,8 @@ never logged.
 
 Only the standalone app has the switch. The plugin inside a DAW never opens the server.
 
+The same server can be used from a terminal, without an MCP client: [the `agent-synth` command](command-line.md).
+
 ## Tools
 
 | Tool | What it does |

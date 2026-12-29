@@ -5,6 +5,7 @@
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/ChannelStripModule.h"
+#include "Modules/DrumSequencer/DrumSequencerModule.h"
 #include "Modules/MasterModule.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -83,9 +84,12 @@ struct Lookup {
             if (const auto found = trackByBinding.find(node->properties["uuid"].toString());
                 found != trackByBinding.end())
                 drivers.tracks.push_back(found->second);
-            if (auto* sequencer = dynamic_cast<SequencerModuleBase*>(node->getProcessor()))
-                drivers.sequencer |=
-                    !sequencer->isBypassed() && !(sequencer->hasMuteParameter() && sequencer->isMuted());
+            auto* processor = node->getProcessor();
+            if (dynamic_cast<SequencerModuleBase*>(processor) != nullptr ||
+                dynamic_cast<DrumSequencerModule*>(processor) != nullptr) {
+                auto& sequencer = static_cast<ModuleBase&>(*processor);
+                drivers.sequencer |= !sequencer.isBypassed() && !(sequencer.hasMuteParameter() && sequencer.isMuted());
+            }
         }
         return drivers;
     }

@@ -921,3 +921,8 @@ void ModuleComponent::EqBandRow::wireKnobGestures(juce::Slider& knob, juce::Rang
     if (auto* gestures = dynamic_cast<synth::ui::CardControlGestures*>(&knob))
         card_.wireCardControlGestures(knob, *gestures, param);
 }
+
+void ModuleComponent::refreshCardConditions() {
+    if (cardBody_ != nullptr)
+        cardBody_->refreshConditions();
+}

@@ -91,16 +91,16 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
         return; // a fade or gain handle of a selected audio clip
 
     auto hit = hitTestClip(e.getPosition());
+    const bool additive = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
     if (!hit) {
         mouseDownPos_ = e.getPosition();
-        if (e.mods.isShiftDown())
+        if (additive)
             beginMarquee(e.getPosition(), true);
         else
             pendingEmptyClick_ = true; // deferred — see class comment
         return;
     }
 
-    const bool additive = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
     if (additive) {
         selection_.toggle(hit->id);
         repaint();

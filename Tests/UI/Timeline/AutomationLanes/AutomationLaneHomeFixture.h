@@ -1,6 +1,7 @@
 #pragma once
 // The scene the tests of AutomationLaneHomeTests.cpp share.
 
+#include "../../../TestSettingsHelpers.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../TimelinePanel/TimelinePanelTestFixture.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -18,6 +19,8 @@ using NodePtr = juce::AudioProcessorGraph::Node::Ptr;
 
 // A MIDI track whose channel strip is fed by nothing else, and a Sequencer voice no track plays, automated.
 struct VoiceScene {
+    // Automating opens the bottom dock, which saves this key; declared first so it restores after mc is gone.
+    synth::test::PersistedKeysGuard dockKey{{"bottomDockVisible"}};
     MainComponent mc{std::make_unique<MockProviderTL>()};
     synth::TrackId track;
     NodePtr strip, sequencer, filter, voiceOscillator;

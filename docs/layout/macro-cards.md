@@ -136,7 +136,7 @@ macro's outline to move the macro instead of panning" (`"moveMacroOnHullDrag"`, 
 on, an unmodified left press on empty space inside an expanded hull (`macroHullAt`) starts the SAME
 group drag the chip starts (one shared lambda in `mouseDown`, so `beginSelectionDrag` /
 `dragSelectionBy` / `finalizeSelectionDrag` and one undo step are the only implementation). The chip
-and an attenuverter under the cursor still win, Shift still starts a marquee, and a macro with fewer
+and an attenuverter under the cursor still win, Cmd still starts a marquee, and a macro with fewer
 than two members keeps panning (a group drag cannot arm on one member). A press that never moves
 still just selects the macro (a click on the hull of an already-selected macro clears the selection instead, since the hull reads as empty canvas; a double-click keeps it selected). Off, the hull pans as described above.
 

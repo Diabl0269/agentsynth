@@ -1,0 +1,18 @@
+type Drum Sequencer size 280x332
+  child 0 drawableButton id="" at 221,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 1 drawableButton id="" at 245,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 2 toggle id="Run" at 12,68 256x24 visible=1 title="Run" tip="Run" focusOrder=0 wantsFocus=1
+  child 3 knob id="BPM" at 12,166 85x58 visible=1 title="BPM" tip="BPM" focusOrder=0 wantsFocus=1
+  child 4 label id="" at 12,144 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 5 toggle id="Follow Transport" at 12,104 256x24 visible=1 title="Follow Transport" tip="Follow Transport" focusOrder=0 wantsFocus=1
+  child 6 knob id="Pattern" at 97,166 85x58 visible=1 title="Pattern" tip="Pattern" focusOrder=0 wantsFocus=1
+  child 7 label id="" at 97,144 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 8 knob id="Density" at 182,166 85x58 visible=1 title="Density" tip="Density" focusOrder=0 wantsFocus=1
+  child 9 label id="" at 182,144 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 10 knob id="Chance" at 12,262 85x58 visible=1 title="Chance" tip="Chance" focusOrder=0 wantsFocus=1
+  child 11 label id="" at 12,240 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 12 knob id="Variation" at 97,262 85x58 visible=1 title="Variation" tip="Variation" focusOrder=0 wantsFocus=1
+  child 13 label id="" at 97,240 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 14 knob id="Swing" at 182,262 85x58 visible=1 title="Swing" tip="Swing" focusOrder=0 wantsFocus=1
+  child 15 label id="" at 182,240 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 16 component id="" at 260,32 12x12 visible=1 title="Midi output" tip="" focusOrder=0 wantsFocus=1
