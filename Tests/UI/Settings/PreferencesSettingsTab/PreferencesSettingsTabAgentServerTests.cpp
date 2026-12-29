@@ -390,3 +390,15 @@ TEST_F(PreferencesSettingsTabTest, TheGroupLinesFadeOutWithTheRowsUnderThem) {
     rig.tab.flushLayoutForTest();
     EXPECT_EQ(rig.tab.getDividerBoundsForTest().size(), 1u);
 }
+
+TEST_F(PreferencesSettingsTabTest, TheMutedHintsTakeTheNewThemesTextColour) {
+    Server server;
+    Rig rig(appProperties);
+    juce::LookAndFeel_V4 theme;
+    theme.setColour(juce::Label::textColourId, juce::Colours::red);
+    rig.tab.setLookAndFeel(&theme);
+    const auto expected = juce::Colours::red.withAlpha(0.65f);
+    EXPECT_EQ(rig.tab.agentServerPlainLineForTest().findColour(juce::Label::textColourId), expected);
+    EXPECT_EQ(rig.tab.agentAiPlainLineForTest().findColour(juce::Label::textColourId), expected);
+    rig.tab.setLookAndFeel(nullptr);
+}

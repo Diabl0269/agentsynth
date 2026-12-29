@@ -80,6 +80,7 @@ void PreferencesSettingsTab::setupAgentServerControls() {
 
     contentHost.addAndMakeVisible(agentServerStatusLabel);
     agentServerStatusLabel.setFont(juce::Font(juce::FontOptions(12.0f)));
+    agentServerStatusLabel.setMinimumHorizontalScale(1.0f); // wrap the address line, never squeeze it
 
     setupAgentKeyControls();
     setupAgentAiControls();
