@@ -14,22 +14,22 @@ struct AIChatComponent::SelectionChips::ListPopover {
 // lights in the project, and the list a group or "+n" opens (docs/ai/chat-pins.md).
 
 namespace {
-using selectionctx::Kind;
+using ThingKind = selectionctx::Kind;
 using selectionctx::Part;
 
 // A pinned card goes by its own name: "Selected:" is the live selection's word.
 juce::String pinText(const Part& part) {
-    return part.kind == Kind::cards ? "Card: " + part.full : selectionctx::chipText(part);
+    return part.kind == ThingKind::cards ? "Card: " + part.full : selectionctx::chipText(part);
 }
 
 juce::String namesOf(const std::vector<Part>& parts) {
     juce::StringArray names;
     for (const auto& part : parts)
         names.add(chipgroups::itemName(part));
-    return names.joinIntoString(parts.front().kind == Kind::clips ? "; " : ", ");
+    return names.joinIntoString(parts.front().kind == ThingKind::clips ? "; " : ", ");
 }
 
-auto markOf(Kind kind) {
+auto markOf(ThingKind kind) {
     return [kind](juce::Graphics& g, juce::Rectangle<float> box, const synth::theme::Colors& colours) {
         chipgroups::paintMark(g, kind, box, colours);
     };
@@ -80,9 +80,9 @@ ChatChipRow::Entry AIChatComponent::SelectionChips::pinEntry(const chipgroups::G
 ChatChipRow::Entry AIChatComponent::SelectionChips::liveEntry(const Part& part) const {
     const auto key = chat.titleBar != nullptr ? chat.titleBar->askSelectionKeyText() : juce::String();
     const juce::String back = key.isNotEmpty() ? " (" + key + " takes it off or back)" : juce::String();
-    const auto words = part.kind == Kind::bars     ? "bars " + part.full.upToFirstOccurrenceOf(" on ", false, false)
-                       : part.kind == Kind::marker ? "marker " + part.full
-                                                   : part.full;
+    const auto words = part.kind == ThingKind::bars ? "bars " + part.full.upToFirstOccurrenceOf(" on ", false, false)
+                       : part.kind == ThingKind::marker ? "marker " + part.full
+                                                        : part.full;
     ChatChipRow::Entry entry;
     entry.text = "Selected: " + words;
     entry.title = entry.text;
@@ -218,7 +218,7 @@ void AIChatComponent::SelectionChips::openList(int index) {
         return;
     }
     const bool fromChip = index >= 0 && index < (int)groups_.size();
-    listFrom_ = fromChip ? std::optional<Kind>(groups_[(size_t)index].kind) : std::nullopt;
+    listFrom_ = fromChip ? std::optional<ThingKind>(groups_[(size_t)index].kind) : std::nullopt;
     listLive_.clear();
     juce::String start;
     for (int i = 0; i < (int)groups_.size() && i < chipRow->count(); ++i) {
