@@ -153,15 +153,16 @@ TEST(PitchKeyPillCard, ItsWordTipAndNameSayWhichKey) {
     EXPECT_EQ(pill.getWord(), "Song key") << "off";
     c.turn(true);
     EXPECT_EQ(pill.getWord(), "No key");
+    EXPECT_TRUE(pill.getSwitch().getTooltip().startsWith("The song has no key."));
     EXPECT_TRUE(pill.getArrow().isVisible()) << "the way to a key";
     c.songKey(dDorian());
     EXPECT_EQ(pill.getWord(), "Song key");
-    EXPECT_TRUE(pill.getSwitch().getTooltip().startsWith("Song key: D Dorian."));
+    EXPECT_TRUE(pill.getSwitch().getTooltip().startsWith("D Dorian, the song key."));
     EXPECT_EQ(pill.getSwitch().getDescription(), "Follows the song key, D Dorian");
     c.pitchKey().setOwnKey(makeScale(9, scalePresetIndex("Phrygian")));
     c.tick();
     EXPECT_EQ(pill.getWord(), "Own key");
-    EXPECT_TRUE(pill.getSwitch().getTooltip().startsWith("Own key: A Phrygian."));
+    EXPECT_TRUE(pill.getSwitch().getTooltip().startsWith("A Phrygian, its own key."));
     EXPECT_TRUE(pill.getArrow().getTooltip().contains("A Phrygian"));
     c.songKey(std::nullopt);
     EXPECT_EQ(pill.getWord(), "Own key") << "its own key needs no song key";

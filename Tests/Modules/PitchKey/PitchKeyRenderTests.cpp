@@ -3,10 +3,9 @@
 // the switch off, so each case compares two renders instead of guessing a pitch.
 #include "../../TestAudioHelpers.h"
 #include "../Sampler/SamplerTestWavs.h"
-#include "Modules/Mallet/MalletModule.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/OscillatorModule.h"
 #include "Modules/PitchKey/PitchKeySwitch.h"
-#include "Modules/Pluck/PluckModule.h"
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/SamplerModule.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
@@ -234,6 +233,23 @@ TEST(PitchKeyRender, TheSamplerLandsInEveryModeFromItsOwnHeldNotes) {
 }
 
 // Two held notes and one cable: D up 4.1 goes to G (5), F# up 4.1 to A# out of the key, so to A or B by distance.
+// Unison copies are detuned round the landed pitch, and Note Glide slides to it.
+TEST(PitchKeyRender, TheSamplersUnisonAndGlideSitOnTheLandedPitch) {
+    const auto play = [](bool on, float moved) {
+        auto module = sampler(0);
+        set(*module, "unison", 3.0f);
+        set(*module, "detune", 20.0f);
+        set(*module, "sampleGlide", 60.0f);
+        Take take{on};
+        take.cables = {pitchCable(moved)};
+        return render(*module, take);
+    };
+    const auto landed = play(true, 3.4f); // D up 3.4 st lands on F, 3 st
+    EXPECT_GT(peakOf(landed), 0.05f);
+    EXPECT_LT(largestGap(landed, play(false, 3.0f)), 1.0e-3f);
+    EXPECT_GT(largestGap(landed, play(false, 3.4f)), 1.0e-2f);
+}
+
 TEST(PitchKeyRender, EveryChordNoteLandsByItself) {
     synth::sampler::ChordVoices voices;
     const auto key = synth::PitchKey{true, 2, dDorian().mask};
@@ -378,17 +394,14 @@ TEST(PitchKeyRender, FixedRateHasNoKey) {
 
 // A struck sound reads its pitch once, at the strike: the cable lands there, the knobs are added after.
 TEST(PitchKeyRender, PluckAndMalletLandAtTheStrike) {
-    const std::vector<Maker> struck{[] {
-                                        auto m = std::make_unique<PluckModule>();
-                                        m->prepareToPlay(kRate, kBlock);
-                                        return m;
-                                    },
-                                    [] {
-                                        auto m = std::make_unique<MalletModule>();
-                                        m->prepareToPlay(kRate, kBlock);
-                                        return m;
-                                    }};
-    for (const auto& make : struck) {
+    for (const juce::String type : {"Pluck", "Mallet"}) {
+        SCOPED_TRACE(type.toStdString());
+        const auto make = [&type] {
+            auto processor = synth::AIStateMapper::createModule(type);
+            std::unique_ptr<ModuleBase> m(dynamic_cast<ModuleBase*>(processor.release()));
+            m->prepareToPlay(kRate, kBlock);
+            return m;
+        };
         const auto play = [&](bool on, float moved, float knob,
                               std::optional<synth::MusicalScale> songKey = dDorian()) {
             auto module = make();

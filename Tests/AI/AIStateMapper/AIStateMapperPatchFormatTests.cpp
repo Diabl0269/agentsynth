@@ -243,24 +243,25 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
                    "macroCount, muted"},
         // The mix bus: a fader and a mute, no pan.
         {"Master", "bypassed, dualIO, gain, muted, safetyLimiter"},
-        {"Mallet", "brightness, bypassed, damping, decay, dualIO, fine, hardness, level, material, muted, release, "
-                   "resonator, tremolo, tune, velBright"},
+        {"Mallet",
+         "brightness, bypassed, damping, decay, dualIO, fine, followSongKey, hardness, level, material, muted, "
+         "release, resonator, scale, scaleNotes, scaleRoot, songKey, tremolo, tune, velBright"},
         {"Math", "bypassed, clip, muted"},
         {"Midi Input", ""},
         {"Mod Slot", "amount, bypassed"},
         {"Noise", "bypassed, color, level, muted, noiseType, poly, snap3D, snapX, snapY, snapZ"},
         {"Oscillator",
-         "blend, bypassed, coarse, detune, dualIO, fine, fixedRate, glide, glideCurve, glideMode, legato, "
-         "level, muted, octave, pan, "
-         "phase, poly, pulseWidth, randomPhase, rateMode, unison, waveform, width"},
+         "blend, bypassed, coarse, detune, dualIO, fine, fixedRate, followSongKey, glide, glideCurve, "
+         "glideMode, legato, level, muted, octave, pan, phase, poly, pulseWidth, randomPhase, rateMode, scale, "
+         "scaleNotes, scaleRoot, songKey, unison, waveform, width"},
         {"Parametric EQ", parametricEqParamIds()},
         {"Phaser", "bypassed, centreFreq, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, "
                    "snapX, snapY, snapZ"},
         {"Pitch Shifter", "bypassed, dualIO, feedback, fine, mix, muted, outputLevel, pan, pitch, shiftHz, "
                           "shiftMode, window"},
         {"Pluck",
-         "body, brightness, bypassed, decay, decayTrack, dualIO, fine, level, muted, pickHardness, pickPosition, "
-         "release, stiffness, tune, velBright"},
+         "body, brightness, bypassed, decay, decayTrack, dualIO, fine, followSongKey, level, muted, pickHardness, "
+         "pickPosition, release, scale, scaleNotes, scaleRoot, songKey, stiffness, tune, velBright"},
         {"Poly MIDI", "bypassed, velToGate, voiceSteal"},
         // A pass-through has nothing to tweak: the inherited bypass is the whole parameter set
         // (and there is deliberately no mute — muting a tap would silence the patch, which is
@@ -273,9 +274,10 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Ring Modulator", "bypassed, character, drive, dualIO, mix, muted, outputLevel, oversampling, pan"},
         {"Sample & Hold", "bypassed, clock, holdMode, level, muted, offset, rate, slew, source, trigThreshold"},
         {"Sampler",
-         "attack, blend, bypassed, chords, density, detune, dualIO, end, feel, fine, glide, grainShape, grainSize, "
-         "level, loop, mono, muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, "
-         "sampleGlide, scan, spray, start, stereoSpread, tone, unison, voices, width"},
+         "attack, blend, bypassed, chords, density, detune, dualIO, end, feel, fine, followSongKey, glide, grainShape, "
+         "grainSize, level, loop, mono, muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, "
+         "sampleGlide, scale, scaleNotes, scaleRoot, scan, songKey, spray, start, stereoSpread, tone, unison, voices, "
+         "width"},
         {"Sequencer",
          "bpm, bypassed, chance, followSongKey, gate, rate, run, scale, scaleRoot, steps, syncToTransport, "
          "transpose, velocity"},
@@ -287,8 +289,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"VCA", "bypassed, dualIO, gain, muted, poly"},
         {"Voice Mixer", "bypassed, dualIO, level"},
         {"Wavetable",
-         "blend, bypassed, coarse, detune, dualIO, fine, fmAmount, fmRatio, importMode, interpolation, "
-         "level, muted, octave, pan, phase, poly, position, randomPhase, spread, stack, subLevel, subOctave, "
+         "blend, bypassed, coarse, detune, dualIO, fine, fmAmount, fmRatio, followSongKey, importMode, "
+         "interpolation, level, muted, octave, pan, phase, poly, position, randomPhase, scale, scaleNotes, scaleRoot, "
+         "songKey, spread, stack, subLevel, subOctave, "
          "subShape, syncMode, table, unison, warp, warpAmount, width"},
     };
 

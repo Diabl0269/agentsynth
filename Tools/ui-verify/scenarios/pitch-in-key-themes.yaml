@@ -4,9 +4,11 @@ motion: true
 save_project: pitch in key themes
 steps:
   - openProject: {path: "${FIXTURES}/pitch-in-key-cards.agsproj"}
+  - click: {id: "Hide Minimap"}
+  - key: {keys: cmd+-}
   - key: {keys: cmd+-}
   - wait: {settleMs: 900}
-  - screenshot: {name: off}
+  - screenshot: {name: all-off}
   - click: {id: "card:Sampler > Song key"}
   - wait: {settleMs: 400}
   - click: {id: "card:Oscillator > Song key"}
@@ -19,7 +21,7 @@ steps:
   - wait: {settleMs: 400}
   - look: {theme: obsidian}
   - wait: {settleMs: 500}
-  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - hover: {id: "card:Sampler", x: 60, y: 8}
   - wait: {settleMs: 600}
   - mark: {check: 5, name: theme-obsidian}
   - screenshot: {id: "card:Sampler", name: sampler-obsidian}
@@ -29,7 +31,7 @@ steps:
   - screenshot: {id: "card:Mallet", name: mallet-obsidian}
   - look: {theme: neon}
   - wait: {settleMs: 500}
-  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - hover: {id: "card:Sampler", x: 60, y: 8}
   - wait: {settleMs: 600}
   - mark: {check: 5, name: theme-neon}
   - screenshot: {id: "card:Sampler", name: sampler-neon}
@@ -39,7 +41,7 @@ steps:
   - screenshot: {id: "card:Mallet", name: mallet-neon}
   - look: {theme: warm}
   - wait: {settleMs: 500}
-  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - hover: {id: "card:Sampler", x: 60, y: 8}
   - wait: {settleMs: 600}
   - mark: {check: 5, name: theme-warm}
   - screenshot: {id: "card:Sampler", name: sampler-warm}
@@ -49,7 +51,7 @@ steps:
   - screenshot: {id: "card:Mallet", name: mallet-warm}
   - look: {theme: daylight}
   - wait: {settleMs: 500}
-  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - hover: {id: "card:Sampler", x: 60, y: 8}
   - wait: {settleMs: 600}
   - mark: {check: 5, name: theme-daylight}
   - screenshot: {id: "card:Sampler", name: sampler-daylight}

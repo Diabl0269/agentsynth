@@ -27,6 +27,7 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsPanel.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Layout/AppTooltipWindow.h"
+#include "UI/Layout/KeyPicker/FollowKeyPicker.h"
 #include "UI/Layout/KeyPicker/KeyPicker.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupHost.h"
@@ -488,6 +489,22 @@ TEST_F(PopupHostBehaviour, EscapeFadesItOutOnceFromTheBoxAndFromATextFieldInside
             expectOneLiveFade(slot, *box, mode, alphas);
         }
     });
+}
+
+// The Key field and the Song key switch open their picker without a slot.
+TEST_F(PopupHostBehaviour, EscapeInTheFollowKeyPickerGivesTheKeysBackToItsButton) {
+    trigger.grabKeyboardFocus();
+    const bool focusWorks = trigger.hasKeyboardFocus(false); // some machines give a test window no keys
+    FollowKeyPicker keys;
+    keys.open(trigger, {});
+    auto* picker = keys.getOpenPicker();
+    ASSERT_NE(picker, nullptr);
+    auto* box = picker->findParentComponentOfClass<juce::CallOutBox>();
+    ASSERT_NE(box, nullptr);
+    EXPECT_TRUE(box->keyPressed(escapeKey()));
+    EXPECT_TRUE(pumpUntil([&] { return keys.getOpenPicker() == nullptr && callOutBoxesOnDesktop() == 0; }));
+    if (focusWorks)
+        EXPECT_TRUE(pumpUntil([&] { return trigger.hasKeyboardFocus(false); }));
 }
 
 TEST_F(PopupHostBehaviour, APressOnTheTriggerOrItsAreaClosesItThroughOneFadeAndIsConsumed) {

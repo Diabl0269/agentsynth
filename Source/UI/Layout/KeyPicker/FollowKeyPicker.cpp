@@ -46,7 +46,7 @@ void FollowKeyPicker::open(juce::Component& anchor, State state) {
     if (launcher)
         launcher(std::move(picker), area);
     else
-        launchPopover(std::move(picker), area, &anchor);
+        launchPopover(std::move(picker), area, &anchor, {.trigger = &anchor}); // Escape gives the keys back to it
 }
 
 } // namespace synth::ui

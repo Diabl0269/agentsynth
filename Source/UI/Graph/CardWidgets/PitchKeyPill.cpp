@@ -15,7 +15,7 @@ namespace {
 constexpr float kFontHeight = 10.5f;
 constexpr float kRadius = PitchKeyPill::kHeight * 0.5f;
 constexpr double kMotionMs = 110.0;
-constexpr const char* kTip = "What moves the pitch by itself lands on the key. The knobs stay where you put them.";
+constexpr const char* kTip = "Pitch movement lands on the key; the knobs stay put.";
 
 using Theme = synth::theme::AppLookAndFeel;
 } // namespace
@@ -121,13 +121,15 @@ void PitchKeyPill::refresh(const std::optional<MusicalScale>& songKey) {
     const bool lands = on && idle.isEmpty() && key.has_value();
     const juce::String word = on && !lands ? "No key" : follows ? "Song key" : "Own key";
     const auto name = key.has_value() ? keyDisplayName(*key) : juce::String(follows ? "No key" : "No scale");
-    const juce::String keyLine = idle.isNotEmpty() ? idle : (follows ? "Song key: " : "Own key: ") + name + ".";
+    const juce::String keyLine = idle.isNotEmpty()  ? idle
+                                 : !key.has_value() ? juce::String(follows ? "The song has no key." : "No key chosen.")
+                                                    : name + (follows ? ", the song key." : ", its own key.");
     if (word != word_ || keyLine != switch_->keyLine) {
         word_ = word;
         switch_->keyLine = keyLine;
         switch_->setButtonText(word);
         switch_->setDescription(idle.isNotEmpty() ? idle : (follows ? "Follows the song key, " : "Own key, ") + name);
-        arrow_->setTooltip(keyLine + " Click to choose another.");
+        arrow_->setTooltip(keyLine + " Click to choose a key.");
         arrow_->setDescription(name);
         repaint();
     }
