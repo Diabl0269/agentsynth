@@ -7,6 +7,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/AllEqs/AllEqsHost.h
     Source/UI/ModuleViews/AllEqs/AllEqsHost.cpp
     Source/UI/ModuleViews/AllEqs/AllEqsHostList.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsHostStep.cpp
     Source/UI/ModuleViews/AllEqs/AllEqsShell.h
     Source/UI/ModuleViews/AllEqs/AllEqsShell.cpp
     Source/UI/ModuleViews/AllEqs/AllEqsToolbar.h
@@ -33,6 +34,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/AllEqs/EqTrackListRow.h
     Source/UI/ModuleViews/AllEqs/EqTrackListRow.cpp
     Source/UI/ModuleViews/EQDotMetrics.h
+    Source/UI/ModuleViews/EQDrawnResponse.h
     Source/UI/ModuleViews/EQDotMetrics.cpp
     Source/UI/ModuleViews/EQHints.h
     Source/UI/ModuleViews/EQHints.cpp

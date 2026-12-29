@@ -1,11 +1,14 @@
 // EqBodyState.h -- what the All EQs window carries from one EQWindow body to the next: plain data, never a component.
 #pragma once
 
+#include <memory>
 #include <vector>
 
 class EQWindow;
 
 namespace synth::ui {
+
+struct EQDrawnResponse;
 
 struct EqBodyState {
     // The spectrum toggle, Suggest and the edit line are not the body's: they keep their state and focus by themselves.
@@ -16,6 +19,8 @@ struct EqBodyState {
     int focusBand = -1;
     std::vector<int> bands;
     int cursorBand = -1;
+    /** The curve as the old body drew it. */
+    std::shared_ptr<const EQDrawnResponse> response;
 
     static EqBodyState of(EQWindow& body);
 
@@ -24,6 +29,8 @@ struct EqBodyState {
 
     /** Everything but the focus, which a body can only take once its window shows. */
     void applyTo(EQWindow& body) const;
+    /** Glides the curve of `body`, which is on screen, from the old body's. */
+    void glideIn(EQWindow& body) const;
     /** Focuses the matching control of `body`, or its curve when there is none. */
     void focusIn(EQWindow& body) const;
 };

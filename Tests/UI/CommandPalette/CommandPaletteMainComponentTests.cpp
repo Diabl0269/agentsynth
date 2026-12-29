@@ -16,10 +16,13 @@
 #include "ShortcutManager/AppCommands.h"
 #include "UI/CommandPalette/CommandPaletteComponent.h"
 #include "UI/CommandPalette/CommandPaletteRows.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
 #include "UI/Settings/AppearanceSettingsTab.h"
 #include "UI/Settings/DepthPicker.h"
 #include "UI/Settings/KnobStylePicker.h"
@@ -690,4 +693,18 @@ TEST_F(CommandPaletteWindowTest, TurningAskBeforeDeletingOnFromThePaletteForgets
     EXPECT_TRUE(settingsFile().getBoolValue(synth::ui::kAskBeforeDeletingTrackKey, false));
     EXPECT_FALSE(settingsFile().containsKey(synth::ui::kDeleteMacroChoiceKey));
     EXPECT_FALSE(settingsFile().containsKey(synth::ui::kDeleteTrackMacroChoiceKey));
+}
+
+// Not a command: the row does what the Mixer's "All EQs" button does.
+TEST_F(CommandPaletteWindowTest, AllEqsOpensTheAllEqsWindowOnAnEq) {
+    synth::ui::AllEqsHost::setCreatesNativeWindowsForTest(false);
+    mc_->simulateAddAudioTrackClick();
+    synth::test::flushMessageQueue();
+    run("All EQs");
+    synth::test::flushMessageQueue();
+    auto& host = mc_->getGraphEditor().getCardKeyboard().getAllEqs();
+    EXPECT_NE(host.getWindow(), nullptr);
+    EXPECT_TRUE(host.getEditedEq().isNotEmpty());
+    host.close();
+    synth::ui::AllEqsHost::setCreatesNativeWindowsForTest(true);
 }

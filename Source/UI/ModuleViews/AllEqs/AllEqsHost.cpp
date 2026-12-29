@@ -28,9 +28,29 @@ bool isEq(const juce::AudioProcessorGraph::Node& node) {
 
 juce::String uuidOf(const juce::AudioProcessorGraph::Node& node) { return node.properties["uuid"].toString(); }
 
-/** It only fades: it saves its place when it closes, and a slide would be saved with it. */
-popup_motion::Style fadeOnly(juce::DialogWindow&) {
+/** It never slides: it saves its place when it closes, and a slide would be saved with it. From a button its content
+ *  grows out of that button; the window itself stays put. */
+popup_motion::Style motionFrom(juce::DialogWindow& dialog, juce::Component* opener) {
     popup_motion::Style style;
+    if (opener != nullptr) {
+        style = popup_motion::growStyle();
+        const juce::Component::SafePointer<juce::DialogWindow> window(&dialog);
+        const juce::Component::SafePointer<juce::Component> from(opener);
+        style.anchor = [window, from] {
+            auto* at = from != nullptr ? from.getComponent() : static_cast<juce::Component*>(window.getComponent());
+            return at != nullptr ? at->getScreenBounds().getCentre() : juce::Point<int>();
+        };
+        style.body = [window]() -> juce::Component* {
+            return window != nullptr ? window->getContentComponent() : nullptr;
+        };
+        // The window's point nearest the button, so the content never starts outside the window.
+        style.bodyPivot = [window, anchor = style.anchor] {
+            return window != nullptr ? window->getLocalBounds()
+                                           .getConstrainedPoint(window->getLocalPoint(nullptr, anchor()))
+                                           .toFloat()
+                                     : juce::Point<float>();
+        };
+    }
     style.inSlidePx = 0.0f;
     style.outSlidePx = 0.0f;
     return style;
@@ -95,7 +115,7 @@ void AllEqsHost::showEq(const juce::String& eqUuid, std::optional<EqTicks> ticks
     auto* window = getWindow();
     if (window == nullptr) {
         close(); // one still fading out
-        open(*node);
+        open(node, nullptr);
         return;
     }
     if (getEditedEq() == eqUuid) {
@@ -209,6 +229,7 @@ void AllEqsHost::replaceBody(Node* node, const EqBodyState& state) {
     state.applyTo(*body);
     shell.setBody(std::move(body), node);
     refreshList();
+    state.glideIn(*shell.getBody());
     if (bodyFocus)
         state.focusIn(*shell.getBody());
 }
@@ -232,9 +253,10 @@ std::unique_ptr<EQWindow> AllEqsHost::makeBody(Node& node) {
     return body;
 }
 
-void AllEqsHost::open(Node& node) {
+void AllEqsHost::open(Node* node, juce::Component* opener) {
     if (auto& hook = test_hooks::eqWindowHookForTest()) {
-        hook(makeBody(node));
+        if (node != nullptr)
+            hook(makeBody(*node));
         return;
     }
     // A host with no display (a headless runner) cannot open a native window: JUCE's X11 code ends the process there.
@@ -245,11 +267,20 @@ void AllEqsHost::open(Node& node) {
     window_->onAppShortcut = [weak = juce::WeakReference<AllEqsHost>(this)](const juce::KeyPress& key) {
         return weak != nullptr && weak->relayKey(key);
     };
-    lastEdited_ = uuidOf(node);
-    window_->getShell().setBody(makeBody(node), &node);
+    // The filter would type the bracket of a step key before the window ever saw it.
+    window_->getShell().onFilterKey = [weak = juce::WeakReference<AllEqsHost>(this)](const juce::KeyPress& key) {
+        return weak != nullptr && weak->stepKey(key);
+    };
+    lastEdited_ = node != nullptr ? uuidOf(*node) : juce::String();
+    window_->getShell().setBody(node != nullptr ? makeBody(*node) : nullptr, node);
     followProject(true);
     refreshList();
-    PopupMotion::launchNonModalDialog(*window_, owner, fadeOnly);
+    PopupMotion::launchNonModalDialog(
+        *window_, owner, [from = juce::Component::SafePointer<juce::Component>(opener)](juce::DialogWindow& dialog) {
+            return motionFrom(dialog, from.getComponent());
+        });
+    if (node == nullptr && window_->getShell().getListPane().isShown())
+        window_->getShell().getList().focusRows();
 }
 
 // Names, colours and tracks change without a change of the graph.
@@ -270,7 +301,9 @@ void AllEqsHost::linkToCard(EQWindow& body, const Node& node) const {
 
 // Through the canvas, wherever it is; a canvas in its own window has no command target above it, so the main window
 // gets the key itself.
-bool AllEqsHost::relayKey(const juce::KeyPress& key) const {
+bool AllEqsHost::relayKey(const juce::KeyPress& key) {
+    if (stepKey(key))
+        return true;
     if (makeAppShortcutRelay(&editor_)(key))
         return true;
     const auto* shortcuts = keys_.getShortcutManager();

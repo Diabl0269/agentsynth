@@ -38,13 +38,20 @@ MixerPanelToolbar::MixerPanelToolbar() {
     }
     addAndMakeVisible(paneButton_);
     paneButton_.setLayout(ToolbarButtonLayout::InlineCompact);
-    for (auto* button : {&resetMetersButton_, &addBusButton_}) {
+    for (auto* button : {&allEqsButton_, &resetMetersButton_, &addBusButton_}) {
         button->setLook(ToolbarButtonLook::Neutral);
         button->onWidthChanged = [this] { resized(); };
         button->setClickingTogglesState(false);
         button->setWantsKeyboardFocus(true);
         addAndMakeVisible(*button);
     }
+    allEqsButton_.setIcon(synth::theme::Icon::ActionDetachWindow, ToolbarGroup::View);
+    allEqsButton_.setComponentID("mixerAllEqs");
+    allEqsButton_.setTooltip("All EQs: every track's EQ in one window");
+    allEqsButton_.onClick = [this] {
+        if (onAllEqs)
+            onAllEqs(allEqsButton_);
+    };
     resetMetersButton_.setIcon(synth::theme::Icon::MixerResetMeters, ToolbarGroup::Housekeeping);
     resetMetersButton_.setTooltip("Reset Meters: clear every channel's peak readout and the whole-song loudness");
     addBusButton_.setIcon(synth::theme::Icon::MixerAddBus, ToolbarGroup::Edit);
@@ -66,7 +73,7 @@ void MixerPanelToolbar::setLabelsShown(bool shown) {
         toggles_[i].setLayout(ToolbarButtonLayout::InlineCompact);
         toggles_[i].setLabel(MixerSectionLayout::nameOf(sectionAt(i)), shown);
     }
-    for (auto* button : {&resetMetersButton_, &addBusButton_}) {
+    for (auto* button : {&allEqsButton_, &resetMetersButton_, &addBusButton_}) {
         button->setLayout(ToolbarButtonLayout::InlineCompact);
         button->setLabel(button->getName(), shown);
     }
@@ -110,6 +117,8 @@ void MixerPanelToolbar::resized() {
     addBusButton_.setBounds(area.removeFromRight(addBusButton_.getEasedWidth()));
     area.removeFromRight(kButtonGap);
     resetMetersButton_.setBounds(area.removeFromRight(resetMetersButton_.getEasedWidth()));
+    area.removeFromRight(kButtonGap);
+    allEqsButton_.setBounds(area.removeFromRight(allEqsButton_.getEasedWidth()));
 }
 
 void MixerPanelToolbar::paint(juce::Graphics& g) {

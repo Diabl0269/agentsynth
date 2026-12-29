@@ -19,7 +19,9 @@ class EqTrackListHost;
 
 /** The body is rebuilt for every EQ; the list beside it stays. It keeps the EQ's node alive for as long as the body, so
  *  a removal can never free the module under the curve. */
-class AllEqsShell : public juce::Component {
+class AllEqsShell
+    : public juce::Component
+    , private juce::KeyListener {
 public:
     /** `host` must outlive this; `settings` (null: nothing is remembered) too. */
     AllEqsShell(EqTrackListHost& host, juce::PropertiesFile* settings);
@@ -37,12 +39,15 @@ public:
     SidePane& getListPane() noexcept { return pane_; }
     AllEqsToolbar& getToolbar() noexcept { return toolbar_; }
     AllEqsEditLine& getEditLine() noexcept { return line_; }
+    /** A key the list's filter is about to take; true keeps it from being typed. */
+    std::function<bool(const juce::KeyPress&)> onFilterKey;
     /** What stands in the body's place; empty while there is a body. */
     juce::String getEmptyText() const;
 
     /** Escape from the list or the toolbar does what it does in the body: it ends a solo, then a suggestion, then
      *  closes the window. */
     bool keyPressed(const juce::KeyPress& key) override;
+    using juce::Component::keyPressed;
     void resized() override;
 
     static constexpr int kBodyWidth = 820;
@@ -51,6 +56,7 @@ public:
     static const int kMinHeight;
 
 private:
+    bool keyPressed(const juce::KeyPress& key, juce::Component* originating) override; // the filter's
     void makeRoomForList();
     void refreshEmptyText();
 

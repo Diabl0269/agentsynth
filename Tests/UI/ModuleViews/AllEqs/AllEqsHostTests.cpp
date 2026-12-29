@@ -7,13 +7,17 @@
 #include "../../Graph/CardBody/CardCanvas.h"
 #include "../EQCompare/FakeEqCompareSource.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AllEqsAppRig.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/Layout/SearchPillField.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/AllEqs/AllEqsShell.h"
 #include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
 #include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
+#include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include <gtest/gtest.h>
 
@@ -422,4 +426,96 @@ TEST_F(AllEqs, TheCanvasTakesTheWindowWithIt) {
     canvas.reset();
     EXPECT_EQ(window.getComponent(), nullptr);
     synth::test::flushMessageQueue();
+}
+
+// ---- The previous / next keys, and the glide, over the whole app ----
+
+namespace {
+using synth::test::AllEqsAppRig;
+
+const juce::KeyPress kNext(']', juce::ModifierKeys::commandModifier, 0);
+const juce::KeyPress kPrevious('[', juce::ModifierKeys::commandModifier, 0);
+
+/** `key` as it climbs from the curve to the window. */
+void onTheCurve(AllEqsAppRig& rig, const juce::KeyPress& key) {
+    for (juce::Component* target = &rig.host().getBody()->getCurve(); target != nullptr;
+         target = target->getParentComponent())
+        if (target->keyPressed(key))
+            break;
+    synth::test::flushMessageQueue();
+}
+} // namespace
+
+TEST(AllEqsStepKeys, TheyWalkTheListAndStopAtItsEnds) {
+    AllEqsAppRig rig;
+    rig.open(0);
+    onTheCurve(rig, kPrevious);
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(0)) << "no wrap";
+    onTheCurve(rig, kNext);
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(1));
+    onTheCurve(rig, kNext);
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(1));
+    onTheCurve(rig, kPrevious);
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(0));
+}
+
+TEST(AllEqsStepKeys, TwoPressesBeforeTheSwitchHappensMoveTwo) {
+    AllEqsAppRig rig;
+    rig.app->simulateAddAudioTrackClick();
+    synth::test::flushMessageQueue();
+    rig.open(0);
+    ASSERT_TRUE(rig.host().stepEq(1));
+    ASSERT_TRUE(rig.host().stepEq(1));
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(2));
+}
+
+TEST(AllEqsStepKeys, ARebindMovesThemAndTheFilterNeverTypesABracket) {
+    AllEqsAppRig rig;
+    rig.open(0);
+    auto& shell = rig.host().getWindow()->getShell();
+    ASSERT_TRUE(shell.onFilterKey);
+    EXPECT_TRUE(shell.onFilterKey(kNext));
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(1));
+    rig.app->getShortcutManager().setBinding("allEqsPrevious", juce::KeyPress('j', juce::ModifierKeys(), 0));
+    EXPECT_FALSE(shell.onFilterKey(kPrevious)) << "no longer the key";
+    onTheCurve(rig, juce::KeyPress('j', juce::ModifierKeys(), 0));
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(0));
+    rig.app->getShortcutManager().setBinding("allEqsPrevious", kPrevious);
+}
+
+TEST(AllEqsStepKeys, TheyDoNothingWithNoWindow) {
+    AllEqsAppRig rig;
+    EXPECT_FALSE(rig.host().stepEq(1));
+    EXPECT_EQ(rig.host().getWindow(), nullptr);
+}
+
+class AllEqsStepKeysFocus : public NeedsDisplayTest {};
+
+TEST_F(AllEqsStepKeysFocus, FromTheFilterFieldTheKeySwitchesAndTypesNothing) {
+    AllEqsAppRig rig(/*native*/ true);
+    rig.open(0);
+    auto& filter = rig.host().getWindow()->getShell().getList().getFilter();
+    filter.grabKeyboardFocus();
+    if (!synth::test::waitUntil([&] { return filter.hasKeyboardFocus(true); }, 3000))
+        GTEST_SKIP() << "this session gives test windows no keyboard focus";
+    rig.host().getWindow()->getPeer()->handleKeyPress(kNext);
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(1));
+    EXPECT_TRUE(rig.host().getWindow()->getShell().getList().getFilter().getText().isEmpty());
+}
+
+class AllEqsCurveSwitchOnScreen : public NeedsDisplayTest {};
+
+TEST_F(AllEqsCurveSwitchOnScreen, ASwitchGlidesAndAFirstOpenDoesNot) {
+    AllEqsAppRig rig(/*native*/ true);
+    rig.open(0);
+    ASSERT_NE(rig.host().getBody(), nullptr);
+    EXPECT_FALSE(rig.host().getBody()->getCurve().getSwitchGlideForTest().isAnimating());
+    if (!synth::test::waitUntil([&] { return rig.host().getBody()->getCurve().isShowing(); }, 3000))
+        GTEST_SKIP() << "this session shows no test windows";
+    rig.host().showEq(rig.uuid(1));
+    ASSERT_TRUE(synth::test::waitUntil([&] { return rig.host().getEditedEq() == rig.uuid(1); }, 1000));
+    EXPECT_TRUE(rig.host().getBody()->getCurve().getSwitchGlideForTest().isAnimating());
 }

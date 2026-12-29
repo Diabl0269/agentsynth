@@ -3,7 +3,6 @@
 
 #include "AllEqsAppRig.h"
 #include "Mixer/MixerModel/MixerModel.h"
-#include "Modules/FX/ParametricEQModule.h"
 #include "UI/Mixer/MixerEqThumbnail.h"
 #include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
@@ -212,8 +211,7 @@ TEST_F(AllEqsListFocus, AddEqInTheEmptyWindowShowsTheNewEqAndTheListKeepsTheKeys
     ASSERT_NE(rig.eq(0), nullptr);
     EXPECT_NE(rig.host().getBody(), nullptr);
     EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(0));
-    EXPECT_TRUE(shellOf(rig).hasKeyboardFocus(true));
-    EXPECT_FALSE(rig.host().getBody()->hasKeyboardFocus(true));
+    EXPECT_TRUE(listOf(rig).rowsHaveFocus());
     rig.app->simulateUndoClick();
     synth::test::flushMessageQueue();
     EXPECT_EQ(rig.host().getBody(), nullptr) << "back to the empty window";
@@ -224,10 +222,9 @@ TEST_F(AllEqsListFocus, ASwitchFromTheEmptyWindowLeavesTheKeysInTheList) {
     AllEqsAppRig rig(/*native*/ true);
     if (!emptyWindowWithListFocus(rig))
         GTEST_SKIP() << "this session gives test windows no keyboard focus";
-    auto node = rig.app->getAudioEngine().getGraph().addNode(std::make_unique<ParametricEQModule>());
+    auto node = rig.app->getAudioEngine().getGraph().addNode(synth::AIStateMapper::createModule("Parametric EQ"));
     rig.host().showEq(synth::AIStateMapper::ensureNodeUuid(node.get()));
     synth::test::flushMessageQueue();
     ASSERT_NE(rig.host().getBody(), nullptr);
-    EXPECT_TRUE(shellOf(rig).hasKeyboardFocus(true));
-    EXPECT_FALSE(rig.host().getBody()->hasKeyboardFocus(true));
+    EXPECT_TRUE(listOf(rig).rowsHaveFocus());
 }

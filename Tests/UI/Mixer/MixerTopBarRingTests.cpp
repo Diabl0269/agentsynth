@@ -4,6 +4,7 @@
 #include "../../TestWait.h"
 #include "../Chrome/ToolbarButton/PlainTextButtons.h"
 #include "../Layout/PaintedBounds.h"
+#include "../ModuleViews/AllEqs/AllEqsAppRig.h"
 #include "../Timeline/TimelinePanel/TimelinePanelTestEvents.h"
 #include "AI/AIProvider.h"
 #include "AppUndoManager.h"
@@ -17,6 +18,7 @@
 #include "UI/Mixer/MixerMasterColumn.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerSendList.h"
+#include "UI/ModuleViews/AllEqs/AllEqsShell.h"
 #include <algorithm>
 #include <gtest/gtest.h>
 
@@ -360,4 +362,90 @@ TEST(ToolbarBarsUseToolbarButton, TheMixerToolbarHasNoPlainTextButton) {
     for (auto* button : found)
         EXPECT_TRUE(isAllowed(*button)) << "a plain TextButton in the Mixer toolbar, use ToolbarButton: "
                                         << describe(*button);
+}
+
+// ---- "All EQs" (docs/layout/visualizers.md#opening-the-window) ----
+
+namespace {
+using synth::test::AllEqsAppRig;
+
+synth::ui::MixerPanelComponent& mixerOf(AllEqsAppRig& rig) {
+    auto& mixer = rig.app->getBottomDock().getMixerPanel();
+    if (!mixer.isVisible()) {
+        mixer.setVisible(true); // a hidden mixer defers its rebuilds
+        mixer.setSize(1400, 360);
+        mixer.rebuild();
+    }
+    return mixer;
+}
+
+void press(juce::Button& button) {
+    button.triggerClick();
+    synth::test::flushMessageQueue();
+}
+
+juce::Button& allEqsButton(synth::ui::MixerPanelComponent& mixer) {
+    return mixer.getToolbarForTest().getAllEqsButtonForTest();
+}
+
+} // namespace
+
+TEST(AllEqsOpening, TheMixerButtonStandsJustBeforeResetMeters) {
+    AllEqsAppRig rig;
+    auto& mixer = mixerOf(rig);
+    auto& button = allEqsButton(mixer);
+    auto& reset = mixer.getToolbarForTest().getResetMetersButtonForTest();
+    EXPECT_EQ(button.getButtonText(), "All EQs");
+    EXPECT_TRUE(button.getTooltip().isNotEmpty());
+    EXPECT_LT(button.getRight(), reset.getX() + 1);
+    EXPECT_LT(reset.getX() - button.getRight(), 16);
+    EXPECT_FALSE(button.getToggleState());
+    const auto stops = mixer.getToolbarForTest().getKeyStops();
+    const auto at = std::find(stops.begin(), stops.end(), &button);
+    ASSERT_NE(at, stops.end());
+    EXPECT_EQ(*(at + 1), &reset);
+}
+
+TEST(AllEqsOpening, TheButtonShowsTheSelectedChannelElseTheLastFocusedElseTheFirst) {
+    AllEqsAppRig rig;
+    auto& mixer = mixerOf(rig);
+    press(allEqsButton(mixer));
+    ASSERT_NE(rig.host().getWindow(), nullptr);
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(0));
+
+    mixer.pressStripHeaderForTest(1, juce::ModifierKeys());
+    press(allEqsButton(mixer));
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(1)) << "the open window switches to the selected channel";
+
+    rig.host().close();
+    mixer.pressStripHeaderForTest(1, juce::ModifierKeys(juce::ModifierKeys::commandModifier)); // deselects it
+    ASSERT_TRUE(mixer.selectedStripIds().empty());
+    press(allEqsButton(mixer));
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(1)) << "the strip that last held the keys";
+}
+
+TEST(AllEqsOpening, AChannelWithNoEqFallsBackToTheFirstOfTheList) {
+    AllEqsAppRig rig;
+    auto& mixer = mixerOf(rig);
+    rig.app->getGraphEditor().requestDeleteModule(rig.eq(1)->nodeID);
+    synth::test::flushMessageQueue();
+    mixer.pressStripHeaderForTest(1, juce::ModifierKeys());
+    press(allEqsButton(mixer));
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(0));
+}
+
+TEST(AllEqsOpening, WithNoEqTheWindowOpensEmptyAndASecondPressKeepsIt) {
+    AllEqsAppRig rig;
+    auto& mixer = mixerOf(rig);
+    rig.app->getGraphEditor().requestDeleteModule(rig.eq(1)->nodeID);
+    rig.app->getGraphEditor().requestDeleteModule(rig.eq(0)->nodeID);
+    synth::test::flushMessageQueue();
+    press(allEqsButton(mixer));
+    const auto window = rig.window();
+    ASSERT_NE(window.getComponent(), nullptr);
+    EXPECT_EQ(rig.host().getBody(), nullptr);
+    EXPECT_TRUE(window->getShell().getEmptyText().contains("Add EQ"));
+    EXPECT_FALSE(window->getShell().getToolbar().getSpectrumToggle().isEnabled());
+    press(allEqsButton(mixer));
+    EXPECT_EQ(rig.window().getComponent(), window.getComponent());
 }

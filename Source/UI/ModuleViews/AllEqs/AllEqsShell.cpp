@@ -2,6 +2,7 @@
 #include "AllEqsShell.h"
 #include "AllEqsTrackList.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/SearchPillField.h"
 #include "UI/ModuleViews/EQSuggest/EQSuggestControls.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -31,6 +32,7 @@ AllEqsShell::AllEqsShell(EqTrackListHost& host, juce::PropertiesFile* settings)
     suggest.onBarRoomChanged = [this] { resized(); };
     pane_.setFixedWidth(AllEqsTrackList::kWidth);
     pane_.setContent(list_.get());
+    list_->getFilter().addKeyListener(this);
     pane_.setPersistence(settings, kSettingsKey);
     pane_.onOccupiedWidthChanged = [this] {
         refreshEmptyText();
@@ -62,6 +64,7 @@ AllEqsShell::AllEqsShell(EqTrackListHost& host, juce::PropertiesFile* settings)
 AllEqsShell::~AllEqsShell() {
     pane_.onOccupiedWidthChanged = nullptr;
     toolbar_.getSuggestControls().onBarRoomChanged = nullptr;
+    list_->getFilter().removeKeyListener(this);
     detachBody();
 }
 
@@ -123,6 +126,8 @@ bool AllEqsShell::keyPressed(const juce::KeyPress& key) {
         body_->keyPressed(key);
     return true;
 }
+
+bool AllEqsShell::keyPressed(const juce::KeyPress& key, juce::Component*) { return onFilterKey && onFilterKey(key); }
 
 // The list keeps its width, the body gets the rest and never less than it can be laid out in: while the list slides
 // out of a window that has just become narrow, the body's right end is cut off instead.

@@ -226,6 +226,18 @@ the Mixer's E key all call `AllEqsHost::showEq(uuid)`; a second EQ switches the 
 to front. It is not modal, so the canvas and the Mixer stay usable behind it, and its bounds are saved
 (`allEqsWindowBounds`).
 
+### Opening the window
+
+The Mixer's **All EQs** button (top bar, just before Reset Meters, popped-out Mixer too) and the "All EQs" row of the
+command search both call `MixerPanelComponent::openAllEqs`: the selected channel's first EQ, else that of the strip that
+last held the keys, else the first EQ of the list (`AllEqsHost::showForChannel`). With no EQ in the project the window
+opens empty, with the list and its hint. From the button the content grows out of the button; the window itself does not
+move, so its saved place is never one of mid-animation.
+
+**Previous and next** (Cmd+[ and Cmd+], `allEqsPrevious` / `allEqsNext`) live only in this window. They walk the EQs in
+[the track list's](#the-track-list) order, stop at both ends, and count from a switch still on its way. The list's filter
+field hands them on instead of typing the bracket.
+
 - `AllEqsHost` lives as long as the canvas (`CanvasCardKeyboard::getAllEqs()`). It remembers the edited EQ by uuid and
   holds the Compare ticks (`EqTicks`), so a tick the current EQ cannot use is hidden, not lost.
 - `AllEqsShell` is the window's content and holds one body, an `EQWindow`. A switch **destroys** the old body before it
@@ -236,6 +248,11 @@ to front. It is not modal, so the canvas and the Mixer stay usable behind it, an
 - `EqBodyState` is what a rebuilt body gets back: selection and the control of the body that had the keyboard.
 
 A switch the user asks for happens on the next message, because the control that asked may be inside the old body.
+
+**The curve glides** from the old EQ's response to the new one over 160 ms; a band both have travels, one only one of
+them has fades. The old body is gone by then: `EqBodyState` carries its drawn curve as plain data
+(`EQDrawnResponse`) to `EQCurveComponent::glideFrom`. Opening the window does not glide; Reduce Motion and Animations
+Off land at once.
 
 **Lifetime.** The shell holds the edited `Node::Ptr`, so a removed node's module outlives the curve drawn over it. Every
 route that removes nodes calls `beforeNodesRemoved(ids)` (or `beforeAnyNodeRemoved()` when it cannot name them), which

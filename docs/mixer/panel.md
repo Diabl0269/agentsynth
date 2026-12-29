@@ -620,11 +620,11 @@ bus.
   with the toggle state; the tooltip says "Hide Sends" / "Show Sends" plus the current binding. With the
   mixer focused, **Ctrl+I / Ctrl+S / Ctrl+E** (Ctrl+Alt+letter on Windows/Linux) do the same, rebindable
   in the Mixer shortcut category ([shortcuts](../control/shortcuts.md#mixer)).
-- **Right: Reset Meters and Add Bus.** Inline `ToolbarButton`s too, all [neutral chips](../layout/chrome.md#neutral-chips); every icon in this bar sits centred in its chip, lit or unlit, ring or none ([centred glyph](../layout/chrome.md#toolbar-buttons)). "Reset Meters" calls
+- **Right: All EQs, Reset Meters and Add Bus.** "All EQs" opens [the All EQs window](../layout/visualizers.md#opening-the-window) on the selected channel. Inline `ToolbarButton`s too, all [neutral chips](../layout/chrome.md#neutral-chips); every icon in this bar sits centred in its chip, lit or unlit, ring or none ([centred glyph](../layout/chrome.md#toolbar-buttons)). "Reset Meters" calls
   `resetAllMeterReadouts()`; "Add Bus" calls `createBus()` then `rebuild()`, so the new bus's column is there at once.
 - **Labels.** "Show button labels" applies here: off, each chip slides to its icon alone (name in the tooltip, bar
   still 32 px, accessible names unchanged), live in a detached window too (`setToolbarLabelsShown`).
-- **Tab stops.** The three toggles, Reset Meters and Add Bus are each their own Tab stop, with a name and a tooltip;
+- **Tab stops.** The three toggles, All EQs, Reset Meters and Add Bus are each their own Tab stop, with a name and a tooltip;
   see [Header controls and names](#header-controls-and-names). Tab on the mixer enters them as one group and the arrows move inside it ([top bar keys](top-bar-keys.md#tab-the-top-bar-is-one-stop)).
 
 While a section divider is dragged, the panel paints a mono "5 rows" bubble beside the dragged
@@ -866,7 +866,7 @@ labelled by the Cmd-hold [shortcut hints](../control/shortcuts.md#shortcut-hints
 
 ### Header controls and names
 
-The toolbar's Inserts, Sends and EQ toggles, Reset Meters and Add Bus, the side pane's Filter channels field and
+The toolbar's Inserts, Sends and EQ toggles, All EQs, Reset Meters and Add Bus, the side pane's Filter channels field and
 its All / Tracks / Buses chips are each their own Tab stop, with a `setTitle` name and a tooltip. A key that
 one of them does not use bubbles to the panel, so the column keys still work after a click on one. Return
 triggers a button (`juce::Button::keyPressed`); Space presses it and is consumed (`SpaceClaimingButton`, see

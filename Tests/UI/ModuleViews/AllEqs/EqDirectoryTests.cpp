@@ -159,6 +159,20 @@ TEST(EqDirectory, TheNeighbourIsTheNextOneDownElseTheNearestAbove) {
     EXPECT_EQ(list.neighbourOf("b", exists), "");
 }
 
+TEST(EqDirectory, AStepMovesOneEqAndStopsAtBothEnds) {
+    DirectoryRig rig;
+    rig.addTrack("Kick");
+    rig.addSecondEq(rig.addTrack("Guitar"));
+    const auto list = rig.build();
+    const auto eqs = list.eqs();
+    ASSERT_EQ(eqs.size(), 3u);
+    EXPECT_EQ(list.step(eqs[0], 1), eqs[1]);
+    EXPECT_EQ(list.step(eqs[2], -1), eqs[1]);
+    EXPECT_EQ(list.step(eqs[0], -1), "");
+    EXPECT_EQ(list.step(eqs[2], 1), "");
+    EXPECT_EQ(list.step("", 1), eqs[0]);
+}
+
 TEST(EqDirectory, TheFilterFindsNamesWithoutTheirSurroundings) {
     DirectoryRig rig;
     const auto kick = rig.addTrack("Kick"), guitar = rig.addTrack("Guitar");

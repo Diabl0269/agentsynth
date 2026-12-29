@@ -46,6 +46,7 @@ EqBodyState EqBodyState::of(EQWindow& body) {
     EqBodyState state;
     state.bands = body.getCurve().getSelectedBands();
     state.cursorBand = body.getCurve().getSelectedBand();
+    state.response = body.getCurve().drawnResponse();
     readFocus(body, state);
     return state;
 }
@@ -54,12 +55,18 @@ EqBodyState EqBodyState::forAnotherEq() const {
     EqBodyState next;
     const bool onABand = focus == Focus::chip || focus == Focus::power || focus == Focus::solo;
     next.focus = onABand ? Focus::curve : focus;
+    next.response = response;
     return next;
 }
 
 void EqBodyState::applyTo(EQWindow& body) const {
     if (!bands.empty())
         body.getCurve().setSelection(bands, cursorBand, cursorBand);
+}
+
+void EqBodyState::glideIn(EQWindow& body) const {
+    if (response != nullptr)
+        body.getCurve().glideFrom(response);
 }
 
 void EqBodyState::focusIn(EQWindow& body) const {

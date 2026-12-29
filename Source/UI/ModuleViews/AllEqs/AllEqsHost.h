@@ -44,6 +44,14 @@ public:
      *  without it they stay. An uuid that is no EQ does nothing. */
     void showEq(const juce::String& eqUuid, std::optional<EqTicks> ticks = {});
 
+    /** Opens the window, or switches the open one, to the first EQ of the channel `stripUuid`; a channel with none (or
+     *  an empty uuid) gives the first EQ of the list, and a project with none opens the window empty. `opener` is the
+     *  control the window grows from. */
+    void showForChannel(const juce::String& stripUuid, juce::Component* opener = nullptr);
+
+    /** Edits the EQ `delta` rows down the list, stopping at both ends; false when there is no window. */
+    bool stepEq(int delta);
+
     /** Deletes the window now, with no fade. Before a project load, a graph replacement and a shutdown. */
     void close();
 
@@ -88,11 +96,12 @@ private:
     Node* findEq(const juce::String& uuid) const;
     Node* neighbourOf(const juce::String& uuid);
     std::unique_ptr<EQWindow> makeBody(Node& node);
-    void open(Node& node);
+    void open(Node* node, juce::Component* opener);
     void replaceBody(Node* node, const EqBodyState& state);
     void followProject(bool follow);
     void linkToCard(EQWindow& body, const Node& node) const;
-    bool relayKey(const juce::KeyPress& key) const;
+    bool relayKey(const juce::KeyPress& key);
+    bool stepKey(const juce::KeyPress& key); // AllEqsHostStep.cpp
     void gesture(bool begins);
 
     GraphEditor& editor_;

@@ -567,6 +567,8 @@ void MixerPanelComponent::grabAccessibilityFocusForFocusedColumn() {
 }
 
 void MixerPanelComponent::syncFocusVisuals() {
+    if (focusedColumnIndex_ >= 0 && focusedColumnIndex_ < (int)columnEntries_.size())
+        lastFocusedStrip_ = columnEntries_[(size_t)focusedColumnIndex_].uuid;
     for (size_t i = 0; i < columnEntries_.size(); ++i) {
         const bool focused = (int)i == focusedColumnIndex_ && !keyboardAway_;
         auto& entry = columnEntries_[i];

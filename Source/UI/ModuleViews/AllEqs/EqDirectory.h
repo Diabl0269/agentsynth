@@ -46,6 +46,9 @@ struct EqDirectory {
     const EqDirectoryRow* rowOfEq(const juce::String& eq) const;
     /** Every EQ, top to bottom. */
     std::vector<juce::String> eqs() const;
+    /** The EQ `delta` places down from `eq`; empty past either end. An EQ not listed gives the first (or, stepping up,
+     *  the last). */
+    juce::String step(const juce::String& eq, int delta) const;
     /** The EQ to go to when `gone` is no more: the next one down that `exists`, else the nearest one above; empty when
      *  none is left. An EQ this list never held gives the first that exists. */
     juce::String neighbourOf(const juce::String& gone, const std::function<bool(const juce::String&)>& exists) const;

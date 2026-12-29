@@ -9,10 +9,12 @@
 #include "UI/Layout/CentredLabel.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/EQBandKinds.h"
 #include "UI/ModuleViews/EQBandStrip.h"
 #include "UI/ModuleViews/EQBandTypeMenu.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
+#include "UI/ModuleViews/EQDrawnResponse.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -772,3 +774,74 @@ TEST(EQDotSweep, EveryNumberAndDotReadsAndSitsInTheMiddleInEveryTheme) {
 }
 
 } // namespace eq_dot_sweep
+
+// ---- The glide from one EQ's curve to the next (docs/layout/visualizers.md#the-all-eqs-window) ----
+
+namespace {
+struct Curves {
+    juce::ScopedJuceInitialiser_GUI gui;
+    ParametricEQModule from, to;
+    EQCurveComponent before{from}, after{to};
+
+    Curves() {
+        from.setBandType(0, ParametricEQModule::BandType::Peak);
+        from.setBandFreq(0, 100.0f);
+        from.setBandGain(0, 12.0f);
+        from.setBandEnabled(0, true);
+        to.setBandType(0, ParametricEQModule::BandType::Peak);
+        to.setBandFreq(0, 1000.0f);
+        to.setBandEnabled(0, true);
+        before.setSize(600, 300);
+        after.setSize(600, 300);
+        before.timerCallback();
+        after.timerCallback();
+        after.getSwitchGlideForTest().forceAnimateForTest(true);
+    }
+    float peak(const std::vector<float>& db) { return *std::max_element(db.begin(), db.end()); }
+    float peak() { return peak(after.drawnResponse()->db); }
+};
+} // namespace
+
+TEST(AllEqsCurveSwitch, TheCurveAndItsDotsStartAtTheOldResponseAndLandOnTheNew) {
+    Curves c;
+    const float rest = c.peak();
+    ASSERT_LT(rest, 1.0f);
+    c.after.glideFrom(c.before.drawnResponse());
+    EXPECT_NEAR(c.peak(), 12.0f, 0.5f);
+    EXPECT_NEAR(c.after.drawnResponse()->dots[0].freqHz, 100.0f, 1.0f);
+    c.after.getSwitchGlideForTest().stepForTest(80.0);
+    EXPECT_GT(c.peak(), rest);
+    EXPECT_LT(c.peak(), 12.0f);
+    c.after.getSwitchGlideForTest().completeForTest();
+    EXPECT_NEAR(c.peak(), rest, 0.01f);
+    EXPECT_NEAR(c.after.drawnResponse()->dots[0].freqHz, 1000.0f, 0.5f);
+}
+
+TEST(AllEqsCurveSwitch, ADotOnlyOneOfTheTwoHasFades) {
+    Curves c;
+    c.from.setBandEnabled(1, true);
+    c.to.setBandEnabled(2, true);
+    c.before.timerCallback();
+    c.after.timerCallback();
+    c.after.glideFrom(c.before.drawnResponse());
+    c.after.getSwitchGlideForTest().stepForTest(80.0);
+    const auto mid = c.after.drawnResponse();
+    for (int band : {1, 2}) {
+        EXPECT_GT(mid->alpha[(size_t)band], 0.0f) << band;
+        EXPECT_LT(mid->alpha[(size_t)band], 1.0f) << band;
+        EXPECT_TRUE(mid->dots[(size_t)band].enabled) << band;
+    }
+    c.after.getSwitchGlideForTest().completeForTest();
+    EXPECT_FALSE(c.after.drawnResponse()->dots[1].enabled);
+    EXPECT_FLOAT_EQ(c.after.drawnResponse()->alpha[2], 1.0f);
+}
+
+TEST(AllEqsCurveSwitch, ReduceMotionLandsAtOnce) {
+    Curves c;
+    const float rest = c.peak();
+    synth::ui::setReducedMotionForTest(true);
+    c.after.glideFrom(c.before.drawnResponse());
+    EXPECT_NEAR(c.peak(), rest, 0.01f);
+    EXPECT_FALSE(c.after.getSwitchGlideForTest().isAnimating());
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}

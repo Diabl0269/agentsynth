@@ -338,6 +338,16 @@ void MixerPanelComponent::openEqWindowOnCanvas(juce::AudioProcessorGraph::NodeID
         graphEditor_->getCardKeyboard().getAllEqs().showEq(synth::AIStateMapper::ensureNodeUuid(node));
 }
 
+void MixerPanelComponent::openAllEqs(juce::Component* opener) {
+    if (graphEditor_ == nullptr)
+        return;
+    if (!isVisible() || columnEntries_.empty())
+        rebuild(); // a hidden panel defers its rebuilds, and the selection is read off the columns
+    const auto selected = selectedStripIds();
+    graphEditor_->getCardKeyboard().getAllEqs().showForChannel(selected.empty() ? lastFocusedStrip_ : selected.front(),
+                                                               opener);
+}
+
 void MixerPanelComponent::setRowFocus(std::optional<MixerRowRef> row) {
     rowFocus_ = row;
     rowSpan_.reset();

@@ -182,6 +182,17 @@ std::vector<juce::String> EqDirectory::eqs() const {
     return all;
 }
 
+juce::String EqDirectory::step(const juce::String& eq, int delta) const {
+    const auto all = eqs();
+    if (all.empty())
+        return {};
+    const auto held = std::find(all.begin(), all.end(), eq);
+    if (held == all.end())
+        return delta > 0 ? all.front() : all.back();
+    const auto at = (int)(held - all.begin()) + delta;
+    return at >= 0 && at < (int)all.size() ? all[(size_t)at] : juce::String();
+}
+
 juce::String EqDirectory::neighbourOf(const juce::String& gone,
                                       const std::function<bool(const juce::String&)>& exists) const {
     const auto all = eqs();
