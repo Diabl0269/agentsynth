@@ -6,57 +6,17 @@ settings:
 record: true
 save_project: drum-clip-extras-neon
 steps:
-  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - openProject: {path: "${FIXTURES}/drum-kit-track-beat.agsproj"}
   - wait: {}
   - key: {keys: cmd+shift+t}
   - wait: {settleMs: 500}
-  - key: {keys: tab}   # the Sections lane
-  - key: {keys: tab}   # the header column divider
-  - key: {keys: tab}   # the Drum Kit track's row
-  - key: {keys: tab}   # its clip
-  - wait: {}
-  - key: {keys: return} # opens the drum machine with the grid focused
+  - click: {id: trackDrumMachineButton}
   - wait: {settleMs: 700}
   - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
-  - expect: {id: drumMachineState, contains: {focused: Drum machine}}
-  - key: {keys: return}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: return}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: return}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: return}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: return}
-  - key: {keys: down}
-  - key: {keys: home}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: return}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: right}
-  - key: {keys: return}
-  - wait: {settleMs: 500}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 460, steps: 12}   # every drum row shows
+  - wait: {settleMs: 400}
   - click: {id: drumDensity, x: 59, y: 9}
+  - click: {id: drumDensity, x: 36, y: 9, clicks: 2}
   - type: {text: "90"}
   - key: {keys: return}
   - wait: {settleMs: 500}
@@ -64,6 +24,7 @@ steps:
   - mark: {check: 1, name: neon-added-hits}
   - screenshot: {name: neon-1-added-hits}
   - screenshot: {id: "card:Drum Kit", name: neon-1-card}
+  - click: {id: drumDensity, x: 36, y: 9, clicks: 2}
   - type: {text: "20"}
   - key: {keys: return}
   - wait: {settleMs: 500}
