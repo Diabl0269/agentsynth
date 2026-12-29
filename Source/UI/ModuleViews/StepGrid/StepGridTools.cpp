@@ -62,21 +62,16 @@ void paintIcon(juce::Graphics& g, Tool tool, juce::Rectangle<float> area, juce::
         return;
     }
     case Tool::ShiftLeft:
-    case Tool::ShiftRight: {
-        const bool right = tool == Tool::ShiftRight;
-        path.addTriangle(right ? area.getX() + 2.0f : area.getRight() - 2.0f, area.getY() + 1.0f,
-                         right ? area.getX() + 2.0f : area.getRight() - 2.0f, area.getBottom() - 1.0f,
-                         right ? area.getRight() - 1.0f : area.getX() + 1.0f, c.y);
-        break;
-    }
+    case Tool::ShiftRight:
+        strokeArrow(path, area, tool == Tool::ShiftRight);
+        g.strokePath(path, juce::PathStrokeType(1.2f));
+        return;
     case Tool::Up:
-    case Tool::Down: {
-        const bool up = tool == Tool::Up;
-        path.addTriangle(area.getX() + 1.0f, up ? area.getBottom() - 2.0f : area.getY() + 2.0f, area.getRight() - 1.0f,
-                         up ? area.getBottom() - 2.0f : area.getY() + 2.0f, c.x,
-                         up ? area.getY() + 1.0f : area.getBottom() - 1.0f);
-        break;
-    }
+    case Tool::Down:
+        strokeArrow(path, area, tool == Tool::Down);
+        path.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::halfPi, c.x, c.y));
+        g.strokePath(path, juce::PathStrokeType(1.2f));
+        return;
     case Tool::Reverse:
         strokeArrow(path, area.withTrimmedBottom(5.0f), true);
         strokeArrow(path, area.withTrimmedTop(5.0f), false);
@@ -100,7 +95,6 @@ void paintIcon(juce::Graphics& g, Tool tool, juce::Rectangle<float> area, juce::
         return;
     }
     }
-    g.fillPath(path);
 }
 
 } // namespace
@@ -184,6 +178,13 @@ juce::Button& StepGridTools::getButton(Tool tool) noexcept { return *buttons_[(s
 const juce::Button& StepGridTools::getButton(Tool tool) const noexcept { return *buttons_[(size_t)tool]; }
 
 juce::String StepGridTools::tooltipFor(Tool tool) { return infoOf(tool).tooltip; }
+
+std::unique_ptr<juce::Button> StepGridTools::makeButton(Tool tool) { return std::make_unique<ToolButton>(tool); }
+
+int StepGridTools::buttonWidth(const juce::Button& button) {
+    const auto* tool = dynamic_cast<const ToolButton*>(&button);
+    return tool != nullptr ? tool->preferredWidth() : button.getWidth();
+}
 
 void StepGridTools::setHearNotesSettings(juce::ApplicationProperties* settings) { hearNotes_->setSettings(settings); }
 

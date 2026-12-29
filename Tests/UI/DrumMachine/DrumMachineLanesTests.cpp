@@ -7,6 +7,7 @@
 #include "DrumDocFollower.h"
 #include "DrumMachineGrooveFixture.h"
 #include "UI/DrumMachine/DrumCellMarks.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"

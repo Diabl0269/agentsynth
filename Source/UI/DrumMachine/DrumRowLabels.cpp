@@ -196,9 +196,9 @@ void DrumRowLabels::setRows(std::vector<Row> rows) {
         controls.name->setButtonText(row.lane.name); // a pad takes its sound's name when the sound is swapped
         nameToggles(controls, row.lane.name);
         controls.name->setTitle(row.lane.name + " row" + row.detail);
-        controls.name->setTooltip("Select " + row.lane.name +
-                                  ": the lanes under the grid edit this drum's hits. Right-click or Shift+F10 for "
-                                  "its length and swing");
+        controls.name->setTooltip("Select " + row.lane.name.substring(0, 24) +
+                                  ". Right-click or Shift+F10: its length and swing");
+        controls.name->setDescription("The lanes under the grid edit this drum's hits");
         static_cast<NameButton&>(*controls.name).alpha = (row.dimmed ? kDimmedAlpha : 1.0f) * row.alpha;
     }
     // A row that is gone takes its buttons with it, so the Tab order never holds a hidden drum.

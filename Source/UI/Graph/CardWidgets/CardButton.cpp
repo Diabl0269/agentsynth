@@ -45,6 +45,8 @@ bool CardButton::isActivationKey(const juce::KeyPress& key) {
     const auto mods = key.getModifiers();
     if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown())
         return false;
+    if (mods.isShiftDown() && key.isKeyCode(juce::KeyPress::spaceKey))
+        return false; // Shift+Space plays: a preview, a clip, a Drum Sequencer's card
     return key.isKeyCode(juce::KeyPress::spaceKey) || key.isKeyCode(juce::KeyPress::returnKey);
 }
 

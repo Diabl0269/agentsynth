@@ -8,6 +8,7 @@
 
 #include "DrumMachineComponent.h"
 #include "DrumMachineDraft.h"
+#include "DrumPatternHost.h"
 #include "DrumSelectionState.h"
 #include "UI/Layout/HeaderMoreButton.h"
 
@@ -23,6 +24,7 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "Transport/TransportService.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include <algorithm>
@@ -63,7 +65,11 @@ int rankOfPitch(int pitch) {
 } // namespace
 
 DrumMachineComponent::DrumMachineComponent()
-    : viewSwitch_("View", juce::StringArray{"Drum machine", "Piano roll"}) {
+    : viewSwitch_("View", juce::StringArray{"Drum machine", "Piano roll"})
+    , swingOwner_(std::make_unique<CardStepper>("Swing"))
+    , humaniseOwner_(std::make_unique<CardStepper>("Humanise"))
+    , swingField_(*swingOwner_)
+    , humaniseField_(*humaniseOwner_) {
     tabWalk_ = std::make_unique<EditorTabWalk>(*this); // first: setupTabWalk and focusLost use it
     setComponentID("drumMachineComponent");
     setTitle("Drum machine grid");
@@ -72,11 +78,9 @@ DrumMachineComponent::DrumMachineComponent()
     selection_ = std::make_unique<DrumSelection>();
     look_ = std::make_unique<DrumDraftLook>(*this);
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
-    setTooltip("Drum grid: click a step to add a hit, press and drag across steps to add several.\n"
-               "Click a hit to remove it, drag a hit sideways to remove several\n"
-               "or up or down to change how loud it is.\n"
-               "Shift-click for an accent\n"
-               "Cmd-drag a box, or Cmd-click hits, to select; Option-drag copies them");
+    setTooltip("Click a step to add or remove a hit, drag to draw. Shift-click: accent. Cmd-drag: select");
+    setDescription("Press and drag across steps to add several hits, or from a hit sideways to remove several. Drag a "
+                   "hit up or down to change how loud it is. Cmd-click hits to select them; Option-drag copies them");
     setWantsKeyboardFocus(true);
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     colourGlide_->setOnDirty([this](juce::Rectangle<int>) { recolourRows(); });
@@ -342,11 +346,17 @@ void DrumMachineComponent::requestClose() {
 }
 
 // Frames the clip: its start at the label column's right edge, zoomed so the whole clip fits the grid width.
+// A pattern on a card shows one page of cells, each as wide as on a full page.
 void DrumMachineComponent::fitViewToClip() {
     const auto* c = clip();
     if (c == nullptr)
         return;
     const double gridWidth = std::max(1.0, static_cast<double>(getWidth() - kLabelColumnWidth));
+    if (host_ != nullptr) {
+        const double pageBeats = getStepsPerPage() * getStepBeats();
+        setHorizontalView(gridWidth / pageBeats, c->startBeat + page_ * pageBeats);
+        return;
+    }
     const double fitted = c->lengthBeats > 0.0 ? gridWidth / c->lengthBeats : view_.pixelsPerBeat;
     setHorizontalView(fitted, c->startBeat);
 }
@@ -384,13 +394,16 @@ void DrumMachineComponent::refreshFromDoc() {
         resetSelection(); // its steps were cells of the old grid
     else if (restored)
         clearSelection();
-    rebuildCells();
+    followsNotes_ = host_ != nullptr && (followsNotes_ || restored);
+    rebuildCells(host_ == nullptr || sameGrid);
+    splitWrappedGlides();
     outlinePatternChange(c->notes);
     syncRowLengths(sameGrid);
     showGridChoice();
     const int steps = getStepCount();
     focus_.step = juce::jlimit(0, std::max(0, steps - 1), focus_.step);
     layoutRows();
+    followPattern(sameGrid);
     if (returned) // an undo put a hit back: the keys stand on it, as the lane's cursor stands on a returned dot
         setFocusCell(*returned);
     refreshGroove();
@@ -479,6 +492,8 @@ void DrumMachineComponent::syncLanes(bool animate) {
     pruneSelection();
     if (changed)
         startRowMotion();
+    else
+        tellHost(host_, DrumHeightStage::landed);
 }
 
 void DrumMachineComponent::layoutRows() {

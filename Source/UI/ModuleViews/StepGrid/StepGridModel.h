@@ -50,9 +50,9 @@ int fixedHeight(bool poly);
 
 int pageCount(int steps) noexcept;
 /** "1-16", "17-32", the last one ending at `steps`. */
-juce::String pageLabel(int page, int steps);
+juce::String pageLabel(int page, int steps, int perPage = kColumns);
 /** "Page 2, steps 17 to 32". */
-juce::String pageDescription(int page, int steps);
+juce::String pageDescription(int page, int steps, int perPage = kColumns);
 
 /** Octave numbering where middle C (MIDI 60) is C3, like the rest of the app. */
 juce::String noteName(int pitch);
