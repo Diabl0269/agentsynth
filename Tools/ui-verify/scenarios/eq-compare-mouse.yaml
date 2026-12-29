@@ -6,7 +6,8 @@
 # same time" for all eight at once. Rests on a clash name (a tip says what clashes), double-clicks it (a band is added
 # there), undoes it, and unticks everything.
 motion: true
-# The automatic undo check presses the toolbar buttons, which takes the keys out of the EQ window mid-walk.
+# The window does not block the main window, so the automatic undo check's click on its Undo button takes the keys out of
+# the window mid-walk.
 pop_check: {undo: false}
 record: true
 save_project: eq-compare-mouse
