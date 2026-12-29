@@ -131,7 +131,7 @@ the same card (the engine treats it as a plan with no ops).
   cables fold into its row, a replacing patch has "Current patch, N modules" under Removed, past 24 changes it is one
   row per kind. The old sentences stay on the preview label's description and in the chat export;
 - **The fold**: past 6 rows each block shows its first two (removals all) and "Show all N changes" / "Show less" (id
-  `planFold`, a Tab stop before Show details). A screen reader hears a block as a group, "Added, 3", then its rows;
+  `planFold`, one arrow-key step before Show details). A screen reader hears a block as a group, "Added, 3", then its rows;
 - **Notes**: the reason is the muted second line of the row it affects; a module the app switched on is an "Off -> On"
   row. A dropped automation curve is the one **Not done** line under the blocks. **Show details** names every note,
   each starting with a capital. A card with no rows keeps the notes under its sentences;
