@@ -16,7 +16,8 @@ using Theme = synth::theme::AppLookAndFeel;
 
 constexpr int kSyncButtonPad = 6;  // beside the word that sizes the button, inside it
 constexpr int kTitleSyncClear = 8; // between the title's words and the button
-constexpr int kKeyTitleLift = 4;   // the Song key switch is taller than the words: both rise so it clears the rule
+constexpr int kBoldRoomPerLetter = 2;
+constexpr int kKeyTitleLift = 4; // the Song key switch is taller than the words: both rise so it clears the rule
 constexpr int kKeyHeight = synth::ui::PitchKeyPill::kHeight;
 
 static_assert(kLaneTitleButtonHeight == Theme::kTogglePillHeight, "the title's button is the shared pill");
@@ -57,7 +58,11 @@ int laneSyncWidth(const CardBodyItem& button) {
 
 int laneTitleWidthWithSync(int titleWidth, int syncWidth) { return titleWidth + 2 * (kTitleSyncClear + syncWidth); }
 
-int laneTitleWidthWithKey(int titleWidth) { return titleWidth + kTitleSyncClear + synth::ui::PitchKeyPill::kWidth; }
+// The switch leaves the words no slack, so the room their bold weight needs is added here: a set amount per letter, not
+// the drawn width, which differs by a few pixels between platforms while a card must not.
+int laneTitleWidthWithKey(int titleWidth, int letters) {
+    return titleWidth + letters * kBoldRoomPerLetter + kTitleSyncClear + synth::ui::PitchKeyPill::kWidth;
+}
 
 // The Song key switch lifts every title of the grid instead of growing the strip, so the card keeps its height.
 LaneChromeRects laneChromeRectsOf(const LaneGridPlace& place, int index, bool titled, int syncWidth, bool key) {

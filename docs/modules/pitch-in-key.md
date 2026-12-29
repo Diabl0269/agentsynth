@@ -51,7 +51,7 @@ A node stored with a `scale` but no `followSongKey` keeps that scale as its own 
   (`FollowKeyPicker`, shared with `FollowKeyField`). A pick is one undo step. With Reduce Motion nothing fades.
 - **Where it stands.** On the title of the lane that holds the module's pitch knob, at the right end, the title at the
   left (`attachPitchKey` in `CardBodyPlan.cpp`, `cardbody::laneChromeRectsOf`). It is part of the pitch control, not a cell
-  of the layout, so a layout saved before it has it too. The default cards keep their size but for the Mallet, whose one-knob-wide Pitch lane makes it 44 px wider; a custom lane narrower than its title and the pill widens the same way. The titles of that lane grid stand
+  of the layout, so a layout saved before it has it too. The default cards keep their size but for the Mallet, whose one-knob-wide Pitch lane makes it 52 px wider; a custom lane narrower than its title and the pill widens the same way. The titles of that lane grid stand
   4 px higher, so the pill clears the rule. With no lane title to stand on, or a Sync button already there, it is in
   the More row, or in the cell where a layout names it.
 - **The marks.** A dashed track round the pitch knob (none on a pitch shown as a fader) while there is a key to land on. The modulation ring runs along it
