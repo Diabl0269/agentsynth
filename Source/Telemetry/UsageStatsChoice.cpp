@@ -5,6 +5,13 @@
 
 namespace synth::telemetry {
 
+namespace {
+bool sendingAllowed = false;
+} // namespace
+
+void allowUsageStatsSendingForProcess(bool allow) { sendingAllowed = allow; }
+bool isUsageStatsSendingAllowed() { return sendingAllowed; }
+
 void applyShareUsageStatsChoice(juce::PropertiesFile& settings, bool share) {
     settings.setValue(synth::kShareUsageStatsSettingKey, share);
     settings.setValue(synth::kUsageStatsAskedSettingKey, true);

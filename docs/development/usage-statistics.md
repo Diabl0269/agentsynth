@@ -31,13 +31,20 @@ Where to find the id (the Preferences row shows it too, with a Copy ID button):
 | Windows | `%APPDATA%\Agent Synth\` |
 | Linux | `~/.config/Agent Synth/` |
 
-`telemetry_id` is the id; `telemetry_queue.json` holds the days not sent yet. Neither file exists while the
-setting is off.
+`telemetry_id` is the id; `telemetry_queue.json` holds the days not sent yet. Turning the setting off deletes
+both (see "Rules").
 
 ## Rules
 
+- **Release builds only.** Nothing is recorded or sent unless the app was configured with
+  `-DAGENTSYNTH_RELEASE_BUILD=ON` (default OFF), which the release workflow (`build-artifacts.yml`) passes and
+  nothing else does. The version string plays no part. A build made from source shares the settings folder of the
+  installed app, so it creates no `TelemetryService`: it sends nothing, and its launch leaves the id and queue as
+  they are, with the setting on or off. The Preferences toggle still writes the shared choice: on keeps an existing
+  id and queue (it creates an id only when there is none); off deletes both, in any build, because opting out is a
+  promise about the files. Guard: `scripts/tests/telemetry-release-flag.test.sh`.
 - **Off means nothing is recorded.** Every counting call returns at once while disabled, and no file is written.
-  A launch with the setting off deletes any id or queue a previous opt-in left behind.
+  A release launch with the setting off deletes any id or queue a previous opt-in left behind.
 - **Opting out deletes the id, the unsent queue and the counts held in memory**, before the toggle returns. A send
   that is already running stops before its next request, and a result that arrives afterwards changes nothing.
 - **One summary per local day.** Counts for today are kept in `telemetry_queue.json`; when the local date changes,
@@ -63,6 +70,7 @@ setting is off.
 | Owner: minute timer, flush, delayed send | `Source/Telemetry/TelemetryService.h` |
 | Wiring | `Source/MainComponent/MainComponentTelemetry.cpp` |
 | The setting keys | `kShareUsageStatsSettingKey` and `kUsageStatsAskedSettingKey` in `Source/UserSettings.h` |
+| Whether this build may send (release only) | `allowUsageStatsSendingForProcess()` in `Source/Telemetry/UsageStatsChoice.h`, called by `Source/Main.cpp` under the option in `cmake/TelemetryReleaseSources.cmake` |
 | The one write of the choice (both places) | `applyShareUsageStatsChoice()` in `Source/Telemetry/UsageStatsChoice.h` |
 | The card (Welcome screen and Preferences) | `Source/UI/Chrome/UsageStatsPromptComponent.h`, placed and animated by `UsageStatsCardSlot` in `WelcomeScreenComponent` and `PreferencesSettingsTab` |
 | The Preferences rows | `Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabUsageStats.cpp` |
@@ -131,4 +139,5 @@ struct has.
 
 `Tests/Telemetry/` (id store, serializer, recorder, sender with a fake `HttpPerformer`, `MainComponent` wiring)
 and `Tests/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabUsageStatsTests.cpp`. Tests give the stores
-explicit temp paths, or rely on the settings-directory redirect in `Tests/TestMain.cpp`.
+explicit temp paths, or rely on the settings-directory redirect in `Tests/TestMain.cpp`. A test that needs the
+running service holds a `synth::test::UsageStatsSendingGuard`, since `Tests` is not a release build.
