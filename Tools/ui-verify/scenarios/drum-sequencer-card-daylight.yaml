@@ -35,7 +35,7 @@ steps:
   - expect: {id: "card:Drum Sequencer > Drum pattern card", hits: 6}
   - mark: {check: 1, name: daylight-beat}
   - screenshot: {id: "card:Drum Sequencer", name: daylight-1-beat}
-  - click: {id: "card:Drum Sequencer > Pattern", x: 38, y: 12}
+  - click: {id: "card:Drum Sequencer > Drum pattern card > Pattern", x: 38, y: 12}
   - wait: {settleMs: 500}
   - expect: {id: "card:Drum Sequencer > Drum pattern card", pattern: 2, hits: 0}
   - screenshot: {id: "card:Drum Sequencer", name: daylight-2-empty-pattern}

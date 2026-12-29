@@ -63,11 +63,11 @@ steps:
   - click: {id: "card:Drum Sequencer > Run"}
   - expect: {id: "card:Drum Sequencer > Drum pattern card", playing: false, within_ms: 2000}
   # 3. Another pattern and back.
-  - glide: {name: to-pattern-2, frames: 16, do: {click: {id: "card:Drum Sequencer > Pattern", x: 38, y: 12}}}
+  - glide: {name: to-pattern-2, frames: 16, do: {click: {id: "card:Drum Sequencer > Drum pattern card > Pattern", x: 38, y: 12}}}
   - expect: {id: "card:Drum Sequencer > Drum pattern card", pattern: 2, hits: 0, within_ms: 1500}
   - wait: {settleMs: 500}
   - screenshot: {id: "card:Drum Sequencer", name: 4-pattern-2}
-  - glide: {name: to-pattern-1, frames: 16, do: {click: {id: "card:Drum Sequencer > Pattern", x: 12, y: 12}}}
+  - glide: {name: to-pattern-1, frames: 16, do: {click: {id: "card:Drum Sequencer > Drum pattern card > Pattern", x: 12, y: 12}}}
   - expect: {id: "card:Drum Sequencer > Drum pattern card", pattern: 1, hits: 6, within_ms: 1500}
   - wait: {settleMs: 500}
   - mark: {check: 3, name: pattern-cross-fade}
@@ -81,7 +81,7 @@ steps:
   - wait: {settleMs: 900}
   - expect: {id: "card:Drum Sequencer > drumMachineState", hitCount: 6, hits: "36:0,4,8,12;38:4,12"}
   - mark: {check: 5, name: randomize-undone}
-  - click: {id: "card:Drum Sequencer > Move the pattern one step later"}
+  - click: {id: "card:Drum Sequencer > Shift pattern one step right"}
   - wait: {settleMs: 500}
   - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:1,5,9,13;38:5,13"}
   - key: {keys: cmd+z}
@@ -98,16 +98,15 @@ steps:
   - key: {keys: return}
   - wait: {settleMs: 600}
   - expect: {count: {prefix: "card:LFO", equals: 1}, within_ms: 1500}
-  - click: {id: Hide Panel}
   - wait: {settleMs: 600}
   - drag: {from: "card:LFO > jack:out:CV", to: "card:Drum Sequencer > Density"}
   - wait: {settleMs: 800}
   - click: {id: "card:Drum Sequencer > Run"}
   - expect: {id: "card:Drum Sequencer > Drum pattern card", playing: true, within_ms: 2000}
   - expect: {id: "card:Drum Sequencer > Drum pattern card", skipped: {atLeast: 1}, within_ms: 8000}
-  - screenshot: {id: "card:Drum Sequencer", name: 6-density-skips}
+  - screenshot: {id: "card:Drum Sequencer", name: 6-lfo-on-density-a}
   - expect: {id: "card:Drum Sequencer > Drum pattern card", added: {atLeast: 1}, within_ms: 8000}
-  - screenshot: {id: "card:Drum Sequencer", name: 7-density-adds}
+  - screenshot: {id: "card:Drum Sequencer", name: 7-lfo-on-density-b}
   - glide: {name: lfo-on-density, frames: 24, do: {hover: {id: "card:Drum Kit", x: 24, y: 300}}}
   - mark: {check: 6, name: lfo-moves-density}
   - click: {id: "card:Drum Sequencer > Run"}
