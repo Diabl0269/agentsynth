@@ -4,6 +4,7 @@
 #include "../Graph/CardBody/CardCanvas.h"
 #include "../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "PickerColourSurfaces.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadColour.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
@@ -190,3 +191,76 @@ const std::vector<const char*>& colourSurfacesNotYetCovered() {
 }
 
 } // namespace undo_glide_test
+
+// The colour picker's drum pad user.
+namespace picker_colour_test {
+
+namespace {
+
+/** Two pads of different colours picked together: each pad's dot on the card, the picked pad's swatch and the drum
+ *  machine's rows. */
+class DrumPads : public PickerUser {
+public:
+    DrumPads() {
+        id_ = canvas_.add(std::make_unique<DrumKitModule>(), 0, 0);
+        canvas_.editor.updateComponents();
+        card_ = canvas_.card(id_);
+        const auto track = doc_.addTrack(synth::TrackKind::Midi, "Drums");
+        const auto clip = doc_.addClip(track, 0.0, 8.0, "Beat 1");
+        machine_.setTimelineDoc(&doc_);
+        machine_.setUndoManager(&canvas_.undo);
+        machine_.setSize(1000, 320);
+        machine_.kitRowsProvider = [this](synth::ui::KitRows& rows) {
+            rows = synth::ui::kitRowsFor(kit());
+            return true;
+        };
+        machine_.openClip(clip);
+        synth::ui::setPadColoursUndoably(nullptr, nullptr, kit(), {0}, 0xff209050);
+        synth::ui::setPadColoursUndoably(nullptr, nullptr, kit(), {1}, 0xffd04060);
+        refresh();
+        for (const auto& place : shown())
+            place.step(1000.0);
+    }
+    std::unique_ptr<juce::Component> openPicker() override {
+        return synth::ui::buildPadColourPicker([this] { return &kit(); }, {0, 1}, &canvas_.undo,
+                                               &canvas_.engine.getGraph(), nullptr, [this] { refresh(); });
+    }
+    void refresh() override {
+        card_->timerCallback();
+        machine_.refreshKitRows();
+    }
+    std::vector<Shown> shown() override {
+        std::vector<Shown> out;
+        for (int i = 0; i < 2; ++i) {
+            const auto n = " " + std::to_string(i + 1);
+            out.push_back({"grid dot" + n, [this, i] { return parts(false, i).drawn(); },
+                           [this](double ms) { parts(false, 0).glide->stepForTest(ms); }});
+            out.push_back({"machine row" + n, [this, i] { return machine_.drawnRowColour(kit().pad(i).note); },
+                           [this](double ms) { machine_.colourGlide().stepForTest(ms); }});
+        }
+        out.push_back({"picked pad swatch", [this] { return parts(true, 0).drawn(); },
+                       [this](double ms) { parts(true, 0).glide->stepForTest(ms); }});
+        return out;
+    }
+
+private:
+    DrumKitModule& kit() { return *dynamic_cast<DrumKitModule*>(canvas_.processor(id_)); }
+    undo_glide_test::DrumPadColourParts parts(bool swatch, int pad) {
+        return undo_glide_test::drumPadColourParts(*card_, swatch, pad);
+    }
+
+    OffScreenEases offScreen_;
+    cardbody_test::CardCanvas canvas_;
+    synth::TimelineDoc doc_;
+    synth::ui::DrumMachineComponent machine_;
+    cardbody_test::NodeID id_;
+    ModuleComponent* card_ = nullptr;
+};
+
+} // namespace
+
+void appendDrumPadUsers(std::vector<Entry>& list) {
+    list.push_back({"Several drum pads", [] { return std::make_unique<DrumPads>(); }});
+}
+
+} // namespace picker_colour_test

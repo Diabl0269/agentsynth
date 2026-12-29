@@ -70,7 +70,7 @@ public:
     std::function<void(int index)> onToggleShown;
     /** The recolour key on the grid: asks the owner for pad `index`'s colour picker. */
     std::function<void(int index)> onPickColour;
-    /** Re-reads the pad colours; once per poll, so an undo or redo eases them and a later edit does not. */
+    /** Re-reads the pad colours; once per poll, so an undo or a colour pick eases them, a drag does not. */
     void refreshColours();
     /** The colour pad `index`'s dot is drawn in now. */
     juce::Colour drawnColour(int index) const;

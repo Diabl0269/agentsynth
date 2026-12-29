@@ -263,11 +263,13 @@ public:
     /** A macro's colour was written straight at the MacroSet (a live picker frame, a track mirror, a restore): re-syncs
      *  and repaints every card so the canvas wears it on that frame. */
     void refreshCardColours();
+    /** Fired by refreshCardColours(): the mixer strips coloured by a macro re-read it. Unset by default. */
+    std::function<void()> onMacroColourShown;
     int getCardColourRefreshesForTest() const noexcept { return cardColourRefreshes_; }
     /** Binds the colour glide to the canvas `owner` (once, by GraphEditor's first card sync); until then, and with no
      *  undo manager, every colour is drawn at rest. */
     void bindColourGlide(juce::Component& owner, AppUndoManager* undo, std::function<void()> onDirty);
-    /** The macro's colour / a port's jack colour as drawn now, easing after an undo or redo (MacroColourGlide.h). */
+    /** The macro's colour / a port's jack colour as drawn now, easing after an undo or a pick (MacroColourGlide.h). */
     juce::Colour drawnMacroColour(const juce::String& macroId, juce::Colour resting) const;
     juce::Colour drawnPortColour(const juce::String& macroId, const juce::String& portUuid, juce::Colour resting) const;
     synth::ui::MacroColourGlide* getColourGlide() noexcept { return colourGlide_.get(); }

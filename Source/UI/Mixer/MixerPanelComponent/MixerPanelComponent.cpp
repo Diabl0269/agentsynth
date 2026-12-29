@@ -17,6 +17,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Mixer/MixerColumnComponent.h"
@@ -312,8 +313,11 @@ void MixerPanelComponent::revealModuleOnCanvas(const juce::String& moduleUuid) {
 }
 
 namespace {
-std::vector<juce::uint32> currentTrackColours(const synth::TimelineDoc& doc) {
+// Every colour a strip's dot can take: the tracks' and, for a bus or a shared channel, the macros'.
+std::vector<juce::uint32> currentTrackColours(const synth::TimelineDoc& doc, const synth::MacroSet& macros) {
     std::vector<juce::uint32> colours;
+    for (const auto& macro : macros.getAll())
+        colours.push_back(macro.colour.getARGB());
     for (const auto& track : doc.getTracks()) {
         colours.push_back(track.colourArgb);
         // A folder's M rings and dims the strips of every track inside it, and moving a track in or out changes that.
@@ -323,15 +327,15 @@ std::vector<juce::uint32> currentTrackColours(const synth::TimelineDoc& doc) {
 }
 } // namespace
 
-// Re-tints each channel column from the timeline's current track colours without rebuilding it. A no-op unless a
-// track colour actually changed since the last rebuild/refresh, so it is safe to call on every TimelineDoc
+// Re-tints each channel column and its side pane row from the current track and macro colours without rebuilding it. A
+// no-op unless one actually changed since the last rebuild/refresh, so it is safe to call on every TimelineDoc
 // notification.
 void MixerPanelComponent::refreshTrackColours() {
     if (graph_ == nullptr || doc_ == nullptr || macros_ == nullptr || columnsUnbound_)
         return;
     const bool restored =
         undoManager_ != nullptr && colourWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
-    auto colours = currentTrackColours(*doc_);
+    auto colours = currentTrackColours(*doc_, *macros_);
     if (colours == trackColoursSeen_)
         return;
     trackColoursSeen_ = std::move(colours);
@@ -342,12 +346,15 @@ void MixerPanelComponent::refreshTrackColours() {
         if (entry.kind == ColumnEntry::Kind::Strip)
             widgetOf.emplace(entry.nodeId.uid, static_cast<MixerColumnComponent*>(entry.component));
     const auto snapshot = synth::buildMixerSnapshot(*graph_, *doc_, *macros_);
-    for (const auto& column : snapshot.columns)
+    for (const auto& column : snapshot.columns) {
+        if (column.kind == synth::MixerColumn::Kind::Strip || column.kind == synth::MixerColumn::Kind::Bus)
+            zonesPane_.setChannelColour(column.uuid, column.colour, restored); // a hidden channel has a row too
         if (const auto it = widgetOf.find(column.nodeId.uid); it != widgetOf.end()) {
             it->second->setHeaderColour(column.colour, restored);
             it->second->setMutedByFolder(mutedByFolderFor(column)); // eases the ring and the dot (DrawnMuted.h)
             it->second->refreshMuteSoloVisual();
         }
+    }
 }
 
 // The snapshot is the one source both the columns and the side pane read, so ordering it here keeps them
@@ -399,6 +406,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
         restoredRebuild_ = inRestore || serial != restoreSerialSeen_;
         restoreSerialSeen_ = inRestore ? serial + 1 : serial;
     }
+    pickedRebuild_ = ColourPick::takeSince(colourPickSeen_);
 
     // Every column below is either still bound or built and bound fresh (an unbound one is never kept), so whatever
     // unbindAllColumns() or unbindColumnsFor() detached is live again once this returns.
@@ -426,7 +434,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     const bool restoreStep = undoManager_ != nullptr && undoManager_->isLatestStepRestore();
     for (const auto& column : snapshot.columns)
         rowArrivals_[column.uuid].observe(column, restoreStep);
-    trackColoursSeen_ = currentTrackColours(*doc_);
+    trackColoursSeen_ = currentTrackColours(*doc_, *macros_);
 
     // A strip column whose column did not change is kept as it is (MixerPanelColumnReuse.cpp): re-creating every
     // column made each edit and undo grow with the number of channels.

@@ -18,10 +18,13 @@
 #include "FadeVisibilityTestGuard.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/MixerModel/MixerModel.h"
+#include "PickerColourSurfaces.h"
+#include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/Mixer/MixerZonesPane/MixerZonesRow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
@@ -60,7 +63,7 @@ void commitTrackColour(synth::TimelineDoc& doc, AppUndoManager& undo, synth::Tra
     picker->commitForTest();
 }
 
-enum class Shows { header, clips, mixer };
+enum class Shows { header, clips, mixer, mixerRow };
 
 /** A MIDI track with a clip, in the app's timeline panel and mixer; the track's colour committed through the picker. */
 class TrackColourSurface : public Surface {
@@ -68,12 +71,12 @@ public:
     explicit TrackColourSurface(Shows shows)
         : shows_(shows) {
         mc_.setSize(1400, 900);
-        if (shows_ == Shows::mixer) {
+        if (inMixer()) {
             mc_.getAudioEngine().suspendDeviceCallback();
             mc_.getBottomDock().getMixerPanel().setVisible(true); // a hidden mixer defers its rebuilds
         }
         mc_.newPatchForTest();
-        if (shows_ == Shows::mixer)
+        if (inMixer())
             mc_.simulateAddAudioTrackClick(); // a channel strip with its own column
         else
             mc_.simulateAddMidiTrackClick();
@@ -81,7 +84,7 @@ public:
         track_ = doc().getTracks().front().id;
         if (shows_ == Shows::clips)
             clip_ = doc().addClip(track_, 0.0, 4.0, "Clip");
-        if (shows_ == Shows::mixer) {
+        if (inMixer()) {
             for (int i = 0; i < 3; ++i)
                 synth::test::flushMessageQueue();
             auto& mixer = mc_.getBottomDock().getMixerPanel();
@@ -108,11 +111,17 @@ public:
             return &panel().getClipLaneArea();
         case Shows::mixer:
             return column() != nullptr ? &column()->getHeaderForTest() : nullptr;
+        case Shows::mixerRow:
+            return &row();
         }
         return nullptr;
     }
 
 private:
+    bool inMixer() const noexcept { return shows_ == Shows::mixer || shows_ == Shows::mixerRow; }
+    synth::ui::MixerZonesRow& row() const {
+        return *mc_.getBottomDock().getMixerPanel().getZonesPaneForTest().getRowForTest(0);
+    }
     synth::TimelineDoc& doc() { return mc_.getTimelineDoc(); }
     const synth::Track& track() const { return *mc_.getTimelineDoc().getTrack(track_); }
     synth::ui::TimelinePanelComponent& panel() { return mc_.getTimelinePanel(); }
@@ -133,6 +142,8 @@ private:
             return header()->colourGlide();
         case Shows::clips:
             return mc_.getTimelinePanel().getClipLaneArea().getColourGlideForTest().glide;
+        case Shows::mixerRow:
+            return row().colourGlide();
         default:
             return column()->headerColourGlide();
         }
@@ -143,6 +154,8 @@ private:
             return header()->getDrawnColour();
         case Shows::clips:
             return glide().drawn(clip_.value, resting());
+        case Shows::mixerRow:
+            return row().getDrawnColour();
         default:
             return column()->getDrawnHeaderColour();
         }
@@ -214,6 +227,8 @@ void appendTrackColourEntries(std::vector<Entry>& list) {
     list.push_back({"Track colour (clips)", false, [] { return std::make_unique<TrackColourSurface>(Shows::clips); }});
     list.push_back(
         {"Track colour (mixer strip)", false, [] { return std::make_unique<TrackColourSurface>(Shows::mixer); }});
+    list.push_back({"Track colour (mixer channel list)", false,
+                    [] { return std::make_unique<TrackColourSurface>(Shows::mixerRow); }});
     list.push_back(
         {"Automation lane colour (header)", false, [] { return std::make_unique<LaneColourSurface>(Lane::header); }});
     list.push_back(
@@ -275,6 +290,142 @@ std::unique_ptr<SliderSurface> makeMixerPan() { return std::make_unique<MixerCol
 std::unique_ptr<SliderSurface> makeMixerSendLevel() { return std::make_unique<MixerColumnSliderSurface>(true); }
 
 } // namespace undo_glide_test
+
+// The colour picker's users that need the whole app: tracks, one and several, and a mixer strip in its macro's colour.
+namespace picker_colour_test {
+
+namespace {
+
+/** Two audio tracks of different colours, each with a clip, in the app's timeline and mixer. */
+class AppTracks : public PickerUser {
+public:
+    explicit AppTracks(int selected) {
+        mc_.setSize(1400, 900);
+        mc_.getAudioEngine().suspendDeviceCallback();
+        mixer().setVisible(true); // a hidden mixer defers its rebuilds
+        mc_.newPatchForTest();
+        mc_.simulateAddAudioTrackClick();
+        mc_.simulateAddAudioTrackClick();
+        panel().setSize(1400, 700);
+        const juce::uint32 colours[] = {0xff209050, 0xffd04060};
+        for (int i = 0; i < 2; ++i) {
+            tracks_.push_back(doc().getTracks()[(size_t)i].id);
+            clips_.push_back(doc().addClip(tracks_.back(), 0.0, 4.0, "Clip"));
+            doc().setTrackColour(tracks_.back(), colours[i]);
+        }
+        picked_ = {tracks_.begin(), tracks_.begin() + selected};
+        panel().selectTracks(picked_, picked_.front());
+        refresh();
+        mixer().setSize(1400, 300);
+        mixer().rebuild();
+        mixer().resized();
+        refresh();
+        for (const auto& place : shown())
+            place.step(1000.0);
+    }
+
+    std::unique_ptr<juce::Component> openPicker() override {
+        return header(picked_.front())->createColourPickerForTest();
+    }
+    void refresh() override {
+        for (int i = 0; i < 3; ++i)
+            synth::test::flushMessageQueue();
+    }
+    std::vector<Shown> shown() override {
+        std::vector<Shown> out;
+        for (size_t i = 0; i < picked_.size(); ++i) {
+            const auto id = tracks_[i];
+            const auto n = " " + std::to_string(i + 1);
+            out.push_back({"header" + n, [this, id] { return header(id)->getDrawnColour(); },
+                           [this, id](double ms) { header(id)->colourGlide().stepForTest(ms); }});
+            out.push_back({"clip" + n,
+                           [this, id, i] {
+                               return clipArea().drawnClipColour(*doc().getTrack(id), (int)i,
+                                                                 *doc().getClip(clips_[i]));
+                           },
+                           [this](double ms) { clipArea().getColourGlideForTest().glide.stepForTest(ms); }});
+            out.push_back(
+                {"mixer strip" + n, [this, i] { return mixer().getStripColumnForTest((int)i)->getDrawnHeaderColour(); },
+                 [this, i](double ms) { mixer().getStripColumnForTest((int)i)->headerColourGlide().stepForTest(ms); }});
+            out.push_back({"mixer channel list" + n, [this, i] { return listRow((int)i).getDrawnColour(); },
+                           [this, i](double ms) { listRow((int)i).colourGlide().stepForTest(ms); }});
+        }
+        return out;
+    }
+
+private:
+    synth::TimelineDoc& doc() { return mc_.getTimelineDoc(); }
+    synth::ui::TimelinePanelComponent& panel() { return mc_.getTimelinePanel(); }
+    synth::ui::TimelineClipLaneArea& clipArea() { return panel().getClipLaneArea(); }
+    synth::ui::MixerZonesRow& listRow(int i) { return *mixer().getZonesPaneForTest().getRowForTest(i); }
+    synth::ui::MixerPanelComponent& mixer() { return mc_.getBottomDock().getMixerPanel(); }
+    synth::ui::TimelineTrackHeaderComponent* header(synth::TrackId id) {
+        for (int i = 0; i < panel().getTrackHeaderCount(); ++i)
+            if (panel().getTrackHeaderAt(i)->getTrackId() == id)
+                return panel().getTrackHeaderAt(i);
+        return nullptr;
+    }
+
+    OffScreenEases offScreen_;
+    BottomDockActiveTabResetGuardMDT resetGuard_;
+    MainComponent mc_{std::make_unique<MockProviderTL>()};
+    std::vector<synth::TrackId> tracks_, picked_;
+    std::vector<synth::ClipId> clips_;
+};
+
+/** A channel fed by no track: the strip shows its macro's colour, picked from the macro. */
+class MacroStrip : public PickerUser {
+public:
+    MacroStrip() {
+        mc_.setSize(1400, 900);
+        mc_.getAudioEngine().suspendDeviceCallback();
+        mixer().setVisible(true);
+        mc_.newPatchForTest();
+        mc_.simulateAddAudioTrackClick();
+        refresh();
+        macroId_ = mc_.getGraphEditor().getMacros().getAll().front().id;
+        mc_.getTimelineDoc().removeTrack(mc_.getTimelineDoc().getTracks().front().id);
+        refresh();
+        mixer().setSize(1400, 300);
+        mixer().rebuild();
+        mixer().resized();
+        refresh();
+        for (const auto& place : shown())
+            place.step(1000.0);
+    }
+    std::unique_ptr<juce::Component> openPicker() override {
+        return mc_.getGraphEditor().createMacroColourPickerForTest(macroId_);
+    }
+    void refresh() override {
+        for (int i = 0; i < 3; ++i)
+            synth::test::flushMessageQueue();
+    }
+    std::vector<Shown> shown() override {
+        return {{"mixer strip", [this] { return mixer().getStripColumnForTest(0)->getDrawnHeaderColour(); },
+                 [this](double ms) { mixer().getStripColumnForTest(0)->headerColourGlide().stepForTest(ms); }},
+                {"mixer channel list", [this] { return listRow().getDrawnColour(); },
+                 [this](double ms) { listRow().colourGlide().stepForTest(ms); }}};
+    }
+
+private:
+    synth::ui::MixerPanelComponent& mixer() { return mc_.getBottomDock().getMixerPanel(); }
+    synth::ui::MixerZonesRow& listRow() { return *mixer().getZonesPaneForTest().getRowForTest(0); }
+
+    OffScreenEases offScreen_;
+    BottomDockActiveTabResetGuardMDT resetGuard_;
+    MainComponent mc_{std::make_unique<MockProviderTL>()};
+    juce::String macroId_;
+};
+
+} // namespace
+
+void appendAppUsers(std::vector<Entry>& list) {
+    list.push_back({"One track", [] { return std::make_unique<AppTracks>(1); }});
+    list.push_back({"Several tracks", [] { return std::make_unique<AppTracks>(2); }});
+    list.push_back({"Macro on a mixer strip", [] { return std::make_unique<MacroStrip>(); }});
+}
+
+} // namespace picker_colour_test
 
 namespace mute_glide_test {
 

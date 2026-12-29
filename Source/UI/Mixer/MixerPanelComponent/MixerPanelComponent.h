@@ -498,7 +498,9 @@ private:
     RestoreWatch colourWatch_; // whether a track colour refresh is an undo or redo (the header colour eases)
     std::shared_ptr<const MixerTrackSelectionHost> selectionHost_;
     int rebuildCount_ = 0;                       // backs getRebuildCountForTest()
-    std::vector<juce::uint32> trackColoursSeen_; // doc track colours at the last rebuild()/refreshTrackColours()
+    std::vector<juce::uint32> trackColoursSeen_; // track and macro colours at the last rebuild()/refreshTrackColours()
+    int colourPickSeen_ = -1;                    // ColourPick::takeSince()
+    bool pickedRebuild_ = false; // the running rebuild is the first since a colour pick: replaced dots go on easing
     /** rebuild() with the snapshot already built (and its saved bus order applied) by the caller. */
     void rebuildFrom(synth::MixerSnapshot snapshot);
     synth::MixerSnapshot snapshotShown_; // what the last rebuild() laid out; rebuildIfStale() compares to it

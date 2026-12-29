@@ -5,10 +5,13 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 // MixerZonesRow.h (docs/mixer/panel.md#side-pane-zones-and-visibility): the small components the Zones pane's list is
 // built from -- a channel row (swatch, name, eye toggle), a group header and the eye toggle itself.
 namespace synth::ui {
+
+class RestoredColourGlide;
 
 /** The kinds of channel the list tells apart (the Tracks / Buses chips filter on them). */
 enum class MixerZoneChannelKind { Track, Bus, Direct, Master };
@@ -51,8 +54,14 @@ public:
     };
 
     explicit MixerZonesRow(Hooks hooks);
+    ~MixerZonesRow() override;
 
-    void setChannel(const MixerZoneChannel& channel);
+    /** `restored`: the call belongs to an undo or redo, so a changed colour eases. */
+    void setChannel(const MixerZoneChannel& channel, bool restored = false);
+    /** The swatch's new colour: an undo, a redo or a colour pick eases it, any other change lands at once. */
+    void setColour(juce::Colour colour, bool restored);
+    juce::Colour getDrawnColour() const;
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     const MixerZoneChannel& getChannel() const noexcept { return channel_; }
     /** The hide key's text for the eye's tooltip (blank names none); applies from the next setChannel(). */
     void setHideShortcutText(const juce::String& text) { hideShortcutText_ = text; }
@@ -76,6 +85,7 @@ public:
 private:
     Hooks hooks_;
     MixerZoneChannel channel_;
+    std::unique_ptr<RestoredColourGlide> colourGlide_;
     MixerZonesEye eye_;
     juce::String highlightQuery_;
     juce::String hideShortcutText_;

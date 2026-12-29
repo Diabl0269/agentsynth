@@ -1,7 +1,8 @@
-// RestoredColourGlide.h -- the recipe every surface that shows a model colour follows so the colour eases on an undo
-// or redo and nowhere else (docs/layout/undo-glide.md, "Colours glide too"): a KeyedColourTween plus the RestoreWatch
-// of the app's undo manager. The owner calls takeRestore() once per sync from its model, then note() for each colour it
-// re-read, and paints through drawn(). A live preview or an ordinary edit is never a restore, so it stays instant.
+// RestoredColourGlide.h -- the recipe every surface that shows a model colour follows so the colour eases on an undo,
+// a redo or a colour picked in one step (ColourPick.h), and nowhere else (docs/layout/undo-glide.md, "Colours glide
+// too"): a KeyedColourTween plus the RestoreWatch of the app's undo manager. The owner calls takeRestore() once per
+// sync from its model, then note() for each colour it re-read, and paints through drawn(). A drag in the colour picker
+// and any other edit land at once, and stop a glide that was running.
 // Message thread only.
 #pragma once
 
@@ -23,13 +24,14 @@ public:
     RestoredColourGlide(RestoredColourGlide&&) noexcept;
     RestoredColourGlide& operator=(RestoredColourGlide&&) noexcept;
 
-    /** Starts a sync level with `undo`'s restore serial; null leaves every sync an ordinary one. */
+    /** Starts a sync level with `undo`'s restore serial; null leaves only a colour pick to ease. */
     void setUndoManager(AppUndoManager* undo);
-    /** True when this sync belongs to an undo or redo. Once per sync, however many colours it re-reads. */
+    /** True when this sync belongs to an undo, a redo or a colour pick. Once per sync, however many colours it
+     *  re-reads; its answer is for colours only (a pick moves nothing). */
     bool takeRestore();
 
-    /** `key` was drawn from `was` and now rests at `now`: a restore eases it, an ordinary change lands it at once. A
-     *  colour that did not change keeps whatever glide it is in. */
+    /** `key` was drawn from `was` and now rests at `now`: a restore, or a call made inside a colour pick, eases it, an
+     *  ordinary change lands it at once. A colour that did not change keeps whatever glide it is in. */
     void note(Key key, juce::Colour was, juce::Colour now, bool restored);
     /** A colour that appears on a thing built during a restore (a replaced widget) eases from where its predecessor
      *  was drawn. */

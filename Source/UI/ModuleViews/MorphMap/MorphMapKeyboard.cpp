@@ -410,20 +410,27 @@ void MorphMap::endRename(bool commit) {
 // ---------------------------------------------------------------------------------------------------------------
 
 bool MorphMap::showDotColour(int index) {
-    if (index < 0 || index >= (int)dots_.size() || !onCommitDotColour)
+    auto popup = buildDotColourPicker(index);
+    if (popup == nullptr)
         return false;
+    launchPopover(std::move(popup), dotAnchorArea(index), this);
+    return true;
+}
+
+std::unique_ptr<ColourPickerPopup> MorphMap::buildDotColourPicker(int index) {
+    if (index < 0 || index >= (int)dots_.size() || !onCommitDotColour)
+        return nullptr;
     const auto& colors = synth::theme::themeOf(*this).colors;
     const std::optional<juce::uint32> original = dots_[(size_t)index].colour;
     const juce::Colour shown =
         morphShapeColour(colors, morphColourSlot(dots_[(size_t)index].colourSlot, index), original);
     juce::Component::SafePointer<MorphMap> safe(this);
-    auto popup = std::make_unique<ColourPickerPopup>(
+    return std::make_unique<ColourPickerPopup>(
         shown, colourFavourites,
         [safe, index](juce::Colour c) {
             if (safe == nullptr || index >= (int)safe->dots_.size())
                 return;
-            safe->dots_[(size_t)index].colour = c.getARGB();
-            safe->repaint();
+            safe->writeDotColour(index, c.getARGB());
             if (safe->onPreviewDotColour)
                 safe->onPreviewDotColour(index, c);
         },
@@ -431,16 +438,13 @@ bool MorphMap::showDotColour(int index) {
             if (safe == nullptr)
                 return;
             const bool noNetChange = finalColour.getARGB() == shown.getARGB();
-            if (index < (int)safe->dots_.size())
-                safe->dots_[(size_t)index].colour = original;
+            safe->writeDotColour(index, original);
             if (safe->onCommitDotColour)
                 safe->onCommitDotColour(
                     index, original, noNetChange ? std::nullopt : std::optional<juce::uint32>(finalColour.getARGB()));
             if (index < (int)safe->dotStops_.size())
                 safe->dotStops_[(size_t)index]->grabKeyboardFocus();
         });
-    launchPopover(std::move(popup), dotAnchorArea(index), this);
-    return true;
 }
 
 bool MorphMap::openColourForKeyboardFocus() {

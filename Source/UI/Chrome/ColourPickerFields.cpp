@@ -47,12 +47,12 @@ void ColourPickerField::setHsb(const Hsb& hsb) {
     repaint();
 }
 
-void ColourPickerField::userChanged(const Hsb& next) {
+void ColourPickerField::userChanged(const Hsb& next, bool dragged) {
     hsb_ = next;
     refreshDescription();
     repaint();
     if (onChange)
-        onChange(hsb_);
+        onChange(hsb_, dragged);
 }
 
 void ColourPickerField::refreshDescription() {
@@ -118,14 +118,14 @@ bool SaturationBrightnessField::keyPressed(const juce::KeyPress& key) {
     return true;
 }
 
-void SaturationBrightnessField::applyPointer(juce::Point<float> pointer) {
+void SaturationBrightnessField::applyPointer(juce::Point<float> pointer, bool dragged) {
     const auto area = getLocalBounds().reduced(kEdge);
     if (area.isEmpty())
         return;
     Hsb next = hsb_;
     next.saturation = juce::jlimit(0.0f, 1.0f, (pointer.x - (float)kEdge) / (float)area.getWidth());
     next.brightness = juce::jlimit(0.0f, 1.0f, 1.0f - (pointer.y - (float)kEdge) / (float)area.getHeight());
-    userChanged(next);
+    userChanged(next, dragged);
 }
 
 void SaturationBrightnessField::paintContent(juce::Graphics& g, juce::Rectangle<int> area) {
@@ -191,13 +191,13 @@ bool HueBar::keyPressed(const juce::KeyPress& key) {
     return true;
 }
 
-void HueBar::applyPointer(juce::Point<float> pointer) {
+void HueBar::applyPointer(juce::Point<float> pointer, bool dragged) {
     const auto area = getLocalBounds().reduced(kEdge);
     if (area.isEmpty())
         return;
     Hsb next = hsb_;
     next.hue = juce::jlimit(0.0f, 1.0f, (pointer.y - (float)kEdge) / (float)area.getHeight());
-    userChanged(next);
+    userChanged(next, dragged);
 }
 
 void HueBar::paintContent(juce::Graphics& g, juce::Rectangle<int> area) {

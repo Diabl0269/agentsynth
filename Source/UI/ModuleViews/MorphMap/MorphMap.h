@@ -21,6 +21,7 @@ struct MorphNoteDot;
 
 namespace synth::ui {
 
+class ColourPickerPopup;
 class DoubleClickPress;
 class MorphMapNotes;
 struct TweenColour;
@@ -137,7 +138,7 @@ public:
     /** Where a dot or the cursor is drawn now, in map units (trails its place while a restore glide runs). */
     juce::Point<float> getDrawnDot(int index) const;
     juce::Point<float> getDrawnCursor() const;
-    /** The colour a dot is drawn in now (its resolved colour; trails it while an undo or redo glide runs). */
+    /** The colour a dot is drawn in now (its resolved colour; trails it while an undo, redo or colour pick glides). */
     juce::Colour getDrawnDotColour(int index) const;
     bool isMoveGliding() const noexcept;
     void stepMoveGlideForTest(double ms);
@@ -365,6 +366,8 @@ public:
     bool menuOpenedFromKeyboard() const noexcept { return menuFromKeyboard_; }
     /** Opens the colour picker for dot `index` beside it. False when there is no such dot or no owner to record it. */
     bool showDotColour(int index);
+    /** The picker showDotColour() opens, not launched; null when the dot does not exist or nothing commits it. */
+    std::unique_ptr<ColourPickerPopup> buildDotColourPicker(int index);
     void showStripMenu(Axis axis);
     /** The menu of empty plot space (`extendMenu`'s items), at the pointer, or at the cursor `fromKeyboard`. */
     void showBackgroundMenu(bool fromKeyboard = false);
@@ -534,7 +537,11 @@ private:
 
     KeyedPointTween moveTween_{*this}; // dots by index, the cursor by kCursorKey
     static constexpr KeyedPointTween::Key kCursorKey = -1;
-    std::unique_ptr<KeyedTween<TweenColour>> colourTween_; // dot colours by index, restore only
+    std::unique_ptr<KeyedTween<TweenColour>> colourTween_; // dot colours by index: an undo, a redo or a picked colour
+    int colourPickSeen_ = -1; // ColourPick::takeSince(): a colour picked on another map of the same shapes
+    std::vector<juce::Colour> drawnDotColours() const;
+    void easePickedColours(const std::vector<juce::Colour>& drawnBefore);
+    void writeDotColour(int index, std::optional<juce::uint32> colour);
     juce::Colour resolvedDotColour(const Dot& dot, int index) const;
 
     std::unique_ptr<MorphMapNotes> notes_;

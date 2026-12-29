@@ -26,6 +26,10 @@
 // each favourite swatch (Space or Return applies it); Shift makes an arrow step ten. Escape puts the colour back to
 // what it was when the popup opened and closes the popup.
 //
+// A colour picked in one step (a favourite, a key, a typed value, a press on the square, the hue bar or a slider,
+// Escape) eases on every surface that shows the edited colour; a drag, once the mouse really moves, and the scroll
+// wheel are followed directly (UI/Layout/KeyGlide/ColourPick.h).
+//
 // Favourites persist across sessions via a caller-owned juce::PropertiesFile (nullptr means
 // "in-memory only for this popup instance", which is what keeps this class usable from a headless
 // test with no ApplicationProperties at all).
@@ -160,10 +164,11 @@ public:
     // ColourSelector's sync path re-enters itself from the FIRST slider's callback and rebuilds
     // the colour from the three still-stale sliders (red lands, green/blue keep their old values).
     // The production path never hits this because a user drags one slider at a time.
+    // It is a drag's live preview: the surfaces follow it directly.
     void setCurrentColourForTest(juce::Colour c) {
         selector_.setCurrentColour(c, juce::dontSendNotification);
         followColour(c);
-        previewNow(c);
+        previewNow(c, true);
     }
     // Mirrors what a REAL slider drag or hex-field edit does to the selector: both commit through
     // juce::ColourSelector::changeColour(), which calls setCurrentColour() with its default,
@@ -196,6 +201,7 @@ public:
     /** Fires onCommit exactly once with the current colour — the same thing destruction does,
      *  exposed so a test can close the popup without actually destroying the juce::Component. */
     void commitForTest() { commitOnce(); }
+    juce::MouseListener& sliderListenerForTest(); // hears the selector sliders' drags and wheel
 
     /** Launches the popup in a real juce::CallOutBox anchored on `screenArea` (screen
      *  coordinates — the same shape AppearanceSettingsTab::openCableColourPicker's callers
@@ -218,7 +224,7 @@ private:
     void restoreInitial() {
         selector_.setCurrentColour(initial_, juce::dontSendNotification);
         followColour(initial_);
-        previewNow(initial_);
+        previewNow(initial_, false);
     }
 
     // The square and the hue bar show `colour`. A grey, a black or a white has no hue of its own (JUCE reads it as
@@ -227,7 +233,12 @@ private:
 
     // A key or drag on the square or the hue bar: the selector shows the colour and the preview goes out, the same
     // path a slider takes.
-    void applyFieldEdit(const Hsb& hsb);
+    void applyFieldEdit(const Hsb& hsb, bool dragged);
+
+    // A slider moved by a mouse drag or the scroll wheel: its preview goes out here, as a drag, before the selector's
+    // own (later) change message, which then finds nothing new.
+    void previewSliderDrag();
+    class SliderDrags;
 
     // The selector's own sliders carry only a lower-case component name: give each a screen-reader
     // title and a tooltip, and its editable value box (the Tab stop, since the slider itself takes no
@@ -251,43 +262,17 @@ private:
     }
 
     void changeListenerCallback(juce::ChangeBroadcaster* source) override {
-        if (source != &selector_)
+        if (source != &selector_ || selector_.getCurrentColour() == lastColour_)
             return;
+        // Not a drag (previewSliderDrag() took that one): a typed value, a key or a press on a slider.
         followColour(selector_.getCurrentColour());
-        previewNow(selector_.getCurrentColour());
+        previewNow(selector_.getCurrentColour(), false);
     }
 
-    // The ONE preview path — the async selector broadcast and the synchronous test seam both land
-    // here, so the two can never disagree about what a "live change" does.
-    void previewNow(juce::Colour c) {
-        lastColour_ = c;
-        if (onPreview_)
-            onPreview_(lastColour_);
-    }
-
-    void commitOnce() {
-        if (committed_)
-            return;
-        committed_ = true;
-        // Reconcile with the selector's OWN current colour before reading lastColour_. The
-        // selector's displayed state (header swatch + R/G/B/hex fields) is updated synchronously
-        // inside juce::ColourSelector::setCurrentColour, before it even queues its change
-        // broadcast — but a real slider drag or hex-field edit reaches OUR previewNow() only once
-        // that broadcast is asynchronously dispatched (juce::Slider commits a drag/text edit with
-        // sendNotificationSync on the SLIDER, yet ColourSelector::changeColour() forwards it to
-        // setCurrentColour with the default, ASYNC notification). If this popup is torn down
-        // between "the user finishes an edit" and "that broadcast reaches us" — e.g. the same
-        // click that commits a hex-field edit via focus-loss is also the click that dismisses the
-        // juce::CallOutBox — lastColour_ is still one edit stale, and the committed colour would
-        // silently differ from the value the header/fields last showed (the reported bug: picker
-        // shows 9600FF, applied track colour is whatever was picked before it). previewNow() here
-        // is idempotent when there is nothing to reconcile (every consumer's preview write is a
-        // no-op on an unchanged colour, e.g. TimelineDoc::setTrackColour), so this is safe to run
-        // unconditionally rather than only in the race.
-        previewNow(selector_.getCurrentColour());
-        if (onCommit_)
-            onCommit_(lastColour_);
-    }
+    // The ONE preview path: every live change lands here, so no two can disagree about what one does.
+    // `dragged` surfaces follow it directly; otherwise they ease to it (UI/Layout/KeyGlide/ColourPick.h).
+    void previewNow(juce::Colour c, bool dragged);
+    void commitOnce();
 
     void rebuildFavouriteButtons() {
         favouriteButtons_.clear();
@@ -298,11 +283,9 @@ private:
             button->setTitle("Favourite colour " + colour.toDisplayString(false));
             button->setTooltip("Use this colour (right-click to remove it from favourites)");
             button->onClick = [this, colour] {
-                lastColour_ = colour;
                 selector_.setCurrentColour(colour, juce::dontSendNotification);
                 followColour(colour);
-                if (onPreview_)
-                    onPreview_(colour);
+                previewNow(colour, false);
             };
             // Deferred: a right-click handler that rebuilds (and so destroys) the very button
             // whose event is still on the call stack would delete a component out from under its
@@ -337,6 +320,7 @@ private:
 
     // Without juce::ColourSelector's own colour square and hue bar (private classes with no focus or keys): the two
     // fields above stand in for them.
+    std::unique_ptr<SliderDrags> sliderDrags_; // before selector_, whose sliders hold it as a listener
     juce::ColourSelector selector_{juce::ColourSelector::showColourAtTop | juce::ColourSelector::showSliders};
     std::unique_ptr<SaturationBrightnessField> saturationBrightness_;
     std::unique_ptr<HueBar> hueBar_;

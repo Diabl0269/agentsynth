@@ -659,6 +659,9 @@ inside the scrolling group only (tracks among tracks, buses among buses); a pinn
 hooks. A new project starts with Master
 pinned right.
 
+**Colour.** A row's swatch follows its channel's colour live, like the strip's dot: it eases on a picked colour, an
+undo and a redo, and follows a colour dragged in the picker ([colours glide](../layout/undo-glide.md)).
+
 **Show/hide.** Every row has an eye toggle. A hidden channel gets no column at all
 (`MixerPanelComponent::rebuild()` skips it) and disappears from the mixer entirely; its Timeline track is
 untouched. The pane shows "N hidden · Show all". **Alt-click** an eye shows only that channel (Master

@@ -454,8 +454,9 @@ bool MacroCardComponent::hasPortColourPreviewForTest(const juce::String& nodeUui
 juce::Colour MacroCardComponent::resolvePortJackColour(const juce::String& nodeUuid,
                                                        const std::optional<juce::Colour>& stored,
                                                        juce::Colour kindTint) const {
-    // Mirrors paint()'s branch: a preview for this node wins, else the stored colour, else the kind tint.
-    if (portColourPreview_.has_value() && portColourPreview_->first == nodeUuid)
-        return portColourPreview_->second;
-    return owner.getMacroController().drawnPortColour(macroId, nodeUuid, stored.value_or(kindTint));
+    // A preview for this node wins, else the stored colour, else the kind tint. The glide knows of the preview too, so
+    // a picked colour eases here and a dragged one does not.
+    const bool previewed = portColourPreview_.has_value() && portColourPreview_->first == nodeUuid;
+    const auto resting = previewed ? portColourPreview_->second : stored.value_or(kindTint);
+    return owner.getMacroController().drawnPortColour(macroId, nodeUuid, resting);
 }

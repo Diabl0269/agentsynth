@@ -180,6 +180,7 @@ public:
     // The colour a row's swatch currently displays — the custom colour if one is set, otherwise
     // whatever kind tint it falls back to.
     juce::Colour getRowDisplayColourForTest(int row) const;
+    void stepRowColourGlideForTest(int row, double ms);
     bool getRowHasCustomColourForTest(int row) const;
     // Simulates picking a colour and closing the picker — fires onChangePortColour immediately,
     // matching the shape combo's "commits immediately" idiom rather than needing a real

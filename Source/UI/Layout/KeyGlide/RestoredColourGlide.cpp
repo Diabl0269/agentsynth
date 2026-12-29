@@ -2,6 +2,7 @@
 // header stays out of the wide include graph.
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "AppUndoManager.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include <map>
@@ -18,7 +19,9 @@ bool& animateOffScreenForTest() noexcept {
 struct RestoredColourGlide::Impl {
     explicit Impl(juce::Component& component)
         : owner(component)
-        , tween(component) {}
+        , tween(component) {
+        ColourPick::takeSince(pickSeen); // level: a pick made before this surface existed is not one to it
+    }
     void dirty() {
         if (tween.onDirty)
             tween.onDirty(owner.getLocalBounds());
@@ -29,6 +32,7 @@ struct RestoredColourGlide::Impl {
     KeyedColourTween tween;
     std::map<Key, std::pair<juce::Colour, float>> followed; // from, progress
     RestoreWatch watch;
+    int pickSeen = ColourPick::kNeverLooked;
     AppUndoManager* undo = nullptr;
 };
 
@@ -44,7 +48,11 @@ void RestoredColourGlide::setUndoManager(AppUndoManager* undo) {
 }
 
 bool RestoredColourGlide::takeRestore() {
-    return impl_->undo != nullptr && impl_->watch.take(impl_->undo->isRestoring(), impl_->undo->getRestoreSerial());
+    const bool picked =
+        ColourPick::takeSince(impl_->pickSeen); // both are taken every sync: a skipped one would answer a later one
+    const bool restored =
+        impl_->undo != nullptr && impl_->watch.take(impl_->undo->isRestoring(), impl_->undo->getRestoreSerial());
+    return picked || restored;
 }
 
 void RestoredColourGlide::note(Key key, juce::Colour was, juce::Colour now, bool restored) {
@@ -52,10 +60,17 @@ void RestoredColourGlide::note(Key key, juce::Colour was, juce::Colour now, bool
         return;
     auto& tween = impl_->tween;
     tween.forceAnimateForTest(animateOffScreenForTest());
-    if (restored)
-        tween.retarget(key, tween.drawnAt(key, TweenColour::from(was)), TweenColour::from(now));
-    else
+    if (!restored && !ColourPick::isPicking()) {
         tween.erase(key);
+        return;
+    }
+    // Closing the picker writes the old colour and the picked one again in one call: a surface already drawn in its
+    // target has nothing to ease.
+    const auto drawnNow = tween.drawnAt(key, TweenColour::from(was));
+    if (drawnNow.toColour() == now)
+        tween.erase(key);
+    else
+        tween.retarget(key, drawnNow, TweenColour::from(now));
 }
 
 void RestoredColourGlide::glideFrom(Key key, juce::Colour from, juce::Colour now) {

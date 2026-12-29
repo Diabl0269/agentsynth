@@ -114,6 +114,10 @@ class NoteGlide; // UI/PianoRoll/NoteGlide.h
 
 } // namespace synth::ui::pianoroll
 
+namespace synth::ui {
+class NoteOverrideGlide; // UI/PianoRoll/NoteOverrideGlide.h
+}
+
 namespace synth::midifn {
 struct Request; // Timeline/MidiFunctions.h
 }

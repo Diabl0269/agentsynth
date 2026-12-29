@@ -145,7 +145,7 @@ public:
     juce::TextButton& getRingButton() noexcept { return ringButton_; }
     juce::TextButton& getDoneButton() noexcept { return doneButton_; }
     juce::Component* getChip(int index) const;
-    /** The colour chip `index` draws its dot in now, and a step of its undo or redo glide (tests). */
+    /** The colour chip `index` draws its dot in now, and a step of its glide (tests). */
     juce::Colour getDrawnChipColour(int index) const;
     bool isChipColourGliding(int index) const;
     void stepChipColourGlideForTest(double ms);
@@ -251,6 +251,7 @@ private:
     unsigned laidOutDirections_ = 0;
     int lastGeneration_ = -1;
     RestoreWatch chipsWatch_;
+    int chipPickSeen_ = -1; // ColourPick::takeSince(): a shape colour picked here or on the card
     std::optional<DrawShape> pen_;
     DrawShape lastPen_ = DrawShape::Free;
     ShapeToolKeys toolKeys_;
