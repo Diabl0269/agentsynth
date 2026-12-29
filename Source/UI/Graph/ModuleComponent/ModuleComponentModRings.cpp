@@ -311,7 +311,12 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
             baseNorm = hosted->modSlotBase(target->paramId).value_or(baseNorm);
         if (snapshotsCard_ != nullptr && param != nullptr)
             baseNorm = snapshotsCard_->ringBase(*param).value_or(baseNorm);
-        const float modNorm = juce::jlimit(0.0f, 1.0f, baseNorm + info.modSignalValue);
+        auto shown = info;
+        if (target != nullptr) {
+            shown.modSignalValue = synth::ui::landedModSignal(*this, target->paramId, info.modSignalValue);
+            shown.amount *= synth::ui::modRingTravel(*this, target->paramId);
+        }
+        const float modNorm = juce::jlimit(0.0f, 1.0f, baseNorm + shown.modSignalValue);
 
         // This routing is correlated with a hover (either a cable hovered on the canvas that lands
         // here, or this very control being hovered) -- widen/brighten it.
@@ -326,7 +331,7 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         }
 
         if (auto* fader = dynamic_cast<synth::ui::CardFader*>(ringKnob)) {
-            paintFaderModulation(g, *fader, param, baseNorm, modNorm, themeColours(*this), info.modSignalValue >= 0.0f,
+            paintFaderModulation(g, *fader, param, baseNorm, modNorm, themeColours(*this), shown.modSignalValue >= 0.0f,
                                  isHovered);
             continue;
         }
@@ -336,9 +341,6 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         if (lf == nullptr)
             continue;
 
-        auto shown = info;
-        if (target != nullptr)
-            shown.modSignalValue = synth::ui::landedModSignal(*this, target->paramId, info.modSignalValue);
         paintKnobRing(g, *lf, *ringKnob, ringBounds.toFloat(), shown, baseNorm, isHovered);
     }
 }

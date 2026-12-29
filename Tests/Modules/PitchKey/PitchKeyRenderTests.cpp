@@ -178,6 +178,11 @@ TEST(PitchKeyRender, AutomatingAKnobIsByHand) {
         Take on{true}, off;
         on.before = off.before = sweep;
         EXPECT_EQ(largestGap(render(*make(), on), render(*make(), off)), 0.0f) << make()->getName();
+        const bool isSampler = dynamic_cast<SamplerModule*>(make().get()) != nullptr;
+        on.cables = {isSampler ? pitchCable(3.4f) : steady("coarse", 3.4f / 12.0f)};
+        off.cables = {isSampler ? pitchCable(3.0f) : steady("coarse", 3.0f / 12.0f)};
+        EXPECT_LT(largestGap(render(*make(), on), render(*make(), off)), 2.0e-3f)
+            << make()->getName() << ": the cable lands, the moving knob is added to it";
     }
 }
 
@@ -294,10 +299,9 @@ TEST(PitchKeyRender, AKeyChangeWhilePlayingIsHeardAndDoesNotClick) {
     makers.push_back([] { return sampler(SamplerModule::kModeSample); });
     for (const auto& make : makers) {
         const bool isSampler = dynamic_cast<SamplerModule*>(make().get()) != nullptr;
-        if (!isSampler)
-            continue; // the waves' own edges hide a click; the Sampler reads a sine
         Take take{true};
-        take.cables = {pitchCable(4.0f)}; // F# over D: F in Dorian, F# in D major
+        take.cables = {isSampler ? pitchCable(4.0f) : steady("coarse", 4.0f / 12.0f)};
+        // F# over D: F in Dorian, F# in D major
         take.before = [](int block, synth::TransportService& transport, ModuleBase&) {
             if (block == 12)
                 transport.setSongKey(synth::makeScale(2, synth::scalePresetIndex("Major")));
@@ -313,16 +317,14 @@ TEST(PitchKeyRender, AKeyChangeWhilePlayingIsHeardAndDoesNotClick) {
             step = std::max(step, std::abs(changed[i] - changed[i - 1]));
         EXPECT_EQ(before, 0.0f);
         EXPECT_GT(largestGap(changed, kept), 0.05f) << "the next step plays in the new key";
-        EXPECT_LT(step, 0.05f) << "one sine step at most";
+        if (isSampler) // the waves' own edges hide a click; the Sampler reads a sine
+            EXPECT_LT(step, 0.05f) << "one sine step at most";
     }
 }
 
 // A Poly MIDI cable slides to a new note over 5 ms: the movement stays one landing instead of stepping through the
 // notes on the way.
 TEST(PitchKeyRender, ASlideOnThePolyPitchCableIsNotTakenForHeldNotes) {
-    OscillatorModule slid;
-    set(slid, "poly", 1.0f);
-    slid.prepareToPlay(kRate, kBlock);
     synth::HeldPitch held;
     held.start(440.0f);
     const synth::PitchKey key{true, 2, dDorian().mask};
@@ -331,6 +333,35 @@ TEST(PitchKeyRender, ASlideOnThePolyPitchCableIsNotTakenForHeldNotes) {
         landings.insert(
             synth::tuneMovementInKey(0.0f, 0.3f, held.follow(440.0f * std::exp2((float)i / 440.0f), 1), key));
     EXPECT_EQ(landings.size(), 1u);
+}
+
+// The Wavetable reads its poly cable once a block: whatever the block's length, a slide across a block's edge holds
+// the note it left, then the one it reached.
+TEST(PitchKeyRender, TheWavetableHoldsTheNoteASlideLeavesAtAnyBlockLength) {
+    for (const int length : {64, 512, 2048}) {
+        SCOPED_TRACE(length);
+        WavetableOscillatorModule module;
+        set(module, "poly", 1.0f);
+        module.prepareToPlay(kRate, length);
+        const int channels = juce::jmax(module.getTotalNumInputChannels(), module.getTotalNumOutputChannels());
+        const int slideFrom = 4096 - 100, slideTo = slideFrom + 220;
+        std::vector<int> held;
+        for (int start = 0; start < 8192; start += length) {
+            juce::AudioBuffer<float> block(channels, length);
+            block.clear();
+            for (int i = 0; i < length; ++i) {
+                const float along =
+                    juce::jlimit(0.0f, 1.0f, (float)(start + i - slideFrom) / (float)(slideTo - slideFrom));
+                block.setSample(0, i, 440.0f * std::exp2((-7.0f + 7.0f * along) / 12.0f));
+            }
+            juce::MidiBuffer midi;
+            module.processBlock(block, midi);
+            const int note = module.getPitchKey()->lastHeldNote();
+            if (held.empty() || held.back() != note)
+                held.push_back(note);
+        }
+        EXPECT_EQ(held, (std::vector<int>{62, 69}));
+    }
 }
 
 TEST(PitchKeyRender, FixedRateHasNoKey) {

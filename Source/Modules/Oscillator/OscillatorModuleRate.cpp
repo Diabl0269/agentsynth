@@ -32,6 +32,9 @@ float OscillatorModule::minRenderHz() const { return isFixedRate() ? 0.1f : 20.0
 
 void OscillatorModule::beginPitchKeyBlock() { getPitchKey()->beginBlock(getPlayHead()); }
 
-const synth::PitchKey* OscillatorModule::movementKey() const noexcept {
-    return isFixedRate() ? nullptr : getPitchKey()->activeKey();
+const synth::PitchKey* OscillatorModule::movementKey() const noexcept { return getPitchKey()->activeKey(); }
+
+void OscillatorModule::limitPitchKeyToNotes() {
+    getPitchKey()->onlyWhile([this] { return !isFixedRate(); },
+                             "A Fixed rate has no note, so there is no key to keep.");
 }

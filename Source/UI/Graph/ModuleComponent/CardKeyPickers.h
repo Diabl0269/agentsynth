@@ -23,7 +23,12 @@ std::function<void(const std::function<void()>& edit)> oneUndoStep(GraphEditor& 
 /** Shows the Song key switch against the project's song key and, the first time, wires it (nothing on other cards). */
 void pollPitchKeyPill(ModuleComponent& card, GraphEditor& editor);
 
-/** What the ring of `paramId` shows of `signal`: on the pitch a Song key switch keeps in key, the landed movement. */
+/** How far a full cable (1) moves `paramId`, as a share of its knob's travel: 1 for every parameter but the pitch of a
+ *  Song key switch (a cable into Coarse moves 12 of its 24 semitones). */
+float modRingTravel(const ModuleComponent& card, const juce::String& paramId);
+
+/** Where `signal` moves `paramId`, as a share of its knob's travel: on the pitch a Song key switch keeps in key, the
+ *  landed movement. */
 float landedModSignal(const ModuleComponent& card, const juce::String& paramId, float signal);
 
 } // namespace synth::ui

@@ -52,6 +52,16 @@ public:
         lastHz_ = hz;
         adopt(hz);
     }
+    /** The same for a voice that reads its cable once a block of `samples`: it is at `first` where the block starts and
+     * at `last` where it ends. */
+    int followBlock(float first, float last, int samples) noexcept {
+        lastHz_ = first;
+        // Counted short, so a slide across two or three long blocks is still a slide.
+        moving_ += samples < kPatience / 3 ? samples : kPatience / 3;
+        if (first == last || moving_ >= kPatience)
+            adopt(first);
+        return note_;
+    }
     /** `samples` later the cable is at `hz`: the held MIDI note. */
     int follow(float hz, int samples) noexcept {
         moving_ = hz == lastHz_ ? kPatience : moving_ + samples;

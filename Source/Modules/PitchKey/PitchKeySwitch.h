@@ -34,6 +34,15 @@ public:
     /** Adds the parameters to `module`; call it after the module's own ones, so their order never changes. */
     void addParametersTo(juce::AudioProcessor& module);
 
+    /** The switch does nothing while `applies` is false (the Oscillator's Fixed rate has no note), and its tooltip then
+     *  gives `whyNot`. Set once, by the module's constructor; `applies` is called on any thread. */
+    void onlyWhile(std::function<bool()> applies, const char* whyNot) {
+        applies_ = std::move(applies);
+        whyNot_ = whyNot;
+    }
+    /** Any thread: empty while the switch can do something, else why it does nothing now. */
+    const char* idleReason() const { return applies_ == nullptr || applies_() ? "" : whyNot_; }
+
     /** Audio thread, once per block: reads the switch and the key. A playhead that is not ours has no song key. */
     void beginBlock(juce::AudioPlayHead* playHead) noexcept;
     /** Audio thread: the key this block's movement lands on; inactive when off or when there is no key. */
@@ -73,6 +82,8 @@ public:
 private:
     const char* pitchParamId_;
     float semitonesPerCv_;
+    std::function<bool()> applies_;
+    const char* whyNot_ = "";
     juce::AudioParameterBool* switch_ = nullptr;
     juce::AudioParameterBool* follow_ = nullptr;
     juce::AudioParameterChoice* root_ = nullptr;

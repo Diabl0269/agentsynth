@@ -14,7 +14,7 @@ The order is: held note, plus what moves by itself, landed on the key, plus what
 
 | Lands on the key | Added after, never landed |
 |---|---|
-| A cable into Pitch (Sampler) into Octave and Coarse (Oscillator, Wavetable), or into Tune (Pluck, Mallet) | The Pitch, Octave, Coarse, Tune, Fine and Detune knobs, moved by hand or by automation |
+| A cable into Pitch (Sampler), into Octave and Coarse (Oscillator, Wavetable), or into Tune (Pluck, Mallet) | The Pitch, Octave, Coarse, Tune, Fine and Detune knobs, moved by hand or by automation |
 | The Sampler's Spread, summed with the cable and landed once | A cable into Fine, and the copies Unison detunes |
 
 - **Allowed notes** are the notes of the key and the held note itself. A held F# in D Dorian stays F# while nothing moves
@@ -25,7 +25,8 @@ The order is: held note, plus what moves by itself, landed on the key, plus what
 - **Pluck and Mallet** read their pitch once, at the strike, so that is where it lands (`PitchKeySwitch::landStrike`).
 - **No key, no change.** With no song key and no own key the switch does nothing. Off, the render path is the one from
   before the switch.
-- **Fixed rate** (Oscillator) has no note, so the switch does nothing there. In mono the Oscillator's Pitch jack does
+- **Fixed rate** (Oscillator) has no note, so the switch does nothing there: it reads "No key", its tooltip says why and
+  no mark shows (`PitchKeySwitch::onlyWhile`). In mono the Oscillator's Pitch jack does
   nothing, with or without the switch.
 - A changed song key applies from the next block; a sounding note moves the way a stepped cable moves it.
 
@@ -50,11 +51,12 @@ A node stored with a `scale` but no `followSongKey` keeps that scale as its own 
   (`FollowKeyPicker`, shared with `FollowKeyField`). A pick is one undo step. With Reduce Motion nothing fades.
 - **Where it stands.** On the title of the lane that holds the module's pitch knob, at the right end, the title at the
   left (`attachPitchKey` in `CardBodyPlan.cpp`, `cardbody::laneChromeRectsOf`). It is part of the pitch control, not a cell
-  of the layout, so a layout saved before it has it too and the card does not grow. The titles of that lane grid stand
+  of the layout, so a layout saved before it has it too. The default cards do not grow; a custom lane narrower than its title and the pill widens to hold them. The titles of that lane grid stand
   4 px higher, so the pill clears the rule. With no lane title to stand on, or a Sync button already there, it is in
   the More row, or in the cell where a layout names it.
-- **The marks.** A dashed track round the pitch knob while there is a key to land on. The modulation ring runs along it
-  and shows the landed pitch, measured from the last held note (middle C before the first).
+- **The marks.** A dashed track round the pitch knob (none on a pitch shown as a fader) while there is a key to land on. The modulation ring runs along it
+  and shows the landed pitch at the knob's own scale (`modRingTravel`: a full cable into Coarse moves half its travel),
+  measured from the last held note (middle C before the first).
 - **Keyboard.** Tab goes switch, arrow, then the lane's first knob. Return presses either; Esc closes the picker and keeps
   the key.
 - On a folded macro's face the switch is an ordinary toggle.

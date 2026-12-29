@@ -267,6 +267,32 @@ TEST(PitchKeyPillCard, TheRingShowsWhereTheMovementLands) {
         KeyCard osc(type);
         osc.songKey(dDorian());
         osc.turn(true);
-        EXPECT_NEAR(synth::ui::landedModSignal(osc.card(), "coarse", 3.4f / 12.0f) * 12.0f, 4.0f, 1.0e-4f) << type;
+        EXPECT_NEAR(synth::ui::landedModSignal(osc.card(), "coarse", 3.4f / 12.0f) * 24.0f, 4.0f, 1.0e-4f)
+            << type << ": the ring ends 4 of the knob's 24 semitones on";
+        osc.turn(false);
+        EXPECT_NEAR(synth::ui::landedModSignal(osc.card(), "coarse", 3.4f / 12.0f) * 24.0f, 3.4f, 1.0e-4f)
+            << type << ": off, the same scale";
+        EXPECT_FLOAT_EQ(synth::ui::modRingTravel(osc.card(), "coarse"), 0.5f);
+        EXPECT_FLOAT_EQ(synth::ui::modRingTravel(osc.card(), "fine"), 1.0f);
     }
+}
+
+TEST(PitchKeyPillCard, AFixedRateHasNoKeyAndSaysWhy) {
+    KeyCard c("Oscillator");
+    c.songKey(dDorian());
+    c.turn(true);
+    auto& pill = *c.pill();
+    ASSERT_TRUE(pill.landingKey().active);
+    findParameterByID(c.canvas.processor(c.id), "rateMode")->setValueNotifyingHost(1.0f);
+    c.tick();
+    pill.finishMotionForTest();
+    pill.getMarks()->finishFadeForTest();
+    EXPECT_FALSE(pill.landingKey().active);
+    EXPECT_FALSE(pill.getMarks()->isVisible());
+    EXPECT_EQ(pill.getWord(), "No key");
+    EXPECT_EQ(pill.getFill(), 0.0f);
+    EXPECT_TRUE(pill.getSwitch().getTooltip().contains("Fixed rate"));
+    findParameterByID(c.canvas.processor(c.id), "rateMode")->setValueNotifyingHost(0.0f);
+    c.tick();
+    EXPECT_EQ(pill.getWord(), "Song key");
 }

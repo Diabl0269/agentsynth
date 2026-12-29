@@ -144,3 +144,17 @@ TEST(PitchKeySwitch, AProjectFromBeforeItLoadsWithTheSwitchOff) {
         EXPECT_TRUE(switchOf(*copy).followsSongKey());
     }
 }
+
+TEST(PitchKeySwitch, WhatAnOlderStateLeavesOutIsPutBack) {
+    for (auto& module : keyedModules()) {
+        auto& pitchKey = switchOf(*module);
+        set(*module, ids::kSwitch, 1.0f);
+        set(*module, ids::kFollow, 0.0f);
+        pitchKey.restoreMissing([](const char*) { return false; });
+        EXPECT_FALSE(pitchKey.isOn());
+        EXPECT_TRUE(pitchKey.followsSongKey());
+        set(*module, ids::kScale, 1.0f);
+        pitchKey.restoreMissing([](const char* id) { return juce::String(id) == ids::kScale; });
+        EXPECT_FALSE(pitchKey.followsSongKey()) << "a stored scale with no follow choice is its own key";
+    }
+}

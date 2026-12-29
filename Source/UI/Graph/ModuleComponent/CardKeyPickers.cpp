@@ -59,17 +59,27 @@ void pollPitchKeyPill(ModuleComponent& card, GraphEditor& editor) {
     pill->refresh(engine.getTransport().getDocumentState().songKey);
 }
 
+float modRingTravel(const ModuleComponent& card, const juce::String& paramId) {
+    auto* module = dynamic_cast<ModuleBase*>(card.getModule());
+    if (module == nullptr || module->getPitchKey() == nullptr || paramId != module->getPitchKey()->pitchParamId())
+        return 1.0f;
+    const auto* knob = dynamic_cast<const juce::RangedAudioParameter*>(findParameterByID(module, paramId));
+    const float span = knob != nullptr ? knob->getNormalisableRange().getRange().getLength() : 0.0f;
+    return span > 0.0f ? module->getPitchKey()->semitonesPerCv() / span : 1.0f;
+}
+
 float landedModSignal(const ModuleComponent& card, const juce::String& paramId, float signal) {
+    const float travel = signal * modRingTravel(card, paramId);
     const auto* pill = pillOf(card);
     const auto* module = dynamic_cast<const ModuleBase*>(card.getModule());
     if (pill == nullptr || module == nullptr || module->getPitchKey() == nullptr)
-        return signal;
+        return travel;
     const auto& pitchKey = *module->getPitchKey();
     const float moved = signal * pitchKey.semitonesPerCv();
     if (paramId != pitchKey.pitchParamId() || moved == 0.0f)
-        return signal;
+        return travel;
     const int held = pitchKey.lastHeldNote() >= 0 ? pitchKey.lastHeldNote() : kMiddleC;
-    return signal * snapPitchMovement(held, moved, pill->landingKey()) / moved;
+    return travel * snapPitchMovement(held, moved, pill->landingKey()) / moved;
 }
 
 } // namespace synth::ui

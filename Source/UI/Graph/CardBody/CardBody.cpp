@@ -316,7 +316,8 @@ void CardBody::markPitchKnob() {
                                 ? 0.0f
                                 : 1.0f);
             const auto& pitchKey = *dynamic_cast<ModuleBase&>(*item.module).getPitchKey();
-            if (auto* knob = dynamic_cast<juce::Slider*>(findWidget(pitchKey.pitchParamId())))
+            if (auto* knob = dynamic_cast<juce::Slider*>(findWidget(pitchKey.pitchParamId()));
+                knob != nullptr && knob->isRotary()) // a layout may show it as a fader, which has no ring to mark
                 pill->markLandingsOn(*knob);
         }
 }

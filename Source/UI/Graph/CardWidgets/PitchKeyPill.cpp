@@ -97,7 +97,8 @@ void PitchKeyPill::setAnchor(float anchor) {
 void PitchKeyPill::markLandingsOn(juce::Slider& knob) { marks_ = std::make_unique<PitchLandingMarks>(knob); }
 
 PitchKey PitchKeyPill::landingKey() const {
-    const auto key = pitchKey_.isOn() ? pitchKey_.resolvedKey(songKey_) : std::nullopt;
+    const bool lands = pitchKey_.isOn() && *pitchKey_.idleReason() == 0;
+    const auto key = lands ? pitchKey_.resolvedKey(songKey_) : std::nullopt;
     return key.has_value() ? PitchKey{true, key->rootPitchClass, key->mask} : PitchKey{};
 }
 
@@ -115,22 +116,24 @@ void PitchKeyPill::refresh(const std::optional<MusicalScale>& songKey) {
     songKey_ = songKey;
     const bool on = pitchKey_.isOn();
     const bool follows = pitchKey_.followsSongKey();
+    const juce::String idle = pitchKey_.idleReason();
     const auto key = pitchKey_.resolvedKey(songKey);
-    const juce::String word = on && !key.has_value() ? "No key" : follows ? "Song key" : "Own key";
+    const bool lands = on && idle.isEmpty() && key.has_value();
+    const juce::String word = on && !lands ? "No key" : follows ? "Song key" : "Own key";
     const auto name = key.has_value() ? keyDisplayName(*key) : juce::String(follows ? "No key" : "No scale");
-    const juce::String keyLine = (follows ? "Song key: " : "Own key: ") + name + ".";
+    const juce::String keyLine = idle.isNotEmpty() ? idle : (follows ? "Song key: " : "Own key: ") + name + ".";
     if (word != word_ || keyLine != switch_->keyLine) {
         word_ = word;
         switch_->keyLine = keyLine;
         switch_->setButtonText(word);
-        switch_->setDescription((follows ? "Follows the song key, " : "Own key, ") + name);
+        switch_->setDescription(idle.isNotEmpty() ? idle : (follows ? "Follows the song key, " : "Own key, ") + name);
         arrow_->setTooltip(keyLine + " Click to choose another.");
         arrow_->setDescription(name);
         repaint();
     }
     if (marks_ != nullptr)
-        marks_->setShown(on && key.has_value());
-    moveTo({on ? 1.0f : 0.0f, on && key.has_value() ? 1.0f : 0.0f});
+        marks_->setShown(lands);
+    moveTo({on ? 1.0f : 0.0f, lands ? 1.0f : 0.0f});
 }
 
 void PitchKeyPill::moveTo(Look target) {

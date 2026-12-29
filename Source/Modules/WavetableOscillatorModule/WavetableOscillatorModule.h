@@ -940,6 +940,7 @@ private:
     // Somewhere to dump Audio R when the host hands us fewer channels than we declare.
     std::array<float, kMaxBlock> scratchRight{};
     std::array<float, MAX_VOICES> pitchCV{};
+    std::array<float, MAX_VOICES> pitchCVAtEnd{}; // the same cables at the block's last sample
 
     float blockPeakWarpAmount = 0.0f;
     float blockPeakFmAmount = 0.0f;

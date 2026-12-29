@@ -26,7 +26,7 @@ void PitchKeySwitch::addParametersTo(juce::AudioProcessor& module) {
 
 void PitchKeySwitch::beginBlock(juce::AudioPlayHead* playHead) noexcept {
     key_ = {};
-    if (!switch_->get())
+    if (!switch_->get() || *idleReason() != 0)
         return;
     if (follow_->get()) {
         const auto* transport = dynamic_cast<TransportService*>(playHead);

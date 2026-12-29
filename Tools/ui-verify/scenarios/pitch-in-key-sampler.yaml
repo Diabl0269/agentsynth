@@ -2,7 +2,6 @@
 # every move on D Dorian. Off by default, No key without a song key, an own key from the arrow, and undo of that pick.
 record: true
 motion: true
-pop_check: {undo: false}
 save_project: pitch in key
 steps:
   - openProject: {path: "${FIXTURES}/pitch-in-key.agsproj"}

@@ -1,7 +1,6 @@
 # The Song key switch on the Sampler, Oscillator, Wavetable, Pluck and Mallet cards in all four themes, on in D Dorian.
 record: true
 motion: true
-pop_check: {undo: false}
 save_project: pitch in key themes
 steps:
   - openProject: {path: "${FIXTURES}/pitch-in-key-cards.agsproj"}
@@ -26,6 +25,8 @@ steps:
   - screenshot: {id: "card:Sampler", name: sampler-obsidian}
   - screenshot: {id: "card:Oscillator", name: oscillator-obsidian}
   - screenshot: {id: "card:Wavetable", name: wavetable-obsidian}
+  - screenshot: {id: "card:Pluck", name: pluck-obsidian}
+  - screenshot: {id: "card:Mallet", name: mallet-obsidian}
   - look: {theme: neon}
   - wait: {settleMs: 500}
   - hover: {id: "card:Audio Output", x: 150, y: 90}
@@ -34,6 +35,8 @@ steps:
   - screenshot: {id: "card:Sampler", name: sampler-neon}
   - screenshot: {id: "card:Oscillator", name: oscillator-neon}
   - screenshot: {id: "card:Wavetable", name: wavetable-neon}
+  - screenshot: {id: "card:Pluck", name: pluck-neon}
+  - screenshot: {id: "card:Mallet", name: mallet-neon}
   - look: {theme: warm}
   - wait: {settleMs: 500}
   - hover: {id: "card:Audio Output", x: 150, y: 90}
@@ -42,6 +45,8 @@ steps:
   - screenshot: {id: "card:Sampler", name: sampler-warm}
   - screenshot: {id: "card:Oscillator", name: oscillator-warm}
   - screenshot: {id: "card:Wavetable", name: wavetable-warm}
+  - screenshot: {id: "card:Pluck", name: pluck-warm}
+  - screenshot: {id: "card:Mallet", name: mallet-warm}
   - look: {theme: daylight}
   - wait: {settleMs: 500}
   - hover: {id: "card:Audio Output", x: 150, y: 90}
@@ -50,3 +55,5 @@ steps:
   - screenshot: {id: "card:Sampler", name: sampler-daylight}
   - screenshot: {id: "card:Oscillator", name: oscillator-daylight}
   - screenshot: {id: "card:Wavetable", name: wavetable-daylight}
+  - screenshot: {id: "card:Pluck", name: pluck-daylight}
+  - screenshot: {id: "card:Mallet", name: mallet-daylight}

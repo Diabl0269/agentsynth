@@ -168,6 +168,7 @@ public:
         addParameter(fixedRateParam = new juce::AudioParameterFloat("fixedRate", "Fixed Rate", fixedRateRange, 50.0f,
                                                                     synth::frequencyAttributes()));
         addPitchKey("coarse", 12.0f); // modlaw::kSemitonesPerCv
+        limitPitchKeyToNotes();
         mods_.bind(*this);
         enableVisualBuffer(true);
     }
@@ -865,6 +866,7 @@ private:
     void beginPitchKeyBlock();
     /** The key Octave and Coarse cables land on; null for none, and in Fixed rate, which plays no note. */
     const synth::PitchKey* movementKey() const noexcept;
+    void limitPitchKeyToNotes();
     synth::ModTargetList mods_{kModTargets, kJackInputs};
     std::array<float, 4096> phaseCvCache_{}; ///< this block's Phase and Rand cables; empty when unpatched
     std::array<float, 4096> randCvCache_{};

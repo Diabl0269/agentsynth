@@ -40,7 +40,8 @@ public:
     /** Message thread: shows the module's state against the project's `songKey` (the card's 15 Hz poll). The first call
      *  never animates. */
     void refresh(const std::optional<MusicalScale>& songKey);
-    /** Message thread: the key movement lands on now; inactive while off or without a key. */
+    /** Message thread: the key movement lands on now; inactive while off, without a key or
+     *  while the module has no note to keep in one (PitchKeySwitch::idleReason). */
     PitchKey landingKey() const;
     /** What the pill reads now. */
     const juce::String& getWord() const noexcept { return word_; }

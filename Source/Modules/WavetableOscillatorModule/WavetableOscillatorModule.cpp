@@ -702,8 +702,10 @@ void WavetableOscillatorModule::processPolyMode(juce::AudioBuffer<float>& buffer
         return;
     const int cacheLen = std::max(1, std::min(numSamples, kMaxBlock));
 
-    for (int v = 0; v < MAX_VOICES; ++v)
+    for (int v = 0; v < MAX_VOICES; ++v) {
         pitchCV[(size_t)v] = (v < numCh) ? buffer.getReadPointer(v)[0] : 0.0f;
+        pitchCVAtEnd[(size_t)v] = (v < numCh) ? buffer.getReadPointer(v)[numSamples - 1] : 0.0f;
+    }
 
     cacheModCV(buffer, /*poly*/ true, cacheLen, numSamples);
     cacheFmCable(buffer, cacheLen, numSamples);
@@ -745,7 +747,9 @@ void WavetableOscillatorModule::processPolyMode(juce::AudioBuffer<float>& buffer
             voices[v].active = true;
             getPitchKey()->heldOn(v).start(freq);
         }
-        voices[v].heldNote = getPitchKey()->heldOn(v).follow(freq, numSamples);
+        const bool onCable = freq == pitchCV[(size_t)v]; // not the MIDI fallback
+        voices[v].heldNote =
+            getPitchKey()->heldOn(v).followBlock(freq, onCable ? pitchCVAtEnd[(size_t)v] : freq, numSamples);
         if (v == 0)
             getPitchKey()->noteHeld(voices[v].heldNote);
 
