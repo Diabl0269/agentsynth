@@ -12,7 +12,9 @@
 #include "Transport/BounceExporter.h"
 #include "Transport/OfflineTransportDriver.h"
 #include <gtest/gtest.h>
+#include <iostream>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <map>
 
 namespace {
 
@@ -223,4 +225,49 @@ TEST(DrumKitClipLink, TheTwoParametersComeLastSaveAndStayOutOfTheAssistantsView)
     EXPECT_NEAR(findParameterByID(&reloaded.kit(), DrumKitModule::kClipDensityId)->getValue(), 0.8f, 1.0e-4f);
     EXPECT_NEAR(findParameterByID(&reloaded.kit(), DrumKitModule::kClipVariationId)->getValue(), 0.25f, 1.0e-4f);
     EXPECT_EQ(reloaded.trackIn().linkedDrumKitCount(), 1) << "a loaded project is linked at once";
+}
+
+// The same bar at the clip's own Density 50, 20 and 80. With AGENTSYNTH_PROOF_DIR set each is also written there
+// as a file of its own to listen to.
+TEST(DrumKitClipLink, TheSameBeatHasFewerHitsAt20AndMoreAt80) {
+    const juce::String dir = juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_PROOF_DIR", {});
+    std::map<int, int> hits;
+    for (const int percent : {50, 20, 80}) {
+        KitTrack song;
+        for (const auto& [pitch, beats] : std::vector<std::pair<int, std::vector<double>>>{
+                 {36, {0.0, 1.5, 2.0, 3.75}}, {38, {1.0, 3.0}}, {42, {0.25, 1.25, 2.75}}})
+            for (const double beat : beats) {
+                synth::MidiNote note;
+                note.startBeat = beat;
+                note.lengthBeats = 0.1;
+                note.pitch = pitch;
+                note.velocity = 100;
+                song.doc.addNote(song.clip, note);
+            }
+        for (const int pitch : {36, 38, 42})
+            song.doc.setClipRowDensity(song.clip, pitch, percent * 0.01);
+        auto last = song.clip;
+        for (int bar = 1; bar < 4; ++bar)
+            last = song.doc.duplicateClip(last); // each copy lands after the one before
+        song.engine.publishTimeline(song.doc);
+        const auto audio = song.play(17.0);
+        for (int pad = 0; pad < synth::drums::kMaxPads; ++pad)
+            hits[percent] += (int)synth::drums::padHitCount(song.kit().padHitWord(pad));
+        if (dir.isNotEmpty()) {
+            const auto file = juce::File(dir).getChildFile("density-" + juce::String(percent) + ".wav");
+            ASSERT_TRUE(juce::File(dir).createDirectory());
+            file.deleteFile();
+            juce::WavAudioFormat format;
+            std::unique_ptr<juce::AudioFormatWriter> writer(
+                format.createWriterFor(new juce::FileOutputStream(file), kRate, 2, 24, {}, 0));
+            ASSERT_NE(writer, nullptr);
+            ASSERT_TRUE(writer->writeFromAudioSampleBuffer(audio, 0, audio.getNumSamples()));
+            std::cout << "density " << percent << "%: " << hits[percent] << " hits in four bars, "
+                      << file.getFullPathName() << std::endl;
+        }
+    }
+    EXPECT_EQ(hits[50], 68) << "four copies of the 17 drawn hits";
+    EXPECT_LT(hits[20], hits[50]);
+    EXPECT_GT(hits[20], 0);
+    EXPECT_GT(hits[80], hits[50]);
 }
