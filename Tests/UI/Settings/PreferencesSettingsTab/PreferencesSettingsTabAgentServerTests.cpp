@@ -2,6 +2,7 @@
 // server (a plugin), off by default, a real click or Return turns the server on and saves the choice, the Copy button
 // copies the connect command, and turning it off stops the server.
 #include "../../../TestWait.h"
+#include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AI/Mcp/McpAgentAsk.h"
 #include "AI/Mcp/McpServerController.h"
 #include "PreferencesSettingsTabTestFixture.h"
@@ -306,7 +307,7 @@ TEST_F(PreferencesSettingsTabTest, ASearchThatHidesTheServerLeavesNoLineBelowThe
     Rig rig(appProperties);
     rig.tab.setSearchFilterForTest("follow-up suggestions");
     drain();
-    ASSERT_FALSE(rig.tab.applyPlansToggleForTesting().isVisible());
+    ASSERT_TRUE(rig.tab.applyPlansToggleForTesting().isVisible()) << "the chat switches are one group";
     ASSERT_FALSE(rig.tab.agentServerToggleForTest().isVisible());
     EXPECT_TRUE(rig.tab.getDividerBoundsForTest().empty());
 }
@@ -319,20 +320,17 @@ TEST_F(PreferencesSettingsTabTest, WithNoServerTheAiPageHasNoGroupLine) {
 TEST_F(PreferencesSettingsTabTest, TheGroupLinesFadeWithTheRowsUnderThem) {
     Server server;
     Rig rig(appProperties);
-    synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+    const FadeAnimateGuard guard;
     rig.tab.setAgentServerEnabled(true);
+    synth::ui::FadeVisibility::stepAllForTest(0.5f);
     rig.tab.flushLayoutForTest();
-    ASSERT_TRUE(rig.tab.anyGroupFadingForTest());
-    ASSERT_EQ(rig.tab.getDividerBoundsForTest().size(), 3u);
     const auto alphas = rig.tab.getDividerAlphasForTest();
     ASSERT_EQ(alphas.size(), 3u);
     EXPECT_EQ(alphas[0], 1.0f) << "the chat line stays";
     EXPECT_LT(alphas[1], 1.0f);
     EXPECT_LT(alphas[2], 1.0f);
-    synth::test::waitUntil([&] {
-        rig.tab.flushLayoutForTest();
-        return !rig.tab.anyGroupFadingForTest();
-    });
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    rig.tab.flushLayoutForTest();
     for (float alpha : rig.tab.getDividerAlphasForTest())
         EXPECT_EQ(alpha, 1.0f);
 }
@@ -380,17 +378,15 @@ TEST_F(PreferencesSettingsTabTest, TheGroupLinesFadeOutWithTheRowsUnderThem) {
     Rig rig(appProperties);
     rig.tab.setAgentServerEnabled(true);
     drain();
-    synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+    const FadeAnimateGuard guard;
     rig.tab.setAgentServerEnabled(false);
+    synth::ui::FadeVisibility::stepAllForTest(0.5f);
     rig.tab.flushLayoutForTest();
-    ASSERT_TRUE(rig.tab.anyGroupFadingForTest());
     const auto alphas = rig.tab.getDividerAlphasForTest();
     ASSERT_EQ(alphas.size(), 3u) << "the lines stay while their rows fade";
     EXPECT_EQ(alphas[0], 1.0f);
     EXPECT_LT(alphas[2], 1.0f);
-    synth::test::waitUntil([&] {
-        rig.tab.flushLayoutForTest();
-        return !rig.tab.anyGroupFadingForTest();
-    });
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    rig.tab.flushLayoutForTest();
     EXPECT_EQ(rig.tab.getDividerBoundsForTest().size(), 1u);
 }
