@@ -42,8 +42,9 @@ inline float unisonDriftTheta(float hz, double seconds, float ratioSpan, int cou
 
 /** How much of the in-phase sum is left in one grain's copies, `theta` radians into the fundamental's drift at the
     grain's middle: the signed correlation averaged over the whole grain (16 points under its squared window) and over
-    the first four partials, weighted 1/k^2 since partial k drifts k times as fast. 1 for copies that have not drifted;
-    negative where they cancel, which a held note's zero-floored `unisonDriftCoherence` cannot say. */
+    the first four partials. Partial k drifts k times as fast and counts 1/k, which sits between a mellow recording and
+    one whose second partial is the loudest, like a horn. 1 for copies that have not drifted; negative where they
+    cancel, which a held note's zero-floored `unisonDriftCoherence` cannot say. */
 inline float unisonGrainCoherence(float theta, int count) noexcept {
     if (count < 2)
         return 1.0f;
@@ -59,7 +60,7 @@ inline float unisonGrainCoherence(float theta, int count) noexcept {
             const float beat = std::abs(half) < 1e-4f ? 1.0f : std::sin(0.5f * (float)count * drift) / half;
             const float kernel =
                 std::abs(half) < 1e-4f ? 1.0f : (beat * beat - (float)count) / ((float)count * (float)(count - 1));
-            const float weight = window / (float)(k * k);
+            const float weight = window / (float)k;
             sum += weight * kernel;
             total += weight;
         }
