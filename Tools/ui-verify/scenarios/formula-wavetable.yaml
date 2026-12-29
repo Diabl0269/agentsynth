@@ -1,7 +1,7 @@
 # Feature: a formula with w is a whole wavetable: the Table menu's last row opens the box, Use plays it, one Cmd+Z goes
 # back to the built-in table, and the saved project opens with the formula playing.
 #
-# What a user does: adds a Wavetable (Cmd+F), opens its Table menu, picks Formula..., types sin(pi*x*(1+4*w)), presses
+# What a user does: adds a Wavetable (Cmd+F), opens its Table menu, picks Draw your own..., types sin(pi*x*(1+4*w)), presses
 # Return, turns Position up to hear the other end of the table, then undoes and redoes.
 settings:
   themeId: warm
@@ -13,9 +13,9 @@ steps:
   - wait: {}
   - key: {keys: cmd+j}
   - wait: {}
-  - key: {keys: cmd+f}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
   - wait: {}
-  - key: {keys: cmd+a}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
   - type: {text: "wavetable"}
   - wait: {}
   - key: {keys: down, instant: "the highlighted row of a list"}

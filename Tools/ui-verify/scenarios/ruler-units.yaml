@@ -1,0 +1,75 @@
+# The ruler changed unit by itself while zooming in (ticks, then milliseconds, then samples) and could not show time.
+# What a user does: opens a project with an audio clip and Cmd+scrolls in as far as it goes: the ruler still counts bars,
+# beats and ticks. Right-clicks the ruler and picks Time: clock times take the place of the bar numbers, here and at
+# every zoom. Picks "Both bars and time": the two together. The position readout follows each pick.
+record: true
+motion: true
+save_project: ruler-units
+skip_reopen_check: "the display choice is a setting, not part of the project"
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - expect: {id: timelineTransportReadout, contains: {title: "Bars and beats"}, within_ms: 2000}
+  - glide:
+      name: zoom-to-the-closest-in-bars
+      frames: 24
+      crop: {x: 440, y: 100, w: 1160, h: 72}
+      do: {wheel: {id: timelineClipLaneArea, x: 46, y: 28, dy: 0.12, mods: [cmd], count: 44, everyMs: 90}}
+  - wait: {}
+  - screenshot: {id: screen, name: 1-closest-in-bars}
+  - mark: {check: 1, name: bars-beats-ticks-at-the-closest-zoom}
+  - click: {id: timelineRuler, x: 500, y: 23, button: right}
+  - wait: {}
+  - hover: {id: "menu > Time"}
+  - wait: {}
+  - screenshot: {id: screen, name: 2-menu-ticks-bars}
+  - glide:
+      name: bars-to-time
+      frames: 16
+      crop: {x: 440, y: 100, w: 1160, h: 72}
+      do: {key: {keys: return}}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineTransportReadout, contains: {title: "Time"}, within_ms: 2000}
+  - screenshot: {id: screen, name: 3-closest-in-time}
+  - mark: {check: 2, name: clock-time-at-the-closest-zoom}
+  - glide:
+      name: zoom-out-in-time
+      frames: 24
+      crop: {x: 440, y: 100, w: 1160, h: 72}
+      do: {wheel: {id: timelineClipLaneArea, x: 46, y: 28, dy: -0.3, mods: [cmd], count: 16, everyMs: 90}}
+  - wait: {}
+  - screenshot: {id: screen, name: 4-normal-zoom-in-time}
+  - mark: {check: 2, name: clock-time-at-normal-zoom}
+  # From the keyboard: Up walks the open menu, Return picks.
+  - click: {id: timelineRuler, x: 500, y: 23, button: right}
+  - wait: {}
+  - key: {keys: up}
+  - wait: {}
+  - screenshot: {id: screen, name: 5-menu-both-from-the-keys}
+  - glide:
+      name: time-to-both
+      frames: 16
+      crop: {x: 440, y: 100, w: 1160, h: 72}
+      do: {key: {keys: return}}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineTransportReadout, contains: {title: "Both bars and time"}, within_ms: 2000}
+  - screenshot: {id: screen, name: 6-normal-zoom-in-both}
+  - wheel: {id: timelineClipLaneArea, x: 46, y: 28, dy: 0.12, mods: [cmd], count: 30, everyMs: 40}
+  - wait: {}
+  - screenshot: {id: screen, name: 7-close-in-both}
+  - mark: {check: 3, name: bars-and-time-together}
+  - look: {theme: neon}
+  - wait: {}
+  - screenshot: {id: screen, name: theme-neon}
+  - look: {theme: warm}
+  - wait: {}
+  - screenshot: {id: screen, name: theme-warm}
+  - look: {theme: daylight}
+  - wait: {}
+  - screenshot: {id: screen, name: theme-daylight}

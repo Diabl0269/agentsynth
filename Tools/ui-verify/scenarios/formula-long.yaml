@@ -1,7 +1,7 @@
 # Feature: a formula can be thousands of characters long. The card shows how it starts, the box all of it: the field
 # grows line by line and then scrolls, Return still uses the formula, and the whole text is saved.
 #
-# What a user does: opens a project whose Wavetable plays a formula of 420 sines, opens the Formula box from its Table
+# What a user does: opens a project whose Wavetable plays a formula of 420 sines, opens the box from its Table
 # menu, replaces the text with a short formula and types on until the field has grown, uses it, and undoes.
 settings:
   themeId: warm
@@ -16,7 +16,7 @@ steps:
   - mark: {check: 1, name: card-shows-the-start}
   - click: {id: "card:Wavetable > wavetableTable"}
   - wait: {settleMs: 600}
-  - key: {keys: down}   # from the ticked row, the formula that plays, to Formula...
+  - key: {keys: down}   # from the ticked row, the formula that plays, to Draw your own...
   - key: {keys: return, instant: "only the focus ring moves here; the box fades in as its own window"}
   - wait: {settleMs: 600}
   - expect: {id: formulaField, hasFocus: true, within_ms: 3000}

@@ -1,6 +1,7 @@
 // ShapeEditorKeyboardReachTests.cpp -- the keys of docs/control/point-editing.md reach the shape editor window's
 // focus stops and do what the doc says, delivered in the order a real key takes (the focused component, then each
 // parent up to the window content) rather than by calling one control's keyPressed.
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "ShapeEditorTestHelpers.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorGeometry.h"
@@ -373,7 +374,7 @@ TEST(ShapeEditorToolKeys, TheFlyoutListsSelectFirstLitWhileThePenIsOffAndFocusSt
     flyout->setSize(flyout->getWidth(), flyout->getHeight());
     EXPECT_EQ(select->getY(), 0);
     EXPECT_EQ(select->getTitle(), "Select tool");
-    EXPECT_EQ(flyout->getHeight(), DrawShapeFlyout::kRowHeight * 7);
+    EXPECT_EQ(flyout->getHeight(), DrawShapeFlyout::kRowHeight * 8) << "Select and seven pens";
     EXPECT_EQ(flyout->getRow(DrawShape::Free)->getY(), DrawShapeFlyout::kRowHeight);
     EXPECT_EQ(flyout->getRow(DrawShape::Noise), nullptr) << "the shape windows' pen has no Noise";
     EXPECT_EQ(flyout->getFocusedShape(), DrawShape::Sine) << "Return still brings the last pen back";

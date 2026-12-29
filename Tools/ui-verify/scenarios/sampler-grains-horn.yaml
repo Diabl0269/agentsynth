@@ -1,0 +1,80 @@
+# The Sampler's wave shows every grain while Granular plays: a french horn, a held chord, then Grain Size, Density,
+# Spray, Pitch Spread and Stereo Spread turned in turn (a mark and a clip each), few and many grains, the Start handle
+# dragged over the sounding grains, and the grains fading out after release. getState on the waveform gives the frames
+# running, the grains drawn and the paint time.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: sampler grains horn
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-grains-keys.agsproj"}
+  - wait: {settleMs: 900}
+  - dropFiles: {id: "card:Sampler", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
+  - wait: {settleMs: 900}
+  - click: {id: Mode, x: 98, y: 12}
+  - wait: {settleMs: 600}
+  - click: {id: Chords}
+  - wait: {settleMs: 400}
+  - click: {id: cardMoreRow}
+  - wait: {settleMs: 600}
+  - hover: {id: Patch canvas, x: 1100, y: 250}   # the More row's tooltip off the card
+  - wait: {settleMs: 600}
+  # Silent until a note: the MIDI input is cabled in, so the Sampler does not free-run.
+  - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: false, grainsDrawn: 0}
+  - glide: {name: chord-appears, frames: 30, do: {audioPump: {note: 60, down: true}}}
+  - audioPump: {note: 64, down: true}
+  - audioPump: {note: 67, down: true}
+  - wait: {settleMs: 1500}
+  - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: true, above: {grainsDrawn: 0}, within_ms: 3000}
+  - expect: {id: statusBar, voices: 3, within_ms: 3000}
+  - expect: {id: "card:Sampler > Sample waveform", grainsListening: true, grainFramesRunning: true, above: {grainsDrawn: 0}}
+  - screenshot: {name: chord}
+  - mark: {check: 1, name: chord}
+  - drag: {from: "card:Sampler > Grain Size", to: "card:Sampler > Grain Size", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: grain-size}
+  - mark: {check: 1, name: grain-size}
+  - drag: {from: "card:Sampler > Density", to: "card:Sampler > Density", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: density}
+  - mark: {check: 1, name: density}
+  - drag: {from: "card:Sampler > Spray", to: "card:Sampler > Spray", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: spray}
+  - mark: {check: 1, name: spray}
+  - drag: {from: "card:Sampler > Pitch Spread", to: "card:Sampler > Pitch Spread", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: pitch-spread}
+  - mark: {check: 1, name: pitch-spread}
+  - drag: {from: "card:Sampler > Stereo Spread", to: "card:Sampler > Stereo Spread", fromX: 28, fromY: 30, toX: 28, toY: -60}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: stereo-spread}
+  - mark: {check: 1, name: stereo-spread}
+  - getState: {id: "card:Sampler > Sample waveform"}
+  - drag: {from: "card:Sampler > Density", to: "card:Sampler > Density", fromX: 28, fromY: 30, toX: 28, toY: 60}
+  - drag: {from: "card:Sampler > Grain Size", to: "card:Sampler > Grain Size", fromX: 28, fromY: 30, toX: 28, toY: 20}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: few-grains}
+  - mark: {check: 1, name: few-grains}
+  - drag: {from: "card:Sampler > Density", to: "card:Sampler > Density", fromX: 28, fromY: 30, toX: 28, toY: -120}
+  - drag: {from: "card:Sampler > Grain Size", to: "card:Sampler > Grain Size", fromX: 28, fromY: 30, toX: 28, toY: -120}
+  - wait: {settleMs: 2000}
+  - screenshot: {name: many-grains}
+  - mark: {check: 1, name: many-grains}
+  - getState: {id: "card:Sampler > Sample waveform"}
+  - drag: {from: "card:Sampler > Start", to: "card:Sampler", fromX: 9, fromY: 4, toX: 130, toY: 75}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: start-dragged}
+  - mark: {check: 2, name: start-dragged}
+  - drag: {from: "card:Sampler > End", to: "card:Sampler", fromX: 9, fromY: 40, toX: 260, toY: 75}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: end-dragged}
+  - mark: {check: 2, name: end-dragged}
+  - audioPump: {note: 64, down: false}
+  - audioPump: {note: 67, down: false}
+  - wait: {settleMs: 800}
+  - glide: {name: release, frames: 40, do: {audioPump: {note: 60, down: false}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: false, grainsDrawn: 0}
+  - screenshot: {name: silence-after-release}
+  - mark: {check: 1, name: silence-after-release}

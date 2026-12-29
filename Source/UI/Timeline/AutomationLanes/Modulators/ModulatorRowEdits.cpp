@@ -3,6 +3,8 @@
 // "..." menu (Show on canvas, Change source..., Remove modulator).
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/RowTabWalk.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h"
+#include "UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
@@ -61,6 +63,24 @@ void ModulatorRow::wireSmoothEdits() {
         smoothDragging_ = false;
         edit(info_.sourceUuid, "glide", (float)shape_->readSmooth(), ParameterEditPhase::End);
     };
+}
+
+// "Draw your own..." starts from the shape the LFO plays. Using a drawing can rebuild the row, so the box asks the
+// host, and names the LFO it was opened for.
+void ModulatorRow::openFormulaBox() {
+    auto* curves = host_ != nullptr ? host_->getLfoCurves() : nullptr;
+    if (curves == nullptr)
+        return;
+    if (formulaBox_ == nullptr)
+        formulaBox_ = std::make_unique<FormulaPopover>();
+    FormulaSetup setup;
+    setup.target = FormulaTarget::Lfo;
+    setup.place = info_.sourceTitle;
+    setup.sketch = curves->getShape(info_.sourceUuid);
+    setup.onUse = [curves, uuid = info_.sourceUuid](const wavetable::TableSketch& sketch) {
+        curves->setShape(uuid, sketch.shape().getWave());
+    };
+    formulaBox_->open(std::move(setup), *shape_, shape_.get());
 }
 
 // Pulled by the panel's existing transport poll (and after every graph change), so an edit on the

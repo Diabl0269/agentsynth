@@ -4,7 +4,7 @@
 ;
 ; Invoked from CI as:
 ;   makensis /DVERSION=<marketing version, computed by the version job — see CMakeLists.txt's
-;   SYNTH_MARKETING_VERSION> /DSTAGE_DIR=<dir containing "Agent Synth.exe" + WinSparkle.dll + SoundPacks\>
+;   SYNTH_MARKETING_VERSION> /DSTAGE_DIR=<dir containing "Agent Synth.exe" + agent-synth.exe + WinSparkle.dll + SoundPacks\>
 ;   installer\windows\AgentSynth.nsi
 ; Output filename is pinned to AgentSynthSetup.exe — the marketing site's download page
 ; (synth-platform/apps/web) references this exact name; don't rename without updating both.
@@ -60,6 +60,8 @@ Section "Install"
   ; overwriting files here doesn't hit a file lock.
   File "${STAGE_DIR}\Agent Synth.exe"
   File "${STAGE_DIR}\WinSparkle.dll"
+  ; The command line tool (docs/ai/command-line.md). It is not put on PATH.
+  File "${STAGE_DIR}\agent-synth.exe"
   ; The starter sound pack, read by SoundPackLibrary from beside the exe. Replaced whole on every upgrade.
   RMDir /r "$INSTDIR\SoundPacks"
   SetOutPath "$INSTDIR\SoundPacks"
@@ -93,6 +95,7 @@ Section "Uninstall"
 
   Delete "$INSTDIR\Agent Synth.exe"
   Delete "$INSTDIR\WinSparkle.dll"
+  Delete "$INSTDIR\agent-synth.exe"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir /r "$INSTDIR\SoundPacks"
   RMDir "$INSTDIR"

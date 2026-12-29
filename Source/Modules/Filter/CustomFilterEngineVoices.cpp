@@ -101,9 +101,11 @@ void CustomFilterEngine::processPerVoice(float* const* channels, int numChannels
     perVoiceActive_ = true;
     numVoices = juce::jmin(numVoices, kMaxVoices);
     const ShapeTable& table = *tables_.current();
-    const CustomFilterVoiceCursors::ShapeMap map{table.count, table.x.data(), table.y.data(), table.orderByX.data(),
-                                                 table.z.data()};
-    cursors_.update(voices, numVoices, numSamples, settings, map, controls.morphX, controls.morphY, controls.morphZ);
+    const CustomFilterVoiceCursors::ShapeMap map{
+        table.count,           table.x.data(), table.y.data(),
+        table.orderByX.data(), table.z.data(), {table.extra[0].data(), table.extra[1].data(), table.extra[2].data()}};
+    cursors_.update(voices, numVoices, numSamples, settings, map, controls.morphX, controls.morphY, controls.morphZ,
+                    controls.extra.value);
 
     int budget = voiceDesignBudget(numSamples);
     if (needsDesign(controls) && !convolver_.isCrossfading(0) &&
@@ -129,7 +131,10 @@ void CustomFilterEngine::designVoices(const Controls& controls, int numVoices, i
             continue;
         const Controls& d = voiceDesigned_[(size_t)v];
         const float dz = controls.morph3d ? cursors_.getZ(v) - d.morphZ : 0.0f;
-        const float dist = std::hypot(cursors_.getX(v) - d.morphX, cursors_.getY(v) - d.morphY, dz);
+        float dist = std::hypot(cursors_.getX(v) - d.morphX, cursors_.getY(v) - d.morphY, dz);
+        for (int k = 0; k < morph::kExtraDirections; ++k)
+            if (controls.extra.has(k))
+                dist = std::hypot(dist, cursors_.getExtra(v)[(size_t)k] - d.extra.value[(size_t)k]);
         const bool redraw = voiceTableDirty_[(size_t)v] || !convolver_.hasKernel(v + 1) || toneMoved(controls, d);
         if (!redraw && dist <= kMorphEpsilon)
             continue;
@@ -151,6 +156,7 @@ void CustomFilterEngine::designVoices(const Controls& controls, int numVoices, i
         c.morphX = cursors_.getX(v);
         c.morphY = cursors_.getY(v);
         c.morphZ = cursors_.getZ(v);
+        c.extra.value = cursors_.getExtra(v);
         designKernel(c);
         convolver_.setKernel(v + 1, kernel_.data(), numSamples);
         voiceDesigned_[(size_t)v] = c;

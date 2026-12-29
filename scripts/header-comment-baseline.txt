@@ -29,7 +29,7 @@
 1 Source/Timeline/TimelineOps.h
 47 Source/Timeline/TimelineValidator.h
 26 Source/Transport/BounceExporter.h
-109 Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h
+108 Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h
 32 Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialog.h
 24 Source/UI/Mixer/MeterColourStops.h
 11 Source/UI/Timeline/TimelinePlayheadOverlay.h

@@ -2,10 +2,14 @@
 
 // CurveGridNoteLength.h -- the note-length grid of a time-axis curve editor: the names its box offers and what each
 // one means for the editor's grid and snapping. The LFO card's custom wave and the LFO shape window share it.
-#include "CurveEditorComponent.h"
+#include "CurveGrid.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include <juce_core/juce_core.h>
 #include <optional>
+
+namespace synth::ui {
+class CurveEditorComponent;
+}
 
 namespace synth::ui::curvegrid {
 
@@ -18,12 +22,11 @@ juce::String defaultNoteLengthName();
  *  ones), 0 for "Off". */
 int noteLengthDivisions(const juce::String& name);
 /** The grid for `divisions` (more than 0): that many cells across, as many up (at most 8). */
-CurveEditorComponent::CurveGrid gridForDivisions(int divisions);
+CurveGrid gridForDivisions(int divisions);
 /** Fills `box` with the names (written "Grid 1/8" when closed) and explains the missing dotted kind. */
 void setUpNoteLengthBox(NoteLengthBox& box);
 /** Sets `editor`'s grid and snapping for `divisions`: snap to `gridForDivisions` when more than 0, else no snapping
  *  and `offGrid` as the grid (nullopt draws the editor's own time grid). */
-void applyDivisions(CurveEditorComponent& editor, int divisions,
-                    std::optional<CurveEditorComponent::CurveGrid> offGrid);
+void applyDivisions(CurveEditorComponent& editor, int divisions, std::optional<CurveGrid> offGrid);
 
 } // namespace synth::ui::curvegrid

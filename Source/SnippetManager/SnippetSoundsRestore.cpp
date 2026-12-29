@@ -5,6 +5,7 @@
 #include "Modules/ModuleFileStateKeys.h"
 #include "Modules/Sampler/SoundPackLibrary.h"
 #include "Modules/Shapes/ShapeFormula.h"
+#include "Modules/WavetableOscillatorModule/DrawnTable.h"
 #include "SnippetManager/SnippetSounds.h"
 #include "SnippetManager/SnippetSoundsInternal.h"
 #include "SoundBrowser/SoundIndexScan.h"
@@ -71,6 +72,8 @@ bool isValidValue(const juce::String& key, const juce::var& value) {
         return isRef(value);
     if (key == fk::kWavetableFormula)
         return value.isString() && value.toString().length() <= shapes::ShapeFormula::kMaxLength;
+    if (key == fk::kWavetableDrawn)
+        return wavetable::DrawnTable::fromVar(value).has_value();
     if (key == fk::kInstrumentFiles)
         return isRefList(value, SnippetSounds::kMaxRecordings);
     if (key == fk::kPadFiles)
@@ -107,7 +110,7 @@ bool isValidSounds(const juce::String& type, const juce::var& sounds) {
         allowed.addArray(instrument);
         allowed.addArray({fk::kPadFiles, "padCount", "pads", "tuneScale", "modSlots"});
     } else if (type == fk::kWavetableType) {
-        allowed.addArray({fk::kWavetableFile, fk::kWavetableFormula});
+        allowed.addArray({fk::kWavetableFile, fk::kWavetableFormula, fk::kWavetableDrawn});
     } else {
         return false;
     }
@@ -205,7 +208,7 @@ juce::var stateFor(const juce::DynamicObject& sounds, Resolver& resolver) {
             if (const auto path = resolver.path(sounds.getProperty(key), -1); path.isNotEmpty())
                 state->setProperty(key, path);
     resolveInstrument(sounds, *state, resolver);
-    for (const char* key : {fk::kWavetableFormula, "padCount", "pads", "tuneScale", "modSlots"})
+    for (const char* key : {fk::kWavetableFormula, fk::kWavetableDrawn, "padCount", "pads", "tuneScale", "modSlots"})
         if (sounds.hasProperty(key))
             state->setProperty(key, sounds.getProperty(key));
     if (const auto* list = sounds.getProperty(fk::kPadFiles).getArray()) {

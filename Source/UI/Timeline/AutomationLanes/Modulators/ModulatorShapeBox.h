@@ -9,7 +9,8 @@ namespace synth::ui {
 // The wave button of an LFO's modulator row: a chip showing the shape's picture and a corner notch. It is the row's
 // Shape menu (a juce::ComboBox, so its keys, spoken value and onChange are a combo's), which opens under it and names
 // every shape beside its picture; the closed chip never shows the name. With Sample & Hold picked a Smooth row
-// follows the shapes: Down from the last shape reaches it, Left/Right change it. Message thread only.
+// follows the shapes: Down from the last shape reaches it, Left/Right change it. The last row, "Draw your own...",
+// opens a box on the shape. Message thread only.
 class ModulatorShapeBox : public juce::ComboBox {
 public:
     static constexpr int kWidth = 32;
@@ -36,8 +37,10 @@ public:
     std::function<void(double)> onSmoothChange;
     std::function<void()> onSmoothDragStart;
     std::function<void()> onSmoothDragEnd;
-    /** The menu as it opens: the shapes, plus the Smooth row for Sample & Hold. The Smooth row is never one of the
-     *  combo's own items, so no key on the closed button can select it. */
+    /** Picked the menu's last row, "Draw your own..."; null = no such row. */
+    std::function<void()> onDraw;
+    /** The menu as it opens: the shapes, the Smooth row for Sample & Hold and "Draw your own...". Neither of the two is
+     *  one of the combo's own items, so no key on the closed button can select it. */
     juce::PopupMenu popupMenuForShowing();
 
     void showPopup() override;
@@ -50,6 +53,7 @@ public:
 
 private:
     void refreshPicture();
+    void addSmoothRow(juce::PopupMenu& menu);
 
     ModulatorShapeIcon icon_;
     juce::String controlName_;

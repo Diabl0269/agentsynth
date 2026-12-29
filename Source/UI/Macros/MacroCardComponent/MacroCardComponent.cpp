@@ -156,6 +156,7 @@ juce::Rectangle<int> MacroCardComponent::getPreviewArea() const {
 void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
     owner.commitAnyOpenTitleRename();
     finishRename(true);
+    heldCmdPress_ = false;
 
     if (e.mods.isRightButtonDown()) {
         // Captured BEFORE the reselect below, which otherwise destroys any external batch
@@ -172,7 +173,7 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     }
 
-    // A side's '+' opens the add-port choice menu and its '-' removes the bottom port - checked before shift/cmd
+    // A side's '+' opens the add-port choice menu and its '-' removes the bottom port - checked before Shift/Cmd
     // multi-select and the drag-arm fallback, so neither steals a card body drag. A press on a port dot arms a port
     // press below instead of the body drag: a drag pulls a cable out of the jack, a click opens the port connections
     // panel (armPortPress, mouseUp).
@@ -188,7 +189,13 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
         }
     }
 
-    if (e.mods.isShiftDown() || e.mods.isCommandDown()) {
+    // Cmd is held until the pointer moves (the card drags) or releases (adds or removes the macro, as Shift-click
+    // does).
+    if (e.mods.isCommandDown()) {
+        heldCmdPress_ = true;
+        return;
+    }
+    if (e.mods.isShiftDown()) {
         owner.getMacroController().toggleMacroInSelection(macroId);
         return;
     }
@@ -196,12 +203,16 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
     if (armPortPress(e))
         return; // a jack, like a module's: never moves the card
 
+    startBodyDrag(e);
+}
+
+void MacroCardComponent::startBodyDrag(const juce::MouseEvent& e) {
     owner.getMacroController().selectMacroForDrag(macroId); // kept when it is selected with others: they all move
 
     dragStartPosition = getPosition();
     bodyDragActive = true;
     dragger.startDraggingComponent(this, e);
-    owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getPosition());
+    owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getMouseDownPosition());
     owner.beginMacroCardDrag(macroId);
 }
 
@@ -209,6 +220,12 @@ void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
     if (portPress_.has_value()) {
         dragPortPress(e);
         return;
+    }
+    if (heldCmdPress_) {
+        if (e.getDistanceFromDragStart() < synth::ui::kHeldPressDragThreshold)
+            return;
+        heldCmdPress_ = false;
+        startBodyDrag(e);
     }
     if (!bodyDragActive)
         return;
@@ -232,6 +249,10 @@ void MacroCardComponent::mouseUp(const juce::MouseEvent& e) {
             owner.endConnectionDrag(e.getScreenPosition()); // a no-op when Esc already dropped the cable
         else
             portReleased(e);
+        return;
+    }
+    if (std::exchange(heldCmdPress_, false)) {
+        owner.getMacroController().toggleMacroInSelection(macroId);
         return;
     }
     if (!bodyDragActive)

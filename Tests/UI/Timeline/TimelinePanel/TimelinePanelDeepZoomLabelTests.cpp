@@ -1,6 +1,6 @@
 // TimelinePanelDeepZoomLabelTests.cpp
 //
-// The ruler's labels finer than a beat: a short offset on each tick, the full bar.beat and unit pinned at the left
+// The ruler's labels finer than a beat: a short offset on each tick, the full bar.beat and "ticks" pinned at the left
 // edge, and no two labels (or a label and a beat number or tempo flag) on top of each other at any zoom or scroll.
 
 #include "Transport/TempoMap.h"
@@ -9,13 +9,15 @@
 #include <gtest/gtest.h>
 
 namespace {
+using Mode = synth::ui::TimeDisplayMode;
 constexpr double kDeepest = 22050.0 * synth::ui::kTimelineMaxPixelsPerSample; // 120 BPM, 44.1 kHz
 constexpr double kWidth = 1200.0;
 const juce::String kDot = juce::String::fromUTF8(" \xc2\xb7 ");
 
 std::vector<synth::ui::FineRulerLabel> layout(const synth::TempoMapData& map, double ppb, double leftBeat,
-                                              const std::vector<juce::Range<float>>& flags = {}) {
-    return synth::ui::layoutFineRulerLabels(map, ppb, 44100.0, 4.0, leftBeat, kWidth, flags);
+                                              const std::vector<juce::Range<float>>& flags = {},
+                                              Mode mode = Mode::Bars) {
+    return synth::ui::layoutFineRulerLabels(map, mode, ppb, 4.0, leftBeat, kWidth, flags);
 }
 
 synth::TempoMapData plainMap() { return synth::TempoMapData(120.0, 4, 4, {}); }
@@ -35,13 +37,16 @@ void expectNoOverlap(const std::vector<synth::ui::FineRulerLabel>& labels, const
 }
 } // namespace
 
-TEST(TimelineDeepZoomLabels, ATickShowsOnlyItsOffsetAtEveryZoomStep) {
-    for (const double ppb : {600.0, 2048.0, 8000.0, 30000.0, kDeepest}) {
-        const auto plan = synth::ui::fineTickPlanFor(ppb, 120.0, 44100.0);
-        const synth::ui::FineTick tick{9.0 + plan.stepBeats, 9, 1};
-        const auto step = plan.stepAmount == std::round(plan.stepAmount) ? juce::String((int)plan.stepAmount)
-                                                                         : juce::String(plan.stepAmount, 1);
-        EXPECT_EQ(synth::ui::fineTickLabel(tick, plan, 4.0), "+" + step) << ppb;
+TEST(TimelineDeepZoomLabels, ATickShowsOnlyItsOffsetInTicksAtEveryZoomStep) {
+    for (const auto& [ppb, label] : {std::pair{600.0, "+240"},
+                                     {2048.0, "+60"},
+                                     {8000.0, "+10"},
+                                     {30000.0, "+5"},
+                                     {76801.0, "+1"},
+                                     {kDeepest, "+1"}}) {
+        const auto plan = synth::ui::fineTickPlanFor(Mode::Bars, ppb, 120.0);
+        EXPECT_EQ(plan.unit, synth::ui::FineUnit::Ticks);
+        EXPECT_EQ(synth::ui::fineTickLabel({9.0, plan.step, false}, plan), juce::String(label)) << ppb;
     }
 }
 
@@ -49,21 +54,21 @@ TEST(TimelineDeepZoomLabels, ThePositionAndUnitArePinnedAtTheLeftEdge) {
     const auto labels = layout(plainMap(), kDeepest, 2.1);
     ASSERT_GE(labels.size(), 2u);
     EXPECT_TRUE(labels.front().header);
-    EXPECT_EQ(labels.front().text, "1.3" + kDot + "smp");
+    EXPECT_EQ(labels.front().text, "1.3" + kDot + "ticks");
     EXPECT_FLOAT_EQ(labels.front().x, 4.0f);
     for (std::size_t i = 1; i < labels.size(); ++i) {
         EXPECT_FALSE(labels[i].header);
         EXPECT_TRUE(labels[i].text.startsWith("+")) << labels[i].text;
         EXPECT_FALSE(labels[i].text.containsAnyOf(" .")) << labels[i].text;
     }
-    EXPECT_EQ(layout(plainMap(), 2048.0, 2.1).front().text, "1.3" + kDot + "ms");
+    EXPECT_EQ(layout(plainMap(), 2048.0, 2.1).front().text, "1.3" + kDot + "ticks");
 }
 
 TEST(TimelineDeepZoomLabels, AViewStartingOnABarStillNamesTheUnit) {
     for (const double left : {0.0, 4.0}) {
         const auto labels = layout(plainMap(), kDeepest, left);
         ASSERT_FALSE(labels.empty());
-        EXPECT_EQ(labels.front().text, (left == 0.0 ? "1.1" : "2.1") + kDot + "smp");
+        EXPECT_EQ(labels.front().text, (left == 0.0 ? "1.1" : "2.1") + kDot + "ticks");
         EXPECT_FLOAT_EQ(labels.front().x, 4.0f);
     }
 }
@@ -72,9 +77,9 @@ TEST(TimelineDeepZoomLabels, TheIncomingLinePushesThePinnedPositionOut) {
     const double ppb = 4000.0;
     const auto labels = layout(plainMap(), ppb, 4.0 - 20.0 / ppb); // the bar line 20 px in
     ASSERT_GE(labels.size(), 2u);
-    EXPECT_EQ(labels[0].text, "1.4" + kDot + "ms");
+    EXPECT_EQ(labels[0].text, "1.4" + kDot + "ticks");
     EXPECT_LT(labels[0].x + labels[0].width, 20.0f); // pushed out ahead of the line
-    EXPECT_EQ(labels[1].text, "2.1" + kDot + "ms");
+    EXPECT_EQ(labels[1].text, "2.1" + kDot + "ticks");
     EXPECT_NEAR(labels[1].x, 24.0f, 0.01f);
 }
 
@@ -89,26 +94,17 @@ TEST(TimelineDeepZoomLabels, OffsetsCountFromTheDrawnLineAfterAMeterChange) {
     changes.put({1, 0.0, 7, 8});
     changes.put({2, 0.0, 4, 4});
     const synth::TempoMapData meter(120.0, 4, 4, changes);
-    const synth::ui::FineTickPlan plan{0.25, 125.0, false};
-    EXPECT_EQ(synth::ui::fineTickLabel({7.75, 7, 3}, plan, 4.0, &meter), juce::String("+125"));
-    EXPECT_EQ(layout(meter, 2048.0, 7.6).front().text, "3.1" + kDot + "ms");
+    std::vector<double> amounts;
+    synth::ui::forEachFineTick(meter, Mode::Bars, 600.0, 4.0, 7.0, 8.4,
+                               [&](const auto& tick, const auto&) { amounts.push_back(tick.amount); });
+    EXPECT_EQ(amounts, (std::vector<double>{240.0, 240.0, 480.0, 720.0})) << "the half beat before 7.5 holds one tick";
+    EXPECT_EQ(layout(meter, 2048.0, 7.6).front().text, "3.1" + kDot + "ticks");
 }
 
-// One side of a tempo change counts milliseconds and the other samples: the odd side says so itself.
-TEST(TimelineDeepZoomLabels, AUnitThatDiffersFromThePinnedOneIsWritten) {
-    synth::TempoChangeList changes;
-    changes.put({1, 30.0, 0, 0});
-    const synth::TempoMapData map(960.0, 4, 4, changes);
-    const double ppb = 50000.0;
-    const auto before = synth::ui::fineTickPlanFor(ppb, 960.0, 44100.0);
-    const auto after = synth::ui::fineTickPlanFor(ppb, 30.0, 44100.0);
-    ASSERT_NE(before.inSamples, after.inSamples);
-    for (const auto& label : layout(map, ppb, 4.0 - 600.0 / ppb))
-        if (!label.header && label.x > 600.0f)
-            EXPECT_TRUE(label.text.endsWith(after.inSamples ? "smp" : "ms")) << label.text;
-}
+class TimelineDeepZoomLabelModes : public testing::TestWithParam<Mode> {};
+INSTANTIATE_TEST_SUITE_P(Modes, TimelineDeepZoomLabelModes, testing::Values(Mode::Bars, Mode::Time, Mode::Both));
 
-TEST(TimelineDeepZoomLabels, NoLabelOverlapsAtAnyZoomOrScroll) {
+TEST_P(TimelineDeepZoomLabelModes, NoLabelOverlapsAtAnyZoomOrScroll) {
     synth::TempoChangeList changes;
     changes.put({1, 0.0, 3, 4});
     changes.put({2, 70.0, 7, 8});
@@ -125,12 +121,12 @@ TEST(TimelineDeepZoomLabels, NoLabelOverlapsAtAnyZoomOrScroll) {
                     const float x = (float)((bar - left) * ppb) + 13.5f;
                     flags.push_back({x, x + 60.0f});
                 }
-                const auto labels = layout(map, ppb, left, flags);
+                const auto labels = layout(map, ppb, left, flags, GetParam());
                 const auto where = "ppb " + juce::String(ppb) + " left " + juce::String(left, 6);
                 expectNoOverlap(labels, flags, where);
                 bool unit = false;
                 for (const auto& label : labels)
-                    unit = unit || label.text.endsWith("ms") || label.text.endsWith("smp");
+                    unit = unit || label.text.endsWith("ticks") || (GetParam() == Mode::Time && label.clock);
                 EXPECT_TRUE(labels.empty() || unit) << where;
             }
         }

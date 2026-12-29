@@ -7,6 +7,7 @@
 #include "Modules/Filter/CustomFilterDrive.h"
 #include "Modules/FilterModule.h"
 #include "Modules/VisualBuffer.h"
+#include "ResponseCurveEase.h"
 #include "UI/Layout/MotionFramePump.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
@@ -136,7 +137,12 @@ public:
                                     resonance,
                                     filterModule.getCustomShapesGeneration(),
                                     filterModule.getResonanceMode(),
-                                    filterModule.getDisplayMorphZ()};
+                                    filterModule.getDisplayMorphZ(),
+                                    filterModule.getModulatedExtra()};
+        // A switched direction moves the whole curve at once (a removal, an add, an undo of either): it eases there.
+        const bool directionsSwitched = custom && lastFilterType == FilterModule::kCustomTypeIndex &&
+                                        (customNow.morphZ.has_value() != lastCustom.morphZ.has_value() ||
+                                         customNow.extra.mask != lastCustom.extra.mask);
         if (cutoff != lastCutoff || resonance != lastResonance || drive != lastDrive || filterType != lastFilterType ||
             (custom && !(customNow == lastCustom))) {
             lastCutoff = cutoff;
@@ -144,7 +150,10 @@ public:
             lastDrive = drive;
             lastFilterType = filterType;
             lastCustom = customNow;
+            auto drawn = directionsSwitched ? getDrawnDb() : std::vector<float>();
             recomputeMagnitudes();
+            if (directionsSwitched)
+                directionEase.begin(std::move(drawn));
             ++recomputeCount;
             repaint();
             return true;
@@ -181,8 +190,10 @@ public:
     const std::vector<float>& getSpectrumDbForTest() const { return spectrum.getDb(); }
     /** How many times the curve was recomputed (and repainted for it), for tests. */
     int getRecomputeCountForTest() const { return recomputeCount; }
-    /** The plotted dB at curve point `index` (of 1024), for tests. */
-    float getMagnitudeDbForTest(int index) const { return magnitudes[(size_t)index]; }
+    /** The dB drawn at curve point `index` (of 1024), for tests. */
+    float getMagnitudeDbForTest(int index) const { return directionEase.shown(index, magnitudes[(size_t)index]); }
+    /** The ease a switched direction runs on the curve (tests step it). */
+    synth::ui::ResponseCurveEase& getDirectionEaseForTest() noexcept { return directionEase; }
 
     void paint(juce::Graphics& g) override {
         if (lastFilterType < 0)
@@ -250,15 +261,17 @@ public:
         // of a resonant low-pass (and any other steep roll-off).
         juce::Path curvePath;
         juce::Path fillPath;
-        const bool fading = curveAlpha < 1.0f;
+        const float alpha = curveAlpha * directionEase.alpha();
+        const bool fading = alpha < 1.0f;
         if (fading)
-            g.beginTransparencyLayer(curveAlpha);
+            g.beginTransparencyLayer(alpha);
+        const auto drawnDb = getDrawnDb();
 
         bool first = true;
         for (int i = 0; i < numPoints; ++i) {
             float freq = indexToFreq(i);
             float x = freqToX(freq, w);
-            float y = dbToY(magnitudes[i], h);
+            float y = dbToY(drawnDb[(size_t)i], h);
 
             if (first) {
                 curvePath.startNewSubPath(x, y);
@@ -289,11 +302,11 @@ public:
 
         // Resonance peak marker — filled dot + small callout at the magnitude peak
         {
-            int peakBin = findPeakBin(magnitudes.data(), (int)magnitudes.size());
+            int peakBin = findPeakBin(drawnDb.data(), (int)drawnDb.size());
             if (peakBin >= 0) {
                 float peakFreq = indexToFreq(peakBin);
                 float peakX = freqToX(peakFreq, w);
-                float peakY = juce::jlimit(0.0f, h, dbToY(magnitudes[peakBin], h));
+                float peakY = juce::jlimit(0.0f, h, dbToY(drawnDb[(size_t)peakBin], h));
                 constexpr float dotRadius = 3.5f;
                 // Filled dot in accent cyan with a dark outline for contrast
                 g.setColour(bgColor);
@@ -380,6 +393,7 @@ private:
         int generation = -1;
         synth::customfilter::ResonanceMode mode = synth::customfilter::ResonanceMode::Peak;
         std::optional<float> morphZ; // empty while 3D is off
+        synth::morph::ExtraCursor extra;
         bool operator==(const CustomState&) const = default;
     } lastCustom;
 
@@ -421,6 +435,14 @@ private:
     static_assert(FilterModule::kSpectrumSamples == synth::ui::FilterSpectrumAnalyser::kFftSize);
 
     synth::ui::MotionFramePump curvePump{*this};
+    synth::ui::ResponseCurveEase directionEase{*this};
+
+    std::vector<float> getDrawnDb() const {
+        std::vector<float> drawn(magnitudes.size());
+        for (int i = 0; i < numPoints; ++i)
+            drawn[(size_t)i] = directionEase.shown(i, magnitudes[(size_t)i]);
+        return drawn;
+    }
 
     float indexToFreq(int i) const { return synth::ui::FrequencyGrid::indexToFreq(i, numPoints); }
 
@@ -437,9 +459,10 @@ private:
         if (filterType == FilterModule::kCustomTypeIndex) {
             // The drawn shapes blended at the morph cursor, shifted (Shift and Cutoff), scaled, then given the
             // resonant bell: what the kernel is designed from.
-            const auto db = synth::customfilter::responseGridDb(
-                filterModule.getCustomShapes(), lastCustom.morphX, lastCustom.morphY, lastCustom.shift,
-                lastCustom.depth, lastCustom.cutoff, lastCustom.resonance, lastCustom.mode, lastCustom.morphZ);
+            const auto db = synth::customfilter::responseGridDb(filterModule.getCustomShapes(), lastCustom.morphX,
+                                                                lastCustom.morphY, lastCustom.shift, lastCustom.depth,
+                                                                lastCustom.cutoff, lastCustom.resonance,
+                                                                lastCustom.mode, lastCustom.morphZ, lastCustom.extra);
             for (int i = 0; i < numPoints; ++i)
                 magnitudes[(size_t)i] = plotDb(db[(size_t)i]);
             return;

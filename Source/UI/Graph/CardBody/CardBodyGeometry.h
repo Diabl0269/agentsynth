@@ -10,6 +10,14 @@
 // only when `apply` is true, so one function both measures and places (docs/layout/module-card.md#body-layout).
 namespace synth::cardbody {
 
+// Column widths can re-round by a pixel on a re-layout; a swap treats such a nudge as not moved, or it would blink.
+inline constexpr int kRoundingPx = 2;
+inline bool movedCell(juce::Rectangle<int> from, juce::Rectangle<int> to) {
+    return std::abs(from.getX() - to.getX()) > kRoundingPx || std::abs(from.getY() - to.getY()) > kRoundingPx ||
+           std::abs(from.getRight() - to.getRight()) > kRoundingPx ||
+           std::abs(from.getBottom() - to.getBottom()) > kRoundingPx;
+}
+
 // Three knobs per row: the body sits below every jack, so it can use nearly the full card width.
 inline constexpr int kKnobColumns = 3;
 inline constexpr int kContentMargin = 12;       // left/right gutter for body content

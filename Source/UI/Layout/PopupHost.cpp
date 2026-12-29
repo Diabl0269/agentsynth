@@ -11,7 +11,9 @@
 #include "UI/Layout/PopoverPointer.h"
 #include "UI/Layout/PressBeneath.h"
 #include "UI/Theme/PopoverTheme.h"
+#include <limits>
 #include <map>
+#include <optional>
 
 namespace synth::ui {
 
@@ -83,6 +85,7 @@ public:
         , area_(area)
         , options_(std::move(options))
         , triggerToFocus_(options_.trigger != nullptr ? options_.trigger : options_.escapeFocus) {
+        pickSide();
         // The look and feel has already attached the call-out with the shared style from its constructor.
         auto style = options_.style;
         if (growsFromOpener()) {
@@ -148,7 +151,10 @@ public:
         // would size the window around the scaled content for good, so it places it with the scale off.
         const auto scale = content_.getTransform();
         content_.setTransform({});
-        juce::CallOutBox::childBoundsChanged(child);
+        if (side_.has_value() && child == &content_)
+            place();
+        else
+            juce::CallOutBox::childBoundsChanged(child);
         content_.setTransform(scale);
     }
 
@@ -197,6 +203,46 @@ private:
     void closeForPressElsewhere() {
         exitModalState(0);
         setVisible(false);
+    }
+
+    // JUCE picks the side that is nearest at each size, so a box that grows would jump from under its button to beside
+    // it. Content that says how large it gets has its side picked once, and place() keeps the box there.
+    void pickSide() {
+        const auto* content = dynamic_cast<const PopoverContent*>(&content_);
+        const auto largest = content != nullptr ? content->largestSize() : juce::Point<int>();
+        if (largest.isOrigin() || juce::Desktop::getInstance().getDisplays().getDisplayForRect(area_) == nullptr)
+            return;
+        int least = std::numeric_limits<int>::max();
+        for (const juce::Point<int> side : {juce::Point<int>{0, 1}, {0, -1}, {1, 0}, {-1, 0}})
+            if (const int missing = missingRoom(side, largest); missing < least) {
+                least = missing;
+                side_ = side;
+            }
+        place();
+    }
+
+    // The part of the screen on `side` of the button, with the border the arrow takes up.
+    juce::Rectangle<int> roomOn(juce::Point<int> side) const {
+        const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(area_);
+        const auto screen = display != nullptr ? display->userBounds.getLargestIntegerWithin() : area_;
+        const int border = getBorderSize();
+        if (side.y != 0)
+            return side.y > 0 ? screen.withTop(area_.getBottom() - border) : screen.withBottom(area_.getY() + border);
+        return side.x > 0 ? screen.withLeft(area_.getRight() - border) : screen.withRight(area_.getX() + border);
+    }
+
+    int missingRoom(juce::Point<int> side, juce::Point<int> size) const {
+        const auto room = roomOn(side);
+        const int missing = side.y != 0 ? size.y - room.getHeight() : size.x - room.getWidth();
+        return juce::jmax(0, missing + 2 * getBorderSize());
+    }
+
+    // Where its side is too small for it, the box slides over the button by what is missing: never off the screen, and
+    // without a jump while it grows.
+    void place() {
+        const auto over = -*side_ * missingRoom(*side_, {content_.getWidth(), content_.getHeight()});
+        const auto room = roomOn(*side_);
+        updatePosition(area_ + over, room.getUnion(room + over));
     }
 
     bool growsFromOpener() const {
@@ -262,6 +308,7 @@ private:
     std::unique_ptr<AppTooltipWindow> tooltip_;
     juce::Rectangle<int> lastContentBounds_;
     juce::Rectangle<int> area_;
+    std::optional<juce::Point<int>> side_; ///< which way from the button the box lies, when it is kept to one side
     PopoverOptions options_;
     LabelEscape labelEscape_{*this};
     juce::Array<juce::Component::SafePointer<juce::TextEditor>> labelEditors_;
@@ -288,7 +335,8 @@ public:
 
     // A popover must not outlive the app being in front; it leaves through the same fade as every other close.
     void timerCallback() override {
-        if (!synth::testmode::appIsInFront())
+        const auto* content = dynamic_cast<const PopoverContent*>(content_.get());
+        if (!synth::testmode::appIsInFront() && (content == nullptr || !content->staysWhileAppIsBehind()))
             PopupMotion::dismissCallOut(box_);
     }
 

@@ -43,7 +43,8 @@ LFOModule* asLfo(juce::AudioProcessor* module) { return dynamic_cast<LFOModule*>
 /** The shape the morph cursor is on: the one the small curve editor shows and edits (shape 0 with one shape). */
 int nearestLfoShape(const LFOModule& lfo) {
     return synth::morph::nearestShapeIndex(lfo.getCustomShapes().shapes, lfo.getCurrentMorphX(), lfo.getCurrentMorphY(),
-                                           lfo.isMorph3D() ? std::optional(lfo.getCurrentMorphZ()) : std::nullopt);
+                                           lfo.isMorph3D() ? std::optional(lfo.getCurrentMorphZ()) : std::nullopt,
+                                           lfo.getCurrentExtra());
 }
 
 /** The curve editor's accessible name says which shape it edits once there is a choice. */
@@ -176,7 +177,7 @@ void ModuleComponent::writeLfoWaveFromCurve() {
     lfoLastSeenWaveGeneration = lfo->getCustomWaveGeneration();
 }
 
-void ModuleComponent::syncLfoCurveFromModule() {
+void ModuleComponent::syncLfoCurveFromModule(bool glide) {
     // Message-thread only -- callers (parameterValueChanged, the 15 Hz tick) are responsible for
     // marshalling, exactly like syncEnvelopeCurveFromParams.
     auto* lfo = asLfo(module);
@@ -185,9 +186,10 @@ void ModuleComponent::syncLfoCurveFromModule() {
     const int shownShape = lfoEditedShape_;
     lfoEditedShape_ = nearestLfoShape(*lfo);
     describeEditedShape(*lfoCurveEditor, *lfo, lfoEditedShape_);
-    // An undo or redo that moved the wave's points glides them; any other change lands at once.
-    const bool restored =
-        undoManager != nullptr && lfoRestoreWatch_.take(undoManager->isRestoring(), undoManager->getRestoreSerial());
+    // An undo or redo, or a switched direction, glides the wave's points; any other change lands at once.
+    const bool restored = (undoManager != nullptr &&
+                           lfoRestoreWatch_.take(undoManager->isRestoring(), undoManager->getRestoreSerial())) ||
+                          glide;
     lfoCurveEditor->setModel(
         synth::ui::curveModelFromWave(lfo->getCustomShapes().shapes[(size_t)lfoEditedShape_].curve), restored);
     // A restore selects the points it brought back; another shape's points are not that.

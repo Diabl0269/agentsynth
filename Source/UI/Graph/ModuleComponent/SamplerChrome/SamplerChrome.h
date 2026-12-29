@@ -22,6 +22,7 @@ class AppUndoManager;
 
 namespace synth::ui {
 
+class GrainPicture;
 class MissingSoundNotice;
 class ModMatrixPicker;
 class PastEndNotice;
@@ -41,6 +42,11 @@ public:
     void refreshLoaded() override;
     void refreshSampleLabel(const juce::String& fallbackMessage = {}) override;
     void releaseBindings() override;
+    bool hasLivePicture() const override;
+    void paintLivePicture(juce::Graphics& g) override;
+    void paintOverLivePicture(juce::Graphics& g) override;
+    /** The grains over the wave (Granular mode). */
+    GrainPicture& getGrainPicture() noexcept { return *grains_; }
 
     bool isInstrumentMode() const;
     /** Whether modulation has Start at or past End now (PastEndNotice, made on the first time). */
@@ -100,6 +106,7 @@ private:
     void createHandles();
     /** Shows the handles while there is a sample to mark and the wave is up, and places them on their values. */
     void syncHandles(bool animate);
+    void createGrainPicture();
     /** Lays the notice over the waveform, or over the key strip in Instrument mode. */
     void placeNotice();
     void launchSampleChooser();
@@ -132,6 +139,7 @@ private:
     std::unique_ptr<SampleRegionHandle> endHandle_;
     std::unique_ptr<FadeVisibility> handleFade_;
     std::unique_ptr<PastEndNotice> pastEnd_;
+    std::unique_ptr<GrainPicture> grains_;
     int dragFileCount_ = 0;
     int shownSampleGeneration_ = -1;
 

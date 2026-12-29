@@ -14,6 +14,7 @@ CurveModel curveModelFromWave(const LfoCustomWave& wave) {
         node.yMovable = true;
         node.minY = 0.0f;
         node.maxY = 1.0f;
+        node.smooth = wave.points[(size_t)i].smooth;
         nodes[(size_t)i] = node;
     }
     CurveModel model(CurveMode::Free);
@@ -32,6 +33,7 @@ LfoCustomWave waveFromCurveModel(const CurveModel& model) {
         wave.points[(size_t)i].x = (float)node.x;
         wave.points[(size_t)i].y = node.y;
         wave.points[(size_t)i].bend = (i < n - 1) ? model.getBend(i) : 0.0f;
+        wave.points[(size_t)i].smooth = node.smooth;
     }
     wave.sanitise();
     return wave;

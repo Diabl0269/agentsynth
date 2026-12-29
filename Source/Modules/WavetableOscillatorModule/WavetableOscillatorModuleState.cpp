@@ -16,6 +16,8 @@ void WavetableOscillatorModule::getStateInformation(juce::MemoryBlock& destData)
                       getExtraState().getProperty(synth::module_file_keys::kWavetableFile, {}).toString(), nullptr);
     state.setProperty(synth::module_file_keys::kWavetableFolder, wavetableFolder.getFullPathName(), nullptr);
     state.setProperty(synth::module_file_keys::kWavetableFormula, formulaText_, nullptr);
+    if (drawnTable_ != nullptr)
+        state.setProperty(synth::module_file_keys::kWavetableDrawn, juce::JSON::toString(drawnState_, true), nullptr);
     copyXmlToBinary(*state.createXml(), destData);
 }
 
@@ -23,7 +25,7 @@ void WavetableOscillatorModule::getStateInformation(juce::MemoryBlock& destData)
 juce::var WavetableOscillatorModule::getExtraState() const {
     const juce::File file =
         pendingFile == juce::File() && missingFile != juce::File() ? missingFile : getWavetableFile();
-    if (file == juce::File() && wavetableFolder == juce::File() && formulaText_.isEmpty())
+    if (file == juce::File() && wavetableFolder == juce::File() && formulaText_.isEmpty() && drawnTable_ == nullptr)
         return {};
     juce::DynamicObject::Ptr state = new juce::DynamicObject();
     if (file != juce::File())
@@ -32,6 +34,8 @@ juce::var WavetableOscillatorModule::getExtraState() const {
         state->setProperty(synth::module_file_keys::kWavetableFolder, wavetableFolder.getFullPathName());
     if (formulaText_.isNotEmpty())
         state->setProperty(synth::module_file_keys::kWavetableFormula, formulaText_);
+    if (drawnTable_ != nullptr)
+        state->setProperty(synth::module_file_keys::kWavetableDrawn, drawnState_);
     return juce::var(state.get());
 }
 
@@ -42,6 +46,7 @@ juce::var WavetableOscillatorModule::getExtraState() const {
 void WavetableOscillatorModule::setExtraState(const juce::var& state) {
     missingFile = juce::File();
     restoreFormula(state.getProperty(synth::module_file_keys::kWavetableFormula, {}).toString());
+    restoreDrawnTable(state.getProperty(synth::module_file_keys::kWavetableDrawn, {}));
     if (auto* obj = state.getDynamicObject()) {
         const juce::String path = obj->getProperty(synth::module_file_keys::kWavetableFile).toString();
         if (path.isNotEmpty() && !deferWavetableLoad(juce::File(path)) && !loadWavetableFile(juce::File(path)))
@@ -86,6 +91,7 @@ void WavetableOscillatorModule::setStateInformation(const void* data, int sizeIn
 
     missingFile = juce::File();
     restoreFormula(state.getProperty(synth::module_file_keys::kWavetableFormula, juce::String()).toString());
+    restoreDrawnTable(juce::JSON::parse(state.getProperty(synth::module_file_keys::kWavetableDrawn, {}).toString()));
     if (path.isNotEmpty() && !loadWavetableFile(juce::File(path)))
         missingFile = juce::File(path);
 
@@ -98,7 +104,7 @@ void WavetableOscillatorModule::setStateInformation(const void* data, int sizeIn
 juce::File WavetableOscillatorModule::getWavetableFile() const {
     if (pendingFile != juce::File())
         return pendingFile;
-    if (formulaText_.isNotEmpty())
+    if (formulaText_.isNotEmpty() || drawnTable_ != nullptr)
         return {}; // the table a long formula replaces may still be the file's
     return messageLoadedTable != nullptr ? juce::File(messageLoadedTable->sourcePath) : juce::File();
 }
@@ -114,6 +120,7 @@ bool WavetableOscillatorModule::loadWavetableFile(const juce::File& file) {
     missingFile = juce::File();
     pendingFormula->cancel();
     formulaText_.clear();
+    forgetDrawnTable();
     messageLoadedTable = table;
     publishLoadedTable(std::move(table));
     return true;
@@ -142,6 +149,7 @@ bool WavetableOscillatorModule::deferWavetableLoad(const juce::File& file) {
                 return;
             module->pendingFormula->cancel();
             module->formulaText_.clear();
+            module->forgetDrawnTable();
             module->messageLoadedTable = table;
             module->publishLoadedTable(table);
         });
@@ -157,6 +165,7 @@ void WavetableOscillatorModule::setFormula(const synth::shapes::ShapeFormula& fo
     pendingFile = missingFile = juce::File();
     folderIndex = -1;
     formulaText_ = formula.getText();
+    forgetDrawnTable();
     // A bounce that a host starts on its own thread needs the sound now; the display's copy waits for the message
     // thread.
     const auto arrived = [this](TablePtr finished) {
