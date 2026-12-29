@@ -2,6 +2,7 @@
 // write the selection into the library.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "SnippetManager.h"
 #include "UI/Chrome/SaveSnippetDialog.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -13,7 +14,7 @@
 void MainComponent::promptSaveSnippet() {
     const int selectionCount = graphEditor.getSelectionCount();
     if (selectionCount == 0) {
-        statusBar.showMessage("Select one or more modules first (Shift+drag on the canvas)");
+        statusBar.showMessage("Select one or more modules first (" + platformCommandKeyName() + "+drag on the canvas)");
         return;
     }
 

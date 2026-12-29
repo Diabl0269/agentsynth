@@ -520,6 +520,7 @@ add_executable(Tests
     Project/SnippetManager/SnippetManagerPersistenceTests.cpp
     Project/SnippetManager/SnippetManagerCardLayoutTests.cpp
     UI/Graph/MultiSelectTests.cpp
+    UI/MultiSelectGestureTests.cpp
     UI/Graph/ModuleStepOrderTests.cpp
     UI/Graph/CardNavigationTests.cpp
     Macros/MacroGroupController/MacroGroupControllerTests.cpp

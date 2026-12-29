@@ -108,7 +108,7 @@ Holding a drag at the edge of the canvas view pans the canvas (`CanvasEdgeScroll
 | module card body (plain, Ctrl, Cmd) | `ModuleComponent::mouseDown` (`beginCardDrag`) | a synthetic `mouseDrag` on the card |
 | folded macro card body | `MacroCardComponent::mouseDown` (`beginCardDrag`) | a synthetic `mouseDrag` on the card |
 | cable from a jack or an input knob's landing dot | `GraphEditor::beginConnectionDrag` (`beginCableDrag`) | `GraphEditor::dragConnection` at the pointer |
-| selection box (Shift-drag) | `GraphEditor::beginMarquee` (`beginCanvasDrag`) | a synthetic `GraphEditor::mouseDrag` |
+| selection box (Cmd-drag) | `GraphEditor::beginMarquee` (`beginCanvasDrag`) | a synthetic `GraphEditor::mouseDrag` |
 | expanded macro's name chip (and the hull-drag preference) | `GraphEditor::mouseDown` (`beginCanvasDrag`) | a synthetic `GraphEditor::mouseDrag` |
 | card from the module library or sound browser | `GraphEditor::itemDragEnter` (`beginLibraryDrag`) | a synthetic `itemDragMove` |
 | control outline, group handle or Add control row of the on-card layout editor | `CardLayoutOnCardEditorFollow.cpp` (`beginPointerDrag`) on the first drag event | the editor's own drag handler at the pointer |

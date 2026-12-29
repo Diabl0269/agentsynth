@@ -325,7 +325,7 @@ private:
     juce::Point<int> marqueeAnchor_;
     juce::Rectangle<int> marqueeRect_;
     bool marqueeActive_ = false;
-    bool marqueeArmed_ = false; // Shift was down at mouseDown -- this gesture can only ever be a marquee
+    bool marqueeArmed_ = false; // Cmd was down at mouseDown -- this gesture can only ever be a marquee
     bool marqueeAdditive_ = false;
 
     // Pan state (ControllerSurfaceMarquee.cpp): a plain press on empty space is pan-or-click,

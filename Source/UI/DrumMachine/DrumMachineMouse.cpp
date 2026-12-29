@@ -45,7 +45,7 @@ void DrumMachineComponent::mouseDown(const juce::MouseEvent& e) {
     focus_ = *cell;
     const int pitch = getLanePitch(cell->row);
     if (pitch >= 0 && e.mods.isCommandDown()) {
-        beginBoxSelect(*cell, e.getPosition());
+        beginBoxSelect(*cell, e.getPosition(), e.mods.isShiftDown());
         repaint();
         return;
     }
