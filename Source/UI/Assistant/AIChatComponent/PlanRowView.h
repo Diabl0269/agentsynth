@@ -2,22 +2,24 @@
 
 #include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "ChatNameLinks.h"
+#include "PlanDisplayText.h"
 #include "UI/Theme/Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
 
 namespace synth {
 
-// One change of an edit plan, on one line: "Filter 1   Cutoff   2.0 kHz -> 800 Hz", the old value dimmed and struck
-// through, the new one in the accent. The part and the setting give way (with an ellipsis) before the values do. To a
-// screen reader the row reads "Filter 1, Cutoff, 2.0 kHz to 800 Hz". Not a Tab stop: the card's Tab order is its
+// The words of one change of an edit plan: a bold subject and its detail ("Filter Cutoff 2.0 kHz -> 800 Hz" with the
+// old value dimmed, "Bass 16 notes, bars 1-4"), wrapped to the width, and under it the muted reason when the app did
+// something on its own. The group the row sits in says added, removed or updated, so the words do not. To a screen
+// reader the row reads "Filter 1, Cutoff, 2.0 kHz to 800 Hz". Not a Tab stop: the card's Tab order is its
 // buttons. The part's name is a link when it is exactly the name of a card, track or clip of the open project
 // (ChatNameLinks.h): underlined, hover lights the part, a click selects it, a double click shows it, Cmd adds it; only
-// that text takes the mouse, the rest of the row stays click-through; the pointer anywhere on the row (its setting, its
-// values) lights the part too, heard through a listener on the row's parent, never by the row taking the mouse.
+// that text takes the mouse, the rest of the row stays click-through; the pointer anywhere on the row lights the part
+// too, heard through a listener on the row's parent, never by the row taking the mouse.
 class PlanRowView : public juce::Component {
 public:
-    static constexpr int kHeight = 20;
+    static constexpr int kHeight = 20; // a one-line row
 
     PlanRowView(const PlanChangeRow& row, int index)
         : row_(row) {
@@ -67,18 +69,21 @@ public:
             parts.add(row_.before + " to " + row_.after);
         else
             parts.add(row_.after);
+        parts.add(plantext::capitalised(row_.reason));
         parts.removeEmptyStrings();
         return parts.joinIntoString(", ");
     }
 
+    /** The height the row needs at `width`: kHeight, or more when its words or its reason wrap. */
+    int heightFor(int width) const {
+        const auto main = layoutOf(words(), width);
+        int height = juce::jmax(kHeight, juce::roundToInt(std::ceil(main.getHeight())) + 4);
+        if (row_.reason.isNotEmpty())
+            height += juce::roundToInt(std::ceil(layoutOf(reasonWords(), width).getHeight()));
+        return height;
+    }
+
     void paint(juce::Graphics& g) override {
-        const juce::Font font(12.0f);
-        const juce::Font bold(12.0f, juce::Font::bold);
-        auto area = getLocalBounds();
-        const auto m = measure();
-        g.setFont(bold);
-        g.setColour(colours_.textPrimary);
-        g.drawText(row_.part, area.removeFromLeft(m.partWidth), juce::Justification::centredLeft, true);
         if (const auto text = linkArea(); !text.isEmpty()) {
             const auto box = text.toFloat();
             if (lit_) {
@@ -88,42 +93,57 @@ public:
             g.setColour(colours_.accent.withAlpha(lit_ ? 1.0f : 0.8f));
             g.fillRect(box.getX(), box.getBottom() - (lit_ ? 2.0f : 1.0f), box.getWidth(), lit_ ? 2.0f : 1.0f);
         }
-        g.setFont(font);
-        g.setColour(colours_.textMuted);
-        g.drawText(row_.setting, area.removeFromLeft(m.settingWidth), juce::Justification::centredLeft, true);
-        area.removeFromLeft(4);
-        if (row_.before.isNotEmpty()) {
-            auto beforeArea = area.removeFromLeft(m.beforeWidth + 2);
-            g.setColour(colours_.textMuted.withMultipliedAlpha(0.7f));
-            g.drawText(row_.before, beforeArea, juce::Justification::centredLeft, true);
-            const float y = (float)beforeArea.getCentreY();
-            g.drawLine((float)beforeArea.getX(), y, (float)beforeArea.getX() + (float)m.beforeWidth, y, 1.0f);
-            g.setColour(colours_.textMuted);
-            g.drawText(" -> ", area.removeFromLeft(m.arrow), juce::Justification::centred, false);
+        const auto main = layoutOf(words(), getWidth());
+        const float top = main.getNumLines() > 1 ? 2.0f : ((float)kHeight - main.getHeight()) * 0.5f;
+        main.draw(g, {0.0f, top, (float)getWidth(), main.getHeight()});
+        if (row_.reason.isNotEmpty()) {
+            const auto second = layoutOf(reasonWords(), getWidth());
+            const float below = juce::jmax((float)kHeight, std::ceil(main.getHeight()) + 4.0f);
+            second.draw(g, {0.0f, below - 2.0f, (float)getWidth(), second.getHeight()});
         }
-        g.setColour(colours_.accent);
-        g.drawText(row_.after, area, juce::Justification::centredLeft, true);
     }
 
 private:
-    struct Metrics {
-        int partWidth = 0, settingWidth = 0, beforeWidth = 0, arrow = 0;
-    };
-    static int width(const juce::Font& f, const juce::String& text) {
-        return juce::GlyphArrangement::getStringWidthInt(f, text);
+    static juce::Font bold() { return juce::Font(12.0f, juce::Font::bold); }
+
+    // What the group already says ("added", "New module") is left out.
+    juce::AttributedString words() const {
+        juce::AttributedString text;
+        text.setWordWrap(juce::AttributedString::byWord);
+        text.append(row_.part, bold(), colours_.textPrimary);
+        const auto detail = row_.effect == planplace::Effect::changed ? colours_.textPrimary : colours_.textMuted;
+        const auto add = [&](const juce::String& next, juce::Colour colour) {
+            if (next.isNotEmpty())
+                text.append(" " + next, juce::Font(12.0f), colour);
+        };
+        if (row_.setting != "New module" && row_.setting != "Module") {
+            // A changed setting belongs to the subject ("Filter Cutoff"), so it is bold like the part.
+            if (row_.before.isNotEmpty() && row_.setting.isNotEmpty())
+                text.append(" " + row_.setting, bold(), colours_.textPrimary);
+            else
+                add(row_.setting, detail);
+        }
+        if (row_.before.isNotEmpty()) {
+            add(row_.before, colours_.textMuted);
+            add(juce::String::fromUTF8("\xE2\x86\x92"), colours_.textMuted);
+            add(row_.after, detail);
+        } else if (row_.after != "added" && row_.after != "removed") {
+            add(row_.after, detail);
+        }
+        return text;
     }
-    // The values keep their room; part and setting share what is left.
-    Metrics measure() const {
-        const juce::Font font(12.0f);
-        const juce::Font bold(12.0f, juce::Font::bold);
-        Metrics m;
-        m.arrow = row_.before.isNotEmpty() ? width(font, " -> ") : 0;
-        m.beforeWidth = row_.before.isNotEmpty() ? width(font, row_.before) : 0;
-        const int valuesWidth = m.beforeWidth + m.arrow + width(font, row_.after);
-        const int labelsRoom = juce::jmax(24, getWidth() - valuesWidth - 8);
-        m.partWidth = juce::jmin(width(bold, row_.part) + 12, labelsRoom * 2 / 5);
-        m.settingWidth = juce::jmin(width(font, row_.setting) + 12, labelsRoom - m.partWidth);
-        return m;
+
+    juce::AttributedString reasonWords() const {
+        juce::AttributedString text;
+        text.setWordWrap(juce::AttributedString::byWord);
+        text.append(plantext::capitalised(row_.reason), juce::Font(10.0f), colours_.textMuted);
+        return text;
+    }
+
+    static juce::TextLayout layoutOf(const juce::AttributedString& text, int width) {
+        juce::TextLayout layout;
+        layout.createLayout(text, (float)juce::jmax(24, width));
+        return layout;
     }
 
     // The part when its name is exactly one part of the open project's (never when it is ambiguous or unknown).
@@ -138,8 +158,8 @@ private:
     juce::Rectangle<int> linkArea() const {
         if (!link())
             return {};
-        const int text = juce::jmin(width(juce::Font(12.0f, juce::Font::bold), row_.part), measure().partWidth - 2);
-        return {0, (getHeight() - 14) / 2, juce::jmax(0, text), 14};
+        const int text = juce::jmin(juce::GlyphArrangement::getStringWidthInt(bold(), row_.part), getWidth());
+        return {0, (kHeight - 14) / 2, juce::jmax(0, text), 14};
     }
 
     void setLit(bool lit) {

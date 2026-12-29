@@ -3,9 +3,13 @@
 // a setting its module lacks, or on a repeated id is skipped; a value outside the range is clamped; and the plan is
 // still refused for too many bad details, for a bad detail that leaves no notes, and with the response's own op index
 // in the message.
+#include "AI/AIIntegrationService/AIIntegrationServiceInternal.h"
 #include "AIIntegrationServiceTestFixture.h"
+#include "AppUndoManager.h"
+#include "Modules/FilterModule.h"
 #include "PlanFakeHost.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Timeline/TimelineOps.h"
 
 namespace synth {
 
@@ -310,6 +314,131 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, AnEnvelopeIdThatRepeatsAPatchNod
         "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator", "instrumentId": 100,
           "envelope": {"id": 1, "params": {"attack": 0.01}}}]})"));
     ASSERT_TRUE(preview.ok) << preview.message;
+}
+
+} // namespace synth
+
+namespace synth {
+
+// The rows an edit plan's card lists: the kind of each change (patch and timeline), where a note lands (its row, or
+// the "Not done" line), what goes with a removed module, and a plan too long to list.
+
+namespace {
+
+using Effect = planplace::Effect;
+
+int countOf(const std::vector<PlanChangeRow>& rows, Effect effect) {
+    int count = 0;
+    for (const auto& row : rows)
+        count += row.effect == effect ? 1 : 0;
+    return count;
+}
+
+juce::var chorusPatch(bool withChorus) {
+    return juce::JSON::parse(
+        juce::String(R"({"nodes":[{"id":1,"uuid":"a","type":"Oscillator"},{"id":3,"uuid":"c","type":"Audio Output"})") +
+        (withChorus ? R"(,{"id":2,"uuid":"b","type":"Chorus"}],"connections":[)"
+                      R"({"src":1,"srcPort":0,"dst":2,"dstPort":0},{"src":2,"srcPort":0,"dst":3,"dstPort":0}]})"
+                    : R"(],"connections":[]})"));
+}
+
+} // namespace
+
+class AIIntegrationServicePlanRowsTest : public AIIntegrationServiceTest {
+protected:
+    void SetUp() override {
+        AIIntegrationServiceTest::SetUp();
+        host = std::make_unique<PlanFakeHost>(doc, *graph);
+        service->setTimelineContext(&doc, nullptr);
+        service->setTimelineOpsHost(host.get());
+    }
+    ProjectEditResult preview(const char* json) {
+        const auto result = service->previewProjectEdit(juce::JSON::parse(json));
+        EXPECT_TRUE(result.ok) << result.message;
+        return result;
+    }
+    TimelineDoc doc;
+    std::unique_ptr<PlanFakeHost> host;
+};
+
+TEST_F(AIIntegrationServicePlanRowsTest, TimelineChangesAreRowsAndADroppedCurveIsNotDone) {
+    const auto result = preview(R"({"mode":"merge","nodes":[],"connections":[],"timelineOps":[
+        {"op":"addInstrumentTrack","name":"Bass","instrument":"Oscillator","inserts":[{"type":"Filter","id":7002}]},
+        {"op":"placeClips","track":"Bass","clips":[{"startBeat":0,"lengthBeats":4,"notes":[
+            {"startBeat":0,"lengthBeats":1,"pitch":36,"velocity":100}]}]},
+        {"op":"setTempo","bpm":100},
+        {"op":"writeLane","nodeId":7002,"paramId":"wobble","points":[{"beat":0,"value":1}]}]})");
+
+    ASSERT_EQ(result.changeRows.size(), 3u);
+    EXPECT_EQ(result.changeRows[0].effect, Effect::added);
+    EXPECT_EQ(result.changeRows[0].kind, songsteps::StepKind::track);
+    EXPECT_EQ(result.changeRows[1].effect, Effect::added);
+    EXPECT_TRUE(result.changeRows[1].setting.contains("bar 1")) << result.changeRows[1].setting;
+    EXPECT_FALSE(result.changeRows[1].setting.contains("beat")) << result.changeRows[1].setting;
+    EXPECT_EQ(result.changeRows[2].effect, Effect::changed);
+    EXPECT_EQ(result.patchLineCount, result.previewLines.size()) << "the rows stand in for every sentence";
+    EXPECT_TRUE(result.notDone.startsWith("Not done: ")) << result.notDone;
+}
+
+TEST_F(AIIntegrationServicePlanRowsTest, AReplacingPatchSaysWhatItRemovesAboveWhatItAdds) {
+    graph->addNode(std::make_unique<FilterModule>());
+    const auto result = preview(R"({"mode":"replace","nodes":[{"id":1,"type":"Oscillator"},
+        {"id":2,"type":"Audio Output"}],"connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})");
+
+    ASSERT_FALSE(result.changeRows.empty());
+    EXPECT_EQ(result.changeRows[0].effect, Effect::removed);
+    EXPECT_EQ(result.changeRows[0].part, "Current patch");
+    EXPECT_GE(countOf(result.changeRows, Effect::added), 2);
+}
+
+TEST_F(AIIntegrationServicePlanRowsTest, CablesLostWithAModuleFoldIntoItsRow) {
+    projectedit::RunResult run;
+    run.merge = true;
+    run.patchBefore = chorusPatch(true);
+    run.patchAfter = chorusPatch(false);
+    const auto rows = projectedit::buildChangeRows(run, *graph);
+
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].effect, Effect::removed);
+    EXPECT_EQ(rows[0].setting, "and its 2 cables");
+}
+
+TEST_F(AIIntegrationServicePlanRowsTest, ANoteLandsOnTheRowOfItsOp) {
+    projectedit::RunResult run;
+    run.effects.push_back({Effect::added, songsteps::StepKind::automation, "Filter cutoff", "bars 1-4", 2});
+    run.notes.push_back({projectedit::PlanNote::Kind::Clamped, {}, "a value was moved into range", 2});
+    const auto rows = projectedit::buildChangeRows(run, *graph);
+
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].reason, "a value was moved into range");
+}
+
+TEST_F(AIIntegrationServicePlanRowsTest, AModuleTheAppSwitchedOnIsAnUpdatedRow) {
+    auto node = graph->addNode(std::make_unique<FilterModule>());
+    projectedit::RunResult run;
+    run.notes.push_back({projectedit::PlanNote::Kind::Repaired,
+                         {},
+                         projectedit::kChangedWasOff,
+                         -1,
+                         AIStateMapper::ensureNodeUuid(node.get()),
+                         true});
+    const auto rows = projectedit::buildChangeRows(run, *graph);
+
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].effect, Effect::changed);
+    EXPECT_EQ(rows[0].before, "Off");
+    EXPECT_EQ(rows[0].after, "On");
+    EXPECT_EQ(rows[0].reason, projectedit::kChangedWasOff);
+}
+
+TEST_F(AIIntegrationServicePlanRowsTest, PastTheLimitEachKindIsOneRowWithItsCount) {
+    projectedit::RunResult run;
+    for (int i = 0; i < 30; ++i)
+        run.effects.push_back({Effect::added, songsteps::StepKind::module, "Module", {}, i});
+    const auto rows = projectedit::buildChangeRows(run, *graph);
+
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].part, "30 modules");
 }
 
 } // namespace synth

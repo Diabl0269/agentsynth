@@ -13,6 +13,8 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineOps.cpp
     Source/Timeline/TimelineOpsClear.cpp
     Source/Timeline/TimelineOpsClear.h
+    Source/Timeline/TimelineOpsEffects.cpp
+    Source/Timeline/TimelineOpsEffects.h
     Source/Timeline/TimelineOps.h
     Source/Timeline/TimelineOpsLaneRepair.cpp
     Source/Timeline/TimelineOpsLaneRepair.h

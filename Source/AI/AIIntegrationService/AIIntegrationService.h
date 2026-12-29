@@ -50,6 +50,8 @@ struct PlanChangeRow {
     juce::String before;  // empty for something added
     juce::String after;   // "added" / "removed" for a module or cable
     songsteps::StepKind kind = songsteps::StepKind::settings; // the icon
+    planplace::Effect effect = planplace::Effect::changed;    // the group the card lists it in
+    juce::String reason = {};                                 // the muted second line: why the app did this
 };
 
 /** The outcome of previewing or applying one edit plan (a patch plus a sibling "timelineOps" list). */
@@ -69,9 +71,9 @@ struct ProjectEditResult {
     juce::StringArray notes;
     int skippedCount = 0;
     int adjustedCount = 0;
-    // The patch phase as one row per change (a merge's diff, a replace's new modules), for the card; empty when the
-    // plan carries no patch, changes nothing in it, or changes more than the card lists. `patchLineCount` of the first
-    // previewLines (0 or 1) describe that same phase in a sentence, which the rows stand in for.
+    juce::String notDone; // the one "Not done" line for dropped automation curves; empty without any
+    // Every change the plan makes as one row each, for the card. `patchLineCount` of the first previewLines are
+    // sentences the rows stand in for: all of them when there are rows.
     std::vector<PlanChangeRow> changeRows;
     int patchLineCount = 0;
     juce::String intro;          // the chat's line above the card, when the plan has its own; else empty

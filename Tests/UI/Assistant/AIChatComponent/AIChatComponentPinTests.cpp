@@ -380,8 +380,9 @@ TEST_F(AIChatComponentTest, ARemovedMenuHandlerTakesTheClipDragHandlerWithIt) {
 
 TEST_F(PinsInTheApp, ShiftTabReachesTheChipsLeftAndRightWalkThemAndBackspaceTakesOne) {
     askAboutClip(first);
-    askAboutClip(second);
     auto& panel = mc_->getAiChatComponent();
+    panel.askAboutSelection({*sc::presetPart("Night Bass")}); // another kind, so a second chip
+    synth::test::flushMessageQueue();
     ASSERT_TRUE(panel.getInputFieldForTesting().hasKeyboardFocus(true));
     auto& row = *chips().chipRow;
     const auto focused = [] { return juce::Component::getCurrentlyFocusedComponent(); };
@@ -400,7 +401,7 @@ TEST_F(PinsInTheApp, ShiftTabReachesTheChipsLeftAndRightWalkThemAndBackspaceTake
     press(juce::KeyPress(juce::KeyPress::leftKey));
     EXPECT_EQ(focused(), &row.chip(0));
     press(juce::KeyPress(juce::KeyPress::backspaceKey));
-    EXPECT_EQ(chips().pinTexts(), "Clip: Verse, bars 3");
+    EXPECT_EQ(chips().pinTexts(), "Preset: Night Bass");
     EXPECT_EQ(focused(), &row.chip(0)) << "the keys move to the next chip";
     EXPECT_NE(mc_->getTimelineDoc().getClip(first), nullptr) << "no clip was deleted";
     EXPECT_NE(mc_->getTimelineDoc().getClip(second), nullptr) << "no clip was deleted";

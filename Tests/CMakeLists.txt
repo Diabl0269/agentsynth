@@ -352,6 +352,7 @@ add_executable(Tests
     UI/Assistant/AIChatComponent/AIChatComponentHistoryTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentLargeHistoryTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentEditPlanTests.cpp
+    UI/Assistant/AIChatComponent/AIChatComponentEditPlanGroupsTests.cpp
     UI/Assistant/AIChatComponent/AIChatAccessibilityTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentExportTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentBuildAgainTests.cpp

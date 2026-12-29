@@ -1,0 +1,68 @@
+# An edit plan lists its changes in an Added, a Removed and an Updated block with their counts. Past six rows the blocks
+# show their first two (removals all); "Show all 8 changes" is one arrow key back from Show details, opens with a glide on Return and
+# reads "Show less". A dropped automation curve is the one "Not done" line under the blocks.
+record: true
+motion: true
+test_account: true
+save_project: ai edit plan groups
+save_project_chat: true
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1400}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Bass","instrument":"Oscillator","inserts":[{"type":"Filter","id":7002}]},{"op":"placeClips","track":"Bass","clips":[{"startBeat":0,"lengthBeats":4,"notes":[{"startBeat":0,"lengthBeats":1,"pitch":36,"velocity":100}]},{"startBeat":8,"lengthBeats":4,"notes":[{"startBeat":0,"lengthBeats":1,"pitch":38,"velocity":100}]}]},{"op":"addTrack","kind":"midi","name":"Keys"},{"op":"addTrack","kind":"midi","name":"Lead"},{"op":"addMarker","beat":0,"name":"Intro"},{"op":"addMarker","beat":16,"name":"Drop"},{"op":"clearRange","startBeat":8,"endBeat":12,"tracks":["Bass"]},{"op":"setTempo","bpm":100},{"op":"writeLane","nodeId":7002,"paramId":"wobble","points":[{"beat":0,"value":1}]}]}'}
+  - click: {id: "Message to the AI assistant", instant: "the message box takes the caret and focus ring at once"}
+  - type: {text: "a bass part"}
+  - key: {keys: return}
+  - expect: {id: planFold, contains: {title: "Show all 8 changes"}, within_ms: 8000}
+  - expect: {id: "planGroup:added", contains: {title: "Added, 6"}}
+  - expect: {id: "planGroup:removed", contains: {title: "Removed, 1"}}
+  - expect: {id: "planGroup:changed", contains: {title: "Updated, 1"}}
+  - expect: {id: planNotDone, showing: true}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: three-blocks-folded}
+  - mark: {check: 3, name: not-done-line}
+  # The keys go to Show details (the fold is the Tab stop before it), Up steps back to the fold, Return opens it.
+  - click: {id: "Show details"}
+  - wait: {settleMs: 700}
+  - key: {keys: up, instant: "the focus ring moves at once"}
+  - expect: {id: planFold, hasFocus: true, within_ms: 2000}
+  - mark: {check: 2, name: fold-focused}
+  - glide: {name: fold-open, do: {key: {keys: return}}}
+  - expect: {id: planFold, contains: {title: "Show less"}, within_ms: 2000}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: all-shown}
+  # The open card in every theme (the marks and count text have to read in each).
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: theme-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: theme-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: theme-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: theme-daylight}
+  # The folded card (three blocks, the Not done line) in every theme.
+  - click: {id: planFold}
+  - expect: {id: planFold, contains: {title: "Show all 8 changes"}, within_ms: 2000}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: folded-daylight}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: folded-warm}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: folded-neon}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: folded-obsidian}
