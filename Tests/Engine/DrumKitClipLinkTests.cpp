@@ -227,6 +227,34 @@ TEST(DrumKitClipLink, TheTwoParametersComeLastSaveAndStayOutOfTheAssistantsView)
     EXPECT_EQ(reloaded.trackIn().linkedDrumKitCount(), 1) << "a loaded project is linked at once";
 }
 
+// Keys played live and a cabled sequencer both reach the kit as plain MIDI, so the kit itself must play every one.
+TEST(DrumKitClipLink, NotesThatReachTheKitByCableOrByHandAreNeverThinned) {
+    const auto at = [](float density, float variation) {
+        DrumKitModule kit;
+        dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(&kit, DrumKitModule::kClipDensityId))
+            ->setValueNotifyingHost(density);
+        dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(&kit, DrumKitModule::kClipVariationId))
+            ->setValueNotifyingHost(variation);
+        kit.setRateAndBufferSizeDetails(kRate, 512);
+        kit.prepareToPlay(kRate, 512);
+        int hits = 0;
+        for (int i = 0; i < 16; ++i) {
+            juce::AudioBuffer<float> audio(std::max(kit.getTotalNumInputChannels(), kit.getTotalNumOutputChannels()),
+                                           512);
+            audio.clear();
+            juce::MidiBuffer midi;
+            midi.addEvent(juce::MidiMessage::noteOn(10, i % 2 == 0 ? 36 : 42, (juce::uint8)(i < 8 ? 100 : 30)), 0);
+            kit.processBlock(audio, midi);
+        }
+        for (int pad = 0; pad < synth::drums::kMaxPads; ++pad)
+            hits += (int)synth::drums::padHitCount(kit.padHitWord(pad));
+        return hits;
+    };
+    EXPECT_EQ(at(0.5f, 0.0f), 16);
+    EXPECT_EQ(at(0.0f, 0.0f), 16);
+    EXPECT_EQ(at(0.0f, 1.0f), 16);
+}
+
 // The same bar at the clip's own Density 50, 20 and 80. With AGENTSYNTH_PROOF_DIR set each is also written there
 // as a file of its own to listen to.
 TEST(DrumKitClipLink, TheSameBeatHasFewerHitsAt20AndMoreAt80) {

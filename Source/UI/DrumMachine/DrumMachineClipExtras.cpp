@@ -10,6 +10,7 @@
 #include "Transport/TransportService.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/ModuleViews/StepGrid/StepGridTools.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <set>
 #include <utility>
