@@ -2,6 +2,7 @@
 // rather than jump. Frames are stepped by hand, since no VBlank reaches an off-screen canvas.
 #include "SnapshotsCardRig.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -152,15 +153,15 @@ TEST_F(SnapshotsMotion, ANewDotUnderABlendTakesTheRingAndItsKnobsThereInOneGlide
     EXPECT_NEAR(synth::ui::drawnProportionOf(knob), from, 0.01) << "and so does its knob";
     EXPECT_NEAR(knob.getValue(), 0.9, 0.01) << "while the value is final";
     map.stepMoveGlideForTest(0.0);
-    knob.valueGlide()->stepForTest(0.0);
+    synth::ui::valueGlideOf(knob)->stepForTest(0.0);
     map.stepMoveGlideForTest(60.0);
-    knob.valueGlide()->stepForTest(60.0);
+    synth::ui::valueGlideOf(knob)->stepForTest(60.0);
     const double ring = map.getDrawnCursor().x, turned = synth::ui::drawnProportionOf(knob);
     EXPECT_GT(ring, 0.55);
     EXPECT_LT(ring, 0.89);
     EXPECT_NEAR(turned, ring, 0.05) << "the knob turns with the ring";
     map.stepMoveGlideForTest(kLongMs);
-    knob.valueGlide()->stepForTest(kLongMs);
+    synth::ui::valueGlideOf(knob)->stepForTest(kLongMs);
     EXPECT_NEAR(map.getDrawnCursor().x, 0.9f, 0.01f);
     EXPECT_NEAR(synth::ui::drawnProportionOf(knob), 0.9, 0.01);
 }
