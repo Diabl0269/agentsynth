@@ -463,6 +463,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, c
         return {};
 
     return applyMutation([&]() -> std::pair<ClipId, ClipId> {
+        noteSyncTempo(song != nullptr ? song->map : nullptr);
         const double rightStart = clip->startBeat + atBeat;
         const double rightLength = clip->lengthBeats - atBeat;
         const juce::String rightName = clip->name;

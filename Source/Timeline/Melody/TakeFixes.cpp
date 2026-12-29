@@ -12,6 +12,7 @@ namespace {
 struct Fragment {
     CutNote cut;
     std::vector<std::size_t> sources;
+    double heardStart = 0.0, heardEnd = 0.0; // seconds of audio, which clean up's thresholds are measured in
 };
 
 double lengthOf(const CutNote& note) { return std::max(0.0, note.endSec - note.startSec); }
@@ -22,9 +23,11 @@ int velocityFor(float rmsDb) {
     return (int)std::lround(60.0 + t * 60.0);
 }
 
+double heardLengthOf(const Fragment& f) { return std::max(0.0, f.heardEnd - f.heardStart); }
+
 // How near in pitch two pieces must be to be one note. A sung semitone step is often a little under a semitone.
-double joinLimit(const CutNote& a, const CutNote& b) {
-    return std::min(lengthOf(a), lengthOf(b)) < kStrayNoteSec ? kJoinSemitones : kJoinNotesSemitones;
+double joinLimit(const Fragment& a, const Fragment& b) {
+    return std::min(heardLengthOf(a), heardLengthOf(b)) < kStrayNoteSec ? kJoinSemitones : kJoinNotesSemitones;
 }
 
 // Joins fragments of one note (length-weighted pitch and level), then drops what is still too short to be one.
@@ -33,23 +36,24 @@ std::vector<Fragment> cleanedUp(const std::vector<Fragment>& notes) {
     for (const auto& next : notes) {
         if (!joined.empty()) {
             auto& last = joined.back();
-            if (next.cut.startSec - last.cut.endSec < kJoinGapSec &&
-                std::abs((double)next.cut.midi - (double)last.cut.midi) < joinLimit(last.cut, next.cut)) {
+            if (next.heardStart - last.heardEnd < kJoinGapSec &&
+                std::abs((double)next.cut.midi - (double)last.cut.midi) < joinLimit(last, next)) {
                 const double a = lengthOf(last.cut), b = lengthOf(next.cut);
                 if (a + b > 0.0) {
                     last.cut.midi = (float)((a * last.cut.midi + b * next.cut.midi) / (a + b));
                     last.cut.rmsDb = (float)((a * last.cut.rmsDb + b * next.cut.rmsDb) / (a + b));
                 }
                 last.cut.endSec = std::max(last.cut.endSec, next.cut.endSec);
+                last.heardEnd = std::max(last.heardEnd, next.heardEnd);
                 last.sources.insert(last.sources.end(), next.sources.begin(), next.sources.end());
                 continue;
             }
         }
         joined.push_back(next);
     }
-    joined.erase(
-        std::remove_if(joined.begin(), joined.end(), [](const Fragment& f) { return lengthOf(f.cut) < kStrayNoteSec; }),
-        joined.end());
+    joined.erase(std::remove_if(joined.begin(), joined.end(),
+                                [](const Fragment& f) { return heardLengthOf(f) < kStrayNoteSec; }),
+                 joined.end());
     return joined;
 }
 
@@ -147,8 +151,10 @@ void easeTowardsSung(std::vector<PlacedNote>& snapped, const HumTake& take, doub
 
 std::vector<PlacedNote> placeTake(const HumTake& take) {
     std::vector<Fragment> notes;
-    for (std::size_t i = 0; i < take.notes.size(); ++i)
-        notes.push_back({take.notes[i], {i}});
+    for (std::size_t i = 0; i < take.notes.size(); ++i) {
+        const auto [start, end] = take.heardSpan(i);
+        notes.push_back({take.notes[i], {i}, start, end});
+    }
     if (take.settings.cleanUp)
         notes = cleanedUp(notes);
     if (take.settings.fixOctaves)
@@ -190,6 +196,7 @@ HumTake makeHumTake(std::vector<CutNote> notes, const MelodyOptions& options) {
     // beat each was heard on, and every later fix places them there too. After the key, which weighs real durations.
     if (options.beatAtSeconds)
         for (auto& note : notes) {
+            take.heard.emplace_back(note.startSec, note.endSec);
             // A tempo map's round trip can land a hair before 0, which the saved form refuses.
             note.startSec = std::max(0.0, options.beatAtSeconds(note.startSec) * options.secondsPerBeat);
             note.endSec = options.beatAtSeconds(note.endSec) * options.secondsPerBeat;

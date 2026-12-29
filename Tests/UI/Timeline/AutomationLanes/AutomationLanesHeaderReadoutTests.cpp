@@ -57,11 +57,14 @@ struct ReadoutLanes : LanesPanel {
         e->mouseUp(makeClickEvent(*e, p, leftButton()));
     }
     static juce::String text(AutomationLaneHeaderComponent* h) { return h->getReadout().getDisplayedText(); }
-    // Whether any pixel of the painted slot is (nearly) `colour`.
+    // Whether any pixel of the painted slot is (nearly) `colour`. Painted at four times its size, so the small text
+    // has fully covered pixels whatever the platform's rasteriser does to a thin stroke.
     static bool paintsColour(AutomationLaneHeaderComponent* h, juce::uint32 colour) {
         auto& readout = h->getReadout();
-        juce::Image image(juce::Image::ARGB, readout.getWidth(), readout.getHeight(), true, juce::SoftwareImageType());
+        juce::Image image(juce::Image::ARGB, readout.getWidth() * 4, readout.getHeight() * 4, true,
+                          juce::SoftwareImageType());
         juce::Graphics g(image);
+        g.addTransform(juce::AffineTransform::scale(4.0f));
         readout.paintEntireComponent(g, false);
         const juce::Colour want(colour);
         for (int y = 0; y < image.getHeight(); ++y)

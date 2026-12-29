@@ -522,7 +522,8 @@ void TimelineDoc::syncSections() {
         for (const auto& job : jobs) {
             auto* track = findTrack(job.track->id);
             for (const auto target : job.targets) {
-                stampTrack(*track, now.at(job.source.value), getPlacement(target)->startBeat, section.lengthBeats);
+                stampTrack(*track, contentForSibling(now.at(job.source.value), track->id, job.source, target),
+                           getPlacement(target)->startBeat, section.lengthBeats);
                 rewritten.insert(target.value);
                 if (std::find(lastStampedPlacements.begin(), lastStampedPlacements.end(), target) ==
                     lastStampedPlacements.end())
@@ -546,6 +547,7 @@ void TimelineDoc::syncSections() {
             storedStale.erase(section.id.value);
         }
     }
+    pendingSyncTempo.reset();
 }
 
 // ---------------------------------------------------------------- the scope --
