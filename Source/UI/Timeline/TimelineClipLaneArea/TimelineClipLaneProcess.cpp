@@ -204,12 +204,36 @@ void ClipProcess::sync() {
 // The part of the asset an audio clip shows as drawn: the live edge drag's preview, and, while a trimmed left edge
 // glides to it (a snapped drag step, an undo or redo), the window that keeps the waveform still under the edge.
 synth::Clip ClipProcess::drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect,
-                                     juce::Rectangle<int> restingRect) const {
+                                     juce::Rectangle<int> restingRect, double& playRate) const {
     synth::Clip look = clip;
+    playRate = 1.0;
+    // Under a tempo change the picture depends on where the clip sits, so a move is drawn from where it will land.
+    if (lane_.dragMode_ == TimelineClipLaneArea::DragMode::Move && lane_.songTempo().varies()) {
+        const auto geometry = lane_.effectiveGeometryFor(clip);
+        look.startBeat = geometry.start;
+        look.lengthBeats = geometry.length;
+    }
     if (const auto preview = lane_.resizePreviewFor(clip)) {
         look.startBeat = preview->startBeat;
         look.lengthBeats = preview->lengthBeats;
         look.sourceStartSeconds = preview->sourceStartSeconds;
+    }
+    // A stretch keeps the part of the file and plays it over the new span: what the drop will sound like.
+    const bool resizing = lane_.dragMode_ == TimelineClipLaneArea::DragMode::ResizeLeft ||
+                          lane_.dragMode_ == TimelineClipLaneArea::DragMode::ResizeRight;
+    if (resizing && lane_.activeClip_ == clip.id && lane_.dragSizingMode() == synth::ClipSizingMode::Stretch &&
+        clip.lengthBeats > 0.0) {
+        if (clip.sourceBpm > 0.0) {
+            look.sourceBpm *= look.lengthBeats / clip.lengthBeats;
+        } else {
+            const auto song = lane_.songTempo();
+            const double before =
+                synth::clipSecondsBetween(clip, clip.startBeat, clip.startBeat + clip.lengthBeats, song);
+            const double after =
+                synth::clipSecondsBetween(clip, look.startBeat, look.startBeat + look.lengthBeats, song);
+            if (before > 0.0 && after > 0.0)
+                playRate = before / after;
+        }
     }
     const bool trimDrag = lane_.dragMode_ == TimelineClipLaneArea::DragMode::ResizeLeft &&
                           lane_.activeClip_ == clip.id && lane_.dragSizingMode() == synth::ClipSizingMode::Trim;
@@ -252,18 +276,22 @@ void ClipProcess::paintPitchTag(juce::Graphics& g, const synth::Clip& clip, juce
 
 void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
                                 juce::Rectangle<int> restingRect, juce::Colour onLane) {
-    const auto drawn = drawnWindow(clip, rect, restingRect);
-    const auto paintLook = [&](const synth::Clip& look) {
+    double playRate = 1.0;
+    const auto drawn = drawnWindow(clip, rect, restingRect, playRate);
+    const auto paintLook = [&](const synth::Clip& look, double rate) {
         juce::Graphics::ScopedSaveState state(g); // the waveform is as tall as the clip's gain makes it
         lane_.handles_->applyWaveformGain(g, look, rect);
-        lane_.paintWaveform(g, look, rect, onLane);
+        lane_.paintWaveform(g, look, rect, onLane, nullptr, rate);
     };
-    morph_.notePainted(drawn, lane_.handles_->valuesFor(clip).gainDb);
+    synth::Clip noted = drawn;
+    if (lane_.dragMode_ == TimelineClipLaneArea::DragMode::Move)
+        noted.startBeat = clip.startBeat; // a drag is not yet a change of where the clip starts
+    morph_.notePainted(noted, lane_.handles_->valuesFor(clip).gainDb, playRate);
     const auto* from = morph_.from(clip.id);
     // A pitch-only change leaves the picture as it is: only the tag fades (paintPitchTag).
     if (from == nullptr || (from->assetRef == drawn.assetRef && from->sourceStartSeconds == drawn.sourceStartSeconds &&
-                            from->gainDb == drawn.gainDb)) {
-        paintLook(drawn);
+                            from->gainDb == drawn.gainDb && from->playRate == playRate)) {
+        paintLook(drawn, playRate);
         return;
     }
     const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
@@ -272,10 +300,10 @@ void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce
     before.sourceStartSeconds = from->sourceStartSeconds;
     before.gainDb = from->gainDb;
     g.beginTransparencyLayer(1.0f - old);
-    paintLook(drawn);
+    paintLook(drawn, playRate);
     g.endTransparencyLayer();
     g.beginTransparencyLayer(old);
-    paintLook(before);
+    paintLook(before, from->playRate);
     g.endTransparencyLayer();
 }
 

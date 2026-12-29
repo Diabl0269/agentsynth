@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace synth::melody {
@@ -29,13 +30,20 @@ struct HumTake {
     double secondsPerBeat = 0.5;
     double lengthBeats = 4.0; // the length the notes were clamped to at conversion, not the clip's current one
     TakeFixSettings settings;
+    /** Each note's (start, end) in seconds of audio, kept only where `notes` are not: empty, or one per note. */
+    std::vector<std::pair<double, double>> heard;
+
+    /** Note `i`'s start and end in seconds as heard. */
+    std::pair<double, double> heardSpan(std::size_t i) const {
+        return i < heard.size() ? heard[i] : std::pair{notes[i].startSec, notes[i].endSec};
+    }
 
     bool operator==(const HumTake& other) const {
         const auto same = [](const CutNote& a, const CutNote& b) {
             return a.startSec == b.startSec && a.endSec == b.endSec && a.midi == b.midi && a.rmsDb == b.rmsDb;
         };
         return secondsPerBeat == other.secondsPerBeat && lengthBeats == other.lengthBeats &&
-               settings == other.settings &&
+               settings == other.settings && heard == other.heard &&
                std::equal(notes.begin(), notes.end(), other.notes.begin(), other.notes.end(), same);
     }
 };

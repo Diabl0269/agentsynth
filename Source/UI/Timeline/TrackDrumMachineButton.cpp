@@ -15,7 +15,7 @@ constexpr int kRows = 3;
 
 TrackDrumMachineButton::TrackDrumMachineButton() {
     setComponentID("trackDrumMachineButton");
-    setTexts("Drum machine", "Open the drum machine on the clip under the playhead");
+    setTexts("Drum machine", "Open the drum machine at the playhead");
 }
 
 // Three rows of three steps with a few lit: a pattern, drawn as rectangles in the theme's text colours so it follows

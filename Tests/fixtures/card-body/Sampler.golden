@@ -55,20 +55,30 @@ type Sampler size 404x521
   child 53 combo id="Grain Shape" at 0,0 0x0 visible=0 title="Grain Shape" tip="Grain Shape. Hann round, Smooth soft, Sharp rhythmic (inactive in this mode)" focusOrder=0 wantsFocus=1
   child 54 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 55 toggle id="Chords" at 338,228 54x24 visible=1 title="Chords" tip="Chords. A grain cloud per held note; off follows the last note (inactive in this mode)" focusOrder=0 wantsFocus=1
-  child 56 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 57 component id="" at 12,284 150x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 58 label id="cardSectionHeader" at 12,268 150x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 59 component id="" at 168,268 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 60 component id="" at 175,284 150x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 61 label id="cardSectionHeader" at 175,268 150x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 62 component id="" at 331,268 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 63 component id="" at 338,284 54x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 64 label id="cardSectionHeader" at 338,268 54x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 65 textButton id="cardMoreRow" at 12,483 380x24 visible=1 title="More controls (2)" tip="Show the controls this card's layout keeps out of view (Return or Space)" focusOrder=0 wantsFocus=1
-  child 66 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
-  child 67 component id="" at 8,52 12x12 visible=1 title="Trig input" tip="" focusOrder=0 wantsFocus=1
-  child 68 component id="" at 384,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
-  child 69 component id="" at 384,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
+  child 56 knob id="Unison" at 0,0 0x0 visible=0 title="Unison" tip="Unison" focusOrder=0 wantsFocus=1
+  child 57 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 58 knob id="Detune" at 0,0 0x0 visible=0 title="Detune" tip="Detune (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 59 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 60 knob id="Blend" at 0,0 0x0 visible=0 title="Blend" tip="Blend (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 61 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 62 knob id="Width" at 0,0 0x0 visible=0 title="Width" tip="Width (inactive in this mode)" focusOrder=0 wantsFocus=1
+  child 63 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 64 knob id="Note Glide" at 0,0 0x0 visible=0 title="Note Glide" tip="Note Glide" focusOrder=0 wantsFocus=1
+  child 65 label id="" at 0,0 0x0 visible=0 title="" tip="Note Glide" focusOrder=0 wantsFocus=0
+  child 66 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 67 component id="" at 12,284 150x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 68 label id="cardSectionHeader" at 12,268 150x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 69 component id="" at 168,268 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 70 component id="" at 175,284 150x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 71 label id="cardSectionHeader" at 175,268 150x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 72 component id="" at 331,268 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 73 component id="" at 338,284 54x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 74 label id="cardSectionHeader" at 338,268 54x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 75 textButton id="cardMoreRow" at 12,483 380x24 visible=1 title="More controls (7)" tip="Show the controls this card's layout keeps out of view (Return or Space)" focusOrder=0 wantsFocus=1
+  child 76 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
+  child 77 component id="" at 8,52 12x12 visible=1 title="Trig input" tip="" focusOrder=0 wantsFocus=1
+  child 78 component id="" at 384,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
+  child 79 component id="" at 384,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
   in 0 14, 58
   in 1 31, 349
   in 2 188, 186
@@ -88,5 +98,10 @@ type Sampler size 404x521
   in 16 112, 446
   in 17 14, 495
   in 18 276, 446
+  in 19 14, 495
+  in 20 14, 495
+  in 21 14, 495
+  in 22 14, 495
+  in 23 14, 495
   out 0 390, 58
   out 1 390, 78

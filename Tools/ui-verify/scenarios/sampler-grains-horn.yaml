@@ -17,7 +17,7 @@ steps:
   - wait: {settleMs: 400}
   - click: {id: cardMoreRow}
   - wait: {settleMs: 600}
-  - hover: {id: Patch canvas, x: 1100, y: 250}   # the More row's tooltip off the card
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the More row's tooltip off the card
   - wait: {settleMs: 600}
   # Silent until a note: the MIDI input is cabled in, so the Sampler does not free-run.
   - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: false, grainsDrawn: 0}
@@ -31,42 +31,51 @@ steps:
   - screenshot: {name: chord}
   - mark: {check: 1, name: chord}
   - drag: {from: "card:Sampler > Grain Size", to: "card:Sampler > Grain Size", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the knob's tooltip off the card
   - wait: {settleMs: 1500}
   - screenshot: {name: grain-size}
   - mark: {check: 1, name: grain-size}
   - drag: {from: "card:Sampler > Density", to: "card:Sampler > Density", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the knob's tooltip off the card
   - wait: {settleMs: 1500}
   - screenshot: {name: density}
   - mark: {check: 1, name: density}
   - drag: {from: "card:Sampler > Spray", to: "card:Sampler > Spray", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the knob's tooltip off the card
   - wait: {settleMs: 1500}
   - screenshot: {name: spray}
   - mark: {check: 1, name: spray}
   - drag: {from: "card:Sampler > Pitch Spread", to: "card:Sampler > Pitch Spread", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the knob's tooltip off the card
   - wait: {settleMs: 1500}
   - screenshot: {name: pitch-spread}
   - mark: {check: 1, name: pitch-spread}
   - drag: {from: "card:Sampler > Stereo Spread", to: "card:Sampler > Stereo Spread", fromX: 28, fromY: 30, toX: 28, toY: -60}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the knob's tooltip off the card
   - wait: {settleMs: 1500}
   - screenshot: {name: stereo-spread}
   - mark: {check: 1, name: stereo-spread}
   - getState: {id: "card:Sampler > Sample waveform"}
   - drag: {from: "card:Sampler > Density", to: "card:Sampler > Density", fromX: 28, fromY: 30, toX: 28, toY: 60}
   - drag: {from: "card:Sampler > Grain Size", to: "card:Sampler > Grain Size", fromX: 28, fromY: 30, toX: 28, toY: 20}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the knob's tooltip off the card
   - wait: {settleMs: 1500}
   - screenshot: {name: few-grains}
   - mark: {check: 1, name: few-grains}
   - drag: {from: "card:Sampler > Density", to: "card:Sampler > Density", fromX: 28, fromY: 30, toX: 28, toY: -120}
   - drag: {from: "card:Sampler > Grain Size", to: "card:Sampler > Grain Size", fromX: 28, fromY: 30, toX: 28, toY: -120}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the knob's tooltip off the card
   - wait: {settleMs: 2000}
   - screenshot: {name: many-grains}
   - mark: {check: 1, name: many-grains}
   - getState: {id: "card:Sampler > Sample waveform"}
   - drag: {from: "card:Sampler > Start", to: "card:Sampler", fromX: 9, fromY: 4, toX: 130, toY: 75}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the knob's tooltip off the card
   - wait: {settleMs: 1500}
   - screenshot: {name: start-dragged}
   - mark: {check: 2, name: start-dragged}
   - drag: {from: "card:Sampler > End", to: "card:Sampler", fromX: 9, fromY: 40, toX: 260, toY: 75}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the knob's tooltip off the card
   - wait: {settleMs: 1500}
   - screenshot: {name: end-dragged}
   - mark: {check: 2, name: end-dragged}

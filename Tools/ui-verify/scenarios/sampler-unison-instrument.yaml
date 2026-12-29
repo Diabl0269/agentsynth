@@ -1,0 +1,44 @@
+# Instrument mode with the open More row: its Glide is on the card, so the row holds six, and the french horn plays a
+# chord with Unison and Detune up.
+# Needs the app to be the active application (the instrument list takes the keyboard).
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: sampler unison instrument
+steps:
+  - copyFixture: {name: SoundPacksBundledOnly, to: SoundPacks}
+  - restart: {}
+  - openProject: {path: "${FIXTURES}/sampler-unison.agsproj"}
+  - key: {keys: cmd+-}   # zoom out so the card with its open More row fits the window
+  - key: {keys: cmd+-}
+  - wait: {settleMs: 900}
+  - click: {id: "card:Sampler > cardMoreRow"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Sampler > Mode", x: 143, y: 12}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Sampler > cardMoreRow", contains: {title: "More controls (6)"}}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: instrument-six-controls}
+  - click: {id: "Instrument, none"}
+  - wait: {settleMs: 800}
+  - key: {keys: return}
+  - wait: {settleMs: 1500}
+  - expect: {id: "Instrument, French horn", showing: true, within_ms: 3000}
+  - audioPump: {run: true}
+  - audioPump: {note: 60, down: true}
+  - audioPump: {note: 64, down: true}
+  - audioPump: {note: 67, down: true}
+  - expect: {id: statusBar, voices: 3, within_ms: 3000}
+  - drag: {from: "card:Sampler > Unison", to: "card:Sampler > Unison", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {}
+  - drag: {from: "card:Sampler > Detune", to: "card:Sampler > Detune", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {}
+  - wait: {settleMs: 600}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: instrument-unison-chord}
+  - audioPump: {note: 60, down: false}
+  - audioPump: {note: 64, down: false}
+  - audioPump: {note: 67, down: false}
+  - audioPump: {run: false}

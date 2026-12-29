@@ -20,6 +20,7 @@ target_sources(Core PRIVATE
     Source/Modules/Sampler/SamplerRegionEdit.h
     Source/Modules/Sampler/SamplerModuleInstrument.cpp
     Source/Modules/Sampler/SamplerModuleRender.cpp
+    Source/Modules/Sampler/SamplerModuleUnison.cpp
     Source/Modules/Sampler/SamplerModuleState.cpp
     Source/Modules/Sampler/SamplerGrainCloud.cpp
     Source/Modules/Sampler/SamplerGrainCloud.h

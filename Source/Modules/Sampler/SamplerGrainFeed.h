@@ -11,7 +11,7 @@
 
 namespace synth::sampler {
 
-/** One grain as it starts. */
+/** One grain as it starts; under Unison, one for the whole set of copies. */
 struct GrainBirth {
     std::int64_t time = 0;        // the feed's sample clock at the grain's first sample
     float start = 0.0f;           // where it reads first, a fraction of the whole sample
@@ -19,10 +19,13 @@ struct GrainBirth {
     float seconds = 0.0f;         // how long it sounds
     float semitones = 0.0f;       // pitch against the recording's own
     float pan = 0.0f;             // -1 left .. 1 right
-    float gain = 1.0f;            // 1 for a centred grain
+    float gain = 1.0f;            // 1 for a centred single grain
+    float detune = 0.0f;          // semitones between the outermost unison copies
+    float spread = 0.0f;          // 0..1, how far to the sides the unison copies sit
     std::uint32_t generation = 0; // the voice slot's generation as it was born
     std::uint8_t voice = 0;       // 0 the single cloud, 1.. a held chord note
     std::uint8_t shape = 0;       // the GrainShape index
+    std::uint8_t copies = 1;
 };
 
 /** One voice slot now: where its grains are read from and how loud it is. */

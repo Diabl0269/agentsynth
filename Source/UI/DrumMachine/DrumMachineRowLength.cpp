@@ -115,9 +115,7 @@ void DrumMachineComponent::setRowLength(int pitch, int steps) {
     if (clip() == nullptr || pitch < 0 || pitch > 127 || !synth::Clip::isValidRowLength(steps) ||
         std::abs(rawRowLength(pitch) - steps) < drumgrid::kBeatEpsilon)
         return;
-    const auto id = clipId_;
-    record([this, id, pitch, steps] { doc_->setClipRowLength(id, pitch, steps); });
-    refreshFromDoc();
+    recordSetting([pitch, steps](synth::TimelineDoc& d, synth::ClipId id) { d.setClipRowLength(id, pitch, steps); });
 }
 
 void DrumMachineComponent::setRowSwing(int pitch, double swing) {
@@ -128,20 +126,16 @@ void DrumMachineComponent::setRowSwing(int pitch, double swing) {
         return;
     if (hasRowSwing(pitch) ? std::abs(getRowSwing(pitch) - swing) < 1.0e-9 : swing < 0.0)
         return;
-    const auto id = clipId_;
-    record([this, id, pitch, swing] { doc_->setClipRowSwing(id, pitch, swing); });
-    refreshFromDoc();
+    recordSetting([pitch, swing](synth::TimelineDoc& d, synth::ClipId id) { d.setClipRowSwing(id, pitch, swing); });
 }
 
 void DrumMachineComponent::resetRow(int pitch) {
     if (clip() == nullptr || (rawRowLength(pitch) <= 0.0 && !hasRowSwing(pitch)))
         return;
-    const auto id = clipId_;
-    record([this, id, pitch] {
-        doc_->setClipRowLength(id, pitch, 0);
-        doc_->setClipRowSwing(id, pitch, -1.0);
+    recordSetting([pitch](synth::TimelineDoc& d, synth::ClipId id) {
+        d.setClipRowLength(id, pitch, 0);
+        d.setClipRowSwing(id, pitch, -1.0);
     });
-    refreshFromDoc();
 }
 
 // The Alt+arrow actions. The drum's end moves by `deltaSteps` inside 1 to the clip's step count; reaching the clip's
