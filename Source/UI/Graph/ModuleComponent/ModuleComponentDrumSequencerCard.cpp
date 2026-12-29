@@ -5,7 +5,6 @@
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponent.h"
 #include "Modules/DrumKit/DrumKitModule.h"
-#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
