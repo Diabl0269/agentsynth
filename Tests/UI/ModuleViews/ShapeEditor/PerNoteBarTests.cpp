@@ -201,6 +201,7 @@ TEST(PerNoteBar, AnAdapterWithoutPerNoteShowsNoBar) {
         void beginEdit() override {}
         void endEdit() override {}
         int getMaxShapes() const override { return 8; }
+        std::optional<curvegrid::AxisGuides> getAxisGuides() const override { return std::nullopt; }
         ShapeItem makeShapeAt(float x, float y) const override { return {"new", {}, {x, y}}; }
         juce::String getWindowTitle() const override { return "Shapes"; }
     };

@@ -256,6 +256,10 @@ TEST_F(ModuleComponentTest, EveryModuleTypeKnobAcceptsADroppedModulationCable) {
                     // The Custom mode's Morph Z knob shows only with the map's 3D switch on.
                     if (auto* depth = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(mb, "morph3d")))
                         *depth = true;
+                    // Morph 4, 5 and 6 likewise need their own switch.
+                    for (const auto* id : {"morph4d", "morph5d", "morph6d"})
+                        if (auto* direction = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(mb, id)))
+                            *direction = true;
                 }
 
                 ModuleComponent card(processor.get(), juce::AudioProcessorGraph::NodeID(1), editor);

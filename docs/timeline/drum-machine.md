@@ -195,7 +195,7 @@ Guard: `DrumMachineBarLineTest` in `DrumMachineBarCellsTests.cpp`; scenario `dru
 | Press a hit and drag sideways | Erases: every hit the pointer passes is removed, on any row |
 | Press a hit and drag up or down | Sets velocity 1 to 127 (every hit of the cell moves by the same amount), previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
 | Cmd+Right / Cmd+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
-| Cmd-drag | Draws a box and selects every step in it, the empty ones too |
+| Cmd-drag | Draws a box and selects every step in it, the empty ones too; Cmd+Shift-drag adds them to the selection ([the rule](../layout/selection.md#one-rule-for-every-editor)) |
 | Cmd-click a hit | Adds that hit to the selection, or takes it out (the note stays) |
 | Shift+arrows | Extends a box selection from the focused step |
 | Option-drag (Alt-drag off the Mac) | Copies the dragged hit, or the whole selection when the press is inside it |
@@ -267,7 +267,9 @@ with the tooltip "Humanise: small random changes to each hit's loudness and timi
 ## Per-hit settings and per-drum length in playback
 
 A hit's chance, repeat, flam, nudge and condition, the clip's humanise and a drum's own length and swing are applied in
-`TimelineSnapshot::buildFrom` (`appendClipNotes`) and by Track In. They are never written into the notes, so the
+`TimelineSnapshot::buildFrom` and by Track In. The expansion itself is `clipNoteEvents`
+(`Source/Timeline/ClipNoteEvents.h`), which the [Drum Sequencer](../modules/drum-sequencer.md#the-same-notes-as-a-clip)
+plays its patterns through as well. The settings are never written into the notes, so the
 piano roll shows the notes as the user left them. All of it is deterministic: the same document gives the same events.
 
 For every note that survives mute and solo, with `step` the own step of the setting in question

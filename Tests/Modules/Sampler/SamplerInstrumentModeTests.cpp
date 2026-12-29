@@ -124,7 +124,8 @@ TEST(SamplerInstrumentMode, TheModeIsAppendedAndTheNewParametersComeLast) {
             ids.add(withId->paramID);
     ASSERT_GE(ids.size(), 13);
     juce::StringArray instrumentIds; // the Instrument parameters, then the Granular motion ones appended after them
-    for (int i = ids.size() - 13; i < ids.size() - 5; ++i)
+    // (then the five unison and Note Glide ones)
+    for (int i = ids.size() - 18; i < ids.size() - 10; ++i)
         instrumentIds.add(ids[i]);
     EXPECT_EQ(instrumentIds.joinIntoString(","), "attack,release,tone,feel,voices,releaseSound,glide,mono");
     EXPECT_LT(ids.indexOf("reverse"), ids.indexOf("muted"));
@@ -634,7 +635,9 @@ TEST(SamplerInstrumentMode, ApplyingAGranularPatchStillSelectsGranular) {
 
 TEST(SamplerInstrumentMode, TheInstrumentCvInputsAreAppendedAfterFineAndReachTheirKnobs) {
     SamplerModule module;
-    EXPECT_EQ(SamplerModule::kNumChannels, 19); // the Granular motion CVs (16-18) come after Glide
+    EXPECT_EQ(SamplerModule::kNumChannels, 24); // Granular motion (16-18), then unison and Note Glide (19-23)
+    EXPECT_EQ(SamplerModule::kGlideCVCh, 15);
+    EXPECT_EQ(SamplerModule::kUnisonCVCh, SamplerModule::kScanCVCh + 1);
     EXPECT_EQ(SamplerModule::kPitchSpreadCVCh, SamplerModule::kGlideCVCh + 1);
     const std::vector<std::pair<juce::String, int>> expected = {
         {"attack", SamplerModule::kAttackCVCh}, {"release", SamplerModule::kReleaseCVCh},

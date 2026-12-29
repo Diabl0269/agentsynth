@@ -15,6 +15,9 @@ void registerEffectCardLayouts(DefaultCardLayouts& defaults);
 void registerSequencerCardLayouts(DefaultCardLayouts& defaults);
 void registerMacroCardLayouts(DefaultCardLayouts& defaults);
 
+/** The show and grey rules of the Morph 4, 5 and 6 knobs, re-read when `alsoWatched` change too. */
+std::vector<CardDimRule> morphDirectionRules(const juce::StringArray& alsoWatched);
+
 namespace cardlayout {
 
 inline CardParamItem param(const juce::String& paramId, CardWidget widget = CardWidget::Auto) {

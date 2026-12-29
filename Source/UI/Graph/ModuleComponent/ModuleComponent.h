@@ -559,6 +559,7 @@ private:
     juce::Array<juce::ComboBox*> comboBoxes;
     juce::Array<juce::Label*> comboLabels;
     juce::Array<juce::ToggleButton*> toggles;
+    void refreshCardConditions();               // the body re-reads which knobs show and why one is greyed
     std::unique_ptr<synth::CardBody> cardBody_; // null for MIDI Keyboard, External MIDI, Hosted Plugin
     juce::OwnedArray<juce::Component> ownedBespokeWidgets_;
     template <typename Widget>
@@ -801,9 +802,9 @@ private:
     bool openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused);
     void appendModulateItem(juce::PopupMenu& menu, const ModControl& target, const juce::String& name);
     void appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
-    // A slider's right-click menu (Modulate, Automate, MIDI Learn); `screenAnchor` replaces the mouse.
-    void showAutomateMenuForSlider(juce::RangedAudioParameter* param,
-                                   std::optional<juce::Rectangle<int>> screenAnchor = std::nullopt);
+    // A slider's menu (Modulate, Automate, MIDI Learn) at the mouse or `anchor`; `extraItems` adds items at the end.
+    void showAutomateMenuForSlider(juce::RangedAudioParameter* param, std::optional<juce::Rectangle<int>> anchor = {},
+                                   const std::function<void(juce::PopupMenu&)>& extraItems = {});
 
     // ---- MIDI Learn (ModuleComponentMidiLearn.cpp) ----
     /** A control whose right-click offers MIDI Learn, registered once; a null `param` is ignored. */
@@ -872,8 +873,9 @@ private:
     void updateDualIOTooltip();
 
     void applyMacroCountChange(); // Macro bank only: re-lays out for the new "Controllers" count, the height gliding
-    /** updateLayout() with a Macros bank's height gliding; true when a glide began or runs (room is made). */
+    /** updateLayout() with a height (Macros) or width change gliding; true when one began or runs (room is made). */
     bool updateLayoutGliding();
+    void makeRoomAtFinalSize(); // neighbours move for the size a running glide ends at
 
     // First y below header, MIDI row and every visible jack (from getPortCenter()): content never lands on a label.
     int getContentTopY();
@@ -969,11 +971,11 @@ private:
     bool showCurveMenuFor(juce::Component& focused); // Shift+F10 on the LFO or envelope curve
 
     // --- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ---
-    void createLfoCardControls();          // toolbar + Free-mode curve editor; LFO only
-    void wireLfoGestureCallbacks();        // undo bracket, mirrors wireEnvelopeGestureCallbacks
-    void writeLfoWaveFromCurve();          // forward sync: graph -> module
-    void syncLfoCurveFromModule();         // reverse sync: module -> graph (no-op mid-gesture)
-    void syncLfoCustomSectionVisibility(); // show/hide + fill baseline + relayout; message thread only
+    void createLfoCardControls();                    // toolbar + Free-mode curve editor; LFO only
+    void wireLfoGestureCallbacks();                  // undo bracket, mirrors wireEnvelopeGestureCallbacks
+    void writeLfoWaveFromCurve();                    // forward sync: graph -> module
+    void syncLfoCurveFromModule(bool glide = false); // reverse sync: module -> graph (no-op mid-gesture)
+    void syncLfoCustomSectionVisibility();           // show/hide + fill baseline + relayout; message thread only
     void showLfoWaveContextMenu(synth::ui::CurveHitResult hit);
     void updateLfoWavePlayhead(); // gated 15 Hz tick: follows the edited shape, then the marker
     int layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply); // no-op if hidden
@@ -986,9 +988,8 @@ private:
     // then restore the selection without firing the parameter attachment. Called from lookAndFeelChanged().
     void refreshWaveformComboIcons();
 
-    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any).
-    // MidiKeyboard ColourIds live in juce_audio_utils, which Core does not link, so they
-    // cannot be set from AppLookAndFeel::applyTheme — this is the only theming seam.
+    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any): its ColourIds live in
+    // juce_audio_utils, which Core does not link, so AppLookAndFeel::applyTheme cannot set them.
     // Called from createControls() and again from lookAndFeelChanged() on every theme switch.
     void applyKeyboardThemeColours();
 

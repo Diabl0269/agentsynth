@@ -27,7 +27,7 @@
 namespace {
 
 constexpr int kLeft = juce::ModifierKeys::leftButtonModifier;
-constexpr int kLeftShift = kLeft | juce::ModifierKeys::shiftModifier;
+constexpr int kLeftCmd = kLeft | juce::ModifierKeys::commandModifier;
 
 juce::MouseEvent eventAt(juce::Component& comp, juce::Point<int> pos, juce::Point<int> downPos, bool dragged,
                          int mods = kLeft) {
@@ -152,19 +152,19 @@ struct CableDrag : CardGesture {
     bool escapeCancels() const override { return true; }
 };
 
-// The selection box: Shift-drag on empty canvas (GraphEditor::mouseDown / mouseDrag / mouseUp).
+// The selection box: Cmd-drag on empty canvas (GraphEditor::mouseDown / mouseDrag / mouseUp).
 struct SelectionBoxDrag : Gesture {
     NodeID scrolledIn;
     const char* name() const override { return "SelectionBox"; }
     void press(Canvas& c) override {
         scrolledIn = c.module(1000, 150); // right of the view at press
-        c.editor.mouseDown(eventAt(c.editor, {50, 250}, {50, 250}, false, kLeftShift));
+        c.editor.mouseDown(eventAt(c.editor, {50, 250}, {50, 250}, false, kLeftCmd));
     }
     void dragTo(Canvas& c, juce::Point<int> p) override {
-        c.editor.mouseDrag(eventAt(c.editor, p, {50, 250}, true, kLeftShift));
+        c.editor.mouseDrag(eventAt(c.editor, p, {50, 250}, true, kLeftCmd));
     }
     void release(Canvas& c, juce::Point<int> p) override {
-        c.editor.mouseUp(eventAt(c.editor, p, {50, 250}, true, kLeftShift));
+        c.editor.mouseUp(eventAt(c.editor, p, {50, 250}, true, kLeftCmd));
     }
     bool drawnAtPointer() const override { return false; } // the box grows rather than moves
     bool followed(Canvas& c) override {

@@ -62,3 +62,26 @@ TEST(PianoRollDragPastEdge, ANoteEndDraggedPastTheRightEdgeStaysInsideTheViewWit
             << "the note's end landed past the right edge at " << past;
     }
 }
+
+TEST(PianoRollDragPastEdge, ABoxHeldAtTheTopEdgeKeepsItsCornerOnTheNotesWhileTheRollScrolls) {
+    PianoRollFixture f;
+    const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
+    const auto clipId = f.doc.addClip(trackId, 0.0, 16.0, "Clip");
+    f.open(clipId);
+    const auto id = f.doc.addNote(clipId, makeNote(1.0, 60, 1.0));
+    const auto note = f.roll.getNoteRect(id);
+    const auto grid = f.roll.getNoteGridBounds();
+    const juce::Point<float> from((float)note.getRight() + 40.0f, (float)note.getBottom() + 2.0f);
+    const juce::Point<float> to((float)note.getX() - 4.0f, (float)grid.getY() + 1.0f);
+
+    f.roll.mouseDown(leftClick(f.roll, from));
+    f.roll.mouseDrag(leftDrag(f.roll, to, from));
+    ASSERT_EQ(f.roll.getSelectedNoteCount(), 1);
+    const double top = f.roll.getTopRowPositionForTest();
+    for (int tick = 0; tick < 120; ++tick)
+        f.roll.tickAutoScrollForTest();
+    ASSERT_GT(f.roll.getTopRowPositionForTest(), top + 12.0) << "the view scrolled well past the note";
+    EXPECT_EQ(f.roll.getSelectedNoteCount(), 1) << "the note the box started around is still inside it";
+    f.roll.mouseUp(leftDrag(f.roll, to, from));
+    EXPECT_EQ(f.roll.getSelectedNoteCount(), 1);
+}

@@ -4,7 +4,9 @@
 // and types: a grain with no pitch spread, no pan, no scan and the Hann shape runs the arithmetic it always did, and
 // the second Random (pitch and pan) is drawn only while a spread is above 0, so the spray sequence never moves.
 #include "Modules/Sampler/SamplerGrainCloud.h"
+#include "Modules/Sampler/SamplerGrainFeed.h"
 #include "Modules/Sampler/SamplerSampleData.h"
+#include "Modules/Sampler/SamplerUnison.h"
 
 namespace synth::sampler {
 
@@ -38,6 +40,8 @@ float grainWindow(GrainShape shape, float phase) noexcept {
 }
 
 void GrainCloud::reset() noexcept {
+    if (feed_ != nullptr && anyActive())
+        feed_->silenceVoice(voice_);
     clock = 0.0;
     for (auto& g : grains)
         g.active = false;
@@ -48,6 +52,13 @@ bool GrainCloud::anyActive() const noexcept {
         if (g.active)
             return true;
     return false;
+}
+
+int GrainCloud::activeCount() const noexcept {
+    int n = 0;
+    for (const auto& g : grains)
+        n += g.active ? 1 : 0;
+    return n;
 }
 
 void GrainCloud::tick(const GrainSpawn& next, float density, double sampleRate, juce::Random& spray,
@@ -63,14 +74,18 @@ void GrainCloud::tick(const GrainSpawn& next, float density, double sampleRate, 
 // exhausted the grain is dropped: the cloud is already as dense as it gets. The scan offset moves the read centre
 // on from Start and wraps back by the region's length, so a scan keeps travelling Start..End.
 void GrainCloud::spawn(const GrainSpawn& next, double sampleRate, juce::Random& spray, juce::Random& motion) noexcept {
-    Grain* slot = nullptr;
+    // Under Unison the whole set needs room, checked before any draw so a skipped set leaves the sequence alone.
+    const int copies = next.unison != nullptr ? juce::jlimit(1, GrainUnison::kMaxCopies, next.unison->count) : 1;
+    std::array<Grain*, GrainUnison::kMaxCopies> slots{};
+    int found = 0;
     for (auto& g : grains) {
         if (!g.active) {
-            slot = &g;
-            break;
+            slots[(size_t)found++] = &g;
+            if (found == copies)
+                break;
         }
     }
-    if (slot == nullptr)
+    if (found < copies)
         return;
 
     const float jitter = next.spray * ((spray.nextFloat() * 2.0f) - 1.0f);
@@ -95,20 +110,78 @@ void GrainCloud::spawn(const GrainSpawn& next, double sampleRate, juce::Random& 
         const float semis = next.pitchSpread * ((motion.nextFloat() * 2.0f) - 1.0f);
         increment *= std::pow(2.0, (double)semis / 12.0);
     }
-    slot->panned = next.stereoSpread > 0.0f;
-    if (slot->panned) {
+    const bool spread = next.stereoSpread > 0.0f;
+    float panL = 1.0f, panR = 1.0f, pan = 0.0f;
+    if (spread) {
         // Constant power, exactly 1.0 / 1.0 at the centre: L^2 + R^2 = 2 for every pan.
-        const float pan = juce::jlimit(-1.0f, 1.0f, next.stereoSpread * ((motion.nextFloat() * 2.0f) - 1.0f));
-        slot->gainL = std::sqrt(1.0f - pan);
-        slot->gainR = std::sqrt(1.0f + pan);
+        pan = juce::jlimit(-1.0f, 1.0f, next.stereoSpread * ((motion.nextFloat() * 2.0f) - 1.0f));
+        panL = std::sqrt(1.0f - pan);
+        panR = std::sqrt(1.0f + pan);
+    }
+    const int length = juce::jmax(8, (int)(next.grainMs * 0.001 * sampleRate));
+
+    float divisor = 1.0f;
+    if (copies > 1) {
+        // Copies start on the same frame and drift apart over the grain: judge how much they still add in phase over
+        // the whole of it.
+        const auto& u = *next.unison;
+        const float theta = unisonDriftTheta(u.hzPerIncrement * (float)std::abs(increment), 0.5 * length / sampleRate,
+                                             u.ratioSpan, copies);
+        divisor = unisonGrainDivisor(u.power, u.pair, unisonGrainCoherence(theta, copies));
     }
 
-    slot->active = true;
-    slot->shape = next.shape;
-    slot->position = start;
-    slot->increment = increment;
-    slot->elapsed = 0;
-    slot->length = juce::jmax(8, (int)(next.grainMs * 0.001 * sampleRate));
+    for (int c = 0; c < copies; ++c) {
+        Grain& grain = *slots[(size_t)c];
+        grain.panned = spread || copies > 1;
+        grain.gainL = panL;
+        grain.gainR = panR;
+        grain.increment = increment;
+        if (copies > 1) {
+            grain.gainL *= next.unison->gainL[c] / divisor;
+            grain.gainR *= next.unison->gainR[c] / divisor;
+            grain.increment *= (double)next.unison->ratio[c];
+        }
+        grain.active = true;
+        grain.shape = next.shape;
+        grain.position = start;
+        grain.elapsed = 0;
+        grain.length = length;
+    }
+    if (feed_ != nullptr && feed_->wantsBirths())
+        report(next, sampleRate, start, increment, pan, length, copies, divisor);
+}
+
+// The picture's view of one spawn: read-only arithmetic on what the spawn already drew.
+void GrainCloud::report(const GrainSpawn& next, double sampleRate, double start, double increment, float pan,
+                        int length, int copies, float divisor) noexcept {
+    if (!(next.sampleLength > 0.0) || !(sampleRate > 0.0))
+        return;
+    const double speed = std::abs(increment);
+    GrainBirth birth;
+    birth.voice = (std::uint8_t)voice_;
+    birth.shape = (std::uint8_t)next.shape;
+    birth.start = (float)(start / next.sampleLength);
+    birth.span = (float)(increment * (double)length / next.sampleLength);
+    birth.seconds = (float)((double)length / sampleRate);
+    birth.semitones = speed > 0.0 ? (float)(12.0 * std::log2(speed / feed_->getRateRatio())) : 0.0f;
+    birth.pan = pan;
+    birth.copies = (std::uint8_t)copies;
+    if (copies > 1) {
+        const auto& u = *next.unison;
+        float power = 0.0f, lowest = u.ratio[0], highest = u.ratio[0], sides = 0.0f;
+        for (int c = 0; c < copies; ++c) {
+            const float l = u.gainL[c] * u.gainL[c], r = u.gainR[c] * u.gainR[c];
+            power += l + r;
+            if (l + r > 0.0f)
+                sides = juce::jmax(sides, std::abs(r - l) / (l + r));
+            lowest = juce::jmin(lowest, u.ratio[c]);
+            highest = juce::jmax(highest, u.ratio[c]);
+        }
+        birth.gain = std::sqrt(0.5f * power) / divisor;
+        birth.spread = sides;
+        birth.detune = lowest > 0.0f ? 12.0f * std::log2(highest / lowest) : 0.0f;
+    }
+    feed_->push(birth);
 }
 
 void GrainCloud::render(const float* srcL, const float* srcR, int sampleFrames, double regionEnd, float& left,

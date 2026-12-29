@@ -158,7 +158,8 @@ const std::vector<Row>& rows() {
              "eqWidthDown", "eqSolo", "eqTypeMenu", "eqAddBand", "eqRemoveBand", "eqDuplicateBand"},
             panel(kFocusedItem));
         add({"samplerMapPlaySelected", "shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine",
-             "shapeEditorToolSine", "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare"},
+             "shapeEditorToolSine", "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare",
+             "shapeEditorToolSteps"},
             panel(kToolWindow));
         return r;
     }();

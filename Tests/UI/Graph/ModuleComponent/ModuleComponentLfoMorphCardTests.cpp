@@ -5,6 +5,7 @@
 // Filter card's layout (and the LFO's Custom morph section) is here too, below the LFO tests.
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
+#include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -19,6 +20,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Layout/KeyboardContextMenu.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapePicker.h"
 #include <algorithm>

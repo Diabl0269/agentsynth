@@ -136,6 +136,7 @@ inline ModuleCategory categoryFor(ModuleType t) noexcept {
 
     case ModuleType::Sequencer:
     case ModuleType::PolySequencer:
+    case ModuleType::DrumSequencer:
     case ModuleType::MidiKeyboard:
     case ModuleType::PolyMidi:
     case ModuleType::ExternalMidi:

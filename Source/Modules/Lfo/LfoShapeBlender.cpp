@@ -24,6 +24,8 @@ std::unique_ptr<LfoShapeBlender::ShapeTables> LfoShapeBlender::renderTables(cons
         out->x.push_back(shape.position.size() > 0 ? shape.position[0] : 0.5f);
         out->y.push_back(shape.position.size() > 1 ? shape.position[1] : 0.5f);
         out->z.push_back(morph::depthOf(shape.position));
+        for (int k = 0; k < morph::kExtraDirections; ++k)
+            out->extra[(size_t)k].push_back(morph::valueOn(shape.position, morph::kFirstExtraAxis + k));
     }
     return out;
 }
@@ -39,16 +41,17 @@ void LfoShapeBlender::setShapes(const LfoCustomShapes& shapes) {
 /** One shape is copied as it is (bit for bit what the wave alone renders); several are summed by the shared
     inverse-distance weights (morph::blendWeights, the Filter's own). The wrap guard entry blends like the rest, so
     it still equals entry 0. */
-void LfoShapeBlender::blendInto(const ShapeTables& tables, float x, float y, std::optional<float> z, float* weights,
-                                LfoCustomWave::Table& out) noexcept {
+void LfoShapeBlender::blendInto(const ShapeTables& tables, float x, float y, std::optional<float> z,
+                                const morph::ExtraCursor& extra, float* weights, LfoCustomWave::Table& out) noexcept {
     if (tables.count == 1) {
         out = tables.tables[0];
         return;
     }
-    if (z)
-        morph::blendWeights3D(tables.x.data(), tables.y.data(), tables.z.data(), tables.count, x, y, *z, weights);
-    else
-        morph::blendWeights(tables.x.data(), tables.y.data(), tables.count, x, y, weights);
+    const morph::ShapeAxes axes{tables.x.data(),
+                                tables.y.data(),
+                                tables.z.data(),
+                                {tables.extra[0].data(), tables.extra[1].data(), tables.extra[2].data()}};
+    morph::blendWeightsAt(axes, tables.count, x, y, z, extra, weights);
     out.fill(0.0f);
     for (int s = 0; s < tables.count; ++s) {
         const float w = weights[s];
@@ -58,7 +61,8 @@ void LfoShapeBlender::blendInto(const ShapeTables& tables, float x, float y, std
     }
 }
 
-const LfoCustomWave::Table& LfoShapeBlender::blend(float morphX, float morphY, std::optional<float> morphZ) noexcept {
+const LfoCustomWave::Table& LfoShapeBlender::blend(float morphX, float morphY, std::optional<float> morphZ,
+                                                   const morph::ExtraCursor& extra) noexcept {
     if (tables_.adopt())
         dirty_ = true;
     const auto* current = tables_.current();
@@ -66,10 +70,12 @@ const LfoCustomWave::Table& LfoShapeBlender::blend(float morphX, float morphY, s
         return playing_;
     const bool depthMoved =
         morphZ.has_value() != blendedZ_.has_value() || (morphZ && std::abs(*morphZ - *blendedZ_) > kMorphEpsilon);
-    const bool moved = current->count > 1 && (std::abs(morphX - blendedX_) > kMorphEpsilon ||
-                                              std::abs(morphY - blendedY_) > kMorphEpsilon || depthMoved);
+    const bool moved = current->count > 1 &&
+                       (std::abs(morphX - blendedX_) > kMorphEpsilon || std::abs(morphY - blendedY_) > kMorphEpsilon ||
+                        depthMoved || extra.movedFrom(blendedExtra_, kMorphEpsilon));
     if (dirty_ || moved) {
-        blendInto(*current, morphX, morphY, morphZ, weights_.data(), playing_);
+        blendInto(*current, morphX, morphY, morphZ, extra, weights_.data(), playing_);
+        blendedExtra_ = extra;
         blendedX_ = morphX;
         blendedY_ = morphY;
         blendedZ_ = morphZ;
@@ -79,13 +85,13 @@ const LfoCustomWave::Table& LfoShapeBlender::blend(float morphX, float morphY, s
 }
 
 LfoCustomWave::Table LfoShapeBlender::blendedTable(const LfoCustomShapes& shapes, float x, float y,
-                                                   std::optional<float> z) {
+                                                   std::optional<float> z, const morph::ExtraCursor& extra) {
     LfoCustomShapes clean = shapes;
     clean.sanitise();
     const auto tables = renderTables(clean);
     std::array<float, morph::kMaxShapes> weights{};
     LfoCustomWave::Table out{};
-    blendInto(*tables, x, y, z, weights.data(), out);
+    blendInto(*tables, x, y, z, extra, weights.data(), out);
     return out;
 }
 

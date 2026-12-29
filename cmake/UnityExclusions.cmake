@@ -185,6 +185,7 @@ set(SYNTH_UNITY_SKIP
     Tests/UI/Graph/ModuleComponent/SamplerPackOfferTests.cpp
     Tests/UI/Graph/ModuleStepOrderTests.cpp
     Tests/UI/Graph/MultiSelectTests.cpp
+    Tests/UI/MultiSelectGestureTests.cpp
     Tests/UI/Graph/OutputDockTests.cpp
     Tests/UI/Layout/BottomDockSwapKeysTests.cpp
     Tests/UI/Layout/DetachablePanelHost/DetachedPanelWindowCloseKeysTests.cpp

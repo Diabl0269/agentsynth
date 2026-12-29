@@ -9,25 +9,28 @@
 using namespace synth::ui;
 
 TEST(TransportReadoutTest, FormatClockTable) {
-    EXPECT_EQ(formatClock(0.0, true), "00:00.0");
-    EXPECT_EQ(formatClock(10.0, true), "00:10.0");
-    EXPECT_EQ(formatClock(10.34, true), "00:10.3");
-    EXPECT_EQ(formatClock(205.0, false), "03:25");
-    EXPECT_EQ(formatClock(3661.0, false), "1:01:01");
+    EXPECT_EQ(formatClock(0.0, 1), "00:00.0");
+    EXPECT_EQ(formatClock(10.0, 1), "00:10.0");
+    EXPECT_EQ(formatClock(10.34, 1), "00:10.3");
+    EXPECT_EQ(formatClock(205.0, 0), "03:25");
+    EXPECT_EQ(formatClock(3661.0, 0), "1:01:01");
 }
 
 // Regression test for the rollover kind: rounding the seconds without carrying read 00:60.0.
 TEST(TransportReadoutTest, FormatClockCarriesARoundedUpPartIntoTheNext) {
-    EXPECT_EQ(formatClock(59.97, true), "01:00.0");
-    EXPECT_EQ(formatClock(59.5, false), "01:00");
-    EXPECT_EQ(formatClock(599.96, true), "10:00.0");
-    EXPECT_EQ(formatClock(3599.96, true), "1:00:00.0");
+    EXPECT_EQ(formatClock(59.97, 1), "01:00.0");
+    EXPECT_EQ(formatClock(59.5, 0), "01:00");
+    EXPECT_EQ(formatClock(599.96, 1), "10:00.0");
+    EXPECT_EQ(formatClock(3599.96, 1), "1:00:00.0");
+    EXPECT_EQ(formatClock(59.9996, 3), "01:00.000");
+    EXPECT_EQ(formatClock(1.05, 3), "00:01.050");
+    EXPECT_EQ(formatClock(61.00205, 5), "01:01.00205");
 }
 
 TEST(TransportReadoutTest, FormatClockReadsZeroForATimeThatIsNotAClockTime) {
-    EXPECT_EQ(formatClock(-3.0, true), "00:00.0");
-    EXPECT_EQ(formatClock(std::numeric_limits<double>::quiet_NaN(), false), "00:00");
-    EXPECT_EQ(formatClock(std::numeric_limits<double>::infinity(), true), "00:00.0");
+    EXPECT_EQ(formatClock(-3.0, 1), "00:00.0");
+    EXPECT_EQ(formatClock(std::numeric_limits<double>::quiet_NaN(), 0), "00:00");
+    EXPECT_EQ(formatClock(std::numeric_limits<double>::infinity(), 1), "00:00.0");
 }
 
 TEST(TransportReadoutTest, LinesFollowTheMode) {

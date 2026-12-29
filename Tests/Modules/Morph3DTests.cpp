@@ -226,12 +226,14 @@ TEST(Morph3D, MorphZIsAKnobOnlyTargetOnBothModulesAndTheDisplayValueFollowsItsCa
         ASSERT_NE(on, nullptr);
         EXPECT_FALSE(on->get());
     }
-    for (const auto& targets : {filter.getModulationTargets(), lfo.getModulationTargets()}) {
-        EXPECT_EQ(targets.back().paramId, "morphZ");
-        EXPECT_TRUE(targets.back().knobOnly);
-    }
-    EXPECT_EQ(filter.getModulationTargets().back().channelIndex, 35);
-    EXPECT_EQ(lfo.getModulationTargets().back().channelIndex, 7);
+    const auto zTarget = [](const std::vector<ModulationTarget>& targets) {
+        for (const auto& t : targets)
+            if (t.paramId == "morphZ")
+                return std::pair<int, bool>{t.channelIndex, t.knobOnly};
+        return std::pair<int, bool>{-1, false};
+    };
+    EXPECT_EQ(zTarget(filter.getModulationTargets()), (std::pair<int, bool>{35, true}));
+    EXPECT_EQ(zTarget(lfo.getModulationTargets()), (std::pair<int, bool>{7, true}));
 
     auto playing = makeFilter(true, true, 0.25f);
     renderFilter(*playing, 1, 0.5f);

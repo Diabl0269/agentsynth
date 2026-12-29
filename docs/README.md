@@ -18,8 +18,10 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 
 - [`docs/modules/modules.md`](modules/modules.md) — hub: per-module specs (Oscillator, Filter, VCA, ADSR, LFO, Sequencer, Poly MIDI, Voice Mixer, Math, Hosted Plugin …)
 - [`docs/modules/sequencer-design.md`](modules/sequencer-design.md) — the sequencers' pattern as module state, playback, legacy adoption and the shared scale engine (card, pattern tools and chord picker still to come)
+- [`docs/modules/drum-sequencer.md`](modules/drum-sequencer.md) — the Drum Sequencer: eight patterns stored as clips, the Density and Variation rule, playback, saved state, why no menu offers it yet
 - [`docs/modules/sampler-instruments.md`](modules/sampler-instruments.md) — the Sampler's Instrument mode: regions, velocity layers, round robin, release sounds, the SFZ subset, dropped-file placement, saved sources, sound packs
 - [`docs/modules/sampler-granular.md`](modules/sampler-granular.md) — the Sampler's Granular mode: the grain cloud, grain shapes, pitch and stereo spread, scan and MIDI chords
+- [`docs/modules/sampler-unison.md`](modules/sampler-unison.md): the Sampler's Unison, Detune, Blend, Width and Glide, and how each mode copies its sound
 - [`docs/modules/drum-kit.md`](modules/drum-kit.md) — the Drum Kit's pads: the 32-slot pad table, per-pad knobs and group links, file pads, saved state and migration, the pads area on the card
 - [`docs/modules/pluck-mallet.md`](modules/pluck-mallet.md) — the Pluck (extended Karplus-Strong string) and Mallet (modal struck bar) instruments: parameters, algorithms, formulas
 - [`docs/modules/fx-modules.md`](modules/fx-modules.md) — FX specs and the shared Dual I/O / Output Level stages (Distortion, Delay, Reverb, Chorus, Phaser, Compressor, Multiband Compressor, Flanger, Limiter, Gate, Bitcrusher, Parametric EQ, Pitch Shifter, Ring Modulator)
@@ -74,7 +76,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/insert-motion.md`](layout/insert-motion.md) — the dragged module's ghost sliding to a gap, a cable splitting around an inserted module and joining over a deleted one, and outlines that follow the card's corners
 - [`docs/layout/duplicate-motion.md`](layout/duplicate-motion.md) — a duplicated track's row, mixer strip and canvas macro coming out of the original (and back on undo): the from-source plan variant, timings, Reduce Motion
 - [`docs/layout/draw-count-glide.md`](layout/draw-count-glide.md) — a Draw preview easing between cycle counts (shape window pen, timeline lane Draw box): `DrawCountGlide`, gating, guard
-- [`docs/layout/shape-formula.md`](layout/shape-formula.md) — shape formulas: the maths a formula may use, the formula box, and what it does on a lane, an LFO and a Wavetable
+- [`docs/layout/shape-formula.md`](layout/shape-formula.md) — shapes you draw or type: the maths a formula may use, how a drawing gets its formula, the "Draw or type" box and its big editor, and where it opens
 - [`docs/layout/visualizers.md`](layout/visualizers.md) — in-card signal displays and editors (frequency response, EQ curve, scope, threshold meter, wavetable, curve editor)
 - [`docs/layout/theming.md`](layout/theming.md) — the token reference (colours, metrics, typography, treatment), the font limitation, reload, themed widgets
 - [`docs/layout/theme-authoring.md`](layout/theme-authoring.md) — the `*.gtheme.json` schema, a worked example, and what each treatment parameter does
@@ -190,6 +192,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/knowledge.md`](ai/knowledge.md) — Knowledge: the short notes sent with each request (`tasteProfile`), reach and source, the card, the per-song switch, storage and undo
 - [`docs/ai/history.md`](ai/history.md) — server-side and local conversation history, retention, the history panel
 - [`docs/ai/mcp-server.md`](ai/mcp-server.md) — the opt-in local agent server (MCP): connecting Claude Code, the four patch tools, the loopback/Origin/token gate
+- [`docs/ai/command-line.md`](ai/command-line.md) — `agent-synth`, the command line client of that server: commands, exit codes, getting it on PATH on each system
 - [`docs/ai/feedback.md`](ai/feedback.md) — patch thumbs and their sync, general feedback, opt-in prompt collection
 
 ## Development: testing, CI & distribution

@@ -5,6 +5,7 @@
 #include "ShortcutManager/ShortcutScope.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/UIAnimation.h"
 
 namespace synth::ui {
@@ -80,6 +81,12 @@ namespace {
 const juce::KeyPress kDefaultSnapKey('j', juce::ModifierKeys::noModifiers, 0);
 }
 
+bool isMenuKeyFrom(juce::Component* anchor, const juce::KeyPress& key) {
+    const auto* shortcuts = shortcutsReachableFrom(anchor);
+    return shortcuts != nullptr ? isOpenContextMenuKeyPress(key, *shortcuts)
+                                : key == juce::KeyPress(juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0);
+}
+
 bool WindowSnapKey::matches(const juce::KeyPress& key) const {
     const auto* shortcuts = shortcutsReachableFrom(anchor_.getComponent());
     if (shortcuts == nullptr)
@@ -93,15 +100,24 @@ juce::String WindowSnapKey::tooltip(const juce::String& text) const {
         text, shortcutHintFor(shortcutsReachableFrom(anchor_.getComponent()), "timelineSnapToggle", kDefaultSnapKey));
 }
 
-/** True when the command `key` resolves to is undo or redo (the same resolution isWindowForwardableShortcut uses). */
-bool isUndoRedoShortcut(const ShortcutManager& shortcuts, const juce::KeyPress& key) {
-    for (const auto& action : shortcuts.getActionsForKeyPress(key)) {
+// The same resolution isWindowForwardableShortcut uses.
+std::optional<HistoryKey> historyKeyFor(const ShortcutManager* shortcuts, const juce::KeyPress& key) {
+    if (shortcuts == nullptr) {
+        if (key == juce::KeyPress('z', juce::ModifierKeys::commandModifier, 0))
+            return HistoryKey::undo;
+        if (key == juce::KeyPress('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0))
+            return HistoryKey::redo;
+        return std::nullopt;
+    }
+    for (const auto& action : shortcuts->getActionsForKeyPress(key)) {
         const auto command = AppCommands::getCommandForAction(action);
         if (command == AppCommands::kNoCommand)
             continue;
-        return command == AppCommands::undo || command == AppCommands::redo;
+        if (command == AppCommands::undo)
+            return HistoryKey::undo;
+        return command == AppCommands::redo ? std::optional(HistoryKey::redo) : std::nullopt;
     }
-    return false;
+    return std::nullopt;
 }
 
 /** The same resolution MainComponent::keyPressed uses: the first action bound to the key that has a command, else a
@@ -136,7 +152,7 @@ std::function<bool(const juce::KeyPress&)> makeAppShortcutRelay(juce::Component*
             return false;
         if (target == nullptr)
             return false;
-        const bool undoRedo = onUndoRedo && isUndoRedoShortcut(*shortcuts, key);
+        const bool undoRedo = onUndoRedo && historyKeyFor(shortcuts, key).has_value();
         if (undoRedo)
             onUndoRedo(false);
         juce::MessageManager::callAsync(

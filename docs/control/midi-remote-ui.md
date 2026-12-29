@@ -196,7 +196,7 @@ showing, gated exactly like `BottomDockComponent::refreshMeters` — no free-run
 **Multi-select (FRO270).** Plain click replaces the selection with one control; shift-click adds a
 control to it (never removes one — there is no natural linear order on a 2D grid to "extend" a
 range along); cmd-click (`ModifierKeys::commandModifier`) toggles a control in/out. Pressing on
-EMPTY grid space and Shift-dragging draws a marquee rectangle — every control whose cell it
+EMPTY grid space and Cmd-dragging draws a marquee rectangle — every control whose cell it
 intersects becomes the selection on release (Cmd+Shift held adds to whatever was already selected,
 matching the module canvas's own additive-marquee modifier); a press with no drag on empty space,
 or Esc, clears it. The selection is owned by the surface itself and survives a live refresh
@@ -212,9 +212,9 @@ pan for the rest of that drag (the drag goes on and commits on release; the next
 [Every drag follows the
 view](../layout/layout.md#every-drag-follows-the-view).
 
-**Pan/zoom (FRO331).** A plain drag (no Shift) on EMPTY grid space pans the view instead of
-drawing a marquee — the Shift requirement above is what disambiguates the two gestures, mirroring
-`GraphEditor`'s own drag-to-pan/Shift-to-marquee split on the module canvas. Cmd+scroll (trackpad
+**Pan/zoom (FRO331).** A plain drag (no Cmd) on EMPTY grid space pans the view instead of
+drawing a marquee — the Cmd requirement above is what disambiguates the two gestures, mirroring
+`GraphEditor`'s own drag-to-pan/Cmd-to-marquee split ([one rule](../layout/selection.md#one-rule-for-every-editor)) on the module canvas. Cmd+scroll (trackpad
 pinch too) zooms anchored at the cursor/pinch point — the point under it stays fixed — clamped to
 roughly [0.4x, 2x], a smaller range than the module canvas's own [0.1x, 2x] since a control-surface
 cell has no benefit from zooming out further than "the whole grid fits." A plain scroll (no Cmd)

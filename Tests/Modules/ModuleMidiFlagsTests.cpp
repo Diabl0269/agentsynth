@@ -61,6 +61,7 @@ ExpectedMidiFlags expectedFlagsFor(ModuleType type) {
     // ---- Real MIDI emitters: processBlock writes note/CC events, never reads incoming MIDI ----
     case ModuleType::Sequencer:          // self-contained step sequencer
     case ModuleType::PolySequencer:      // same, poly
+    case ModuleType::DrumSequencer:      // drum patterns, self-contained too
     case ModuleType::MidiKeyboard:       // on-screen keys — a source, never a destination
     case ModuleType::ExternalMidi:       // device input merged in internally, not from the graph
     case ModuleType::TimelineMidiSource: // the timeline's "Track In" node
@@ -171,6 +172,7 @@ TEST(ModuleMidiFlagsTest, EveryFactoryModuleMatchesItsExpectedMidiFlags) {
     requiredTypes.insert(ModuleType::MacroMidiInlet);
     requiredTypes.insert(ModuleType::MacroMidiOutlet);
     requiredTypes.insert(ModuleType::MidiCc);
+    requiredTypes.insert(ModuleType::DrumSequencer);
 
     for (auto type : requiredTypes)
         EXPECT_TRUE(seenTypes.count(type) > 0)

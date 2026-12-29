@@ -307,6 +307,8 @@ const std::map<std::string, std::string> kNotAValue = {
     {"DragHandle", kReorder},
     {"ControllerSurfaceCell", "moves a cell of the controller layout, its slider shows a value and takes no mouse"},
     {"EQCurveComponent", kPoints},
+    {"FrameStrip", kReorder},
+    {"HarmonicBars", "draws heights across the bars under the pointer, like steps; Shift+Up/Down is the fine step"},
     {"StepGridComponent", "paints cells, nothing carries a value"},
     {"EdgeResizeHandle", kResize},
     {"PanelResizeHandle", kResize},

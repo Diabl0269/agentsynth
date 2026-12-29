@@ -61,8 +61,8 @@ int LfoShapesAdapter::getMaxShapes() const { return LfoCustomShapes::kMaxShapes;
 /** A copy of the blend the cursor is on, kept to the points it needs, so the new shape plays as the LFO does now. */
 ShapeItem LfoShapesAdapter::makeShapeAt(float x, float y) const {
     const std::optional<float> z = lfo_.isMorph3D() ? std::optional(lfo_.getCurrentMorphZ()) : std::nullopt;
-    const auto table =
-        LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getCurrentMorphX(), lfo_.getCurrentMorphY(), z);
+    const auto table = LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getCurrentMorphX(),
+                                                     lfo_.getCurrentMorphY(), z, lfo_.getCurrentExtra());
     ShapeItem item;
     item.curve = curveFromTable(table);
     item.position = {x, y};
@@ -88,13 +88,15 @@ std::vector<ShapeStartFrom> LfoShapesAdapter::getCornerFills() const {
 }
 
 /** The time axis is one cycle, so the grid is the LFO card's: the shared note lengths, triplets included. */
+std::optional<curvegrid::AxisGuides> LfoShapesAdapter::getAxisGuides() const { return std::nullopt; }
+
 std::optional<ShapeGridOffer> LfoShapesAdapter::getGridOffer() const {
     ShapeGridOffer offer;
     offer.control = ShapeGridOffer::Control::noteLengthBox;
     offer.names = curvegrid::noteLengthNames();
     offer.title = "Shape grid";
     offer.tooltip = "Grid: snap points to a note length across the cycle (Off: free)";
-    offer.gridFor = [](const juce::String& name) -> std::optional<CurveEditorComponent::CurveGrid> {
+    offer.gridFor = [](const juce::String& name) -> std::optional<curvegrid::CurveGrid> {
         const int divisions = curvegrid::noteLengthDivisions(name);
         if (divisions <= 0)
             return std::nullopt;

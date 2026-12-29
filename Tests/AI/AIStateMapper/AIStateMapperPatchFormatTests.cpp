@@ -204,10 +204,12 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
          "pad7Level, pad7Start, pad7Tune, pad8Decay, pad8Level, pad8Start, pad8Tune, pad9Decay, "
          "pad9Level, pad9Start, pad9Tune, snareDecay, snareLevel, snareRecorded, snareTune, tomDecay, "
          "tomLevel, tomRecorded, tomTune"},
+        {"Drum Sequencer", "bpm, bypassed, chance, density, pattern, run, swing, syncToTransport, variation"},
         {"Envelope Follower", "attack, bypassed, detection, muted, release, sensitivity"},
         {"External MIDI", "bypassed, channel, deviceIndex"},
-        {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morphX, morphY, "
-                   "morphZ, muted, outputLevel, pan, poly, resonance, resonanceMode, shift"},
+        {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morph4, morph4d, "
+                   "morph5, morph5d, morph6, morph6d, morphX, morphY, morphZ, muted, outputLevel, pan, poly, "
+                   "resonance, resonanceMode, shift"},
         {"Filter Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
                        "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
         {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
@@ -215,8 +217,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         // The host module has no parameters of its own beyond bypass/mute — the hosted
         // plugin's own parameters are exposed to the graph separately, as automation lanes.
         {"Hosted Plugin", "bypassed, dualIO, muted"},
-        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morphX, morphY, morphZ, muted, phase, rateHz, "
-                "rateSync, retrig, shape"},
+        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morph4, morph4d, morph5, morph5d, "
+                "morph6, morph6d, morphX, morphY, morphZ, muted, phase, rateHz, rateSync, retrig, shape"},
         {"Limiter", "bypassed, ceiling, dualIO, inputGain, muted, pan, release, threshold"},
         {"MIDI CC", "bypassed, controller, muted"},
         {"MIDI Keyboard", "bypassed, octave"},
@@ -265,9 +267,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Ring Modulator", "bypassed, character, drive, dualIO, mix, muted, outputLevel, oversampling, pan"},
         {"Sample & Hold", "bypassed, clock, holdMode, level, muted, offset, rate, slew, source, trigThreshold"},
         {"Sampler",
-         "attack, bypassed, chords, density, dualIO, end, feel, fine, glide, grainShape, grainSize, level, loop, mono, "
-         "muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, scan, spray, start, "
-         "stereoSpread, tone, voices"},
+         "attack, blend, bypassed, chords, density, detune, dualIO, end, feel, fine, glide, grainShape, grainSize, "
+         "level, loop, mono, muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, "
+         "sampleGlide, scan, spray, start, stereoSpread, tone, unison, voices, width"},
         {"Sequencer",
          "bpm, bypassed, chance, followSongKey, gate, rate, run, scale, scaleRoot, steps, syncToTransport, "
          "transpose, velocity"},
@@ -405,6 +407,7 @@ TEST(AIStateMapperTest, UntrustedPatchRejectsInternalOnlyModuleTypes) {
     internalTypes.add("Macro MIDI Out");
     internalTypes.add("Channel Strip");
     internalTypes.add("Master");
+    internalTypes.add("Drum Sequencer");
 
     for (const auto& type : internalTypes) {
         const juce::var json =

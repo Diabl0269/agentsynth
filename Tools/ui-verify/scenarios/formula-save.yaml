@@ -1,6 +1,6 @@
-# Feature: Save in the formula box asks for a name over the box, and the shape is then in the Sounds view's Shapes.
+# Feature: Save in the "Draw or type" box asks for a name over the box, and the shape is then in the Sounds view's Shapes.
 #
-# What a user does: opens Formula... from the pen's shape list, types a formula, presses Save and backs out with Escape
+# What a user does: opens Draw your own... from the pen's shape list, types a formula, presses Save and backs out with Escape
 # (the box stays), presses Save again, types a name at once, presses Return, closes the box, opens Places > Shapes and
 # scrolls to the LFO shapes.
 settings:

@@ -24,6 +24,8 @@ struct CurveNode {
     double maxSegment = std::numeric_limits<double>::infinity();
     float minY = 0.0f;
     float maxY = 1.0f;
+    /** The curve runs through without a corner. Set it through `CurveModel::setSmooth`. */
+    bool smooth = false;
 
     /** False for a fully pinned node (neither axis can move): it is never selected. */
     bool isMovable() const noexcept { return xMovable || yMovable; }
@@ -85,8 +87,13 @@ public:
     double getMinX() const;
     double getMaxX() const;
 
+    /** Free mode only: round or square. False when nothing changed; the two end points are always square. Bends
+     *  beside a point made smooth go straight. */
+    bool setSmooth(int index, bool smooth);
+
     float getBend(int segment) const;
     void setBend(int segment, float bend);
+    /** Never beside a smooth point. */
     bool isBendable(int segment) const;
     void setBendable(int segment, bool bendable);
 
@@ -147,6 +154,7 @@ private:
     };
 
     void checkSegmentIndex(int segment) const;
+    bool isSmoothStretch(int segment) const;
     MoveResult setNodeXFixed(int index, double newX);
     MoveResult setNodeXFree(int index, double newX, bool pass);
 

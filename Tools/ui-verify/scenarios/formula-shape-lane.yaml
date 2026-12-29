@@ -2,7 +2,7 @@
 #
 # What a user does:
 #   1. Opens the lane-rows project, shows the timeline and the Cutoff lane, opens the Draw button's shape list and picks
-#      its last row, Formula...: the box opens with the keys in its field.
+#      its last row, Draw your own...: the box opens with the keys in its field.
 #   2. Types sin(3*pi*x, forgetting the bracket: the line says so, the picture stays, Return changes nothing.
 #   3. Closes the bracket, adds *x (the picture eases to the new curve) and presses Return.
 #   4. Drags a box on the lane: it takes that shape. Cmd+Z takes it away in one step, Cmd+Shift+Z brings it back.

@@ -16,6 +16,12 @@ namespace synth::ui {
 
 namespace {
 
+// Free and Steps are what the mouse went over, the other pens the box between press and pointer.
+bool followsTheMouse(DrawShape shape) { return shape == DrawShape::Free || shape == DrawShape::Steps; }
+
+/** How many steps the Steps pen draws across the curve while no grid says. */
+constexpr int kStepsWithoutGrid = 16;
+
 juce::String formatCycles(double cycles) {
     const bool whole = std::abs(cycles - std::round(cycles)) < 1e-6;
     const auto text = whole ? juce::String((int)std::llround(cycles)) : juce::String(cycles, 1);
@@ -67,9 +73,9 @@ bool CurveDrawGesture::press(const juce::MouseEvent& e) {
     gridHint_ = false;
     atLimit_ = false;
     s_->start = waveFromCurveModel(editor_.getModel());
-    a_ = b_ = editor_.drawPointAt(e.position, *pen_ == DrawShape::Free || e.mods.isShiftDown());
+    a_ = b_ = drawnAt(e);
     s_->samples.clear();
-    if (*pen_ == DrawShape::Free)
+    if (followsTheMouse(*pen_))
         s_->samples.push_back({(float)a_.x, (float)a_.y, 0.0f});
     pointer_ = e.position;
     pointerChip_->beginDrag();
@@ -90,13 +96,22 @@ bool CurveDrawGesture::drag(const juce::MouseEvent& e) {
     stepper_->reset();
     gridHint_ = false;
     atLimit_ = false;
-    // Free follows the mouse unsnapped; the others snap their end to the grid unless Shift is held.
-    b_ = editor_.drawPointAt(e.position, *pen_ == DrawShape::Free || e.mods.isShiftDown());
-    if (*pen_ == DrawShape::Free)
+    b_ = drawnAt(e);
+    if (followsTheMouse(*pen_))
         s_->samples.push_back({(float)b_.x, (float)b_.y, 0.0f});
     updatePointerChip();
     editor_.repaint();
     return true;
+}
+
+/** Free follows the mouse unsnapped, Steps snaps its level only (its cells are the grid's); the others snap to the
+ *  grid. Shift skips it. */
+juce::Point<double> CurveDrawGesture::drawnAt(const juce::MouseEvent& e) const {
+    const auto free = editor_.drawPointAt(e.position, true);
+    if (*pen_ == DrawShape::Free || e.mods.isShiftDown())
+        return free;
+    const auto snapped = editor_.drawPointAt(e.position, false);
+    return *pen_ == DrawShape::Steps ? juce::Point<double>(free.x, snapped.y) : snapped;
 }
 
 /** The release writes the stroke the last drag frame showed (Free: fitted to fewer points, within 3% of that
@@ -131,6 +146,9 @@ ShapeDrawStroke CurveDrawGesture::stroke(const juce::Point<double>& a, const juc
     s.lo = lo;
     s.hi = hi;
     s.cycleWidth = effectiveCycleWidth();
+    if (s.shape == DrawShape::Steps && editor_.drawCellWidth() <= 0.0)
+        s.cycleWidth = 1.0 / kStepsWithoutGrid;
+    s.roundsPoints = editor_.hasCorners();
     s.peaks = editor_.drawPeaks().x;
     s.freehand = s_->samples;
     return s;
@@ -139,14 +157,14 @@ ShapeDrawStroke CurveDrawGesture::stroke(const juce::Point<double>& a, const juc
 /** A grid's cell while one snaps, else the remembered width, else the default count across the full width. */
 double CurveDrawGesture::effectiveCycleWidth() const {
     const double cell = editor_.drawCellWidth();
-    if (cell > 0.0)
+    if (cell > 0.0 && (gridSetsCycles_ || pen_ == DrawShape::Steps))
         return cell;
     const double full = editor_.getModel().getMaxX() - editor_.getModel().getMinX();
     return cycleWidth_.value_or(full / (double)juce::jmax(1, band_.cycles));
 }
 
-/** The count is the user's only with the grid Off; with a grid, one cycle per cell. */
-bool CurveDrawGesture::countApplies() const { return editor_.drawCellWidth() <= 0.0; }
+/** The count is the user's with the grid Off, or while the grid does not set it (setGridSetsCycles). */
+bool CurveDrawGesture::countApplies() const { return !gridSetsCycles_ || editor_.drawCellWidth() <= 0.0; }
 
 /** The most whole cycles the current pen draws over `span`: from the curve as it stands (as it stood at the press
  *  while a drag is in flight), over the dragged stretch or the full width's start. */
@@ -307,7 +325,7 @@ void CurveDrawGesture::paint(juce::Graphics& g) const {
     const auto s = stroke(a_, b_);
 
     // The stretch being drawn, like the lane's box: a wash with dashed edges.
-    if (*pen_ != DrawShape::Free && s.x1 > s.x0) {
+    if (!followsTheMouse(*pen_) && s.x1 > s.x0) {
         const bool periodic = isPeriodicShape(*pen_);
         const auto box = boxRect(s);
         g.setColour(colors.accent.withAlpha(0.10f));

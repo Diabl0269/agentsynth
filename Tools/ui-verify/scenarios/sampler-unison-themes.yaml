@@ -1,0 +1,41 @@
+# The open More row with the unison knobs in all four themes.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: sampler unison themes
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-unison.agsproj"}
+  - key: {keys: cmd+-}   # zoom out so the card with its open More row fits the window
+  - key: {keys: cmd+-}
+  - wait: {settleMs: 900}
+  - dropFiles: {id: "card:Sampler", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
+  - wait: {settleMs: 900}
+  - click: {id: "card:Sampler > cardMoreRow"}
+  - wait: {settleMs: 600}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: one-voice-dimmed}
+  - drag: {from: "card:Sampler > Unison", to: "card:Sampler > Unison", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {}
+  - drag: {from: "card:Sampler > Detune", to: "card:Sampler > Detune", fromX: 28, fromY: 30, toX: 28, toY: -40}
+  - wait: {}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: theme-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: theme-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: theme-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: theme-daylight}

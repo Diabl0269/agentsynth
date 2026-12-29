@@ -24,6 +24,9 @@ struct LfoCustomWave {
         float x = 0.0f;
         float y = 0.0f;
         float bend = 0.0f; // outgoing segment's bend; meaningless (and always 0) on the last point
+        /** The curve runs through this point without a corner (SmoothCurve.h); a bend beside it is not used. Never on
+         *  the first or the last point. */
+        bool smooth = false;
     };
 
     static constexpr int kVersion = 1;
@@ -59,7 +62,8 @@ struct LfoCustomWave {
     bool isDefault() const;
 
     /** `{"version":1,"points":[{"x":..,"y":..,"bend":..}, ...]}`. Always well-formed for a
-     *  sanitised wave (every instance reachable outside `fromVar` mid-parse is). */
+     *  sanitised wave (every instance reachable outside `fromVar` mid-parse is). A smooth point adds `"smooth":true`.
+     */
     juce::var toVar() const;
 
     /** Never fails: garbage input (wrong shape, bad or newer version, too few valid points, ...)
@@ -75,6 +79,11 @@ struct LfoCustomWave {
      *  a wave from the graph editor never needs to call this directly, but it is safe (and a
      *  no-op past the first pass) if it does. */
     void sanitise(int maxPoints = kMaxPoints);
+
+    bool hasSmoothPoints() const;
+    /** The same curve with no bend and no smooth point: each curved stretch becomes a few straight ones, within
+     *  0.4 % of the height while they fit. For whoever reads the points and not evaluate(). */
+    LfoCustomWave asStraightLines() const;
 
     /** `phase` in [0, 1) -> y in [0, 1], via the segment containing it and `EnvelopeGenerator::
      *  shape`. Right-continuous at a zero-length (step) segment: `evaluate(x)` for `x` exactly at

@@ -18,7 +18,9 @@ constexpr FormulaTarget kTargets[] = {FormulaTarget::Lane, FormulaTarget::Lfo, F
 
 struct Box {
     explicit Box(FormulaTarget target, const juce::String& text = {})
-        : panel({.target = target, .text = text, .onUse = [this](const ShapeFormula& f) { used = f.getText(); }}) {}
+        : panel({.target = target, .sketch = typedSketch(text), .onUse = [this](const wavetable::TableSketch& sketch) {
+                     used = sketch.shape().getText();
+                 }}) {}
     juce::String used;
     FormulaPanel panel;
     int fieldHeight() { return panel.getField().getHeight(); }

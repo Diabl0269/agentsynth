@@ -343,7 +343,8 @@ silence design, beyond this canvas work).
 
 ## Modulation rings draw over the card's picture
 
-A card's modulation rings (and fader mod bars, and the drop-target outlines) are not in its cached picture. The
+A card's modulation rings (and fader mod bars, the drop-target outlines, and the Sampler's grains, under the rings:
+[`sampler-granular.md`](../modules/sampler-granular.md#the-grain-picture)) are not in its cached picture. The
 card's `ZoomFrozenCachedImage` draws them live, straight into the window's context, right after it blits the
 picture (`setLivePainter`; the card installs `paintModulationRings`). While the cache renders the picture
 (`isRenderingPicture()`) the card's `paint()` leaves them out; a snapshot (`createComponentSnapshot`, which skips the

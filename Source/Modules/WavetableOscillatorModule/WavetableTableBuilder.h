@@ -21,6 +21,7 @@ class ShapeFormula;
 namespace wavetable {
 
 class PendingFormulaTable; // WavetableFormulaTable.h
+struct DrawnTable;         // DrawnTable.h
 
 // -------------------------------------------------------------------------
 // Mip geometry

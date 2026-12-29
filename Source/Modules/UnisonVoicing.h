@@ -128,6 +128,25 @@ inline float unisonBlendGain(int u, int count, float blend) {
     all voices: uncorrelated voices then keep the loudness of one voice at any Unison, Blend and Width. */
 inline float unisonLegPower(float gainL, float gainR) { return 0.5f * (gainL * gainL + gainR * gainR); }
 
+/** Correlation of `count` equally spaced voices of one tone once neighbours have drifted `theta` radians apart: the
+    Dirichlet kernel of their beat, 1 at 0. */
+inline float unisonBeatKernel(float theta, int count) {
+    const float n = (float)count;
+    const float s = std::sin(0.5f * theta);
+    return theta < 1e-4f ? 1.0f : (std::pow(std::sin(0.5f * n * theta) / s, 2.0f) - n) / (n * (n - 1.0f));
+}
+
+/** How much of the in-phase sum is left in a stack whose voices started together, `theta` radians apart now (the
+    Sampler's copies of one recording): 1 at 0, 0 from half a beat on, never negative. */
+inline float unisonDriftCoherence(float theta, int count) {
+    if (count < 2)
+        return 1.0f;
+    const float pi = juce::MathConstants<float>::pi;
+    if (theta >= pi)
+        return 0.0f;
+    return std::max(0.0f, unisonBeatKernel(theta, count)) * std::clamp((pi - theta) / (0.2f * pi), 0.0f, 1.0f);
+}
+
 /** How much of the stack's in-phase start is still left to trim out, `samples` after the note's restart (1 at the
     start, 0 once the voices have drifted apart; slightly negative where they cancel, which boosts the low band back up,
    never below -0.3). Voices restarted at the same phase (Rand 0, no spread) add coherently, so the divisor above, built
@@ -147,9 +166,7 @@ inline float unisonStartCoherence(float samples, float sampleRate, float baseDt,
     const float theta = 2.0f * pi * samples * baseDt * ratioSpan / (float)(count - 1);
     if (theta >= pi)
         return 0.0f;
-    const float n = (float)count;
-    const float s = std::sin(0.5f * theta);
-    const float beat = theta < 1e-4f ? 1.0f : (std::pow(std::sin(0.5f * n * theta) / s, 2.0f) - n) / (n * (n - 1.0f));
+    const float beat = unisonBeatKernel(theta, count);
     const float fadeOut = std::clamp((pi - theta) / (0.2f * pi), 0.0f, 1.0f);
     const float ramp = std::clamp((samples / sampleRate - 0.02f) * 50.0f, 0.0f, 1.0f);
     // The low harmonics of a higher note drift apart within the first tens of ms anyway, so the trim fades out with

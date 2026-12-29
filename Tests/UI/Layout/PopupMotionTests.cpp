@@ -3,6 +3,7 @@
 // and the look-and-feel hooks that hand windows to the engine. No real window is opened: every
 // component here is peer-less, which is also the contract that keeps headless runs untouched.
 
+#include "../../UnderTsan.h"
 #include "NativeWindowTestGuard.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/PopupMotion.h"
@@ -513,6 +514,8 @@ TEST(PopupMotionLeaving, AWindowJuceHidesLeavesAFadingPicture) {
 TEST(PopupMotionLeaving, ASlowedFadeOutlivesTheWatchdogWhileItsFramesCome) {
     if (nativeWindowsAbortHere())
         GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
+    if (synth::test::kUnderTsan)
+        GTEST_SKIP() << "frames come further apart than the watchdog waits, so ending the fade is right there";
     auto window = showNativeWindow();
     if (!window->isOnDesktop())
         GTEST_SKIP() << "no native window in this environment";

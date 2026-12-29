@@ -1,0 +1,70 @@
+# Feature: a wavetable drawn by hand, frame by frame. The pencil on the wave opens the small box, its arrows the big
+# editor: frames, harmonics, Tidy up, and what lies between two frames.
+#
+# What a user does:
+#   1. Adds a Wavetable, clicks the pencil on its wave: the box shows the wave that plays.
+#   2. Grows it into the big editor and draws over the frame with the free pen.
+#   3. Copies the frame (Cmd+D), pulls up some harmonics of the copy: the wave follows; chooses Harmonics between frames.
+#   4. Uses it as the wavetable, turns Position up, and undoes both steps.
+settings:
+  themeId: obsidian
+record: true
+motion: true
+save_project: formula draw wavetable
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: "wavetable"}
+  - wait: {}
+  - key: {keys: down, instant: "the highlighted row of a list"}
+  - key: {keys: down, instant: "the highlighted row of a list"}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - click: {id: Hide Panel}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: pencil-on-the-wave}
+  - glide: {name: box-grows-out, frames: 10, do: {click: {id: "card:Wavetable > wavetablePencil"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
+  - expect: {id: formulaUse, enabled: true}
+  - screenshot: {id: formulaPanel, scale: 3, name: small-box}
+  - mark: {check: 2, name: small-box-shows-what-plays}
+  - glide: {name: box-grows, frames: 12, do: {click: {id: formulaGrow}}}
+  - wait: {settleMs: 700}
+  - expect: {id: formulaFrames, showing: true}
+  - screenshot: {id: screen, name: big-editor}
+  - mark: {check: 3, name: big-editor}
+  - click: {id: formulaPenFree}
+  - drag: {from: formulaPicture, to: formulaPicture, fromX: 60, fromY: 30, toX: 420, toY: 110, steps: 16}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: one-frame-drawn}
+  - click: {id: formulaFrames, x: 30, y: 26, instant: "the frame is chosen already, only the keys move to it"}
+  - key: {keys: cmd+d, target: formulaFrames}
+  - wait: {settleMs: 500}
+  - drag: {from: formulaHarmonics, to: formulaHarmonics, fromX: 60, fromY: 60, toX: 300, toY: 20, steps: 12}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: harmonics-drawn}
+  - mark: {check: 5, name: harmonics-change-the-wave}
+  - click: {id: formulaBetween, x: 150, y: 12}
+  - wait: {settleMs: 400}
+  - click: {id: formulaTidyFullheight}
+  - wait: {settleMs: 400}
+  - key: {keys: cmd+z, target: formulaPicture}
+  - wait: {settleMs: 400}
+  - click: {id: formulaUse}
+  - wait: {settleMs: 700}
+  - expect: {id: formulaPanel, exists: false, within_ms: 3000}
+  - expect: {id: "card:Wavetable > wavetableTable", text: Drawn, within_ms: 3000}
+  - drag: {from: "card:Wavetable > Position", to: "card:Wavetable > Position", fromY: 30, toY: -60}
+  - wait: {settleMs: 500}
+  - mark: {check: 6, name: oscillator-plays-the-drawing}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 400}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Wavetable > wavetableTable", text: Basic Shapes, within_ms: 3000}
