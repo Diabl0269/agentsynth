@@ -1,0 +1,15 @@
+# The Drum Kit card's Density and Variation knobs on a kit no track plays: they are dim and the line says no track plays
+# the kit; one still turns. The same knobs with a track are in drum-kit-clip-knobs.yaml.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+record: true
+save_project: drum-kit-clip-knobs-no-track
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-lfo.agsproj"}
+  - wait: {settleMs: 800}
+  - screenshot: {id: "card:Drum Kit", name: 1-card-dimmed}
+  - mark: {check: 1, name: no-track-dimmed}
+  - drag: {from: "card:Drum Kit > Variation, clips on this kit", to: "card:Drum Kit > Variation, clips on this kit", toX: 30, toY: -60}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Drum Kit", name: 2-card-dimmed-turned}
