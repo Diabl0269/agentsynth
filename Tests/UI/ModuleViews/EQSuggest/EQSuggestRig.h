@@ -2,6 +2,7 @@
 #pragma once
 
 #include "../EQCompare/FakeEqCompareSource.h"
+#include "../EqControlsRig.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
@@ -51,6 +52,7 @@ struct SuggestRig {
     juce::AudioProcessorGraph::Node::Ptr node;
     ParametricEQModule* eq = nullptr;
     ShortcutManager shortcuts;
+    EqControlsRig controls; // before the window, which lets go of it
     std::unique_ptr<EQWindow> window;
     HumpedNoise noise;
     float fader = 1.0f;
@@ -67,9 +69,12 @@ struct SuggestRig {
         window->setShortcutManager(&shortcuts);
         window->setUndoManager(&undo);
         window->compareWith(source, "eq");
+        controls.bind(*window);
     }
 
-    synth::ui::EQSuggest& suggest() { return *window->getSuggest(); }
+    EQWindow* hosted = nullptr; // a test's own body in place of `window`, over the same source and EQ
+    EQWindow& body() { return hosted != nullptr ? *hosted : *window; }
+    synth::ui::EQSuggest& suggest() { return *body().getSuggest(); }
     synth::ui::EQSuggestModel& model() { return suggest().getModel(); }
     synth::ui::EQSuggestModel::State state() { return model().state(); }
     juce::String hint() { return window->getHintForTest().getHint().spoken(); }
@@ -89,7 +94,7 @@ struct SuggestRig {
             for (auto& [name, feed] : source.feeds)
                 feed.tone(name == "Vocal" ? 3000.0 : 60.0, sounding ? 0.2f : 0.0f, kHop);
             source.manualHub->tick(kHop / HumpedNoise::kRate);
-            window->getCompare()->getLayer().stepForTest(1000.0 * kHop / HumpedNoise::kRate);
+            body().getCompare()->getLayer().stepForTest(1000.0 * kHop / HumpedNoise::kRate);
             suggest().stepForTest(1000.0 * kHop / HumpedNoise::kRate);
         }
     }

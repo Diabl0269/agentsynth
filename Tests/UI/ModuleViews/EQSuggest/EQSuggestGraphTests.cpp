@@ -2,6 +2,7 @@
 // changes neither what is suggested nor, with a track to compare with, the balance it is fitted from; and what Apply
 // writes sounds like what was tried.
 
+#include "../EqControlsRig.h"
 #include "AudioEngine/Listening/ListenPointLookup.h"
 #include "EQSuggestRig.h"
 #include "Modules/ChannelStripModule.h"
@@ -47,6 +48,7 @@ struct GraphRig {
     AudioEngine& engine = *engineOwner;
     Source source;
     ParametricEQModule* eq = nullptr;
+    synth::test::EqControlsRig controls; // before the window, which lets go of it
     std::unique_ptr<EQWindow> window;
     juce::AudioBuffer<float> audio{2, kBlock};
     juce::MidiBuffer midi;
@@ -79,6 +81,7 @@ struct GraphRig {
         source.add("Other");
         window = std::make_unique<EQWindow>(*eq);
         window->compareWith(source, "eq");
+        controls.bind(*window);
     }
     ~GraphRig() {
         window.reset();

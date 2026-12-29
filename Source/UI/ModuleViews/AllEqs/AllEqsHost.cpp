@@ -11,6 +11,7 @@
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/OpenedFrom.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/ModuleViews/EQSuggest/EQSuggestControls.h"
 #include "UI/ModuleViews/EQWindow.h"
 
 namespace synth::ui {
@@ -118,9 +119,10 @@ void AllEqsHost::handleAsyncUpdate() {
     window->toFront(true);
     if (std::exchange(userSwitch_, false))
         carryTicksAcross(getEditedEq(), pending_);
-    const bool fromList = window->getShell().getList().hasKeyboardFocus(true); // which keeps the keys to walk on
+    // Keys on the list or the toolbar stay there: they outlive the body.
+    const bool outsideBody = window->getShell().hasKeyboardFocus(true) && !getBody()->hasKeyboardFocus(true);
     replaceBody(node, state);
-    if (!fromList)
+    if (!outsideBody)
         state.focusIn(*getBody());
 }
 
@@ -135,6 +137,7 @@ void AllEqsHost::beforeNodesRemoved(const std::vector<juce::AudioProcessorGraph:
     if (window_ == nullptr)
         return;
     window_->getShell().getList().letGo();
+    window_->getShell().getEditLine().letGo();
     const auto* edited = window_->getShell().getNode();
     if (edited != nullptr && std::find(nodes.begin(), nodes.end(), edited->nodeID) != nodes.end())
         beforeAnyNodeRemoved();
@@ -144,8 +147,10 @@ void AllEqsHost::beforeNodesRemoved(const std::vector<juce::AudioProcessorGraph:
 // it without one.
 void AllEqsHost::beforeAnyNodeRemoved() {
     gesture_.reset();
-    if (window_ != nullptr)
+    if (window_ != nullptr) {
         window_->getShell().getList().letGo();
+        window_->getShell().getEditLine().letGo();
+    }
 }
 
 void AllEqsHost::graphSettled() {
@@ -178,10 +183,16 @@ void AllEqsHost::refreshTheme() {
 // The keyboard stays where it was: an undo made from the main window must not pull it over here.
 void AllEqsHost::replaceBody(Node* node, const EqBodyState& state) {
     auto& shell = window_->getShell();
-    const bool hadFocus = state.focus != EqBodyState::Focus::none;
-    shell.setBody(nullptr, nullptr); // the old one goes first: it ends its solo and lets go of its listeners
+    const bool bodyFocus = state.focus != EqBodyState::Focus::none;
+    auto& toolbar = shell.getToolbar();
+    // These are disabled when no EQ is left, so the keys have to be somewhere else by then.
+    const bool hadFocus = bodyFocus || toolbar.getSpectrumToggle().hasKeyboardFocus(true) ||
+                          toolbar.getSuggestControls().button.hasKeyboardFocus(true) ||
+                          toolbar.getSuggestControls().bar.hasKeyboardFocus(true);
+    shell.detachBody(); // the old one goes first: it ends its solo and lets go of its listeners
     gesture_.reset();
     if (node == nullptr) {
+        shell.setBody(nullptr, nullptr);
         refreshList();
         if (hadFocus && shell.getListPane().isShown())
             shell.getList().focusRows();
@@ -194,7 +205,7 @@ void AllEqsHost::replaceBody(Node* node, const EqBodyState& state) {
     state.applyTo(*body);
     shell.setBody(std::move(body), node);
     refreshList();
-    if (hadFocus)
+    if (bodyFocus)
         state.focusIn(*shell.getBody());
 }
 

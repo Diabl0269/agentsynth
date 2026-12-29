@@ -33,6 +33,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsProjectTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/EqDirectoryTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/EqTickSwapTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsToolbarTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsEditLineTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsTrackListTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsListRemovalTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsListProjectTests.cpp

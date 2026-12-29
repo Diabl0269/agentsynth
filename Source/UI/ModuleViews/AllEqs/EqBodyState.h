@@ -8,9 +8,9 @@ class EQWindow;
 namespace synth::ui {
 
 struct EqBodyState {
-    enum class Focus { none, curve, chip, power, solo, spectrum, compare, suggest };
+    // The spectrum toggle, Suggest and the edit line are not the body's: they keep their state and focus by themselves.
+    enum class Focus { none, curve, chip, power, solo };
 
-    bool showSpectrum = true;
     Focus focus = Focus::none;
     /** The band of a focused chip, else -1. */
     int focusBand = -1;

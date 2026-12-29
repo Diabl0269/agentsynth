@@ -213,13 +213,11 @@ never shown on hover; the title and description still reach a screen reader.
 
 `Source/UI/ModuleViews/EQWindow.h`. The editor for one Parametric EQ: a content-only `juce::Component`, the body of
 [the All EQs window](#the-all-eqs-window).
-It hosts a second `EQCurveComponent` over the same module at 820x494 (resizable), the band strip under it, and a
-toolbar of the spectrum toggle, the Compare button and the Suggest button (`kReservedToolbarSlotWidth` is their room),
-and a hint line between the curve and the chips (below). Escape ends a solo the window's curve started, else stops a
+It hosts a second `EQCurveComponent` over the same module (resizable), the band strip under it and a hint line between
+the two (below). Its spectrum toggle and Suggest button belong to the window around it (`bindControls`). Escape ends a solo the window's curve started, else stops a
 Suggest or drops its suggestion, else closes the window. The curve in this window edits with the same keys as the
 card's curve (see the EQ curve's Keyboard table above); Tab visits the curve, the band chips (the selected one's power
-and headphones), the spectrum toggle, Compare, Suggest and a suggestion's row, with the clash labels of a comparison and the hint line's link
-between the curve and the chips.
+and headphones), with the clash labels of a comparison and the hint line's link between the curve and the chips.
 
 ### The All EQs window
 
@@ -232,7 +230,10 @@ to front. It is not modal, so the canvas and the Mixer stay usable behind it, an
   holds the Compare ticks (`EqTicks`), so a tick the current EQ cannot use is hidden, not lost.
 - `AllEqsShell` is the window's content and holds one body, an `EQWindow`. A switch **destroys** the old body before it
   makes the new one, which ends a solo its curve started. The spectrum choice carries over, the band selection does not.
-- `EqBodyState` is what a rebuilt body gets back: spectrum, selection and the control that had the keyboard.
+- `AllEqsToolbar` holds the list button, the spectrum toggle (the card's glyph) and Suggest. They outlive every body:
+  `AllEqsShell::setBody` binds them to the new one, `detachBody` lets go before the old one goes, and with no EQ they are
+  disabled. Under 500 px the captions give way to icons with tooltips. A suggestion's row slides out under the toolbar.
+- `EqBodyState` is what a rebuilt body gets back: selection and the control of the body that had the keyboard.
 
 A switch the user asks for happens on the next message, because the control that asked may be inside the old body.
 
@@ -243,7 +244,25 @@ nothing; a new module under the same uuid (an undo that rebuilt the graph) gets 
 that is gone gives way to the next one down [the track list](#the-track-list) (else the nearest above); with none left
 the window stays, says so and offers to add one. Loading another project closes it at once.
 
-The window opens at 1125x526: a 32 px toolbar, the list (305 px) and the 820x494 body. Without the list it is 820 wide.
+The window opens at 1125x526: a 32 px toolbar, then the list (305 px) beside the line above the curve (34 px) and the
+820x460 body. Without the list it is 820 wide; its smallest content is 480 wide.
+
+### The line above the curve
+
+`AllEqsEditLine` says what is edited and what it is compared with: `Editing [name] compared with [chips] +N [pickers]
+[Swap]`. A track with several EQs names the EQ too.
+
+- **Chips** follow the order of ticking; the cross unticks. At most 4 with the list shown, 3 with it hidden, 1 in a
+  window under 500 px; fewer when they do not fit, never none. The rest is `+N`, which names them in its tooltip and
+  opens the Compare list.
+- **With nothing compared** the line says the EQ is on its own; with the list hidden it offers **Pick tracks**.
+- **With the list hidden** the name is a button for the Edit menu (`EqEditPopover`, one row per EQ) and **Pick tracks**
+  or **+ Track** opens the Compare list. Showing or hiding the list closes both menus.
+- **Swap** is there when exactly one channel is compared and it has an EQ: it edits that channel's first EQ.
+- **The ticks follow a switch.** Picking a ticked channel to edit (list, Edit menu, Swap) puts the channel edited before
+  in its place (`swapTicksForSwitch`, from `AllEqsHost::editEq`). Another EQ of one channel, a card, an undo or a
+  deletion leave the ticks alone.
+- **Nothing pops**: items fade in and out and slide to their places; at once under Reduce Motion.
 
 ### The track list
 
@@ -255,7 +274,7 @@ behind it: the rows, and which EQ comes next when one goes. A channel with sever
   6 dB to either edge) and its power, one undo step. A channel without an EQ offers **Add EQ**, which puts one at the end
   of its chain and edits it, in one undo step (`addToChain`, which the Mixer's "+ Insert" uses too). Where the chain
   cannot be edited row by row the button is disabled and its tooltip says why.
-- **Compare**: a box per channel, the same ticks as the Compare button's list, since both change the one
+- **Compare**: a box per channel, the same ticks as the Compare list of the line above the curve, since both change the one
   `EQCompareModel`. A folder or bus box stands for the tracks in it and shows a dash when only some are ticked;
   "Playing at the same time" does the same for those tracks. A channel the EQ plays into has a disabled box
   (`CompareChannels::playsInto`).
@@ -277,7 +296,7 @@ The hint line (`EQHintLine`, 22 px, the window only) says what the selection can
 
 ### Comparing with other tracks
 
-The window's Compare button opens a list of the project's other channels. Each ticked one is drawn behind the curve in
+The window's track list and its Compare list (opened from the line above the curve) name the project's other channels. Each ticked one is drawn behind the curve in
 its own colour, as it sounds after its fader, and the places where it clashes with the edited channel turn red. Who is
 in the list and what "playing at the same time" means: [What an EQ can be compared
 with](../architecture/channel-listening.md#what-an-eq-can-be-compared-with); what counts as a clash is the same doc's.
@@ -286,9 +305,9 @@ The code is in `Source/UI/ModuleViews/EQCompare/`. `EQCompare` owns the parts an
 
 | Part | Does |
 |---|---|
-| `EqCompareSource` | the project: channels and taps by uuid, and a broadcast when either may have changed. The app sets one on `CanvasCardKeyboard`; without one there is no button |
+| `EqCompareSource` | the project: channels and taps by uuid, and a broadcast when either may have changed. The app sets one on `CanvasCardKeyboard`; without one there is nothing to compare |
 | `EQCompareModel` | the ticks and the newest frame. Calls `ChannelListener::setChannels` only when the set of taps changed, and keeps the old frame until the new set has one |
-| `EQComparePopover` | the list: tracks playing at the same time, folders and buses, then tracks, with no limit |
+| `EQComparePopover`, `EQCompareMenu` | the list: tracks playing at the same time, folders and buses, then tracks, with no limit; and what opens it from any button |
 | `EQCompareLook` | the lines and the red, every change eased over 160 ms. Drawn from the curve's one hook, `paintBehindCurve` |
 | `EQCompareLabels` | pure: which clashes get a label, and where |
 | `EQCompareLayer` | sits on the curve: the timer, the labels, their tip and their keys |
@@ -316,7 +335,7 @@ Guards: `EQCompare*` in `Tests/UI/ModuleViews/EQCompare/` and `CompareChannels.*
 
 ### Suggesting bands
 
-The window's Suggest button listens to 8 seconds of what the EQ puts out and offers up to a few broad bands that even it
+The toolbar's Suggest button listens to 8 seconds of what the EQ puts out and offers up to a few broad bands that even it
 out. They show as a dashed curve with hollow dots over the user's own and are heard at once; nothing is written until
 Apply. How the bands are found: [Suggesting bands](../modules/fx-modules.md#suggesting-bands); how they are heard without
 being saved or printed: [Trying a suggestion](../modules/fx-modules.md#trying-a-suggestion).

@@ -4,6 +4,7 @@
 // PopoverRegistry.h must be listed here, either swept or exempt with a reason; a new popover content that is in neither
 // fails ThemeSweepPopovers.EveryPopoverContentIsListed (docs/layout/theming.md, "Theme sweep guard").
 #include "../../Layout/PopoverRegistry.h"
+#include "../../ModuleViews/AllEqs/FakeEqListProject.h"
 #include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
@@ -110,6 +111,7 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                         },
                         {}});
         list.push_back({"EQComparePopover", [] { return synth::test::makeComparePopover(); }, {}});
+        list.push_back({"EqEditPopover", [] { return synth::test::makeEqEditPopover(); }, {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
         list.push_back({"GrooveFeelPanel",
                         [] {

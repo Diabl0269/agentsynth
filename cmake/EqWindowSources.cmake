@@ -9,6 +9,15 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/AllEqs/AllEqsHostList.cpp
     Source/UI/ModuleViews/AllEqs/AllEqsShell.h
     Source/UI/ModuleViews/AllEqs/AllEqsShell.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsToolbar.h
+    Source/UI/ModuleViews/AllEqs/AllEqsToolbar.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsEditLine.h
+    Source/UI/ModuleViews/AllEqs/AllEqsEditLine.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsEditLineLayout.cpp
+    Source/UI/ModuleViews/AllEqs/EqEditLineParts.h
+    Source/UI/ModuleViews/AllEqs/EqEditLineParts.cpp
+    Source/UI/ModuleViews/AllEqs/EqEditPopover.h
+    Source/UI/ModuleViews/AllEqs/EqEditPopover.cpp
     Source/UI/ModuleViews/AllEqs/AllEqsTrackList.h
     Source/UI/ModuleViews/AllEqs/AllEqsTrackList.cpp
     Source/UI/ModuleViews/AllEqs/AllEqsTrackListKeyboard.cpp
@@ -36,6 +45,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/EQCompare/EQClashLabel.cpp
     Source/UI/ModuleViews/EQCompare/EQCompare.h
     Source/UI/ModuleViews/EQCompare/EQCompare.cpp
+    Source/UI/ModuleViews/EQCompare/EQCompareMenu.h
+    Source/UI/ModuleViews/EQCompare/EQCompareMenu.cpp
     Source/UI/ModuleViews/EQCompare/EQCompareLabels.h
     Source/UI/ModuleViews/EQCompare/EQCompareLabels.cpp
     Source/UI/ModuleViews/EQCompare/EQCompareLayer.h
@@ -58,6 +69,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/EQSuggest/EQSuggestBar.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggestButton.h
     Source/UI/ModuleViews/EQSuggest/EQSuggestButton.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestControls.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestControls.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestState.h
     Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.h
     Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggestMeasure.h

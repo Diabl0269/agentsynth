@@ -2,6 +2,7 @@
 #include "AllEqsShell.h"
 #include "AllEqsTrackList.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/ModuleViews/EQSuggest/EQSuggestControls.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
@@ -10,41 +11,24 @@ namespace synth::ui {
 
 namespace {
 constexpr const char* kSettingsKey = "allEqs";
-constexpr int kToolbarPad = 8;
+constexpr int kBarInset = EQWindow::kPad;
 } // namespace
 
 const int AllEqsShell::kMinWidth = EQWindow::kMinWidth;
-const int AllEqsShell::kMinHeight = EQWindow::kMinHeight + AllEqsToolbar::kHeight;
-
-AllEqsToolbar::AllEqsToolbar(SidePane& list) {
-    listButton_.setComponentID("allEqsListButton");
-    listButton_.setLayout(ToolbarButtonLayout::InlineCompact);
-    listButton_.setWords("Track list", "Hide the track list", "Show the track list",
-                         "Shows or hides the list of tracks and their EQs");
-    listButton_.bind(&list);
-    listButton_.onWidthChanged = [this] { resized(); };
-    addAndMakeVisible(listButton_);
-}
-
-void AllEqsToolbar::resized() {
-    listButton_.setCaption(getWidth() < kCaptionFrom ? juce::String() : listButton_.getTitle());
-    listButton_.setBounds(kToolbarPad, 0, listButton_.getEasedWidth(), getHeight() - 1);
-}
-
-void AllEqsToolbar::paint(juce::Graphics& g) {
-    const auto& colors = synth::theme::themeOf(*this).colors;
-    g.fillAll(colors.bg0);
-    g.setColour(colors.border);
-    g.fillRect(getLocalBounds().removeFromBottom(1));
-}
+const int AllEqsShell::kMinHeight =
+    AllEqsToolbar::kHeight + EQSuggestControls::kBarRoom + AllEqsEditLine::kRoom + EQWindow::kMinHeight;
 
 AllEqsShell::AllEqsShell(EqTrackListHost& host, juce::PropertiesFile* settings)
-    : list_(std::make_unique<AllEqsTrackList>(host)) {
+    : list_(std::make_unique<AllEqsTrackList>(host))
+    , line_(host) {
     empty_.setComponentID("allEqsEmpty");
     empty_.setJustificationType(juce::Justification::centred);
     empty_.setFont(synth::theme::AppLookAndFeel::uiFont(13.0f));
     empty_.setInterceptsMouseClicks(false, false);
     addChildComponent(empty_);
+    auto& suggest = toolbar_.getSuggestControls();
+    addChildComponent(suggest.bar); // before the toolbar: it slides out from under it
+    suggest.onBarRoomChanged = [this] { resized(); };
     pane_.setFixedWidth(AllEqsTrackList::kWidth);
     pane_.setContent(list_.get());
     pane_.setPersistence(settings, kSettingsKey);
@@ -54,29 +38,63 @@ AllEqsShell::AllEqsShell(EqTrackListHost& host, juce::PropertiesFile* settings)
     };
     pane_.onNeedsRoom = [this] { makeRoomForList(); };
     addChildComponent(pane_);
+    line_.onMenuKey = [this](const juce::KeyPress& key) {
+        if (body_ == nullptr)
+            return false;
+        // Escape ends a solo and leaves the menu open; without one the menu closes itself.
+        if (key == juce::KeyPress::escapeKey)
+            return body_->getCurve().keyPressed(key);
+        return body_->keyPressed(key);
+    };
+    line_.fallbackFocus = [this]() -> juce::Component* { return body_ != nullptr ? &body_->getCurve() : nullptr; };
+    addAndMakeVisible(line_);
     addAndMakeVisible(toolbar_);
-    setSize(kBodyWidth + (pane_.isOpen() ? AllEqsTrackList::kWidth : 0), kBodyHeight + AllEqsToolbar::kHeight);
+    // Tab: the toolbar, the suggestion's row under it, the list, the line, the body. By place alone the list would cut
+    // between Suggest and its row.
+    toolbar_.setExplicitFocusOrder(1);
+    suggest.bar.setExplicitFocusOrder(2);
+    pane_.setExplicitFocusOrder(3);
+    line_.setExplicitFocusOrder(4);
+    setSize(kBodyWidth + (pane_.isOpen() ? AllEqsTrackList::kWidth : 0),
+            kBodyHeight + AllEqsToolbar::kHeight + AllEqsEditLine::kRoom);
 }
 
 AllEqsShell::~AllEqsShell() {
     pane_.onOccupiedWidthChanged = nullptr;
-    setBody(nullptr, nullptr);
+    toolbar_.getSuggestControls().onBarRoomChanged = nullptr;
+    detachBody();
+}
+
+void AllEqsShell::detachBody() {
+    list_->followCompare(nullptr); // the model is the body's
+    line_.followCompare(nullptr);
+    bodyShown_.reset();
+    if (body_ != nullptr)
+        body_->unbindControls();
+    body_.reset();
+    node_ = nullptr;
 }
 
 void AllEqsShell::setBody(std::unique_ptr<EQWindow> body, juce::AudioProcessorGraph::Node::Ptr node) {
     const bool wasEmpty = emptyShown_.progress() > 0.0f;
-    list_->followCompare(nullptr); // the model is the body's
-    bodyShown_.reset();
-    body_.reset();
+    detachBody();
     node_ = std::move(node);
     body_ = std::move(body);
     refreshEmptyText();
     emptyShown_.setShown(body_ == nullptr);
+    auto& suggest = toolbar_.getSuggestControls();
+    toolbar_.getSpectrumToggle().setEnabled(body_ != nullptr);
+    if (body_ != nullptr)
+        body_->bindControls(toolbar_.getSpectrumToggle(), suggest);
+    suggest.button.setEnabled(body_ != nullptr && body_->getSuggest() != nullptr);
     if (body_ == nullptr)
         return;
-    if (auto* compare = body_->getCompare())
+    if (auto* compare = body_->getCompare()) {
         list_->followCompare(&compare->getModel());
+        line_.followCompare(compare->shareModel());
+    }
     addAndMakeVisible(*body_);
+    body_->setExplicitFocusOrder(5);
     body_->toBack(); // the list slides over it
     resized();
     if (wasEmpty) {
@@ -114,6 +132,12 @@ void AllEqsShell::resized() {
     pane_.setHasRoom(getWidth() >= AllEqsTrackList::kWidth + EQWindow::kMinWidth);
     pane_.setBounds(area.removeFromLeft(pane_.getOccupiedWidth()));
     empty_.setBounds(area);
+    auto& suggest = toolbar_.getSuggestControls();
+    const auto room = area.removeFromTop(suggest.barRoom());
+    suggest.bar.setBounds(room.withTop(room.getBottom() - EQSuggestBar::kHeight).reduced(kBarInset, 0));
+    line_.setListShown(pane_.isShown());
+    line_.setBounds(
+        area.removeFromTop(AllEqsEditLine::kRoom).reduced(kBarInset, 0).removeFromBottom(AllEqsEditLine::kHeight));
     if (body_ != nullptr)
         body_->setBounds(area.withWidth(juce::jmax(area.getWidth(), EQWindow::kMinWidth)));
 }

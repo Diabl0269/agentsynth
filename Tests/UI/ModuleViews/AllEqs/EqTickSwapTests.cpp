@@ -75,3 +75,17 @@ TEST(EqTickSwapInTheApp, ADeletedEqMovesTheWindowAndLeavesTheTicks) {
     ASSERT_EQ(rig.host().getEditedEq(), rig.uuid(0)) << "the window moved to the other track's EQ";
     EXPECT_EQ(rig.host().getTicks(), (Ticks{second}));
 }
+
+TEST(EqTickSwapInTheApp, SwapEditsTheComparedTrackAndComparesTheOneBefore) {
+    AllEqsAppRig rig;
+    rig.open(0);
+    const auto first = rowOfTrack(rig, 0)->getLook().row.strip;
+    press(rowOfTrack(rig, 1)->getTickBox());
+    auto& line = rig.window()->getShell().getEditLine();
+    auto* swap = dynamic_cast<juce::Button*>(line.item("eqLineSwap"));
+    ASSERT_NE(swap, nullptr);
+    ASSERT_TRUE(swap->isVisible());
+    press(*swap);
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(1));
+    EXPECT_EQ(rig.host().getTicks(), (Ticks{first}));
+}

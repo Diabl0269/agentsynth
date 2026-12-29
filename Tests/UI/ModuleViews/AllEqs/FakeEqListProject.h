@@ -4,6 +4,7 @@
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
+#include "UI/ModuleViews/AllEqs/EqEditPopover.h"
 #include <map>
 
 namespace synth::test {
@@ -37,5 +38,13 @@ struct FakeEqListProject : synth::ui::EqTrackListHost {
     void addEq(const juce::String& strip) override { calls.push_back("add " + strip); }
     void toggleEq(const juce::String& eq) override { calls.push_back("power " + eq); }
 };
+
+/** The Edit menu of the line above the curve, with more rows than a theme sweep needs and one marked current. */
+inline std::unique_ptr<synth::ui::EqEditPopover> makeEqEditPopover() {
+    std::vector<synth::ui::EqEditPopover::Entry> entries;
+    for (const auto* name : {"Kick", "Vocal", "Bass"})
+        entries.push_back({name, name, juce::Colours::orange, nullptr, juce::String(name) == "Vocal"});
+    return std::make_unique<synth::ui::EqEditPopover>(std::move(entries), [](const juce::String&) {});
+}
 
 } // namespace synth::test

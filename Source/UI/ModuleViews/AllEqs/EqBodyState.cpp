@@ -13,12 +13,6 @@ void readFocus(EQWindow& body, EqBodyState& state) {
         state.focus = Focus::power;
     else if (has(strip.getSoloButton()))
         state.focus = Focus::solo;
-    else if (has(body.getSpectrumToggle()))
-        state.focus = Focus::spectrum;
-    else if (body.getCompare() != nullptr && has(body.getCompare()->getButton()))
-        state.focus = Focus::compare;
-    else if (body.getSuggest() != nullptr && has(body.getSuggest()->getButton()))
-        state.focus = Focus::suggest;
     else if (has(body))
         state.focus = Focus::curve;
     if (state.focus != Focus::curve)
@@ -40,12 +34,6 @@ juce::Component* controlFor(const EqBodyState& state, EQWindow& body) {
         return &strip.getPowerButton();
     case Focus::solo:
         return &strip.getSoloButton();
-    case Focus::spectrum:
-        return &body.getSpectrumToggle();
-    case Focus::compare:
-        return body.getCompare() != nullptr ? &body.getCompare()->getButton() : nullptr;
-    case Focus::suggest:
-        return body.getSuggest() != nullptr ? &body.getSuggest()->getButton() : nullptr;
     case Focus::none:
     case Focus::curve:
         break;
@@ -56,7 +44,6 @@ juce::Component* controlFor(const EqBodyState& state, EQWindow& body) {
 
 EqBodyState EqBodyState::of(EQWindow& body) {
     EqBodyState state;
-    state.showSpectrum = body.getCurve().getShowSpectrum();
     state.bands = body.getCurve().getSelectedBands();
     state.cursorBand = body.getCurve().getSelectedBand();
     readFocus(body, state);
@@ -65,15 +52,12 @@ EqBodyState EqBodyState::of(EQWindow& body) {
 
 EqBodyState EqBodyState::forAnotherEq() const {
     EqBodyState next;
-    next.showSpectrum = showSpectrum;
     const bool onABand = focus == Focus::chip || focus == Focus::power || focus == Focus::solo;
     next.focus = onABand ? Focus::curve : focus;
     return next;
 }
 
 void EqBodyState::applyTo(EQWindow& body) const {
-    body.getSpectrumToggle().setToggleState(showSpectrum, juce::dontSendNotification);
-    body.getCurve().setShowSpectrum(showSpectrum);
     if (!bands.empty())
         body.getCurve().setSelection(bands, cursorBand, cursorBand);
 }

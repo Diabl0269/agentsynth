@@ -206,9 +206,17 @@ void EQCompareLook::paintHeat(juce::Graphics& g, float w, float h, juce::Colour 
 }
 
 // Two channels get a faint fill; from three on only thin lines, so the curve in front stays the loudest thing.
+float EQCompareLook::lineWidthFor(float channels) noexcept {
+    return 1.5f - 0.4f * juce::jlimit(0.0f, 1.0f, channels - 2.0f);
+}
+
+float EQCompareLook::fillAlphaFor(float channels) noexcept {
+    return 0.10f * (1.0f - juce::jlimit(0.0f, 1.0f, channels - 2.0f));
+}
+
 void EQCompareLook::paintTraces(juce::Graphics& g, float w, float h) const {
-    const float many = juce::jlimit(0.0f, 1.0f, count_ - 2.0f);
-    const float width = 1.5f - 0.4f * many;
+    const float width = lineWidthFor(count_);
+    const float fill = fillAlphaFor(count_);
     const float lineAlpha = lineAlphaFor(juce::roundToInt(std::max(2.0f, count_)));
     const int stride = std::max(1, (int)std::floor((float)kPoints / std::max(1.0f, w)));
     for (const auto& trace : traces_) {
@@ -225,12 +233,12 @@ void EQCompareLook::paintTraces(juce::Graphics& g, float w, float h) const {
             else
                 line.lineTo(x, y);
         }
-        if (many < 1.0f) {
+        if (fill > 0.0f) {
             auto body = line;
             body.lineTo(w, h);
             body.lineTo(0.0f, h);
             body.closeSubPath();
-            g.setColour(trace.colour.withAlpha(0.10f * alpha * (1.0f - many)));
+            g.setColour(trace.colour.withAlpha(fill * alpha));
             g.fillPath(body);
         }
         g.setColour(trace.colour.withAlpha(lineAlpha * alpha));

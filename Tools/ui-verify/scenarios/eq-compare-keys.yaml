@@ -1,6 +1,6 @@
 # Comparing tracks in the EQ window with the keyboard alone, on the same ten-track song as eq-compare-mouse.
 #
-# What a user does: opens the Guitar's EQ window, plays the song with Space, walks to Compare with Tab, opens the list
+# What a user does: opens the Guitar's EQ window, plays the song with Space, walks to Pick tracks (the list hidden) with Tab, opens the list
 # with Return, goes through the rows with the arrow keys and ticks with Return, closes it with Escape (the window stays),
 # steps onto the clash names, moves between them and adds a band there with Return. Escape then closes the window.
 motion: true
@@ -12,15 +12,17 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - click: {id: allEqsListButton}
+  - expect: {id: eqLinePick, showing: true, within_ms: 1500}
   - wait: {settleMs: 500}
   - key: {keys: space, target: eqWindowCurve}
   - wait: {settleMs: 1000}
-  - click: {id: eqCompare}
+  - click: {id: eqLinePick}
   - key: {keys: escape, target: eqCompareList}
   - expect: {id: eqCompareList, exists: false, within_ms: 1500}
-  - expect: {id: eqCompare, hasFocus: true, within_ms: 1500}
+  - expect: {id: eqLinePick, hasFocus: true, within_ms: 1500}
   - mark: {check: 1, name: button-focused}
-  - key: {keys: return, target: eqCompare}
+  - key: {keys: return, target: eqLinePick}
   - expect: {id: eqCompareList, showing: true, within_ms: 1500}
   - key: {keys: home}
   - expect: {id: "eqCompareRow:Playing at the same time", hasFocus: true, within_ms: 1500}
@@ -42,7 +44,7 @@ steps:
   - key: {keys: escape}
   - expect: {id: eqCompareList, exists: false, within_ms: 1500}
   - expect: {id: eqWindowCurve, exists: true}
-  - expect: {id: eqCompare, hasFocus: true, within_ms: 1500}
+  - expect: {id: eqLinePick, hasFocus: true, within_ms: 1500}
   - expect: {id: "eqClash:0", exists: true, within_ms: 5000}
   - wait: {settleMs: 1500}
   - mark: {check: 3, name: escape-closes-only-the-list}

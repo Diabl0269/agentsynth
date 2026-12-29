@@ -579,11 +579,9 @@ TEST(EQBandStrip, ChipsWrapToMoreRowsWhenTheWidthAsksForIt) {
     EXPECT_EQ(small.heightForWidth(400), 22) << "a few chips fit one row";
 }
 
-TEST(EQBandStrip, TheWindowHostsTheStripAndKeepsARoomForCompareAndSuggest) {
+TEST(EQBandStrip, TheWindowHostsTheStripUnderTheCurve) {
     ParametricEQModule eq;
     EQWindow window(eq);
-    EXPECT_EQ(window.getReservedToolbarSlot().getWidth(), EQWindow::kReservedToolbarSlotWidth);
-    EXPECT_GE(window.getReservedToolbarSlot().getX(), window.getSpectrumToggle().getRight());
     EXPECT_LE(window.getStrip().getBottom(), window.getHeight());
     EXPECT_GE(window.getStrip().getY(), window.getCurve().getBottom());
 }

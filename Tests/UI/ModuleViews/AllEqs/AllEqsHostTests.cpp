@@ -163,12 +163,12 @@ TEST_F(AllEqs, ASwitchEndsTheSoloTheOldCurveStarted) {
 TEST_F(AllEqs, ASwitchKeepsTheSpectrumChoiceAndDropsTheSelection) {
     openFromCard(a);
     host().getBody()->getCurve().setSelectedBand(0);
-    host().getBody()->getSpectrumToggle().triggerClick();
+    host().getWindow()->getShell().getToolbar().getSpectrumToggle().triggerClick();
     synth::test::flushMessageQueue();
     ASSERT_FALSE(host().getBody()->getCurve().getShowSpectrum());
     openFromCard(b);
     EXPECT_FALSE(host().getBody()->getCurve().getShowSpectrum());
-    EXPECT_FALSE(host().getBody()->getSpectrumToggle().getToggleState());
+    EXPECT_FALSE(host().getWindow()->getShell().getToolbar().getSpectrumToggle().getToggleState());
     EXPECT_TRUE(host().getBody()->getCurve().getSelectedBands().empty());
 }
 

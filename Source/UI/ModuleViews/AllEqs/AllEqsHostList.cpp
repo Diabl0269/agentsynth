@@ -92,8 +92,10 @@ void AllEqsHost::toggleEq(const juce::String& eq) {
 void AllEqsHost::changeListenerCallback(juce::ChangeBroadcaster*) { refreshList(); }
 
 void AllEqsHost::refreshList() {
-    if (auto* window = getWindow())
+    if (auto* window = getWindow()) {
         window->getShell().getList().refresh();
+        window->getShell().getEditLine().refresh();
+    }
 }
 
 } // namespace synth::ui
