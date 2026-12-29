@@ -4,6 +4,7 @@
 // are drawn over the card's cached picture (its live layer), never into it. Also the ring's own hit test for the
 // drag that adjusts a routing's amount.
 // docs/modules/modulation.md#modulation-rings-on-knobs.
+#include "CardKeyPickers.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "ModuleComponentModBand.h"
@@ -335,7 +336,10 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         if (lf == nullptr)
             continue;
 
-        paintKnobRing(g, *lf, *ringKnob, ringBounds.toFloat(), info, baseNorm, isHovered);
+        auto shown = info;
+        if (target != nullptr)
+            shown.modSignalValue = synth::ui::landedModSignal(*this, target->paramId, info.modSignalValue);
+        paintKnobRing(g, *lf, *ringKnob, ringBounds.toFloat(), shown, baseNorm, isHovered);
     }
 }
 

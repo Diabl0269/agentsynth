@@ -20,7 +20,7 @@ namespace synth::ui {
 
 namespace {
 
-const juce::String kLanePrefix = "lane:"; // lane:<section id>:<d|h|r>
+const juce::String kLanePrefix = "lane:"; // lane:<section id>:<d|h|r|k>
 // How far past its place at rest the lit lane keeps the drag, while the pointer is still inside it as drawn.
 constexpr int kLaneHoldMargin = 8;
 
@@ -311,6 +311,8 @@ juce::Component* CardLayoutOnCardEditor::laneComponentOf(const juce::String& key
             return s.header;
         if (key == laneKey(s, "r"))
             return s.titleRule;
+        if (key == laneKey(s, "k") && s.titlePitchKey >= 0)
+            return body->getPlan().items[(size_t)s.titlePitchKey].widget;
     }
     return nullptr;
 }
@@ -340,7 +342,7 @@ void CardLayoutOnCardEditor::readLaneShapes(std::map<juce::String, juce::Rectang
     for (int i = 0; i < (int)sections.size(); ++i) {
         const auto& s = sections[(size_t)i];
         if (s.lane)
-            for (const auto* part : {"d", "h", "r"})
+            for (const auto* part : {"d", "h", "r", "k"})
                 if (const auto rect = laneKeyRect(laneKey(s, part)); !rect.isEmpty())
                     into[laneKey(s, part)] = rect;
         if (s.visible)
@@ -445,6 +447,7 @@ void CardLayoutOnCardEditor::previewLaneChrome(const cardbody::LaneGridView& now
         wanted[laneKey(s, "d")] = rects.divider.translated(0, gridTop);
         wanted[laneKey(s, "h")] = rects.header.translated(0, gridTop);
         wanted[laneKey(s, "r")] = rects.titleRule.translated(0, gridTop);
+        wanted[laneKey(s, "k")] = rects.titleKey.translated(0, gridTop);
     }
     previewCardGrowth(dw, dh, gridBottom, wanted);
 }

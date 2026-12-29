@@ -3,6 +3,7 @@
 
 #include "WavetableOscillatorModule.h"
 #include "Modules/ParameterText.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 #include "WavetableFormulaTable.h"
 
 // Mip geometry sanity: the pyramid must span 1023 harmonics down to 1, and the FFT orders
@@ -337,6 +338,7 @@ WavetableOscillatorModule::WavetableOscillatorModule()
     addParameter(fmAmountParam = synth::newFractionParameter("fmAmount", "FM", 0.0f));
     addParameter(fmRatioParam = new juce::AudioParameterInt("fmRatio", "FM Ratio", 1, kFmMaxRatio, 1,
                                                             synth::ratioStepAttributes()));
+    addPitchKey("coarse", synth::modlaw::kSemitonesPerCv);
     mods_.bind(*this);
     enableVisualBuffer(true);
 
@@ -681,6 +683,8 @@ void WavetableOscillatorModule::processMonoMode(juce::AudioBuffer<float>& buffer
     buildSyncResets(cacheLen, bs.syncMode);
 
     fillFrequencyRamp(voices[0], tunedFrequency(frequencyForMidiNote(voices[0].lastMidiNote)), cacheLen);
+    voices[0].heldNote = juce::roundToInt(voices[0].lastMidiNote);
+    getPitchKey()->noteHeld(voices[0].heldNote);
 
     const int rightCh = kRightBase;
     float* outL = buffer.getWritePointer(0);
@@ -739,7 +743,11 @@ void WavetableOscillatorModule::processPolyMode(juce::AudioBuffer<float>& buffer
             restartVoice(voices[v], bs.unisonCount, /*fadeFromOld*/ false);
             voices[v].numMidiRestarts = 0;
             voices[v].active = true;
+            getPitchKey()->heldOn(v).start(freq);
         }
+        voices[v].heldNote = getPitchKey()->heldOn(v).follow(freq, numSamples);
+        if (v == 0)
+            getPitchKey()->noteHeld(voices[v].heldNote);
 
         fillFrequencyRamp(voices[v], tunedFrequency(freq), cacheLen);
 

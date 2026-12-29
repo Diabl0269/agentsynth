@@ -2,6 +2,7 @@
 //
 // Saved projects must render bit-identically (SamplerGranularGoldenTests): the arithmetic keeps its exact order
 // and types.
+#include "Modules/PitchKey/PitchKeySwitch.h"
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/Sampler/SamplerGrainFeed.h"
@@ -26,6 +27,7 @@ void SamplerModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
         grainFeed->idleBlock(numSamples);
         return;
     }
+    getPitchKey()->beginBlock(getPlayHead());
     if (isInstrumentMode()) {
         chordVoices->reset();
         chordActive = chordTail = false;
@@ -123,6 +125,7 @@ SamplerModule::SampleBlock SamplerModule::beginSampleBlock(const SampleData& sam
     b.baseScan = scanParam->get();
     b.shape = (synth::sampler::GrainShape)grainShapeParam->getIndex();
     b.chords = chordsParam->get();
+    b.key = getPitchKey()->activeKey();
     smoothedLevel.setTargetValue(levelParam->get());
     b.granular = isGranularMode();
     b.looping = loopParam->get();
@@ -182,8 +185,16 @@ void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuf
     }
 
     // --- per-sample parameter values (base + CV over the parameter's own span) ---
-    const float pitchSemis =
-        patched.pitch ? modulateNormalised(*pitchParam, b.basePitch, pitchCache[idx]) : b.basePitch;
+    float pitchSemis = patched.pitch ? modulateNormalised(*pitchParam, b.basePitch, pitchCache[idx]) : b.basePitch;
+    float grainCableSemis = 0.0f;
+    if (b.key != nullptr && patched.pitch) {
+        // A grain lands the cable and its own spread together, so there the cable stays out of the shared pitch.
+        const float cableSemis = pitchSemis - b.basePitch;
+        if (b.granular)
+            grainCableSemis = cableSemis;
+        pitchSemis =
+            b.granular ? b.basePitch : b.basePitch + synth::snapPitchMovement(heldNoteFor(b), cableSemis, *b.key);
+    }
     const double noteIncrement = (patched.pitch || patched.fine)
                                      ? std::pow(2.0, (double)(pitchSemis + b.midiSemis + b.baseFineSemis +
                                                               (patched.fine ? fineCache[idx] : 0.0f)) /
@@ -206,7 +217,10 @@ void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuf
     b.lastRegionLength = regionEnd - regionStart;
 
     if (b.granular || chordTail) {
-        const auto next = granularSpawnAt(b, idx, position, regionEnd, regionEnd - regionStart);
+        auto next = granularSpawnAt(b, idx, position, regionEnd, regionEnd - regionStart);
+        next.key = b.key;
+        next.cableSemis = grainCableSemis;
+        next.heldNote = heldNoteFor(b);
         if (b.granular)
             renderGranularFrame(b, next, idx, increment, emptyRegion, left, right);
         if (chordTail)
@@ -248,6 +262,11 @@ void SamplerModule::renderSampleFrame(SampleBlock& b, int i, const juce::MidiBuf
 
     if (envelope <= 0.0f && envelopeTarget <= 0.0f && !b.granular)
         playhead = -1.0; // fully faded out: stop reading until the next trigger
+}
+
+// Without a note the sample plays at its root, so that is the note its pitch moves from.
+int SamplerModule::heldNoteFor(const SampleBlock& b) const noexcept {
+    return juce::roundToInt(midiEverReceived ? midiNote : b.effectiveRootNote);
 }
 
 // Chords play only in Granular mode, with Chords on, no trigger cable and MIDI driving the module; otherwise the
@@ -379,6 +398,7 @@ void SamplerModule::finishSampleBlock(juce::AudioBuffer<float>& buffer, const ju
     }
 
     publishGrainPicture(b, numSamples);
+    getPitchKey()->noteHeld(heldNoteFor(b));
 
     if (auto* vb = getVisualBuffer())
         vb->pushBlock(buffer.getReadPointer(0), numSamples);
@@ -413,6 +433,16 @@ void SamplerModule::processInstrumentMode(juce::AudioBuffer<float>& buffer, cons
     p.voice.mono = monoParam->get();
     p.voice.unison = unison->spec;
     p.voice.pitchSemis = (double)knob(*pitchParam, pitchParam->get(), kPitchCVCh) + (double)fineParam->get() / 100.0;
+    if (const auto* key = getPitchKey()->activeKey()) {
+        // Every voice lands the cable from its own note.
+        const float base = pitchParam->get();
+        p.voice.key = key;
+        p.voice.cableSemis = knob(*pitchParam, base, kPitchCVCh) - base;
+        p.voice.pitchSemis = (double)base + (double)fineParam->get() / 100.0;
+    }
+    for (const auto metadata : midiMessages)
+        if (metadata.getMessage().isNoteOn())
+            getPitchKey()->noteHeld(metadata.getMessage().getNoteNumber());
     p.level = levelParam->get();
     p.fineCvChannel = kFineCVCh;
     p.levelCvChannel = kLevelCVCh;

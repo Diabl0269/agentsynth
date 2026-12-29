@@ -1,5 +1,6 @@
 #include "Modules/Sampler/SamplerVoicePool.h"
 #include "Modules/Sampler/SamplerUnison.h"
+#include "Music/PitchMovementSnap.h"
 #include <algorithm>
 #include <cmath>
 
@@ -42,10 +43,16 @@ struct StealView {
 struct VoicePool::BlockContext {
     const Instrument* inst;
     double sampleRate;
-    double pitchSemis;
+    double pitchSemis; // the knobs' part; pitchFor adds what the cable moves a voice
     float tone;
     float feel;
+    const PitchKey* key = nullptr;
+    float cableSemis = 0.0f;
     int segmentStart = 0; // where the unison gain ramps begin
+
+    double pitchFor(int note) const noexcept {
+        return key != nullptr ? pitchSemis + (double)snapPitchMovement(note, cableSemis, *key) : pitchSemis;
+    }
 };
 
 void VoicePool::UnisonStackDelete::operator()(UnisonStack* stack) const noexcept { delete stack; }
@@ -352,9 +359,8 @@ bool VoicePool::renderUnisonVoice(Voice& v, const BlockContext& ctx, float* left
     const float* srcL = audio.getReadPointer(0);
     const float* srcR = audio.getNumChannels() > 1 ? audio.getReadPointer(1) : srcL;
 
-    const auto incrementNow = [&] {
-        return std::exp2((v.semis + v.glideOffset + ctx.pitchSemis) / 12.0) * v.rateRatio;
-    };
+    const double pitchSemis = ctx.pitchFor(v.note);
+    const auto incrementNow = [&] { return std::exp2((v.semis + v.glideOffset + pitchSemis) / 12.0) * v.rateRatio; };
     double inc = incrementNow();
     int glided = 0;
     float cutoff = kMinCutoffHz * std::pow(kMaxCutoffHz / kMinCutoffHz, ctx.tone);
@@ -374,7 +380,7 @@ bool VoicePool::renderUnisonVoice(Voice& v, const BlockContext& ctx, float* left
     auto& heads = v.heads;
     const int copies = unison_->mix.renderCount;
     heads.join(copies, v.position);
-    const float hz = unisonNoteHz((float)(v.note + v.glideOffset + ctx.pitchSemis));
+    const float hz = unisonNoteHz((float)(v.note + v.glideOffset + pitchSemis));
     const float from = heads.coherence;
     const float to = advanceCoherence(heads, *unison_, hz, end - start, sampleRate_);
     const float coherenceStep = (to - from) / (float)(end - start);
@@ -450,9 +456,8 @@ bool VoicePool::renderVoice(Voice& v, const BlockContext& ctx, float* left, floa
     const float* srcL = audio.getReadPointer(0);
     const float* srcR = audio.getNumChannels() > 1 ? audio.getReadPointer(1) : srcL;
 
-    const auto incrementNow = [&] {
-        return std::exp2((v.semis + v.glideOffset + ctx.pitchSemis) / 12.0) * v.rateRatio;
-    };
+    const double pitchSemis = ctx.pitchFor(v.note);
+    const auto incrementNow = [&] { return std::exp2((v.semis + v.glideOffset + pitchSemis) / 12.0) * v.rateRatio; };
     double inc = incrementNow();
     int glided = 0;
     float cutoff = kMinCutoffHz * std::pow(kMaxCutoffHz / kMinCutoffHz, ctx.tone);
@@ -521,8 +526,9 @@ void VoicePool::render(float* left, float* right, int start, int end, const Voic
     if (instrument_ == nullptr)
         return;
     lastReleaseSeconds_ = p.releaseSeconds;
-    BlockContext ctx{instrument_, sampleRate_, p.pitchSemis, juce::jlimit(0.0f, 1.0f, p.tone),
-                     juce::jlimit(0.0f, 1.0f, p.feel)};
+    BlockContext ctx{
+        instrument_, sampleRate_, p.pitchSemis, juce::jlimit(0.0f, 1.0f, p.tone), juce::jlimit(0.0f, 1.0f, p.feel),
+        p.key,       p.cableSemis};
     ctx.segmentStart = start;
     const bool stacked =
         end > start && unison_->advance(p.unison, end - start, sampleRate_, heard_ && activeVoiceCount() > 0);

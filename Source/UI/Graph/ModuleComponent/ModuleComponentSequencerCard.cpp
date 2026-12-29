@@ -4,8 +4,8 @@
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
 #include "AudioEngine/ConnectionIndex.h"
+#include "CardKeyPickers.h"
 #include "ModuleComponent.h"
-#include "SoundBrowser/KeyAuditionSound.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
@@ -45,12 +45,7 @@ bool hasNoteDestination(AudioEngine& engine, const synth::SequencerModuleBase& s
 void wireSequencerKeyAudition(synth::ui::SequencerKeyField& key, juce::Component::SafePointer<ModuleComponent> card,
                               AudioEngine& engine, juce::ApplicationProperties* props) {
     auto& auditioner = key.getAuditioner();
-    auditioner.setSettings(props != nullptr ? props->getUserSettings() : nullptr);
-    auditioner.playDefaultSound = [&engine](const std::vector<int>& pitches) {
-        synth::soundbrowser::playKeyAuditionSound(engine.getSoundPreview(), pitches);
-    };
-    auditioner.stopDefaultSound = [&engine] { engine.getSoundPreview().stop(); };
-    auditioner.isPlaybackRunning = [&engine] { return engine.getTransport().getPositionSnapshot().playing; };
+    synth::ui::wireDefaultKeyAudition(auditioner, engine, props);
     auditioner.resolveTarget = [card, &engine]() -> synth::ui::KeyAuditioner::Target {
         auto* sequencer = card != nullptr ? dynamic_cast<synth::SequencerModuleBase*>(card->getModule()) : nullptr;
         if (sequencer == nullptr || !hasNoteDestination(engine, *sequencer, card->getNodeId()))
@@ -136,16 +131,7 @@ void ModuleComponent::pollSequencerCard() {
             juce::Component::SafePointer<ModuleComponent> safeThis(this);
             key->setTransport(&transport);
             wireSequencerKeyAudition(*key, safeThis, owner.getAudioEngine(), owner.getModDot().host.appProperties);
-            key->setRecordEdit([safeThis](const std::function<void()>& edit) {
-                if (safeThis == nullptr || safeThis->undoManager == nullptr) {
-                    edit();
-                    return;
-                }
-                auto& graph = safeThis->owner.getAudioEngine().getGraph();
-                safeThis->undoManager->captureBeforeState(graph);
-                edit();
-                safeThis->undoManager->pushSnapshotFromCapture(graph);
-            });
+            key->setRecordEdit(synth::ui::oneUndoStep(owner));
         }
         key->refresh();
     }

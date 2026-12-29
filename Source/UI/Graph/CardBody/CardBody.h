@@ -246,6 +246,8 @@ private:
     void createKeyField(CardBodyItem& item, juce::AudioParameterChoice& param);
     void createKnob(CardBodyItem& item, juce::RangedAudioParameter& param);
     void createToggle(CardBodyItem& item, juce::AudioParameterBool& param);
+    void createPitchKeyPill(CardBodyItem& item, juce::AudioParameterBool& param);
+    void markPitchKnob();
     void installPolyPill(juce::ToggleButton& toggle, juce::AudioParameterBool& param,
                          juce::AudioProcessorGraph::NodeID node);
     void createFader(CardBodyItem& item, juce::RangedAudioParameter& param);

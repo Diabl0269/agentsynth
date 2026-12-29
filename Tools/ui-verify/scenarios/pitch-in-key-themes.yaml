@@ -1,0 +1,48 @@
+# The Song key switch on the Sampler, Oscillator and Wavetable cards in all four themes, on in D Dorian.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: pitch in key themes
+steps:
+  - openProject: {path: "${FIXTURES}/pitch-in-key-cards.agsproj"}
+  - key: {keys: cmd+-}
+  - wait: {settleMs: 900}
+  - screenshot: {name: off}
+  - click: {id: "card:Sampler > Song key"}
+  - wait: {settleMs: 400}
+  - click: {id: "card:Oscillator > Song key"}
+  - wait: {settleMs: 400}
+  - click: {id: "card:Wavetable > Song key"}
+  - wait: {settleMs: 400}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: theme-obsidian}
+  - screenshot: {id: "card:Sampler", name: sampler-obsidian}
+  - screenshot: {id: "card:Oscillator", name: oscillator-obsidian}
+  - screenshot: {id: "card:Wavetable", name: wavetable-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: theme-neon}
+  - screenshot: {id: "card:Sampler", name: sampler-neon}
+  - screenshot: {id: "card:Oscillator", name: oscillator-neon}
+  - screenshot: {id: "card:Wavetable", name: wavetable-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: theme-warm}
+  - screenshot: {id: "card:Sampler", name: sampler-warm}
+  - screenshot: {id: "card:Oscillator", name: oscillator-warm}
+  - screenshot: {id: "card:Wavetable", name: wavetable-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: theme-daylight}
+  - screenshot: {id: "card:Sampler", name: sampler-daylight}
+  - screenshot: {id: "card:Oscillator", name: oscillator-daylight}
+  - screenshot: {id: "card:Wavetable", name: wavetable-daylight}

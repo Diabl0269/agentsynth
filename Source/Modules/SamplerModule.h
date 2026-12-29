@@ -173,6 +173,7 @@ public:
         addInstrumentParameters();
         addGranularMotionParameters();
         addUnisonParameters();
+        addPitchKey("pitch", 48.0f);
         enableVisualBuffer(true);
     }
 
@@ -422,6 +423,7 @@ private:
     double scanStepAt(const SampleBlock& block, int idx) const;
     void renderGranularFrame(const SampleBlock& block, synth::sampler::GrainSpawn next, int idx, double increment,
                              bool emptyRegion, float& left, float& right);
+    int heldNoteFor(const SampleBlock& block) const noexcept;
     float renderChordFrame(const SampleBlock& block, const synth::sampler::GrainSpawn& next, int idx, float pitchSemis,
                            bool emptyRegion, float& left, float& right);
     void finishSampleBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages,

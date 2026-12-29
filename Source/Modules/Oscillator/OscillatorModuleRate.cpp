@@ -3,6 +3,7 @@
 // OscillatorModulePoly.cpp.
 
 #include "Modules/OscillatorModule.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 
 float OscillatorModule::getTargetFrequency(float midiNote) const {
     float totalPitch =
@@ -28,3 +29,9 @@ float OscillatorModule::polyKnobSemitones() const {
 
 // Follow notes keeps the audible floor of 20 Hz; a Fixed rate may be a sub-audio modulation rate.
 float OscillatorModule::minRenderHz() const { return isFixedRate() ? 0.1f : 20.0f; }
+
+void OscillatorModule::beginPitchKeyBlock() { getPitchKey()->beginBlock(getPlayHead()); }
+
+const synth::PitchKey* OscillatorModule::movementKey() const noexcept {
+    return isFixedRate() ? nullptr : getPitchKey()->activeKey();
+}

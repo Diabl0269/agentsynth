@@ -37,5 +37,6 @@ struct SamplerModule::SampleBlock {
     float modulatedStart = 0.0f;
     double lastRegionEnd = 0.0; // the region at the block's last sample, for the playhead readout
     double lastRegionLength = 0.0;
-    bool stacked = false; // Sample mode renders unison copies
+    const synth::PitchKey* key = nullptr; // what the Pitch cable and Spread land on, or none
+    bool stacked = false;                 // Sample mode renders unison copies
 };

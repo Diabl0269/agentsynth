@@ -10,6 +10,10 @@ namespace juce {
 class Random;
 }
 
+namespace synth {
+struct PitchKey; // Music/PitchMovementSnap.h
+}
+
 namespace synth::sampler {
 
 class GrainFeed;
@@ -43,6 +47,9 @@ struct GrainSpawn {
     float pitchSpread = 0.0f;  // semitones, each grain a random offset within +-
     float stereoSpread = 0.0f; // 0..1, each grain a random pan within +-
     GrainShape shape = GrainShape::Hann;
+    const PitchKey* key = nullptr;       // set: the cable's movement and this grain's spread land on it, as one sum
+    float cableSemis = 0.0f;             // with a key only: how far the Pitch cable moves, not yet in `increment`
+    int heldNote = 60;                   // with a key only: the note both move from
     const GrainUnison* unison = nullptr; // null or a count of 1: a single grain
 };
 

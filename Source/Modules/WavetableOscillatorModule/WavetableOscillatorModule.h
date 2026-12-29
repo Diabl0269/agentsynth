@@ -399,6 +399,7 @@ private:
         synth::RestartGhosts<StackState> ghosts; // the stacks from before a restart, running out
         juce::SmoothedValue<float> smoothedFreq;
         float lastMidiNote = 69.0f;
+        int heldNote = 69;   // this block's held note, before the knobs
         GateEdges gateEdges; // this block's rising Gate edges, each a note that restarts the phases
         bool active = false; // poly: was this voice sounding last block?
         std::array<int, kMaxMidiRestarts> midiRestarts{};
@@ -783,6 +784,7 @@ private:
         SyncMode syncMode = SyncMode::Off;
         Interpolation interpolation = Interpolation::Linear;
         bool pitchModulated = false;
+        const synth::PitchKey* key = nullptr; // what Octave and Coarse cables land on, or none
         bool oversample = false;
         float subOctaveRatio = 0.5f; // -1 octave
         float subPosition = 0.0f;    // scan position of the sub's shape in Basic Shapes

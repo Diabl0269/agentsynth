@@ -1,0 +1,61 @@
+# Random pitch stays in key: Sample & Hold moves the Sampler's Pitch at random; the Song key switch beside Pitch lands
+# every move on D Dorian. Off by default, No key without a song key, an own key from the arrow, and undo of that pick.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: pitch in key
+steps:
+  - openProject: {path: "${FIXTURES}/pitch-in-key.agsproj"}
+  - wait: {settleMs: 900}
+  - dropFiles: {id: "card:Sampler", x: 200, y: 120, files: ["${FIXTURES}/../../../assets/sound-packs/starter/french-horn/samples/french-horn_060_l.flac"]}
+  - wait: {settleMs: 900}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Sampler > Song key", toggleState: false}
+  - mark: {check: 1, name: off}
+  - audioPump: {run: true}
+  - audioPump: {note: 62, down: true}
+  # No song key yet: the switch says so.
+  - glide: {name: on-without-a-key, frames: 30, do: {click: {id: "card:Sampler > Song key"}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: no-key}
+  # The song key is D Dorian.
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTransportSongKey}
+  - expect: {id: keyPicker, showing: true, within_ms: 2000}
+  - type: {text: d dorian, target: keyPickerSearch}
+  - wait: {settleMs: 300}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: on-d-dorian}
+  - screenshot: {id: "card:Sampler", name: on-d-dorian-card}
+  - hover: {id: "card:Sampler > Song key"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: tooltip}
+  # Off and on again.
+  - glide: {name: switch-off, frames: 30, do: {click: {id: "card:Sampler > Song key"}}}
+  - wait: {settleMs: 600}
+  - glide: {name: switch-on, frames: 30, do: {click: {id: "card:Sampler > Song key"}}}
+  - wait: {settleMs: 600}
+  # Its own key.
+  - click: {id: "card:Sampler > Choose key"}
+  - expect: {id: keyPicker, showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: picker}
+  - type: {text: a phrygian, target: keyPickerSearch}
+  - wait: {settleMs: 300}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: own-key}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Sampler > Song key", toggleState: true}
+  - mark: {check: 3, name: undo-follows-again}
+  - audioPump: {note: 62, down: false}
+  - audioPump: {run: false}
+  - expect: {id: "card:Sampler > Song key", toggleState: true}

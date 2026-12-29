@@ -167,6 +167,7 @@ public:
         fixedRateRange.setSkewForCentre(20.0f);
         addParameter(fixedRateParam = new juce::AudioParameterFloat("fixedRate", "Fixed Rate", fixedRateRange, 50.0f,
                                                                     synth::frequencyAttributes()));
+        addPitchKey("coarse", 12.0f); // modlaw::kSemitonesPerCv
         mods_.bind(*this);
         enableVisualBuffer(true);
     }
@@ -175,6 +176,7 @@ public:
         sound it had (Detune 0, Blend 100 %, Width 0, Rand 0). A model-authored node was never stored, so it keeps
         the current defaults for any of them it leaves out. */
     void applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) override {
+        restorePitchKey([&](const char* key) { return storedParams.contains(key); });
         if (!trusted)
             return;
         synth::restoreLegacyUnisonDefaults([&](const char* key) { return storedParams.contains(key); }, *detuneParam,
@@ -183,9 +185,11 @@ public:
     /** The binary state of a module saved before these defaults has no key for them: it keeps the legacy values. */
     void setStateInformation(const void* data, int sizeInBytes) override {
         ModuleBase::setStateInformation(data, sizeInBytes);
-        if (auto xml = getXmlFromBinary(data, sizeInBytes); xml != nullptr && xml->hasTagName("ModuleState"))
-            synth::restoreLegacyUnisonDefaults([&](const char* key) { return xml->hasAttribute(key); }, *detuneParam,
-                                               *blendParam, *widthParam, *randomPhaseParam);
+        if (auto xml = getXmlFromBinary(data, sizeInBytes); xml != nullptr && xml->hasTagName("ModuleState")) {
+            const auto stored = [&](const char* key) { return xml->hasAttribute(key); };
+            restorePitchKey(stored);
+            synth::restoreLegacyUnisonDefaults(stored, *detuneParam, *blendParam, *widthParam, *randomPhaseParam);
+        }
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
@@ -255,6 +259,7 @@ public:
             return;
         }
 
+        beginPitchKeyBlock();
         const bool poly = polyParam->get();
         if (poly)
             processPolyMode(buffer, buffer.getNumSamples());
@@ -857,6 +862,9 @@ private:
     juce::AudioParameterChoice* rateModeParam = nullptr;
     juce::AudioParameterFloat* fixedRateParam = nullptr;
     float fixedRateCv_ = 0.0f; // this block's Fixed rate CV, render thread only
+    void beginPitchKeyBlock();
+    /** The key Octave and Coarse cables land on; null for none, and in Fixed rate, which plays no note. */
+    const synth::PitchKey* movementKey() const noexcept;
     synth::ModTargetList mods_{kModTargets, kJackInputs};
     std::array<float, 4096> phaseCvCache_{}; ///< this block's Phase and Rand cables; empty when unpatched
     std::array<float, 4096> randCvCache_{};

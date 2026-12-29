@@ -84,6 +84,9 @@ under it (a new song key, an undo), the field glows once for 300 ms; picking or 
 and does not glow, and reduced motion only changes the text. Built for the Sequencer and Poly Sequencer
 ([sequencer-design.md](../modules/sequencer-design.md#key)).
 
+The Oscillator, Wavetable and Sampler follow it through a **Song key** switch beside their Pitch
+([pitch-in-key.md](../modules/pitch-in-key.md)). It is off until switched on, and opens the same picker.
+
 ## Fit project to key
 
 The Song key picker's **Fit project to key** button (greyed while there is no song key) fits the song key that is set
