@@ -7,7 +7,10 @@
 #include "Timeline/PatternCopy/ClipPlacing.h"
 #include "Timeline/PatternCopy/DrumPatternCopy.h"
 #include "Timeline/TimelineSnapshot.h"
+#include <algorithm>
 #include <set>
+#include <sstream>
+#include <string>
 
 using namespace drumseqtest;
 
@@ -84,6 +87,17 @@ synth::DrumSequencerPattern busyPattern() {
     return pattern;
 }
 
+/** The first place two renders differ, which a long list of hits printed whole cuts off. */
+std::string firstDifference(const Hits& song, const Hits& card) {
+    const auto [a, b] = std::mismatch(song.begin(), song.end(), card.begin(), card.end());
+    std::ostringstream text;
+    text << "song " << song.size() << " events, card " << card.size() << "; first difference: song ";
+    a != song.end() ? text << *a : text << "ends";
+    text << ", card ";
+    b != card.end() ? text << *b : text << "ends";
+    return text.str();
+}
+
 const synth::MidiNote* noteAt(const synth::Clip& clip, double beat, int pitch) {
     for (const auto& note : clip.notes)
         if (note.pitch == pitch && std::abs(note.startBeat - beat) < 1.0e-6)
@@ -95,12 +109,15 @@ const synth::MidiNote* noteAt(const synth::Clip& clip, double beat, int pitch) {
 
 TEST(DrumPatternToClip, TheClipPlaysWhatTheCardPlayed) {
     const auto pattern = busyPattern();
-    for (const synth::DrumBeatKnobs knobs : {synth::DrumBeatKnobs{}, synth::DrumBeatKnobs{0.7, 1.0, 0.0, 0.0},
-                                             synth::DrumBeatKnobs{0.35, 1.0, 0.0, 0.6}}) {
+    // Floats, as the card keeps them: a hit can come in at exactly 70%, and 0.7f lies just below it.
+    for (const synth::DrumBeatKnobs knobs : {synth::DrumBeatKnobs{}, synth::DrumBeatKnobs{0.7f, 1.0, 0.0, 0.0},
+                                             synth::DrumBeatKnobs{0.35f, 1.0, 0.0, 0.6f}}) {
         const auto copy = synth::clipFromDrumPattern(pattern, knobs);
         const auto card = playCard(pattern, knobs);
         ASSERT_FALSE(card.empty());
-        EXPECT_EQ(playInSong(copy.clip), card) << "density " << knobs.density << ", swing " << knobs.swing;
+        const auto song = playInSong(copy.clip);
+        EXPECT_EQ(song, card) << firstDifference(song, card) << ", density " << knobs.density << ", swing "
+                              << knobs.swing;
         EXPECT_EQ(copy.report.copied(), copy.report.notes);
         EXPECT_TRUE(synth::patternCopyText(copy.report).isEmpty()) << synth::patternCopyText(copy.report);
     }
