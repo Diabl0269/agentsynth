@@ -1,6 +1,7 @@
 // Concern: serialisation (toVar/fromVar JSON dialect).
 #include "Modules/LegacyParamIds.h"
 #include "Timeline/ClipPitch.h"
+#include "Timeline/DrumDensity.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 #include "TimelineVarReaders.h"

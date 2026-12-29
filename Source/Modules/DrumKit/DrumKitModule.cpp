@@ -5,6 +5,7 @@
 #include "DrumKitModule.h"
 #include "DrumClipControls.h"
 #include "Modules/ParameterText.h"
+#include "Timeline/DrumDensity.h"
 
 DrumKitModule::Drum DrumKitModule::drumForNote(int note) noexcept {
     switch (note) {

@@ -7,6 +7,7 @@
 #include "UI/Layout/EditorTabWalk.h"
 
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/DrumDensity.h"
 #include <algorithm>
 #include <cmath>
 
