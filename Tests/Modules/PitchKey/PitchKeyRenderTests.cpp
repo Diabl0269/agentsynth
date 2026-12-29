@@ -31,7 +31,7 @@ void set(ModuleBase& module, const char* id, float plain) {
 
 int channelOf(const ModuleBase& module, const char* paramId) {
     for (const auto& target : module.getModulationTargets())
-        if (target.paramId == paramId)
+        if (const auto* param = module.parameterForModTarget(target); param != nullptr && param->paramID == paramId)
             return target.channelIndex;
     ADD_FAILURE() << "no jack for " << paramId;
     return 0;

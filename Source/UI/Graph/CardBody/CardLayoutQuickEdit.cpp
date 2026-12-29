@@ -220,8 +220,11 @@ void appendCardLayoutMenuItems(juce::PopupMenu& menu, GraphEditor& editor, AppUn
     if (plan.items[(size_t)index].kind != CardBodyItem::Kind::XYPad) // a pad's axes carry it in their submenus
         appendPolarityMenuItem(menu, editor, undo, nodeId, paramId);
     const bool inMore = std::find(plan.more.begin(), plan.more.end(), index) != plan.more.end();
-    menu.addItem(inMore ? "Show on card" : "Hide from card",
-                 action(inMore ? CardQuickEdit::ShowOnCard : CardQuickEdit::Hide));
+    // The Song key switch on a lane's title goes where its pitch control goes, so it is not hidden by itself.
+    const auto& item = plan.items[(size_t)index];
+    if (!item.pitchKey || item.section < 0 || plan.sections[(size_t)item.section].titlePitchKey != index)
+        menu.addItem(inMore ? "Show on card" : "Hide from card",
+                     action(inMore ? CardQuickEdit::ShowOnCard : CardQuickEdit::Hide));
     const auto kind = plan.items[(size_t)index].kind;
     if (!inMore && isContinuousKind(kind)) {
         const bool fader = CardBodyItem::isVerticalFader(kind) || kind == CardBodyItem::Kind::FaderH;

@@ -11,7 +11,7 @@ steps:
   - hover: {id: "card:Audio Output", x: 150, y: 90}
   - wait: {settleMs: 600}
   - expect: {id: "card:Sampler > Song key", toggleState: false}
-  - mark: {check: 1, name: off}
+  - mark: {check: 1, name: switch-off}
   - audioPump: {run: true}
   - audioPump: {note: 62, down: true}
   # No song key yet: the switch says so.

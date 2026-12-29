@@ -9,8 +9,9 @@ TEST_F(WavetableOscillatorModuleTest, FactoryInitialisation) {
     EXPECT_EQ(module->getName(), "Wavetable");
     // Bypassed, Table, Position, Octave, Coarse, Fine, Level, Poly, Unison, Detune, Warp,
     // Warp Amt, Phase, Rand Phase, Spread, Width, Blend, Stack, Sub, Sub Oct, Sub Wave, Pan,
-    // Sync In, Import, Interp, Dual I/O (#219), Muted, FM, FM Ratio
-    EXPECT_EQ(module->getParameters().size(), 29);
+    // Sync In, Import, Interp, Dual I/O (#219), Muted, FM, FM Ratio, and the Song key switch's five (songKey,
+    // followSongKey, scaleRoot, scale, scaleNotes)
+    EXPECT_EQ(module->getParameters().size(), 34);
     EXPECT_EQ(module->getTotalNumInputChannels(), WT::kNumInputs);
     EXPECT_EQ(module->getTotalNumOutputChannels(), WT::kNumOutputs);
     EXPECT_EQ(module->getVisibleInputPortCount(), WT::kNumJacks);

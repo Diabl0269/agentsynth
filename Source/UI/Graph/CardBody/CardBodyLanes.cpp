@@ -12,6 +12,7 @@
 #include "CardBodyLaneTitle.h"
 #include "CardBodyLaneView.h"
 #include "CardBodyLayoutWalk.h"
+#include "LaneHairline.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Layout/LayoutUtil.h"
@@ -375,8 +376,9 @@ LaneGrid laneGridFrom(const CardBodyPlan& plan, int first) {
             lane.titleWidth = laneTitleWidthWithSync(lane.titleWidth, lane.titleSyncWidth);
         }
         lane.titleKey = section.titlePitchKey;
-        if (lane.titleKey >= 0)
-            lane.titleWidth = laneTitleWidthWithKey(lane.titleWidth);
+        if (lane.titleKey >= 0) // the switch leaves the words no slack, so they get their exact bold width
+            lane.titleWidth = laneTitleWidthWithKey(std::max(
+                lane.titleWidth, juce::GlyphArrangement::getStringWidthInt(laneTitleFont(), titleText(section))));
         grid.lanes.push_back(std::move(lane));
     }
     std::stable_partition(grid.lanes.begin(), grid.lanes.end(), [](const Lane& lane) { return !lane.out; });

@@ -208,6 +208,7 @@ TEST(PitchKeyPillCard, AClickShowsAtOnceAndTheArrowFadesIn) {
 
 TEST(PitchKeyPillCard, TabGoesSwitchArrowKnob) {
     for (const char* type : kTypes) {
+        SCOPED_TRACE(type);
         KeyCard c(type);
         c.songKey(dDorian());
         const auto at = [&](juce::Component& stop) {
@@ -215,7 +216,8 @@ TEST(PitchKeyPillCard, TabGoesSwitchArrowKnob) {
             return (int)(std::find(stops.begin(), stops.end(), &stop) - stops.begin());
         };
         auto& knob = *c.body().findWidget(pitchOf(type));
-        const int first = at(knob) - (juce::String(type) == "Sampler" ? 0 : 1); // Octave stands before Coarse
+        const bool octaveFirst = juce::String(pitchOf(type)) == "coarse"; // Octave stands before Coarse
+        const int first = at(knob) - (octaveFirst ? 1 : 0);
         EXPECT_EQ(at(c.pill()->getSwitch()) + 1, first) << "off, the arrow is no stop";
         c.turn(true);
         c.pill()->finishMotionForTest();
