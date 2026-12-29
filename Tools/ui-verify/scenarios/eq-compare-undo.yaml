@@ -46,12 +46,12 @@ steps:
   - expect: {id: eqCompareLayer, compared: 2, sounding: true, within_ms: 4000}
   - wait: {settleMs: 1200}
   - mark: {check: 2, name: kick-and-vocal-compared}
-  - glide: {name: redo-takes-it-away, frames: 14, do: {key: {keys: "cmd+shift+z", target: eqWindowCurve, instant: "the canvas behind the window renumbers its card titles"}}}
+  - glide: {name: redo-takes-it-away, frames: 14, instant: "the canvas behind the window renumbers its card titles", do: {key: {keys: "cmd+shift+z", target: eqWindowCurve}}}
   - expect: {id: eqCompareLayer, compared: 1, within_ms: 3000}
   - expect: {id: eqLinePick, text: "+ Track", within_ms: 1500}
   - wait: {settleMs: 800}
   - mark: {check: 3, name: kick-deleted-vocal-stays}
-  - glide: {name: undo-brings-it-back, frames: 14, do: {key: {keys: cmd+z, target: eqWindowCurve, instant: "the canvas behind the window renumbers its card titles"}}}
+  - glide: {name: undo-brings-it-back, frames: 14, instant: "the canvas behind the window renumbers its card titles", do: {key: {keys: cmd+z, target: eqWindowCurve}}}
   - expect: {id: eqCompareLayer, compared: 2, sounding: true, within_ms: 3000}
   - expect: {id: eqLinePick, text: "+ Track", within_ms: 1500}
   - wait: {settleMs: 1200}
