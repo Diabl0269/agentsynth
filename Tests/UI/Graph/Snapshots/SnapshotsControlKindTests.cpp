@@ -1,5 +1,6 @@
 // The controls of a card that are not plain knobs, under a blend: a row of segments, and the length knob with its
 // S | T | D picker. Also a press on the panel's own controls, and the pick layer over it.
+#include "Modules/Envelope/EnvelopeTempoSync.h"
 #include "SnapshotsCardRig.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
