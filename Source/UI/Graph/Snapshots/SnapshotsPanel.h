@@ -91,6 +91,7 @@ private:
     void wireMap();
     void syncStatus();
     void syncModDots();
+    void rescueKeys();
     void pushStripModulation();
     juce::Point<float> placeForNew() const;
     juce::Point<float> freeSpot() const;

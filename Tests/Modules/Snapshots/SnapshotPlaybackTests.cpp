@@ -67,7 +67,7 @@ float wetMix(Rig& rig) { return rig.param("mix").getValue(); }
 TEST(SnapshotPlaybackTest, AMovingOrJumpingRingSoundsLikeAutomationToTheSameValues) {
     for (const juce::String type : kTypes) {
         if (type == "Noise")
-            continue; // two noise sources never match; its two smoothed controls are the shared path tested here
+            continue; // two noise sources never match: ANoisesLevelRampsUnderAJumpingRing listens to it instead
         SCOPED_TRACE(type);
         auto driven = makePrepared(type), automated = makePrepared(type);
         storeFarPair(*driven);
@@ -95,6 +95,40 @@ TEST(SnapshotPlaybackTest, AMovingOrJumpingRingSoundsLikeAutomationToTheSameValu
         }
         EXPECT_GT(loudest, 0.05f);
     }
+}
+
+// Noise has no twin to compare with, so its loudness is measured: a ring that jumps between a quiet and a loud snapshot
+// must ramp the level inside the block, not step it at the block's edge, which would click.
+TEST(SnapshotPlaybackTest, ANoisesLevelRampsUnderAJumpingRing) {
+    auto noise = makePrepared("Noise");
+    storeFarPair(*noise);
+    auto list = noise->getSnapshots()->list();
+    const auto params = noise->getSnapshots()->params();
+    for (size_t p = 0; p < params.size(); ++p)
+        if (params[p]->paramID != "color" && params[p]->paramID != "level")
+            for (auto& snapshot : list)
+                snapshot.values[p] = 0.0f;
+    noise->getSnapshots()->setList(list);
+    noise->prepareToPlay(kSampleRate, kBlock);
+    setParam(*noise, "level", 1.0f);
+    Render out(*noise);
+    const auto rms = [&](int start, int count) { return out.buffer.getRMSLevel(0, start, count); };
+    double early = 0.0, late = 0.0, wasLoud = 0.0;
+    for (int jump = 0; jump < 60; ++jump) {
+        for (const float x : {0.0f, 1.0f}) {
+            setParam(*noise, "snapX", x);
+            for (int block = 0; block < 4; ++block) {
+                out.block(*noise);
+                if (block == 0 && x > 0.5f)
+                    early += rms(0, 16);
+                if (block == 3)
+                    (x > 0.5f ? late : wasLoud) += rms(0, kBlock);
+            }
+        }
+    }
+    const double settledChange = std::abs(late - wasLoud);
+    ASSERT_GT(settledChange, 0.02 * (late + wasLoud)) << "the two snapshots must differ in loudness";
+    EXPECT_LT(std::abs(early - wasLoud), 0.4 * settledChange) << "the first samples already have the new sound";
 }
 
 TEST(SnapshotPlaybackTest, TheJacksMoveTheRingOnTopOfTheKnob) {

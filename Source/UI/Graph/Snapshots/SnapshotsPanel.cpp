@@ -16,6 +16,7 @@
 #include "UI/Layout/FocusRegion.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <algorithm>
 
 namespace synth::ui {
 
@@ -206,7 +207,8 @@ void SnapshotsPanel::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto shape = outline();
     juce::DropShadow(juce::Colours::black.withAlpha(0.35f), 8, {0, 2}).drawForPath(g, shape);
-    g.setColour(theme.colors.surface);
+    // Opaque: Neon's surface is translucent, and the cables under the panel would run through its words.
+    g.setColour(synth::theme::windowBackgroundFor(theme));
     g.fillPath(shape);
     g.setColour(theme.colors.accent);
     g.strokePath(shape, juce::PathStrokeType(1.0f));
@@ -237,7 +239,9 @@ void SnapshotsPanel::paintOverChildren(juce::Graphics& g) {
 
 // Add, the map's own stops (dots, ring, sliders), the knobs with the dot of each modulated one, close.
 std::vector<juce::Component*> SnapshotsPanel::tabStops() {
-    std::vector<juce::Component*> stops{&add_};
+    std::vector<juce::Component*> stops;
+    if (add_.isEnabled()) // a full map turns it off, and a control that is off takes no keys
+        stops.push_back(&add_);
     if (mapFade_.isShown())
         for (auto* stop : map_.getWalkStops())
             stops.push_back(stop);
@@ -264,6 +268,21 @@ void SnapshotsPanel::focusMap() {
         stops.front()->grabKeyboardFocus();
     else
         map_.grabKeyboardFocus();
+}
+
+// A control that goes (a knob under one snapshot, the empty map, Add on a full one) may have held the keys: they move
+// to the map, or to Add while there is none, and are never lost.
+void SnapshotsPanel::rescueKeys() {
+    if (!isShowing())
+        return;
+    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    const auto stops = tabStops();
+    const bool kept = std::any_of(stops.begin(), stops.end(), [focused](const juce::Component* stop) {
+        return stop == focused || stop->isParentOf(focused);
+    });
+    const bool onMap = mapFade_.isShown() && (focused == &map_ || map_.isParentOf(focused)); // its rename box too
+    if (!kept && !onMap)
+        focusMap();
 }
 
 bool SnapshotsPanel::keyPressed(const juce::KeyPress& key) {

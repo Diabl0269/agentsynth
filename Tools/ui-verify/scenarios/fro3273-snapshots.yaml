@@ -1,50 +1,75 @@
-# Module snapshots on a card: the Snapshots button, its panel, the ring that blends the knobs, and a cable on the ring.
+# Module snapshots on a card: save, turn, save again, blend with the ring, let an LFO move it.
+# fro3273-snapshots-keys.yaml is the keyboard, -themes.yaml the four themes, -depth.yaml Snap Z, a parked cable's dot on
+# the lit button and Reduce Motion.
 #
 # What a user does:
-#   1. Adds a Noise, a Filter and an LFO, and opens the Noise card's Snapshots panel. It says how to start.
+#   1. Opens a project with a Noise into a Filter and an LFO beside them, and opens the Noise card's Snapshots panel.
+#      It says how to start.
 #   2. Saves a snapshot, turns Color, saves again: two dots, the ring on the second, Snap X and Snap Y appear.
 #   3. Moves the ring to the first dot: Color turns back by itself.
 #   4. Drags the LFO's cable onto the Snapshots button and picks Snap X: the ring moves by itself, Color rests and its
-#      ring moves. Closing the panel parks the cable on the button's corner.
-#   5. Undoes the cable, one step.
+#      ring moves.
+#   5. Closes the panel: the cable parks on the button's corner. Undo takes the cable out in one step, redo brings it back.
 motion: true
 record: true
 save_project: fro3273 snapshots
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
 steps:
   - look: {motion: full, theme: obsidian}
-  - click: {id: New empty project}
-  - wait: {}
-  - key: {keys: cmd+j}
-  - wait: {}
-  - key: {keys: cmd+f}
-  - wait: {}
-  - key: {keys: cmd+a}
-  - type: {text: noise}
-  - wait: {}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
-  - wait: {}
-  - expect: {count: {prefix: "card:Noise", equals: 1}, within_ms: 1500}
-  - key: {keys: cmd+f}
-  - wait: {}
-  - key: {keys: cmd+a}
-  - type: {text: filter}
-  - wait: {}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
-  - wait: {}
-  - key: {keys: cmd+f}
-  - wait: {}
-  - key: {keys: cmd+a}
-  - type: {text: lfo}
-  - wait: {}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-filter.agsproj"}
   - wait: {settleMs: 900}
-  - click: {id: Hide Panel}
+  - click: {id: Hide Minimap}
   - wait: {settleMs: 600}
   - screenshot: {id: screen, name: start}
   - screenshot: {id: "card:Noise", name: button-none}
+  # 1. The panel grows out of the button.
+  - glide: {name: panel-opens, frames: 16, do: {click: {id: "card:Noise > snapshotsButton"}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: panel-opens}
+  - expect: {id: "snapshotsPanel > snapshotsAdd", showing: true}
+  - screenshot: {id: screen, name: panel-empty}
+  # 2. Save, turn Color, save.
+  - glide: {name: first-dot, frames: 12, do: {click: {id: "snapshotsPanel > snapshotsAdd"}}}
+  - wait: {settleMs: 500}
+  - expect: {id: "snapshotsPanel > snapshotMap", showing: true}
+  - screenshot: {id: screen, name: one-saved}
+  - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
+  - wait: {settleMs: 500}
+  - glide: {name: second-dot, frames: 12, do: {click: {id: "snapshotsPanel > snapshotsAdd"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "snapshotsPanel > Snap X", showing: true}
+  - screenshot: {id: screen, name: two-saved}
+  - mark: {check: 2, name: two-saved}
+  - remember: {id: "card:Noise > Color", as: bright}
+  # 3. The ring to the first dot, by hand, then half way with one click on the slider under the map.
+  - drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Noise > Color", value: {differsFrom: bright}}
+  - mark: {check: 3, name: ring-blends, before_s: 3}
+  - screenshot: {id: screen, name: ring-on-first}
+  - glide: {name: ring-half-way, frames: 14, do: {click: {id: "snapshotsPanel > morphStripX"}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: ring-half-way}
+  # 4. The LFO's cable on the button.
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: snap-picker}
+  - key: {keys: return}                                 # Snap X is the first row
+  - wait: {ms: 900}
+  - expect: {id: "card:Noise", contains: {cabledTargets: Snap X}, within_ms: 3000}
+  - glide: {name: ring-follows-lfo, frames: 20, do: {hover: {id: "snapshotsPanel > snapshotsAdd"}}}
+  - mark: {check: 4, name: ring-follows-lfo}
+  - screenshot: {id: screen, name: lfo-on-ring}
+  # 5. Close: the cable's end goes to the button.
+  - glide: {name: panel-closes, frames: 16, do: {click: {id: "snapshotsPanel > snapshotsClose"}}}
+  - wait: {ms: 600}
+  - mark: {check: 5, name: panel-closes}
+  - screenshot: {id: screen, name: parked}
+  - screenshot: {id: "card:Noise", name: button-parked}
+  - glide: {name: undo-cable, frames: 12, do: {key: {keys: cmd+z}}}
+  - wait: {ms: 600}
+  - expect: {id: "card:Noise", cabledTargets: ""}
+  - mark: {check: 6, name: undo-cable}
+  - key: {keys: cmd+shift+z}
+  - wait: {ms: 600}
+  - expect: {id: "card:Noise", contains: {cabledTargets: Snap X}, within_ms: 3000}

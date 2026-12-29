@@ -11,6 +11,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphStripModulation.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/KeyGlide/SliderValueGlide.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include <cmath>
 
@@ -157,8 +158,12 @@ int SnapshotsPanel::addSnapshot(std::optional<juce::Point<float>> at) {
         if (item.position.size() > 2)
             item.position[2] = depth;
     });
-    if (blending)
+    if (blending) {
+        SliderGlideBracket knobs; // the ring glides there, and its knobs turn with it
         adapter_->setCursor(place);
+        knobs.hold();
+        knobs.release();
+    }
     adapter_->endEdit();
     map_.setCursor(place.x, place.y, blending);
     sync();
@@ -172,6 +177,7 @@ int SnapshotsPanel::addSnapshot(std::optional<juce::Point<float>> at) {
 void SnapshotsPanel::sync(bool animate) {
     if (!alive_)
         return;
+    const bool hadKeys = hasKeyboardFocus(true);
     auto& snapshots = owner_.snapshots();
     seenGeneration_ = snapshots.generation();
     seen3D_ = snapshots.is3D();
@@ -193,6 +199,7 @@ void SnapshotsPanel::sync(bool animate) {
     map_.set3D(depthShown, animate);
     if (map_.getSelected() != snapshots.selected())
         map_.setSelected(snapshots.selected());
+    map_.setWantsKeyboardFocus(count > 0); // an empty map is on its way out and must not take the keys back
     show(mapFade_, count > 0);
     show(hintFade_, count == 0);
     show(*knobFade_, blending);
@@ -207,6 +214,8 @@ void SnapshotsPanel::sync(bool animate) {
         syncModDots();
         owner_.cableEndsMoved();
     }
+    if (hadKeys)
+        rescueKeys();
 }
 
 // Which dot a knob edit goes to, in words.
@@ -214,7 +223,7 @@ void SnapshotsPanel::syncStatus() {
     const auto& snapshots = owner_.snapshots();
     juce::String text;
     if (snapshots.list().size() == 1)
-        text = "Turn knobs, then add another";
+        text = "Turn a knob, add another";
     else if (const int target = snapshots.editTarget(); target >= 0 && target < (int)snapshots.list().size())
         text = "Knobs edit " + snapshots.list()[(size_t)target].name;
     if (status_.getText() == text)

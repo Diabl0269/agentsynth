@@ -1,0 +1,55 @@
+# Snap Z and Reduce Motion: 3D brings a third knob, a cable dropped on the button may go there, and with 3D off that cable
+# has no knob to end on, so it parks on the lit button's corner with its dot. Reduce Motion only fades the panel.
+motion: true
+record: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-filter.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 500}
+  - glide: {name: depth-on, frames: 14, do: {click: {id: "snapshotsPanel > snapshots3D"}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: depth-on}
+  - expect: {id: "snapshotsPanel > Snap Z", showing: true}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: picker-3d}
+  - key: {keys: down}                                   # Snap X is chosen first, Snap Z is the third row
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {ms: 900}
+  - expect: {id: "card:Noise", contains: {cabledTargets: Snap Z}, within_ms: 3000}
+  - screenshot: {id: screen, name: cable-on-snap-z}
+  - glide: {name: depth-off, frames: 14, do: {click: {id: "snapshotsPanel > snapshots3D"}}}
+  - wait: {ms: 700}
+  - mark: {check: 2, name: depth-off}
+  - screenshot: {id: screen, name: lit-with-dot}
+  # The canvas draws the dot over the card, so these are stills of the window, not of the card.
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {ms: 400}
+  - screenshot: {id: screen, scale: 2, name: button-dot-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {ms: 400}
+  - screenshot: {id: screen, scale: 2, name: button-dot-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {ms: 400}
+  - screenshot: {id: screen, scale: 2, name: button-dot-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {ms: 400}
+  - screenshot: {id: screen, scale: 2, name: button-dot-daylight}
+  - look: {theme: obsidian, motion: reduced, instant: "back to the default"}
+  - glide: {name: reduced-close, frames: 10, do: {click: {id: "snapshotsPanel > snapshotsClose"}}}
+  - wait: {ms: 500}
+  - glide: {name: reduced-open, frames: 10, do: {click: {id: "card:Noise > snapshotsButton"}}}
+  - wait: {ms: 500}
+  - mark: {check: 3, name: reduced-open}

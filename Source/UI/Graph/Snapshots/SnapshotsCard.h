@@ -136,6 +136,8 @@ public:
     /** The ring moved or the list changed by hand: the card's knobs follow now, not on the next tick. */
     void followNow();
     void syncButton();
+    /** Steps the panel's growing or shrinking to `ms` after it began: no VBlank reaches an off-screen panel. */
+    void stepMotionForTest(double ms) { motion_.stepForTest(ms); }
     /** Moves the keys to `target` (a card in a headless test records it instead). */
     void focus(juce::Component& target);
 

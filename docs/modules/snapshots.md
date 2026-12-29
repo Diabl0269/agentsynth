@@ -64,7 +64,7 @@ The first match owns a parameter for the block:
 3. **The blend.** Cables on the module's own knobs add on top of it, as they do for a hand-set knob.
 
 A driven module sounds bit for bit like one whose knobs a lane writes to the same values, so the ring adds no click
-that automation does not have (`AMovingOrJumpingRingSoundsLikeAutomationToTheSameValues`).
+that automation does not have (`AMovingOrJumpingRingSoundsLikeAutomationToTheSameValues`; for Noise, `ANoisesLevelRampsUnderAJumpingRing`).
 
 ## The resting value
 
@@ -121,6 +121,15 @@ attachments in `SnapshotsCard::detach`, before the card's processor can be freed
 
 **Adding** always saves the knobs as they are now, and the ring goes to the new dot, so the sound never changes. The
 second dot lands across from the first; later ones land under the ring, or in a free spot while the ring sits on a dot.
+
+**Motion.** The panel grows out of the button's centre and shrinks back into it with the pickers' motion
+(`popup_motion::growStyle`); one that is turned round on its way goes on from where it is. A dot added to a blend takes
+the ring there in one 160 ms glide, and Snap X and Snap Y turn with it. Reduce Motion only fades the panel.
+
+**Keyboard.** The button is a Tab stop of the card; Return opens the panel with the keys on the first dot (on Add
+while the map is empty). Tab goes round Add, the dots, the ring, the sliders, the knobs, 3D and Close; a full map turns
+Add off, which takes it out of the walk. A control that goes while it holds the keys (a knob under one snapshot, the
+last dot) hands them to the map, or to Add (`SnapshotsPanel::rescueKeys`). Esc gives them back to the button.
 
 **Which snapshot a knob edits** is written beside Add snapshot. Clicking a dot selects it for editing and leaves the
 ring where it is. With none selected the nearest dot lights while a knob is turned.

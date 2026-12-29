@@ -4,6 +4,8 @@
 #include "SnapshotsCardRig.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/BuiltInThemes.h"
 
 using namespace snapshot_test;
 using synth::ui::MorphMap;
@@ -201,11 +203,17 @@ TEST(SnapshotsPanel, EveryEditIsOneUndoStepAndRedoesExactly) {
          }},
         {"card knob", [](CardRig& r) { r.turnKnob(r.knob("feedback"), -40); }},
         {"Snap X", [](CardRig& r) { r.turnKnob(r.panel().knob(0), -30); }},
+        {"Snap Z in 3D", [](CardRig& r) { r.turnKnob(r.panel().knob(2), -30); }},
+        {"duplicate", [](CardRig& r) { r.panel().map().onDuplicateDot(0); }},
+        {"insert after", [](CardRig& r) { r.panel().map().onInsertAfterDot(0); }},
+        {"Snap Y", [](CardRig& r) { r.turnKnob(r.panel().knob(1), -30); }},
         {"3D", [](CardRig& r) { r.click(r.panel().depthToggle()); }},
     };
     for (const auto& [name, edit] : edits) {
         CardRig rig;
         rig.openPanel();
+        if (juce::String(name).endsWith("in 3D"))
+            rig.param(synth::kSnap3DParamId).setValueNotifyingHost(1.0f);
         rig.playFor(20);
         const auto before = rig.json();
         edit(rig);
@@ -305,6 +313,52 @@ TEST(SnapshotsPanel, NothingInItOverlapsAndEverythingStaysInside) {
         for (size_t k = i + 1; k < controls.size(); ++k)
             EXPECT_FALSE(controls[i]->getBounds().intersects(controls[k]->getBounds()))
                 << controls[i]->getTitle() << " over " << controls[k]->getTitle();
+    }
+}
+
+TEST(SnapshotsPanel, ItsOwnWordsFitTheirRowWithOneSnapshotAndWithTwo) {
+    CardRig rig(true);
+    rig.openPanel();
+    auto& panel = rig.panel();
+    for (int saved = 1; saved <= 2; ++saved) {
+        rig.click(panel.addButton());
+        int read = 0;
+        for (auto* child : panel.getChildren())
+            if (auto* label = dynamic_cast<juce::Label*>(child); label != nullptr && label->getText().isNotEmpty()) {
+                const float room = (float)label->getBorderSize().subtractedFrom(label->getLocalBounds()).getWidth();
+                if (label->getText() != panel.statusText())
+                    continue;
+                ++read;
+                EXPECT_LE(juce::GlyphArrangement::getStringWidth(label->getFont(), label->getText()), room)
+                    << label->getText();
+            }
+        EXPECT_EQ(read, 1) << saved << " saved: " << panel.statusText();
+    }
+}
+
+TEST(SnapshotsPanel, NothingUnderItShowsThroughInAnyTheme) {
+    CardRig rig;
+    rig.openPanel();
+    auto& panel = rig.panel();
+    const auto inside = panel.getLocalBounds().reduced(synth::ui::SnapshotsPanel::kMargin + 8);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        synth::theme::AppLookAndFeel lnf;
+        lnf.applyTheme(theme);
+        panel.setLookAndFeel(&lnf);
+        const auto over = [&panel](juce::Colour behind) {
+            juce::Image image(juce::Image::ARGB, panel.getWidth(), panel.getHeight(), true);
+            juce::Graphics g(image);
+            g.fillAll(behind);
+            panel.paintEntireComponent(g, true);
+            return image;
+        };
+        const auto white = over(juce::Colours::white), black = over(juce::Colours::black);
+        int through = 0;
+        for (int y = inside.getY(); y < inside.getBottom(); ++y)
+            for (int x = inside.getX(); x < inside.getRight(); ++x)
+                through += white.getPixelAt(x, y) != black.getPixelAt(x, y) ? 1 : 0;
+        EXPECT_EQ(through, 0) << theme.name;
+        panel.setLookAndFeel(nullptr);
     }
 }
 

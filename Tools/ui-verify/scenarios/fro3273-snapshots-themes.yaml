@@ -1,0 +1,48 @@
+# The snapshots panel and its button in the four themes: open with a blend, then closed with the button lit.
+motion: true
+record: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-filter.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 500}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-daylight}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: closed-obsidian}
+  - screenshot: {id: "card:Noise", scale: 3, name: button-lit-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: closed-neon}
+  - screenshot: {id: "card:Noise", scale: 3, name: button-lit-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: closed-warm}
+  - screenshot: {id: "card:Noise", scale: 3, name: button-lit-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: closed-daylight}
+  - screenshot: {id: "card:Noise", scale: 3, name: button-lit-daylight}

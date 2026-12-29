@@ -146,7 +146,8 @@ void SnapshotPanels::excludeFromClip(juce::Graphics& g) const {
     g.reduceClipRegion(shape);
 }
 
-// The ring of surface round the dot keeps it a mark of its own on the lit button as at rest.
+// The ring of surface round the dot keeps it a mark of its own on the lit button as at rest (opaque: Neon's surface is
+// translucent, and the lit button would show through it).
 bool SnapshotPanels::paintButtonDot(juce::Graphics& g, const graph_editor_types::VisibleCable& cable) const {
     if (!cable.parkedEnd)
         return false;
@@ -159,7 +160,8 @@ bool SnapshotPanels::paintButtonDot(juce::Graphics& g, const graph_editor_types:
         g.setColour(colour);
         g.fillEllipse(juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(cable.p2));
     };
-    disc(SnapshotsButton::kDotRadius + SnapshotsButton::kDotGap, synth::theme::themeOf(editor_).colors.surface);
+    disc(SnapshotsButton::kDotRadius + SnapshotsButton::kDotGap,
+         synth::theme::windowBackgroundFor(synth::theme::themeOf(editor_)));
     disc(SnapshotsButton::kDotRadius, editor_.colourForCable(cable).withMultipliedAlpha(alpha));
     return true;
 }
