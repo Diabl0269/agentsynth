@@ -3,8 +3,10 @@
 // the switch off, so each case compares two renders instead of guessing a pitch.
 #include "../../TestAudioHelpers.h"
 #include "../Sampler/SamplerTestWavs.h"
+#include "Modules/Mallet/MalletModule.h"
 #include "Modules/OscillatorModule.h"
 #include "Modules/PitchKey/PitchKeySwitch.h"
+#include "Modules/Pluck/PluckModule.h"
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/SamplerModule.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
@@ -341,6 +343,37 @@ TEST(PitchKeyRender, FixedRateHasNoKey) {
     Take on{true}, off;
     on.cables = off.cables = {steady("coarse", 4.0f / 12.0f)};
     EXPECT_EQ(largestGap(render(*make(), on), render(*make(), off)), 0.0f);
+}
+
+// A struck sound reads its pitch once, at the strike: the cable lands there, the knobs are added after.
+TEST(PitchKeyRender, PluckAndMalletLandAtTheStrike) {
+    const std::vector<Maker> struck{[] {
+                                        auto m = std::make_unique<PluckModule>();
+                                        m->prepareToPlay(kRate, kBlock);
+                                        return m;
+                                    },
+                                    [] {
+                                        auto m = std::make_unique<MalletModule>();
+                                        m->prepareToPlay(kRate, kBlock);
+                                        return m;
+                                    }};
+    for (const auto& make : struck) {
+        const auto play = [&](bool on, float moved, float knob,
+                              std::optional<synth::MusicalScale> songKey = dDorian()) {
+            auto module = make();
+            set(*module, "tune", knob);
+            set(*module, "fine", 8.0f);
+            Take take{on, songKey};
+            take.cables = {steady("tune", moved / 48.0f)};
+            return render(*module, take);
+        };
+        const auto landed = play(true, 3.4f, 0.0f); // D up 3.4 st lands on F, 3 st
+        EXPECT_GT(peakOf(landed), 0.02f);
+        EXPECT_LT(largestGap(landed, play(false, 3.0f, 0.0f)), 1.0e-3f);
+        EXPECT_GT(largestGap(landed, play(false, 3.4f, 0.0f)), 1.0e-2f);
+        EXPECT_LT(largestGap(play(true, 3.4f, 1.0f), play(false, 4.0f, 0.0f)), 1.0e-3f) << "the knob is added after";
+        EXPECT_EQ(play(true, 3.4f, 0.0f, std::nullopt), play(false, 3.4f, 0.0f)) << "no song key changes nothing";
+    }
 }
 
 // The listening clips: a held D on the french horn, its Pitch moved at random three times a second, the same random row

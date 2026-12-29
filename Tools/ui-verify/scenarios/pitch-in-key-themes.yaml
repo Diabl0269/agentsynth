@@ -1,4 +1,4 @@
-# The Song key switch on the Sampler, Oscillator and Wavetable cards in all four themes, on in D Dorian.
+# The Song key switch on the Sampler, Oscillator, Wavetable, Pluck and Mallet cards in all four themes, on in D Dorian.
 record: true
 motion: true
 pop_check: {undo: false}
@@ -13,6 +13,10 @@ steps:
   - click: {id: "card:Oscillator > Song key"}
   - wait: {settleMs: 400}
   - click: {id: "card:Wavetable > Song key"}
+  - wait: {settleMs: 400}
+  - click: {id: "card:Pluck > Song key"}
+  - wait: {settleMs: 400}
+  - click: {id: "card:Mallet > Song key"}
   - wait: {settleMs: 400}
   - look: {theme: obsidian}
   - wait: {settleMs: 500}

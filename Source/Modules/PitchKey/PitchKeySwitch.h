@@ -45,6 +45,13 @@ public:
     /** Audio thread: the note the last movement was measured from, for the card's marks. */
     void noteHeld(int note) noexcept { heldNote_.store(note, std::memory_order_relaxed); }
 
+    /** Audio thread, for a sound that reads its pitch once, at the strike of `note`: the knob at `knob`, plus how far
+     * its cable moved it to `moved`, landed on the key. */
+    float landStrike(int note, float knob, float moved) noexcept {
+        noteHeld(note);
+        return key_.active ? knob + snapPitchMovement(note, moved - knob, key_) : moved;
+    }
+
     /** Any thread: the last held note, or -1 before the first one. */
     int lastHeldNote() const noexcept { return heldNote_.load(std::memory_order_relaxed); }
     bool isOn() const noexcept { return switch_->get(); }
