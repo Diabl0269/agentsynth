@@ -173,7 +173,8 @@ TEST_F(CopyToSequencerTest, AClipLetGoOnAFittingCardIsCopiedAndOnAnotherKindSays
         return hit != nullptr ? std::string(typeid(*hit).name()) + " " + hit->getBounds().toString().toStdString()
                               : std::string("nothing");
     };
-    mc->setVisible(true); // what is under a point is only asked of components on show
+    mc->setVisible(true);                             // what is under a point is only asked of components on show
+    mc->getWelcomeScreenForTest()->setVisible(false); // it lies over the canvas until a project is opened
     mc->getGraphEditor().setSize(1200, 800);
 
     const auto steps = add("Sequencer"); // on top of the canvas at (100, 100)
