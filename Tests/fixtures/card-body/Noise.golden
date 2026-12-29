@@ -4,20 +4,21 @@ type Noise size 280x251
   child 2 drawableButton id="" at 221,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 3 drawableButton id="" at 197,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 4 drawableButton id="" at 245,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 5 component id="Type" at 12,96 199x24 visible=1 title="Type" tip="Type" focusOrder=0 wantsFocus=1
-  child 6 label id="" at 12,74 199x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 7 knob id="Color" at 47,181 56x58 visible=1 title="Color" tip="Color" focusOrder=0 wantsFocus=1
-  child 8 label id="" at 45,159 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 9 knob id="Level" at 183,184 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 10 label id="" at 183,164 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 11 toggle id="Poly" at 227,96 41x24 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
-  child 12 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 13 component id="" at 12,152 126x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 14 label id="cardSectionHeader" at 12,136 126x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 15 component id="" at 144,136 1x103 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 16 component id="" at 151,152 117x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 17 label id="cardSectionHeader" at 151,136 117x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 18 component id="" at 260,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
+  child 5 toggle id="snapshotsButton" at 149,0 28x28 visible=1 title="Snapshots" tip="Snapshots: Save this module's knobs as dots on a map and blend between them" focusOrder=0 wantsFocus=1
+  child 6 component id="Type" at 12,96 199x24 visible=1 title="Type" tip="Type" focusOrder=0 wantsFocus=1
+  child 7 label id="" at 12,74 199x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 8 knob id="Color" at 47,181 56x58 visible=1 title="Color" tip="Color" focusOrder=0 wantsFocus=1
+  child 9 label id="" at 45,159 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 10 knob id="Level" at 183,184 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 11 label id="" at 183,164 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 12 toggle id="Poly" at 227,96 41x24 visible=1 title="Poly" tip="Play several notes at once. Switches every connected module in this track." focusOrder=0 wantsFocus=1
+  child 13 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 14 component id="" at 12,152 126x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 15 label id="cardSectionHeader" at 12,136 126x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 16 component id="" at 144,136 1x103 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 17 component id="" at 151,152 117x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 18 label id="cardSectionHeader" at 151,136 117x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 19 component id="" at 260,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
   in 0 58, 217
   in 1 194, 218
   out 0 266, 58
