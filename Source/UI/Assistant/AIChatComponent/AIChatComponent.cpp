@@ -233,8 +233,7 @@ void AIChatComponent::openUpgradePage() {
 }
 
 AIChatComponent::~AIChatComponent() {
-    if (knowledge_->slot != nullptr)
-        knowledge_->slot->close();
+    knowledge_->closeCard();
     knowledge_->store.removeChangeListener(knowledge_->listener.get());
     aiService.setKnowledgeSource({}); // the source reads this component's store
     inputField.removeKeyListener(&inputKeys_);

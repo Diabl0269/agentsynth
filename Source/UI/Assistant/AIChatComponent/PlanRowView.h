@@ -69,7 +69,7 @@ public:
             parts.add(row_.before + " to " + row_.after);
         else
             parts.add(row_.after);
-        parts.add(plantext::capitalised(row_.reason));
+        parts.addArray(plantext::capitalised(juce::StringArray::fromLines(row_.reason)));
         parts.removeEmptyStrings();
         return parts.joinIntoString(", ");
     }
@@ -136,7 +136,8 @@ private:
     juce::AttributedString reasonWords() const {
         juce::AttributedString text;
         text.setWordWrap(juce::AttributedString::byWord);
-        text.append(plantext::capitalised(row_.reason), juce::Font(10.0f), colours_.textMuted);
+        const auto lines = plantext::capitalised(juce::StringArray::fromLines(row_.reason));
+        text.append(lines.joinIntoString("\n"), juce::Font(10.0f), colours_.textMuted);
         return text;
     }
 

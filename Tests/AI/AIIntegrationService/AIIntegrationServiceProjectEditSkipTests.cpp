@@ -441,4 +441,18 @@ TEST_F(AIIntegrationServicePlanRowsTest, PastTheLimitEachKindIsOneRowWithItsCoun
     EXPECT_EQ(rows[0].part, "30 modules");
 }
 
+TEST_F(AIIntegrationServicePlanRowsTest, AReplacingPlanPastTheLimitStillSaysWhatItRemoves) {
+    projectedit::RunResult run;
+    run.patchBefore = chorusPatch(true);
+    run.patchAfter = chorusPatch(false);
+    for (int i = 0; i < 30; ++i)
+        run.effects.push_back({Effect::added, songsteps::StepKind::track, "Track", {}, i});
+    const auto rows = projectedit::buildChangeRows(run, *graph);
+
+    ASSERT_FALSE(rows.empty());
+    EXPECT_EQ(rows[0].effect, Effect::removed);
+    EXPECT_EQ(rows[0].part, "Current patch");
+    EXPECT_TRUE(rows[0].setting.contains("module")) << rows[0].setting;
+}
+
 } // namespace synth

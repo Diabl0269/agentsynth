@@ -26,6 +26,7 @@ struct AIChatComponent::KnowledgeParts {
         AIChatComponent& owner;
     };
     std::unique_ptr<Listener> listener;
+    void closeCard(); // before the store goes: the open card reads it
 };
 
 } // namespace synth

@@ -72,6 +72,11 @@ void AIChatComponent::showKnowledgeCard() {
     }
 }
 
+void AIChatComponent::KnowledgeParts::closeCard() {
+    if (slot != nullptr)
+        slot->close();
+}
+
 synth::ui::KnowledgeCard* AIChatComponent::getKnowledgeCardForTesting() const {
     auto* content = knowledge_->slot != nullptr ? knowledge_->slot->content() : nullptr;
     return dynamic_cast<synth::ui::KnowledgeCard*>(content);

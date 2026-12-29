@@ -57,7 +57,7 @@ steps:
   - wait: {settleMs: 700}
   - mark: {check: 1, name: theme-daylight}
   # The folded card (three blocks, the Not done line) in every theme.
-  - click: {id: planFold}
+  - glide: {name: fold-close, do: {click: {id: planFold}}}
   - expect: {id: planFold, contains: {title: "Show all 8 changes"}, within_ms: 2000}
   - look: {theme: daylight, instant: "the theme is swapped between stills"}
   - wait: {settleMs: 700}

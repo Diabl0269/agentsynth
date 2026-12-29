@@ -1,5 +1,5 @@
 # An edit plan that changes what is already there: a changed setting reads old, arrow, new in the Updated block, a removed
-# module takes its cables into one Removed row, and a plan that replaces the patch says how many modules it removes.
+# module takes its cables into one Removed row.
 record: true
 motion: true
 test_account: true
@@ -25,16 +25,20 @@ steps:
   - key: {keys: return}
   - expect: {id: "planGroup:changed", showing: true, within_ms: 8000}
   - expect: {id: "planGroup:removed", contains: {title: "Removed, 1"}}
+  - expect: {id: "planGroup:added", contains: {title: "Added, 1"}}
+  - expect: {id: "planGroup:changed", contains: {title: "Updated, 1"}}
   - hover: {id: window, x: 700, y: 60}
   - wait: {settleMs: 900}
   - mark: {check: 1, name: old-to-new-and-cables}
-  - click: {id: aiNewChatButton}
-  - wait: {settleMs: 1500}
-  - aiServer: {mode: ok, text: '{"mode":"replace","nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],"connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]}'}
-  - click: {id: "Message to the AI assistant", instant: "the message box takes the caret and focus ring at once"}
-  - type: {text: "start over with one oscillator"}
-  - key: {keys: return}
-  - expect: {id: "planGroup:removed", showing: true, within_ms: 8000}
-  - hover: {id: window, x: 700, y: 60}
-  - wait: {settleMs: 900}
-  - mark: {check: 1, name: current-patch-removed}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: changes-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: changes-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: changes-daylight}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: changes-obsidian}

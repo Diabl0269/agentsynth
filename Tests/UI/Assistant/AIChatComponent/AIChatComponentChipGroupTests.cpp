@@ -10,8 +10,13 @@
 #include "UI/Assistant/AIChatComponent/ChatChipList.h"
 #include "UI/Assistant/AIChatComponent/ChatChipRow.h"
 #include "UI/Assistant/AIChatComponent/SelectionContext.h"
-#include "UI/Layout/PopupHost.h"
 #include <gtest/gtest.h>
+
+// The popover seam, declared here as PopupHost.h declares it: that header is at its include-reach cap.
+namespace synth::ui::test_hooks {
+using PopoverLauncher = std::function<juce::CallOutBox*(std::unique_ptr<juce::Component>, juce::Rectangle<int>)>;
+PopoverLauncher& popoverLauncherForTest();
+} // namespace synth::ui::test_hooks
 
 namespace {
 

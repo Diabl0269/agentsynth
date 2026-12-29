@@ -36,6 +36,7 @@ struct Built {
     juce::String module; // node uuid
     juce::String paramId;
     int op = -1;
+    bool whole = false; // already a total ("Current patch, 6 modules"): the collapsed list keeps it as it is
 };
 
 const juce::AudioProcessorParameterWithID* findParam(const juce::AudioProcessorGraph& graph, const juce::String& uuid,
@@ -184,7 +185,7 @@ std::vector<Built> replaceRows(const RunResult& run) {
         PlanChangeRow gone{
             "Current patch", juce::String(old) + (old == 1 ? " module" : " modules"), {}, {}, StepKind::module};
         gone.effect = Effect::removed;
-        rows.push_back({gone, {}, {}});
+        rows.push_back({gone, {}, {}, -1, true});
     }
     for (const auto& type : summarizePatch(run.patchAfter).nodeTypes)
         rows.push_back(moduleRow(type, {}, Effect::added));
@@ -232,7 +233,7 @@ void addNotes(std::vector<Built>& rows, const RunResult& run, const juce::AudioP
             continue;
         for (auto& built : rows)
             if (built.op == note.op) {
-                built.row.reason += (built.row.reason.isEmpty() ? "" : ". ") + note.text;
+                built.row.reason += (built.row.reason.isEmpty() ? "" : "\n") + note.text; // one line per note
                 break;
             }
     }
@@ -252,8 +253,13 @@ juce::String nounFor(StepKind kind, int count) {
 
 // Past what a card can list, each group says how much of each kind it holds.
 std::vector<PlanChangeRow> collapsed(const std::vector<Built>& rows) {
+    std::vector<PlanChangeRow> out;
     std::vector<std::pair<PlanChangeRow, int>> totals;
     for (const auto& built : rows) {
+        if (built.whole) {
+            out.push_back(built.row);
+            continue;
+        }
         auto found = std::find_if(totals.begin(), totals.end(), [&](const auto& total) {
             return total.first.kind == built.row.kind && total.first.effect == built.row.effect;
         });
@@ -265,7 +271,6 @@ std::vector<PlanChangeRow> collapsed(const std::vector<Built>& rows) {
         }
         ++found->second;
     }
-    std::vector<PlanChangeRow> out;
     for (auto& [row, count] : totals) {
         row.part = nounFor(row.kind, count);
         out.push_back(row);

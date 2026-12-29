@@ -4,6 +4,7 @@ record: true
 motion: true
 test_account: true
 save_project: ai plan notes
+save_project_chat: true
 settings:
   themeId: obsidian
   themeMode: Dark
