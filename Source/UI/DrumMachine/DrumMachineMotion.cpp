@@ -6,6 +6,7 @@
 
 #include "DrumLaneScroller.h"
 #include "DrumMachineComponent.h"
+#include "DrumPatternHost.h"
 #include "DrumSelectionState.h"
 
 #include "UI/Layout/FadeVisibility.h"
@@ -188,11 +189,13 @@ void DrumMachineComponent::finishMotionsForTest() {
 //==============================================================================
 // Rows arriving or leaving ("Show all drums", a note on a pitch outside the table) grow in or shrink out over 160 ms.
 void DrumMachineComponent::startRowMotion() {
+    tellHost(host_, DrumHeightStage::starting);
     rowAnim_.start(
         vblank_, motionMs(kRowMotionMs, kReducedMotionMs), easeOutCubic,
         [this](float t) {
             for (auto& slot : slots_)
                 slot.reveal = slot.from + (slot.to - slot.from) * t;
+            tellHost(host_, DrumHeightStage::moving);
             layoutRows();
             repaint();
         },
@@ -209,6 +212,7 @@ void DrumMachineComponent::finishRowMotion() {
     for (size_t i = 0; i < slots_.size(); ++i)
         if (slots_[i].lane.pitch == focusPitch)
             focus_.row = static_cast<int>(i);
+    tellHost(host_, DrumHeightStage::landed);
     layoutRows();
     repaint();
 }

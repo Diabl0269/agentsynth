@@ -43,6 +43,7 @@
 #include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Mixer/MixerIconColumns.h"

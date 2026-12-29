@@ -27,9 +27,9 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
-#include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
+#include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
@@ -366,6 +366,7 @@ void ModuleComponent::detachFromProcessor() {
     stopTimer();
     if (snapshotsCard_ != nullptr)
         snapshotsCard_->cardGoing();
+    synth::ui::detachDrumSequencerView(*this); // before the keyboard leaves the card, which ends an open drag
     setVisible(false);
 
     // Destroy attachments and remove our own parameter listener ONLY if the processor is still

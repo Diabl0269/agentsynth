@@ -93,6 +93,8 @@ public:
     drumcell::FocusStepIn& focusStepInForTest() noexcept { return focusStepIn_; }
     juce::String getAccessibilityValueText() const;
     bool isDragging() const noexcept { return dragging_; }
+    /** Drops a drag with nothing written. */
+    void cancelDrag() { endGesture(false); }
     /** The value a live drag across the lane gives the hit on `step`; none without a drag. */
     std::optional<int> previewAt(int step) const;
     /** Shows the bar on `step` at `value`, with its number: a drag of the same value elsewhere. Nothing is written. */

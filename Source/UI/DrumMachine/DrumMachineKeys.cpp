@@ -75,6 +75,8 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
     // A key bubbling from a focused stop (one the control did not use) must not edit the grid's focus cell: only
     // Escape (close), Play clip and a row control's own keys work from there.
     if (auto* stop = tabWalk_->focusedStop()) {
+        if (host_ != nullptr)
+            return handleRowControlKey(key, *stop); // the card takes Escape, Tab and Run
         if (key == juce::KeyPress::escapeKey) {
             if (selection_->cells.empty())
                 requestClose();
@@ -95,7 +97,7 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
         announceFocus();
         return true;
     }
-    if (clipLoop_->handleKey(key))
+    if (host_ == nullptr && clipLoop_->handleKey(key))
         return true;
     if (matchesAction(key, "drumMachineToggleHit", juce::KeyPress(juce::KeyPress::returnKey, none, 0))) {
         if (pitch >= 0)
@@ -125,6 +127,8 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
             announceSelection();
             return true;
         }
+        if (host_ != nullptr)
+            return false; // the card hands the keys back to the canvas
         requestClose();
         return true;
     }

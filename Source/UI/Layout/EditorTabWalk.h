@@ -38,6 +38,10 @@ public:
     /** Told after the walk moves focus to a stop or the grid, for an editor that scrolls the stop into view. */
     void setOnLanded(std::function<void(juce::Component&)> onLanded) { onLanded_ = std::move(onLanded); }
 
+    /** The editor sits inside a card that walks the stops itself: this walk claims no key, and still knows its stops.
+     */
+    void setPassive(bool passive) noexcept { passive_ = passive; }
+
     bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
     /** Also answers Alt+Left/Right from `stop`, a stop that would otherwise swallow them (a text box moves its caret by
      *  word): the walk listens on it too, and claims nothing else there. */
@@ -77,6 +81,7 @@ private:
     std::function<bool(const juce::KeyPress&, juce::Component&)> keeps_;
     std::function<void(juce::Component&)> onLanded_;
     FocusHooks hooks_;
+    bool passive_ = false;
     std::vector<juce::Component::SafePointer<juce::Component>> watched_;
     std::optional<bool> walkedRound_; // the direction of a full walk that just came back to the grid
 };

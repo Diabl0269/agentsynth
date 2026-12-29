@@ -90,7 +90,7 @@ int PortConnector::firstCompatibleJack(const juce::String& typeName, const PortR
 }
 
 NodeID PortConnector::addModuleAndConnect(GraphEditor& editor, const PortRef& jack, const juce::String& typeName,
-                                          std::optional<DropTarget> drop) {
+                                          std::optional<DropTarget> drop, juce::Rectangle<int> growFrom) {
     auto& graph = editor.audioEngine.getGraph();
     auto* anchor = graph.getNodeForId(jack.node);
     if (anchor == nullptr || GraphEditor::isSingletonIOModule(typeName))
@@ -115,7 +115,7 @@ NodeID PortConnector::addModuleAndConnect(GraphEditor& editor, const PortRef& ja
 
     NodeID created;
     auto proc = std::make_shared<std::unique_ptr<juce::AudioProcessor>>(std::move(processor));
-    auto mutation = [&editor, &graph, &created, proc, jack, typeName, macroId, newJack, drop] {
+    auto mutation = [&editor, &graph, &created, proc, jack, typeName, macroId, newJack, drop, growFrom] {
         // The hull the module is about to join is where it should land, not an obstacle (resolvePlacement).
         juce::ScopedValueSetter<juce::String> joinScope(editor.macroDragJoinId_, macroId);
         const auto hullsBefore = editor.snapshotPaintedHulls();
@@ -150,7 +150,7 @@ NodeID PortConnector::addModuleAndConnect(GraphEditor& editor, const PortRef& ja
                     comp->setTopLeftPosition(
                         editor.resolvePlacement(comp->getPosition(), comp->getWidth(), comp->getHeight(), created));
                 editor.updateModulePosition(comp);
-                editor.cardGlide_.noteEnter(comp, created.uid);
+                editor.cardGlide_.noteEnterFrom(comp, created.uid, growFrom);
             }
             // Joined before the cable, so both ends are in the same macro and no port is minted for it.
             if (macroId.isNotEmpty())

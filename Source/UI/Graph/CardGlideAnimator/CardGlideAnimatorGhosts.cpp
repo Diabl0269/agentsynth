@@ -60,6 +60,8 @@ bool CardGlideAnimator::armRequestedEnters(float snapshotScale) {
                         [uid](const Item& it) { return it.kind == Kind::Enter && it.nodeUid == uid; }))
             continue;
         addEnterItem(*comp, nodeUid, snapshotScale);
+        if (const auto from = enterFrom_.find(nodeUid); from != enterFrom_.end())
+            items_.back().via = from->second;
         any = true;
     }
     return any;

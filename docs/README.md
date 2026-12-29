@@ -18,7 +18,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 
 - [`docs/modules/modules.md`](modules/modules.md) — hub: per-module specs (Oscillator, Filter, VCA, ADSR, LFO, Sequencer, Poly MIDI, Voice Mixer, Math, Hosted Plugin …)
 - [`docs/modules/sequencer-design.md`](modules/sequencer-design.md) — the sequencers' pattern as module state, playback, legacy adoption and the shared scale engine (card, pattern tools and chord picker still to come)
-- [`docs/modules/drum-sequencer.md`](modules/drum-sequencer.md) — the Drum Sequencer: eight patterns stored as clips, the Density and Variation rule, playback, saved state, why no menu offers it yet
+- [`docs/modules/drum-sequencer.md`](modules/drum-sequencer.md) — the Drum Sequencer: eight patterns stored as clips, the Density and Variation rule, playback, saved state, its card, why the AI does not offer it
 - [`docs/modules/sampler-instruments.md`](modules/sampler-instruments.md) — the Sampler's Instrument mode: regions, velocity layers, round robin, release sounds, the SFZ subset, dropped-file placement, saved sources, sound packs
 - [`docs/modules/sampler-granular.md`](modules/sampler-granular.md) — the Sampler's Granular mode: the grain cloud, grain shapes, pitch and stereo spread, scan and MIDI chords
 - [`docs/modules/sampler-unison.md`](modules/sampler-unison.md): the Sampler's Unison, Detune, Blend, Width and Glide, and how each mode copies its sound
