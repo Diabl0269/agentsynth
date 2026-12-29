@@ -51,6 +51,7 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/ModuleViews/EQHintLine.h", {"EQKeyList"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapKeyboard.cpp", {"ColourPickerPopup"}},
         {"Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.cpp", {"FormulaPanel"}},
+        {"Source/UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h", {"FormulaPanel"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditor.h", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorDraw.cpp", {"DrawShapeFlyout"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeListEditorRing.cpp", {"ShapeStackPanel"}},

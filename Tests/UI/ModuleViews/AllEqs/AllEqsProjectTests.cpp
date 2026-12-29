@@ -10,7 +10,7 @@ namespace {
 juce::Button* spectrumToggleIn(juce::Component& parent) {
     for (auto* child : parent.getChildren()) {
         if (auto* button = dynamic_cast<juce::Button*>(child);
-            button != nullptr && button->getButtonText() == "Show Spectrum")
+            button != nullptr && button->getTitle() == "Show Spectrum")
             return button;
         if (auto* found = spectrumToggleIn(*child))
             return found;

@@ -62,6 +62,7 @@ EqLineButton::EqLineButton(const juce::String& componentId, Style style)
 void EqLineButton::setPressable(bool pressable) {
     pressable_ = pressable;
     setWantsKeyboardFocus(pressable);
+    setEnabled(pressable); // as a plain label it is no control; its paint does not dim
     setInterceptsMouseClicks(true, false);
     if (!pressable && hasKeyboardFocus(true))
         giveAwayKeyboardFocus();
