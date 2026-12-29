@@ -234,7 +234,7 @@ void ChatChipList::setItems(const std::vector<Item>& items) {
         });
 }
 
-// A heading sits right over the first row of its kind, so it moves with that row while rows glide.
+// A heading glides from where it stands to right over the first row of its kind, never jumping onto a leaving row.
 int ChatChipList::place() {
     int y = kPadY;
     auto old = std::move(headings_);
@@ -246,7 +246,7 @@ int ChatChipList::place() {
             heading = own;
             const auto was = std::find_if(
                 old.begin(), old.end(), [&](const auto& h) { return h.label != nullptr && h.label->getText() == own; });
-            Heading next{nullptr, row.get()};
+            Heading next;
             if (was != old.end()) {
                 next.label = std::move(was->label);
             } else {
@@ -257,6 +257,8 @@ int ChatChipList::place() {
                 addAndMakeVisible(*next.label);
             }
             next.label->setColour(juce::Label::textColourId, synth::theme::themeOf(*this).colors.textMuted);
+            next.to = y;
+            next.from = was != old.end() ? next.label->getY() : y;
             headings_.push_back(std::move(next));
             y += kHeadingHeight;
         }
@@ -281,7 +283,8 @@ void ChatChipList::apply(float progress) {
         row->setBounds(kPadX, row->from + juce::roundToInt((float)(row->to - row->from) * progress), kWidth - 2 * kPadX,
                        kRowHeight);
     for (auto& heading : headings_)
-        heading.label->setBounds(kPadX, heading.first->getY() - kHeadingHeight, kWidth - 2 * kPadX, kHeadingHeight);
+        heading.label->setBounds(kPadX, heading.from + juce::roundToInt((float)(heading.to - heading.from) * progress),
+                                 kWidth - 2 * kPadX, kHeadingHeight);
 }
 
 void ChatChipList::resized() {

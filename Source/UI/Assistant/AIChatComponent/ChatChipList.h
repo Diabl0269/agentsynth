@@ -58,7 +58,7 @@ private:
     class Row;
     struct Heading {
         std::unique_ptr<juce::Label> label;
-        Row* first = nullptr; // the row it sits over
+        int from = 0, to = 0;
     };
     int place(); // sets every target position, returns the list's height
     void apply(float progress);
