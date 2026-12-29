@@ -83,10 +83,13 @@ steps:
   - expect: {id: "card:Drum Sequencer > Drum pattern card", pattern: 2, hits: 0, within_ms: 1500}
   - click: {id: timelineClipLaneArea, x: 40, y: 28, button: right}
   - wait: {settleMs: 500}
-  - hover: {id: "menu > Copy to sequencer"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: right, instant: "the submenu opens"}
   - wait: {settleMs: 500}
   - mark: {check: 5, name: copy-to-sequencer-menu}
-  - key: {keys: right, instant: "the menu highlight moves into the submenu"}
   - glide: {name: copy-to-sequencer, frames: 24, do: {key: {keys: return}}}
   - wait: {settleMs: 600}
   - expect: {id: "card:Drum Sequencer > Drum pattern card", pattern: 2, hits: 6, within_ms: 1500}

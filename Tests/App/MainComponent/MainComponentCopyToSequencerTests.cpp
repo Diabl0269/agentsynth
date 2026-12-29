@@ -33,6 +33,12 @@ protected:
                 names.add(item.text);
         return names;
     }
+    /** Takes away the sequencer a new song starts with, so only the test's own cards are offered. */
+    void removeTheStartingSequencer() {
+        for (const auto id : all<synth::SequencerModuleBase>())
+            graph().removeNode(id);
+        mc->getGraphEditor().updateComponents();
+    }
     /** Chooses `name` under Copy to sequencer. */
     void choose(synth::ClipId clip, const juce::String& name) {
         const auto row = menuRow(clip);
@@ -102,6 +108,7 @@ TEST_F(CopyToSequencerTest, ANewDrumSequencerIsCabledToTheKitAndUndoTakesItAway)
 }
 
 TEST_F(CopyToSequencerTest, AMelodicClipGoesToASequencerOrAPolySequencer) {
+    removeTheStartingSequencer();
     const auto track = trackPlaying(add("Oscillator"));
     addDrumSequencer({0}); // never offered for a melodic clip
     const auto mono = add("Sequencer");
@@ -128,6 +135,7 @@ TEST_F(CopyToSequencerTest, AMelodicClipGoesToASequencerOrAPolySequencer) {
 }
 
 TEST_F(CopyToSequencerTest, ADisabledRowSaysWhyThereIsNoTarget) {
+    removeTheStartingSequencer();
     const auto track = trackPlaying(add("Drum Kit"));
     const auto empty = addClip(track, {});
     auto row = menuRow(empty);
@@ -158,20 +166,28 @@ TEST_F(CopyToSequencerTest, AClipLetGoOnAFittingCardIsCopiedAndOnAnotherKindSays
     const auto track = trackPlaying(add("Drum Kit"));
     const auto clip = addClip(track, {note(0.0, kKick)});
     auto& link = lanes().sequencerLink();
-    const auto middleOf = [this](NodeID id) { return card(id)->getScreenBounds().getCentre(); };
+    // The header, not the middle: a tall card's middle can lie behind the bottom dock.
+    const auto headerOf = [this](NodeID id) { return card(id)->localPointToGlobal(juce::Point<int>(60, 12)); };
+    const auto whatIsAt = [this](juce::Point<int> screen) {
+        const auto* hit = mc->getComponentAt(mc->getLocalPoint(nullptr, screen));
+        return hit != nullptr ? std::string(typeid(*hit).name()) + " " + hit->getBounds().toString().toStdString()
+                              : std::string("nothing");
+    };
+    mc->setVisible(true); // what is under a point is only asked of components on show
     mc->getGraphEditor().setSize(1200, 800);
 
     const auto steps = add("Sequencer"); // on top of the canvas at (100, 100)
     card(steps)->toFront(false);
-    ASSERT_TRUE(link.clipOver(clip, middleOf(steps))) << "a sequencer, so the clip is not moved";
-    link.clipDropped(clip, middleOf(steps));
+    ASSERT_TRUE(link.clipOver(clip, headerOf(steps)))
+        << "over a sequencer the clip is not moved, but the pointer is on " << whatIsAt(headerOf(steps));
+    link.clipDropped(clip, headerOf(steps));
     EXPECT_FALSE(doc().getClip(clip)->muted);
     EXPECT_EQ(toast(), "Nothing was copied: a Drum Kit's clip goes to a Drum Sequencer");
 
     const auto drums = addDrumSequencer({});
     card(drums)->toFront(false);
-    ASSERT_TRUE(link.clipOver(clip, middleOf(drums)));
-    link.clipDropped(clip, middleOf(drums));
+    ASSERT_TRUE(link.clipOver(clip, headerOf(drums)));
+    link.clipDropped(clip, headerOf(drums));
     link.clipOver({}, std::nullopt);
     EXPECT_TRUE(doc().getClip(clip)->muted);
     EXPECT_EQ(module<synth::DrumSequencerModule>(drums).getPattern(0).clip.notes.size(), 1u);

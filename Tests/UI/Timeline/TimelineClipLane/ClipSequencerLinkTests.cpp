@@ -110,6 +110,8 @@ TEST(ClipSequencerLink, ADraggedPatternLandsOnTheMidiRowItLightsAndNowhereElse) 
         EXPECT_EQ(sequencer, 7u);
         dropped.push_back({track ? track->value : 0, beat});
     };
+    // The strip under the tracks takes a drop once the app takes MIDI files there, which it always does.
+    r.lane.onMidiFileDropped = [](std::optional<synth::TrackId>, double, juce::File) {};
     const auto layout = r.lane.getRowLayout();
     const juce::Point<int> onMidi(162, layout.rowTop(0) + 8), onAudio(162, layout.rowTop(1) + 8);
     const juce::Point<int> under(162, r.lane.getBelowTracksStripForTest().getCentreY());

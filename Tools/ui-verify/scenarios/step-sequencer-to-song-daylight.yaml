@@ -16,10 +16,13 @@ steps:
   - mark: {check: 1, name: daylight-in-the-song}
   - click: {id: timelineClipLaneArea, x: 40, y: 28, button: right}
   - wait: {settleMs: 500}
-  - hover: {id: "menu > Copy to sequencer"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: right, instant: "the submenu opens"}
   - wait: {settleMs: 500}
   - mark: {check: 2, name: daylight-menu}
-  - key: {keys: right, instant: "the menu highlight moves into the submenu"}
   - key: {keys: return}
   - wait: {settleMs: 800}
   - expect: {id: timelineClipPitches, mutedClips: "Sequencer"}

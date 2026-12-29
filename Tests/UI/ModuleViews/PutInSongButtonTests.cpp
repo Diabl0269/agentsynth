@@ -56,6 +56,18 @@ TEST(PutInSongButton, OnTheStepCardsItIsATabStopThatIsGreyWhenEveryStepIsOff) {
         EXPECT_TRUE(button.isEnabled()) << type;
         const auto stops = c.card->getKeyboardControls();
         EXPECT_EQ(std::count(stops.begin(), stops.end(), &button), 1) << type;
+        // Regression test for FRO3466: Tab stepped over every tool of the step grid. It reads the grid, then its row of
+        // tools from left to right.
+        const auto grid = std::find(stops.begin(), stops.end(), c.grid);
+        ASSERT_NE(grid, stops.end()) << type;
+        int last = -1, tools = 0;
+        for (auto stop = std::next(grid); stop != stops.end() && c.grid->getTools().isParentOf(*stop);
+             ++stop, ++tools) {
+            EXPECT_GT((*stop)->getX(), last) << type << ": " << (*stop)->getTitle();
+            last = (*stop)->getX();
+        }
+        EXPECT_GE(tools, 7) << type;
+        EXPECT_EQ(std::count(stops.begin(), stops.end(), &c.grid->getChipRow()), 1) << type;
 
         stepgrid_test::SeqCard silent(type, [](synth::SequencerModuleBase& module) {
             auto pattern = module.getPattern();
