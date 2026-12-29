@@ -166,9 +166,16 @@ void AllEqsEditLine::openEditMenu(juce::Component& trigger) {
     };
     PopoverOptions options;
     options.trigger = &trigger;
-    const auto result =
-        editMenu_->open([&entries, &pick] { return std::make_unique<EqEditPopover>(std::move(entries), pick); },
-                        trigger.getScreenBounds(), nullptr, options);
+    const auto keys = [safe = juce::Component::SafePointer<AllEqsEditLine>(this)](const juce::KeyPress& key) {
+        return safe != nullptr && safe->onMenuKey && safe->onMenuKey(key);
+    };
+    const auto result = editMenu_->open(
+        [&entries, &pick, &keys] {
+            auto menu = std::make_unique<EqEditPopover>(std::move(entries), pick);
+            menu->onKey = keys;
+            return menu;
+        },
+        trigger.getScreenBounds(), nullptr, options);
     if (result != PopoverSlot::Result::Opened || editMenu_->content() == nullptr)
         return;
     juce::MessageManager::callAsync([list = juce::Component::SafePointer<juce::Component>(editMenu_->content())] {

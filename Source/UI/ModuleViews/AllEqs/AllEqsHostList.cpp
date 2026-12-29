@@ -39,7 +39,7 @@ juce::String AllEqsHost::editedEq() { return getEditedEq(); }
 
 void AllEqsHost::editEq(const juce::String& eq) {
     showEq(eq);
-    userSwitch_ = true;
+    userSwitch_ = isUpdatePending() && pending_ == eq; // only a switch still to come carries the ticks
 }
 
 // The one place the ticks follow a switch: every way the user picks another EQ in the window ends in editEq(). A switch

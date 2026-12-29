@@ -162,6 +162,24 @@ TEST(AllEqsEditLine, TheEditMenuHasARowForEveryEqAndARowEditsIt) {
     EXPECT_EQ(rig.project.calls, (std::vector<juce::String>{"edit Keys-eq"}));
 }
 
+TEST(AllEqsEditLine, TheEditMenuHandsOnTheKeysItDoesNotUse) {
+    LineRig rig;
+    std::vector<juce::KeyPress> handed;
+    rig.line.onMenuKey = [&handed](const juce::KeyPress& key) {
+        handed.push_back(key);
+        return true;
+    };
+    rig.line.setListShown(false);
+    rig.press("eqLineName");
+    auto* list = dynamic_cast<EqEditPopover*>(rig.menu.get());
+    ASSERT_NE(list, nullptr);
+    EXPECT_TRUE(list->keyForTest(juce::KeyPress(juce::KeyPress::escapeKey))) << "a solo ends before the menu closes";
+    EXPECT_TRUE(list->keyForTest(juce::KeyPress(juce::KeyPress::spaceKey)));
+    EXPECT_EQ(handed.size(), 2u);
+    list->keyForTest(juce::KeyPress(juce::KeyPress::endKey));
+    EXPECT_EQ(handed.size(), 2u) << "End walks the rows";
+}
+
 TEST(AllEqsEditLine, TheEditMenuLetsGoOfEveryModuleBeforeNodesLeave) {
     LineRig rig;
     rig.line.setListShown(false);

@@ -31,6 +31,10 @@ public:
     EqEditPopover(std::vector<Entry> entries, std::function<void(const juce::String& eq)> onPick);
     ~EqEditPopover() override;
 
+    /** A key the list does not use; true when it was used. Offered Escape first, so a solo ends before the list
+     *  closes. */
+    std::function<bool(const juce::KeyPress&)> onKey;
+
     static constexpr int kWidth = 250;
     static constexpr int kRowHeight = 24;
     static constexpr int kMostRowsShown = 13;
@@ -43,6 +47,7 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    bool keyForTest(const juce::KeyPress& key) { return keyPressed(key, this); }
 
 private:
     bool keyPressed(const juce::KeyPress& key, juce::Component* originating) override;

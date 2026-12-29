@@ -157,7 +157,7 @@ void EqEditPopover::paint(juce::Graphics& g) {
 bool EqEditPopover::keyPressed(const juce::KeyPress& key, juce::Component*) {
     const bool home = key == juce::KeyPress::homeKey;
     if ((!home && !(key == juce::KeyPress::endKey)) || rows_.empty())
-        return false;
+        return onKey && onKey(key);
     (home ? rows_.front() : rows_.back())->grabKeyboardFocus();
     return true;
 }

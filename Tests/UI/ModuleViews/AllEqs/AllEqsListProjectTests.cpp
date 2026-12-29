@@ -3,6 +3,7 @@
 
 #include "AllEqsAppRig.h"
 #include "Mixer/MixerModel/MixerModel.h"
+#include "Modules/FX/ParametricEQModule.h"
 #include "UI/Mixer/MixerEqThumbnail.h"
 #include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
@@ -187,4 +188,46 @@ TEST_F(AllEqsListFocus, ReturnOnARowSwitchesAndTheListKeepsTheKeys) {
     synth::test::flushMessageQueue();
     EXPECT_EQ(rig.host().getEditedEq(), wanted);
     EXPECT_TRUE(list.rowsHaveFocus());
+}
+
+namespace {
+/** A native window left with no EQ, the keys in its list; false when the session gives none. */
+bool emptyWindowWithListFocus(AllEqsAppRig& rig) {
+    rig.open(0);
+    rig.app->getGraphEditor().requestDeleteModule(rig.eq(1)->nodeID);
+    rig.app->getGraphEditor().requestDeleteModule(rig.eq(0)->nodeID);
+    synth::test::flushMessageQueue();
+    listOf(rig).focusRows();
+    return synth::test::waitUntil([&] { return listOf(rig).rowsHaveFocus(); }, 3000);
+}
+} // namespace
+
+TEST_F(AllEqsListFocus, AddEqInTheEmptyWindowShowsTheNewEqAndTheListKeepsTheKeys) {
+    AllEqsAppRig rig(/*native*/ true);
+    if (!emptyWindowWithListFocus(rig))
+        GTEST_SKIP() << "this session gives test windows no keyboard focus";
+    ASSERT_EQ(rig.host().getBody(), nullptr);
+    click(rowNamed(listOf(rig), rig.trackName(1))->getAddButton());
+    synth::test::flushMessageQueue();
+    ASSERT_NE(rig.eq(0), nullptr);
+    EXPECT_NE(rig.host().getBody(), nullptr);
+    EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(0));
+    EXPECT_TRUE(shellOf(rig).hasKeyboardFocus(true));
+    EXPECT_FALSE(rig.host().getBody()->hasKeyboardFocus(true));
+    rig.app->simulateUndoClick();
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(rig.host().getBody(), nullptr) << "back to the empty window";
+}
+
+// The switch that waits can find the window with no body at all.
+TEST_F(AllEqsListFocus, ASwitchFromTheEmptyWindowLeavesTheKeysInTheList) {
+    AllEqsAppRig rig(/*native*/ true);
+    if (!emptyWindowWithListFocus(rig))
+        GTEST_SKIP() << "this session gives test windows no keyboard focus";
+    auto node = rig.app->getAudioEngine().getGraph().addNode(std::make_unique<ParametricEQModule>());
+    rig.host().showEq(synth::AIStateMapper::ensureNodeUuid(node.get()));
+    synth::test::flushMessageQueue();
+    ASSERT_NE(rig.host().getBody(), nullptr);
+    EXPECT_TRUE(shellOf(rig).hasKeyboardFocus(true));
+    EXPECT_FALSE(rig.host().getBody()->hasKeyboardFocus(true));
 }

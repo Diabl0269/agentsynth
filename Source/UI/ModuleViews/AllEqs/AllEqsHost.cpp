@@ -110,17 +110,20 @@ void AllEqsHost::showEq(const juce::String& eqUuid, std::optional<EqTicks> ticks
 }
 
 void AllEqsHost::handleAsyncUpdate() {
+    const bool userSwitch = std::exchange(userSwitch_, false);
     auto* window = getWindow();
     auto* node = findEq(pending_);
     if (window == nullptr || node == nullptr || getEditedEq() == pending_)
         return;
-    gesture(false); // a drag on the old curve is a step of its own
-    const auto state = getBody() != nullptr ? EqBodyState::of(*getBody()).forAnotherEq() : EqBodyState();
+    gesture(false);         // a drag on the old curve is a step of its own
+    auto* body = getBody(); // none while the window has no EQ to show
+    const auto state = body != nullptr ? EqBodyState::of(*body).forAnotherEq() : EqBodyState();
     window->toFront(true);
-    if (std::exchange(userSwitch_, false))
+    if (userSwitch)
         carryTicksAcross(getEditedEq(), pending_);
     // Keys on the list or the toolbar stay there: they outlive the body.
-    const bool outsideBody = window->getShell().hasKeyboardFocus(true) && !getBody()->hasKeyboardFocus(true);
+    const bool outsideBody =
+        window->getShell().hasKeyboardFocus(true) && (body == nullptr || !body->hasKeyboardFocus(true));
     replaceBody(node, state);
     if (!outsideBody)
         state.focusIn(*getBody());
@@ -128,6 +131,7 @@ void AllEqsHost::handleAsyncUpdate() {
 
 void AllEqsHost::close() {
     cancelPendingUpdate();
+    userSwitch_ = false;
     followProject(false);
     delete window_.getComponent();
     gesture_.reset();
