@@ -135,11 +135,12 @@ TEST(DrumMachineClipExtras, ReturnOnAMoveArrowMovesTheBeatAndSpaceStaysTheTransp
     ExtrasFixture f;
     f.addHits(kSnare, {4});
     EXPECT_TRUE(f.extras().moveRight->getWantsKeyboardFocus());
-    EXPECT_TRUE(f.extras().moveRight->keyPressed(kReturn));
+    EXPECT_TRUE(static_cast<juce::Component&>(*f.extras().moveRight).keyPressed(kReturn));
     // A button's key press is posted.
-    ASSERT_TRUE(waitUntil([&] { return f.starts(kSnare) == std::vector<double>{1.25}; }));
+    ASSERT_TRUE(synth::test::waitUntil([&] { return f.starts(kSnare) == std::vector<double>{1.25}; }));
     EXPECT_EQ(f.starts(kSnare), (std::vector<double>{1.25}));
-    EXPECT_FALSE(f.extras().moveRight->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+    EXPECT_FALSE(
+        static_cast<juce::Component&>(*f.extras().moveRight).keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
     EXPECT_EQ(f.starts(kSnare), (std::vector<double>{1.25}));
 }
 
