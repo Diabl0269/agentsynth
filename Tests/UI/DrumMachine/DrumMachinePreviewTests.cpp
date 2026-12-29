@@ -9,6 +9,7 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/DrumMachine/DrumRowLabels.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/FadeVisibility.h"
