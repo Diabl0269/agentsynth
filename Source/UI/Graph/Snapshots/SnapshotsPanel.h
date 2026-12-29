@@ -74,6 +74,7 @@ public:
     void setDropAxis(int axis);
 
     MorphMap& map() noexcept { return map_; }
+    ShapeMapController& mapController() noexcept { return *controller_; }
     juce::TextButton& addButton() noexcept { return add_; }
     juce::Button& closeButton() noexcept { return close_; }
     juce::ToggleButton& depthToggle() noexcept { return depth_; }
@@ -97,7 +98,7 @@ private:
     void wireMap();
     void syncStatus();
     void syncModDots();
-    void rescueKeys();
+    void rescueKeys(const juce::Component* held);
     void pushStripModulation();
     juce::Point<float> placeForNew() const;
     juce::Point<float> freeSpot() const;

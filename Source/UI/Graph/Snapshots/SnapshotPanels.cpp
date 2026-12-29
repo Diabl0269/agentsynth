@@ -20,7 +20,10 @@ SnapshotPanels::SnapshotPanels(GraphEditor& editor, juce::Component& canvas)
     : editor_(editor)
     , canvas_(canvas) {}
 
-SnapshotPanels::~SnapshotPanels() = default;
+SnapshotPanels::~SnapshotPanels() {
+    if (open_ != nullptr)
+        open_->panelsGone();
+}
 
 SnapshotPanels* SnapshotPanels::of(GraphEditor& editor) noexcept {
     auto* memo = graph_editor_paint::CanvasMemo::of(editor);

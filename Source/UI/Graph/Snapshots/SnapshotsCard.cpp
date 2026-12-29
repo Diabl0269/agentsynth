@@ -84,6 +84,8 @@ SnapshotsCard::~SnapshotsCard() {
     card_.removeComponentListener(this);
 }
 
+void SnapshotsCard::cardGoing() { card_.removeComponentListener(this); }
+
 GraphEditor& SnapshotsCard::editor() const noexcept { return card_.owner; }
 AppUndoManager* SnapshotsCard::undo() const noexcept { return card_.undoManager; }
 

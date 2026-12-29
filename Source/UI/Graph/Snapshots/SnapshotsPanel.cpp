@@ -260,6 +260,8 @@ std::vector<juce::Component*> SnapshotsPanel::tabStops() {
 }
 
 void SnapshotsPanel::focusMap() {
+    if (!isShowing())
+        return;
     if (!mapFade_.isShown())
         add_.grabKeyboardFocus();
     else if (const auto stops = map_.getWalkStops(); !stops.empty())
@@ -269,17 +271,19 @@ void SnapshotsPanel::focusMap() {
 }
 
 // A control that goes (a knob under one snapshot, the empty map, Add on a full one) may have held the keys: they move
-// to the map, or to Add while there is none, and are never lost.
-void SnapshotsPanel::rescueKeys() {
+// to the map, or to Add while there is none, and are never lost. `held` had them before the controls changed.
+void SnapshotsPanel::rescueKeys(const juce::Component* held) {
     if (!isShowing())
         return;
-    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
     const auto stops = tabStops();
-    const bool kept = std::any_of(stops.begin(), stops.end(), [focused](const juce::Component* stop) {
-        return stop == focused || stop->isParentOf(focused);
-    });
-    const bool onMap = mapFade_.isShown() && (focused == &map_ || map_.isParentOf(focused)); // its rename box too
-    if (!kept && !onMap)
+    const auto stays = [&](const juce::Component* focused) {
+        if (mapFade_.isShown() && (focused == &map_ || map_.isParentOf(focused))) // its rename box too
+            return true;
+        return std::any_of(stops.begin(), stops.end(), [focused](const juce::Component* stop) {
+            return stop == focused || stop->isParentOf(focused);
+        });
+    };
+    if (!stays(juce::Component::getCurrentlyFocusedComponent()) || (held != nullptr && !stays(held)))
         focusMap();
 }
 

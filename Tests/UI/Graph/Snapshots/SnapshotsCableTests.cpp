@@ -104,6 +104,7 @@ TEST(SnapshotsCables, ACableDroppedOnAPanelKnobModulatesIt) {
     rig.openPanel();
     auto& knob = rig.panel().knob(1);
     rig.dropCable(kLfoUuid, rig.onCanvas(knob, knob.getLocalBounds().toFloat().getCentre()));
+    rig.tick(); // the canvas counts a knob's cables on its tick
     EXPECT_EQ(cablesOn(rig, rig.snapshots().channelFor(1)), 1);
 }
 

@@ -198,6 +198,8 @@ void SnapshotsPanel::sync(bool animate) {
     map_.set3D(depthShown, animate);
     if (map_.getSelected() != snapshots.selected())
         map_.setSelected(snapshots.selected());
+    // Hiding a control at once (no animations) makes JUCE pass the keys to any other one before rescueKeys looks.
+    const juce::Component::SafePointer<juce::Component> held(juce::Component::getCurrentlyFocusedComponent());
     map_.setWantsKeyboardFocus(count > 0); // an empty map is on its way out and must not take the keys back
     show(mapFade_, count > 0);
     show(hintFade_, count == 0);
@@ -214,7 +216,7 @@ void SnapshotsPanel::sync(bool animate) {
         owner_.cableEndsMoved();
     }
     if (hadKeys)
-        rescueKeys();
+        rescueKeys(held);
 }
 
 // Which dot a knob edit goes to, in words.

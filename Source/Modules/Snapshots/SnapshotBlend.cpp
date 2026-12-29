@@ -60,8 +60,6 @@ SnapshotBlend::SnapshotBlend(std::vector<juce::RangedAudioParameter*> params, co
         slots_[i].param = params[i];
         slots_[i].stepped = dynamic_cast<const juce::AudioParameterFloat*>(params[i]) == nullptr;
     }
-    for (auto& p : played_)
-        p.store(0.5f, std::memory_order_relaxed);
 }
 
 SnapshotBlend::~SnapshotBlend() = default;
@@ -103,8 +101,10 @@ float SnapshotBlend::notedValue(int index) const noexcept {
 std::atomic<bool>* SnapshotBlend::laneStamp(int index) noexcept { return &slots_[(size_t)index].laneWrote; }
 
 std::array<float, 3> SnapshotBlend::currentRing() const noexcept {
-    return {played_[0].load(std::memory_order_relaxed), played_[1].load(std::memory_order_relaxed),
-            played_[2].load(std::memory_order_relaxed)};
+    const auto at = [this](const juce::AudioParameterFloat& axis, size_t a) {
+        return clampUnit(axis.get() + modulation_[a].load(std::memory_order_relaxed));
+    };
+    return {at(*controls_.x, 0), at(*controls_.y, 1), at(*controls_.z, 2)};
 }
 
 void SnapshotBlend::setHandWaitSeconds(double seconds) noexcept {
@@ -137,8 +137,9 @@ void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples) noex
     const juce::AudioParameterFloat* axes[] = {controls_.x, controls_.y, controls_.z};
     std::array<float, 3> ring{};
     for (size_t a = 0; a < ring.size(); ++a) {
-        ring[a] = clampUnit(axes[a]->get() + (std::isfinite(cv[a]) ? cv[a] : 0.0f));
-        played_[a].store(ring[a], std::memory_order_relaxed);
+        const float moved = std::isfinite(cv[a]) ? cv[a] : 0.0f;
+        ring[a] = clampUnit(axes[a]->get() + moved);
+        modulation_[a].store(moved, std::memory_order_relaxed);
     }
     const bool threeD = controls_.threeD->get();
     if (adopted || ring != lastRing_ || threeD != lastThreeD_)

@@ -167,15 +167,17 @@ TEST(MidiRemoteLaunchControlControlMode, AKnobASnapshotBlendMovesShowsItsResting
     first.position[0] = 0.0f;
     second.position[0] = 1.0f;
     snapshots->setList({first, second});
-    auto* param = rig.paramsOf(delay)[0];
+    auto* param = snapshots->params().front();
+    const int knob = param->getParameterIndex();
+    ASSERT_LT(knob, 16) << "on the first page";
     const float resting = restingValueOf(*param);
     rig.start(delay);
-    const auto text = rig.job(0).valueText;
+    const auto text = rig.job(knob).valueText;
     param->setValue(resting < 0.5f ? 0.9f : 0.1f); // as the blend writes: no listener hears it
     ASSERT_NE(param->getValue(), resting);
     rig.remote.drain();
-    EXPECT_FLOAT_EQ(rig.job(0).value, resting);
-    EXPECT_EQ(rig.job(0).valueText, text);
+    EXPECT_FLOAT_EQ(rig.job(knob).value, resting);
+    EXPECT_EQ(rig.job(knob).valueText, text);
 }
 
 TEST(MidiRemoteLaunchControlControlMode, ChangingTheSelectionEndsTheGestureAndShowsTheNewModuleFromItsFirstPage) {

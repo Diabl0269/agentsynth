@@ -76,7 +76,7 @@ public:
 
     // -- the ring ---------------------------------------------------------------------------------------------
     std::array<float, kSnapAxes> restingRing() const;
-    /** As last played, with modulation. */
+    /** With the modulation of the last block played. */
     std::array<float, kSnapAxes> currentRing() const;
     bool is3D() const;
     int channelFor(int axis) const noexcept { return channels_[(size_t)axis]; }

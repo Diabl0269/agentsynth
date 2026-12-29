@@ -364,6 +364,8 @@ ModuleComponent::~ModuleComponent() { detachFromProcessor(); }
 
 void ModuleComponent::detachFromProcessor() {
     stopTimer();
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->cardGoing();
     setVisible(false);
 
     // Destroy attachments and remove our own parameter listener ONLY if the processor is still

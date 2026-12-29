@@ -1,6 +1,7 @@
 // How the snapshots panel moves: it grows out of the button and shrinks back into it, and the ring and its knobs travel
 // rather than jump. Frames are stepped by hand, since no VBlank reaches an off-screen canvas.
 #include "SnapshotsCardRig.h"
+#include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
@@ -182,4 +183,22 @@ TEST_F(SnapshotsMotion, AnUndoneRingMoveGlidesBack) {
     map.stepMoveGlideForTest(0.0);
     map.stepMoveGlideForTest(kLongMs);
     EXPECT_NEAR(map.getDrawnCursor().x, 0.5f, 0.02f);
+}
+
+// The module is freed before its card goes, so the panel's picture is what shrinks away, not the panel.
+TEST_F(SnapshotsMotion, ADeletedModulesPanelShrinksAwayAsAPicture) {
+    CardRig rig;
+    rig.feature().open(false, false);
+    const auto bounds = rig.panel().getBounds();
+    auto& canvas = rig.canvas();
+    rig.editor->deleteModule(&rig.card());
+    rig.editor->updateComponents();
+    const synth::ui::control_motion::ShrinkGhost* picture = nullptr;
+    for (auto* child : canvas.getChildren())
+        EXPECT_EQ(dynamic_cast<synth::ui::SnapshotsPanel*>(child), nullptr) << "the live panel outlived its module";
+    for (auto* child : canvas.getChildren())
+        if (auto* ghost = dynamic_cast<synth::ui::control_motion::ShrinkGhost*>(child);
+            ghost != nullptr && ghost->getBounds() == bounds)
+            picture = ghost;
+    EXPECT_NE(picture, nullptr) << "the panel vanished in one frame";
 }

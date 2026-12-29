@@ -56,7 +56,8 @@ public:
     float notedValue(int index) const noexcept;
     /** Set by AutomationApplier each block a lane owns parameter `index`. */
     std::atomic<bool>* laneStamp(int index) noexcept;
-    /** The ring as last played, with modulation. */
+    /** The ring where its parameters are now, moved by the modulation of the last block: a ring set by hand reads back
+     *  at once, also while no audio runs. */
     std::array<float, 3> currentRing() const noexcept;
     /** The parameters jump to the blend instead of finishing a wait or a glide: a restore just moved them. */
     void dropHolds() noexcept { dropHolds_.store(true, std::memory_order_release); }
@@ -98,7 +99,7 @@ private:
     const std::unique_ptr<LockFreeHandoff<SnapshotTable>> handoff_;
     std::atomic<int> generation_{0}; // of the newest table; 0 once the audio thread has let go of the parameters
     std::atomic<bool> dropHolds_{false};
-    std::array<std::atomic<float>, 3> played_;
+    std::array<std::atomic<float>, 3> modulation_{}; // what the Snap jacks added in the last block
     std::array<float, 3> lastRing_{-1.0f, -1.0f, -1.0f};
     bool lastThreeD_ = false;
     double sampleRate_ = 44100.0;

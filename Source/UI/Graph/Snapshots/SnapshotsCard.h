@@ -75,6 +75,11 @@ public:
     void close(bool animate = true, bool returnFocus = false);
     /** Null until the first open; hidden, not destroyed, by close(). */
     SnapshotsPanel* panel() const noexcept { return panel_.get(); }
+    /** Before a card that is going for good hides itself: that is not a hide that closes the panel, whose cables and
+     *  module may be gone; detach() takes the panel with the card. */
+    void cardGoing();
+    /** The editor is going, and the shared panel state before its cards: nothing here may reach for it again. */
+    void panelsGone() { open_ = false; }
     /** Before the card lets go of its processor, which may already be freed. */
     void detach(bool processorAlive);
     /** The card's 15 Hz tick. */

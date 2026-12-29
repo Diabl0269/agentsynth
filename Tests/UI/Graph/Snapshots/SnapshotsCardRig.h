@@ -13,6 +13,7 @@
 #include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Graph/Snapshots/SnapshotsCardTestHooks.h"
 #include "UI/Graph/Snapshots/SnapshotsPanel.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 
 namespace snapshot_test {
 
@@ -40,6 +41,7 @@ struct CardRig : Rig {
         editor = std::make_unique<GraphEditor>(engine, &undo);
         undo.setGraphEditor(editor.get());
         editor->setSize(2400, 1800);
+        editor->setVisible(true); // a cable lands only on what shows
         const char* const uuids[] = {"b0510000-0000-0000-0000-000000000001", kDelayUuid,
                                      "b0510000-0000-0000-0000-000000000003", kLfoUuid};
         const juce::Point<int> places[] = {{40, 40}, {700, 40}, {1700, 40}, {40, 700}};
@@ -69,14 +71,18 @@ struct CardRig : Rig {
     synth::ui::SnapshotPanels& panels() { return *synth::ui::SnapshotPanels::of(*editor); }
     juce::Component& canvas() { return *card().getParentComponent(); }
 
-    /** The canvas' tick and the cards' own, as a running app interleaves them. */
+    /** The canvas' tick and the cards' own, as a running app interleaves them, then the display frame that moves an
+     *  open map's ring (no VBlank reaches an off-screen canvas). */
     void tick() {
         editor->timerCallback();
         for (auto* c : editor->getModuleComponents())
-            if (auto* s = c->getSnapshotsCard())
+            if (auto* s = c->getSnapshotsCard()) {
                 s->poll();
+                if (s->isOpen())
+                    s->panel()->mapController().getFollowPump().frameForTest();
+            }
     }
-    /** Plays and ticks for `ms` of audio; the display's own clock runs in real time beside it. */
+    /** Plays and ticks for `ms` of real time. */
     void playFor(int ms) {
         const auto end = juce::Time::getMillisecondCounterHiRes() + ms;
         while (juce::Time::getMillisecondCounterHiRes() < end) {
