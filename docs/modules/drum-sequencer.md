@@ -82,8 +82,8 @@ damaged pattern loads empty and leaves the others alone.
 
 ## The card
 
-Double width (560 px). From the top: Hear notes, Randomize, the Move arrows, Ideas, Humanise and Show all; the eight
-patterns, Rate and Steps; the pages of a pattern longer than one page, or a line that says what is missing; the grid; the
+Double width (560 px). From the top: Hear notes, Randomize, the Move arrows, Ideas, Humanise, Show all and Put in the
+song; the eight patterns, Rate and Steps; the pages of a pattern longer than one page, or a line that says what is missing; the grid; the
 lane chips; the picked drum's Density and Chance; then Run, Follow transport, and the knobs with their jacks: Density,
 Chance, Variation, Swing, BPM and Pattern.
 
@@ -108,6 +108,8 @@ clip or per-clip Swing; it shows one page of 16 steps (12 of a triplet grid) and
 - A slot is filled in the accent while the grid shows it; a pattern that is still playing after another was picked keeps
   a light, because the new one starts at the playing one's end. The Pattern knob is the same parameter, with a jack.
 - **Randomize** writes a new pattern through the [Ideas](../timeline/drum-machine.md) generator at half density.
+- **Put in the song** copies the pattern to a clip: [below](#put-in-the-song). Dimmed, like the arrows, while the pattern
+  is empty. When the row is too narrow for every label, Randomize shows its die alone.
 - **Move** turns the whole pattern one step left or right. A hit leaving one end comes back at the other; a drum with a
   length of its own turns inside that length. The arrows are dimmed while the pattern is empty.
 - **Steps** is 1 to 256. A shorter pattern keeps the hits past its end. Follow, beside the pages, turns the page with the
@@ -141,6 +143,32 @@ Right move along the patterns. Shift+Space is Run from anywhere in the card.
 
 Nothing repaints while the module is stopped and nothing changes. While it plays, display frames repaint the steps the
 playhead enters and leaves and the cells whose pass mark changed; a card scrolled out of view does neither.
+
+## Put in the song
+
+A pattern and a clip are the same drum hits, so either can become the other. It is always a copy, and never both at once:
+the side it was copied from goes quiet.
+
+**Put in the song**, at the right end of the tools, turns Run off and makes a clip of the picked pattern on the track that
+plays the kit, at the playhead's snapped beat or after the clip that is already there. With no track one is made and
+cabled to what the card is cabled to. Dragging the button instead picks the place: a MIDI track's lane, or under the
+tracks for a new one. The clip carries the pattern's Density, Chance and Variation; the knobs do for the whole card what
+those do per drum, so Density and Chance are folded into the clip's drums. The other seven patterns stay on the card.
+
+**Copy to sequencer**, in the menu of a clip on a drum track, replaces a card's picked pattern and mutes the clip. The
+submenu lists every Drum Sequencer and **New Drum Sequencer**; a clip dragged onto a card does the same. The card's knobs
+stay as they are, because they work on all eight patterns, so their share is taken out of the copied drums; a card that
+keeps another Variation than the clip's says so. A new card takes the clip's.
+
+| | Comes across | Left out, and said in the toast |
+|---|---|---|
+| Pattern to clip | hits, velocities, flams, per-drum lengths, swing | the other patterns; a tempo of the card's own |
+| Clip to pattern | the same; a hit off the grid keeps its place as a nudge | hits past step 256; a second hit of one drum on a step |
+
+Each way is one undo step: the clip, a new track, Run, the pattern and the mute come and go together.
+`MainComponentSequencerClips` (`Source/MainComponent/`) does both; the conversion is `Source/Timeline/PatternCopy/`, which
+knows nothing of the UI. The step sequencers share the button and the menu:
+[sequencer-design.md](sequencer-design.md#put-in-the-song).
 
 ## Not for the AI
 
