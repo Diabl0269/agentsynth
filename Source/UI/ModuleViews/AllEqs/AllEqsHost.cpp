@@ -85,6 +85,7 @@ void AllEqsHost::showEq(const juce::String& eqUuid, std::optional<EqTicks> ticks
     auto* node = findEq(eqUuid);
     if (node == nullptr)
         return;
+    userSwitch_ = false; // only editEq() sets it, for a switch made in the window
     if (ticks.has_value()) {
         *ticks_ = std::move(*ticks);
         if (auto* body = getBody(); body != nullptr && body->getCompare() != nullptr)
@@ -115,6 +116,8 @@ void AllEqsHost::handleAsyncUpdate() {
     gesture(false); // a drag on the old curve is a step of its own
     const auto state = getBody() != nullptr ? EqBodyState::of(*getBody()).forAnotherEq() : EqBodyState();
     window->toFront(true);
+    if (std::exchange(userSwitch_, false))
+        carryTicksAcross(getEditedEq(), pending_);
     const bool fromList = window->getShell().getList().hasKeyboardFocus(true); // which keeps the keys to walk on
     replaceBody(node, state);
     if (!fromList)

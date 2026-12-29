@@ -83,6 +83,7 @@ private:
     void addEq(const juce::String& strip) override;
     void toggleEq(const juce::String& eq) override;
     void refreshList();
+    void carryTicksAcross(const juce::String& from, const juce::String& to);
 
     Node* findEq(const juce::String& uuid) const;
     Node* neighbourOf(const juce::String& uuid);
@@ -101,8 +102,9 @@ private:
     juce::ApplicationProperties* settings_ = nullptr;
     juce::Component::SafePointer<AllEqsWindow> window_; // it deletes itself when it closes
     juce::String pending_;
-    juce::String lastEdited_;                      // an undo that brings it back into an empty window shows it again
-    juce::WeakReference<EqCompareSource> project_; // the one listened to
+    bool userSwitch_ = false; // pending_ was picked in this window, so the ticks follow it (carryTicksAcross)
+    juce::String lastEdited_; // an undo that brings it back into an empty window shows it again
+    juce::WeakReference<EqCompareSource> project_;                 // the one listened to
     std::shared_ptr<EqTicks> ticks_ = std::make_shared<EqTicks>(); // the list popover can outlive a body by its fade
     AppUndoManager::Gesture gesture_;
 

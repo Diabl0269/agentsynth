@@ -141,6 +141,18 @@ TEST(EQCompareModel, ADeletedTrackComesBackTickedAndOnItsNewTap) {
     EXPECT_EQ(source.feeds["Vocal"].tap->listenerCount(), 1);
 }
 
+TEST(EQCompareModel, TheTickOrderIsKeptBesideTheMixerOrder) {
+    FakeEqCompareSource source;
+    source.add("Kick");
+    source.add("Bass");
+    synth::ui::EQCompareModel model(source, "eq");
+    model.toggle({"Bass"});
+    model.toggle({"Kick"});
+    model.toggle({"Gone"}); // ticked but not in the project
+    EXPECT_EQ(model.compared(), (std::vector<juce::String>{"Kick", "Bass"}));
+    EXPECT_EQ(model.comparedInTickOrder(), (std::vector<juce::String>{"Bass", "Kick"}));
+}
+
 TEST(EQCompareModel, AClosedTapIsLookedUpAgain) {
     FakeEqCompareSource source;
     source.add("Vocal");

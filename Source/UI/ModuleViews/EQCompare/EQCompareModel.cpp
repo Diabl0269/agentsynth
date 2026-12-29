@@ -76,6 +76,14 @@ std::vector<juce::String> EQCompareModel::compared() const {
     return result;
 }
 
+std::vector<juce::String> EQCompareModel::comparedInTickOrder() const {
+    std::vector<juce::String> result;
+    for (const auto& id : *ticked_)
+        if (track(id) != nullptr)
+            result.push_back(id);
+    return result;
+}
+
 void EQCompareModel::setActive(bool active) {
     if (active == active_)
         return;

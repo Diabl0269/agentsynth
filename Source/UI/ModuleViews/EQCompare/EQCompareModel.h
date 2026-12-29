@@ -48,6 +48,8 @@ public:
     void togglePlayingTogether();
     /** The ticked channels that are in the project now, in mixer order. */
     std::vector<juce::String> compared() const;
+    /** The same channels in the order they were ticked. */
+    std::vector<juce::String> comparedInTickOrder() const;
 
     /** Whether anyone can see the result. Nothing is listened to while this is false or nothing is ticked. */
     void setActive(bool active);

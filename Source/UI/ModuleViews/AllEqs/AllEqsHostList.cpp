@@ -4,6 +4,7 @@
 #include "AllEqsWindow.h"
 #include "AudioEngine/AudioEngine.h"
 #include "EqDirectory.h"
+#include "EqTickSwap.h"
 #include "MacroSet.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/ModuleBase.h"
@@ -36,7 +37,21 @@ juce::AudioProcessorGraph::Node::Ptr AllEqsHost::eqNode(const juce::String& eq) 
 
 juce::String AllEqsHost::editedEq() { return getEditedEq(); }
 
-void AllEqsHost::editEq(const juce::String& eq) { showEq(eq); }
+void AllEqsHost::editEq(const juce::String& eq) {
+    showEq(eq);
+    userSwitch_ = true;
+}
+
+// The one place the ticks follow a switch: every way the user picks another EQ in the window ends in editEq(). A switch
+// the project makes (a deletion, an undo) or a card opens with leaves them alone.
+void AllEqsHost::carryTicksAcross(const juce::String& from, const juce::String& to) {
+    const auto rows = directory();
+    const auto stripOf = [&rows](const juce::String& eq) {
+        const auto* row = rows.rowOfEq(eq);
+        return row != nullptr ? row->strip : juce::String();
+    };
+    swapTicksForSwitch(*ticks_, stripOf(from), stripOf(to));
+}
 
 void AllEqsHost::addEq(const juce::String& strip) {
     if (undo_ == nullptr)
@@ -56,7 +71,7 @@ void AllEqsHost::addEq(const juce::String& strip) {
             return;
         const auto added = addToChain(editor_, *undo_, macros, chain, "Parametric EQ", *target);
         if (const auto* node = graph.getNodeForId(added))
-            showEq(node->properties["uuid"].toString());
+            editEq(node->properties["uuid"].toString());
         return;
     }
 }

@@ -19,6 +19,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/AllEqs/EqBodyState.cpp
     Source/UI/ModuleViews/AllEqs/EqDirectory.h
     Source/UI/ModuleViews/AllEqs/EqDirectory.cpp
+    Source/UI/ModuleViews/AllEqs/EqTickSwap.h
     Source/UI/ModuleViews/AllEqs/EqTrackListHost.h
     Source/UI/ModuleViews/AllEqs/EqTrackListRow.h
     Source/UI/ModuleViews/AllEqs/EqTrackListRow.cpp
