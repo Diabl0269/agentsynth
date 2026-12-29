@@ -1,10 +1,11 @@
 # FRO3241: one All EQs window. A second EQ opened from its card or from the Mixer switches the window that is open, the
 # window never blocks the canvas, and undoing an edit from the main window leaves the window on its EQ.
 #
-# What a user does: opens the second channel's EQ from its card and adds a band, double-clicks the first channel's EQ
-# card behind the window (the window now shows that EQ, with no band), clicks the second channel's EQ curve in the Mixer
-# (back, its band is there), undoes from the main window (the band goes, the window stays), deletes that EQ's card (the
-# window moves to the other EQ) and closes the window with one Escape.
+# What a user does: opens the first channel's EQ from its card and adds a band, clicks the second channel's strip in the
+# Mixer and presses E (the window now shows that EQ, with no band), clicks the first EQ's card behind the window and
+# presses E (back, its band is there), undoes from the main window (the band goes, the window stays), deletes that EQ's
+# card (the window moves to the other EQ), brings the card back with Undo, presses that strip's EQ curve in the Mixer
+# (it takes you to the card, as before, and leaves the window on its EQ) and closes the window with one Escape.
 record: true
 save_project: all-eqs-window-switch
 steps:
@@ -15,34 +16,52 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "dockTab:Mixer"}
   - wait: {settleMs: 800}
-  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - click: {id: "macroCard:Drum Kit 3", x: 262, y: 18}      # opens the folded first channel
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 1 > Open EQ Window"}
   - wait: {settleMs: 800}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Editing Drum Kit 3", exists: true}
   - click: {id: eqWindowCurve, x: 230, y: 120, clicks: 2}
   - wait: {settleMs: 500}
-  - expect: {id: "eqWindowStrip > eqChip1", exists: true}
-  - mark: {check: 1, name: second-eq-with-a-band}
-  - click: {id: "card:Parametric EQ > Open EQ Window"}
+  - expect: {id: eqWindowStrip, bandCount: 1}
+  - mark: {check: 1, name: first-eq-with-a-band}
+  - click: {id: window, x: 360, y: 845}      # empty space in the second strip, beside its fader
+  - wait: {settleMs: 300}
+  - key: {keys: e}
   - wait: {settleMs: 800}
-  - expect: {id: eqWindowCurve, exists: true}
-  - expect: {id: "eqWindowStrip > eqChip1", exists: false}
-  - mark: {check: 2, name: same-window-first-eq}
-  - click: {id: "Oscillator 2 EQ curve, bypassed"}
+  - expect: {id: "allEqsRow:Oscillator 2 > Editing Oscillator 2", exists: true, within_ms: 3000}
+  - expect: {id: eqWindowStrip, bandCount: 0}
+  - expect: {id: dialogTooltip, showing: false, within_ms: 3000}   # the first EQ's tip went as the pointer left the window
+  - mark: {check: 2, name: same-window-second-eq}
+  - click: {id: "card:Parametric EQ 1", x: 100, y: 12}      # its header, above the window
+  - wait: {settleMs: 300}
+  - key: {keys: e}
   - wait: {settleMs: 800}
-  - expect: {id: "eqWindowStrip > eqChip1", exists: true, within_ms: 3000}
-  - mark: {check: 3, name: mixer-switches-it-back}
-  - key: {keys: cmd+z}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Editing Drum Kit 3", exists: true, within_ms: 3000}
+  - expect: {id: eqWindowStrip, bandCount: 1, within_ms: 3000}
+  - mark: {check: 3, name: its-card-switches-it-back}
+  - click: {id: undoButton}
   - wait: {settleMs: 800}
-  - expect: {id: eqWindowCurve, exists: true}
-  - expect: {id: "eqWindowStrip > eqChip1", exists: false, within_ms: 3000}
+  - expect: {id: eqWindowStrip, bandCount: 0, within_ms: 3000}
   - mark: {check: 4, name: undo-leaves-the-window}
-  - click: {id: "card:Parametric EQ 2", x: 6, y: 100}
+  - click: {id: "card:Parametric EQ 1", x: 100, y: 12}
   - key: {keys: delete}
   - wait: {settleMs: 1000}
-  - expect: {id: "card:Parametric EQ 2", exists: false, within_ms: 3000}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Edit Drum Kit 3", showing: false, within_ms: 3000}
+  - expect: {id: "allEqsRow:Oscillator 2 > Editing Oscillator 2", exists: true, within_ms: 3000}
   - expect: {id: eqWindowCurve, exists: true}
   - mark: {check: 5, name: deleted-eq-moves-on}
+  - click: {id: undoButton}
+  - wait: {settleMs: 1000}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Edit Drum Kit 3", showing: true, within_ms: 3000}
+  - expect: {id: "card:Parametric EQ 1", selected: false, within_ms: 3000}
+  - click: {id: "Drum Kit 3 EQ curve, bypassed"}
+  - wait: {settleMs: 1000}
+  - expect: {id: "card:Parametric EQ 1", selected: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Oscillator 2 > Editing Oscillator 2", exists: true}
+  - mark: {check: 6, name: the-mixer-curve-shows-the-card}
   - key: {keys: escape, target: eqWindowCurve}
   - wait: {settleMs: 1000}
   - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}   # one close: there never was a second window
-  - mark: {check: 6, name: escape-closes-the-one-window}
+  - mark: {check: 7, name: escape-closes-the-one-window}

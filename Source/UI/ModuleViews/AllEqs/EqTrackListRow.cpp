@@ -231,7 +231,8 @@ juce::Rectangle<int> EqTrackListRow::nameCell() const {
 void EqTrackListRow::resized() {
     const auto cell = nameCell();
     name_.setBounds(cell.withTrimmedRight(kPartGap));
-    power_.setBounds(cell.getRight(), 0, Columns::kPower, getHeight());
+    // The same place without an EQ, where it is still fading out.
+    power_.setBounds(Columns::kEdit - Columns::kPower, 0, Columns::kPower, getHeight());
     curve_->setBounds(cell.getRight() - 3 - kCurveWidth, (getHeight() - kCurveHeight) / 2, kCurveWidth, kCurveHeight);
     const int addWidth = add_.getIdealWidth();
     add_.setBounds(cell.getRight() - 9 + kTextLinkPadX - addWidth, 0, addWidth, getHeight());

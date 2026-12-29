@@ -105,6 +105,16 @@ TEST_F(EqTrackList, ThePowerButtonNamesItsEqOnceAndStandsClearOfTheName) {
     EXPECT_GE(row("Kick").getPowerButton().getX() - row("Kick").getNameButton().getRight(), 4);
 }
 
+TEST_F(EqTrackList, ThePowerButtonFadesOutWhereItStoodWhenTheEqGoes) {
+    const auto stood = row("Bass").getPowerButton().getBounds();
+    for (auto& listed : project.rows.rows)
+        if (listed.key == "Bass")
+            listed.eqs.clear();
+    list->refresh();
+    EXPECT_FALSE(row("Bass").getNameButton().isVisible());
+    EXPECT_EQ(row("Bass").getPowerButton().getBounds(), stood);
+}
+
 TEST_F(EqTrackList, TheBoxesShowAndChangeTheTicks) {
     EXPECT_EQ(row("Bass").getLook().cell, Cell::Editing);
     EXPECT_EQ(row("Spare").getLook().cell, Cell::Empty);

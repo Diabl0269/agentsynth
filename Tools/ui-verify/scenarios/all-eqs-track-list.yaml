@@ -1,63 +1,65 @@
 # FRO3241: the EQ list at the left of the All EQs window, with the mouse and with the keyboard.
 #
 # What a user does: opens the first channel's EQ, presses the second track's name in the list (the window edits that
-# one), switches the first EQ off by its power, ticks the first track to see it behind the curve, filters the list and
-# clears the filter, then does the same walk by keys: up a row, Left to untick, Return to edit. Hides the list and shows
-# it, and makes the window small and large again: the list goes and comes back by itself.
+# one), switches the first EQ on by its power (this song starts with it off), ticks the first track to see it behind the
+# curve, filters the list and clears the filter, then does the same walk by keys: up a row, Left to untick, Return to
+# edit. Hides the list and shows it, and makes the window small and large again: the list goes and comes back by itself.
 record: true
 save_project: all-eqs-track-list
 steps:
   - copyFixture: {name: two-tracks-folded.agsproj}
   - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
   - wait: {}
-  - click: {id: "card:Parametric EQ > Open EQ Window"}
+  - click: {id: "macroCard:Drum Kit 3", x: 262, y: 18}      # opens the folded first channel
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 1 > Open EQ Window"}
   - wait: {settleMs: 800}
   - expect: {id: "allEqsTrackList", exists: true, within_ms: 3000}
-  - expect: {id: "allEqsRow:Oscillator > Editing Oscillator", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Editing Drum Kit 3", exists: true, within_ms: 3000}
   - mark: {check: 1, name: opens-with-the-list}
   - click: {id: "allEqsRow:Oscillator 2 > Edit Oscillator 2"}
   - wait: {settleMs: 800}
   - expect: {id: "allEqsRow:Oscillator 2 > Editing Oscillator 2", exists: true, within_ms: 3000}
-  - expect: {id: "allEqsRow:Oscillator > Edit Oscillator", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Edit Drum Kit 3", exists: true, within_ms: 3000}
   - mark: {check: 2, name: a-press-edits-that-track}
-  - click: {id: "allEqsRow:Oscillator > Switch off Oscillator EQ"}
+  - click: {id: "allEqsRow:Drum Kit 3 > Switch on Drum Kit 3 EQ for the whole song"}
   - wait: {settleMs: 500}
-  - expect: {id: "allEqsRow:Oscillator > Switch on Oscillator EQ", exists: true, within_ms: 3000}
-  - mark: {check: 3, name: power-off-in-the-list}
-  - click: {id: "allEqsRow:Oscillator > Compare with Oscillator"}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Switch off Drum Kit 3 EQ for the whole song", exists: true, within_ms: 3000}
+  - mark: {check: 3, name: power-on-in-the-list}
+  - click: {id: "allEqsRow:Drum Kit 3 > Compare with Drum Kit 3"}
   - wait: {settleMs: 500}
-  - expect: {id: "allEqsRow:Oscillator > Stop comparing with Oscillator", toggleState: true}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Stop comparing with Drum Kit 3", toggleState: true}
   - mark: {check: 4, name: ticked-in-the-list}
   - click: {id: "allEqsFilter"}
   - type: {text: "2", target: allEqsFilter}
   - wait: {settleMs: 500}
-  - expect: {id: "allEqsRow:Oscillator", exists: false, within_ms: 3000}
+  - expect: {id: "allEqsRow:Drum Kit 3", showing: false, within_ms: 3000}
   - expect: {id: "allEqsRow:Oscillator 2", exists: true, within_ms: 3000}
   - mark: {check: 5, name: filtered}
   - key: {keys: escape, target: allEqsFilter}
   - wait: {settleMs: 500}
-  - expect: {id: "allEqsRow:Oscillator", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Drum Kit 3", showing: true, within_ms: 3000}
   - click: {id: "allEqsRow:Oscillator 2 > Editing Oscillator 2"}
   - key: {keys: up, target: allEqsRows}
   - key: {keys: left, target: allEqsRows}
   - wait: {settleMs: 500}
-  - expect: {id: "allEqsRow:Oscillator > Compare with Oscillator", toggleState: false}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Compare with Drum Kit 3", toggleState: false}
   - key: {keys: return, target: allEqsRows}
   - wait: {settleMs: 800}
-  - expect: {id: "allEqsRow:Oscillator > Editing Oscillator", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Drum Kit 3 > Editing Drum Kit 3", exists: true, within_ms: 3000}
   - mark: {check: 6, name: the-same-by-keys}
   - click: {id: "allEqsListButton"}
   - wait: {settleMs: 600}
-  - expect: {id: "allEqsTrackList", exists: false, within_ms: 3000}
+  - expect: {id: "allEqsTrackList", showing: false, within_ms: 3000}
   - mark: {check: 7, name: list-hidden}
   - click: {id: "allEqsListButton"}
   - wait: {settleMs: 600}
-  - expect: {id: "allEqsTrackList", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsTrackList", showing: true, within_ms: 3000}
   - resizeWindow: {id: eqWindowCurve, width: 640, height: 526}
   - wait: {settleMs: 600}
-  - expect: {id: "allEqsTrackList", exists: false, within_ms: 3000}
+  - expect: {id: "allEqsTrackList", showing: false, within_ms: 3000}
   - mark: {check: 8, name: no-room-for-the-list}
   - resizeWindow: {id: eqWindowCurve, width: 1125, height: 526}
   - wait: {settleMs: 600}
-  - expect: {id: "allEqsTrackList", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsTrackList", showing: true, within_ms: 3000}
   - mark: {check: 9, name: room-again}
