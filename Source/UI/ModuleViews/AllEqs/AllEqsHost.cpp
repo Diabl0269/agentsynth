@@ -107,6 +107,8 @@ void AllEqsHost::showEq(const juce::String& eqUuid, std::optional<EqTicks> ticks
     if (node == nullptr)
         return;
     userSwitch_ = false; // only editEq() sets it, for a switch made in the window
+    if (getWindow() == nullptr)
+        ticks_->clear(); // ticks belong to the window they were made in
     if (ticks.has_value()) {
         *ticks_ = std::move(*ticks);
         if (auto* body = getBody(); body != nullptr && body->getCompare() != nullptr)

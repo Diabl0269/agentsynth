@@ -41,7 +41,7 @@ public:
 
     /** Opens the window on this EQ, or switches the open one to it. The switch happens a message later, since the
      *  caller may be a control of the body it replaces; the last call wins. `ticks` replaces the compared strips;
-     *  without it they stay. An uuid that is no EQ does nothing. */
+     *  without it an open window keeps its own. An uuid that is no EQ does nothing. */
     void showEq(const juce::String& eqUuid, std::optional<EqTicks> ticks = {});
 
     /** Opens the window, or switches the open one, to the first EQ of the channel `stripUuid`; a channel with none (or

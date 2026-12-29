@@ -22,6 +22,7 @@ void AllEqsHost::showForChannel(const juce::String& stripUuid, juce::Component* 
     auto* window = getWindow();
     if (window == nullptr) {
         close(); // one still fading out
+        ticks_->clear();
         open(findEq(eq), opener);
     } else if (eq.isNotEmpty())
         showEq(eq);

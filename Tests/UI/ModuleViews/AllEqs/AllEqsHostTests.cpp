@@ -199,6 +199,28 @@ TEST_F(AllEqs, TheTicksOutliveABodyInTheOrderTheyWereMade) {
     host().close();
 }
 
+TEST_F(AllEqs, ClosingTheWindowDropsTheTicks) {
+    auto source = std::make_unique<synth::test::FakeEqCompareSource>();
+    source->add("Kick");
+    canvas->editor.getCardKeyboard().setEqCompareSource(std::move(source));
+    openFromCard(a);
+    host().getBody()->getCompare()->getModel().toggle({"Kick"});
+
+    // Closed by its own key, not through the host.
+    ASSERT_TRUE(dispatchKey(*host().getWindow(), host().getWindow()->getShell(), kEscape));
+    synth::test::flushMessageQueue();
+    openFromCard(a);
+    EXPECT_TRUE(host().getTicks().empty());
+    EXPECT_TRUE(host().getBody()->getCompare()->getModel().compared().empty());
+
+    host().getBody()->getCompare()->getModel().toggle({"Kick"});
+    host().close();
+    host().showForChannel({});
+    synth::test::flushMessageQueue();
+    EXPECT_TRUE(host().getTicks().empty()) << "the mixer's way in starts clean too";
+    host().close();
+}
+
 TEST_F(AllEqs, AnEditThatFreesNoEqChangesNothing) {
     openFromCard(a);
     auto* body = host().getBody();

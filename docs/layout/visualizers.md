@@ -239,7 +239,7 @@ move, so its saved place is never one of mid-animation.
 field hands them on instead of typing the bracket.
 
 - `AllEqsHost` lives as long as the canvas (`CanvasCardKeyboard::getAllEqs()`). It remembers the edited EQ by uuid and
-  holds the Compare ticks (`EqTicks`), so a tick the current EQ cannot use is hidden, not lost.
+  holds the Compare ticks (`EqTicks`), so a tick the current EQ cannot use is hidden, not lost. Ticks belong to the open window: a new one starts with none.
 - `AllEqsShell` is the window's content and holds one body, an `EQWindow`. A switch **destroys** the old body before it
   makes the new one, which ends a solo its curve started. The spectrum choice carries over, the band selection does not.
 - `AllEqsToolbar` holds the list button, the spectrum toggle (the card's glyph) and Suggest. They outlive every body:
