@@ -65,7 +65,7 @@ void DrumMachineComponent::announceFocus() {
 }
 
 bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
-    if (!clipId_.isValid())
+    if (!isOpen())
         return false;
     const auto none = juce::ModifierKeys();
     const auto shift = juce::ModifierKeys(juce::ModifierKeys::shiftModifier);

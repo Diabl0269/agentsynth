@@ -36,6 +36,8 @@ class AppUndoManager;
 class ShortcutManager;
 namespace synth::ui {
 class DrumIdeasPanel;
+class DrumMachineDraft;
+struct DrumDraftLook;
 struct DrumIdeasContext;
 } // namespace synth::ui
 namespace synth::ui::test_hooks {
@@ -121,7 +123,7 @@ public:
     ~DrumMachineComponent() override;
 
     // ---- Wiring (all non-owning; null degrades to read-only) ----
-    void setTimelineDoc(synth::TimelineDoc* doc) noexcept { doc_ = doc; }
+    void setTimelineDoc(synth::TimelineDoc* doc);
     void setUndoManager(AppUndoManager* undoManager);
     void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
     void setShortcutManager(const ShortcutManager* manager) noexcept {
@@ -134,8 +136,18 @@ public:
     // ---- Open and close ----
     void openClip(synth::ClipId id);
     void closeGrid();
-    bool isOpen() const noexcept { return clipId_.isValid(); }
-    synth::ClipId getClipId() const noexcept { return clipId_; }
+    /** Opens the empty grid on the playhead's bar of `track`, which the first edit turns into a clip; false when the
+     *  bar has no room. */
+    bool openDraft(synth::TrackId track, double playheadBeat);
+    bool isDraft() const noexcept { return draft_ != nullptr && !clipId_.isValid(); }
+    /** A clip or the empty grid is shown. */
+    bool isOpen() const noexcept { return clipId_.isValid() || isDraft(); }
+    synth::ClipId getClipId() const noexcept { return clipId_; } ///< invalid on the empty grid
+    synth::TrackId getTrackId() const;
+    const synth::Clip* draftClip() const; ///< null unless the empty grid is shown
+    float draftOutlineAmount() const noexcept;
+    /** The first edit of the empty grid made this clip. */
+    std::function<void(synth::ClipId)> onClipCreated;
     /** Called on every document change: follows the clip's notes, rows and settings; closes itself if the clip is gone.
      */
     void refreshFromDoc();
@@ -509,7 +521,16 @@ private:
     bool rowSilenced(int pitch) const;
 
     // DrumMachineEdit.cpp
-    void record(const std::function<void()>& mutation, bool outlineChange = false);
+    // On the empty grid record() makes the clip first (DrumMachineEdit.cpp).
+    void record(const std::function<void(synth::ClipId)>& mutation, bool outlineChange = false);
+    void recordSetting(const std::function<void(synth::TimelineDoc&, synth::ClipId)>& setting);
+    bool followDraft(bool restored);
+    void setupDraftLook();
+    void syncDraftControls();
+    void presentDraft(bool animate);
+    void paintDraftOutline(juce::Graphics& g);
+    void resetForOpen();
+    void showOpened();
     void addHit(int pitch, int step, int velocity);
     void removeHits(int pitch, int step);
     void setCellVelocity(int pitch, int step, int velocity);
@@ -663,7 +684,7 @@ private:
     void setupIdeas();
     drumideas::Grid ideaGrid() const;
     DrumIdeasContext ideasContext() const;
-    void applyIdeaNotes(std::vector<synth::MidiNote> notes, const std::function<void()>& setGrid,
+    void applyIdeaNotes(std::vector<synth::MidiNote> notes, const std::function<void(synth::ClipId)>& setGrid,
                         const juce::String& announcement, int drumStyle = -1);
     void markChanged(const std::vector<drumideas::ChangedCell>& cells);
     void outlinePatternChange(const std::vector<synth::MidiNote>& now);
@@ -755,6 +776,8 @@ private:
     bool zoomScrollInverted_ = false;
 
     synth::ClipId clipId_;
+    std::unique_ptr<DrumMachineDraft> draft_; // the empty grid, kept while the clip made from it is shown
+    std::unique_ptr<DrumDraftLook> look_;     // made by the constructor
     TimelineViewState view_;
     int rulerBandHeight_ = 0;
     double scrollY_ = 0.0;

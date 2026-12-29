@@ -375,6 +375,11 @@ TimelinePanelComponent::TimelinePanelComponent()
 // Shared by the piano roll and the drum machine, each passing the clip it is open on: only the note-ON resolves a
 // track (an invalid `clip` silences it), and the OFF follows the latched track as described above.
 void TimelinePanelComponent::auditionClipNote(synth::ClipId clip, int pitch, float velocity01, bool on) {
+    const auto* track = on && doc_ != nullptr && clip.isValid() ? doc_->getTrackForClip(clip) : nullptr;
+    auditionNoteOnTrack(track != nullptr ? track->id : synth::TrackId{}, pitch, velocity01, on);
+}
+
+void TimelinePanelComponent::auditionNoteOnTrack(synth::TrackId track, int pitch, float velocity01, bool on) {
     if (trackHeaderHost_ == nullptr || doc_ == nullptr)
         return;
     const int velocity = juce::jlimit(1, 127, (int)std::lround(velocity01 * 127.0f));
@@ -385,11 +390,10 @@ void TimelinePanelComponent::auditionClipNote(synth::ClipId clip, int pitch, flo
             trackHeaderHost_->auditionTrackNote(latched, pitch, velocity, false);
         return;
     }
-    const auto* track = clip.isValid() ? doc_->getTrackForClip(clip) : nullptr;
-    if (track == nullptr)
+    if (!track.isValid())
         return;
-    auditionTrackLatch_ = track->id;
-    trackHeaderHost_->auditionTrackNote(track->id, pitch, velocity, true);
+    auditionTrackLatch_ = track;
+    trackHeaderHost_->auditionTrackNote(track, pitch, velocity, true);
 }
 
 TimelineSectionStrip& TimelinePanelComponent::getSectionStrip() noexcept { return *sectionStrip_; }

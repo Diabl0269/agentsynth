@@ -5,23 +5,13 @@
 #include "UI/Layout/HearNotes.h"
 
 #include "AppUndoManager.h"
+#include "DrumMachineDraft.h"
 #include "Transport/TransportService.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
-
-// `outlineChange` is true for the edits that outline what they changed (ideas); a click, stroke or velocity drag keeps
-// its own look, so refreshFromDoc() adopts its notes without marking.
-void DrumMachineComponent::record(const std::function<void()>& mutation, bool outlineChange) {
-    if (doc_ == nullptr)
-        return;
-    ownEditPending_ = !outlineChange;
-    if (undoManager_ != nullptr)
-        undoManager_->recordTimelineChange(*doc_, mutation);
-    else
-        mutation();
-}
 
 // Rebuilds the cell index from the clip. Cells that appeared or vanished since the last build grow in or shrink out
 // (beginHitMotion), unless `animate` is false. When the grid's resolution changed every cell moved, but the notes did
@@ -98,8 +88,7 @@ void DrumMachineComponent::addHit(int pitch, int step, int velocity) {
     note.lengthBeats = cellGrid().length(step);
     note.pitch = pitch;
     note.velocity = juce::jlimit(1, 127, velocity);
-    const auto id = clipId_;
-    record([this, id, note] { doc_->addNote(id, note); });
+    record([this, note](synth::ClipId id) { doc_->addNote(id, note); });
     hearEdit(pitch, note.velocity);
     refreshFromDoc();
 }
@@ -111,7 +100,7 @@ void DrumMachineComponent::removeHits(int pitch, int step) {
     if (it == cells_.end())
         return;
     const auto ids = it->second.ids;
-    record([this, ids] {
+    record([this, ids](synth::ClipId) {
         for (const auto id : ids)
             doc_->removeNote(id);
     });
@@ -130,7 +119,8 @@ void DrumMachineComponent::setCellVelocity(int pitch, int step, int velocity) {
         repaint();
         return; // nothing can move, so there is no step to undo
     }
-    record([this, hits, velocity] { applyDrumLaneValue(*doc_, DrumLaneKind::Loudness, hits, velocity); });
+    record(
+        [this, hits, velocity](synth::ClipId) { applyDrumLaneValue(*doc_, DrumLaneKind::Loudness, hits, velocity); });
     refreshFromDoc();
 }
 
@@ -159,25 +149,89 @@ void DrumMachineComponent::setDrumStep(const juce::String& name) {
     synth::DrumStep step;
     if (clip() == nullptr || !synth::DrumStep::fromName(name, step))
         return;
-    const auto id = clipId_;
-    record([this, id, step] { doc_->setClipDrumStep(id, step); });
-    refreshFromDoc();
+    recordSetting([step](synth::TimelineDoc& d, synth::ClipId id) { d.setClipDrumStep(id, step); });
 }
 
 void DrumMachineComponent::setMuted(int pitch, bool muted) {
     if (clip() == nullptr)
         return;
-    const auto id = clipId_;
-    record([this, id, pitch, muted] { doc_->setClipPitchMuted(id, pitch, muted); });
-    refreshFromDoc();
+    recordSetting([pitch, muted](synth::TimelineDoc& d, synth::ClipId id) { d.setClipPitchMuted(id, pitch, muted); });
 }
 
 void DrumMachineComponent::setSoloed(int pitch, bool soloed) {
     if (clip() == nullptr)
         return;
-    const auto id = clipId_;
-    record([this, id, pitch, soloed] { doc_->setClipPitchSoloed(id, pitch, soloed); });
+    recordSetting(
+        [pitch, soloed](synth::TimelineDoc& d, synth::ClipId id) { d.setClipPitchSoloed(id, pitch, soloed); });
+}
+
+// The clip is made and the edit applied inside one undo step; listeners hear the two as one change, so no refresh ever
+// sees the clip without its hits.
+void DrumMachineComponent::record(const std::function<void(synth::ClipId)>& mutation, bool outlineChange) {
+    if (doc_ == nullptr)
+        return;
+    ownEditPending_ = !outlineChange;
+    const bool creating = isDraft();
+    const auto run = [this, &mutation, creating] {
+        if (!creating) {
+            mutation(clipId_);
+            return;
+        }
+        const synth::TimelineDoc::NotificationBatch batch(*doc_);
+        if (const auto id = draft_->createIn(*doc_); id.isValid()) {
+            clipId_ = id;
+            mutation(id);
+        }
+    };
+    if (undoManager_ != nullptr)
+        undoManager_->recordTimelineChange(*doc_, run);
+    else
+        run();
+    if (creating && clipId_.isValid() && onClipCreated)
+        onClipCreated(clipId_);
+}
+
+// A setting of the grid: on the empty one it stays with the draft (nothing in the song, no undo step).
+void DrumMachineComponent::recordSetting(const std::function<void(synth::TimelineDoc&, synth::ClipId)>& setting) {
+    if (isDraft())
+        setting(draft_->doc(), draft_->id());
+    else
+        record([this, &setting](synth::ClipId id) { setting(*doc_, id); });
     refreshFromDoc();
+}
+
+// Called first by every refresh: undo takes the grid from its clip back to empty, redo back onto the clip, and an
+// empty grid follows the clips and the meter around its bar. False when the grid closed.
+bool DrumMachineComponent::followDraft(bool restored) {
+    if (draft_ == nullptr)
+        return true;
+    if (clipId_.isValid()) {
+        if (doc_->getClip(clipId_) != nullptr || !restored || draft_->born() != clipId_) {
+            draft_->seenReplaceCount = doc_->getReplaceCount();
+            return true; // the clip is there, or it went some other way: the caller closes
+        }
+        stopClipPreview();
+        endGesture(false);
+        clipId_ = {};
+        draft_->seenReplaceCount = doc_->getReplaceCount();
+    }
+    if (restored && draft_->holdsBornClip(*doc_)) {
+        clipId_ = draft_->born();
+        draft_->seenReplaceCount = doc_->getReplaceCount();
+        return true;
+    }
+    const bool loaded = !restored && doc_->getReplaceCount() != draft_->seenReplaceCount;
+    draft_->seenReplaceCount = doc_->getReplaceCount();
+    const double start = draft_->clip().startBeat;
+    const double length = draft_->clip().lengthBeats;
+    if (loaded || TrackFreezeUi::isTrackFrozenForUi(*doc_, draft_->track()) ||
+        !draft_->fit(*doc_, transport_ != nullptr ? transport_->getTempoMap() : synth::TempoMapData())) {
+        requestClose();
+        return false;
+    }
+    if (start != draft_->clip().startBeat || length != draft_->clip().lengthBeats)
+        endGesture(false); // its cells were the old ones
+    return true;
 }
 
 } // namespace synth::ui
