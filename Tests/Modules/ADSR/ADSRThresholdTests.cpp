@@ -68,11 +68,11 @@ TEST_F(ADSRTest, HysteresisRejectsDitherAroundThreshold) {
 }
 
 TEST_F(ADSRTest, ChannelLayoutIncludesThresholdCv) {
-    // The declared channel count is 15 (Threshold, the five stage-time/level CV jacks on ch9-13
-    // and Velocity on ch14) -- see ADSRCVTests.cpp for the jacks' own coverage.
-    EXPECT_EQ(adsr.getTotalNumInputChannels(), 15);
-    EXPECT_EQ(adsr.getTotalNumOutputChannels(), 15);
-    EXPECT_EQ(adsr.getVisibleInputPortCount(), 8);
+    // The declared channel count is 16 (Threshold, the five stage-time/level CV jacks on ch9-13,
+    // Velocity on ch14 and Min Length on ch15) -- see ADSRCVTests.cpp for the jacks' own coverage.
+    EXPECT_EQ(adsr.getTotalNumInputChannels(), 16);
+    EXPECT_EQ(adsr.getTotalNumOutputChannels(), 16);
+    EXPECT_EQ(adsr.getVisibleInputPortCount(), 9);
     EXPECT_EQ(adsr.getVisibleOutputPortCount(), 1);
     EXPECT_EQ(adsr.getInputPortLabel(0), "Gate");
     EXPECT_EQ(adsr.getInputPortLabel(1), "Threshold");

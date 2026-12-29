@@ -70,6 +70,8 @@ juce::String explainedKnobTooltip(juce::AudioProcessor& module, const juce::Rang
     if (mb == nullptr)
         return {};
     const auto& paramId = param.paramID;
+    if (mb->getModuleType() == ModuleType::ADSR && paramId == "minLength")
+        return juce::String("A quicker key press or gate still plays this long. At 0 the note ends when you let go.");
     // Pluck's Body and Mallet's Resonator are the same idea on two instruments, so they share their words; Tremolo
     // sits beside Resonator on the Mallet card and says plainly that it is something else.
     if (mb->getModuleType() == ModuleType::Pluck && paramId == "body")
@@ -112,7 +114,7 @@ void setFloatKnobStyle(juce::Slider& slider, bool adsr) {
 // range is replaced by a plain already-skewed one. getValue()/setValue() still exchange real units.
 void applyAdsrTimeSkew(juce::Slider& slider, const juce::RangedAudioParameter& param) {
     const auto& id = param.paramID;
-    if (id != "attack" && id != "hold" && id != "decay" && id != "release")
+    if (id != "attack" && id != "hold" && id != "decay" && id != "release" && id != "minLength")
         return;
     const auto& r = param.getNormalisableRange();
     slider.setNormalisableRange(

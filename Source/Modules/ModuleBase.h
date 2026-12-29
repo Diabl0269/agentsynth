@@ -755,6 +755,9 @@ public:
 
     /** Per-block read of a parameter-CV jack: the block's first sample, or 0 when the graph handed
         this module fewer channels than `channel` (nothing patched into a jack reads as silence). */
+    // Whether a module may skip provably identical work (synth::RenderShortcuts::enabled(), without its header).
+    static bool renderShortcutsEnabled() noexcept;
+
     static float blockCV(const juce::AudioBuffer<float>& buffer, int channel) {
         return (channel >= 0 && channel < buffer.getNumChannels() && buffer.getNumSamples() > 0)
                    ? buffer.getReadPointer(channel)[0]

@@ -114,8 +114,9 @@ be bounded at `kRightBase` rather than running to `getNumChannels()`, or it eras
 | **ADSR** | ch12 | In | Shared Sustain CV |
 | **ADSR** | ch13 | In | Shared Release CV |
 | **ADSR** | ch14 | In | Shared Velocity CV |
+| **ADSR** | ch15 | In | Shared Min Length CV |
 | **ADSR (poly)** | ch0-7 | Out | Per-voice envelope (0–1) |
-| **ADSR** | ch8-14 | Out | Silent pass-throughs (prevent buffer aliasing) |
+| **ADSR** | ch8-15 | Out | Silent pass-throughs (prevent buffer aliasing) |
 | **Sample & Hold** | ch0 | In/Out | Signal in / held CV out (shared channel; read before overwrite) |
 | **Sample & Hold** | ch1 | In | Trigger / gate |
 | **Sample & Hold** | ch2 | In | Rate CV |

@@ -139,7 +139,8 @@ TEST(EnvelopesDefaultLayout, TheAdsrCardHasTheDesignedSectionsInOrder) {
         for (const char* division : {"attackDiv", "holdDiv", "decayDiv", "releaseDiv"})
             EXPECT_EQ(kindOf(plan, division), Kind::FaderV) << division << ": a note-length fader beside its time";
         EXPECT_EQ(kindOf(plan, "velocity"), Kind::Knob);
-        EXPECT_EQ(plan.more.size(), 1u) << "only Legato waits in the More row (the curve amounts belong to the graph)";
+        EXPECT_EQ(plan.more.size(), 2u)
+            << "only Legato and Min Length wait in the More row (the curve amounts belong to the graph)";
         EXPECT_EQ(plan.swapGroups.size(), 4u) << "one swap group per stage: time or its division";
     }
 }
