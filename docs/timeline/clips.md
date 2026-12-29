@@ -129,8 +129,9 @@ Option copy-drag moves ghosts, not the clips, so nothing glides until Option is 
 from their places to the drag's, and pressing it eases them back home. Plain under Reduce Motion and Animations Off.
 
 While stretching, a small pill on the clip's top right shows the new length as a percentage of the original audio's
-length (`synth::stretchShareOfOriginal`): a clip first stretched to 150% and dragged on to 200% reads "200%", and "100%"
-once it is back at the original length.
+(`synth::stretchShareOfOriginal`): a clip first stretched to 150% and dragged on to 200% reads "200%", and "100%"
+once it is back at the original. Audio is measured in time, so under a tempo change the figure is how long the new span
+takes, not how many beats it has; a MIDI clip's figure is its beats.
 An **audio** clip under **Trim** keeps its sound where it is in the song. Dragging its left edge hides or uncovers its
 beginning (the end stays): `sourceStartSeconds` moves with the edge by the playback mapping
 (`sourcePositionForClipBeat`, so a clip that follows the song's tempo and a tempo change are both right), and the edge
@@ -140,9 +141,10 @@ read from 0, so it can be trimmed and uncovered again, but not extended past tha
 audio travels with the left edge, so the clip only changes span. Under **Stretch** (the mode or Option) its audio is time-stretched to the new length at
 the same pitch, with the Signalsmith engine the Sounds view uses for loops: on the drop the lanes hand the new span to
 `onAudioClipStretchRequested`, and `MainComponentAudioImport::stretchAudioClip` renders the audio the clip plays now
-(`synth::audioStretchWindow`: from its source offset for its length at the current tempo) with
+(`synth::audioStretchWindow`: from its source offset for as long as the old span takes, played to last as long as the
+new span takes, both through any tempo change; fades stay on the same share of the audio) with
 `soundbrowser::renderStretchedWindow`, imports the copy like a dropped file (`<name>-stretch<percent>.wav` in the
-bundle's `Audio/`, or `Recordings/` before the first save) and points the clip at it from 0 s, fades scaled, as one undo
+bundle's `Audio/`, or `Recordings/` before the first save) and points the clip at it from 0 s, as one undo
 step (`synth::applyAudioClipStretch`). Undo plays the previous file again; every file stays in the project. The render
 blocks for about a second per minute of audio, so a clip over a minute (`kMaxStretchWindowSeconds`), or one whose file
 is missing, resizes instead and the status bar says why.
@@ -157,8 +159,8 @@ origin. `setClipAsset` to a different asset (relink, a destructive edit) clears 
 from the audio the clip then plays. Split, duplicate and copy/paste carry it; the unused-asset cleanup and the
 `Recordings/` adoption on save treat the origin ref like `assetRef`. It is saved as an optional `"stretchOrigin":
 {"assetRef", "offsetSeconds", "ratio"}` on the clip (written only when set; a project without it, or with an unreadable
-one, loads as none), and untrusted timeline input may not carry it. The drag previews the stretch already: an audio clip's
-waveform is always drawn from its stored span into the dragged rectangle.
+one, loads as none), and untrusted timeline input may not carry it. The drag previews the stretch already: the part of the
+file the clip shows is drawn over the dragged span, in the time the new span lasts, so the drop changes nothing on screen.
 
 **A clip that follows the tempo stretches without a render.** On a clip with a `sourceBpm`
 ([loops follow the tempo](#loops-follow-the-tempo)) a Stretch drag keeps the file and only scales the clip's tempo by
@@ -633,6 +635,11 @@ inner layer; nobody draws the waveform as a grey wash. So:
 `TimelineClipLaneWaveformLookTests.cpp` checks the contrast for every palette colour (plain, selected, muted) in
 every built-in theme, the core step, the linear scale and live/committed parity.
 
+**Under a tempo change** an unwarped clip plays its file in real time, so the file does not run evenly across the
+clip: each pixel column is mapped to a beat and then to file seconds (`WaveformTime`), for the peaks, the exact sample
+columns and the sample line alike. A moved or stretched clip is drawn from where the drop will put it. A warped clip,
+and any clip in a song of one tempo, reads evenly.
+
 ## Waveform sidecar backfill
 
 An imported or relinked audio clip gets its `Peaks/<stem>.agpk` sidecar when it is imported. A project saved before
@@ -688,7 +695,7 @@ could by chance (`sqrt(kTuningChanceBound / notes)`). Drift inside a take is not
 **The clip keeps the take.** `Clip::humTake` holds the cut notes (seconds, fractional pitch as sung, level), the tempo,
 the take length and the fix settings. It is saved as an optional `"humTake": {"secondsPerBeat", "lengthBeats",
 "settings": {"tuning", "cleanUp", "octaves", "gridBeats", "gridAmount", "key"?}, "notes": [[startSec, endSec, midi,
-rmsDb]]}` on a MIDI clip. A project without it loads as before; a block with any missing or out-of-range value loads as
+rmsDb]], "heard"?: [[startSec, endSec]]}` on a MIDI clip. A project without it loads as before; a block with any missing or out-of-range value loads as
 none. Untrusted timeline input may not carry it. Duplicate, linked copies, copy/paste, track duplicate and undo carry
 it; splitting, joining, trimming the clip or giving it audio drops it.
 
@@ -714,7 +721,9 @@ the clip says "No melody found in this clip. Try a cleaner take with one voice."
 60-1000 Hz range, at most the first 10 minutes of the clip, and at most `TimelineDoc::kMaxNotesPerClip` notes.
 
 A clip that does not follow the song's tempo plays in real time, so in a song whose tempo changes each note's time
-is turned into beats through the tempo map (`MelodyOptions::beatAtSeconds`).
+is turned into beats through the tempo map (`MelodyOptions::beatAtSeconds`). The take then keeps the times as the
+beat times the tempo in `secondsPerBeat`, and the times as heard in `heard`, which clean up's thresholds (the gap that
+joins two fragments, the length under which a note is a stray) are measured in.
 
 The DSP is in `Source/Timeline/Melody/`: `PitchTracker` (YIN, streaming-capable), `NoteCutter` (vibrato and scoop do not
 split a note), `TakeTuning`, `TakeFixes` (the one quantiser), `TakeRefix`, `TakeKeys`, `MelodyQuantize` and the
