@@ -7,7 +7,9 @@
 #   2. Draws a kick and a snare on the grid and presses Run: the beat plays and a playhead runs over the card.
 #   3. Picks pattern 2 (empty), then pattern 1 again: the hits cross-fade.
 #   4. Presses Randomize, then Cmd+Z: the drawn beat is back. Moves the beat one step later and takes that back too.
-#   5. Cables an LFO to Density: the steps the pass skips fade and the ones it adds show.
+#      A hit moved off one end comes back at the other.
+#   5. Makes the pattern 32 steps and draws a hit on its second page, then undoes both.
+#   6. Cables an LFO to Density: the steps the pass skips fade and the ones it adds show.
 # Cell centres are local to the grid on the 560 px card.
 settings:
   themeId: obsidian
@@ -87,7 +89,33 @@ steps:
   - key: {keys: cmd+z}
   - wait: {settleMs: 900}
   - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:0,4,8,12;38:4,12"}
-  # 5. An LFO on Density.
+  # A hit pushed off one end comes back at the other.
+  - click: {id: "card:Drum Sequencer > Shift pattern one step left"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:3,7,11,15;38:3,11"}
+  - screenshot: {id: "card:Drum Sequencer", name: 5-moved-left-wraps}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:0,4,8,12;38:4,12"}
+  # 5. A pattern longer than a page: 32 steps make two pages, and a hit goes on the second.
+  - click: {id: "card:Drum Sequencer > Steps in the pattern", clicks: 2, instant: "the number field turns into a text editor (a text change)"}
+  - wait: {}
+  - type: {text: "32"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", steps: 32, page: 1}
+  - glide: {name: to-page-2, frames: 16, do: {click: {id: "card:Drum Sequencer > Pages", x: 126, y: 9}}}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", page: 2, within_ms: 1500}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 145, y: 92}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:0,4,8,12,16;38:4,12"}
+  - screenshot: {id: "card:Drum Sequencer", name: 5-page-2}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", steps: 16, page: 1, hits: 6}
+  # 6. An LFO on Density.
   - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
   - wait: {}
   - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}

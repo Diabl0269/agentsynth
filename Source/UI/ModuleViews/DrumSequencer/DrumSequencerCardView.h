@@ -34,6 +34,8 @@ struct DrumSequencerCardHooks {
     std::function<void()> toggleShowAllPads;
     std::function<void(const std::vector<int>& pads, bool shown)> setPadsShown;
     std::function<void(int pitch, float velocity01, bool on)> audition;
+    /** False once the card's module is out of the graph. */
+    std::function<bool()> moduleIsLive;
     AppUndoManager* undoManager = nullptr;
     juce::ApplicationProperties* settings = nullptr;
 };
@@ -65,6 +67,9 @@ public:
     /** Takes a kit just cabled at once instead of on a later tick, so the neighbours make room inside the cable's undo
      *  step; `animate` false for a card that is still coming in. */
     void takeKitNow(bool animate);
+
+    /** The card is letting go of its module: from here on the view reads and writes nothing of it. */
+    void detach() noexcept { detached_ = true; }
 
     /** Run on or off, as its pill does. */
     void toggleRun();
@@ -111,6 +116,7 @@ private:
     const Clip& scratchClip() const { return *scratch_.getClip(scratchId_); }
     void loadScratch();
     void storeScratch();
+    bool moduleGone() const;
     void recordEdit(const std::function<void()>& edit);
     void reloadFromModule();
     void syncPattern();
@@ -126,6 +132,7 @@ private:
     DrumSequencerModule& module_;
     DrumSequencerCardHooks hooks_;
     bool hooksSet_ = false;
+    bool detached_ = false;
 
     // The scratch document and the host outlive the grid, which reads them until it is gone.
     TimelineDoc scratch_;
@@ -159,6 +166,7 @@ private:
     MotionFramePump frames_;
     bool followsPages_ = true;
     int playingStep_ = -1;
+    bool stepsHeld_ = false; // the Steps field is being dragged
 
     bool settling_ = false;
     bool roomOwed_ = false;   // a fold the person asked for: the neighbours close up once it lands

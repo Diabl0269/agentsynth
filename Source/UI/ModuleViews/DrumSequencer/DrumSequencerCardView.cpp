@@ -11,6 +11,7 @@
 #include "UI/ModuleViews/StepGrid/StepGridPageStrip.h"
 #include "UI/ModuleViews/StepGrid/StepGridTools.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <utility>
 
 namespace synth::ui {
 
@@ -78,7 +79,14 @@ void DrumSequencerCardView::setupTools() {
     steps_->setWidestValueText("256");
     steps_->setTypable(true);
     steps_->onStep = [this](int) { steps_->setValueText(juce::String(steps_->getValue())); };
-    steps_->onGestureEnd = [this] { grid_->setPatternSteps(steps_->getValue()); };
+    steps_->onGestureBegin = [this] { stepsHeld_ = true; };
+    steps_->onGestureEnd = [this] {
+        if (moduleGone())
+            return;
+        if (std::exchange(stepsHeld_, false)) // not when another pattern came up under the drag
+            grid_->setPatternSteps(steps_->getValue());
+        refreshSteps();
+    };
     steps_->onTypedValue = [this](const juce::String& text) {
         if (text.containsAnyOf("0123456789"))
             grid_->setPatternSteps(juce::jlimit(1, kMaxDrumSequencerSteps, text.getIntValue()));
@@ -120,6 +128,7 @@ void DrumSequencerCardView::setupHost() {
     host_.reload = [this] { reloadFromModule(); };
     host_.heightMoved = [this](DrumHeightStage stage) { onHeightMoved(stage); };
     host_.changed = [this] { refreshAll(); };
+    host_.pageTurnedByKeys = [this] { followsPages_ = false; }; // else playback turns the page back under the keys
     host_.hitShare = [this](int pitch, int step) { return marks_.hitShare(pitch, step); };
     host_.addedHits = [this]() -> const std::vector<DrumPatternHost::AddedHit>& { return marks_.addedHits(); };
     marks_.repaintCell = [this](DrumPassMarks::Cell cell) { grid_->repaintStep(cell.first, cell.second); };
@@ -270,9 +279,10 @@ void DrumSequencerCardView::refreshTools() {
         if (!canMove && button->hasKeyboardFocus(true))
             grid_->grabKeyboardFocus();
         button->setEnabled(canMove);
-        button->setTooltip(canMove ? (button == left_.get() ? "Move the whole pattern one step left"
-                                                            : "Move the whole pattern one step right")
-                                   : kNothingToMove);
+        using Tool = StepGridTools::Tool;
+        button->setTooltip(canMove
+                               ? StepGridTools::tooltipFor(button == left_.get() ? Tool::ShiftLeft : Tool::ShiftRight)
+                               : juce::String(kNothingToMove));
     }
     canMove_ = canMove;
     const auto playback = module_.getPlayback();
@@ -297,7 +307,10 @@ void DrumSequencerCardView::refreshDrumFields() {
     show(*chance_, amounts.chance, "chance");
 }
 
+// A drag shows the length it will set and sets it on release, so nothing overwrites it before then.
 void DrumSequencerCardView::refreshSteps() {
+    if (stepsHeld_)
+        return;
     const int steps = grid_->getStepCount();
     if (steps_->getValue() == steps && steps_->getValueText().isNotEmpty() && !steps_->isEditing() &&
         steps_->getValueText() == juce::String(steps))

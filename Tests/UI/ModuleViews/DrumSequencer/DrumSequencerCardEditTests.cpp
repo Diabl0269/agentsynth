@@ -88,6 +88,8 @@ TEST(DrumSequencerCard, MoveTurnsThePatternRoundAndAHitLeavingOneEndComesBackAtT
     c.click(kSnare, 4);
     c.canvas.undo.getUndoManager().clearUndoHistory();
     ASSERT_TRUE(c.view().getShiftButton(-1).isEnabled());
+    EXPECT_EQ(c.view().getShiftButton(-1).getTooltip(), "Shift pattern one step left") << "as on the Sequencer";
+    EXPECT_EQ(c.view().getShiftButton(1).getTooltip(), "Shift pattern one step right");
     c.view().getShiftButton(-1).onClick();
     EXPECT_EQ(c.stepsOf(kKick), (Steps{15}));
     EXPECT_EQ(c.stepsOf(kSnare), (Steps{3}));
@@ -154,6 +156,76 @@ TEST(DrumSequencerCard, StepsSetsTheLengthAndPagesAndIsOneUndoStep) {
     c.undo();
     EXPECT_EQ(c.grid().getPageCount(), 1);
     EXPECT_EQ(c.grid().getPage(), 0) << "the page is one the pattern has";
+}
+
+TEST(DrumSequencerCard, AStepsDragKeepsItsValueThroughARefreshAndSetsTheLengthOnRelease) {
+    DrumCard c;
+    c.click(kKick, 0);
+    c.canvas.undo.getUndoManager().clearUndoHistory();
+    auto& steps = c.view().getStepsField();
+    steps.onGestureBegin();
+    steps.setValue(24);
+    steps.onStep(8);
+    c.module().setPatternClip(0, drumseqtest::basicBeat()); // anything that refreshes the card's fields
+    c.tick(1);
+    EXPECT_EQ(steps.getValue(), 24);
+    steps.onGestureEnd();
+    EXPECT_DOUBLE_EQ(c.module().getPattern(0).clip.lengthBeats, 6.0);
+    EXPECT_EQ(c.undoSteps(), 1);
+}
+
+TEST(DrumSequencerCard, APatternThatChangesUnderAFieldsDragNeitherTakesItsLengthNorLosesAnUndoStep) {
+    DrumCard c;
+    c.canvas.undo.getUndoManager().clearUndoHistory();
+    auto& steps = c.view().getStepsField();
+    steps.onGestureBegin();
+    steps.setValue(24);
+    steps.onStep(8);
+    c.set(ids::kPattern, 2.0f);
+    steps.onGestureEnd();
+    EXPECT_DOUBLE_EQ(c.module().getPattern(1).clip.lengthBeats, 4.0);
+    EXPECT_EQ(steps.getValue(), 16) << "the field shows the new pattern's length again";
+
+    const int pitch = c.grid().getSelectedPitch();
+    auto& density = c.view().getDrumDensityField();
+    density.onGestureBegin();
+    density.setValue(70);
+    density.onStep(20);
+    c.set(ids::kPattern, 1.0f);
+    density.setValue(80);
+    density.onStep(10);
+    density.onGestureEnd();
+    EXPECT_NEAR(c.module().getPattern(1).amountsFor(pitch).density, 0.7f, 1e-6f);
+    EXPECT_NEAR(c.module().getPattern(0).amountsFor(pitch).density, 0.8f, 1e-6f);
+    while (c.canvas.undo.canUndo())
+        c.undo();
+    EXPECT_NEAR(c.module().getPattern(0).amountsFor(pitch).density, 0.5f, 1e-6f);
+    EXPECT_NEAR(c.module().getPattern(1).amountsFor(pitch).density, 0.5f, 1e-6f);
+}
+
+TEST(DrumSequencerCard, ALaneRampIsDroppedWhenAnotherPatternComesUpUnderIt) {
+    DrumCard c;
+    c.module().setPatternClip(0, drumseqtest::basicBeat());
+    c.module().setPatternClip(1, drumseqtest::basicBeat());
+    c.tick(1);
+    const auto velocities = [&c](int pattern) {
+        std::vector<float> all;
+        for (const auto& note : c.notes(pattern))
+            all.push_back(static_cast<float>(note.velocity));
+        return all;
+    };
+    const auto before = velocities(1);
+    c.grid().setSelectedPitch(kKick);
+    c.grid().setLaneShown(synth::ui::DrumLaneKind::Loudness, true);
+    auto& lane = c.grid().getLane(synth::ui::DrumLaneKind::Loudness);
+    const auto x = [&](int step) { return lane.getLocalPoint(&c.grid(), c.cell(kKick, step)).x; };
+    lane.mouseDown(mouseAt(lane, {x(0), 4.0f}, juce::ModifierKeys(kLeft)));
+    ASSERT_TRUE(lane.isDragging());
+    c.set(ids::kPattern, 2.0f);
+    EXPECT_FALSE(lane.isDragging());
+    lane.mouseDrag(mouseAt(lane, {x(8), 30.0f}, juce::ModifierKeys(kLeft)));
+    lane.mouseUp(mouseAt(lane, {x(8), 30.0f}, {}));
+    EXPECT_EQ(velocities(1), before);
 }
 
 TEST(DrumSequencerCard, ThePickedDrumsDensityIsOneUndoStepPerGesture) {
@@ -239,6 +311,43 @@ TEST(DrumSequencerCard, TheModuleCanGoAwayInTheMiddleOfAStroke) {
     c.canvas.editor.selectModule(c.id, false);
     c.canvas.editor.deleteSelection();
     EXPECT_EQ(c.canvas.card(c.id), nullptr);
+}
+
+TEST(DrumSequencerCard, ADeleteDuringAFieldsDragWritesNothingAndIsOneUndoStep) {
+    for (const bool stepsField : {true, false}) {
+        DrumCard c;
+        auto& field = stepsField ? c.view().getStepsField() : c.view().getDrumDensityField();
+        field.setWantsKeyboardFocus(true);
+        // The card gives the keyboard away as it goes, which ends the drag at that moment.
+        struct EndsOnHide : juce::ComponentListener {
+            explicit EndsOnHide(synth::ui::CardStepper& f)
+                : field(f) {}
+            void componentVisibilityChanged(juce::Component&) override { field.onGestureEnd(); }
+            synth::ui::CardStepper& field;
+        } ends(field);
+        field.onGestureBegin();
+        field.setValue(30);
+        field.onStep(1);
+        c.card().addComponentListener(&ends);
+        c.canvas.editor.selectModule(c.id, false);
+        c.canvas.editor.deleteSelection();
+        EXPECT_EQ(c.canvas.card(c.id), nullptr);
+        EXPECT_TRUE(c.canvas.undo.canUndo());
+        c.canvas.undo.undo();
+        EXPECT_FALSE(c.canvas.undo.canUndo()) << "the delete is the only step";
+    }
+}
+
+TEST(DrumSequencerCard, WhilePlaybackTurnsThePagesAnArrowKeyOntoAnotherPageStaysThere) {
+    DrumCard c;
+    c.view().getStepsField().onTypedValue("32");
+    auto& follow = c.view().getPageStrip().getFollowPill();
+    EXPECT_TRUE(follow.getToggleState());
+    c.grid().setFocusCell({0, 15});
+    EXPECT_TRUE(follow.getToggleState()) << "the same page";
+    EXPECT_TRUE(c.grid().keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    EXPECT_EQ(c.grid().getPage(), 1);
+    EXPECT_FALSE(follow.getToggleState());
 }
 
 TEST(DrumSequencerCard, TheModuleCanGoAwayWithItsIdeasPanelOpen) {

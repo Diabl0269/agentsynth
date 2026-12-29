@@ -89,7 +89,13 @@ void DrumSequencerCardView::storeScratch() {
         loadScratch();
 }
 
+// A card on its way out loses the keyboard, which ends an open drag: nothing is written then, because the module may
+// be freed already and a delete is its own undo step.
+bool DrumSequencerCardView::moduleGone() const { return detached_ || (hooks_.moduleIsLive && !hooks_.moduleIsLive()); }
+
 void DrumSequencerCardView::recordEdit(const std::function<void()>& edit) {
+    if (moduleGone())
+        return;
     if (module_.patternGeneration() != seenGeneration_ && patternDiffers())
         loadScratch(); // an undo landed since the last tick: the edit goes on the pattern as it is now
     const auto before = module_.getExtraState();
@@ -114,7 +120,8 @@ void DrumSequencerCardView::syncPattern() {
     const int restore = hooks_.undoManager != nullptr ? hooks_.undoManager->getRestoreSerial() : 0;
     const int generation = module_.patternGeneration();
     if (const int picked = pickedPattern(); picked != shown_) {
-        amountsBefore_ = juce::var();
+        endAmountGesture(); // a drag still under way goes on as a step of its own on the new pattern
+        stepsHeld_ = false;
         shown_ = picked;
         seenGeneration_ = generation;
         seenRestore_ = restore;
@@ -134,6 +141,8 @@ void DrumSequencerCardView::syncPattern() {
 }
 
 void DrumSequencerCardView::poll() {
+    if (moduleGone())
+        return;
     syncPattern();
     if (ticks_++ % kKitTicks == 0) {
         grid_->refreshKitRows();
@@ -153,7 +162,7 @@ void DrumSequencerCardView::poll() {
 // One display frame while the pattern plays: the lit step, the page and the pass follow the module; a step that did
 // not change repaints nothing. It ends by itself when playback stops or the card leaves the view.
 bool DrumSequencerCardView::followFrame() {
-    if (!isShowing() || isScrolledOutOfView(*this))
+    if (!isShowing() || isScrolledOutOfView(*this) || moduleGone())
         return false;
     const auto playback = module_.getPlayback();
     const bool playsHere = playback.playing && playback.pattern == shown_;
@@ -162,7 +171,8 @@ bool DrumSequencerCardView::followFrame() {
         if (step != playingStep_ && followsPages_ && step >= 0)
             grid_->showPage(step / grid_->getStepsPerPage());
         grid_->setPatternPlayhead(playback.beat);
-        refreshMarks(false);
+        if (playback.pass != marksKey_.pass) // a cabled Density moves every block: the card's tick is often enough
+            refreshMarks(false);
     } else if (playingStep_ >= 0) {
         grid_->setPatternPlayhead(std::nullopt);
     }
@@ -229,6 +239,8 @@ void DrumSequencerCardView::setupAmount(CardStepper& field, bool density) {
 }
 
 void DrumSequencerCardView::applyAmount(int percent, bool density) {
+    if (amountsBefore_.isVoid())
+        amountsBefore_ = module_.getExtraState();
     const int pitch = grid_->getSelectedPitch();
     auto amounts = module_.getPattern(shown_).amountsFor(pitch);
     (density ? amounts.density : amounts.chance) = static_cast<float>(percent) * 0.01f;
@@ -240,7 +252,7 @@ void DrumSequencerCardView::applyAmount(int percent, bool density) {
 
 void DrumSequencerCardView::endAmountGesture() {
     const auto before = std::exchange(amountsBefore_, juce::var());
-    if (before.isVoid() || !hooks_.recordEdit)
+    if (before.isVoid() || !hooks_.recordEdit || moduleGone())
         return;
     if (const auto after = module_.getExtraState(); !sameJson(before, after))
         hooks_.recordEdit(before, after);

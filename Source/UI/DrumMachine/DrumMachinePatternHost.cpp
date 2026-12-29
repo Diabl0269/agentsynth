@@ -205,6 +205,8 @@ void DrumMachineComponent::followPattern(bool sameGrid) {
 
 void DrumMachineComponent::swapPattern(const std::function<void()>& load, bool fade) {
     endGesture(false);
+    for (auto& band : bands_)
+        band.lane->cancelDrag(); // the rest of the ramp would write into the new pattern
     if (fade)
         capturePatternGrid();
     load();
