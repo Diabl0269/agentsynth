@@ -3,6 +3,7 @@
 
 #include "DrumMachineComponent.h"
 
+#include "DrumPatternHost.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/ScrollPolicy.h"
