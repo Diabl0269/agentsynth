@@ -2,6 +2,7 @@
 # keeps the key.
 record: true
 motion: true
+pop_check: {undo: false} # its click on the undo button takes the focus this walk follows; pitch-in-key-sampler checks undo
 save_project: pitch in key keys
 steps:
   - openProject: {path: "${FIXTURES}/pitch-in-key.agsproj"}

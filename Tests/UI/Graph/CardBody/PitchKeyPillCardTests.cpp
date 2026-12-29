@@ -1,5 +1,5 @@
 // PitchKeyPillCardTests.cpp -- the Song key switch on the Oscillator, Wavetable, Sampler, Pluck and Mallet cards as the
-// user meets it: it stands on the Pitch lane's title at the right end without growing the card, whatever layout the
+// user meets it: it stands on the Pitch lane's title at the right end and covers nothing, whatever layout the
 // card has; it reads Song key, Own key or No key; turning it on brings the arrow and the landing marks; Tab goes
 // switch, arrow, knob; a pick is one undo step; and the ring round the pitch knob shows where the movement lands.
 #include "../../../TestAudioHelpers.h"
