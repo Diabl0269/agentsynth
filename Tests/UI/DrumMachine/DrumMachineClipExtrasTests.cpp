@@ -97,6 +97,22 @@ TEST(DrumMachineClipExtras, AKeyStepOnEachFieldIsOneUndoStepAndGoesToThePickedDr
     EXPECT_DOUBLE_EQ(f.c().variation, 0.0);
 }
 
+// Regression test for FRO3467: the lane chips' row lay over Density and Chance and took every click on them.
+TEST(DrumMachineClipExtras, AClickOnEachControlReachesThatControl) {
+    ExtrasFixture f;
+    f.addHits(kSnare, {4, 12});
+    f.grid.setVisible(true); // what is under a point is only asked of a component on show
+    auto& x = f.extras();
+    for (juce::Component* control : std::initializer_list<juce::Component*>{&x.density, &x.chance, &x.variation,
+                                                                            x.moveLeft.get(), x.moveRight.get()}) {
+        ASSERT_FALSE(control->getBounds().isEmpty()) << control->getComponentID();
+        for (const int px : {2, control->getWidth() / 2, control->getWidth() - 3}) {
+            const auto* hit = f.grid.getComponentAt(control->getPosition() + juce::Point<int>(px, 9));
+            EXPECT_TRUE(hit == control || control->isParentOf(hit)) << control->getComponentID() << " at " << px;
+        }
+    }
+}
+
 TEST(DrumMachineClipExtras, TheLaneRowsFieldsFollowThePickedDrumAndStayWhereTheyAre) {
     ExtrasFixture f;
     f.addHits(kSnare, {4});
