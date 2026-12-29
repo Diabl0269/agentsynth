@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Timeline/DrumDensity.h"
 #include "Timeline/TimelineDoc/TimelineTypes.h"
 #include "Timeline/TrackAudioInput.h"
 #include <atomic>
@@ -108,11 +107,12 @@ struct TimelineSnapshot {
     // One hit of a drum clip whose Density and Variation may leave it out, drawn or added. Every event of the hit
     // points here, so whoever plays it can decide once for all of them (Source/Modules/DrumHitChooser.h).
     struct DrumHit {
-        DrumHitRule rule;
-        double density = kDrumDensityAsDrawn; // the drum's own, before the kit's knob
-        double variation = 0.0;               // the clip's own, before the kit's knob
-        std::uint32_t seed = 0;               // from the clip, so two copies of a beat vary differently
-        bool severalEvents = false;           // a flam or a roll: its events can fall in different blocks
+        double threshold = 0.0; // of the hit's DrumHitRule (DrumDensity.h), as is its key
+        std::uint64_t key = 0;
+        double density = 0.5;       // the drum's own, before the kit's knob
+        double variation = 0.0;     // the clip's own, before the kit's knob
+        std::uint32_t seed = 0;     // from the clip, so two copies of a beat vary differently
+        bool severalEvents = false; // a flam or a roll: its events can fall in different blocks
     };
 
     struct LaneInfo {

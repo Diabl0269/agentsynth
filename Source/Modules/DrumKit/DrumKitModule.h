@@ -1,6 +1,5 @@
 #pragma once
 
-#include "DrumClipControls.h"
 #include "DrumKitPadVoice.h"
 #include "DrumKitPads.h"
 #include "DrumPadHits.h"
@@ -19,6 +18,10 @@
 #include <functional>
 #include <set>
 #include <vector>
+
+namespace synth {
+struct DrumClipControls;
+}
 
 /**
  * Synthesized electronic drum kit on one MIDI track, played through 32 pad slots.
@@ -126,7 +129,7 @@ public:
     int displayVoiceCount() const noexcept override { return recordedVoices_.load(std::memory_order_relaxed); }
 
     /** The two clip knobs with their cables, for the tracks that play this kit (synth::linkDrumKitsToTracks). */
-    synth::DrumClipControls::Ptr clipControls() const noexcept { return clipControls_; }
+    juce::ReferenceCountedObjectPtr<synth::DrumClipControls> clipControls() const;
 
     juce::var getExtraState() const override;
     void setExtraState(const juce::var& state) override;
@@ -312,7 +315,7 @@ private:
     juce::AudioParameterBool* followParam_ = nullptr;
     juce::AudioParameterFloat* clipDensityParam_ = nullptr;
     juce::AudioParameterFloat* clipVariationParam_ = nullptr;
-    const synth::DrumClipControls::Ptr clipControls_ = new synth::DrumClipControls();
+    const juce::ReferenceCountedObjectPtr<synth::DrumClipControls> clipControls_;
     synth::MusicalScale songKey_; // audio thread: this block's key, when hasSongKey_
     bool hasSongKey_ = false;     // audio thread: the kit follows and the song has a key
     std::array<juce::AudioParameterBool*, kNumGroups> recorded_{};

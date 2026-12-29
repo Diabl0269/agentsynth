@@ -238,8 +238,8 @@ void appendDrumClipNotes(TimelineSnapshot& snapshot, const Clip& clip, double be
     };
     const int firstHit = static_cast<int>(snapshot.drumHits.size());
     for (const auto& hit : ranked.hits)
-        snapshot.drumHits.push_back(
-            {hit.rule, rowOf(hit.pitch).density, clip.variation, drumClipSeed(clip.id), hit.numEvents > 1});
+        snapshot.drumHits.push_back({hit.rule.threshold, hit.rule.key, rowOf(hit.pitch).density, clip.variation,
+                                     drumClipSeed(clip.id), hit.numEvents > 1});
 
     const auto firstNote = static_cast<std::ptrdiff_t>(snapshot.notes.size());
     const auto append = [&](const std::vector<ClipNoteEvent>& events, const HitIndex& index) {

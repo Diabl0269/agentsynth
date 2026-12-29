@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Timeline/DrumDensity.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <functional>
 #include <juce_graphics/juce_graphics.h>
@@ -12,6 +11,9 @@ class DrumKitModule;
 
 namespace juce {
 class Component;
+}
+namespace synth {
+struct DrumBeatNow; // Timeline/DrumDensity.h
 }
 namespace synth::drums {
 struct Pad;

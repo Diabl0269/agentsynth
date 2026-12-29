@@ -8,6 +8,7 @@
 #include "AIStateMapper.h"
 
 #include "AIStateMapperInternal.h"
+#include "Modules/DrumKit/DrumKitModule.h"
 
 #include <array>
 #include <cmath>

@@ -36,13 +36,13 @@ DrumBeatNow DrumHitChooser::now() const noexcept {
 
 bool DrumHitChooser::sounds(const TimelineSnapshot::DrumHit& hit, std::int64_t pass) noexcept {
     const auto decide = [&] {
-        return drumHitSounds(hit.rule, combinedDrumDensity(hit.density, density_),
+        return drumHitSounds({hit.threshold, hit.key}, combinedDrumDensity(hit.density, density_),
                              std::clamp(hit.variation + variation_, 0.0, 1.0), hit.seed, pass);
     };
     if (!hit.severalEvents)
         return decide();
     // Named by what the hit is, not by where the snapshot holds it: an edit may republish between two of its events.
-    const auto id = TimelineSnapshot::mixHash(hit.rule.key ^ ((std::uint64_t)hit.seed << 32), (std::uint64_t)pass) | 1u;
+    const auto id = TimelineSnapshot::mixHash(hit.key ^ ((std::uint64_t)hit.seed << 32), (std::uint64_t)pass) | 1u;
     for (const auto& decision : decisions_)
         if (decision.id == id)
             return decision.sounds;

@@ -3,7 +3,6 @@
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
 
 #include "Modules/LfoRateDivisions.h"
-#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -11,6 +10,10 @@
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+
+namespace synth::ui {
+std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h, whose reach is capped
+}
 
 namespace synth::ui {
 
@@ -22,7 +25,7 @@ constexpr float kReadoutFontSize = 9.5f;
 } // namespace
 
 ModulatorRateLine::ModulatorRateLine()
-    : hz_(std::make_unique<synth::ui::FineDragSlider>()) {
+    : hz_(synth::ui::makeFineDragSlider()) {
     setComponentID("modulatorRateLine");
     setInterceptsMouseClicks(false, true); // a press between the controls is the row's
     note_.setChoices(synth::lfoRateDivisions());

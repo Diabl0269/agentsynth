@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Modules/DrumKit/DrumClipControls.h"
+#include "Timeline/DrumDensity.h"
 #include "Timeline/TimelineSnapshot.h"
 #include <array>
 #include <atomic>

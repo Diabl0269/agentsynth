@@ -3,6 +3,7 @@
 // recorded kit in DrumKitModuleRecorded.cpp.
 
 #include "DrumKitModule.h"
+#include "DrumClipControls.h"
 #include "Modules/ParameterText.h"
 
 DrumKitModule::Drum DrumKitModule::drumForNote(int note) noexcept {
@@ -43,7 +44,8 @@ juce::AudioParameterFloat* DrumKitModule::addFloat(const char* id, const char* n
 }
 
 DrumKitModule::DrumKitModule()
-    : ModuleBase("Drum Kit", kClipModBase + (int)kClipModTargets.size(), kNumChannels, StereoAudio::Declared) {
+    : ModuleBase("Drum Kit", kClipModBase + (int)kClipModTargets.size(), kNumChannels, StereoAudio::Declared)
+    , clipControls_(new synth::DrumClipControls()) {
     // Tune is in semitones around the drum's own pitch; decay is the time the drum takes to fall 60 dB. These are the
     // group parameters: each one writes its value to its group's pads (see addGroupLink).
     using P = PadParam;
@@ -110,6 +112,8 @@ void DrumKitModule::prepareToPlay(double sampleRate, int /*samplesPerBlock*/) {
     stopAll();
     publishClipControls({}); // a render's first block hears the knobs, not what a cable last said
 }
+
+juce::ReferenceCountedObjectPtr<synth::DrumClipControls> DrumKitModule::clipControls() const { return clipControls_; }
 
 // Read once per block: the tracks that play the kit take it up at the start of their next one. Not clamped, because a
 // clip adds its own setting before the sum is.

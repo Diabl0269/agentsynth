@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Music/MusicalScale.h"
-#include "Timeline/DrumDensity.h"
 #include <algorithm>
 #include <cstdint>
 #include <juce_core/juce_core.h>
@@ -348,16 +347,14 @@ struct Clip {
     static constexpr int kMaxRowLengthSteps = 256;
     struct DrumRow {
         int pitch = 0;
-        int lengthSteps = 0;                  // 0 = the clip's length
-        double swing = -1.0;                  // < 0 = the clip's swing
-        double density = kDrumDensityAsDrawn; // 0..1: below the default thins the drum's hits, above it adds some
-        double chance = 1.0;                  // 0..1: scales every hit's own chance
+        int lengthSteps = 0;  // 0 = the clip's length
+        double swing = -1.0;  // < 0 = the clip's swing
+        double density = 0.5; // 0..1: below the default thins the drum's hits, above it adds some
+        double chance = 1.0;  // 0..1: scales every hit's own chance
         OwnStep lengthStep;
         OwnStep swingStep;
         bool operator==(const DrumRow&) const = default;
-        bool followsClip() const noexcept {
-            return lengthSteps == 0 && swing < 0.0 && density == kDrumDensityAsDrawn && chance == 1.0;
-        }
+        bool followsClip() const noexcept { return lengthSteps == 0 && swing < 0.0 && density == 0.5 && chance == 1.0; }
     };
     static constexpr bool isValidHumanise(double amount) noexcept { return amount >= 0.0 && amount <= 1.0; }
     static constexpr bool isValidRowLength(int steps) noexcept { return steps >= 0 && steps <= kMaxRowLengthSteps; }

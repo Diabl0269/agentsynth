@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Timeline/DrumDensity.h"
 #include <atomic>
 #include <juce_core/juce_core.h>
 
@@ -13,7 +12,7 @@ namespace synth {
 struct DrumClipControls final : juce::ReferenceCountedObject {
     using Ptr = juce::ReferenceCountedObjectPtr<DrumClipControls>;
 
-    std::atomic<float> density{(float)kDrumDensityAsDrawn}; ///< the default moves nothing
+    std::atomic<float> density{0.5f}; ///< the default moves nothing
     std::atomic<float> variation{0.0f};
 };
 
