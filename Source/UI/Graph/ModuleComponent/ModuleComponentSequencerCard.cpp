@@ -11,6 +11,7 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
+#include "UI/Layout/PatternDrag.h"
 #include "UI/ModuleViews/SequencerKey/SequencerKeyField.h"
 #include "UI/ModuleViews/StepGrid/StepGridComponent.h"
 
@@ -113,6 +114,11 @@ void ModuleComponent::wireSequencerCard() {
         if (const auto next = polyChain.monoNoteDestination(safeThis->nodeId))
             polyChain.turnPolyOn(next->node);
     };
+    hooks.putInSong = [safeThis](juce::Component& button) {
+        if (safeThis != nullptr && safeThis->owner.drumKit.putPatternInSong)
+            safeThis->owner.drumKit.putPatternInSong(safeThis->nodeId, button);
+    };
+    hooks.songDragPayload = [uid = nodeId.uid] { return juce::var(synth::ui::makePatternPayload(uid)); };
     hooks.settings = owner.getModDot().host.appProperties;
     grid->setHooks(std::move(hooks));
 }

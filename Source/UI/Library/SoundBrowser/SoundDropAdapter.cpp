@@ -1,6 +1,7 @@
 // SoundDropAdapter.cpp -- a dragged Sound handed to the component's own file-drop methods.
 #include "UI/Library/SoundBrowser/SoundDropAdapter.h"
 #include "SoundBrowser/LoopStretchFile.h"
+#include "UI/Layout/PatternDrag.h"
 #include "UI/Library/SoundBrowser/ShapeDragPayload.h"
 #include "UI/Library/SoundBrowser/SoundDragPayload.h"
 
@@ -11,6 +12,8 @@ SoundDropAdapter::SoundDropAdapter() { SoundDragState::addListener(this); }
 SoundDropAdapter::~SoundDropAdapter() { SoundDragState::removeListener(this); }
 
 bool SoundDropAdapter::isInterestedInDragSource(const SourceDetails& details) {
+    if (sequencerOfPayload(details.description).has_value())
+        return patternDropTarget() != nullptr;
     if (isShapePayload(details.description)) {
         const auto ref = shapeFromPayload(details.description);
         auto* shapeTarget = shapeDropTarget();
@@ -22,6 +25,11 @@ bool SoundDropAdapter::isInterestedInDragSource(const SourceDetails& details) {
 }
 
 void SoundDropAdapter::itemDragEnter(const SourceDetails& details) {
+    if (sequencerOfPayload(details.description).has_value()) {
+        if (auto* patterns = patternDropTarget())
+            patterns->patternDragMove(details.localPosition);
+        return;
+    }
     if (isShapePayload(details.description)) {
         const auto ref = shapeFromPayload(details.description);
         if (auto* shapeTarget = shapeDropTarget(); shapeTarget != nullptr && ref.has_value())
@@ -34,6 +42,11 @@ void SoundDropAdapter::itemDragEnter(const SourceDetails& details) {
 }
 
 void SoundDropAdapter::itemDragMove(const SourceDetails& details) {
+    if (sequencerOfPayload(details.description).has_value()) {
+        if (auto* patterns = patternDropTarget())
+            patterns->patternDragMove(details.localPosition);
+        return;
+    }
     if (isShapePayload(details.description))
         return;
     if (auto* target = fileTarget())
@@ -42,6 +55,11 @@ void SoundDropAdapter::itemDragMove(const SourceDetails& details) {
 }
 
 void SoundDropAdapter::itemDragExit(const SourceDetails& details) {
+    if (sequencerOfPayload(details.description).has_value()) {
+        if (auto* patterns = patternDropTarget())
+            patterns->patternDragMove(std::nullopt);
+        return;
+    }
     if (isShapePayload(details.description)) {
         if (auto* shapeTarget = shapeDropTarget())
             shapeTarget->shapeDragOver(false, {});
@@ -53,6 +71,13 @@ void SoundDropAdapter::itemDragExit(const SourceDetails& details) {
 
 // The curve is looked up by name now, so a shape deleted or replaced during the drag drops what is there.
 void SoundDropAdapter::itemDropped(const SourceDetails& details) {
+    if (const auto sequencer = sequencerOfPayload(details.description)) {
+        if (auto* patterns = patternDropTarget()) {
+            patterns->patternDragMove(std::nullopt);
+            patterns->patternDropped(*sequencer, details.localPosition);
+        }
+        return;
+    }
     if (isShapePayload(details.description)) {
         auto* shapeTarget = shapeDropTarget();
         const auto ref = shapeFromPayload(details.description);

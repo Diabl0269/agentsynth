@@ -9,6 +9,7 @@
 #include "TimelineClipLaneArea.h"
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
+#include "ClipSequencerLink.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelineClipLaneInternal.h"
@@ -74,6 +75,7 @@ TimelineClipLaneArea::TimelineClipLaneArea(TimelineViewState& viewState, ClipSel
     , clipColours_(std::make_unique<ClipColourGlide>(*this))
     , process_(std::make_unique<ClipProcess>(*this))
     , fixes_(std::make_unique<ClipFixMenu>(*this))
+    , sequencers_(std::make_unique<ClipSequencerLink>(*this))
     , sampleCache_(std::make_unique<WaveformSampleCache>())
     , edgeScroll_(std::make_unique<EdgeScrollTimer>(*this)) {
     limitHint_ = std::make_unique<SectionLimitHint>(*this);

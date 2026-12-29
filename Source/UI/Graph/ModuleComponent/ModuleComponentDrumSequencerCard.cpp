@@ -10,6 +10,7 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadColour.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
+#include "UI/Layout/PatternDrag.h"
 #include "UI/ModuleViews/DrumSequencer/DrumSequencerCardView.h"
 
 namespace {
@@ -99,6 +100,11 @@ void ModuleComponent::pollDrumSequencerCard() {
             card != nullptr ? card->owner.getAudioEngine().getGraph().getNodeForId(card->nodeId) : nullptr;
         return node != nullptr && card->isBoundTo(node->getProcessor());
     };
+    hooks.putInSong = [card](juce::Component& button) {
+        if (card != nullptr && card->owner.drumKit.putPatternInSong)
+            card->owner.drumKit.putPatternInSong(card->nodeId, button);
+    };
+    hooks.songDragPayload = [uid = nodeId.uid] { return juce::var(synth::ui::makePatternPayload(uid)); };
     hooks.undoManager = undoManager;
     hooks.settings = owner.getModDot().host.appProperties;
     view->setHooks(std::move(hooks));

@@ -2,7 +2,8 @@
 // where it was to its new place, and a clip that arrives or leaves with a section block grows from and shrinks toward
 // that block's origin (its edge or middle, SectionMotionOrigins), so the block and its clips are one picture. A clip
 // that comes or goes on its own (a repeat stamp) grows in from its left edge and shrinks toward its middle
-// (ClipLaneEnterExit). The class is declared in TimelineClipLaneArea.h.
+// (ClipLaneEnterExit), and one a card's button made goes back into that button and out of it again. The class is
+// declared in TimelineClipLaneArea.h.
 
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
@@ -118,6 +119,8 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
         if (const auto* block = change.sections.exitAt(place.start)) {
             leaving.back().origin = block->origin;
             leaving.back().anchorX = anchorX(block->beat);
+        } else {
+            leaving.back().toward = enterExit_->growOrigin(id);
         }
         leftFrom.push_back({place.start, place.length, leaving.back().row});
     }
@@ -139,9 +142,11 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
             const float from = enterExit_->returningScale(id); // a clip coming back mid-exit starts where it is drawn
             const auto* block = change.sections.growAt(place.start);
             noteGlide_[id] = synth::ClipNoteGlide::Scale; // the notes fill in with the clip
+            const auto button = block == nullptr ? enterExit_->growOrigin(id) : std::nullopt;
             clipGlide_->retarget(id,
                                  block != nullptr ? scaledTowardOrigin(to, from, block->origin, anchorX(block->beat))
-                                                  : to.withWidth(to.getWidth() * from),
+                                 : button.has_value() ? scaledTowardRect(to, from, *button)
+                                                      : to.withWidth(to.getWidth() * from),
                                  to, true, glideMs);
         }
     if ((int)leaving.size() <= ClipLaneEnterExit::kMaxEnterExit)
@@ -174,11 +179,16 @@ void TimelineClipLaneArea::paintClipGhosts(juce::Graphics& g, const TimelineRowL
         const float scale = enterExit_->scaleOf(ghost);
         if (!row || scale <= 0.01f)
             continue;
-        const auto drawn = scaledTowardOrigin(ghost.rect.toFloat(), scale, ghost.origin, ghost.anchor());
+        const auto rest = ghost.rect.toFloat();
+        const auto drawn = ghost.toward ? scaledTowardRect(rest, scale, *ghost.toward)
+                                        : scaledTowardOrigin(rest, scale, ghost.origin, ghost.anchor());
         if (!drawn.toNearestInt().expanded(3).intersects(g.getClipBounds()))
             continue;
         juce::Graphics::ScopedSaveState save(g);
-        g.addTransform(transformTowardOrigin(ghost.rect.toFloat(), scale, ghost.origin, ghost.anchor()));
+        g.addTransform(
+            ghost.toward
+                ? juce::RectanglePlacement(juce::RectanglePlacement::stretchToFit).getTransformToFit(rest, drawn)
+                : transformTowardOrigin(rest, scale, ghost.origin, ghost.anchor()));
         if (alpha < 1.0f)
             g.beginTransparencyLayer(alpha);
         paintClip(g, ghost.clip, *row, layout);

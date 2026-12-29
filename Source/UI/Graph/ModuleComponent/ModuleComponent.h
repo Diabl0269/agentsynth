@@ -314,6 +314,7 @@ public:
 
     // Test/inspection helper: true while a valid audio file is hovering over this module.
     bool isFileDragHighlighted() const noexcept { return fileDragHighlight; }
+    void setClipDropOver(bool over); // the same light while a timeline clip that fits hovers over a sequencer card
 
     /** Index of the knob a modulation ring for `paramName` should be drawn on, or -1 when no ring belongs on the
      *  card right now: a knob on an unselected tab or a folded row answers -1. */

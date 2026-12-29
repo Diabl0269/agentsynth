@@ -147,6 +147,7 @@ const std::vector<Registered> kRegistered = {
     {"ModuleLibraryComponent", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"SoundBrowserComponent", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"AiCardDragSource", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
+    {"ToolButton", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"DrawPenButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"MetronomeButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"ShapeDrawPenButton", {"exempt: a drag only cancels the press-and-hold timer"}},
@@ -181,6 +182,7 @@ const char* const kCanvasCards =
 
 const std::vector<Follows> kFollow = {
     {"AiCardDragSource", kDragAndDrop},
+    {"ToolButton", kDragAndDrop},
     {"SamplerMapBlocks", "follow-exempt: the keyboard is a fixed strip, the drag never scrolls or zooms the view"},
     {"SamplerKeyStrip", "follow-exempt: the card's key strip is fixed, the drag never scrolls or zooms the view"},
     {"PointOverlay", "follow-exempt: a box drawn over the work area, which the wheel still scrolls and zooms; the box "

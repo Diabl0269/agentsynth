@@ -431,6 +431,8 @@ public:
     void setPatternSteps(int steps);
     /** Where the host puts its own controls: beside Hear notes in the tools row, and under the lane chips. */
     juce::Rectangle<int> patternToolsArea() const noexcept { return toolsArea_; }
+    juce::Rectangle<int> patternToolsRightArea() const noexcept { return toolsRightArea_; }
+    int patternToolsWidthOfOwn() const;
     juce::Rectangle<int> patternFieldsArea() const noexcept;
     /** The height of the two tool rows and the page row over the grid. */
     static int patternHeaderHeight();
@@ -829,7 +831,7 @@ private:
     DrumPatternHost* host_ = nullptr;
     int page_ = 0;
     bool followsNotes_ = false; ///< the next rebuild matches hits by note, so moved ones slide
-    juce::Rectangle<int> toolsArea_;
+    juce::Rectangle<int> toolsArea_, toolsRightArea_;
     synth::TimelineDoc* doc_ = nullptr;
     AppUndoManager* undoManager_ = nullptr;
     synth::TransportService* transport_ = nullptr;

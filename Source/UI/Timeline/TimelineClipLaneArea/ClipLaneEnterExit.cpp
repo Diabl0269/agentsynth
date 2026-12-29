@@ -134,6 +134,7 @@ void ClipLaneEnterExit::clear() {
     placements_.clear();
     origins_.clear();
     returning_.clear();
+    growOrigins_.clear();
     leavingScale_.clear();
     primed_ = false;
 }
@@ -148,7 +149,8 @@ void ClipLaneEnterExit::repaintGhosts() const {
     juce::Rectangle<int> area;
     for (const auto& ghost : ghosts_) {
         const auto x = (int)std::floor(ghost.anchor());
-        const auto span = ghost.rect.getUnion({x, ghost.rect.getY(), 1, ghost.rect.getHeight()});
+        const auto span = ghost.toward ? ghost.rect.getUnion(ghost.toward->getSmallestIntegerContainer())
+                                       : ghost.rect.getUnion({x, ghost.rect.getY(), 1, ghost.rect.getHeight()});
         area = area.isEmpty() ? span : area.getUnion(span);
     }
     if (!area.isEmpty())

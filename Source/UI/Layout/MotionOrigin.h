@@ -29,6 +29,15 @@ inline juce::AffineTransform transformTowardOrigin(juce::Rectangle<float> rect, 
                                         rect.getCentreY());
 }
 
+/** `rect` drawn at `scale` (0..1) of the way out of `origin`, a rect somewhere else (the button that made the thing).
+ */
+inline juce::Rectangle<float> scaledTowardRect(juce::Rectangle<float> rect, float scale,
+                                               juce::Rectangle<float> origin) {
+    const auto at = [scale](float there, float here) { return there + (here - there) * scale; };
+    return {at(origin.getX(), rect.getX()), at(origin.getY(), rect.getY()), at(origin.getWidth(), rect.getWidth()),
+            at(origin.getHeight(), rect.getHeight())};
+}
+
 /** How far (0..1) an exit toward `origin` has gone at linear time `t`. An edge exit follows easeOutCubic, the curve of
  *  the neighbour that closes up behind it, so the shrinking edge and that neighbour stay one line; a Centre exit is
  *  sent back with easeInCubic. */
