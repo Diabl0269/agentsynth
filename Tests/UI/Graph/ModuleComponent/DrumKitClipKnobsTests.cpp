@@ -51,7 +51,7 @@ TEST(DrumKitClipKnobs, AreNamedAndSitAboveThePickerAndBeforeItInTheTabOrder) {
     EXPECT_EQ(density.getY(), variation.getY());
     EXPECT_LT(density.getX(), variation.getX());
     EXPECT_GE(c.knobs().line().getY(), density.getBottom());
-    EXPECT_LE(c.knobs().line().getBottom(), c.chrome().getRow().getY());
+    EXPECT_LE(c.knobs().line().getBottom(), c.chrome().getRow().picker().getY());
     EXPECT_TRUE(c.card().getLocalBounds().contains(c.knobs().line().getBounds()));
 }
 
