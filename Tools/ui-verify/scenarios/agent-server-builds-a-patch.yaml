@@ -32,6 +32,19 @@ steps:
   - expect: {id: "How long the key lasts", showing: true, within_ms: 3000}
   - expect: {id: "New key", showing: true, within_ms: 3000}
   - mark: {check: 1, name: agent-switch-on}
+  # The light lines between the AI page's groups, read in every theme.
+  - screenshot: {name: ai-groups-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 500}
+  - screenshot: {name: ai-groups-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 500}
+  - screenshot: {name: ai-groups-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 500}
+  - screenshot: {name: ai-groups-daylight}
+  - look: {theme: obsidian, instant: "back to the default theme"}
+  - wait: {settleMs: 500}
   - mcp: {tool: get_patch, remember: first}   # connects while Settings shows the switch (the address and key come from its state)
   # The key lasts: turning the server off and on again brings the same address and key back, so the setup an agent
   # already has still works (check 5). New key then cuts that old setup off (check 6).

@@ -342,6 +342,7 @@ public:
     // Test-only: the hairline dividers paint() draws between preference groups, so a test can
     // assert one falls where the Dual I/O row ends without reaching into paint() itself.
     const std::vector<juce::Rectangle<int>>& getDividerBoundsForTest() const { return dividerBounds; }
+    const std::vector<float>& getDividerAlphasForTest() const { return dividerAlphas_; }
 
     // Collapsible sections of the "All" view (folds are ignored while a filter is active).
     bool isSectionCollapsed(Category category) const;
