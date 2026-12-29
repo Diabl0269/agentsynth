@@ -100,7 +100,7 @@ void DrumKitChrome::refreshDrumMachineButton() {
     const bool available = host_.drumMachineAvailable && host_.drumMachineAvailable();
     if (drumMachineButton_.isEnabled() != available)
         drumMachineButton_.setEnabled(available);
-    drumMachineButton_.setTooltip(available ? "Open the drum machine on the clip under the playhead"
+    drumMachineButton_.setTooltip(available ? "Open the drum machine at the playhead"
                                             : "No track plays this Drum Kit: connect one to use the drum machine");
 }
 

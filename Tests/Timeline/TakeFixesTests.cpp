@@ -281,6 +281,37 @@ TEST(TakeFixes, ATempoMapsRoundingNeverStoresANegativeTime) {
     EXPECT_GE(makeHumTake({{0.0, 1.0, 60.0f, -20.0f}}, o).notes.at(0).startSec, 0.0);
 }
 
+namespace {
+
+// A take whose tempo varied: a beat a second where the take is placed at 0.5 s a beat, so kept note times are half what
+// was heard.
+HumTake takeUnderATempoChange(std::vector<CutNote> notes) {
+    auto o = options();
+    o.beatAtSeconds = [](double seconds) { return seconds; };
+    auto take = makeHumTake(std::move(notes), o);
+    take.settings.cleanUp = true;
+    return take;
+}
+
+} // namespace
+
+TEST(TakeFixes, CleanUpUnderATempoChangeDropsOnlyWhatWasHeardShort) {
+    const auto take = takeUnderATempoChange({{0.0, 0.5, 60.0f, -20.0f}, {1.0, 1.2, 65.0f, -20.0f}});
+    EXPECT_EQ(placeTake(take).size(), 2u) << "0.2 s is no stray, whatever its share of a beat";
+}
+
+TEST(TakeFixes, CleanUpUnderATempoChangeJoinsOnlyWhatWasHeardClose) {
+    const auto take = takeUnderATempoChange({{0.0, 0.5, 60.0f, -20.0f}, {0.6, 1.1, 60.0f, -20.0f}});
+    EXPECT_EQ(placeTake(take).size(), 2u) << "0.1 s apart is two notes";
+}
+
+TEST(TakeFixes, JoinedFragmentsUnderATempoChangeEndWhereTheLastWasHeard) {
+    // The third note is 0.02 s after the joined pair and, being short, only counts as part of it.
+    const auto take =
+        takeUnderATempoChange({{0.0, 0.2, 60.0f, -20.0f}, {0.22, 0.6, 60.0f, -20.0f}, {0.62, 0.7, 60.0f, -20.0f}});
+    EXPECT_EQ(placeTake(take).size(), 1u);
+}
+
 TEST(TakeKeys, RanksKeysWithHowManyNotesFit) {
     const auto notes = sung({60.0f, 62.0f, 64.0f, 65.0f, 67.0f, 69.0f, 71.0f, 72.0f, 61.0f, 60.0f});
     const auto keys = rankTakeKeys(notes);

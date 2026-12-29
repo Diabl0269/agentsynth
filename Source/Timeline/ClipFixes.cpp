@@ -273,8 +273,11 @@ bool isMelody(const Clip& clip) {
 std::vector<melody::CutNote> notesForKeys(const Clip& clip, const Context& context) {
     std::vector<melody::CutNote> notes;
     if (clip.humTake != nullptr) {
-        std::copy_if(clip.humTake->notes.begin(), clip.humTake->notes.end(), std::back_inserter(notes),
-                     [](const auto& note) { return note.endSec - note.startSec >= melody::kStrayNoteSec; });
+        for (std::size_t i = 0; i < clip.humTake->notes.size(); ++i) {
+            const auto [start, end] = clip.humTake->heardSpan(i);
+            if (end - start >= melody::kStrayNoteSec)
+                notes.push_back(clip.humTake->notes[i]);
+        }
         return notes;
     }
     const auto stray = strays(clip.notes, context);

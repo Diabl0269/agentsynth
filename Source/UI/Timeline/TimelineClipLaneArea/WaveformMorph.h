@@ -28,6 +28,7 @@ public:
         double gainDb = 0.0;
         double startBeat = 0.0;      // not part of the look: it tells a trim or a move from other audio
         double pitchSemitones = 0.0; // the clip's pitch tag
+        double playRate = 1.0;       // above or below 1 while a stretch was previewed; not part of the look
         bool operator==(const Look& o) const noexcept {
             return assetRef == o.assetRef && sourceStartSeconds == o.sourceStartSeconds &&
                    std::abs(gainDb - o.gainDb) < 1e-9 && pitchSemitones == o.pitchSemitones;
@@ -35,8 +36,9 @@ public:
     };
 
     /** The paint of `clip` drew its waveform at `gainDb` (the drawn gain, which a drag's preview overrides). */
-    void notePainted(const synth::Clip& clip, double gainDb) {
-        drawn_[clip.id.value] = {clip.assetRef, clip.sourceStartSeconds, gainDb, clip.startBeat, clip.pitchSemitones};
+    void notePainted(const synth::Clip& clip, double gainDb, double playRate = 1.0) {
+        drawn_[clip.id.value] = {clip.assetRef,  clip.sourceStartSeconds, gainDb,
+                                 clip.startBeat, clip.pitchSemitones,     playRate};
     }
 
     /** After a document change: every audio clip that rests on another look than the one last drawn starts a fade from
