@@ -10,7 +10,8 @@ Code: `Source/Modules/Sampler/SamplerGrainCloud.{h,cpp}` (one cloud: the pool, t
 ## The cloud
 
 - **Pool**: 24 grains per cloud, preallocated. A grain spawns every `sampleRate / density` samples while the gate is
-  open or a release is still fading; when the pool is full the new grain is dropped.
+  open or a release is still fading; when the pool is full the new grain is dropped. With Unison up each grain is a
+  set of copies that counts toward the 24, and a set that does not fit is dropped whole ([unison](sampler-unison.md)).
 - **Where a grain reads**: around the `start` point of the file (plus Start CV), whatever `end` is, scattered by `spray`
   over the `[0, end]` span, never from or past `end`; positions wrap rather than clamp, so spray near either end keeps
   scattering. `reverse` reads each grain backwards.
@@ -48,7 +49,8 @@ While Granular plays, the card's wave shows every grain as a soft lens: its plac
 length how much of the file it reads (at least 3 px), its height its pitch (an octave up or down reaches the edge,
 further stays there), its brightness how loud it is now, its colour its side (violet left, text colour centre, amber
 right). The wave dims behind the grains, a shade shows Spray's reach, and each held note has a read line in place of
-the playhead. Brightness follows the grain's window and its note's envelope, not the Level knob.
+the playhead. Under Unison one set of copies is one lens with a faint shadow above and below: apart by the detune,
+tinted by how wide the copies sit. Brightness follows the grain's window and its note's envelope, not the Level knob.
 
 - **Feed** (`SamplerGrainFeed.h`): the audio thread queues one birth per spawn (512 entries, dropped when full) while a
   view is attached, and publishes each voice's level and read centre, the region's end, Spray (both after CV) and a

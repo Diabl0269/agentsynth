@@ -328,6 +328,13 @@ std::vector<Variant> hostedVariants(const std::string& type) {
         });
         chord.notes = {57, 61, 64};
         v.push_back(chord);
+        // Detune, Blend and Width need copies to act on, and Note Glide a second note to slide to.
+        Variant unison = plain("sample, four copies, two notes", [](juce::AudioProcessor& m) {
+            dynamic_cast<SamplerModule&>(m).loadSampleFile(testWav());
+            set(m, "unison", 4);
+        });
+        unison.notes = {57, 64};
+        v.push_back(unison);
         Variant instrument = plain("instrument, two notes", [](juce::AudioProcessor& m) {
             dynamic_cast<SamplerModule&>(m).loadInstrumentFromFiles({testWav().getFullPathName()});
         });

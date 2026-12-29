@@ -20,12 +20,16 @@ namespace {
 constexpr int kCableFoldGraceMs = 120;
 }
 
-CardMoreButton::CardMoreButton(int hiddenCount)
-    : juce::TextButton("More controls (" + juce::String(hiddenCount) + ")") {
+CardMoreButton::CardMoreButton(int hiddenCount) {
     setComponentID("cardMoreRow");
-    setTitle(getButtonText());
+    setHiddenCount(hiddenCount);
     setWantsKeyboardFocus(true);
     setUnfolded(false);
+}
+
+void CardMoreButton::setHiddenCount(int hiddenCount) {
+    setButtonText("More controls (" + juce::String(hiddenCount) + ")");
+    setTitle(getButtonText());
 }
 
 void CardMoreButton::setUnfolded(bool unfolded) {
@@ -61,7 +65,7 @@ void CardMoreButton::focusLost(FocusChangeType cause) {
 
 // Built after every parameter widget, so it is the last child and the last Tab stop on the card body.
 void CardBody::createMoreButton() {
-    moreButton_ = std::make_unique<CardMoreButton>((int)plan_.more.size());
+    moreButton_ = std::make_unique<CardMoreButton>(shownMoreCount());
     moreButton_->onToggle = [this] { setMoreUnfolded(!moreUnfolded_); }; // clears the cable's claim on the row
     foldGrace_.onExpire = [this] {
         if (moreOpenedByDrag_)
@@ -126,6 +130,8 @@ void CardBody::applyMoreUnfolded(bool unfolded, bool peek) {
         host_->hostComponent().repaint();
         return;
     }
+    if (!moreFade_.isFading() && shownMoreCount() != moreFadeCount_)
+        attachMoreFade();
     startingMore_ = true; // applyVisibility leaves the row's controls to their fade
     applyVisibility();
     startingMore_ = false;
@@ -196,6 +202,13 @@ bool CardBody::moreRowWidgetAt(juce::Point<int> cardLocal) const {
             widget != nullptr && widget->isVisible() && widget->getBounds().contains(cardLocal))
             return true;
     return false;
+}
+
+// A code rule can take a control out of the row (the Sampler's Glide in Instrument mode, the LFO's Morph Z with 3D
+// off).
+int CardBody::shownMoreCount() const {
+    return (int)std::count_if(plan_.more.begin(), plan_.more.end(),
+                              [this](int i) { return plan_.items[(size_t)i].shown; });
 }
 
 int CardBody::layoutMoreRow(int y, const cardbody::BodyGeometry& g, bool apply) const {
