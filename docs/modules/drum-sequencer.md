@@ -135,7 +135,7 @@ In as one undo step and moves to it with the keyboard on the first step; pressed
 
 ### Keyboard
 
-Tab walks the tools, the patterns, Rate, Steps, the pages, the grid (one stop: arrows move, Return adds or removes a
+Tab walks the tools (Put in the song last), the patterns, Rate, Steps, the pages, the grid (one stop: arrows move, Return adds or removes a
 hit), the row names, the lanes and chips, the picked drum's fields, then Run, Follow transport and the knobs. Left and
 Right move along the patterns. Shift+Space is Run from anywhere in the card.
 

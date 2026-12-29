@@ -145,6 +145,9 @@ stops when settled. A surface that refreshes from its model asks a `RestoreWatch
 whether the refresh belongs to a restore (inside one, or the first after one finished) and, if so, retargets each moved key
 from its old drawn place to the new one. An ordinary edit keeps landing at once.
 
+- **A clip a card's button made.** Put in the song grows the clip out of the button; an undo shrinks it back into the button
+  and a redo grows it out again (`ClipLaneEnterExit::setGrowOrigin`, `scaledTowardRect` in `Layout/MotionOrigin.h`). With the
+  button off screen the clip comes and goes like any other.
 - **Morph map.** `ShapeMapController::refresh()` and `syncCursor()` hand the restore flag to `MorphMap::setDots`/`setCursor`;
   a dot (keyed by index, same count) and the cursor glide in map units.
 - **Curve editor.** `CurveEditorComponent::setModel(model, glideMoved)`: the same node count and mode glides each node dot;
