@@ -20,6 +20,7 @@
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Settings/AppearanceSettingsTab.h"
 #include "UI/Settings/DepthPicker.h"
 #include "UI/Settings/KnobStylePicker.h"

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Timeline/DrumCellGrid.h"
-#include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Timeline/TimelineDoc/TimelineTypes.h"
 #include <juce_core/juce_core.h>
 #include <optional>
 #include <utility>
