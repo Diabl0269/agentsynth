@@ -78,11 +78,9 @@ DrumMachineComponent::DrumMachineComponent()
     selection_ = std::make_unique<DrumSelection>();
     look_ = std::make_unique<DrumDraftLook>(*this);
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
-    setTooltip("Drum grid: click a step to add a hit, press and drag across steps to add several.\n"
-               "Click a hit to remove it, drag a hit sideways to remove several\n"
-               "or up or down to change how loud it is.\n"
-               "Shift-click for an accent\n"
-               "Cmd-drag a box, or Cmd-click hits, to select; Option-drag copies them");
+    setTooltip("Click a step to add or remove a hit, drag to draw. Shift-click: accent. Cmd-drag: select");
+    setDescription("Press and drag across steps to add several hits, or from a hit sideways to remove several. Drag a "
+                   "hit up or down to change how loud it is. Cmd-click hits to select them; Option-drag copies them");
     setWantsKeyboardFocus(true);
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     colourGlide_->setOnDirty([this](juce::Rectangle<int>) { recolourRows(); });

@@ -263,9 +263,12 @@ bool DrumMachineComponent::shiftPattern(int direction) {
         const double length = own > 0.0 && own < c->lengthBeats ? own : c->lengthBeats;
         if (note.startBeat >= length - drumgrid::kBeatEpsilon)
             continue;
-        double start = std::fmod(note.startBeat + by + length, length);
+        double start = note.startBeat + by;
+        if (start < -drumgrid::kBeatEpsilon)
+            start += length;
         if (length - start < drumgrid::kBeatEpsilon)
-            start = 0.0;
+            start = std::max(0.0, start - length);
+        start = std::max(0.0, start);
         moves.push_back({note.id, start, note.pitch});
     }
     if (moves.empty())

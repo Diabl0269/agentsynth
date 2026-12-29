@@ -158,7 +158,9 @@ TEST(DrumSequencerCard, StepsSetsTheLengthAndPagesAndIsOneUndoStep) {
 
 TEST(DrumSequencerCard, ThePickedDrumsDensityIsOneUndoStepPerGesture) {
     DrumCard c;
-    c.click(kSnare, 4); // picks the snare
+    c.click(kSnare, 4);
+    c.grid().setSelectedPitch(kSnare); // what a press on the row's name does
+    c.tick(1);
     c.canvas.undo.getUndoManager().clearUndoHistory();
     auto& density = c.view().getDrumDensityField();
     EXPECT_TRUE(density.getTitle().contains("density")) << density.getTitle();

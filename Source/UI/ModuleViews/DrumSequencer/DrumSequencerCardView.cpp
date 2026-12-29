@@ -73,7 +73,7 @@ void DrumSequencerCardView::setupTools() {
 
     steps_ = std::make_unique<CardStepper>(kStepsCaption);
     steps_->setTitle("Steps in the pattern");
-    steps_->setTooltip("Steps: how long the pattern is, 1 to 256 steps. A shorter pattern keeps the hits past its end");
+    steps_->setTooltip("Steps: how long the pattern is, 1 to 256. Hits past a shorter end are kept");
     steps_->setRange(1, kMaxDrumSequencerSteps, 16);
     steps_->setWidestValueText("256");
     steps_->setTypable(true);
@@ -105,10 +105,9 @@ void DrumSequencerCardView::setupTools() {
 
 void DrumSequencerCardView::setupDrumFields() {
     density_ = std::make_unique<CardStepper>(kDensityCaption);
-    density_->setTooltip("Density of the picked drum: 50% plays it as drawn, less drops its weakest hits, more adds "
-                         "likely ones. The pattern stays as drawn");
+    density_->setTooltip("Density of the picked drum: 50% is as drawn, less drops weak hits, more adds hits");
     chance_ = std::make_unique<CardStepper>(kChanceCaption);
-    chance_->setTooltip("Chance of the picked drum: how often its hits sound, on top of each hit's own chance");
+    chance_->setTooltip("Chance of the picked drum: how often its hits sound, on top of each hit's own");
     setupAmount(*density_, true);
     setupAmount(*chance_, false);
     addAndMakeVisible(*density_);

@@ -19,7 +19,7 @@ constexpr float kMinInkContrast = 4.5f;
 
 DrumPatternRow::DrumPatternRow() {
     setTitle("Pattern");
-    setTooltip("Patterns: Left and Right move, Return picks one. A new pick starts when the playing pattern ends");
+    setTooltip("Pick a pattern: Left and Right move, Return picks. It starts when the playing one ends");
     setWantsKeyboardFocus(true);
 }
 

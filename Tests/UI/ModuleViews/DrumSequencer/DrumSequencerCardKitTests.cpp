@@ -34,7 +34,11 @@ struct KitScene {
     }
     DrumKitModule& module() { return *dynamic_cast<DrumKitModule*>(canvas.processor(kit)); }
     juce::Button& button() { return *canvas.card(kit)->getInstrumentChrome()->editorButton(); }
-    void refresh() { canvas.card(kit)->timerCallback(); }
+    /** Two seconds of the card's 15 Hz ticks: the button looks for a track and a sequencer now and then. */
+    void refresh() {
+        for (int i = 0; i < 30; ++i)
+            canvas.card(kit)->timerCallback();
+    }
     void pressButton() { button().onClick(); }
 };
 

@@ -1,18 +1,28 @@
-type Drum Sequencer size 280x332
-  child 0 drawableButton id="" at 221,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
-  child 1 drawableButton id="" at 245,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 2 toggle id="Run" at 12,68 256x24 visible=1 title="Run" tip="Run" focusOrder=0 wantsFocus=1
-  child 3 knob id="BPM" at 12,166 85x58 visible=1 title="BPM" tip="BPM" focusOrder=0 wantsFocus=1
-  child 4 label id="" at 12,144 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 5 toggle id="Follow Transport" at 12,104 256x24 visible=1 title="Follow Transport" tip="Follow Transport" focusOrder=0 wantsFocus=1
-  child 6 knob id="Pattern" at 97,166 85x58 visible=1 title="Pattern" tip="Pattern" focusOrder=0 wantsFocus=1
-  child 7 label id="" at 97,144 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 8 knob id="Density" at 182,166 85x58 visible=1 title="Density" tip="Density" focusOrder=0 wantsFocus=1
-  child 9 label id="" at 182,144 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 10 knob id="Chance" at 12,262 85x58 visible=1 title="Chance" tip="Chance" focusOrder=0 wantsFocus=1
-  child 11 label id="" at 12,240 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 knob id="Variation" at 97,262 85x58 visible=1 title="Variation" tip="Variation" focusOrder=0 wantsFocus=1
-  child 13 label id="" at 97,240 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 14 knob id="Swing" at 182,262 85x58 visible=1 title="Swing" tip="Swing" focusOrder=0 wantsFocus=1
-  child 15 label id="" at 182,240 85x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 16 component id="" at 260,32 12x12 visible=1 title="Midi output" tip="" focusOrder=0 wantsFocus=1
+type Drum Sequencer size 560x667
+  child 0 component id="" at 12,68 536x326 visible=1 title="Drum pattern card" tip="" focusOrder=0 wantsFocus=0
+  child 1 drawableButton id="" at 501,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
+  child 2 drawableButton id="" at 525,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
+  child 3 toggle id="Run" at 397,416 39x24 visible=1 title="Run" tip="Run" focusOrder=0 wantsFocus=1
+  child 4 knob id="BPM" at 436,501 56x58 visible=1 title="BPM" tip="BPM" focusOrder=0 wantsFocus=1
+  child 5 label id="" at 434,479 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 6 toggle id="Follow Transport" at 452,416 96x24 visible=1 title="Follow transport" tip="Follow transport" focusOrder=0 wantsFocus=1
+  child 7 knob id="Pattern" at 436,597 56x58 visible=1 title="Pattern" tip="Pattern" focusOrder=0 wantsFocus=1
+  child 8 label id="" at 434,575 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 9 knob id="Density" at 68,501 56x58 visible=1 title="Density" tip="Density" focusOrder=0 wantsFocus=1
+  child 10 label id="" at 66,479 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 11 knob id="Chance" at 68,597 56x58 visible=1 title="Chance" tip="Chance" focusOrder=0 wantsFocus=1
+  child 12 label id="" at 66,575 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 13 knob id="Variation" at 250,501 60x58 visible=1 title="Variation" tip="Variation" focusOrder=0 wantsFocus=1
+  child 14 label id="" at 248,479 64x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 15 knob id="Swing" at 252,597 56x58 visible=1 title="Swing" tip="Swing" focusOrder=0 wantsFocus=1
+  child 16 label id="" at 250,575 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 17 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 18 component id="" at 12,472 169x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 19 label id="cardSectionHeader" at 12,456 169x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 20 component id="" at 187,456 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 21 component id="" at 194,472 173x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 22 label id="cardSectionHeader" at 194,456 173x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 23 component id="" at 373,456 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 24 component id="" at 380,472 168x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 25 label id="cardSectionHeader" at 380,456 168x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 26 component id="" at 540,32 12x12 visible=1 title="Midi output" tip="" focusOrder=0 wantsFocus=1

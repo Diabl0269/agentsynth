@@ -3,8 +3,8 @@
 // Velocity, Chance) and Time (BPM, Rate, Steps). BPM dims while Follow transport is on, so the card never resizes.
 // Follow transport sits in the mode row because a toggle stacked over BPM's knob leaves their edit outlines touching.
 // There is no Out lane: a sequencer has no level. Drum Sequencer: the drum grid, the same mode row, then Whole beat
-// (Density, Chance, Variation, Swing) and Time (BPM, Pattern). The grid's own slots pick a pattern too; the knob is
-// where a cable and MIDI Learn take hold of it. docs/layout/module-card-layout.md#default-layouts,
+// (Density, Chance), Feel (Variation, Swing) and Time (BPM, Pattern). The grid's own slots pick a pattern too; the knob
+// is where a cable and MIDI Learn take hold of it. docs/layout/module-card-layout.md#default-layouts,
 // docs/modules/sequencer-design.md#card, docs/modules/drum-sequencer.md#the-card.
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 
@@ -40,9 +40,8 @@ CardLayout drumSequencerLayout() {
         section("grid", std::nullopt, {view(CardView::DrumGrid)}),
         modeRow({labelled(param("run", CardWidget::Toggle), "Run"),
                  labelled(param("syncToTransport", CardWidget::Toggle), "Follow transport")}),
-        lane("beat", "Whole beat",
-             {param("density", CardWidget::Knob), param("chance", CardWidget::Knob),
-              param("variation", CardWidget::Knob), param("swing", CardWidget::Knob)}),
+        lane("hero", "Whole beat", {param("density", CardWidget::Knob), param("chance", CardWidget::Knob)}),
+        lane("shape", "Feel", {param("variation", CardWidget::Knob), param("swing", CardWidget::Knob)}),
         lane("time", "Time",
              {dimUnless(param("bpm", CardWidget::Knob), "syncToTransport", {"false"}),
               param("pattern", CardWidget::Knob)}),
