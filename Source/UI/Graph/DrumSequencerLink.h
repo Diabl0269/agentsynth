@@ -29,5 +29,7 @@ void takeKitsNowPlayed(GraphEditor& editor, bool recordUndo);
 
 /** The card's grid view, or null for any other card. */
 DrumSequencerCardView* drumSequencerViewOf(const ModuleComponent& card);
+/** Tells that view the card is letting go of its module; nothing for any other card. */
+void detachDrumSequencerView(const ModuleComponent& card);
 
 } // namespace synth::ui

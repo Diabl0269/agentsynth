@@ -95,6 +95,11 @@ void ModuleComponent::pollDrumSequencerCard() {
             apply();
     };
     hooks.audition = [kitOf](int pitch, float, bool on) { auditionPad(kitOf(), pitch, on); };
+    hooks.moduleIsLive = [card] {
+        const auto* node =
+            card != nullptr ? card->owner.getAudioEngine().getGraph().getNodeForId(card->nodeId) : nullptr;
+        return node != nullptr && card->isBoundTo(node->getProcessor());
+    };
     hooks.undoManager = undoManager;
     hooks.settings = owner.getModDot().host.appProperties;
     view->setHooks(std::move(hooks));

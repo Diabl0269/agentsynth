@@ -39,6 +39,11 @@ DrumSequencerCardView* drumSequencerViewOf(const ModuleComponent& card) {
     return body != nullptr ? dynamic_cast<DrumSequencerCardView*>(body->findView(CardView::DrumGrid)) : nullptr;
 }
 
+void detachDrumSequencerView(const ModuleComponent& card) {
+    if (auto* view = drumSequencerViewOf(card))
+        view->detach();
+}
+
 // Without a record the cable is part of a larger edit that also makes the card (the port panel's new module), so its
 // rows are there from its first frame; a cable drawn between two cards that stand there folds them in.
 void takeKitsNowPlayed(GraphEditor& editor, bool recordUndo) {

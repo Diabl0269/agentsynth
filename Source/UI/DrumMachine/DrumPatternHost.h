@@ -30,6 +30,8 @@ struct DrumPatternHost {
     std::function<void(DrumHeightStage)> heightMoved;
     /** The page, the grid's length or the picked drum changed. */
     std::function<void()> changed;
+    /** The keyboard's cell went to another page than the one shown, so the grid is about to turn to it. */
+    std::function<void()> pageTurnedByKeys;
     /** How strongly the hit at (pitch, step) shows, 1 at rest: below 1 for one the playing pass skips. */
     std::function<float(int pitch, int step)> hitShare;
     std::function<const std::vector<AddedHit>&()> addedHits;
