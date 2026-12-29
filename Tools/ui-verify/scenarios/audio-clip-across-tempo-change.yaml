@@ -1,0 +1,33 @@
+# Bug: in a song whose tempo changes, an audio clip crossing the change was drawn evenly along its length and a stretch
+# drag measured it at one tempo, so sounds sat off the beat they were heard on and the clip stretched by the wrong share.
+#
+# What a user does: opens a project at 120 bpm with 60 bpm from bar 3 (beat 8) and one audio clip on beats 4 to 12 (6 s
+# of audio, a burst every second), then Option-drags its right edge to beat 16 (10 s of song: 167%). Before the change a
+# burst comes every two beats, after it every beat. The held drag and the dropped clip must look the same. The lane shows
+# 24 px per beat from its left edge at the default zoom.
+record: true
+save_project: end
+steps:
+  - copyFixture: {name: tempo-change-clip.agsproj}
+  - openProject: {path: "${SCRATCH}/tempo-change-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipAudio: "Clicks:Audio/clicks.wav,0.000,8.000,-", within_ms: 2000}
+  - expect: {id: timelineClipPitches, waveformSource: peaks, within_ms: 3000}
+  - screenshot: {name: 1-across-the-change}
+  - mouseDown: {id: timelineClipLaneArea, x: 287, y: 28, mods: alt}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 336, y: 28, mods: alt}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 384, y: 28, mods: alt}
+  - expect: {id: timelineClipPitches, sizingReadout: "167%", within_ms: 1000}
+  - screenshot: {name: 2-stretch-held}
+  - mouseUp: {id: timelineClipLaneArea, x: 384, y: 28, mods: alt}
+  - wait: {}
+  - expect: {id: timelineClipPitches, contains: {clipAudio: ",12.000,Audio/clicks.wav@0.000*0.600"}, within_ms: 5000}
+  - screenshot: {name: 3-stretched}
+  - mark: {check: 1, name: stretched}
+  - key: {keys: cmd+z}
+  - expect: {id: timelineClipPitches, clipAudio: "Clicks:Audio/clicks.wav,0.000,8.000,-", within_ms: 3000}
+  - screenshot: {name: 4-undone}

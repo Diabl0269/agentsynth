@@ -49,6 +49,20 @@ bool readNote(const juce::var& v, melody::CutNote& note) {
     return true;
 }
 
+// [[startSec, endSec], ...]
+bool readHeard(const juce::var& v, std::vector<std::pair<double, double>>& out) {
+    const auto* spans = v.getArray();
+    if (spans == nullptr || spans->size() > TimelineDoc::kMaxNotesPerClip)
+        return false;
+    for (const auto& item : *spans) {
+        const auto* a = item.getArray();
+        if (a == nullptr || a->size() != 2 || !isNumber(a->getReference(0)) || !isNumber(a->getReference(1)))
+            return false;
+        out.emplace_back(static_cast<double>(a->getReference(0)), static_cast<double>(a->getReference(1)));
+    }
+    return true;
+}
+
 bool readSettings(const juce::var& v, melody::TakeFixSettings& out) {
     const auto* o = v.getDynamicObject();
     if (o == nullptr || !readBool(*o, "tuning", out.correctTuning) || !readBool(*o, "cleanUp", out.cleanUp) ||
@@ -80,6 +94,13 @@ bool isValidHumTake(const melody::HumTake& take) {
         return within(n.startSec, 0.0, kMaxTakeSeconds) && within(n.endSec, n.startSec, kMaxTakeSeconds) &&
                n.endSec > n.startSec && within(n.midi, 0.0, 127.0) && within(n.rmsDb, -400.0, 100.0);
     };
+    const auto validSpan = [](const std::pair<double, double>& span) {
+        return within(span.first, 0.0, kMaxTakeSeconds) && within(span.second, span.first, kMaxTakeSeconds) &&
+               span.second > span.first;
+    };
+    if (!take.heard.empty() &&
+        (take.heard.size() != take.notes.size() || !std::all_of(take.heard.begin(), take.heard.end(), validSpan)))
+        return false;
     const auto& s = take.settings;
     return !take.notes.empty() && take.notes.size() <= (size_t)TimelineDoc::kMaxNotesPerClip &&
            within(take.secondsPerBeat, kMinSecondsPerBeat, kMaxSecondsPerBeat) && take.lengthBeats > 0.0 &&
@@ -99,6 +120,12 @@ void writeClipHumTake(juce::DynamicObject& obj, const Clip& clip) {
     o->setProperty("lengthBeats", clip.humTake->lengthBeats);
     o->setProperty("settings", settingsVar(clip.humTake->settings));
     o->setProperty("notes", notes);
+    if (!clip.humTake->heard.empty()) {
+        juce::Array<juce::var> heard;
+        for (const auto& [start, end] : clip.humTake->heard)
+            heard.add(juce::Array<juce::var>{start, end});
+        o->setProperty("heard", heard);
+    }
     obj.setProperty("humTake", juce::var(o.get()));
 }
 
@@ -120,6 +147,8 @@ void readClipHumTake(const juce::DynamicObject& obj, Clip& clip) {
             return;
         take.notes.push_back(note);
     }
+    if (o->hasProperty("heard") && !readHeard(o->getProperty("heard"), take.heard))
+        return;
     if (isValidHumTake(take))
         clip.humTake = std::make_shared<const melody::HumTake>(std::move(take));
 }

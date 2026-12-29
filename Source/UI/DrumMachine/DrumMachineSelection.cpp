@@ -243,7 +243,7 @@ void DrumMachineComponent::removeSelectedHits() {
     clearSelection();
     if (ids.empty())
         return;
-    record([this, ids] {
+    record([this, ids](synth::ClipId) {
         for (const auto id : ids)
             doc_->removeNote(id);
     });

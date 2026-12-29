@@ -137,7 +137,7 @@ void DrumMachineComponent::applyRowMenuChoice(int pitch, int itemId) {
 }
 
 void DrumMachineComponent::showRowMenu(int pitch, std::optional<juce::Rectangle<int>> screenAnchor) {
-    if (!clipId_.isValid())
+    if (!isOpen())
         return;
     juce::Component::SafePointer<DrumMachineComponent> safe(this);
     auto choose = [safe, pitch](int result) {
@@ -156,7 +156,7 @@ void DrumMachineComponent::showRowMenu(int pitch, std::optional<juce::Rectangle<
 // row the Alt+arrow actions would change, placed at the name or the focused cell.
 bool DrumMachineComponent::showContextMenuForKeyboardFocus() {
     const int pitch = keyboardRowPitch();
-    if (!clipId_.isValid() || pitch < 0)
+    if (!isOpen() || pitch < 0)
         return false;
     auto* focused = tabWalk_->currentFocus();
     const auto anchor = labels_.controlOf(focused).has_value() ? focused->getScreenBounds()
@@ -168,7 +168,7 @@ bool DrumMachineComponent::showContextMenuForKeyboardFocus() {
 // The recolour key: the row the keyboard means. Without a kit there is no pad to colour, so the key goes on upwards.
 bool DrumMachineComponent::openColourForKeyboardFocus() {
     const int pitch = keyboardRowPitch();
-    if (!hasKit_ || !clipId_.isValid() || pitch < 0 || kitRows_.shownPadsOn(pitch).empty())
+    if (!hasKit_ || !isOpen() || pitch < 0 || kitRows_.shownPadsOn(pitch).empty())
         return openColourForFocusedComponent(getParentComponent());
     const auto* name = labels_.getNameButton(pitch);
     openRowColourPicker(pitch, name != nullptr ? std::make_optional(name->getScreenBounds()) : std::nullopt);

@@ -88,7 +88,9 @@ public:
     WaveformMorph& morph() noexcept { return morph_; }
 
 private:
-    synth::Clip drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect, juce::Rectangle<int> restingRect) const;
+    /** `playRate` comes out as file seconds per second of song, not 1 while a stretch is previewed. */
+    synth::Clip drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect, juce::Rectangle<int> restingRect,
+                            double& playRate) const;
     std::vector<synth::ClipId> processable(const std::vector<synth::ClipId>& ids) const;
     bool run(bool reverse, const std::vector<synth::ClipId>& ids);
     bool applyPitch(const std::vector<synth::ClipId>& ids, double value, bool absolute);
