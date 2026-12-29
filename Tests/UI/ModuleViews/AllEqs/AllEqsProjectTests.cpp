@@ -3,9 +3,21 @@
 
 #include "AllEqsAppRig.h"
 #include "TestPaths.h"
-#include "UI/ModuleViews/EQWindow.h"
 
 using AppRig = synth::test::AllEqsAppRig;
+
+namespace {
+juce::Button* spectrumToggleIn(juce::Component& parent) {
+    for (auto* child : parent.getChildren()) {
+        if (auto* button = dynamic_cast<juce::Button*>(child);
+            button != nullptr && button->getButtonText() == "Show Spectrum")
+            return button;
+        if (auto* found = spectrumToggleIn(*child))
+            return found;
+    }
+    return nullptr;
+}
+} // namespace
 
 TEST(AllEqsInTheApp, AnotherProjectClosesItAlsoWithASwitchOnItsWay) {
     AppRig rig;
@@ -59,13 +71,17 @@ TEST_F(AllEqsKeyboardFocus, ItFollowsASwitchAndStaysOutOfTheWindowWhenItWasElsew
     rig.open(0);
     ASSERT_NE(rig.window().getComponent(), nullptr);
     const auto focused = [&](juce::Component& c) { return c.hasKeyboardFocus(true); };
-    rig.host().getBody()->getSpectrumToggle().grabKeyboardFocus();
-    if (!synth::test::waitUntil([&] { return focused(rig.host().getBody()->getSpectrumToggle()); }, 3000))
+    auto* toggle = spectrumToggleIn(*rig.window());
+    ASSERT_NE(toggle, nullptr);
+    toggle->grabKeyboardFocus();
+    if (!synth::test::waitUntil([&] { return focused(*toggle); }, 3000))
         GTEST_SKIP() << "this session gives test windows no keyboard focus";
     rig.host().showEq(rig.uuid(1));
     synth::test::flushMessageQueue();
     ASSERT_EQ(rig.host().getEditedEq(), rig.uuid(1));
-    EXPECT_TRUE(focused(rig.host().getBody()->getSpectrumToggle())) << "the matching control of the new body";
+    toggle = spectrumToggleIn(*rig.window());
+    ASSERT_NE(toggle, nullptr);
+    EXPECT_TRUE(focused(*toggle)) << "the matching control of the new body";
 
     juce::TextButton elsewhere("Main window");
     elsewhere.setBounds(0, 0, 80, 30);

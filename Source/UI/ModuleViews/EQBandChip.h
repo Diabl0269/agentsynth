@@ -1,11 +1,14 @@
 #pragma once
 
-#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <utility>
+
+namespace synth::eq {
+enum class BandType; // ParametricEQBandTypes.h
+}
 
 namespace synth::ui {
 
@@ -141,8 +144,8 @@ private:
 
     int band_;
     juce::String label_;
-    synth::eq::BandType type_ = synth::eq::BandType::Peak;
-    synth::eq::BandType fromType_ = synth::eq::BandType::Peak;
+    synth::eq::BandType type_;
+    synth::eq::BandType fromType_;
     FadeAmount glyphFade_{*this};
     bool on_ = true;
     bool soloed_ = false;
