@@ -305,6 +305,7 @@ const BlockTimeInfo& TransportService::tick(int numSamples) {
 
     if (playing && numSamples > 0) {
         std::int64_t endSample = samplePosition + numSamples;
+        bool atLoopStart = false;
         currentBlock.endPpq = tempoMap.beatFromSample(endSample);
 
         if (looping && loopEndPpq > loopStartPpq) {
@@ -321,11 +322,14 @@ const BlockTimeInfo& TransportService::tick(int numSamples) {
                 else
                     currentBlock.wrapsAtBlockEnd = true;
                 endSample = loopStartSample + (endSample - loopEndSample) % loopLength;
+                atLoopStart = endSample == loopStartSample;
             }
         }
 
         samplePosition = endSample;
-        ppqPosition = tempoMap.beatFromSample(samplePosition);
+        // On the loop start the beat is the loop's own, as after a locate: read back from a sample that was rounded up,
+        // it would lie past the loop start, and what starts exactly there would be skipped.
+        ppqPosition = atLoopStart ? loopStartPpq : tempoMap.beatFromSample(samplePosition);
         if (map.hasTempoChanges())
             averageBlockTempo(currentBlock, ppqPosition);
     } else {

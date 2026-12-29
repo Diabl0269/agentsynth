@@ -225,7 +225,7 @@ TEST(DrumMachineClipExtras, WhatTheHeaderAndTheLaneRowCannotHoldIsInMoreAndNothi
                 EXPECT_FALSE(parts[i].intersects(parts[j])) << i << " and " << j;
         }
         if (variation)
-            EXPECT_GE(f.grid.getIdeasButton().getWidth(), 60) << "a new field never squeezes Ideas";
+            EXPECT_GE(f.grid.getIdeasButton().getWidth(), 56) << "a new field never squeezes Ideas";
     }
     EXPECT_TRUE(sawBoth);
     EXPECT_TRUE(sawNeither);

@@ -1,6 +1,6 @@
 // The note exactly at the loop start sounds once on every pass, wherever the wrap falls in a block: inside it, on its
 // last sample, or exactly at its end, and also when the loop start is no whole number of samples, so the pass starts at
-// the sample rounded up from it.
+// the nearest sample. A note exactly at the loop end belongs to what follows the loop and never sounds.
 
 #include "TimelineMidiSourceTestHelpers.h"
 
@@ -15,11 +15,13 @@ struct Passes {
     int folds = 0;
     int foldsAtBlockEnd = 0;
     int downbeats = 0;
+    int pastTheEnd = 0;
 };
 
 Passes playPasses(const LoopCase& c, int folds) {
     Doc doc;
     doc.doc.addNote(doc.clipId, makeNote(c.startBeat, 36, 0.1));
+    doc.doc.addNote(doc.clipId, makeNote(c.startBeat + c.lengthBeats, 38, 0.1));
     const auto snapshot = doc.snapshot();
     Harness h;
     h.transport.setBpm(c.bpm);
@@ -27,8 +29,10 @@ Passes playPasses(const LoopCase& c, int folds) {
     EXPECT_TRUE(h.transport.play());
     Passes out;
     const auto render = [&] {
-        for (const auto& e : h.renderBlock(snapshot.get(), c.block))
-            out.downbeats += e.isNoteOn ? 1 : 0;
+        for (const auto& e : h.renderBlock(snapshot.get(), c.block)) {
+            out.downbeats += e.isNoteOn && e.pitch == 36 ? 1 : 0;
+            out.pastTheEnd += e.isNoteOn && e.pitch == 38 ? 1 : 0;
+        }
         const auto& info = h.transport.getCurrentBlockInfo();
         out.foldsAtBlockEnd += info.wrapsAtBlockEnd ? 1 : 0;
         out.folds += info.wrapsAtBlockEnd || info.loopWrapSample >= 0 ? 1 : 0;
@@ -53,6 +57,8 @@ TEST(TimelineMidiSourceDownbeat, SoundsOncePerPassWhereverTheLoopEndFallsInABloc
                     const auto passes = playPasses({bpm, start, length, block}, 60);
                     atBlockEnd += passes.foldsAtBlockEnd;
                     EXPECT_EQ(passes.downbeats, passes.folds + 1)
+                        << bpm << " bpm, loop from " << start << " for " << length << " beats, block " << block;
+                    EXPECT_EQ(passes.pastTheEnd, 0)
                         << bpm << " bpm, loop from " << start << " for " << length << " beats, block " << block;
                 }
     EXPECT_GT(atBlockEnd, 100) << "the sweep must reach loops that end exactly on a block's end";
