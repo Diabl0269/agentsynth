@@ -59,8 +59,8 @@ tinted by how wide the copies sit. Brightness follows the grain's window and its
 - **Motion**: grains fade and grow in and out, and stay at least 160 ms; a note's read line and its Spray stretch ease
   in and out with it. 30 frames a second only while something
   sounds; none when silent, off screen or in another mode, and none after the engine stops publishing for 0.3 s. At
-  most 96 lenses are drawn, the loudest. Under Reduce Motion (or Animations off) a grain appears, holds still and
-  leaves, for at least 250 ms.
+  most 96 lenses are drawn, the loudest. Under Reduce Motion (or Animations off) a grain appears at one size and
+  brightness and leaves without a fade, for at least 250 ms; its reading dot still moves.
 - **Painting**: the card's live layer, under the modulation rings, so a frame re-renders nothing
   ([`rendering.md`](../layout/rendering.md#modulation-rings-draw-over-the-cards-picture)). The Start and End handles
   and the Start-past-End notice are drawn again on top. The picture is display only and adds no Tab stop.
