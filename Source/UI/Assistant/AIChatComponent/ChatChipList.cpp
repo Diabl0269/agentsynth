@@ -182,6 +182,7 @@ void ChatChipList::setItems(const std::vector<Item>& items) {
         addAndMakeVisible(*raw);
         next.push_back(std::move(row));
     }
+    bool removed = false;
     auto old = std::move(rows_);
     rows_ = std::move(next);
     for (auto& row : old) {
@@ -191,8 +192,10 @@ void ChatChipList::setItems(const std::vector<Item>& items) {
         auto ghost = std::make_unique<synth::ui::FadeOutPicture>();
         addChildComponent(*ghost);
         ghost->capture(*row);
-        if (ghost->play())
+        if (ghost->play()) {
             leaving_.push_back(std::move(ghost));
+            removed = true;
+        }
     }
     // The keys move before the row that had them is destroyed, so no other component is handed them first.
     if (focused >= 0 && indexOfFocus() < 0 && !rows_.empty()) {
@@ -214,8 +217,13 @@ void ChatChipList::setItems(const std::vector<Item>& items) {
         return;
     }
     apply(0.0f);
+    // A leaving row has faded before its neighbours close up, so its words never sit over theirs.
+    const double wait = removed ? synth::ui::FadeVisibility::kFadeOutMs : 0.0;
     glide_.start(
-        updater_, ms, synth::ui::easeOutCubic,
+        updater_, wait + ms,
+        [wait, ms](float t) {
+            return synth::ui::easeOutCubic(juce::jlimit(0.0f, 1.0f, (float)((t * (wait + ms) - wait) / ms)));
+        },
         [this, heightBefore, height](float t) {
             setSize(kWidth, heightBefore + juce::roundToInt((float)(height - heightBefore) * t));
             apply(t);

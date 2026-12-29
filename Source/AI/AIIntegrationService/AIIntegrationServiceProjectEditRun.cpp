@@ -355,8 +355,7 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
             if (auto* op = ops->getReference(i).getDynamicObject();
                 op != nullptr && opName != "writeLane" && op->hasProperty("nodeId")) {
                 op->removeProperty("nodeId");
-                out.notes.push_back(
-                    {PlanNote::Kind::Repaired, {}, "a stray module id on a " + opName + " operation was left out"});
+                out.notes.push_back({PlanNote::Kind::Repaired, {}, "a stray module id was left out of a step"});
             }
             // A Drum Kit or Sampler shapes its own sound, so TimelineOps refuses an "envelope" on its track; a small
             // model adds one anyway. The track is what was asked for, so the envelope is left out.
