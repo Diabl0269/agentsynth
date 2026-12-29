@@ -183,7 +183,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
                   "timeDiv"},
         {"Distortion", "bypassed, drive, dualIO, mix, muted, outputLevel, oversampling, pan, type"},
         {"Drum Kit",
-         "bypassed, clapDecay, clapLevel, clapRecorded, clapTune, closedDecay, cowbellDecay, "
+         "bypassed, clapDecay, clapLevel, clapRecorded, clapTune, clipDensity, clipVariation, closedDecay, "
+         "cowbellDecay, "
          "cowbellLevel, cowbellRecorded, cowbellTune, cymbalDecay, cymbalLevel, cymbalRecorded, "
          "cymbalTune, dualIO, followSongKey, hatLevel, hatRecorded, hatTune, kickDecay, kickLevel, kickRecorded, "
          "kickTune, level, muted, openDecay, pad10Decay, pad10Level, pad10Start, pad10Tune, pad11Decay, "
