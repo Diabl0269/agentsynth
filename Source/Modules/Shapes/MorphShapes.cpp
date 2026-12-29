@@ -48,6 +48,34 @@ void blendWeights3D(const float* xs, const float* ys, const float* zs, int count
         out[s] /= sum;
 }
 
+void blendWeightsAt(const ShapeAxes& axes, int count, float x, float y, std::optional<float> z,
+                    const ExtraCursor& extra, float* out) noexcept {
+    const unsigned mask = z.has_value() ? effectiveMask(extra.mask, count) : 0u;
+    if (mask == 0u) {
+        if (z.has_value())
+            blendWeights3D(axes.x, axes.y, axes.z, count, x, y, *z, out);
+        else
+            blendWeights(axes.x, axes.y, count, x, y, out);
+        return;
+    }
+    float sum = 0.0f;
+    for (int s = 0; s < count; ++s) {
+        const float dx = x - axes.x[s];
+        const float dy = y - axes.y[s];
+        const float dz = *z - axes.z[s];
+        float squared = dx * dx + dy * dy + dz * dz;
+        for (int k = 0; k < kExtraDirections; ++k)
+            if (mask & (1u << k)) {
+                const float de = extra.value[(size_t)k] - axes.extra[(size_t)k][s];
+                squared += de * de;
+            }
+        out[s] = 1.0f / std::pow(juce::jmax(kMinDistance, std::sqrt(squared)), kDistancePower);
+        sum += out[s];
+    }
+    for (int s = 0; s < count; ++s)
+        out[s] /= sum;
+}
+
 bool hasReadableCurve(const juce::var& v) {
     const auto* obj = v.getDynamicObject();
     if (obj == nullptr)

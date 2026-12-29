@@ -288,3 +288,14 @@ TEST(CardBodyLaneGeometry, AStoredNudgeMovesALiveControlByExactlyItsOffsetHeldOn
     EXPECT_EQ(cellOf(baseView, "time")->packed, cell->packed) << "a nudge never changes the packing";
     EXPECT_EQ(baseView.cardWidth, movedView.cardWidth);
 }
+
+// Regression test for FRO3204: a column re-rounded by a pixel made every control in the swap blink.
+TEST(CardBodyGeometry, ANudgeByAPixelOrTwoIsNotAMove) {
+    const juce::Rectangle<int> cell{100, 40, 56, 80};
+    EXPECT_FALSE(synth::cardbody::movedCell(cell, cell));
+    EXPECT_FALSE(synth::cardbody::movedCell(cell, cell.translated(1, -2)));
+    EXPECT_FALSE(synth::cardbody::movedCell(cell, cell.withWidth(57)));
+    EXPECT_TRUE(synth::cardbody::movedCell(cell, cell.translated(3, 0)));
+    EXPECT_TRUE(synth::cardbody::movedCell(cell, cell.translated(0, 86)));
+    EXPECT_TRUE(synth::cardbody::movedCell(cell, cell.withHeight(96)));
+}

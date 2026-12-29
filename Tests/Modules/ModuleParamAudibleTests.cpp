@@ -92,6 +92,23 @@ juce::File testWav() {
     return file;
 }
 
+/** Every shape at its own place on Morph 4, 5 and 6, so moving any one of them changes the blend. */
+template <typename Shapes>
+void spreadOverDirections(Shapes& shapes) {
+    while (shapes.size() < 7)
+        shapes.push_back(shapes.front());
+    for (size_t i = 0; i < shapes.size(); ++i) {
+        shapes[i].position.resize(6, 0.5f);
+        for (size_t axis = 3; axis < 6; ++axis)
+            shapes[i].position[axis] = i == axis ? 1.0f : 0.0f;
+    }
+}
+
+void turnDirectionsOn(juce::AudioProcessor& m) {
+    for (const auto* id : {"morph3d", "morph4d", "morph5d", "morph6d"})
+        set(m, id, 1);
+}
+
 std::vector<Variant> envelopeVariants() {
     std::vector<Variant> v;
     v.push_back(plain("sustain dips", [](juce::AudioProcessor& m) { set(m, "sustain", 0.3f); }));
@@ -140,6 +157,14 @@ std::vector<Variant> effectVariants(const std::string& type) {
                 shapes.shapes[i].position[2] = i == 0 ? 0.0f : 1.0f;
             }
             filter.setCustomShapes(shapes);
+        }));
+        v.push_back(plain("custom type, Morph 4 to 6", [](juce::AudioProcessor& m) {
+            set(m, "filterType", 7);
+            auto& filter = dynamic_cast<FilterModule&>(m);
+            auto shapes = filter.getCustomShapes();
+            spreadOverDirections(shapes.shapes);
+            filter.setCustomShapes(shapes);
+            turnDirectionsOn(m);
         }));
         v.push_back(Variant{"pitch patched",
                             [](juce::AudioProcessor& m) { set(m, "keyTrack", 50); },
@@ -229,6 +254,20 @@ std::vector<Variant> controlVariants(const std::string& type) {
             list.shapes.push_back(
                 {"high", synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::RampDown), {0.9f, 0.9f, 1.0f}});
             dynamic_cast<LFOModule&>(m).setCustomShapes(list);
+        }));
+        v.push_back(plain("custom, Morph 4 to 6", [](juce::AudioProcessor& m) {
+            set(m, "mode", 0);
+            set(m, "shape", LFOModule::kCustomShapeIndex);
+            synth::LfoCustomShapes list;
+            for (int i = 0; i < 7; ++i)
+                list.shapes.push_back(
+                    {"s" + juce::String(i),
+                     synth::LfoCustomWave::preset(i % 2 == 0 ? synth::LfoCustomWave::Preset::RampUp
+                                                             : synth::LfoCustomWave::Preset::RampDown),
+                     {0.5f, 0.5f}});
+            spreadOverDirections(list.shapes);
+            dynamic_cast<LFOModule&>(m).setCustomShapes(list);
+            turnDirectionsOn(m);
         }));
         v.push_back(plain("Hz, retrig", [](juce::AudioProcessor& m) {
             set(m, "mode", 0);

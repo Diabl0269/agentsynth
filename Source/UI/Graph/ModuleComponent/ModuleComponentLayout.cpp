@@ -95,9 +95,25 @@ void ModuleComponent::updateLayout() {
         setSize(cardWidth, juce::jmax(getHeight(), 100));
 
     const int bodyHeight = layoutDefaultContent(/*apply*/ false);
+    if (heightGlide_ != nullptr)
+        heightGlide_->aimWidth(cardWidth);
     setSize(cardWidth, heightGlide_ ? heightGlide_->heightFor(std::max(100, bodyHeight))
                                     : std::max(100, bodyHeight)); // the Macros bank's count glides
     resized();
+    // A width still gliding: the body stays laid out at the final width under the drawn edge.
+    if (const auto held = heightGlide_ != nullptr ? heightGlide_->heldSize() : std::nullopt) {
+        layoutHeld_ = true;
+        setSize(held->x, held->y);
+    }
+}
+
+// The neighbours move once, for the size the card ends at: a growth asks now, a shrink when the glide has landed.
+void ModuleComponent::makeRoomAtFinalSize() {
+    const auto drawn = juce::Point<int>(getWidth(), getHeight());
+    const auto target = heightGlide_ != nullptr && heightGlide_->isGliding() ? heightGlide_->targetSize() : drawn;
+    setSize(std::max(drawn.x, target.x), std::max(drawn.y, target.y));
+    owner.handleModuleResized(this);
+    setSize(drawn.x, drawn.y);
 }
 
 void ModuleComponent::layOutAtWidth(int width) {
@@ -114,43 +130,46 @@ synth::CardHeightGlide& ModuleComponent::heightGlideForTest() {
     return *heightGlide_;
 }
 
-// A Macros bank's height change glides (CardHeightGlide), and so does a Dual I/O change's (its jacks glide with it).
-// The neighbours are asked for room as the card is measured at its final height (a growth when the glide starts or is
-// re-aimed higher), and again when it has landed; the routings left on the jacks that vanished go at once. Every other
-// card, and a bank off screen, lands at once like updateLayout().
+// A Macros bank's height change glides (CardHeightGlide), and so does a Dual I/O change's (its jacks glide with it),
+// and any card's width change (a lane that gains or loses a column). The neighbours are asked for room as the card is
+// measured at its final size (a growth when the glide starts or is re-aimed larger), and again when it has landed; the
+// routings left on the jacks that vanished go at once. Any other change, and a card off screen, lands at once like
+// updateLayout().
 bool ModuleComponent::updateLayoutGliding() {
-    if (getType(module) != ModuleType::MacroControl && getType(module) != ModuleType::ParametricEQ &&
-        (dualIOGlide_ == nullptr || !dualIOGlide_->isCapturing())) {
-        updateLayout();
-        return false;
-    }
-    auto& glide = heightGlideForTest();
-    const int from = getHeight();
-    const int aimedBefore = glide.isGliding() ? glide.targetHeight() : from;
+    const bool tallCard = getType(module) == ModuleType::MacroControl || getType(module) == ModuleType::ParametricEQ ||
+                          (dualIOGlide_ != nullptr && dualIOGlide_->isCapturing());
+    const bool gliding = heightGlide_ != nullptr && heightGlide_->isGliding();
+    const auto from = juce::Point<int>(getWidth(), getHeight());
+    const auto aimedBefore = gliding ? heightGlide_->targetSize() : from;
     updateLayout();
-    auto makeRoomAt = [this](int finalHeight) {
-        const int drawn = getHeight();
-        setSize(getWidth(), finalHeight);
-        owner.handleModuleResized(this);
-        setSize(getWidth(), drawn);
-    };
-    if (glide.isGliding()) { // a measure re-aimed it, or an earlier one began it
-        if (glide.targetHeight() > aimedBefore)
-            makeRoomAt(glide.targetHeight());
+    if (heightGlide_ != nullptr && heightGlide_->isGliding()) { // a measure re-aimed it, or an earlier one began it
+        const auto target = heightGlide_->targetSize();
+        if (target.x > aimedBefore.x || target.y > aimedBefore.y)
+            makeRoomAtFinalSize();
         return true;
     }
-    const int to = getHeight();
-    if (from == to || !glide.canGlide())
+    const auto to = juce::Point<int>(getWidth(), getHeight());
+    if (from == to || (!tallCard && from.x == to.x) || !heightGlideForTest().canGlide())
         return false;
-    if (to > from)
-        owner.handleModuleResized(this); // measured at the final height
+    if (to.x > from.x || to.y > from.y)
+        owner.handleModuleResized(this); // measured at the final size
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
-    glide.begin(from, to, [safeThis] {
-        if (safeThis != nullptr)
+    layoutHeld_ = from.x != to.x; // the body keeps the final layout while the drawn edge travels
+    heightGlide_->beginSize(
+        from, to,
+        [safeThis] {
+            if (safeThis != nullptr && safeThis->layoutHeld_)
+                safeThis->owner.notifyModuleContentChanged();
+        },
+        [safeThis] {
+            if (safeThis == nullptr)
+                return;
+            if (std::exchange(safeThis->layoutHeld_, false))
+                safeThis->resized();
             safeThis->owner.handleModuleResized(safeThis.getComponent());
-    });
-    if (to < from)
-        owner.handleModuleResized(this); // drawn at the old height: only the routings go now
+        });
+    if (to.x < from.x || to.y < from.y)
+        owner.handleModuleResized(this); // drawn at the old size: only the routings go now
     return true;
 }
 

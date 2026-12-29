@@ -25,7 +25,7 @@ constexpr int kOscillatorRevision = 4;
 constexpr int kSamplerRevision = 6; // earlier 5: Start and End knobs in a time lane (SamplerRegionUpgrade)
 constexpr int kDrumKitRevision = 4;
 constexpr int kWavetableRevision = 4; // earlier 3: no FM, FM Ratio; 2: the first lane was titled "Hero"
-constexpr int kLfoRevision = 5;       // earlier: the synced Rate as a box, or the old grid with a switch
+constexpr int kLfoRevision = 6;       // earlier 5: no Morph 4..6; then the synced Rate as a box, or the old grid
 
 CardLayout layoutOf(std::vector<CardSection> sections) {
     CardLayout layout;
@@ -147,8 +147,10 @@ CardLayout malletLayout() {
 // sliders move the same parameters but never stand in for the knobs, so the cables and mod dots stay on them. The map,
 // its Edit shapes button and its pill are card chrome under the curve editor (MorphShapesCard).
 CardSection morphLane() {
-    auto morph =
-        lane("custom", "Morph", {param("morphX"), param("morphY"), showWhen(param("morphZ"), "morph3d", {"true"})});
+    auto morph = lane("custom", "Morph",
+                      {param("morphX"), param("morphY"), showWhen(param("morphZ"), "morph3d", {"true"}),
+                       showWhen(param("morph4"), "morph4d", {"true"}), showWhen(param("morph5"), "morph5d", {"true"}),
+                       showWhen(param("morph6"), "morph6d", {"true"})});
     morph.visibleWhen = CardCondition{"shape", {"Custom"}, CardConditionEffect::Show};
     return morph;
 }
@@ -220,7 +222,9 @@ void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
     defaults.add("Drum Kit", drumKitLayout(), kDrumKitRevision);
     defaults.add("Pluck", pluckLayout(), kLaneRevision);
     defaults.add("Mallet", malletLayout(), kLaneRevision);
-    defaults.add("LFO", lfoLayout(), kLfoRevision, {lfoDepthRule()});
+    auto lfoRules = morphDirectionRules({});
+    lfoRules.push_back(lfoDepthRule());
+    defaults.add("LFO", lfoLayout(), kLfoRevision, std::move(lfoRules));
     defaults.add("Wavetable", wavetableLayout(), kWavetableRevision, {dimWithoutFm()});
 }
 
