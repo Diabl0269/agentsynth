@@ -677,7 +677,7 @@ reference: [`lfo.md`](lfo.md).
 - **Parameters**: `run`, `bpm`, `syncToTransport`, `pattern` (1–8), `density`, `chance`, `variation`, `swing`; all but the first and third take a cable.
 - **State**: the patterns, each drum's own Density and Chance, and the seed for Variation.
 - **Width**: DOUBLE (560 px).
-- **Card**: the drum machine's grid on the picked pattern, over Whole beat and Time lanes: [drum-sequencer.md](drum-sequencer.md#the-card).
+- **Card**: the drum machine's grid on the picked pattern, over Whole beat, Feel and Time lanes: [drum-sequencer.md](drum-sequencer.md#the-card).
 
 ## Sample & Hold Module
 - **Source file**: `Source/Modules/SampleHoldModule.h`

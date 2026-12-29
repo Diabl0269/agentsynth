@@ -30,10 +30,12 @@ public:
     void beginCursorGesture() override;
     void endCursorGesture() override;
     bool is3D() const override;
-    float getCursorDepth() const override;
-    void setCursorDepth(float depth) override;
-    void beginDepthGesture() override;
+    float getCursorDepth(int axis = 0) const override;
+    void setCursorDepth(float depth, int axis = 0) override;
+    void beginDepthGesture(int axis = 0) override;
     void endDepthGesture() override;
+    unsigned directionsOn() const override;
+    void setDirectionOn(int direction, bool on) override;
 
     /** The name the window title carries; the card refreshes it before opening. */
     void setModuleName(juce::String name) { moduleName_ = std::move(name); }
@@ -56,6 +58,7 @@ private:
     bool editOpen_ = false;
     bool cursorGestureOpen_ = false;
     bool depthGestureOpen_ = false;
+    int depthAxis_ = 0; // the hidden axis the open depth gesture is on
     // AppUndoManager::Gesture each, while that gesture is open
     std::shared_ptr<void> cursorUndo_;
     std::shared_ptr<void> depthUndo_;

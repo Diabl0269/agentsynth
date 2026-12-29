@@ -281,6 +281,7 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
           -DAGENTSYNTH_AUTOMATION=OFF \
+          -DAGENTSYNTH_RELEASE_BUILD=ON \
           -DSYNTH_MARKETING_VERSION=${{ needs.version.outputs.version }} \
           -DSYNTH_BUILD_NUMBER=$(( ${{ github.run_number }} + ${{ vars.BUILD_NUMBER_OFFSET || 0 }} )) \
           -DSYNTH_SPARKLE_PUBLIC_KEY="${{ vars.SPARKLE_PUBLIC_KEY }}" \

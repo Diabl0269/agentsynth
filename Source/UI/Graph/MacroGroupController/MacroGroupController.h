@@ -206,6 +206,9 @@ public:
     bool isMacroInSelection(const juce::String& macroId) const;
     /** Shift-click: adds the macro's members to the selection, or removes them when it is already all selected. */
     void toggleMacroInSelection(const juce::String& macroId);
+    /** A Cmd press on a name chip, neither a click nor a drag yet; empty drops it. */
+    void holdChipPress(const juce::String& macroId) { heldChipPress_ = macroId; }
+    const juce::String& heldChipPress() const noexcept { return heldChipPress_; }
     /** The node ids selecting the macro selects: its members, nested macros' too. Empty for an unknown macro. */
     std::vector<juce::AudioProcessorGraph::NodeID> macroSelectionIds(const juce::String& macroId) const;
     const synth::Macro* macroForNode(juce::AudioProcessorGraph::NodeID nodeId) const;
@@ -718,6 +721,7 @@ private:
     juce::String macroNestCandidate_;
     juce::String macroLeaveCandidate_;
     juce::String draggedMacroUnit_;
+    juce::String heldChipPress_;
     struct GroupDragUnit {
         juce::String macroId; // a whole macro, or empty for a loose node
         juce::String uuid;    // a loose node's uuid

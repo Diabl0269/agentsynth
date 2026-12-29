@@ -44,19 +44,21 @@ juce::String timeDisplayModeName(TimeDisplayMode mode) {
     case TimeDisplayMode::Bars:
         return "Bars and beats";
     case TimeDisplayMode::Time:
-        return "Minutes and seconds";
+        return "Time";
     case TimeDisplayMode::Both:
-        return "Bars and minutes";
+        return "Both bars and time";
     }
     return "Bars and beats";
 }
 
 bool timeDisplayShowsClock(TimeDisplayMode mode) noexcept { return mode != TimeDisplayMode::Bars; }
 
-juce::String formatClock(double seconds, bool tenths) {
+juce::String formatClock(double seconds, int decimals) {
     const double safe = std::isfinite(seconds) ? std::max(0.0, seconds) : 0.0;
-    const juce::int64 units = (juce::int64)std::llround(safe * (tenths ? 10.0 : 1.0));
-    const juce::int64 perSecond = tenths ? 10 : 1;
+    juce::int64 perSecond = 1;
+    for (int digit = 0; digit < decimals; ++digit)
+        perSecond *= 10;
+    const juce::int64 units = (juce::int64)std::llround(safe * (double)perSecond);
     const juce::int64 totalSeconds = units / perSecond;
     const juce::int64 hours = totalSeconds / 3600;
     const juce::int64 minutes = (totalSeconds / 60) % 60;
@@ -64,14 +66,14 @@ juce::String formatClock(double seconds, bool tenths) {
     juce::String text = hours > 0 ? juce::String(hours) + ":" + juce::String(minutes).paddedLeft('0', 2)
                                   : juce::String(minutes).paddedLeft('0', 2);
     text += ":" + juce::String(secs).paddedLeft('0', 2);
-    if (tenths)
-        text += "." + juce::String(units % 10);
+    if (decimals > 0)
+        text += "." + juce::String(units % perSecond).paddedLeft('0', decimals);
     return text;
 }
 
 juce::StringArray readoutLinesFor(TimeDisplayMode mode, const juce::String& barBeat, double positionSeconds,
                                   double songLengthSeconds) {
-    const auto clock = formatClock(positionSeconds, true) + " / " + formatClock(songLengthSeconds, false);
+    const auto clock = formatClock(positionSeconds, 1) + " / " + formatClock(songLengthSeconds, 0);
     switch (mode) {
     case TimeDisplayMode::Bars:
         return {barBeat};

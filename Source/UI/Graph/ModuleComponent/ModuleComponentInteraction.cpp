@@ -90,7 +90,8 @@ void ModuleComponent::reflectParameterValue(const juce::AudioProcessorParameter*
 // `screenAnchor` (screen coordinates) opens the menu beside a control that is not the slider itself (a morph map
 // slider), like showContextMenu's.
 void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* param,
-                                                std::optional<juce::Rectangle<int>> screenAnchor) {
+                                                std::optional<juce::Rectangle<int>> screenAnchor,
+                                                const std::function<void(juce::PopupMenu&)>& extraItems) {
     if (param == nullptr)
         return;
 
@@ -103,6 +104,10 @@ void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* para
     appendMidiLearnMenuItems(menu, param);
     synth::ui::cutoffsnap::appendMenuItems(menu, module, param, sliders[sliderParams.indexOf(param)]);
     synth::appendCardLayoutMenuItems(menu, owner, undoManager, nodeId, cardBody_.get(), param->paramID);
+    if (extraItems) {
+        menu.addSeparator();
+        extraItems(menu);
+    }
     // Through showContextMenuHook_, not showMenuAsync, so a test can capture the built menu headlessly.
     menuAnchor_ = screenAnchor;
     showContextMenuHook_(menu);

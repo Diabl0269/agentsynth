@@ -16,6 +16,7 @@
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/MacPeerDroppedKeyRelay.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Telemetry/UsageStatsChoice.h"
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeLaunch.h"
 #include "TestMode/TestModeParentWatch.h"
@@ -84,6 +85,11 @@ public:
         synth::applyKeychainPolicyForLaunch(getCommandLineParameterArray(),
                                             juce::SystemStats::getEnvironmentVariable(synth::kNoKeychainEnvVar, {}),
                                             juce::SystemStats::getEnvironmentVariable(synth::kNoAudioDeviceEnvVar, {}));
+
+        // Only a release build records and sends usage statistics; must be allowed before the window is built.
+#if AGENTSYNTH_RELEASE_BUILD
+        synth::telemetry::allowUsageStatsSendingForProcess(true);
+#endif
 
         // The fixed test account (no sign-in, no keychain) exists only in a build compiled with test mode, and must be
         // allowed before the window builds its AccountService.

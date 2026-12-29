@@ -314,7 +314,6 @@ juce::Rectangle<int> cellOf(const CardBodyItem& item) {
         rect = rect.getUnion(item.label->getBounds());
     return rect;
 }
-
 } // namespace
 
 CardBody::~CardBody() { *widgetsAlive_ = false; }
@@ -354,10 +353,41 @@ bool CardBody::isSwapGoverned(int item) const {
 // Before a re-read: the cell and visibility of every governed control.
 CardBody::SwapSnapshot CardBody::snapshotForSwap() const {
     SwapSnapshot snapshot;
+    snapshot.width = laidOutWidth_;
+    snapshot.ride = rideDx_;
     for (int i = 0; i < (int)plan_.items.size(); ++i)
         if (isSwapGoverned(i) && plan_.items[(size_t)i].widget->isVisible())
             snapshot.shown.push_back({i, cellOf(plan_.items[(size_t)i]), {}, {}, {}, {}});
     return snapshot;
+}
+
+bool CardBody::movedSince(const SwapSnapshot& snapshot, const SwapSnapshot::Part& part) const {
+    const auto& item = plan_.items[(size_t)part.item];
+    const auto now = cellOf(item);
+    if (item.section < 0 || (size_t)item.section >= plan_.sections.size())
+        return synth::cardbody::movedCell(part.rect, now);
+    const auto& section = plan_.sections[(size_t)item.section];
+    if (!section.outLane && !section.mode)
+        return synth::cardbody::movedCell(part.rect, now);
+    // Compared as laid out: a gliding card moves these with its edge (CardBodyRide.cpp), which is not a swap.
+    const int grown = laidOutWidth_ - snapshot.width;
+    if (section.mode && plan_.isModeSelector(part.item)) // on the left: the ride narrows it instead
+        return synth::cardbody::movedCell(part.rect.withWidth(part.rect.getWidth() - snapshot.ride + grown),
+                                          now.withWidth(now.getWidth() - rideDx_));
+    return synth::cardbody::movedCell(part.rect.translated(grown - snapshot.ride, 0), now.translated(-rideDx_, 0));
+}
+
+bool CardBody::underRidingLane(const SwapSnapshot& snapshot, juce::Rectangle<int> cell) const {
+    const int grown = laidOutWidth_ - snapshot.width;
+    if (grown <= 0)
+        return false;
+    for (const auto& section : plan_.sections)
+        if (section.outLane)
+            for (int index : section.items)
+                if (auto* widget = plan_.items[(size_t)index].widget; widget != nullptr && widget->isVisible())
+                    if (cell.getRight() > widget->getX() - rideDx_ - grown)
+                        return true;
+    return false;
 }
 
 // After the re-read has changed which controls show, and before the card shows it: a picture of each control
@@ -424,14 +454,15 @@ void CardBody::startSwapMotion(SwapSnapshot& snapshot, double containerMs) {
         }
         const bool nowShown = item.widget->isVisible() && plan_.isOnCard(part.item) && item.shown;
         const auto now = cellOf(item);
-        if (!nowShown || now != part.rect) {
+        const bool moved = movedSince(snapshot, part);
+        if (!nowShown || moved) {
             const auto axis = cm::axisFor(part.rect);
             if (!part.image.isNull())
                 leaving.push_back({part.image, part.widgetRect, axis});
             if (!part.captionImage.isNull())
                 leaving.push_back({part.captionImage, part.captionRect, axis});
         }
-        if (nowShown && now != part.rect)
+        if (nowShown && moved)
             arriving.push_back({item.widget, item.label, now});
     }
     for (int i = 0; i < (int)plan_.items.size(); ++i) {
@@ -440,7 +471,9 @@ void CardBody::startSwapMotion(SwapSnapshot& snapshot, double containerMs) {
         const auto& item = plan_.items[(size_t)i];
         const bool wasShown =
             std::any_of(snapshot.shown.begin(), snapshot.shown.end(), [i](const auto& part) { return part.item == i; });
-        if (!wasShown && item.widget->isVisible() &&
+        // Under the riding lane the edge itself reveals it (CardBodyRide.cpp): a picture growing there would
+        // sit on top of the lane.
+        if (!wasShown && item.widget->isVisible() && !(containerMs > 0.0 && underRidingLane(snapshot, cellOf(item))) &&
             std::find(takenOver.begin(), takenOver.end(), i) == takenOver.end())
             arriving.push_back({item.widget, item.label, cellOf(item)});
     }

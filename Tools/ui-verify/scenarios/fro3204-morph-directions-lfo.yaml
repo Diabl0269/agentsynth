@@ -1,0 +1,127 @@
+# Morph 4 on the LFO card with five shapes: + adds the bar out of the plot's right edge, a selected dot takes a place on
+# it, the ring moves toward it, the menu removes it, and + greys with the reason when the next direction needs more shapes.
+record: true
+save_project: FRO3204 morph directions
+steps:
+  - look: {motion: full}
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  # Two more shapes: a double-click on empty map space adds one.
+  - click: {id: "card:LFO 1 > morphMap", x: 125, y: 35, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:LFO 1 > morphMap", x: 45, y: 40, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:LFO 1 > 3D"}
+  - wait: {settleMs: 700}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - screenshot: {id: "card:LFO 1", name: deep-before}
+  - glide: {name: add-morph4, frames: 16, do: {click: {id: "card:LFO 1 > Add Morph 4"}}}
+  - wait: {settleMs: 700}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - screenshot: {id: "card:LFO 1", name: morph4-added}
+  - mark: {check: 1, name: morph4-added}
+  # A selected dot: the bars set that shape's place.
+  - click: {id: "card:LFO 1 > morphDot1"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 52, toX: 5, toY: 44}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: dot-step-1}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 44, toX: 5, toY: 34}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: dot-step-2}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 34, toX: 5, toY: 24}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: dot-step-3}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 24, toX: 5, toY: 14}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: dot-step-4}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 14, toX: 5, toY: 8}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: dot-step-5}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - wait: {settleMs: 600}
+  - wait: {settleMs: 700}
+  - screenshot: {id: "card:LFO 1", name: dot-morph4}
+  - mark: {check: 2, name: dot-morph4}
+  # The ring: moving it toward the dot's value raises that shape's share.
+  - click: {id: "card:LFO 1 > morphCursor"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: ring-far}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 52, toX: 5, toY: 44}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: ring-step-1}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 44, toX: 5, toY: 34}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: ring-step-2}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 34, toX: 5, toY: 24}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: ring-step-3}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 24, toX: 5, toY: 14}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: ring-step-4}
+  - drag: {from: "card:LFO 1 > morphStrip4", to: "card:LFO 1 > morphStrip4", fromX: 5, fromY: 14, toX: 5, toY: 8}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:LFO 1", name: ring-step-5}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - wait: {settleMs: 600}
+  - wait: {settleMs: 700}
+  - screenshot: {id: "card:LFO 1", name: ring-near}
+  - mark: {check: 3, name: ring-near}
+  - hover: {id: "card:LFO 1 > morphStrip4"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 3, name: bar-tooltip}
+  # Five shapes are too few for Morph 5: + greys and says why.
+  - hover: {id: "card:LFO 1 > Add Morph 5"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 5, name: add-greyed}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:LFO 1", name: card-daylight}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:LFO 1", name: card-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:LFO 1", name: card-warm}
+  - look: {theme: obsidian, instant: "back to the default"}
+  # The sibling: the shape window's map.
+  - key: {keys: return, target: Edit shapes}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - screenshot: {id: "LFO shapes: LFO 1", name: window-morph4}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  # Remove this direction from the bar's menu.
+  - click: {id: "card:LFO 1 > morphStrip4", button: right}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: remove-menu}
+  - key: {keys: up}
+  - glide: {name: remove-morph4, frames: 16, do: {key: {keys: return}}}
+  - wait: {settleMs: 700}
+  - screenshot: {id: "card:LFO 1", name: removed}
+  - glide: {name: undo-remove, frames: 16, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 700}
+  - screenshot: {id: "card:LFO 1", name: undone}
+  # Switching 3D off and on, to compare how the curve and knobs move with removing a direction.
+  - glide: {name: depth-off, frames: 16, do: {click: {id: "card:LFO 1 > 3D"}}}
+  - wait: {settleMs: 700}
+  - glide: {name: undo-depth-off, frames: 16, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 700}
+  # A shape removed while Morph 4 is on: its bar and knob grey with the reason, the value stays.
+  - click: {id: "card:LFO 1 > morphDot4"}
+  - wait: {settleMs: 400}
+  - key: {keys: delete}
+  - wait: {settleMs: 900}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:LFO 1", name: greyed-bar}
+  - mark: {check: 5, name: greyed-bar}
+  - hover: {id: "card:LFO 1 > morphStrip4"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 5, name: greyed-tooltip}
+  # Put the deleted shape back, so the saved project opens with five shapes and Morph 4 on.
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 900}
+  - screenshot: {id: "card:LFO 1", name: restored}

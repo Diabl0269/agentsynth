@@ -333,6 +333,7 @@ add_executable(Tests
     UI/Graph/ModuleComponent/EnvelopeCardTempoSyncTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentLfoCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentFilterCurveViewTests.cpp
+    UI/Graph/ModuleComponent/ModuleComponentMorphDirectionsTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMorphShapesCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentLfoMorphCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMidiLearnTests.cpp
@@ -520,6 +521,7 @@ add_executable(Tests
     Project/SnippetManager/SnippetManagerPersistenceTests.cpp
     Project/SnippetManager/SnippetManagerCardLayoutTests.cpp
     UI/Graph/MultiSelectTests.cpp
+    UI/MultiSelectGestureTests.cpp
     UI/Graph/ModuleStepOrderTests.cpp
     UI/Graph/CardNavigationTests.cpp
     Macros/MacroGroupController/MacroGroupControllerTests.cpp

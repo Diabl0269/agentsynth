@@ -749,7 +749,7 @@ private:
     void pruneSelection();
     std::set<drumgrid::CellKey> cellBox(Cell a, Cell b) const;
     Cell clampedCellAt(juce::Point<int> pos) const;
-    void beginBoxSelect(Cell cell, juce::Point<int> pos);
+    void beginBoxSelect(Cell cell, juce::Point<int> pos, bool additive);
     void updateBoxSelect(juce::Point<int> pos);
     void endBoxSelect(const Gesture& box, bool commit);
     void announceSelection();

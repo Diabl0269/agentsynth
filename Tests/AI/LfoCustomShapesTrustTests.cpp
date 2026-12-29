@@ -99,7 +99,7 @@ TEST(LfoCustomShapesTrustTest, ShapesPointsAndMapValuesAreCapped) {
     for (const auto& s : result.shapes) {
         EXPECT_EQ((int)s.curve.points.size(), LfoCustomWave::kMaxUntrustedPoints)
             << "a model-authored curve stays at 64";
-        EXPECT_EQ((int)s.position.size(), 3);
+        EXPECT_EQ((int)s.position.size(), 6); // x, y, depth and Morph 4..6
     }
 }
 

@@ -6,6 +6,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/UIAnimation.h"
+#include <array>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -59,14 +60,21 @@ public:
         juce::String name;
         float x = 0.5f;
         float y = 0.5f;
-        std::optional<juce::uint32> colour; ///< a colour picked for this dot; empty uses the palette by slot
-        int colourSlot = -1;                ///< the shape's palette slot; -1 uses the dot's index
-        float z = 0.5f;                     ///< depth, 0..1; only seen in 3D
+        std::optional<juce::uint32> colour;           ///< a colour picked for this dot; empty uses the palette by slot
+        int colourSlot = -1;                          ///< the shape's palette slot; -1 uses the dot's index
+        float z = 0.5f;                               ///< depth, 0..1; only seen in 3D
+        std::array<float, 3> extra{0.5f, 0.5f, 0.5f}; ///< its place on Morph 4, 5 and 6
     };
     /** Dot and Cursor move something (a dot, the ring's X and Y, or with `Dot` a dot's depth); Depth is the ring's
      *  depth alone. */
     enum class Gesture { Dot, Cursor, Depth };
-    enum class Axis { None, X, Y, Z };
+    /** The bars Morph4..Morph6 follow Z; a bar's hidden axis is 0 (depth) to 3 (Morph 6). */
+    enum class Axis { None, X, Y, Z, Morph4, Morph5, Morph6 };
+    static constexpr int kHiddenAxes = 4;
+    /** How far apart the bars of Morph 4..6 stand, px. */
+    static constexpr int kExtraPitch = 20;
+    /** The room the bars' caption takes above the plot in 3D, px. */
+    static constexpr int kCaptionHeight = 14;
 
     static constexpr float kStep = 0.01f;
     static constexpr float kBigStep = 0.1f;
@@ -130,13 +138,26 @@ public:
     bool is3D() const noexcept { return depthOn_; }
     /** 0..1 of the slider and margin shown now. */
     float getDepthReveal() const noexcept { return reveal_; }
-    /** The ring's depth; with `glide` (an undo or redo) the slider and the dots' sizes glide. */
-    void setDepth(float z, bool glide = false);
-    float getDepth() const noexcept { return ringDepth_; }
+    /** The ring's place on hidden axis `axis`; with `glide` (an undo or redo) the bar and the dots' sizes glide. */
+    void setDepth(float z, bool glide = false, int axis = 0);
+    float getDepth(int axis = 0) const { return hiddenValue(-1, axis); }
+    /** The bars of Morph 4..6 to show (bit 0 is Morph 4) and those among them that count; a shown one that does not is
+     *  greyed with the reason. They slide in like the depth slider. */
+    void setDirections(unsigned shown, unsigned active, bool animate = true);
+    unsigned getShownDirections() const noexcept { return shownDirections_; }
+    unsigned getActiveDirections() const noexcept { return activeDirections_; }
+    /** The hidden axis of the running Depth gesture. */
+    int getGestureAxis() const noexcept { return gestureAxis_; }
+    /** "Bars: <shape>" or "Bars: Position": what the bars set now; empty in the flat map. */
+    juce::String getBarsCaption() const;
+    /** The ring's place on Morph 4..6 (axis 1..3) moved by the user. */
+    std::function<void(int axis, float value)> onExtraMoved;
+    /** Dot `index`'s place on Morph 4..6 (axis 1..3) moved by the user. */
+    std::function<void(int index, int axis, float value)> onDotExtraMoved;
     /** The dot the depth slider sets, or -1 for the ring. */
     int depthTarget() const noexcept;
-    /** The depth the slider shows: the target's, as drawn. */
-    float getShownDepth() const;
+    /** The value bar `axis` shows: the target's, as drawn. */
+    float getShownDepth(int axis = 0) const { return drawnHidden(depthTarget(), axis); }
     /** The size and brightness dot `index` is painted with for its depth (1 and 1 in the flat map). */
     float getDotDepthScale(int index) const;
     float getDotDepthAlpha(int index) const;
@@ -219,8 +240,8 @@ public:
      *  (11 px out from the centre) is the widest thing drawn round one, so it stays whole inside the border. */
     static constexpr float kDotInset = 12.0f;
     /** The height at which a map `width` wide has an exactly square plot. */
-    static constexpr int squareHeightFor(int width, bool depth = false) noexcept {
-        return depth ? width - kDepthInset : width;
+    static constexpr int squareHeightFor(int width, bool depth = false, int extraBars = 0) noexcept {
+        return depth ? width - kDepthInset + kCaptionHeight - extraBars * kExtraPitch : width;
     }
     /** How much wider the right margin is in 3D than in the flat map, px. */
     static constexpr int kDepthInset = 25;
@@ -364,12 +385,23 @@ private:
     void moveDot(int index, juce::Point<float> to);
     void moveCursor(juce::Point<float> to);
     void moveToStrip(Axis axis, juce::Point<float> pixels);
-    void moveDepth(float z);
+    void moveDepth(float z, int axis = 0);
     bool stepDepth(float dz, int stopIndex);
+    static int hiddenKey(int index, int axis) noexcept;
+    float hiddenValue(int target, int axis) const;
+    void storeHidden(int target, int axis, float value);
+    float drawnHidden(int target, int axis) const;
+    float hiddenDistance(int index) const;
+    bool isAxisShown(int axis) const noexcept;
+    bool isAxisActive(int axis) const noexcept;
+    float extraSpan() const noexcept;
+    juce::Rectangle<float> getHiddenStripBounds(int axis) const;
+    juce::String targetName() const;
+    void refreshHiddenStopNames();
+    void paintCaption(juce::Graphics& g) const;
+    void paintHiddenStrip(juce::Graphics& g, int axis) const;
     Gesture depthGesture() const noexcept { return depthTarget() >= 0 ? Gesture::Dot : Gesture::Depth; }
     void startModFade();
-    void paintDepthStrip(juce::Graphics& g) const;
-    float drawnDotDepth(int index) const;
     void updateDepthStop();
     void paintStrips(juce::Graphics& g) const;
     void paintStripModulation(juce::Graphics& g, Axis axis) const;
@@ -387,6 +419,7 @@ private:
 
     /** What the readout is for: the dot `readoutDot_`, the cursor, or one slider. */
     enum class ReadoutFor { None, Dot, Cursor, StripX, StripY, StripZ };
+    int readoutAxis_ = 0; ///< the hidden axis the StripZ readout is for
     /** The readout for the keyboard stop with this index (a dot, -1 the cursor, -2, -3 and -4 the sliders). */
     static ReadoutFor readoutForStop(int stopIndex) noexcept {
         return stopIndex >= 0    ? ReadoutFor::Dot
@@ -427,13 +460,20 @@ private:
     bool menuFromKeyboard_ = false;
     bool cursorSelected_ = false;
     void setCursorSelected(bool on);
-    std::vector<StripModulation> stripModulation_[3]; // X, Y, Z
+    std::vector<StripModulation> stripModulation_[6]; // X, Y, Z, Morph 4..6
 
     bool depthOn_ = false;
     bool wheelAlways_ = false;
     float reveal_ = 0.0f;
     float revealAlpha_ = 1.0f; // Reduce Motion fades the slider while the geometry lands at once
     float ringDepth_ = 0.5f;
+    std::array<float, 3> ringExtra_{0.5f, 0.5f, 0.5f};
+    unsigned shownDirections_ = 0;
+    unsigned activeDirections_ = 0;
+    std::array<float, 3> extraReveal_{};
+    float extraAlpha_ = 1.0f;
+    AnimationDriver extraDriver_;
+    int gestureAxis_ = 0;
     float depthModAlpha_ = 1.0f;
     KeyedPointTween depthTween_{*this}; // x is the depth: dots by index, the ring by kCursorKey
     juce::VBlankAnimatorUpdater depthUpdater_{this};
@@ -454,7 +494,7 @@ private:
     std::vector<std::unique_ptr<Stop>> dotStops_;
     std::unique_ptr<Stop> cursorStop_;
     std::unique_ptr<juce::Component> readoutStateProbe_;
-    std::unique_ptr<Stop> stripStops_[3]; // X, Y, Z
+    std::unique_ptr<Stop> stripStops_[6]; // X, Y, Z, Morph 4..6
     std::unique_ptr<juce::TextEditor> renameEditor_;
     int renameIndex_ = -1;
     std::function<const ShortcutManager*()> shortcuts_;

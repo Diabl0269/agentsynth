@@ -217,7 +217,7 @@ Guard: `DrumMachineBarLineTest` in `DrumMachineBarCellsTests.cpp`; scenario `dru
 | Press a hit and drag sideways | Erases: every hit the pointer passes is removed, on any row |
 | Press a hit and drag up or down | Sets velocity 1 to 127 (every hit of the cell moves by the same amount), previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
 | Cmd+Right / Cmd+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
-| Cmd-drag | Draws a box and selects every step in it, the empty ones too |
+| Cmd-drag | Draws a box and selects every step in it, the empty ones too; Cmd+Shift-drag adds them to the selection ([the rule](../layout/selection.md#one-rule-for-every-editor)) |
 | Cmd-click a hit | Adds that hit to the selection, or takes it out (the note stays) |
 | Shift+arrows | Extends a box selection from the focused step |
 | Option-drag (Alt-drag off the Mac) | Copies the dragged hit, or the whole selection when the press is inside it |

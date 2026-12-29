@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CustomFilterPerNote.h"
+#include "Modules/Shapes/MorphShapes.h"
 #include <array>
 #include <juce_core/juce_core.h>
 
@@ -26,8 +27,10 @@ public:
         const float* x = nullptr;
         const float* y = nullptr;
         const int* orderByX = nullptr;
-        const float* z = nullptr; // depth of each shape; null: every shape at 0.5
+        const float* z = nullptr;                                  // depth of each shape; null: every shape at 0.5
+        std::array<const float*, morph::kExtraDirections> extra{}; // Morph 4..6; null: every shape at 0.5
     };
+    using ExtraValues = std::array<float, morph::kExtraDirections>;
 
     struct Settings {
         CustomFilterPerNote::Mode mode = CustomFilterPerNote::Mode::Off;
@@ -39,10 +42,11 @@ public:
     void prepare(double sampleRate) noexcept;
     /** Every voice back to "no note yet", following the shared cursor. Audio thread. */
     void reset() noexcept;
-    /** Advances one block of `numSamples` for `numVoices` (<= kMaxVoices) voices. `sharedX/Y/Z` is the Morph
-     *  cursor, used by voices with no note yet and notes with no shape. No allocation, locks or system calls. */
+    /** Advances one block of `numSamples` for `numVoices` (<= kMaxVoices) voices. `sharedX/Y/Z/Extra` is the
+     *  Morph cursor, used by voices with no note yet and notes with no shape. No allocation, locks or system calls. */
     void update(const VoiceInput* in, int numVoices, int numSamples, const Settings& settings, const ShapeMap& map,
-                float sharedX, float sharedY, float sharedZ = 0.5f) noexcept;
+                float sharedX, float sharedY, float sharedZ = 0.5f,
+                const ExtraValues& sharedExtra = {0.5f, 0.5f, 0.5f}) noexcept;
 
     /** True once voice `v` has had a note since the last reset(). */
     bool isEngaged(int v) const noexcept { return voices_[(size_t)v].engaged; }
@@ -54,6 +58,7 @@ public:
     float getX(int v) const noexcept { return voices_[(size_t)v].x; }
     float getY(int v) const noexcept { return voices_[(size_t)v].y; }
     float getZ(int v) const noexcept { return voices_[(size_t)v].z; }
+    const ExtraValues& getExtra(int v) const noexcept { return voices_[(size_t)v].extra; }
     /** The shape voice `v`'s current note aims at, or -1 for the shared cursor. */
     int getShape(int v) const noexcept { return voices_[(size_t)v].shape; }
 
@@ -73,6 +78,7 @@ private:
         float startX = 0.5f, startY = 0.5f;
         float x = 0.5f, y = 0.5f;
         float startZ = 0.5f, z = 0.5f;
+        ExtraValues startExtra{0.5f, 0.5f, 0.5f}, extra{0.5f, 0.5f, 0.5f};
         double elapsed = 0.0; // samples since the note started
     };
 
