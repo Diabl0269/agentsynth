@@ -267,9 +267,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Ring Modulator", "bypassed, character, drive, dualIO, mix, muted, outputLevel, oversampling, pan"},
         {"Sample & Hold", "bypassed, clock, holdMode, level, muted, offset, rate, slew, source, trigThreshold"},
         {"Sampler",
-         "attack, bypassed, chords, density, dualIO, end, feel, fine, glide, grainShape, grainSize, level, loop, mono, "
-         "muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, scan, spray, start, "
-         "stereoSpread, tone, voices"},
+         "attack, blend, bypassed, chords, density, detune, dualIO, end, feel, fine, glide, grainShape, grainSize, "
+         "level, loop, mono, muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, "
+         "sampleGlide, scan, spray, start, stereoSpread, tone, unison, voices, width"},
         {"Sequencer",
          "bpm, bypassed, chance, followSongKey, gate, rate, run, scale, scaleRoot, steps, syncToTransport, "
          "transpose, velocity"},

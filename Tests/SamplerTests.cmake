@@ -16,5 +16,6 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Sampler/SamplerGrainFeedTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/SamplerGrainPictureModelTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/SamplerGrainPictureTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Sampler/SamplerUnisonTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/SamplerRegionHandleTests.cpp
 )
