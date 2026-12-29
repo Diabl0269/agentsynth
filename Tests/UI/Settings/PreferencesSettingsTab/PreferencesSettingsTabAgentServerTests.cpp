@@ -336,3 +336,61 @@ TEST_F(PreferencesSettingsTabTest, TheGroupLinesFadeWithTheRowsUnderThem) {
     for (float alpha : rig.tab.getDividerAlphasForTest())
         EXPECT_EQ(alpha, 1.0f);
 }
+
+TEST_F(PreferencesSettingsTabTest, ASearchWithRowsFromAnEarlierCategoryGivesTheServerOneFullWidthLine) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setSearchFilterForTest("patch");
+    drain();
+    auto& toggle = rig.tab.agentServerToggleForTest();
+    ASSERT_TRUE(toggle.isVisible());
+    ASSERT_FALSE(rig.tab.applyPlansToggleForTesting().isVisible());
+    ASSERT_GT(toggle.getY(), 0) << "rows from another category sit above";
+    std::vector<juce::Rectangle<int>> above;
+    for (const auto& line : rig.tab.getDividerBoundsForTest())
+        if (line.getBottom() <= toggle.getY() && line.getY() >= toggle.getY() - 12)
+            above.push_back(line);
+    ASSERT_EQ(above.size(), 1u);
+    EXPECT_EQ(above[0].getX(), 0);
+}
+
+TEST_F(PreferencesSettingsTabTest, FoldingTheAiSectionTakesItsGroupLinesWithIt) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setAgentServerEnabled(true);
+    rig.tab.setSelectedCategory(Category::All);
+    rig.tab.setSectionCollapsed(Category::AI, false);
+    drain();
+    const auto innerLines = [&rig] {
+        int count = 0;
+        for (const auto& line : rig.tab.getDividerBoundsForTest())
+            count += line.getX() == synth::ui::kSwitchToggleTextX ? 1 : 0;
+        return count;
+    };
+    EXPECT_EQ(innerLines(), 3);
+    rig.tab.setSectionCollapsed(Category::AI, true);
+    drain();
+    ASSERT_FALSE(rig.tab.agentServerToggleForTest().isVisible());
+    EXPECT_EQ(innerLines(), 0);
+    rig.tab.setSectionCollapsed(Category::AI, false);
+}
+
+TEST_F(PreferencesSettingsTabTest, TheGroupLinesFadeOutWithTheRowsUnderThem) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setAgentServerEnabled(true);
+    drain();
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+    rig.tab.setAgentServerEnabled(false);
+    rig.tab.flushLayoutForTest();
+    ASSERT_TRUE(rig.tab.anyGroupFadingForTest());
+    const auto alphas = rig.tab.getDividerAlphasForTest();
+    ASSERT_EQ(alphas.size(), 3u) << "the lines stay while their rows fade";
+    EXPECT_EQ(alphas[0], 1.0f);
+    EXPECT_LT(alphas[2], 1.0f);
+    synth::test::waitUntil([&] {
+        rig.tab.flushLayoutForTest();
+        return !rig.tab.anyGroupFadingForTest();
+    });
+    EXPECT_EQ(rig.tab.getDividerBoundsForTest().size(), 1u);
+}
