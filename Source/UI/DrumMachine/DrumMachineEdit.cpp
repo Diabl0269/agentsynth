@@ -6,6 +6,7 @@
 
 #include "AppUndoManager.h"
 #include "DrumMachineDraft.h"
+#include "DrumPatternHost.h"
 #include "Transport/TransportService.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
@@ -27,7 +28,7 @@ void DrumMachineComponent::rebuildCells(bool animate) {
     shownTempoMapRevision_ = transport_ != nullptr ? transport_->getTempoMapRevision() : 0;
     if (c != nullptr)
         cells_ = drumgrid::buildCellIndex(*c, shownCells_, beatsPerBar());
-    const bool sameGrid = previousCells.sameCells(shownCells_);
+    const bool sameGrid = previousCells.sameCells(shownCells_) && !followsNotes_;
     const bool stagger = staggerNext_ && !prefersReducedMotion();
     leavingHits_.clear();
     gridChanged_ = !sameGrid;
@@ -39,7 +40,7 @@ void DrumMachineComponent::rebuildCells(bool animate) {
         return;
     }
     glideBlocks(previous, previousCells);
-    if (!sameGrid)
+    if (!sameGrid && !followsNotes_)
         startGridFade(previous, previousCells);
     const auto before = sameGrid ? std::unordered_set<std::int64_t>() : drumgrid::noteIds(previous);
     const auto isNew = [&](drumgrid::CellKey key, const drumgrid::CellHits& hits) {
@@ -149,6 +150,7 @@ void DrumMachineComponent::setDrumStep(const juce::String& name) {
     synth::DrumStep step;
     if (clip() == nullptr || !synth::DrumStep::fromName(name, step))
         return;
+    capturePatternGrid();
     recordSetting([step](synth::TimelineDoc& d, synth::ClipId id) { d.setClipDrumStep(id, step); });
 }
 
@@ -183,7 +185,9 @@ void DrumMachineComponent::record(const std::function<void(synth::ClipId)>& muta
             mutation(id);
         }
     };
-    if (undoManager_ != nullptr)
+    if (host_ != nullptr)
+        host_->record(run); // a card's scratch document never reaches the undo history itself
+    else if (undoManager_ != nullptr)
         undoManager_->recordTimelineChange(*doc_, run);
     else
         run();

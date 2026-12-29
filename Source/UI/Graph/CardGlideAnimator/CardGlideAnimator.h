@@ -127,6 +127,8 @@ public:
     /** While a Scope is open: `comp`, a card created inside it, grows in with the small bounce when the Scope closes
      *  (after any glide of the cards that made room for it), with no outline. No-op when not animating. */
     void noteEnter(juce::Component* comp, uint32_t nodeUid);
+    /** The same, but the card grows out of `from` (canvas coordinates): the button that made it. */
+    void noteEnterFrom(juce::Component* comp, uint32_t nodeUid, juce::Rectangle<int> from);
     /** While a restore Scope is open: snapshots every on-screen card for a possible exit. Call it before tearing all
      * the cards down; a restore that frees no node never does, so it snapshots nothing. No-op otherwise. */
     void noteExitsBeforeTeardown();
@@ -288,9 +290,10 @@ private:
     int armCount_ = 0;
     std::vector<Candidate> candidates_;
     std::vector<std::pair<juce::Component::SafePointer<juce::Component>, uint32_t>> enterRequests_; // noteEnter
-    std::map<uint32_t, uint32_t> origins_; // copy key -> the key it was copied from (noteOrigin)
-    std::vector<Border> borders_;          // captured by noteMacroBorders
-    std::set<uint32_t> preexistingMacros_; // every macro card there when the Scope opened, shown or not
+    std::map<uint32_t, juce::Rectangle<int>> enterFrom_; // noteEnterFrom, for the open Scope
+    std::map<uint32_t, uint32_t> origins_;               // copy key -> the key it was copied from (noteOrigin)
+    std::vector<Border> borders_;                        // captured by noteMacroBorders
+    std::set<uint32_t> preexistingMacros_;               // every macro card there when the Scope opened, shown or not
     synth::ui::ExitEnterTimeline timeline_;
     synth::ui::ExitEnterTimeline::Frame frame_;
     double elapsedMs_ = 0.0; // where the phased timeline was last applied

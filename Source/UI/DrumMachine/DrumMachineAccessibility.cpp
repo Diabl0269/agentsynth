@@ -10,6 +10,7 @@
 #include "UI/Layout/HearNotes.h"
 
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include <algorithm>
 #include <map>

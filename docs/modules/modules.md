@@ -671,11 +671,13 @@ reference: [`lfo.md`](lfo.md).
 - **Width**: DOUBLE (560 px). See [docs/layout/module-card.md](../layout/module-card.md#width-buckets).
 - **Card**: the Sequencer's, without the Slide lane (a polyphonic step has no legato); the chord shows over the bar. Chords are picked in the chord picker, which plays a chip's chord when you hover it ([sequencer-design.md](sequencer-design.md#poly-sequencer-chords)).
 
-## Drum Sequencer Module (hidden)
+## Drum Sequencer Module
 - **Source file**: `Source/Modules/DrumSequencer/DrumSequencerModule.h`. Full reference: [drum-sequencer.md](drum-sequencer.md).
-- **Purpose**: eight drum patterns, each a clip of up to 256 steps, played as MIDI into a kit, on its own BPM or with the transport. Has no card of its own yet, so no menu, search or AI suggestion offers it.
+- **Purpose**: eight drum patterns, each a clip of up to 256 steps, played as MIDI into a kit, on its own BPM or with the transport. The AI never offers or writes it.
 - **Parameters**: `run`, `bpm`, `syncToTransport`, `pattern` (1–8), `density`, `chance`, `variation`, `swing`; all but the first and third take a cable.
 - **State**: the patterns, each drum's own Density and Chance, and the seed for Variation.
+- **Width**: DOUBLE (560 px).
+- **Card**: the drum machine's grid on the picked pattern, over Whole beat, Feel and Time lanes: [drum-sequencer.md](drum-sequencer.md#the-card).
 
 ## Sample & Hold Module
 - **Source file**: `Source/Modules/SampleHoldModule.h`

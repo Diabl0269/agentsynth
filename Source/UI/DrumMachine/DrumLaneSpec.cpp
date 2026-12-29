@@ -57,8 +57,7 @@ std::vector<DrumLaneSpec> makeSpecs() {
     loud.name = "Loudness";
     loud.word = "loudness";
     loud.componentId = "drumLoudnessLane";
-    loud.tooltip = "Loudness: drag across the bars to set how loud each hit is. Left and Right pick a hit, Up and Down "
-                   "change its loudness";
+    loud.tooltip = "Loudness: drag across the bars to set how loud each hit is";
     loud.minValue = 1;
     loud.maxValue = 127;
     loud.scaleMin = 0;
@@ -70,8 +69,7 @@ std::vector<DrumLaneSpec> makeSpecs() {
     chance.name = "Chance";
     chance.word = "chance";
     chance.componentId = "drumChanceLane";
-    chance.tooltip = "Chance: drag across the bars to set how likely each hit is to play. Left and Right pick a hit, "
-                     "Up and Down change its chance by 5 (Shift 25)";
+    chance.tooltip = "Chance: drag across the bars to set how likely each hit is to play";
     chance.minValue = 0;
     chance.maxValue = 100;
     chance.scaleMin = 0;
@@ -83,8 +81,7 @@ std::vector<DrumLaneSpec> makeSpecs() {
     repeat.name = "Repeat";
     repeat.word = "repeat";
     repeat.componentId = "drumRepeatLane";
-    repeat.tooltip = "Repeat: drag across the bars to roll a hit (2 to 8 hits in its step) or add a flam. Left and "
-                     "Right pick a hit, Up and Down change its repeat";
+    repeat.tooltip = "Repeat: drag across the bars to roll a hit (2 to 8 in its step) or add a flam";
     repeat.options = repeatOptions();
     repeat.minValue = repeat.options.front().value;
     repeat.maxValue = repeatValue(8, true);
@@ -94,8 +91,7 @@ std::vector<DrumLaneSpec> makeSpecs() {
     nudge.name = "Nudge";
     nudge.word = "nudge";
     nudge.componentId = "drumNudgeLane";
-    nudge.tooltip = "Nudge: drag across the bars to play each hit earlier (down) or later (up), up to half a step. "
-                    "Left and Right pick a hit, Up and Down change its nudge by 5 (Shift 25)";
+    nudge.tooltip = "Nudge: drag down to play a hit earlier, up for later, by up to half a step";
     nudge.minValue = -50;
     nudge.maxValue = 50;
     nudge.scaleMin = -50;
@@ -108,8 +104,7 @@ std::vector<DrumLaneSpec> makeSpecs() {
     cond.name = "Condition";
     cond.word = "condition";
     cond.componentId = "drumConditionLane";
-    cond.tooltip = "Condition: drag across the bars to play a hit only on some passes of the loop (for example 2/4 "
-                   "is the second of every four). Left and Right pick a hit, Up and Down change its condition";
+    cond.tooltip = "Condition: play a hit only on some passes of the loop (2/4 is the second of every four)";
     cond.options = conditionOptions();
     cond.minValue = cond.options.front().value;
     cond.maxValue = conditionValue(8, 8);

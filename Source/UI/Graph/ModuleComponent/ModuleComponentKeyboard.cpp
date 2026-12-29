@@ -11,9 +11,11 @@
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
+#include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/ModuleViews/DrumSequencer/DrumSequencerCardView.h"
 #include "UI/ModuleViews/EQBandChip.h"
 #include <algorithm>
 #include <tuple>
@@ -38,6 +40,9 @@ void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
         } else if (auto* chip = dynamic_cast<synth::ui::EQBandChip*>(child)) {
             out.push_back(chip);
             collectStops(*chip, out);
+        } else if (auto* drums = dynamic_cast<synth::ui::DrumSequencerCardView*>(child)) {
+            const auto stops = drums->keyboardStops();
+            out.insert(out.end(), stops.begin(), stops.end());
         } else if (isKeyboardStop(*child))
             out.push_back(child);
         else
@@ -55,8 +60,11 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
     if (titleEditor != nullptr)
         stops.erase(std::remove(stops.begin(), stops.end(), titleEditor.get()), stops.end());
 
+    auto* const drums = synth::ui::drumSequencerViewOf(*this);
+    const auto drumStops = drums != nullptr ? drums->keyboardStops() : std::vector<juce::Component*>();
+
     // A mod dot sorts as its knob, just after it, so Tab visits the dot right after the control it modulates.
-    auto key = [this](juce::Component* c) {
+    auto key = [this, drums, &drumStops](juce::Component* c) {
         int afterOwner = 0;
         if (auto* dot = dynamic_cast<synth::ui::ModDotButton*>(c); dot != nullptr && dot->getKnob() != nullptr) {
             c = dot->getKnob();
@@ -98,6 +106,14 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
                 if (spot->sync) // the button shares its control's place: after the control and its dot, but before a
                     afterOwner = spot->feelCell ? -1 : 2; // length knob (Sync, the knob, S T D)
             }
+        // The drum pattern's controls stand round and over its grid: all share the view's place, in the view's own
+        // order.
+        if (const auto drum = std::find(drumStops.begin(), drumStops.end(), c); drum != drumStops.end()) {
+            const auto place = getLocalPoint(drums, juce::Point<int>());
+            x = place.x;
+            y = place.y;
+            laneRank = 1 + (int)(drum - drumStops.begin());
+        }
         // The Parametric EQ's two lanes read like a lane grid: Main column first, then Out.
         if (const auto spot = eqLaneStop(c)) {
             x = spot->first.x;
@@ -165,6 +181,12 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     }
 
+    if (auto* drums = synth::ui::drumSequencerViewOf(*this);
+        drums != nullptr && key == juce::KeyPress(juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, 0)) {
+        drums->toggleRun();
+        return true;
+    }
+
     if (openModMenuFromKey(key, *focused))
         return true;
 
@@ -180,9 +202,14 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
     if (stops.empty())
         return false;
     int index = -1;
-    for (int i = 0; i < (int)stops.size(); ++i)
-        if (stops[(size_t)i] == focused || stops[(size_t)i]->isParentOf(focused))
+    for (int i = 0; i < (int)stops.size(); ++i) {
+        if (stops[(size_t)i] == focused) { // before a stop that holds it: the drum grid holds its own tools
             index = i;
+            break;
+        }
+        if (stops[(size_t)i]->isParentOf(focused))
+            index = i;
+    }
     const int count = (int)stops.size();
     if (step != 0) {
         if (index >= 0)

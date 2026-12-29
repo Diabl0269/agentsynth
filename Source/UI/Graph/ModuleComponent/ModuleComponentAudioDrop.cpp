@@ -7,6 +7,7 @@
 #include "Modules/SamplerModule.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
@@ -76,9 +77,19 @@ void ModuleComponent::createSamplerControls() {
                 cardBody_->refreshConditions();
         };
         host.drumMachineAvailable = [this] { return owner.drumKit.hasTrack && owner.drumKit.hasTrack(nodeId); };
+        host.drumSequencerCabled = [this] {
+            return synth::ui::drumSequencerPlaying(owner.getAudioEngine().getGraph(), nodeId) !=
+                   juce::AudioProcessorGraph::NodeID{};
+        };
         host.openDrumMachine = [this] {
-            if (owner.drumKit.openDrumMachine)
-                owner.drumKit.openDrumMachine(nodeId);
+            if (owner.drumKit.hasTrack && owner.drumKit.hasTrack(nodeId)) {
+                if (owner.drumKit.openDrumMachine)
+                    owner.drumKit.openDrumMachine(nodeId);
+                return;
+            }
+            const auto* button = instrumentChrome_ != nullptr ? instrumentChrome_->editorButton() : nullptr;
+            synth::ui::openDrumSequencerForKit(owner, nodeId,
+                                               button != nullptr ? button->getBounds() + getPosition() : getBounds());
         };
         host.confirmHidePad = [this](int note, const juce::String& padName, std::function<void()> proceed) {
             if (owner.drumKit.confirmHidePad)

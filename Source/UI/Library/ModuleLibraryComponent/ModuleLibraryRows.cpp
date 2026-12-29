@@ -34,6 +34,9 @@ juce::String ModuleLibraryComponent::descriptionFor(const juce::String& moduleNa
         return "Step sequencer that outputs pitch and gate CV signals.";
     if (moduleName.equalsIgnoreCase("Poly Sequencer"))
         return "Polyphonic step sequencer for multi-voice melodies.";
+    if (moduleName.equalsIgnoreCase("Drum Sequencer"))
+        return "Drum pattern sequencer: draw a beat on a grid and play it into a Drum Kit. Eight patterns, with "
+               "Density, Chance and Variation.";
     if (moduleName.equalsIgnoreCase("MidiKeyboard"))
         return "On-screen MIDI keyboard for note input.";
     if (moduleName.equalsIgnoreCase("Poly MIDI"))
@@ -431,6 +434,7 @@ void ModuleLibraryComponent::rebuildEntries() {
         {"Sequencing", {
             "Sequencer",
             "Poly Sequencer",
+            "Drum Sequencer",
             "MidiKeyboard",
             "Poly MIDI",
             "External MIDI",

@@ -1,0 +1,141 @@
+# The Drum Sequencer's card: the Drum Kit's "Drum machine" button adds one with no track on the kit, cabled to it, and
+# the card edits its eight patterns on the drum machine's own grid.
+#
+# What a user does:
+#   1. Adds a Drum Kit from the library and presses its Drum machine button: a Drum Sequencer grows out of the button and
+#      its cable draws in. Pressing the button again adds nothing.
+#   2. Draws a kick and a snare on the grid and presses Run: the beat plays and a playhead runs over the card.
+#   3. Picks pattern 2 (empty), then pattern 1 again: the hits cross-fade.
+#   4. Presses Randomize, then Cmd+Z: the drawn beat is back. Moves the beat one step later and takes that back too.
+#      A hit moved off one end comes back at the other.
+#   5. Makes the pattern 32 steps and draws a hit on its second page, then undoes both.
+#   6. Cables an LFO to Density: the steps the pass skips fade and the ones it adds show.
+# Cell centres are local to the grid on the 560 px card.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+motion: true
+record: true
+save_project: drum-sequencer-card
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: drum kit}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Drum Kit", equals: 1}, within_ms: 1500}
+  - click: {id: Hide Panel}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: 0-kit}
+  # 1. The kit's button.
+  - glide: {name: grow, frames: 24, do: {click: {id: drumKitDrumMachineButton}}}
+  - wait: {settleMs: 800}
+  - expect: {count: {prefix: "card:Drum Sequencer", equals: 1}}
+  - expect: {id: "card:Drum Kit", contains: {midiFrom: "Drum Sequencer"}}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", hasKit: true, rows: 8, pattern: 1, hits: 0}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", draft: false, hitCount: 0}
+  - mark: {check: 1, name: card-from-the-kit}
+  - click: {id: drumKitDrumMachineButton, instant: "the sequencer is already here and in view"}
+  - wait: {settleMs: 600}
+  - expect: {count: {prefix: "card:Drum Sequencer", equals: 1}}
+  - screenshot: {id: "card:Drum Sequencer", name: 1-empty-card}
+  # 2. A beat, and Run.
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 145, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 245, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 346, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 447, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 245, y: 116}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 447, y: 116}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", hits: 6}
+  - screenshot: {id: "card:Drum Sequencer", name: 2-beat}
+  - click: {id: "card:Drum Sequencer > Run"}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", playing: true, within_ms: 2000}
+  - glide: {name: run, frames: 16, do: {hover: {id: "card:Drum Kit", x: 20, y: 300}}}
+  - mark: {check: 2, name: beat-running}
+  - screenshot: {id: "card:Drum Sequencer", name: 3-running}
+  - click: {id: "card:Drum Sequencer > Run"}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", playing: false, within_ms: 2000}
+  # 3. Another pattern and back.
+  - glide: {name: to-pattern-2, frames: 16, do: {click: {id: "card:Drum Sequencer > Drum pattern card > Pattern", x: 38, y: 12}}}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", pattern: 2, hits: 0, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Drum Sequencer", name: 4-pattern-2}
+  - glide: {name: to-pattern-1, frames: 16, do: {click: {id: "card:Drum Sequencer > Drum pattern card > Pattern", x: 12, y: 12}}}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", pattern: 1, hits: 6, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: pattern-cross-fade}
+  # 4. Randomize and undo, Move and undo.
+  - glide: {name: randomize, frames: 16, do: {click: {id: "card:Drum Sequencer > Randomize the pattern"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", hits: {atLeast: 7}}
+  - mark: {check: 4, name: randomized}
+  - screenshot: {id: "card:Drum Sequencer", name: 5-randomized}
+  - glide: {name: randomize-undo, frames: 16, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", hitCount: 6, hits: "36:0,4,8,12;38:4,12"}
+  - mark: {check: 5, name: randomize-undone}
+  - click: {id: "card:Drum Sequencer > Shift pattern one step right"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:1,5,9,13;38:5,13"}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:0,4,8,12;38:4,12"}
+  # A hit pushed off one end comes back at the other.
+  - click: {id: "card:Drum Sequencer > Shift pattern one step left"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:3,7,11,15;38:3,11"}
+  - screenshot: {id: "card:Drum Sequencer", name: 5-moved-left-wraps}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:0,4,8,12;38:4,12"}
+  # 5. A pattern longer than a page: 32 steps make two pages, and a hit goes on the second.
+  - click: {id: "card:Drum Sequencer > Steps in the pattern", clicks: 2, instant: "the number field turns into a text editor (a text change)"}
+  - wait: {}
+  - type: {text: "32"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", steps: 32, page: 1}
+  - glide: {name: to-page-2, frames: 16, do: {click: {id: "card:Drum Sequencer > Pages", x: 126, y: 9}}}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", page: 2, within_ms: 1500}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 145, y: 92}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > drumMachineState", hits: "36:0,4,8,12,16;38:4,12"}
+  - screenshot: {id: "card:Drum Sequencer", name: 5-page-2}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", steps: 16, page: 1, hits: 6}
+  # 6. An LFO on Density.
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: lfo}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {count: {prefix: "card:LFO", equals: 1}, within_ms: 1500}
+  - wait: {settleMs: 600}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Drum Sequencer > Density"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Drum Sequencer > Run"}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", playing: true, within_ms: 2000}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", skipped: {atLeast: 1}, within_ms: 8000}
+  - screenshot: {id: "card:Drum Sequencer", name: 6-lfo-on-density-a}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", added: {atLeast: 1}, within_ms: 8000}
+  - screenshot: {id: "card:Drum Sequencer", name: 7-lfo-on-density-b}
+  - glide: {name: lfo-on-density, frames: 24, do: {hover: {id: "card:Drum Kit", x: 24, y: 300}}}
+  - mark: {check: 6, name: lfo-moves-density}
+  - click: {id: "card:Drum Sequencer > Run"}
+  - wait: {settleMs: 600}

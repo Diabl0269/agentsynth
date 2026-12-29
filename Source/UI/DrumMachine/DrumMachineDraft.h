@@ -46,6 +46,7 @@ struct DrumDraftLook {
 
     FadeAmount outline;
     FadeOutPicture header; ///< the header as it was, fading off the new one
+    FadeOutPicture grid;   ///< a pattern's grid as it was, fading off the next one
     juce::String name;     ///< the clip name the header paints
     juce::String swingTooltip;
     juce::String humaniseTooltip;

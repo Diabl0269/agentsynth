@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Modules/Sequencer/SequencerLanes.h"
+#include <iterator>
 #include <juce_core/juce_core.h>
 #include <optional>
 #include <vector>
@@ -81,6 +82,9 @@ struct CardViewState {
     /** The sequencer step grid's shown lanes, one SequencerLane bit each; unset follows the card default
      *  (kDefaultSequencerLanes). */
     std::optional<std::uint16_t> stepGridLanes;
+    /** The Drum Sequencer's shown lanes, bit i for kDrumLaneIds[i]; unset shows none. */
+    std::optional<std::uint8_t> drumLanes;
+    static constexpr const char* kDrumLaneIds[] = {"loudness", "chance", "repeat", "nudge", "condition"};
     /** Not a panel: the Filter cutoff knob's Snap to notes, "notes" or "key"; empty is Free. */
     juce::String cutoffSnap;
     /** Not a panel: the sounds a snippet was saved with but did not bring, which the card names while the place each
@@ -93,7 +97,7 @@ struct CardViewState {
     bool isDefault() const noexcept {
         return !showScope && !showResponse.has_value() && !showSpectrum.has_value() && !showMorphMap.has_value() &&
                !squareMap.has_value() && !showCurveView.has_value() && pendingSound.isEmpty() &&
-               !stepGridLanes.has_value() && cutoffSnap.isEmpty() && savedWith.empty();
+               !stepGridLanes.has_value() && !drumLanes.has_value() && cutoffSnap.isEmpty() && savedWith.empty();
     }
 
     /** A void var when everything is at its default, so an untouched card adds no JSON. */
@@ -121,6 +125,13 @@ struct CardViewState {
                 if ((*stepGridLanes & sequencerLaneBit((SequencerLane)i)) != 0)
                     lanes.add(sequencerLaneId((SequencerLane)i));
             obj->setProperty("lanes", lanes);
+        }
+        if (drumLanes.has_value()) {
+            juce::Array<juce::var> lanes;
+            for (int i = 0; i < (int)std::size(kDrumLaneIds); ++i)
+                if ((*drumLanes & (1 << i)) != 0)
+                    lanes.add(kDrumLaneIds[i]);
+            obj->setProperty("drumLanes", lanes);
         }
         if (cutoffSnap.isNotEmpty())
             obj->setProperty("cutoffSnap", cutoffSnap);
@@ -158,6 +169,13 @@ struct CardViewState {
                     if (const auto id = sequencerLaneFromId(lane.toString()))
                         mask = (std::uint16_t)(mask | sequencerLaneBit(*id));
                 out.stepGridLanes = mask;
+            }
+            if (const auto* lanes = obj->getProperty("drumLanes").getArray()) {
+                int mask = 0;
+                for (int i = 0; i < (int)std::size(kDrumLaneIds); ++i)
+                    if (lanes->contains(kDrumLaneIds[i]))
+                        mask |= 1 << i;
+                out.drumLanes = (std::uint8_t)mask;
             }
             if (const auto snap = obj->getProperty("cutoffSnap").toString(); snap == "notes" || snap == "key")
                 out.cutoffSnap = snap;

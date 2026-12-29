@@ -137,7 +137,7 @@ ParamItem
   underColumns : bool           // a lane item only: its cell sits under the lane's columns, centred on them (JSON key only when true; see [lane options](lane-options.md))
 ViewItem
   view     : scope | response | spectrum | envelope | lfoShape | lfoCurve | waveform
-           | wavetable | eqCurve | threshold | gainReduction | stepGrid
+           | wavetable | eqCurve | threshold | gainReduction | stepGrid | drumGrid
   open     : bool               // collapsible views: open by default or not
   x, y     : 0..4000 | null     // free position, as a param item's; the on-card editor writes it for every view of an edited group so it stays put
 Condition
@@ -305,7 +305,7 @@ envelope, LFO curve and threshold components plug in unchanged.
   ([sequencer-design.md](../modules/sequencer-design.md#card)).
 - **Views whose height moves.** A view that folds parts of itself in and out while the card is up implements
   `CardAnimatedHeightView` (`CardBodyViews.h`): the live layout asks it for the height of this pass, where the static
-  measure (and so the size estimate) asks the factory for the final height. The `stepGrid` view is the one such view.
+  measure (and so the size estimate) asks the factory for the final height. The `stepGrid` and `drumGrid` views are the two such views.
 - **Parametric EQ card.** Top to bottom: a row of Show Spectrum and Open EQ Window as small `CardIconToggle`
   chips above the curve, flush with its right edge (`kChipRowTop`; outside the plot, so they cover none of its labels or dots, and Tab stops with a title and tooltip, like the Filter's picture icons), then the curve; Open EQ Window draws the shared detach glyph (`Glyph::Detach`, a box with an arrow leaving it) like the dock tabs and the modulator row; the band strip
   (`EQBandStrip`, wrapping rows; its height comes from `heightForWidth`, so measure equals apply and a row appearing
