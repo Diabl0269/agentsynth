@@ -13,6 +13,7 @@
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/SearchPillField.h"
+#include "UI/ModuleViews/AllEqs/AllEqsEditLine.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/AllEqs/AllEqsShell.h"
 #include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
@@ -384,7 +385,7 @@ TEST_F(AllEqs, TheWindowOpensWhereItWasLeft) {
     const int frameWidth = window.getWidth() - shell.getWidth(), frameHeight = window.getHeight() - shell.getHeight();
     juce::Rectangle<int> intended(synth::ui::AllEqsShell::kBodyWidth + synth::ui::AllEqsTrackList::kWidth + frameWidth,
                                   synth::ui::AllEqsShell::kBodyHeight + synth::ui::AllEqsToolbar::kHeight +
-                                      frameHeight);
+                                      synth::ui::AllEqsEditLine::kRoom + frameHeight);
     if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr)
         intended = intended.constrainedWithin(canvas->editor.getParentMonitorArea().reduced(12));
     EXPECT_EQ(shell.getWidth(), intended.getWidth() - frameWidth);

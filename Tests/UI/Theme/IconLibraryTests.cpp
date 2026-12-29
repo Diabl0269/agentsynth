@@ -305,8 +305,8 @@ TEST(IconLibraryTest, ActionDetachWindowIconEnumCountAndOrdinal) {
     // from 42 to 43, and ActionDetachWindow lands at CatIO's old kCount slot (41), now 42.
     // ToolRange, MixerSources, TogglePanel, MixerSplit, ActionDockBack, the seven Timeline/Mixer toolbar glyphs and
     // the top bar's Search glyph, the three clip sizing glyphs and the three Snap mode glyphs were appended after it
-    // later, then ClipKeepOnly, ClipReverse and ClipNormalize, so kCount is 65 now.
-    EXPECT_EQ((int)Icon::kCount, 65);
+    // later, then ClipKeepOnly, ClipReverse, ClipNormalize and MixerAllEqs, so kCount is 66 now.
+    EXPECT_EQ((int)Icon::kCount, 66);
     EXPECT_EQ((int)Icon::ActionDetachWindow, 42);
 
     IconLibrary lib;
@@ -388,7 +388,7 @@ TEST(IconLibraryTest, ActionDockBackIconEnumOrdinalAndBinaryData) {
     // Appended immediately before kCount, after MixerSplit, so no existing ordinal moved.
     EXPECT_EQ((int)Icon::ActionDockBack, 47);
     EXPECT_EQ((int)Icon::MixerSplit, 46);
-    EXPECT_EQ((int)Icon::kCount, 65);
+    EXPECT_EQ((int)Icon::kCount, 66);
     EXPECT_NE((int)Icon::ActionDockBack, (int)Icon::ActionDetachWindow);
 
     IconLibrary lib;

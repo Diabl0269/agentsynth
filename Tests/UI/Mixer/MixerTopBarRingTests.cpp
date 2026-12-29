@@ -99,6 +99,7 @@ TEST(MixerTopBarRingTest, CmdUpEntersAndTheStopsRunInReadingOrder) {
                                                  &toolbar.getSectionToggle(synth::ui::MixerSection::Inserts),
                                                  &toolbar.getSectionToggle(synth::ui::MixerSection::Sends),
                                                  &toolbar.getSectionToggle(synth::ui::MixerSection::Eq),
+                                                 &toolbar.getAllEqsButtonForTest(),
                                                  &toolbar.getResetMetersButtonForTest(),
                                                  &toolbar.getAddBusButtonForTest(),
                                                  &zones.getFilterForTest(),
@@ -264,7 +265,7 @@ TEST(MixerTopBarRingTest, EveryToolbarButtonAndItsRingStayInsideTheBar) {
             EXPECT_TRUE(f.panel->getLocalArea(chip, chip->getLocalBounds()).contains(painted)) << what;
             ++measured;
         }
-        EXPECT_EQ(measured, 6);
+        EXPECT_EQ(measured, 7);
     }
 }
 

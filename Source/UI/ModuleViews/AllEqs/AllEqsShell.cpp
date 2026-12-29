@@ -72,8 +72,11 @@ void AllEqsShell::detachBody() {
     list_->followCompare(nullptr); // the model is the body's
     line_.followCompare(nullptr);
     bodyShown_.reset();
-    if (body_ != nullptr)
+    if (body_ != nullptr) {
+        // The curve is what was last asked of it; the next body takes its choice from the toggle.
+        toolbar_.getSpectrumToggle().setToggleState(body_->getCurve().getShowSpectrum(), juce::dontSendNotification);
         body_->unbindControls();
+    }
     body_.reset();
     node_ = nullptr;
 }

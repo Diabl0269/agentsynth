@@ -86,7 +86,7 @@ const std::map<std::string, Entry>& registeredDisplays() {
         {"Source/UI/ModuleViews/EQKeyList.cpp", {Shows::EditorData, "the key bindings"}},
         {"Source/UI/ModuleViews/AllEqs/EqEditLineParts.cpp", {Shows::EditorData, "names of the compared tracks"}},
         {"Source/UI/ModuleViews/AllEqs/EqEditPopover.cpp", {Shows::EditorData, "the list of EQs"}},
-        {"Source/UI/ModuleViews/AllEqs/AllEqsShell.cpp", {Shows::EditorData, "the toolbar's background"}},
+        {"Source/UI/ModuleViews/AllEqs/AllEqsToolbar.cpp", {Shows::EditorData, "the toolbar's background"}},
         {"Source/UI/ModuleViews/AllEqs/AllEqsTrackList.cpp", {Shows::EditorData, "the tracks and their EQs"}},
         {"Source/UI/ModuleViews/AllEqs/EqTrackListRow.cpp", {Shows::EditorData, "a track's name, marks and power"}},
         {"Source/UI/ModuleViews/EQCompare/EQClashLabel.cpp", {Shows::EditorData, "a clash's name and tip"}},

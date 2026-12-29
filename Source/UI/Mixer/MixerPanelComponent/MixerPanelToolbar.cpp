@@ -45,7 +45,7 @@ MixerPanelToolbar::MixerPanelToolbar() {
         button->setWantsKeyboardFocus(true);
         addAndMakeVisible(*button);
     }
-    allEqsButton_.setIcon(synth::theme::Icon::ActionDetachWindow, ToolbarGroup::View);
+    allEqsButton_.setIcon(synth::theme::Icon::MixerAllEqs, ToolbarGroup::View);
     allEqsButton_.setComponentID("mixerAllEqs");
     allEqsButton_.setTooltip("All EQs: every track's EQ in one window");
     allEqsButton_.onClick = [this] {

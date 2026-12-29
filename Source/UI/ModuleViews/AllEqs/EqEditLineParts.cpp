@@ -9,7 +9,7 @@ namespace synth::ui {
 
 namespace {
 constexpr float kCorner = 6.0f;
-constexpr int kPadX = 9;
+constexpr int kPadX = 10;
 constexpr int kIconWidth = 14;
 constexpr int kIconGap = 6;
 constexpr int kChevronWidth = 8;

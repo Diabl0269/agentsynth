@@ -771,6 +771,6 @@ TEST(ThemeSweepToolbarIcons, MixerToolbarButtonsTakeTheRootsThemeColourFromTheFi
                 << themes[i].id << ": " << button->getName() << " does not show the theme's colour";
             ++checked;
         }
-        EXPECT_EQ(checked, 5) << themes[i].id;
+        EXPECT_EQ(checked, 6) << themes[i].id;
     }
 }

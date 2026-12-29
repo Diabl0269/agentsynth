@@ -816,7 +816,7 @@ TEST(MixerChipSweepTest, EveryCallSiteThatSetsAnInlineLayoutIsSwept) {
         // Neutral chips and cells draw their ring inside themselves: PaintedBounds.h measures them on their bars
         // (TimelineBarPaintTest, EditToolStripPaintTest, MixerTopBarRingTest).
         {"Source/UI/Layout/DetachablePanelHost/DockBackButton.h", "a detached window's Dock back (neutral)"},
-        {"Source/UI/ModuleViews/AllEqs/AllEqsShell.cpp", "the EQ window's Track list button (neutral, swept above)"},
+        {"Source/UI/ModuleViews/AllEqs/AllEqsToolbar.cpp", "the EQ window's Track list button (neutral, swept above)"},
         {"Source/UI/Layout/SidePane/SidePaneToggleButton.cpp", "the side pane button (neutral)"},
         {"Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.cpp", "the Draw tool's cell (neutral)"},
         {"Source/UI/Timeline/AudioClipEditor/AudioClipEditorStrip.cpp",

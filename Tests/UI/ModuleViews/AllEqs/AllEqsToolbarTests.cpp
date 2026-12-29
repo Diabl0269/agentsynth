@@ -122,14 +122,22 @@ TEST(AllEqsToolbar, TabGoesToolbarSuggestionRowListLineThenCurve) {
     rig.project.edited = "eq";
     rig.shell.getList().refresh();
     rig.shell.getEditLine().refresh();
-    rig.shell.getEditLine().setListShown(false);
     ASSERT_TRUE(rig.rig.suggestNow());
 
     juce::StringArray order;
-    for (auto* component : juce::KeyboardFocusTraverser().getAllComponents(&rig.shell))
-        order.add(component->getComponentID());
+    const auto walk = [&order, &rig] {
+        order.clear();
+        for (auto* component : juce::KeyboardFocusTraverser().getAllComponents(&rig.shell))
+            order.add(component->getComponentID());
+    };
     const auto at = [&order](const char* id) { return order.indexOf(id); };
+    walk();
     ASSERT_GE(at("eqSuggestAmount"), 0) << order.joinIntoString(" ");
+    EXPECT_LT(at("eqSuggestApply"), at("allEqsRows")) << order.joinIntoString(" ");
+    EXPECT_LT(at("allEqsRows"), at("eqWindowCurve")) << order.joinIntoString(" ");
+    // The name is a stop only with the list hidden, when it opens the Edit menu.
+    rig.shell.getListPane().setOpen(false);
+    walk();
     ASSERT_GE(at("eqLineName"), 0) << order.joinIntoString(" ");
     EXPECT_LT(at("eqSuggest"), at("eqSuggestAmount")) << order.joinIntoString(" ");
     EXPECT_LT(at("eqSuggestApply"), at("eqLineName")) << order.joinIntoString(" ");
