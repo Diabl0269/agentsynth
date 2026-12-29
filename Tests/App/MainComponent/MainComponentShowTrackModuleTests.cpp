@@ -302,6 +302,7 @@ TEST_F(DrumKitShowAllAppTest, ShowAllTogglesTheSamePadsAndEachPressIsOneUndoStep
 }
 
 TEST_F(DrumKitShowAllAppTest, HidingADrumWithHitsFromTheRowMenuAsksTheCardsQuestion) {
+    ASSERT_TRUE(grid().keyPressed(juce::KeyPress(juce::KeyPress::returnKey))); // the first hit makes the clip
     const int clap = kit->pad(2).note;
     synth::MidiNote hit;
     hit.pitch = clap;

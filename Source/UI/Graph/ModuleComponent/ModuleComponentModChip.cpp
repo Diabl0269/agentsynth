@@ -12,11 +12,21 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPopover.h"
 #include "UI/Graph/ModDot/ModDotTooltip.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
+#include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
 
-void ModuleComponent::paintOverChildren(juce::Graphics& g) { paintModHoverChip(g); }
+void ModuleComponent::paintOverChildren(juce::Graphics& g) {
+    // A snapshot skips the card's cache and with it the live layer: the chrome's live picture is drawn here.
+    if (instrumentChrome_ != nullptr && instrumentChrome_->hasLivePicture() &&
+        (rasterCache == nullptr || !rasterCache->isRenderingPicture())) {
+        instrumentChrome_->paintLivePicture(g);
+        instrumentChrome_->paintOverLivePicture(g);
+    }
+    paintModHoverChip(g);
+}
 
 namespace {
 constexpr float kModChipRowHeight = 16.0f;

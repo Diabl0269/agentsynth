@@ -26,7 +26,7 @@ TEST_F(TimelineDocTest, ASecondStretchReadsTheOriginalWithTheCumulativeRatio) {
 
     // Stretching the 8-beat clip to 12 beats: the copy played 1.5x faster would be the old logic's ratio of 2/3, but
     // the original is read at 0.5 * (8 / 12).
-    const auto window = synth::audioStretchWindow(*doc.getClip(clip), 12.0, kSecondsPerBeat);
+    const auto window = synth::audioStretchWindow(*doc.getClip(clip), 0.0, 12.0, kSecondsPerBeat);
     ASSERT_TRUE(window.has_value());
     EXPECT_EQ(window->sourceRef, "Audio/loop.wav");
     EXPECT_DOUBLE_EQ(window->startSeconds, 0.0);
@@ -37,7 +37,7 @@ TEST_F(TimelineDocTest, ASecondStretchReadsTheOriginalWithTheCumulativeRatio) {
     EXPECT_EQ(window->origin->assetRef, "Audio/loop.wav");
     EXPECT_NEAR(window->origin->ratio, window->tempoRatio, 1e-12);
 
-    const auto fromCopy = synth::audioStretchWindow(*doc.getClip(clip), 12.0, kSecondsPerBeat, false);
+    const auto fromCopy = synth::audioStretchWindow(*doc.getClip(clip), 0.0, 12.0, kSecondsPerBeat, false);
     ASSERT_TRUE(fromCopy.has_value());
     EXPECT_EQ(fromCopy->sourceRef, "Audio/loop-stretch200.wav") << "without the original the copy is the source";
     EXPECT_DOUBLE_EQ(fromCopy->tempoRatio, 8.0 / 12.0);
@@ -45,7 +45,7 @@ TEST_F(TimelineDocTest, ASecondStretchReadsTheOriginalWithTheCumulativeRatio) {
 
 TEST_F(TimelineDocTest, StretchingBackToTheOriginalLengthIsTheOriginalWindowWithNoRender) {
     const auto clip = makeStretchedClip(doc);
-    const auto window = synth::audioStretchWindow(*doc.getClip(clip), 4.0, kSecondsPerBeat);
+    const auto window = synth::audioStretchWindow(*doc.getClip(clip), 0.0, 4.0, kSecondsPerBeat);
     ASSERT_TRUE(window.has_value());
     EXPECT_TRUE(window->backToOriginal);
     EXPECT_EQ(window->sourceRef, "Audio/loop.wav");
@@ -62,7 +62,7 @@ TEST_F(TimelineDocTest, ATrimmedStretchedClipMapsItsShownPartIntoTheOriginal) {
     ASSERT_TRUE(doc.trimClipStart(clip, 4.0, kSecondsPerBeat)); // drops the first 2 s of the copy
     ASSERT_DOUBLE_EQ(doc.getClip(clip)->sourceStartSeconds, 2.0);
 
-    const auto window = synth::audioStretchWindow(*doc.getClip(clip), 8.0, kSecondsPerBeat);
+    const auto window = synth::audioStretchWindow(*doc.getClip(clip), 0.0, 8.0, kSecondsPerBeat);
     ASSERT_TRUE(window.has_value());
     EXPECT_DOUBLE_EQ(window->startSeconds, 1.0) << "2 s into the copy is 1 s into the original";
     EXPECT_DOUBLE_EQ(window->lengthSeconds, 1.0);

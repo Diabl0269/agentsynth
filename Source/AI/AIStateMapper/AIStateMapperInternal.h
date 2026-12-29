@@ -17,6 +17,7 @@
 
 #include "../../Modules/ComparatorModule.h"
 #include "../../Modules/DrumKit/DrumKitModule.h"
+#include "../../Modules/DrumSequencer/DrumSequencerModule.h"
 #include "../../Modules/EnvelopeFollowerModule.h"
 #include "../../Modules/FX/BitcrusherModule.h"
 #include "../../Modules/FX/CompressorModule.h"
@@ -125,6 +126,8 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         {"Macros", []() { return std::make_unique<MacroControlModule>(); }},
         {"Sample & Hold", []() { return std::make_unique<SampleHoldModule>(); }},
         {"Comparator", []() { return std::make_unique<ComparatorModule>(); }},
+        // Loads, saves and cables like any module; kNonAuthorableModuleTypes below keeps it away from the model.
+        {"Drum Sequencer", []() { return std::make_unique<DrumSequencerModule>(); }},
         {"MIDI CC", []() { return std::make_unique<MidiCcModule>(); }},
         {"Sampler", []() { return std::make_unique<SamplerModule>(); }},
         {"Drum Kit", []() { return std::make_unique<DrumKitModule>(); }},
@@ -223,6 +226,9 @@ inline const std::set<juce::String> kNonAuthorableModuleTypes = {
     // The mix bus. A singleton spliced in front of the output by the app (synth::ensureMasterNode);
     // a model-authored second Master would split the mix and defeat the solo gate on Direct.
     "Master",
+    // The Drum Sequencer's patterns live in "state", which a model cannot write for this type: one it authored would
+    // be an empty beat that plays nothing.
+    "Drum Sequencer",
 };
 
 inline bool isInternalOnlyModule(const juce::String& typeName) { return kNonAuthorableModuleTypes.count(typeName) > 0; }

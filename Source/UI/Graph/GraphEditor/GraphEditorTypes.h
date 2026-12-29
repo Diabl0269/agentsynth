@@ -146,7 +146,8 @@ struct DrumKitCardHooks {
     std::function<void()> openSoundPacks;
     // A card's "Find in sound browser" (Sampler, Drum Kit, Wavetable): the Sounds view, searching for `query`.
     std::function<void(const juce::String& query)> findInSounds;
-    // Is a track playing the kit (else the card's "Drum machine" button is disabled), and a press of that button.
+    // Is a track playing the kit, and a press of the card's "Drum machine" button while one does (with none the card
+    // opens a Drum Sequencer itself).
     std::function<bool(juce::AudioProcessorGraph::NodeID)> hasTrack;
     std::function<void(juce::AudioProcessorGraph::NodeID)> openDrumMachine;
     // Hiding the pad on `note`: runs `proceed` at once, or after the person confirms when its drum has hits in a clip.

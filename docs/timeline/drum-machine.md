@@ -56,9 +56,31 @@ While a pad is struck, its row name lights in the row colour, the Drum Kit card'
 
 Besides double-clicking a clip, a "Drum machine" button opens it from the Drum Kit card on the canvas and from the
 header of every Drum Kit track (only those; other tracks show no button). The button opens the clip under the
-playhead on the track; with none there, it adds a one-bar clip named "Beat N" (the first free N) at the start of the
-bar the playhead is in, as ONE undo step. On the canvas the button is disabled, with a tooltip saying why, while no
-track plays that kit; it opens the timeline tab and the first track playing the kit.
+playhead on the track. From the canvas it opens the timeline tab and the first track playing the kit; while no track
+plays the kit it adds a [Drum Sequencer](../modules/drum-sequencer.md#the-kit) cabled to it, or moves to the one that
+plays it already. The tooltip says which it will be.
+
+### The empty grid
+
+With no clip under the playhead the button adds nothing. It opens an empty grid on the bar the playhead is in, with
+"No clip yet" in place of the clip name and a dashed line round the rows. Where a clip already covers part of the bar,
+the grid takes the free stretch of it: from that clip's end, or up to the next clip's start.
+
+The first hit, stroke, paste, starter, fill or take makes the clip "Beat N" (the first free N) with those hits, as ONE
+undo step, and selects it. Undo returns to the empty grid, still open; redo brings the clip back into it. Closing the
+empty grid leaves no trace: no clip, no undo step, the project not marked as changed. A clip whose hits were all removed
+stays a clip.
+
+On the empty grid, Mute, Solo, Grid and a drum's own length and swing work: they are kept with the grid and written
+into the clip when it is made. Swing, Humanise, Play clip and the Piano roll half of the view switch need a clip; they
+are greyed with the tooltip "Add a hit first", and Play clip's shortcut announces the same. The grid follows clips and
+time signatures added around it, and closes when no room is left in the bar, when its track is removed or frozen, and
+when another project is loaded.
+
+The screen reader value adds "No clip yet, add a hit to make one". In test mode `drumMachineState` reports `draft`,
+`draftStart` and `draftLength`. Source: `DrumMachineDraft` (the bounds and the making of the clip); guard: the
+`DrumMachineEmptyGridTest` cases in `Tests/UI/DrumMachine/DrumMachinePreviewTests.cpp`; scenario
+`drum-empty-grid.yaml`.
 
 ## Play clip
 
@@ -172,6 +194,19 @@ moves the others by the same amount, and all stop when the first reaches 1 or 12
 preview as in the notes. Hovering says "2 hits here, loudness 100 and 60" and a screen reader hears "Kick, step 5, 2 hits, loudness
 100 and 60". Guard: `DrumMachineStackedHitsTest`; scenario `drum-stacked-hits.yaml`.
 
+### Bar lines
+
+A bar line inside the clip reads as more than the gap between two hits, wherever it falls (`DrumMachineGeometry.cpp`;
+the lines come from the song's meter map and the clip's place, whether or not the cells start again at them):
+
+- Between two cells the gap is 8 px instead of 4.
+- Two hits of one cell on either side of it stand 4 px apart instead of 1, in the grid and in the Loudness lane.
+- A 2 px line in the colour of the timeline's bar lines runs down the rows and the lanes, over a hit or an empty cell
+  that crosses it, and over a copy's preview.
+
+It is drawing only: cells, notes and clicks stay where they are, and a narrow cell or block keeps a minimum width.
+Guard: `DrumMachineBarLineTest` in `DrumMachineBarCellsTests.cpp`; scenario `drum-bar-line-split.yaml`.
+
 | Gesture | Result |
 |---|---|
 | Click an empty cell | Adds one note at the cell start, one step long, velocity 100; plays it once |
@@ -182,7 +217,7 @@ preview as in the notes. Hovering says "2 hits here, loudness 100 and 60" and a 
 | Press a hit and drag sideways | Erases: every hit the pointer passes is removed, on any row |
 | Press a hit and drag up or down | Sets velocity 1 to 127 (every hit of the cell moves by the same amount), previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
 | Cmd+Right / Cmd+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
-| Cmd-drag | Draws a box and selects every step in it, the empty ones too |
+| Cmd-drag | Draws a box and selects every step in it, the empty ones too; Cmd+Shift-drag adds them to the selection ([the rule](../layout/selection.md#one-rule-for-every-editor)) |
 | Cmd-click a hit | Adds that hit to the selection, or takes it out (the note stays) |
 | Shift+arrows | Extends a box selection from the focused step |
 | Option-drag (Alt-drag off the Mac) | Copies the dragged hit, or the whole selection when the press is inside it |
@@ -254,7 +289,9 @@ with the tooltip "Humanise: small random changes to each hit's loudness and timi
 ## Per-hit settings and per-drum length in playback
 
 A hit's chance, repeat, flam, nudge and condition, the clip's humanise and a drum's own length and swing are applied in
-`TimelineSnapshot::buildFrom` (`appendClipNotes`) and by Track In. They are never written into the notes, so the
+`TimelineSnapshot::buildFrom` and by Track In. The expansion itself is `clipNoteEvents`
+(`Source/Timeline/ClipNoteEvents.h`), which the [Drum Sequencer](../modules/drum-sequencer.md#the-same-notes-as-a-clip)
+plays its patterns through as well. The settings are never written into the notes, so the
 piano roll shows the notes as the user left them. All of it is deterministic: the same document gives the same events.
 
 For every note that survives mute and solo, with `step` the own step of the setting in question
@@ -490,9 +527,16 @@ selection, then closes the grid). Removing a drum's row drops its steps from it.
 |---|---|
 | Cmd+A | Selects every step |
 | Cmd+C / Cmd+X | Copies / cuts the selection, else the focused step |
-| Cmd+V | Pastes at the focused step's column, each hit on the drum it came from |
+| Cmd+V | Pastes at the focused step, moved as many drums up or down as the focus has moved since copying |
 | Cmd+D | Copies the selection right after itself (the box's whole width, empty steps included) and selects the copy, so pressing again carries on |
 | Delete | Removes the selection's hits, else the focused step's |
+
+**Where a paste lands.** The clipboard remembers the drum the focus stood on. A paste moves every hit by the rows between
+that drum and the focused one, so moving only sideways keeps the hits on their own drums, and a box copied downward
+keeps its place. A hit pushed above the first drum or below the last is left out, and the announcement (also in the
+status bar) says how many, or that nothing was pasted. The move is none when the copied drum has no row any more.
+Another clip opens with the focus on the copied drum, when it has a row there. Paste and Cmd+D leave the focus on its
+row, so pressing again never drifts. Guard: `DrumMachinePasteFocusTests.cpp`; scenario `drum-paste-follows-focus.yaml`.
 
 Option-drag, paste and Cmd+D place copies the same way (`DrumMachineClipboard.cpp`):
 

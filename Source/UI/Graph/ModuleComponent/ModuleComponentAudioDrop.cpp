@@ -7,10 +7,12 @@
 #include "Modules/SamplerModule.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 namespace {
@@ -60,6 +62,12 @@ void ModuleComponent::createSamplerControls() {
             owner.notifyModuleContentChanged();
         };
         host.cableEndsGlide = [this] { glideCableEnds(); };
+        host.repaintLive = [this](juce::Rectangle<int> area) {
+            if (rasterCache != nullptr)
+                rasterCache->repaintLive(area);
+            else
+                repaint(area);
+        };
         host.isParkedCableDot = [this](juce::Point<int> p) { return parkedDotChannelAt(p).has_value(); };
         instrumentChrome_ = std::make_unique<synth::ui::SamplerChrome>(host, *sampler);
     } else if (auto* kit = dynamic_cast<DrumKitModule*>(module)) {
@@ -69,9 +77,19 @@ void ModuleComponent::createSamplerControls() {
                 cardBody_->refreshConditions();
         };
         host.drumMachineAvailable = [this] { return owner.drumKit.hasTrack && owner.drumKit.hasTrack(nodeId); };
+        host.drumSequencerCabled = [this] {
+            return synth::ui::drumSequencerPlaying(owner.getAudioEngine().getGraph(), nodeId) !=
+                   juce::AudioProcessorGraph::NodeID{};
+        };
         host.openDrumMachine = [this] {
-            if (owner.drumKit.openDrumMachine)
-                owner.drumKit.openDrumMachine(nodeId);
+            if (owner.drumKit.hasTrack && owner.drumKit.hasTrack(nodeId)) {
+                if (owner.drumKit.openDrumMachine)
+                    owner.drumKit.openDrumMachine(nodeId);
+                return;
+            }
+            const auto* button = instrumentChrome_ != nullptr ? instrumentChrome_->editorButton() : nullptr;
+            synth::ui::openDrumSequencerForKit(owner, nodeId,
+                                               button != nullptr ? button->getBounds() + getPosition() : getBounds());
         };
         host.confirmHidePad = [this](int note, const juce::String& padName, std::function<void()> proceed) {
             if (owner.drumKit.confirmHidePad)

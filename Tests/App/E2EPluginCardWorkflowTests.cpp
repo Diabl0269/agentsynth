@@ -13,6 +13,7 @@
 // exactly as MidiRemoteWorkflowE2ETests.cpp does for a built-in knob) drives the hosted parameter.
 
 #include "../StubPluginInstance.h"
+#include "../TestSettingsHelpers.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
 #include "MidiRemote/MidiLearnController.h"
@@ -216,6 +217,8 @@ protected:
         hosted.setCardLayoutOverride(juce::var());
     }
 
+    // Automating opens the bottom dock, which saves this key: restored when the fixture is destroyed.
+    synth::test::PersistedKeysGuard dockKey_{{"bottomDockVisible"}};
     std::unique_ptr<StubBackend> backend_;
     std::unique_ptr<synth::HostedPluginBackend::ScopedDefault> backendOverride_;
     std::vector<juce::File> storeDirs_;

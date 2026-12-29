@@ -66,6 +66,8 @@ private:
     void commitDotColour(int index, std::optional<juce::uint32> original, std::optional<juce::uint32> chosen);
 
     bool syncDepth(bool glide);
+    bool syncDirections(int shapeCount);
+    void placeOnDirections(ShapeItem& shape) const;
     bool restoreSince(RestoreWatch& watch) const;
     bool followFrame();
 

@@ -194,8 +194,8 @@ inline int scoreSmartPair(const ModuleBase* srcMb, int srcJack, const ModuleBase
  *  jacks. Smart-connect only suggests MIDI for modules that actually source or sink MIDI in
  *  practice (mirrors the AI merge auto-connect allow-lists). */
 inline bool isKnownMidiSourceName(const juce::String& name) {
-    return name == "Sequencer" || name == "Poly Sequencer" || name == "Poly MIDI" || name == "MIDI Keyboard" ||
-           name == "External MIDI";
+    return name == "Sequencer" || name == "Poly Sequencer" || name == "Drum Sequencer" || name == "Poly MIDI" ||
+           name == "MIDI Keyboard" || name == "External MIDI";
 }
 
 inline bool isKnownMidiDestName(const juce::String& name) {

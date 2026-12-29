@@ -6,8 +6,12 @@
 
 namespace synth::ui {
 
+/** The space between the plot and a bar beside it, px. */
+inline constexpr float kStripGap = 6.0f;
+
 /** A transparent, mouse-inert Tab stop over one dot (`index` >= 0), the cursor (-1) or a slider (-2 for X, -3 for Y, -4
- * for Z). It carries the screen-reader name, the tooltip and the focus ring; the map keeps handling the pointer. */
+ * and down for Z and Morph 4..6). It carries the screen-reader name, the tooltip and the focus ring; the map keeps
+ * handling the pointer. */
 class MorphMap::Stop
     : public juce::Component
     , public juce::SettableTooltipClient {
@@ -26,9 +30,7 @@ public:
     int getIndex() const noexcept { return index_; }
     bool isCursor() const noexcept { return index_ == -1; }
     bool isStrip() const noexcept { return index_ <= -2; }
-    Axis axis() const noexcept {
-        return index_ == -2 ? Axis::X : index_ == -3 ? Axis::Y : index_ == -4 ? Axis::Z : Axis::None;
-    }
+    Axis axis() const noexcept { return isStrip() ? static_cast<Axis>(-index_ - 1) : Axis::None; }
 
     void paint(juce::Graphics& g) override {
         paintFocusRing(g, getLocalBounds().toFloat().translated(ringOffset_.x, ringOffset_.y), *this,

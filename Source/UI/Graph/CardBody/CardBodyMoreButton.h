@@ -15,6 +15,9 @@ public:
 
     std::function<void()> onToggle;
 
+    /** The number in the title: the controls the row holds now. */
+    void setHiddenCount(int hiddenCount);
+
     /** Reflects the fold state in the tooltip. */
     void setUnfolded(bool unfolded);
 

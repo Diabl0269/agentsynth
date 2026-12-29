@@ -1,4 +1,5 @@
 #include "CurveEditorComponent.h"
+#include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 
 #include "CurveEditorStateProbe.h"
 #include "UI/Layout/FocusRing.h"
@@ -341,6 +342,8 @@ void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
         }
         if (onContextMenu)
             onContextMenu(e, hit);
+        else if (hit.kind == CurveHitKind::Node)
+            showPointMenu(hit.index, e.getScreenPosition());
         return;
     }
 

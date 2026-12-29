@@ -47,6 +47,7 @@ juce::String cardLayoutViewName(CardView view) {
     case CardView::GainReduction:
         return "Gain reduction meter";
     case CardView::StepGrid:
+    case CardView::DrumGrid:
         return "Step grid";
     }
     return "Display";

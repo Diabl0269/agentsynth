@@ -26,6 +26,7 @@ struct TrackHeaderHost;
 class ModulatorRateLine;
 class ModulatorRowStateProbe;
 class ModulatorShapeBox;
+class FormulaPopover;
 
 /** The small sign on a modulator row whose source lives outside the lane's macro; its tooltip says where. */
 class ModulatorOutsideMark
@@ -180,6 +181,7 @@ public:
 private:
     void initLfoControls();
     void wireSmoothEdits();
+    void openFormulaBox();
     void addTestModeState(juce::DynamicObject& into) const;
     void applyNames();
     void edit(const juce::String& uuid, const juce::String& paramId, float value, ParameterEditPhase phase);
@@ -200,6 +202,7 @@ private:
 
     std::unique_ptr<ModulatorShapeBox> shape_; // both made in the .cpp, so this header need not reach theirs
     std::unique_ptr<ModulatorRateLine> rateLine_;
+    std::unique_ptr<FormulaPopover> formulaBox_; // made on first use
     bool pressed_ = false;
     bool pressedOnName_ = false; // a left press landed on the name button
     bool dragged_ = false;       // ...and the pointer has really dragged the row since

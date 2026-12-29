@@ -7,6 +7,7 @@
 #include "Timeline/GrooveMath.h"
 
 #include "AppUndoManager.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/FadeVisibility.h"
 #include <algorithm>
 #include <cmath>
@@ -16,6 +17,9 @@ namespace synth::ui {
 namespace {
 constexpr double kPercentMin = 0.0;
 constexpr double kPercentMax = 100.0;
+constexpr const char* kFieldKeys =
+    "Click an arrow or press Up and Down to step, hold to repeat. Drag the number, with Shift "
+    "for fine; double-click to type, Cmd-click to reset.";
 } // namespace
 
 void DrumMachineComponent::setupGroove() {
@@ -33,10 +37,8 @@ void DrumMachineComponent::setupSwing() {
     swingField_.setRange(static_cast<int>(kPercentMin), static_cast<int>(kPercentMax), 0);
     swingField_.setWidestValueText("100%");
     swingField_.setTypable(true);
-    swingField_.setTooltip("Swing: push every second step later (0% is straight).\n"
-                           "Click an arrow or press Up and Down to step, hold to repeat,\n"
-                           "drag the number (Shift for fine), double-click to type,\n"
-                           "Cmd-click to reset.");
+    swingField_.setTooltip("Swing: push every second step later (0% is straight); drag the number");
+    swingField_.setDescription(kFieldKeys);
     swingField_.onGestureBegin = [this] { swingGesture_ = true; };
     swingField_.onStep = [this](int) { swingField_.setValueText(juce::String(swingField_.getValue()) + "%"); };
     swingField_.onGestureEnd = [this] {
@@ -62,10 +64,9 @@ void DrumMachineComponent::showSwing() {
 
 void DrumMachineComponent::setSwing(double swing) {
     const auto* c = clip();
-    if (c == nullptr || !synth::Clip::isValidSwing(swing) || swing == c->swing)
+    if (c == nullptr || isDraft() || !synth::Clip::isValidSwing(swing) || swing == c->swing)
         return;
-    const auto id = clipId_;
-    record([this, id, swing] { doc_->setClipSwing(id, swing); });
+    record([this, swing](synth::ClipId id) { doc_->setClipSwing(id, swing); });
     refreshFromDoc();
 }
 
@@ -76,10 +77,8 @@ void DrumMachineComponent::setupHumanise() {
     humaniseField_.setRange(static_cast<int>(kPercentMin), static_cast<int>(kPercentMax), 0);
     humaniseField_.setWidestValueText("100%");
     humaniseField_.setTypable(true);
-    humaniseField_.setTooltip("Humanise: small random changes to each hit's loudness and timing (0% is exact).\n"
-                              "Click an arrow or press Up and Down to step, hold to repeat,\n"
-                              "drag the number (Shift for fine), double-click to type,\n"
-                              "Cmd-click to reset.");
+    humaniseField_.setTooltip("Humanise: small random changes to each hit's loudness and timing; drag the number");
+    humaniseField_.setDescription(kFieldKeys);
     humaniseField_.onGestureBegin = [this] { humaniseGesture_ = true; };
     humaniseField_.onStep = [this](int) { humaniseField_.setValueText(juce::String(humaniseField_.getValue()) + "%"); };
     humaniseField_.onGestureEnd = [this] {
@@ -105,10 +104,9 @@ void DrumMachineComponent::showHumanise() {
 
 void DrumMachineComponent::setHumanise(double amount) {
     const auto* c = clip();
-    if (c == nullptr || !synth::Clip::isValidHumanise(amount) || amount == c->humanise)
+    if (c == nullptr || isDraft() || !synth::Clip::isValidHumanise(amount) || amount == c->humanise)
         return;
-    const auto id = clipId_;
-    record([this, id, amount] { doc_->setClipHumanise(id, amount); });
+    record([this, amount](synth::ClipId id) { doc_->setClipHumanise(id, amount); });
     refreshFromDoc();
 }
 

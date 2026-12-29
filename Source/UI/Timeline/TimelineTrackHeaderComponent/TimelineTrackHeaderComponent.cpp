@@ -173,7 +173,7 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
     for (auto* fade : {&foldArrowFade_, &bindingChipFade_, &channelChipFade_, &voiceToggleFade_, &drumButtonFade_})
         fade->onFrame = [this] { resized(); };
 
-    // Drum Kit tracks only (refreshFromDoc shows it); it opens the drum machine on the clip under the playhead.
+    // Drum Kit tracks only (refreshFromDoc shows it); it opens the drum machine at the playhead.
     addChildComponent(drumButton_);
     drumButton_.onClick = [this] {
         if (onDrumMachineRequested)

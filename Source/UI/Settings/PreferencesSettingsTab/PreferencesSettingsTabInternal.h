@@ -15,6 +15,14 @@ namespace {
 // the tab's real width).
 constexpr int kHintHeight = 32;
 
+// The light line between the groups inside the AI page (chat switches, agent server, its key rows, agent AI). It is
+// the category hairline, started at `left`, and its 10+1+10 gap replaces the plain space between those groups.
+inline void addAiGroupLine(std::vector<juce::Rectangle<int>>& lines, int& y, int contentWidth, int left) {
+    y += 10;
+    lines.push_back({left, y, contentWidth - left, 1});
+    y += 11;
+}
+
 // Duplicated from the constexpr GraphEditor::requestGroupSelectionIntoMacro() writes through
 // propertiesFile_ directly for the "remember my choice" case (that modal can fire before this tab,
 // or any Settings window, has ever been constructed) — the same "one-line string not worth a

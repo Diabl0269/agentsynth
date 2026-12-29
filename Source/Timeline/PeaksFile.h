@@ -112,6 +112,20 @@ public:
     static SampleColumns sampleColumns(const juce::AudioBuffer<float>& block, std::int64_t blockStart,
                                        double firstColumnStartSample, double samplesPerColumn, int numColumns);
 
+    /** sampleColumns at uneven positions: column x covers the file samples from edges[x] to edges[x + 1]. */
+    static SampleColumns sampleColumnsBetween(const juce::AudioBuffer<float>& block, std::int64_t blockStart,
+                                              const std::vector<double>& edges);
+
+    /** Peak columns at uneven positions, for a waveform whose time does not run evenly: column x covers the buckets
+     *  from edges[x] to edges[x + 1] (fractional indices into the whole file). A column of a bucket or more folds every
+     *  bucket it touches, a narrower one blends the two bucket centres around its middle, and one past the data is
+     *  silent. */
+    static std::vector<std::pair<float, float>> columnsBetween(const std::vector<std::pair<float, float>>& buckets,
+                                                               int numChannels, const std::vector<double>& edges);
+    /** RMS twin of columnsBetween. */
+    static std::vector<float> rmsBetween(const std::vector<float>& rms, int numChannels,
+                                         const std::vector<double>& edges);
+
     /** Reads `numSamples` frames (all channels, silence past the end) from `startSample`; false if unreadable. */
     static bool readAudioSamples(const juce::File& audioFile, std::int64_t startSample, int numSamples,
                                  juce::AudioBuffer<float>& out);

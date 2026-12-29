@@ -82,22 +82,26 @@ juce::String TimelineTransportBar::displayNameForGlyph(GlyphButton::Glyph glyph)
 
 void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
     auto* button = dynamic_cast<GlyphButton*>(e.eventComponent);
-    if (button == nullptr || !e.mods.isPopupMenu() || actionIdForGlyph(button->getGlyph()).isEmpty())
-        return; // not a MIDI-learnable glyph button, or a left-click (the button's own business)
+    if (button == nullptr || !e.mods.isPopupMenu())
+        return; // not a glyph button, or a left-click (the button's own business)
+    showActionMenu(actionIdForGlyph(button->getGlyph()), *button);
+}
+
+void TimelineTransportBar::showActionMenu(const juce::String& actionId, juce::Component& anchor) {
+    auto* button = glyphButtonForAction(actionId);
+    if (button == nullptr)
+        return; // not a MIDI Learn target
 
     // The metronome's menu also opens its options, so it shows without the MIDI Remote host (headless build).
     const bool isMetronome = button->getGlyph() == GlyphButton::Glyph::Metronome;
     if (!onMidiLearnRequested && !isMetronome)
         return; // headless build, or the MIDI Remote host isn't wired
 
-    const juce::String actionId = actionIdForGlyph(button->getGlyph());
-    juce::String label;
-    if (onQueryMidiMappingsForActions) {
-        const auto mappings = onQueryMidiMappingsForActions();
-        const auto found = mappings.find(actionId);
-        if (found != mappings.end())
-            label = found->second;
-    }
+    refreshMidiLearnBadges(); // a menu names the mapping as it is now, not as of the last poll
+    const juce::String label = getMidiLearnState(actionId).label;
+    // Another surface's button (the status bar's) anchors the options popover itself; ours resolves its own fold.
+    const juce::Component::SafePointer<juce::Component> otherAnchor(&anchor != button ? &anchor : nullptr);
+    const bool usesOtherAnchor = otherAnchor != nullptr;
 
     juce::Component::SafePointer<TimelineTransportBar> safeThis(this);
 
@@ -121,9 +125,9 @@ void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
 
     juce::PopupMenu menu;
     if (isMetronome) {
-        menu.addItem("Metronome Options...", [safeThis] {
-            if (safeThis != nullptr)
-                safeThis->openMetronomeOptions();
+        menu.addItem("Metronome Options...", [safeThis, otherAnchor, usesOtherAnchor] {
+            if (safeThis != nullptr && (!usesOtherAnchor || otherAnchor != nullptr))
+                safeThis->openMetronomeOptions(otherAnchor);
         });
         if (onMidiLearnRequested)
             menu.addSeparator();
@@ -134,6 +138,17 @@ void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
+}
+
+TimelineTransportBar::MidiLearnState TimelineTransportBar::getMidiLearnState(const juce::String& actionId) const {
+    MidiLearnState state;
+    state.armed = actionId.isNotEmpty() && actionId == midiLearnArmedActionId_;
+    state.armedSinceMs = midiLearnArmedSinceMs_;
+    // The label as refreshMidiLearnBadges() last cached it: paint and the polls ask often, and the query builds a map.
+    for (const auto& [glyph, badge] : midiLearnMappedBadges_)
+        if (badge.mapped && actionIdForGlyph(glyph) == actionId)
+            state.label = badge.label;
+    return state;
 }
 
 // ============================================================================

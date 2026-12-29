@@ -305,7 +305,7 @@ Motion fades instead; Animations Off and a hidden roll land at once. Notes added
 |---|---|
 | **Single click on empty grid** | DESELECTS (click-through). Creates nothing, writes no undo step |
 | **Double-click on empty grid** | Creates ONE note: pitch from the row, start at the **left line of the grid cell clicked** (floor, never the nearest line; exactly where clicked when Snap is Off), length exactly **one snap division** (1 bar quantise → a 1-bar note; 1/4 → a quarter; 1/16 beat when Snap is Off), velocity 100, channel 1. Selected, one undo step. Snapping up past the clip's end steps back one division rather than creating nothing |
-| **Drag from empty grid** | Marquee (intersection hit-test) — a plain drag REPLACES the selection; Shift or Cmd/Ctrl makes it additive. A press that never crosses the drag threshold is still just the deselect click above, the same deferred-click promotion the clip lanes use, and the roll has no drag-to-pan (scrolling is wheel-only) |
+| **Drag from empty grid** | Marquee (intersection hit-test) — a plain drag REPLACES the selection; Shift or Cmd/Ctrl makes it additive. A press that never crosses the drag threshold is still just the deselect click above, the same deferred-click promotion the clip lanes use, and the roll has no drag-to-pan (scrolling is wheel-only). The box's first corner stays on the beat and pitch row it started on, so an edge scroll grows the box over what scrolls in |
 | Click a note | Selects it; **Shift** toggles it in or out of the selection, **Cmd** adds it (never removes — the drag that may follow scrubs the whole selection) |
 | Drag a note's body | Moves it plus every other selected note, by one shared snapped beat delta and one shared semitone delta |
 | Drag within 5 px of a note's right edge | Resizes (trims) **every selected note** by one shared length delta, Snap-quantised. The grabbed note takes the pointer's own (snapped, division-floored) length; every other snapshotted note gets its OWN original length plus that delta, floored individually at `kMinNoteLengthBeats` — see **Multi-note resize**. Grabbing a note that is not in the selection replaces the selection with it, so it resizes alone |
@@ -331,8 +331,7 @@ with no standalone mode that would leave that toolbar behind. The timeline chip 
 full coverage.
 
 **Creating a note is the double-click.** A single click on empty grid is a plain deselect, and a
-plain drag from empty grid does nothing at all; the marquee is reached only through Shift, decided
-entirely at `mouseDown`. JUCE dispatches `mouseDoubleClick` from `internalMouseUp` — i.e. AFTER the
+drag from empty grid is the marquee (plain replaces, Shift or Cmd adds); neither draws a note. JUCE dispatches `mouseDoubleClick` from `internalMouseUp` — i.e. AFTER the
 second `mouseDown`/`mouseUp` pair — so the deselect, or the select-a-note, has already happened by
 the time the create or delete runs; the double-click is the last word either way.
 

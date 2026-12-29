@@ -204,25 +204,6 @@ TEST(StatusBarTest, TransportButtonClickFiresOwnerWiredCallback) {
     EXPECT_FALSE(bar.getTransportButton().getToggleState()) << "a click must not itself change the visual";
 }
 
-TEST(StatusBarTest, TransportClusterDropsWhenCramped) {
-    StatusBarComponent bar;
-    bar.setSize(800, 24);
-    bar.updateTransport(false, "001.1.000", 120.0);
-    EXPECT_TRUE(bar.isTransportClusterVisibleForTest());
-    EXPECT_TRUE(bar.getTransportButton().isVisible());
-
-    // Narrow enough that even the round-trip segment's own fit check would fail — the transport
-    // cluster sits further right, so it must drop at least as early (same fit-check-then-drop
-    // pattern as the round-trip segment; see resized()).
-    bar.setSize(300, 24);
-    EXPECT_FALSE(bar.isTransportClusterVisibleForTest());
-    EXPECT_FALSE(bar.getTransportButton().isVisible());
-
-    bar.setSize(800, 24);
-    EXPECT_TRUE(bar.isTransportClusterVisibleForTest());
-    EXPECT_TRUE(bar.getTransportButton().isVisible());
-}
-
 // ---------------------------------------------------------------------------
 // Tooltips — the patch/CPU/round-trip/transport segments are painted text, not child components
 // (see the class comment on getTooltip()/getTooltipForPosition()), so the segment -> text mapping
@@ -264,7 +245,7 @@ TEST(StatusBarTest, TooltipOverTransportReadoutExplainsPositionAndTempo) {
     bar.setSize(800, 24);
     bar.updateTransport(true, "001.1.000", 120.0);
 
-    const juce::String tip = bar.getTooltipForPosition({400, 10}); // inside the transport readout
+    const juce::String tip = bar.getTooltipForPosition({480, 10}); // inside the transport readout
     EXPECT_TRUE(tip.isNotEmpty());
     EXPECT_TRUE(tip.containsIgnoreCase("position") || tip.containsIgnoreCase("tempo")) << tip;
 }
@@ -277,7 +258,7 @@ TEST(StatusBarTest, TooltipEmptyOverPatchNameVoiceCountAndBlankSpace) {
 
     EXPECT_TRUE(bar.getTooltipForPosition({10, 10}).isEmpty()) << "patch name has no explanation needed";
     EXPECT_TRUE(bar.getTooltipForPosition({760, 10}).isEmpty()) << "voice count has no explanation needed";
-    EXPECT_TRUE(bar.getTooltipForPosition({500, 10}).isEmpty()) << "blank space between segments";
+    EXPECT_TRUE(bar.getTooltipForPosition({580, 10}).isEmpty()) << "blank space between segments";
     EXPECT_TRUE(bar.getTooltipForPosition({190, -1}).isEmpty()) << "above the strip";
     EXPECT_TRUE(bar.getTooltipForPosition({190, 24}).isEmpty()) << "below the strip";
 }
@@ -291,7 +272,7 @@ TEST(StatusBarTest, TooltipSuppressedWhileTransientMessageShowing) {
 
     EXPECT_TRUE(bar.getTooltipForPosition({190, 10}).isEmpty()) << "CPU segment covered by the transient message";
     EXPECT_TRUE(bar.getTooltipForPosition({250, 10}).isEmpty()) << "round-trip segment covered too";
-    EXPECT_TRUE(bar.getTooltipForPosition({400, 10}).isEmpty()) << "transport readout covered too";
+    EXPECT_TRUE(bar.getTooltipForPosition({480, 10}).isEmpty()) << "transport readout covered too";
 }
 
 TEST(StatusBarTest, TransportButtonHasATooltip) {

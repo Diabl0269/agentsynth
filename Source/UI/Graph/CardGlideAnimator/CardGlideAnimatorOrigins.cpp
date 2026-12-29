@@ -21,6 +21,12 @@ void CardGlideAnimator::noteGlideOutOf(juce::Component* comp, uint32_t nodeUid, 
     before_.push_back({juce::Component::SafePointer<juce::Component>(comp), nodeUid, from, true});
 }
 
+void CardGlideAnimator::noteEnterFrom(juce::Component* comp, uint32_t nodeUid, juce::Rectangle<int> from) {
+    noteEnter(comp, nodeUid);
+    if (depth_ != 0 && !from.isEmpty())
+        enterFrom_[nodeUid] = from;
+}
+
 void CardGlideAnimator::noteOrigin(uint32_t copyKey, uint32_t sourceKey) {
     if (copyKey != 0 && sourceKey != 0)
         origins_[copyKey] = sourceKey;

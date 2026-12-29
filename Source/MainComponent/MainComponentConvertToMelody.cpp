@@ -189,8 +189,9 @@ synth::ClipId MainComponentConvertToMelody::apply(MainComponent& mc, synth::Clip
         return {};
     if (notes.empty()) {
         const juce::String text = "No melody found in this clip. Try a cleaner take with one voice.";
-        if (!mc.timelinePanel.getClipLaneArea().clipFixes().sayAt(audioClip, text))
-            mc.statusBar.showMessage(text); // the clip is out of view
+        // The tip needs the clip in view; the status bar always answers its own "Finding the melody".
+        mc.timelinePanel.getClipLaneArea().clipFixes().sayAt(audioClip, text);
+        mc.statusBar.showMessage(text);
         return {};
     }
     const juce::String name = source->name + " melody";

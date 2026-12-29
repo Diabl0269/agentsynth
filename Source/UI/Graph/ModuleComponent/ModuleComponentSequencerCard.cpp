@@ -80,6 +80,7 @@ void wireSequencerKeyAudition(synth::ui::SequencerKeyField& key, juce::Component
 // A drag, key or menu pick in the grid is one undo step; a lane folding in or out re-measures the card every frame
 // and asks the neighbours to make room once per direction.
 void ModuleComponent::wireSequencerCard() {
+    pollDrumSequencerCard();
     auto* grid = gridOf(cardBody_.get());
     if (grid == nullptr)
         return;
@@ -122,6 +123,7 @@ void ModuleComponent::wireSequencerCard() {
 // around all of its writes. The grid reads the song key from the same transport, so a key change repaints both on the
 // same tick.
 void ModuleComponent::pollSequencerCard() {
+    pollDrumSequencerCard();
     auto& transport = owner.getAudioEngine().getTransport();
     if (auto* key = keyFieldOf(cardBody_.get())) {
         if (!key->hasRecordEdit()) {

@@ -1,0 +1,27 @@
+# The empty grid in the neon theme: the dashed outline, "No clip yet" and the greyed header controls stay readable.
+# The full walk is drum-empty-grid.yaml.
+settings:
+  themeId: neon
+  themeMode: Dark
+record: true
+save_project: drum empty grid neon
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - key: {keys: escape}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - type: {text: dru}
+  - key: {keys: return}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {settleMs: 700}
+  - expect: {id: drumMachineState, draft: true}
+  - screenshot: {name: neon-empty-grid}
+  - mark: {check: 1, name: neon-empty-grid}
+  - click: {id: timelineDrumMachine, x: 409, y: 62}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, draft: false, hitCount: 1}
+  - screenshot: {name: neon-first-hit}

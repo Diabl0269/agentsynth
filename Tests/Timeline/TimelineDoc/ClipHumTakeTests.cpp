@@ -114,3 +114,40 @@ TEST(ClipHumTake, CopiesOfTheClipKeepItAndCuttingDropsIt) {
     ASSERT_TRUE(trimmed.doc.trimClipStart(trimmed.clip, 1.0, 0.5));
     EXPECT_FALSE(trimmed.doc.getTracks()[0].clips[0].humTake != nullptr);
 }
+
+TEST(ClipHumTake, HeardTimesSurviveSaveAndReopen) {
+    TakeDoc t;
+    auto take = someTake();
+    take.heard = {{0.0, 1.0}, {1.2, 2.2}};
+    ASSERT_TRUE(t.doc.setClipHumTake(t.clip, shared(take)));
+    TimelineDoc loaded;
+    ASSERT_TRUE(loaded.fromVar(reparsed(t.doc.toVar())));
+    ASSERT_TRUE(loaded.getTracks()[0].clips[0].humTake != nullptr);
+    EXPECT_TRUE(*loaded.getTracks()[0].clips[0].humTake == take);
+    EXPECT_FALSE(*loaded.getTracks()[0].clips[0].humTake == someTake());
+}
+
+TEST(ClipHumTake, ATakeWithoutHeardTimesSavesNone) {
+    TakeDoc t;
+    const auto state = t.doc.toVar();
+    EXPECT_FALSE(firstClipObject(state).getProperty("humTake").getDynamicObject()->hasProperty("heard"));
+}
+
+TEST(ClipHumTake, MalformedHeardTimesDropTheTake) {
+    const auto span = [](juce::var a, juce::var b) { return juce::var(juce::Array<juce::var>{a, b}); };
+    const std::vector<juce::var> bad{
+        "none",
+        juce::Array<juce::var>{span(0.0, 1.0)},                    // one for two notes
+        juce::Array<juce::var>{span(0.0, 1.0), span(2.0, 1.0)},    // backwards
+        juce::Array<juce::var>{span(0.0, 1.0), span(1.0, "2")},    // not a number
+        juce::Array<juce::var>{span(0.0, 1.0), span(1.0, 1.0e12)}, // out of range
+    };
+    for (const auto& value : bad) {
+        TakeDoc t;
+        const auto state = reparsed(t.doc.toVar());
+        firstClipObject(state).getProperty("humTake").getDynamicObject()->setProperty("heard", value);
+        TimelineDoc loaded;
+        ASSERT_TRUE(loaded.fromVar(state));
+        EXPECT_FALSE(loaded.getTracks()[0].clips[0].humTake != nullptr) << value.toString();
+    }
+}

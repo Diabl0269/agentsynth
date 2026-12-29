@@ -2,6 +2,8 @@
 // notes (so every per-hit setting travels), plan where it lands, then write it as one undo step. The capture is taken
 // before anything is cleared, so a copy may overlap its source. A copy replaces the hits of the cells it lands on
 // and never stacks on them; an empty copied cell leaves its target alone; a cell past a drum's end takes nothing.
+// Paste moves the block by the rows the focus has moved since the copy, so paste and repeat leave the focus on its row:
+// moving it to the placed block would shift the next paste.
 
 #include "DrumCellBorder.h"
 #include "DrumMachineComponent.h"
@@ -37,7 +39,7 @@ juce::String copiedText(const juce::String& verb, int hits) {
 
 // A header control with the focus keeps the clipboard keys away from the cells behind it.
 bool DrumMachineComponent::clipboardKeysActive() const {
-    return clipId_.isValid() && clip() != nullptr && tabWalk_->focusedStop() == nullptr;
+    return isOpen() && clip() != nullptr && tabWalk_->focusedStop() == nullptr;
 }
 
 bool DrumMachineComponent::canCopySelection() const { return clipboardKeysActive() && hitCellsIn(actionCells()) > 0; }
@@ -76,7 +78,8 @@ DrumCopyBlock DrumMachineComponent::captureBlock(const std::set<drumgrid::CellKe
     return block;
 }
 
-// `rowDelta` moves every hit that many rows on screen; zero keeps each hit's own drum, shown or not.
+// `rowDelta` moves every hit that many rows on screen; zero keeps each hit's own drum, shown or not, and so does a hit
+// whose drum has no row here.
 DrumCopyPlan DrumMachineComponent::planCopies(const DrumCopyBlock& block, double anchorBeat, int rowDelta) const {
     DrumCopyPlan plan;
     const auto* c = clip();
@@ -87,15 +90,18 @@ DrumCopyPlan DrumMachineComponent::planCopies(const DrumCopyBlock& block, double
         if (rowDelta == 0)
             return pitch;
         const int row = rowOfPitch(pitch);
-        return row < 0 ? -1 : getLanePitch(row + rowDelta);
+        return row < 0 ? pitch : getLanePitch(row + rowDelta);
     };
     const auto lands = [&](int pitch, double beat) {
         return pitch >= 0 && beat > -kBeatSlack && beat < c->lengthBeats - kBeatSlack &&
                !isPastRowEnd(pitch, grid.cellOf(beat));
     };
+    std::set<drumgrid::CellKey> pastRows;
     for (const auto& note : block.notes) {
         const int pitch = targetPitch(note.pitch);
         const double start = anchorBeat + note.startBeat;
+        if (pitch < 0)
+            pastRows.insert(drumgrid::cellKey(note.pitch, grid.cellOf(start)));
         if (!lands(pitch, start))
             continue;
         auto copy = note;
@@ -111,7 +117,26 @@ DrumCopyPlan DrumMachineComponent::planCopies(const DrumCopyBlock& block, double
             plan.selection.insert(drumgrid::cellKey(pitch, grid.cellOf(anchorBeat + offset)));
     }
     plan.selection.insert(plan.hitCells.begin(), plan.hitCells.end());
+    plan.droppedPastRows = static_cast<int>(pastRows.size());
     return plan;
+}
+
+// How many rows the focus has moved since the clipboard was filled; none when the drum it stood on has no row now.
+int DrumMachineComponent::pasteRowDelta(const DrumCopyBlock& block) const {
+    const int copiedRow = rowOfPitch(block.focusPitch);
+    return copiedRow < 0 ? 0 : focus_.row - copiedRow;
+}
+
+// A clip opens with the focus on the drum the clipboard was copied on, so pasting without moving keeps the drums.
+void DrumMachineComponent::focusCopiedDrum() {
+    if (!selection_->clipboard.has_value())
+        return;
+    const int row = rowOfPitch(selection_->clipboard->focusPitch);
+    if (row < 0)
+        return;
+    focus_.row = row;
+    const int below = rowTop(row) + rowHeightOf(slots_[(size_t)row]) - gridRegion().getBottom();
+    setScrollY(scrollY_ + std::max(0, below)); // the view is opening: no fly-in
 }
 
 // One undo step, then the copy is selected and focused so the same key can repeat it. A dropped drag preview is
@@ -126,11 +151,10 @@ int DrumMachineComponent::applyCopies(const DrumCopyPlan& plan, bool fromDrag) {
             removed.insert(removed.end(), found->second.ids.begin(), found->second.ids.end());
             replaced.insert(key);
         }
-    const auto id = clipId_;
     const auto notes = plan.notes;
     if (fromDrag)
         settledKeys_ = plan.hitCells; // set before the write: record() refreshes the grid from inside
-    record([this, id, removed, notes] {
+    record([this, removed, notes](synth::ClipId id) {
         for (const auto noteId : removed)
             doc_->removeNote(noteId);
         for (const auto& note : notes)
@@ -151,11 +175,12 @@ int DrumMachineComponent::applyCopies(const DrumCopyPlan& plan, bool fromDrag) {
             beginHitMotion(key, true, found->second);
         }
     }
-    selectPlacedCopy(plan);
+    selectPlacedCopy(plan, !fromDrag);
     return static_cast<int>(plan.hitCells.size());
 }
 
-void DrumMachineComponent::selectPlacedCopy(const DrumCopyPlan& plan) {
+// A dropped drag takes the focus to the block's top row, where the pointer put it; paste and repeat keep the row.
+void DrumMachineComponent::selectPlacedCopy(const DrumCopyPlan& plan, bool keepRow) {
     setSelection(plan.selection);
     if (plan.selection.empty())
         return;
@@ -165,6 +190,8 @@ void DrumMachineComponent::selectPlacedCopy(const DrumCopyPlan& plan) {
             row = std::min(row, at);
         step = std::min(step, copyStepOf(key));
     }
+    if (keepRow)
+        row = focus_.row;
     if (row == std::numeric_limits<int>::max())
         return;
     selection_->anchorPitch = getLanePitch(row);
@@ -177,6 +204,7 @@ bool DrumMachineComponent::copySelection() {
         return false;
     const auto cells = actionCells();
     selection_->clipboard = captureBlock(cells);
+    selection_->clipboard->focusPitch = getLanePitch(focus_.row);
     announce(copiedText("Copied", hitCellsIn(cells)));
     return true;
 }
@@ -193,14 +221,24 @@ bool DrumMachineComponent::cutSelection() {
     return true;
 }
 
-// The block lands with its left edge on the focused step, each hit on its own drum.
+// The block lands with its left edge on the focused step, moved as many drums as the focus was.
 bool DrumMachineComponent::pasteSelection() {
     if (!canPasteSelection())
         return false;
-    const int hits = applyCopies(planCopies(*selection_->clipboard, cellGrid().start(focus_.step), 0), false);
-    if (hits == 0)
+    const auto& block = *selection_->clipboard;
+    const int rowDelta = pasteRowDelta(block);
+    const auto plan = planCopies(block, cellGrid().start(focus_.step), rowDelta);
+    const int hits = applyCopies(plan, false);
+    const juce::String edge = rowDelta < 0 ? "past the first row" : "past the last row";
+    if (hits == 0) {
+        announce(plan.droppedPastRows > 0 ? "Nothing pasted: the hits would land " + edge + " or outside the clip"
+                                          : juce::String("Nothing pasted: no hit fits at this step"));
         return false;
-    announce(copiedText("Pasted", hits));
+    }
+    auto text = copiedText("Pasted", hits);
+    if (plan.droppedPastRows > 0)
+        text << ", " << plan.droppedPastRows << " left out " << edge;
+    announce(text);
     return true;
 }
 

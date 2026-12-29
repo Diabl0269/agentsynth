@@ -90,10 +90,11 @@ TEST(FilterDynamicsDefaultLayout, EveryTypeHasADesignedDefaultWithNoDimRules) {
         // The Filter was at revision 7: the lane grid with the picture on top replaced its sections, then Resonance
         // Mode joined the Custom-only items, then the first lane took the title Cutoff (8), then Morph X and Y joined
         // the Motion lane and Resonance Mode went under the Shape columns (9), then Morph Z
-        // came in with 3D (10); the others are at 3 (their first lane is titled Threshold, not "Hero").
-        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 10 : 3) << type;
-        // The Filter's one rule hides Morph Z outside the Custom type's 3D.
-        EXPECT_EQ(entry->dimRules.size(), juce::String(type) == "Filter" ? 1u : 0u) << type;
+        // came in with 3D (10), then Morph 4 to 6 (11); the others are at 3 (their first lane is titled Threshold, not
+        // "Hero").
+        EXPECT_EQ(entry->defaultRevision, juce::String(type) == "Filter" ? 11 : 3) << type;
+        // The Filter's rules: Morph Z, and a hide and a too-few-shapes rule for each of Morph 4 to 6.
+        EXPECT_EQ(entry->dimRules.size(), juce::String(type) == "Filter" ? 7u : 0u) << type;
         for (const auto& section : entry->layout.sections)
             if (section.title.has_value())
                 EXPECT_FALSE(section.title->containsOnly("ABCDEFGHIJKLMNOPQRSTUVWXYZ ")) << "sentence case";
@@ -456,7 +457,7 @@ TEST(FilterDynamicsDefaultLayout, TheFilterMotionLaneIsSmallKnobsWithTheMorphKno
     ASSERT_NE(motion, nullptr);
     EXPECT_TRUE(motion->smallKnobs) << "packed small against the whole band, so three knobs fit";
     EXPECT_FALSE(motion->visibleWhen.has_value());
-    ASSERT_EQ(motion->items.size(), 4u);
+    ASSERT_EQ(motion->items.size(), 7u);
     const auto param = [&](size_t i) -> const synth::CardParamItem& {
         return std::get<synth::CardParamItem>(motion->items[i]);
     };

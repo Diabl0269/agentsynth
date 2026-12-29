@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DrumFocusStepIn.h"
+#include "DrumHitBlocks.h"
 #include "DrumLaneSpec.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include <functional>
@@ -48,7 +49,11 @@ public:
          *  scroll, which measures its edge intent from the press. */
         std::function<void(juce::Point<int> pointer, juce::Point<int> press)> onDragAt;
         std::function<void()> onDragEnd;
-        std::function<BlockGlide(synth::NoteId id)> glideOf; ///< may be left empty (nothing glides)
+        std::function<BlockGlide(synth::NoteId id)> glideOf;                ///< may be left empty (nothing glides)
+        std::function<std::vector<drumblocks::BarCut>(int step)> barCutsAt; ///< bar lines inside a step; may be empty
+        std::function<std::vector<float>()> barLineXs;                      ///< may be empty
+        /** Px a bar of a step gives up at each end for a bar line; drawing only, clicks keep stepRange. */
+        std::function<std::pair<int, int>(int step)> barInsets; ///< may be empty
     };
 
     explicit DrumHitLane(DrumLaneKind kind);
@@ -88,6 +93,8 @@ public:
     drumcell::FocusStepIn& focusStepInForTest() noexcept { return focusStepIn_; }
     juce::String getAccessibilityValueText() const;
     bool isDragging() const noexcept { return dragging_; }
+    /** Drops a drag with nothing written. */
+    void cancelDrag() { endGesture(false); }
     /** The value a live drag across the lane gives the hit on `step`; none without a drag. */
     std::optional<int> previewAt(int step) const;
     /** Shows the bar on `step` at `value`, with its number: a drag of the same value elsewhere. Nothing is written. */

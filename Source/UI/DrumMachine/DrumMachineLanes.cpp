@@ -6,6 +6,7 @@
 #include "DrumMachineComponent.h"
 
 #include "DrumLaneScroller.h"
+#include "DrumPatternHost.h"
 #include "UI/Layout/FadeVisibility.h"
 #include <algorithm>
 #include <cmath>
@@ -36,6 +37,14 @@ void DrumMachineComponent::setupLanes() {
         mapping.gutterWidth = kLabelColumnWidth;
         mapping.stepRange = [this](int step) { return stepXRange(step); };
         mapping.stepAt = [this](int x) { return stepAtX(x); };
+        mapping.barCutsAt = [this](int step) { return barCutsIn(step, cellGrid()); };
+        mapping.barLineXs = [this] { return barLineXs(); };
+        // A bar beside a bar line gives up what the grid's cell does, so a bar and its hit stay the same width.
+        mapping.barInsets = [this](int step) {
+            const auto& cells = cellGrid();
+            const auto range = stepXRange(step);
+            return barLineInsets(range.getLength(), 2, cells.start(step), cells.length(step));
+        };
         auto* lane = band.lane.get();
         mapping.glideOf = [this](synth::NoteId id) {
             return DrumHitLane::BlockGlide{blockTween_.offsetFor(id.value), blockTween_.alphaFor(id.value)};
@@ -66,6 +75,8 @@ void DrumMachineComponent::setSelectedPitch(int pitch) {
     pushRowsToLabels();
     refreshLane();
     repaint();
+    if (host_ != nullptr && host_->changed)
+        host_->changed();
 }
 
 // Hands every lane the hits of the picked row (the value each lane shows is the first note's of its cell).
@@ -104,7 +115,7 @@ void DrumMachineComponent::commitLane(DrumLaneKind kind, const std::vector<DrumH
     }
     if (edits.empty() || clip() == nullptr)
         return;
-    record([this, kind, edits] {
+    record([this, kind, edits](synth::ClipId) {
         for (const auto& [hits, value] : edits)
             applyDrumLaneValue(*doc_, kind, hits, value);
     });
@@ -126,6 +137,8 @@ juce::Range<int> DrumMachineComponent::stepXRange(int step) const {
 // times its reveal. The band under the rows is the lanes' window, then the chips row. The window is as tall as the
 // lanes, up to the cap; past that they scroll inside it.
 int DrumMachineComponent::laneViewportCap() const noexcept {
+    if (host_ != nullptr)
+        return kLaneHeight * kDrumLaneKindCount; // the card grows with its lanes, so they never scroll
     const int room = getHeight() - canvasTop() - LaneChipRow::kHeight - 2 * kBottomPad;
     return DrumLaneScroller::viewportCap(room, kMinGridHeight, kMinLaneHeight, kRowHeight);
 }
@@ -152,7 +165,7 @@ int DrumMachineComponent::laneHeightOf(DrumLaneKind kind) const noexcept {
 }
 
 int DrumMachineComponent::bottomBandHeight() const noexcept {
-    return LaneChipRow::kHeight + 2 * kBottomPad + laneViewportHeight();
+    return LaneChipRow::kHeight + 2 * kBottomPad + laneViewportHeight() + (host_ != nullptr ? kDrumHostFieldsRow : 0);
 }
 
 int DrumMachineComponent::gridHeight() const noexcept {
@@ -160,7 +173,7 @@ int DrumMachineComponent::gridHeight() const noexcept {
 }
 
 void DrumMachineComponent::layoutBottom() {
-    const int chipsTop = getHeight() - LaneChipRow::kHeight - kBottomPad;
+    const int chipsTop = getHeight() - LaneChipRow::kHeight - kBottomPad - (host_ != nullptr ? kDrumHostFieldsRow : 0);
     chips_.setBounds(kBottomPad, chipsTop, std::max(0, getWidth() - 2 * kBottomPad), LaneChipRow::kHeight);
     const int viewport = laneViewportHeight();
     laneScroller_->setGridHeightForState(gridHeight());
@@ -191,6 +204,7 @@ void DrumMachineComponent::startLaneMotion() {
     const auto settle = [this] {
         for (auto& band : bands_)
             band.reveal = band.from = band.to;
+        tellHost(host_, DrumHeightStage::landed);
         layoutBottom();
         laneScroller_->followOpening(1.0f);
         layoutRows();
@@ -200,11 +214,13 @@ void DrumMachineComponent::startLaneMotion() {
         settle();
         return;
     }
+    tellHost(host_, DrumHeightStage::starting);
     laneAnim_.start(
         vblank_, motionMs(kLaneMotionMs, kReducedMotionMs), easeOutCubic,
         [this](float t) {
             for (auto& band : bands_)
                 band.reveal = band.from + (band.to - band.from) * t;
+            tellHost(host_, DrumHeightStage::moving);
             layoutBottom();
             laneScroller_->followOpening(t);
             layoutRows();

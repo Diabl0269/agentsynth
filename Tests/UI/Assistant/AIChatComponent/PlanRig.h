@@ -88,7 +88,8 @@ struct PlanRig {
             service.setTimelineOpsHost(&host);
         }
         juce::PropertiesFile::Options options;
-        options.applicationName = "AIChatEditPlanTest";
+        // A settings file of its own: a test that turns a preference off must not turn it off for another process.
+        options.applicationName = "AIChatEditPlanTest-" + juce::Uuid().toString();
         options.filenameSuffix = "test";
         options.storageFormat = juce::PropertiesFile::storeAsXML;
         props.setStorageParameters(options);
@@ -98,6 +99,12 @@ struct PlanRig {
         chat->setLocalHistoryDirectoryForTesting(historyDir);
         chat->setSize(400, 700);
         chat->refreshModels();
+    }
+    ~PlanRig() {
+        const auto settingsFile = props.getUserSettings()->getFile();
+        chat.reset();
+        props.closeFiles();
+        settingsFile.deleteFile();
     }
 
     void send(const juce::String& text) {

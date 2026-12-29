@@ -10,11 +10,10 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
-#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/ShapeFormulaRow.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
@@ -462,43 +461,52 @@ TEST_F(ModuleComponentTest, ClosingTheShapesWindowMidCursorDragLeavesTheNextUndo
     EXPECT_NEAR(rig.lfo->getCurrentMorphY(), 0.8f, 0.01f);
 }
 
-TEST_F(ModuleComponentTest, TheLfoWindowsShapeListOpensTheFormulaBoxAndUseIsOneUndoStep) {
+namespace {
+
+// Types at the caret as a person does; the field tells its owner in a later message.
+void typeInto(ShapeFormulaRow& row, const juce::String& text) {
+    row.getField().setFormula(text);
+    row.getField().onTextChange();
+}
+
+} // namespace
+
+TEST_F(ModuleComponentTest, TheLfoWindowsPenListHasNoSecondBox) {
     LfoWindowRig rig;
     auto& editor = rig.open(0);
+    std::unique_ptr<DrawShapeFlyout> flyout;
+    test_hooks::drawShapeFlyoutHookForTest() = [&](std::unique_ptr<DrawShapeFlyout> f) { flyout = std::move(f); };
+    editor.getDrawPenButton().onOpenMenu();
+    test_hooks::drawShapeFlyoutHookForTest() = nullptr;
+    ASSERT_NE(flyout, nullptr);
+    EXPECT_EQ(flyout->getRow(DrawShape::Formula), nullptr) << "its formula is under the curve";
+    EXPECT_NE(flyout->getRow(DrawShape::Steps), nullptr);
+}
+
+TEST_F(ModuleComponentTest, TheLfoWindowsFormulaFollowsTheDrawingAndTypingItIsOneUndoStep) {
+    LfoWindowRig rig;
+    auto& editor = rig.open(0);
+    auto* row = editor.getFormulaRow();
+    ASSERT_NE(row, nullptr);
+    EXPECT_TRUE(row->getField().getFormula().isNotEmpty()) << "the shape it opens with has one";
+
+    synth::LfoCustomWave dip;
+    dip.points = {{0, 1, 0}, {0.5f, 0, 0}, {1, 1, 0}};
+    editor.getCurveEditor().commitDrawnCurve(dip);
+    EXPECT_EQ(row->getField().getFormula(), "2*abs(x)-1");
     const auto before = rig.lfo->getCustomWave();
     const int serial = rig.undo.getEditSerial();
 
-    std::unique_ptr<DrawShapeFlyout> flyout;
-    test_hooks::drawShapeFlyoutHookForTest() = [&](std::unique_ptr<DrawShapeFlyout> f) { flyout = std::move(f); };
-    std::unique_ptr<juce::Component> opened;
-    test_hooks::popoverLauncherForTest() = [&](std::unique_ptr<juce::Component> c, juce::Rectangle<int>) {
-        opened = std::move(c);
-        return nullptr;
-    };
-    editor.getDrawPenButton().onOpenMenu();
-    ASSERT_NE(flyout, nullptr);
-    ASSERT_NE(flyout->getRow(DrawShape::Formula), nullptr);
-    EXPECT_TRUE(flyout->keyPressed(juce::KeyPress(juce::KeyPress::endKey)));
-    EXPECT_EQ(flyout->getFocusedShape(), DrawShape::Formula) << "the last row";
-    EXPECT_TRUE(flyout->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
-    test_hooks::drawShapeFlyoutHookForTest() = nullptr;
-    test_hooks::popoverLauncherForTest() = nullptr;
-
-    auto* box = dynamic_cast<FormulaPanel*>(opened.get());
-    ASSERT_NE(box, nullptr);
-    EXPECT_EQ(rig.undo.getEditSerial(), serial) << "opening changes nothing";
-    box->setText("sin(3*pi*x");
-    box->use();
-    EXPECT_TRUE(rig.lfo->getCustomWave() == before) << "nor does a mistake";
-
-    box->setText("sin(3*pi*x)*x");
-    box->use();
+    typeInto(*row, "sin(3*pi*x");
+    EXPECT_TRUE(rig.lfo->getCustomWave() == before) << "a mistake keeps the last good curve";
+    typeInto(*row, "sin(3*pi*x)");
+    typeInto(*row, "sin(3*pi*x)*x");
     const auto wave = rig.lfo->getCustomWave();
-    EXPECT_FALSE(wave == before);
-    EXPECT_NEAR(wave.evaluate(0.5f), 0.5f, 0.01f);
-    EXPECT_NEAR(wave.evaluate(0.75f), 0.25f, 0.01f) << "sin(1.5 pi) * 0.5";
-    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1);
-    rig.undo.undo();
+    EXPECT_NEAR(wave.evaluate(0.75f), 0.25f, 0.01f) << "sin(1.5 pi) * 0.5, heard as it is typed";
+    row->finish();
+    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1) << "one run of typing";
+    EXPECT_EQ(row->getField().getFormula(), "sin(3*pi*x)*x") << "and it stays as typed";
+    ASSERT_TRUE(rig.undo.undo());
     EXPECT_TRUE(rig.lfo->getCustomWave() == before);
 }
 

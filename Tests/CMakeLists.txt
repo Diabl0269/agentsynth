@@ -256,6 +256,7 @@ add_executable(Tests
     App/MainComponent/MainComponentToastSurfaceTests.cpp
     App/MainComponent/MainComponentDocumentTests.cpp
     App/MainComponent/MainComponentTransportPersistTests.cpp
+    App/MainComponent/MainComponentStatusBarTransportTests.cpp
     App/MainComponent/MainComponentViewPersistTests.cpp
     App/MainComponent/MainComponentUnsavedGuardTests.cpp
     App/MainComponent/MainComponentFreshUndoTests.cpp
@@ -332,6 +333,7 @@ add_executable(Tests
     UI/Graph/ModuleComponent/EnvelopeCardTempoSyncTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentLfoCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentFilterCurveViewTests.cpp
+    UI/Graph/ModuleComponent/ModuleComponentMorphDirectionsTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMorphShapesCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentLfoMorphCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMidiLearnTests.cpp
@@ -476,6 +478,7 @@ add_executable(Tests
     UI/Theme/AlertIconBoundsTests.cpp
     UI/Theme/IconLibraryTests.cpp
     UI/Chrome/StatusBarTests.cpp
+    UI/Chrome/StatusBarTransportTests.cpp
     UI/ModuleViews/FrequencyResponseTests.cpp
     UI/ModuleViews/EQCurveTests.cpp
     UI/ModuleViews/EQCurvePointEditingTests.cpp
@@ -518,6 +521,7 @@ add_executable(Tests
     Project/SnippetManager/SnippetManagerPersistenceTests.cpp
     Project/SnippetManager/SnippetManagerCardLayoutTests.cpp
     UI/Graph/MultiSelectTests.cpp
+    UI/MultiSelectGestureTests.cpp
     UI/Graph/ModuleStepOrderTests.cpp
     UI/Graph/CardNavigationTests.cpp
     Macros/MacroGroupController/MacroGroupControllerTests.cpp
@@ -958,6 +962,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/ParametricEQTests.cmake) # the Parametric EQ
 include(${CMAKE_CURRENT_SOURCE_DIR}/MotionPolishTests.cmake) # the last instant changes that now animate
 include(${CMAKE_CURRENT_SOURCE_DIR}/CurveEditorTests.cmake) # curve editor multi-select, per-note Pitch cable
 include(${CMAKE_CURRENT_SOURCE_DIR}/SequencerTests.cmake) # the sequencers' pattern, playback and legacy adoption
+include(${CMAKE_CURRENT_SOURCE_DIR}/DrumSequencerTests.cmake) # the Drum Sequencer engine and the Density rule
 include(${CMAKE_CURRENT_SOURCE_DIR}/TokenStoreTests.cmake) # the refresh-token stores' tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/HostedPluginTests.cmake) # the hosted plugin node, its card and mod slots
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowserTests.cmake) # the sound index and the Sounds view

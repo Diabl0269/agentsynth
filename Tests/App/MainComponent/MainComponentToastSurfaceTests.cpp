@@ -71,10 +71,10 @@ TEST_F(MainComponentTest, ATimelineToastFallsBackToTheCanvasWhenTheTimelineIsClo
     EXPECT_TRUE(mc.getLocalBounds().contains(toast->getBounds()));
 }
 
-// With the timeline closed, L toasts "Loop on" with a "Show timeline" button; Tab from the canvas enters that button
-// (the registry's transient stop), and pressing it opens the timeline. Real focus needs a window, which the sweep in
-// ReachSweepTests covers; here the decision and the action are pinned.
-TEST_F(MainComponentTest, LWithTheTimelineClosedShowsAToastWhoseActionTabEntersAndPressingItOpensTheTimeline) {
+// With the timeline closed, a grid size key toasts "Grid: 1/1" with a "Show timeline" button; Tab from the canvas
+// enters that button (the registry's transient stop), and pressing it opens the timeline. Real focus needs a window,
+// which the sweep in ReachSweepTests covers; here the decision and the action are pinned.
+TEST_F(MainComponentTest, AGridKeyWithTheTimelineClosedShowsAToastWhoseActionTabEntersAndPressingItOpensTheTimeline) {
     MainComponent mc(std::make_unique<MockProvider>());
     mc.setSize(1400, 900);
     ASSERT_FALSE(mc.isBottomDockConfiguredVisible());
@@ -83,10 +83,10 @@ TEST_F(MainComponentTest, LWithTheTimelineClosedShowsAToastWhoseActionTabEntersA
     auto& regions = mc.getFocusRegionsForTest();
     EXPECT_FALSE(regions.shouldEnterTransientStop(&mc.getGraphEditor())) << "no toast, no stop";
 
-    ASSERT_TRUE(mc.getCommandManager().invokeDirectly(AppCommands::transportToggleLoop, false));
+    ASSERT_TRUE(mc.getCommandManager().invokeDirectly(AppCommands::snapSetWhole, false));
     ASSERT_TRUE(synth::test::waitUntil([&] { return toast->isToastShown(); }, 2000, 10));
     toast->finishMotionForTest();
-    EXPECT_EQ(toast->getMessageForTest(), "Loop on");
+    EXPECT_EQ(toast->getMessageForTest(), "Grid: 1/1");
     EXPECT_EQ(toast->getActionButton().getButtonText(), "Show timeline");
     EXPECT_TRUE(toast->hasFocusableAction());
     EXPECT_TRUE(regions.shouldEnterTransientStop(&mc.getGraphEditor()));

@@ -65,7 +65,8 @@ float largestChange(const std::vector<float>& a, const std::vector<float>& b) {
 
 /** The CV targets that do not reach the drawn response, per filter type, each with the reason. */
 std::string whyNotPlotted(const juce::String& paramId, int type) {
-    static const std::set<juce::String> customOnly{"morphX", "morphY", "morphZ", "shift", "depth"};
+    static const std::set<juce::String> customOnly{"morphX", "morphY", "morphZ", "morph4",
+                                                   "morph5", "morph6", "shift",  "depth"};
     if (paramId == "outputLevel" || paramId == "mix" || paramId == "pan")
         return "the output stage after the filter, not its response";
     if (paramId == "keyTrack")
@@ -75,6 +76,22 @@ std::string whyNotPlotted(const juce::String& paramId, int type) {
     if (paramId == "drive" && (type == kNotch || type == FilterModule::kCustomTypeIndex))
         return "Notch and Custom ignore Drive";
     return {};
+}
+
+/** Seven shapes and Morph 4, 5 and 6 on, each shape at its own place on them. */
+void addDirections(FilterModule& filter) {
+    auto shapes = filter.getCustomShapes();
+    while (shapes.shapes.size() < 7)
+        shapes.shapes.push_back(shapes.shapes.front());
+    for (size_t i = 0; i < shapes.shapes.size(); ++i) {
+        shapes.shapes[i].position.resize(6, 0.5f);
+        shapes.shapes[i].position[2] = i % 2 == 0 ? 0.0f : 1.0f;
+        for (size_t axis = 3; axis < 6; ++axis)
+            shapes.shapes[i].position[axis] = i == axis ? 1.0f : 0.0f;
+    }
+    filter.setCustomShapes(shapes);
+    for (const auto* id : {"morph4d", "morph5d", "morph6d"})
+        setValue(filter, id, 1.0f);
 }
 
 } // namespace
@@ -88,6 +105,7 @@ TEST(FrequencyResponseModulation, EveryCvTargetTheViewReadsMovesTheCurveWhenOnly
             setValue(filter, "filterType", (float)type);
             setValue(filter, "poly", poly ? 1.0f : 0.0f);
             setValue(filter, "morph3d", 1.0f); // Morph Z moves the sound only in 3D
+            addDirections(filter);             // and Morph 4..6 only with their switch and enough shapes
             filter.prepareToPlay(kSampleRate, kBlock);
             FrequencyResponseComponent view(filter);
             for (const auto& target : filter.getModulationTargets()) {

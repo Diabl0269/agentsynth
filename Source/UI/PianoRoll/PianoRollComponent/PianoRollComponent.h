@@ -860,7 +860,7 @@ private:
     int drawPitch_ = 60;
 
     // ---- Marquee (any drag that STARTED on empty grid — see mouseDown's comment) ----
-    juce::Point<int> marqueeAnchor_;
+    juce::Point<double> marqueeAnchor_; // where the box started, as {beat, pitch row}: it scrolls with the notes
     juce::Rectangle<int> marqueeRect_;
     bool marqueeAdditive_ = false;
     std::vector<synth::NoteId> marqueeBaseSelection_;

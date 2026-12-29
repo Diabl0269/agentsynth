@@ -16,6 +16,7 @@ struct DrumCopyBlock {
     std::vector<std::pair<int, double>> cells; ///< the selected cells as (pitch, beats from the left edge)
     double widthBeats = 0.0;                   ///< a repeat places the next copy this far to the right
     double leftBeat = 0.0;                     ///< where the block was taken from, in beats from the clip's start
+    int focusPitch = -1; ///< the focused drum when the clipboard was filled; paste moves as far as the focus has since
 };
 
 /** Where a block would land: the notes to write, the cells that receive hits and the cells to select after. */
@@ -23,6 +24,7 @@ struct DrumCopyPlan {
     std::vector<synth::MidiNote> notes; ///< startBeat from the clip's start
     std::set<drumgrid::CellKey> hitCells;
     std::set<drumgrid::CellKey> selection;
+    int droppedPastRows = 0; ///< hit cells with no row to land on: above the first drum or below the last
 };
 
 /** The drum grid's selection, its clipboard and the two short fades that keep either from popping. */
