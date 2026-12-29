@@ -196,6 +196,8 @@ void CurveEditorComponent::paintLeavingLine(juce::Graphics& g) const {
 
 void CurveEditorComponent::stepShownGlideForTest(double ms) {
     morphTween_.stepForTest(ms);
+    pointTween_.stepForTest(ms);
+    bendTween_.stepForTest(ms);
     handleTween_.stepForTest(ms);
     colourTween_->stepForTest(ms);
     readOnlyFade_.stepForTest(ms);
@@ -204,6 +206,8 @@ void CurveEditorComponent::stepShownGlideForTest(double ms) {
 
 void CurveEditorComponent::forceShownGlideForTest(bool force) {
     morphTween_.forceAnimateForTest(force);
+    pointTween_.forceAnimateForTest(force);
+    bendTween_.forceAnimateForTest(force);
     handleTween_.forceAnimateForTest(force);
     colourTween_->forceAnimateForTest(force);
 }

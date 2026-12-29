@@ -8,7 +8,7 @@ namespace synth::ui {
 namespace {
 constexpr double kSwapMs = 160.0;
 constexpr float kMarkSize = 9.0f;
-constexpr float kPad = 5.0f;
+constexpr float kPad = 6.0f;
 constexpr float kGap = 6.0f;
 constexpr float kArrowWidth = 7.0f;
 constexpr float kFontHeight = 12.5f;
