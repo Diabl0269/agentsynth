@@ -16,6 +16,7 @@
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/ModuleViews/BandMeterComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/DrumSequencer/DrumSequencerCardView.h"
 #include "UI/ModuleViews/GainReductionMeterComponent.h"
 #include "UI/ModuleViews/StepGrid/StepGridComponent.h"
 #include "UI/ModuleViews/ThresholdControlComponent.h"
@@ -107,6 +108,18 @@ int stepGridHeight(juce::AudioProcessor& module) {
 
 const CardViewFactory kStepGrid{createStepGrid, stepGridHeight, noOwnedParam};
 
+std::unique_ptr<juce::Component> createDrumGrid(juce::AudioProcessor& module) {
+    auto* sequencer = dynamic_cast<DrumSequencerModule*>(&module);
+    return sequencer != nullptr ? std::make_unique<ui::DrumSequencerCardView>(*sequencer) : nullptr;
+}
+
+int drumGridHeight(juce::AudioProcessor& module) {
+    auto* sequencer = dynamic_cast<DrumSequencerModule*>(&module);
+    return sequencer != nullptr ? ui::DrumSequencerCardView::preferredHeightFor(*sequencer) : 0;
+}
+
+const CardViewFactory kDrumGrid{createDrumGrid, drumGridHeight, noOwnedParam};
+
 } // namespace
 
 const CardViewFactory* findCardViewFactory(CardView view) {
@@ -119,6 +132,8 @@ const CardViewFactory* findCardViewFactory(CardView view) {
         return &kGainReduction;
     case CardView::StepGrid:
         return &kStepGrid;
+    case CardView::DrumGrid:
+        return &kDrumGrid;
     default:
         return nullptr;
     }
@@ -136,6 +151,8 @@ bool cardViewAvailableFor(CardView view, juce::AudioProcessor& module) {
         return dynamic_cast<GainReductionMeterSource*>(&module) != nullptr;
     case CardView::StepGrid:
         return dynamic_cast<SequencerModuleBase*>(&module) != nullptr;
+    case CardView::DrumGrid:
+        return dynamic_cast<DrumSequencerModule*>(&module) != nullptr;
     default:
         return false;
     }
