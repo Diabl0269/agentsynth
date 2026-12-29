@@ -1,4 +1,5 @@
 #include "HostedPluginModule.h"
+#include "HostedPluginNotes.h"
 #include <algorithm>
 
 namespace synth {
@@ -16,7 +17,8 @@ constexpr int kReapRetryDelayMs = 250;
 
 HostedPluginModule::HostedPluginModule()
     : ModuleBase("Hosted Plugin", kMaxPluginInputChannels + kMaxModSlots, kMaxPluginOutputChannels,
-                 StereoAudio::Declared) {
+                 StereoAudio::Declared)
+    , notes_(std::make_unique<HostedPluginNotes>()) {
     // The inputs above the 16 audio channels are the modulation slots (see bindModSlot); they are never jacks.
     for (int k = 0; k < kMaxModSlots; ++k) {
         modSlotParamIndex_[(size_t)k].store(-1, std::memory_order_relaxed);
@@ -30,6 +32,7 @@ HostedPluginModule::HostedPluginModule()
     // project saved before the toggle loads as) but only does anything once the published instance has exactly 2
     // inputs / 2 outputs; see getVisibleOutputPortCount(). The plugin's own parameters live on the inner
     // instance, so this one never shifts their indices.
+    owedMidi_.ensureSize(kRestartMidiBytes + HostedPluginNotes::kMaxNoteOffBytes);
 }
 
 HostedPluginModule::~HostedPluginModule() {
@@ -392,6 +395,10 @@ void HostedPluginModule::retireActiveInstance() {
     // runs — so a swap rebuilds rather than closes).
     fireInstanceEdge(/*live*/ false);
 
+    // After the edge, so an editor or card that is being torn down can still end a gesture on a bound parameter.
+    if (ownedInstance_ != nullptr && onInstanceGoing)
+        onInstanceGoing();
+
     if (ownedInstance_ != nullptr)
         retired_.push_back({std::move(ownedInstance_), blockCounter_.load(std::memory_order_acquire)});
 
@@ -478,7 +485,7 @@ void HostedPluginModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
     if (auto* instance = activeInstance_.load(std::memory_order_acquire)) {
         prepareInstance(*instance);
         // A plugin may keep its voices through a prepare, and a source that forgot its notes owes it no note-off.
-        restartMidi_.ensureSize(kRestartMidiBytes);
+        restartMidi_.ensureSize(kRestartMidiBytes + HostedPluginNotes::kMaxNoteOffBytes);
         voiceResetPending_.store(true, std::memory_order_relaxed);
         // Plain, NOT setLatencyAndNotify — and that is load-bearing, not an oversight.
         // juce::AudioProcessorGraph prepares its nodes from INSIDE its own render-sequence rebuild
@@ -515,12 +522,26 @@ void HostedPluginModule::processWithVoiceReset(juce::AudioPluginInstance& instan
         restartMidi_.addEvent(juce::MidiMessage::allSoundOff(channel), 0);
         restartMidi_.addEvent(juce::MidiMessage::allNotesOff(channel), 0);
     }
+    notes_->takeNoteOffs(restartMidi_);
     restartMidi_.addEvents(midiMessages, 0, -1, 0);
     instance.processBlock(view, restartMidi_);
 
     // The plugin's own output replaces the input, as it does on every other block. A swap never allocates, and the
     // next prepare, the only thing that can ask for another reset, sizes restartMidi_ again.
     midiMessages.swapWith(restartMidi_);
+}
+
+// The first block after a mute or bypass in which a held note ended: its note-off goes first, so a new note at the same
+// pitch in this block still sounds. The result is copied back rather than swapped, because this can happen any number
+// of times without a prepare to size owedMidi_ again.
+void HostedPluginModule::processWithOwedNoteOffs(juce::AudioPluginInstance& instance, juce::AudioBuffer<float>& view,
+                                                 juce::MidiBuffer& midiMessages) {
+    owedMidi_.clear();
+    notes_->takeNoteOffs(owedMidi_);
+    owedMidi_.addEvents(midiMessages, 0, -1, 0);
+    instance.processBlock(view, owedMidi_);
+    midiMessages.clear();
+    midiMessages.addEvents(owedMidi_, 0, -1, 0);
 }
 
 void HostedPluginModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -537,18 +558,25 @@ void HostedPluginModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
     if (numSamples <= 0 || numChannels <= 0)
         return;
 
+    auto* instance = activeInstance_.load(std::memory_order_acquire);
+    if (instance != notesInstance_) {
+        notes_->reset();
+        notesInstance_ = instance;
+    }
+
     if (isMuted()) {
+        notes_->skipped(midiMessages);
         buffer.clear();
         return;
     }
 
-    auto* instance = activeInstance_.load(std::memory_order_acquire);
-
     // Bypass and "still loading / not installed" are the same path: hand the audio straight back.
     // The module's inputs and outputs are the same 16 channels of the same buffer, so a dry
     // pass-through is literally nothing — and per the bypass/mute contract we must not touch them.
-    if (instance == nullptr || isBypassed())
+    if (instance == nullptr || isBypassed()) {
+        notes_->skipped(midiMessages);
         return;
+    }
 
     const int instanceInputs = instance->getTotalNumInputChannels();
     const int instanceOutputs = instance->getTotalNumOutputChannels();
@@ -574,8 +602,12 @@ void HostedPluginModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
     juce::AudioBuffer<float> view(buffer.getArrayOfWritePointers(), instanceChannels, numSamples);
 
     instance->setPlayHead(getPlayHead());
-    if (voiceResetPending_.load(std::memory_order_relaxed) && midiFitsAfterVoiceReset(midiMessages))
+    notes_->delivered(midiMessages); // before the plugin replaces the buffer with its own output
+    const bool hasRoom = midiFitsAfterVoiceReset(midiMessages);
+    if (hasRoom && voiceResetPending_.load(std::memory_order_relaxed))
         processWithVoiceReset(*instance, view, midiMessages);
+    else if (hasRoom && notes_->owesNoteOffs())
+        processWithOwedNoteOffs(*instance, view, midiMessages);
     else
         instance->processBlock(view, midiMessages);
 

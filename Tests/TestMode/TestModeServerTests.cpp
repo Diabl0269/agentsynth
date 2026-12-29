@@ -91,7 +91,8 @@ TEST(TestModeServer, ArgsReachTheCommand) {
     Connected c;
     const auto reply = c.ask(R"({"id":1,"cmd":"echo","args":{"a":[1,2],"s":"x"}})");
     EXPECT_EQ(reply["result"]["s"].toString(), "x");
-    EXPECT_EQ(reply["result"]["a"].getArray()->size(), 2);
+    ASSERT_TRUE(reply["result"]["a"].isArray()) << "no reply (a sandbox that blocks local sockets looks like this)";
+    EXPECT_EQ(reply["result"]["a"].size(), 2);
 }
 
 TEST(TestModeServer, ACommandThatWaitsIsCalledAgainUntilItIsDone) {

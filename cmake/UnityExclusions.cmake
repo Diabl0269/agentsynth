@@ -62,6 +62,7 @@ set(SYNTH_UNITY_SKIP
     Tests/Engine/NonFiniteOutputGuardTests.cpp
     Tests/Engine/NormallingTests.cpp
     Tests/Engine/OfflineTransportDriverTests.cpp
+    Tests/Engine/MasterLoudnessTests.cpp
     Tests/Engine/OutputMeterTapTests.cpp
     Tests/Engine/StemExportNamingTests.cpp
     Tests/Engine/StemExportTests.cpp
@@ -184,6 +185,7 @@ set(SYNTH_UNITY_SKIP
     Tests/UI/Graph/ModuleComponent/SamplerPackOfferTests.cpp
     Tests/UI/Graph/ModuleStepOrderTests.cpp
     Tests/UI/Graph/MultiSelectTests.cpp
+    Tests/UI/MultiSelectGestureTests.cpp
     Tests/UI/Graph/OutputDockTests.cpp
     Tests/UI/Layout/BottomDockSwapKeysTests.cpp
     Tests/UI/Layout/DetachablePanelHost/DetachedPanelWindowCloseKeysTests.cpp

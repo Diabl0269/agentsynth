@@ -1,10 +1,13 @@
 #include "ChatChipRow.h"
 #include "CardActionRow.h"
 #include "ChipWordsButton.h"
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeOutPicture.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ButtonStyles.h"
+#include "UI/Theme/IconGlyphs.h"
+#include "UI/Theme/ReadableText.h"
 #include "WordReplyButtons.h"
 
 namespace synth {
@@ -15,6 +18,12 @@ namespace {
 constexpr int kTextPad = 8;
 constexpr float kGlyphSize = 12.0f;
 constexpr float kBadgeSize = 14.0f;
+constexpr float kPinFill = 0.2f; // the accent over a pinned chip's fill
+
+// A pinned chip's border: the accent, nudged off the page like the chip's own.
+juce::Colour pinnedBorder(const synth::theme::Colors& colours) {
+    return synth::theme::nudgeToContrast(colours.accent, {colours.bg0}, 3.0);
+}
 } // namespace
 
 /** A chip that says when the pointer or the keys are on it, and draws its row's glyph. */
@@ -23,6 +32,9 @@ public:
     std::function<void()> onTouchChanged;
     std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)> glyph;
     int badge = 0;
+    Style style = Style::plain;
+    /** 0 selected (dashed), 1 pinned (filled): between while one turns into the other. */
+    synth::ui::FadeAmount pin{*this};
     bool touched() const { return over_ || hasKeyboardFocus(false); }
     void setOver(bool over) {
         over_ = over;
@@ -31,14 +43,41 @@ public:
     }
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
         ChipWordsButton::paintButton(g, highlighted, down);
-        if (badge > 0) {
+        const juce::Rectangle<float> box(6.0f, (static_cast<float>(getHeight()) - kGlyphSize) * 0.5f, kGlyphSize,
+                                         kGlyphSize);
+        if (badge > 0)
             paintBadge(g);
-        } else if (glyph)
-            glyph(g, {6.0f, (static_cast<float>(getHeight()) - kGlyphSize) * 0.5f, kGlyphSize, kGlyphSize},
-                  synth::theme::themeOf(*this).colors.textPrimary);
+        else if (style != Style::plain)
+            paintPinState(g, box);
+        else if (glyph)
+            glyph(g, box, synth::theme::themeOf(*this).colors.textPrimary);
     }
 
 private:
+    // The border and glyph of the two chat-context looks, cross-faded by `pin`.
+    void paintPinState(juce::Graphics& g, juce::Rectangle<float> box) const {
+        const auto& theme = synth::theme::themeOf(*this);
+        const float pinned = pin.value();
+        const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
+        if (pinned < 1.0f) {
+            juce::Path outline, dashed;
+            outline.addRoundedRectangle(bounds, theme.metrics.pillRadius);
+            const float dashes[] = {4.0f, 3.0f};
+            juce::PathStrokeType(theme.metrics.borderWidth).createDashedStroke(dashed, outline, dashes, 2);
+            g.setColour(synth::theme::nudgeToContrast(theme.colors.border, {theme.colors.bg0}, 3.0)
+                            .withMultipliedAlpha(1.0f - pinned));
+            g.fillPath(dashed);
+            if (glyph)
+                glyph(g, box, theme.colors.textPrimary.withMultipliedAlpha(1.0f - pinned));
+        }
+        if (pinned > 0.0f) {
+            g.setColour(pinnedBorder(theme.colors).withMultipliedAlpha(pinned));
+            g.drawRoundedRectangle(bounds, theme.metrics.pillRadius, theme.metrics.borderWidth);
+            synth::theme::paintGlyph(g, synth::theme::Glyph::PinOn, box,
+                                     theme.colors.accent.withMultipliedAlpha(pinned));
+        }
+    }
+
     // The number as a round accent token, in the glyph's place.
     void paintBadge(juce::Graphics& g) const {
         const auto& colours = synth::theme::themeOf(*this).colors;
@@ -72,14 +111,27 @@ private:
 };
 
 struct ChatChipRow::Chip {
+    // Left and Right walk the row's drawn chips; at either end the key is kept, so the app never moves for it.
+    struct StepKeys final : juce::KeyListener {
+        std::function<void(int)> step;
+        bool keyPressed(const juce::KeyPress& key, juce::Component*) override {
+            const bool left = key == juce::KeyPress::leftKey;
+            if (!left && key != juce::KeyPress::rightKey)
+                return false;
+            step(left ? -1 : 1);
+            return true;
+        }
+    };
     explicit Chip(std::function<void()> remove)
         : keys(std::move(remove)) {}
     ChipButton button;
-    juce::String full;   // the whole words; the button shows them cut to fit
-    juce::String brief;  // the words without their type prefix, shown instead of `full` when it has to be cut
-    bool always = false; // Entry::always
+    juce::String key, pinKey; // Entry::key, Entry::pinKey
+    juce::String full;        // the whole words; the button shows them cut to fit
+    juce::String brief;       // the words without their type prefix, shown instead of `full` when it has to be cut
+    bool always = false;      // Entry::always
     std::unique_ptr<juce::Button> close = makeWordReplyButton(WordReplyButtonKind::Remove);
     ChipRemoveKeys keys;
+    StepKeys steps;
     bool closeOver = false;
     // Where the flow puts the chip (empty: not drawn), and where and how faint it was when that last changed.
     juce::Rectangle<int> to, from;
@@ -132,19 +184,44 @@ void ChatChipRow::dropChips() {
     old.clear();
 }
 
+bool ChatChipRow::sameChip(const Chip& chip, const Entry& entry) {
+    if (entry.key.isEmpty())
+        return chip.full == entry.text;
+    return chip.key == entry.key ||
+           (chip.button.style == Style::selected && entry.style == Style::pinned && chip.pinKey == entry.key);
+}
+
 void ChatChipRow::apply(Chip& chip, const Entry& entry) {
+    const bool restyled = chip.button.style != entry.style;
+    chip.key = entry.key;
+    chip.pinKey = entry.pinKey;
+    chip.button.style = entry.style;
+    if (chip.button.getParentComponent() != nullptr) // not yet: a new chip fills once it is on the row
+        chip.button.pin.setShown(entry.style == Style::pinned);
+    if (restyled)
+        applyColours(chip);
     chip.full = entry.text;
     chip.brief = entry.shortText;
     chip.button.setTitle(entry.title);
     chip.button.setTooltip(entry.tooltip);
     chip.button.badge = entry.badge;
     chip.always = entry.always;
+    if (!chip.button.pin.isFading())
+        applyColours(chip);
     chip.button.repaint();
 }
 
 void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
     const bool wasShown = isShown();
-    if (entries.size() == chips_.size() && !chips_.empty()) {
+    // A pinned chip is one thing: in place only when it is still that one, or the selected one it came from. Two
+    // selected chips swap words in place (the selection moved).
+    bool inPlace = entries.size() == chips_.size() && !chips_.empty();
+    for (size_t i = 0; inPlace && i < entries.size(); ++i) {
+        const auto was = chips_[i]->button.style;
+        inPlace = was == Style::pinned || entries[i].style == Style::pinned ? sameChip(*chips_[i], entries[i])
+                                                                            : was == entries[i].style;
+    }
+    if (inPlace) {
         // The same chips with other words (a selection that changed): change them in place, so a chip holding the keys
         // keeps them and nothing fades.
         for (size_t i = 0; i < entries.size(); ++i)
@@ -155,27 +232,27 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
     // A chip that stays (the same words) carries its drawn place over, so it moves from there instead of arriving; one
     // that goes leaves a picture of itself.
     struct Was {
-        juce::String text, label;
+        size_t entry;
+        juce::String label;
         juce::Rectangle<int> at;
         float alpha;
+        bool pinned;
     };
     std::vector<Was> before;
     std::vector<bool> stays(chips_.size(), false);
-    for (const auto& entry : entries)
+    for (size_t e = 0; e < entries.size(); ++e)
         for (size_t i = 0; i < chips_.size(); ++i)
-            if (!stays[i] && chips_[i]->full == entry.text) {
+            if (!stays[i] && sameChip(*chips_[i], entries[e])) {
                 stays[i] = true;
+                auto& chip = *chips_[i];
+                if (!chip.to.isEmpty())
+                    before.push_back({e, chip.button.getButtonText(), chip.at(moved()), chip.alphaAt(arrived()),
+                                      chip.button.style == Style::pinned});
                 break;
             }
-    for (size_t i = 0; i < chips_.size(); ++i) {
-        auto& chip = *chips_[i];
-        if (chip.to.isEmpty())
-            continue;
-        if (stays[i])
-            before.push_back({chip.full, chip.button.getButtonText(), chip.at(moved()), chip.alphaAt(arrived())});
-        else
-            left_ = leave(chip.button) || left_;
-    }
+    for (size_t i = 0; i < chips_.size(); ++i)
+        if (!stays[i] && !chips_[i]->to.isEmpty())
+            left_ = leave(chips_[i]->button) || left_;
     dropChips();
     hidden_ = 0;
     for (size_t i = 0; i < entries.size(); ++i) {
@@ -185,6 +262,10 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
                 onRemove(index);
         });
         chip->button.setComponentID(look_.chipId);
+        const auto was = std::find_if(before.begin(), before.end(), [i](const Was& w) { return w.entry == i; });
+        // A new chip wears its look at once; a carried one starts in the look it had, so apply() fills it.
+        chip->button.style = entries[i].style;
+        chip->button.pin.snapTo(was != before.end() ? was->pinned : entries[i].style == Style::pinned);
         apply(*chip, entries[i]);
         chip->button.glyph = look_.glyph;
         chip->button.setClickingTogglesState(false);
@@ -202,6 +283,13 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
         chip->close->setTooltip(look_.removeTitle);
         chip->close->setWantsKeyboardFocus(true);
         chip->close->addKeyListener(&chip->keys);
+        chip->steps.step = [this, index](int by) {
+            const int next = index + by;
+            if (juce::isPositiveAndBelow(next, count()) && this->chip(next).isVisible())
+                this->chip(next).grabKeyboardFocus();
+        };
+        chip->button.addKeyListener(&chip->steps);
+        chip->close->addKeyListener(&chip->steps);
         chip->close->onClick = [this, index] {
             if (onRemove)
                 onRemove(index);
@@ -212,14 +300,12 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
             relight();
         };
         addAndMakeVisible(chip->button);
-        chip->button.addAndMakeVisible(*chip->close); // a child of the chip: the x sits inside it
-        const auto was =
-            std::find_if(before.begin(), before.end(), [&](const Was& w) { return w.text == entries[i].text; });
+        chip->button.addAndMakeVisible(*chip->close);                 // a child of the chip: the x sits inside it
+        chip->button.pin.setShown(entries[i].style == Style::pinned); // a selected chip that was pinned fills
         if (was != before.end()) {
             chip->from = chip->to = was->at;
             chip->fromAlpha = was->alpha;
             chip->button.setWords(was->label, was->at.getWidth());
-            before.erase(was);
         }
         chips_.push_back(std::move(chip));
     }
@@ -446,7 +532,13 @@ void ChatChipRow::relight() {
 }
 
 void ChatChipRow::resized() {
-    const float travel = synth::ui::prefersReducedMotion() ? 0.0f : static_cast<float>(ReplyQuoteStrip::kSlide);
+    const float distance = synth::ui::prefersReducedMotion() ? 0.0f : static_cast<float>(ReplyQuoteStrip::kSlide);
+    const float travel = look_.riseFromBelow ? -distance : distance;
+    // The arriving slide goes to the row it cannot start over another from: the top one, or the bottom one rising.
+    int slidingRow = 0;
+    if (look_.riseFromBelow)
+        for (const auto& chip : chips_)
+            slidingRow = juce::jmax(slidingRow, chip->to.getY());
     const int slide = juce::roundToInt(travel * (1.0f - fade_.progress()));
     for (auto& held : chips_) {
         auto& chip = *held;
@@ -456,8 +548,7 @@ void ChatChipRow::resized() {
         if (!drawn)
             continue;
         const float alpha = chip.alphaAt(arrived());
-        // Only the top row takes the arriving slide: on a lower one it would start over the row above.
-        const int rise = slide + (chip.to.getY() == 0 ? juce::roundToInt(travel * (1.0f - alpha)) : 0);
+        const int rise = slide + (chip.to.getY() == slidingRow ? juce::roundToInt(travel * (1.0f - alpha)) : 0);
         chip.button.setAlpha(alpha);
         chip.button.setBounds(chip.at(moved()).translated(0, -rise));
         chip.close->setBounds(chipRemoveBounds(chip.button.getLocalBounds()));
@@ -469,10 +560,26 @@ void ChatChipRow::resized() {
     moreFade_.setShown(hidden_ > 0 && !(moreWaits_ && arrived() <= 0.0f));
 }
 
+// A pinned or selected chip draws its own border (paintPinState), and its fill takes the accent as it is pinned.
+void ChatChipRow::applyColours(Chip& chip) {
+    const auto& colours = synth::theme::themeOf(*this).colors;
+    synth::theme::applyChipStyle(chip.button, colours);
+    if (chip.button.style == Style::plain)
+        return;
+    chip.button.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+    auto* button = &chip.button;
+    const auto tint = [button, base = colours.surfaceHi, accent = colours.accent] {
+        button->setColour(juce::TextButton::buttonColourId,
+                          base.overlaidWith(accent.withAlpha(kPinFill * button->pin.value())));
+    };
+    button->pin.onFrame = tint;
+    tint();
+}
+
 void ChatChipRow::applyColours() {
     const auto& colours = synth::theme::themeOf(*this).colors;
     for (auto& chip : chips_)
-        synth::theme::applyChipStyle(chip->button, colours);
+        applyColours(*chip);
     more_.setColour(juce::Label::textColourId, colours.textMuted);
 }
 

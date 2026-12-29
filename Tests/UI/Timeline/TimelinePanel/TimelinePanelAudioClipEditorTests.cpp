@@ -2,67 +2,19 @@
 // place (a MIDI clip still opens the piano roll), Escape brings the lanes back, and the editor's fade and gain handles
 // edit the shared document with one undo step per gesture, through the same real mouse and key paths as the lane.
 
-#include "AppUndoManager.h"
-#include "Timeline/TimelineDoc/TimelineDoc.h"
-#include "TimelinePanelTestEvents.h"
+#include "AudioClipEditorTestBed.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
+#include "UI/Timeline/AudioClipEditor/ClipPitchField.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <gtest/gtest.h>
 
+using audio_editor_tests::AudioEditorBed;
+using audio_editor_tests::leftButton;
 using synth::ui::ClipFadeGainHandles;
-
-namespace {
-
-juce::ModifierKeys leftButton() { return juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier); }
-
-struct AudioEditorBed {
-    synth::TimelineDoc doc;
-    AppUndoManager undo;
-    synth::ui::TimelinePanelComponent panel;
-    synth::TrackId audioTrack, midiTrack;
-    synth::ClipId audio, midi;
-
-    AudioEditorBed() {
-        panel.setTimelineDoc(&doc);
-        panel.setUndoManager(&undo);
-        panel.setSize(1200, 360);
-        panel.getViewState().pixelsPerBeat = 40.0;
-        panel.getViewState().firstVisibleBeat = 0.0;
-        panel.getViewState().snap = synth::ui::TimelineViewState::Snap::Quarter;
-        audioTrack = doc.addTrack(synth::TrackKind::Audio, "Audio");
-        midiTrack = doc.addTrack(synth::TrackKind::Midi, "Keys");
-        audio = doc.addClip(audioTrack, 0.0, 8.0, "Tone");
-        doc.setClipAsset(audio, "Audio/tone.wav", 0.0);
-        midi = doc.addClip(midiTrack, 0.0, 8.0, "Riff");
-        panel.resized();
-    }
-
-    synth::ui::TimelineClipLaneArea& lane() { return panel.getClipLaneArea(); }
-    synth::ui::AudioClipEditorComponent& editor() { return panel.getAudioClipEditor(); }
-    const synth::Clip& stored() { return *doc.getClip(audio); }
-
-    // A real double-click on the clip's body: press, release, then the second press JUCE reports as a double-click.
-    void doubleClickClip(synth::ClipId id) {
-        const auto at = lane().getClipRect(id).getCentre().toFloat().translated(0.0f, 6.0f);
-        lane().mouseDown(makeTimelineMouseEvent(lane(), at, leftButton(), false, at));
-        lane().mouseUp(makeClickEvent(lane(), at));
-        lane().mouseDoubleClick(makeClickEvent(lane(), at));
-    }
-
-    juce::Point<float> handleCentre(ClipFadeGainHandles::Handle h) {
-        const auto r = editor().getHandles().rectsForClipForTest(audio);
-        const auto& rect = h == ClipFadeGainHandles::Handle::FadeIn    ? r.fadeIn
-                           : h == ClipFadeGainHandles::Handle::FadeOut ? r.fadeOut
-                                                                       : r.gain;
-        return rect.getCentre().toFloat();
-    }
-};
-
-} // namespace
 
 TEST(TimelinePanelAudioClipEditor, DoubleClickOnAnAudioClipOpensTheAudioEditorNotThePianoRoll) {
     AudioEditorBed bed;
@@ -213,6 +165,86 @@ TEST(TimelinePanelAudioClipEditor, TheEditorHasANameATooltipAndTheBackChipIsOnIt
     EXPECT_TRUE(bed.editor().juce::SettableTooltipClient::getTooltip().isNotEmpty());
     EXPECT_TRUE(bed.editor().getAccessibilityValueText().startsWith("Tone, Gain 0.0 dB"));
     const auto stops = bed.editor().getTabWalk().getStops();
-    ASSERT_EQ(stops.size(), 1u);
+    ASSERT_EQ(stops.size(), 2u);
     EXPECT_EQ(stops[0], &bed.editor().getBackButton());
+    EXPECT_EQ(stops[1], &bed.editor().getPitchBox());
+}
+
+namespace {
+const juce::ModifierKeys kPitchMods{juce::ModifierKeys::commandModifier};
+} // namespace
+
+TEST(TimelinePanelClipPitch, TheLaneKeyShiftsEverySelectedAudioClipAsOneUndoStep) {
+    AudioEditorBed bed;
+    const auto other = bed.doc.addClip(bed.audioTrack, 8.0, 4.0, "Two");
+    bed.doc.setClipAsset(other, "Audio/two.wav", 0.0);
+    bed.doc.setClipPitchSemitones(other, -2.0);
+    bed.panel.getClipSelection().setSelection({bed.audio, other, bed.midi});
+    const int serial = bed.undo.getEditSerial();
+
+    EXPECT_TRUE(bed.lane().keyPressed(juce::KeyPress(juce::KeyPress::upKey, kPitchMods, 0)));
+    EXPECT_DOUBLE_EQ(bed.stored().pitchSemitones, 1.0);
+    EXPECT_DOUBLE_EQ(bed.doc.getClip(other)->pitchSemitones, -1.0) << "each keeps its offset";
+    EXPECT_EQ(bed.undo.getEditSerial(), serial + 1);
+
+    ASSERT_TRUE(bed.undo.undo());
+    EXPECT_DOUBLE_EQ(bed.stored().pitchSemitones, 0.0);
+    EXPECT_DOUBLE_EQ(bed.doc.getClip(other)->pitchSemitones, -2.0);
+}
+
+TEST(TimelinePanelClipPitch, AMidiClipAloneLetsThePitchKeyFallThrough) {
+    AudioEditorBed bed;
+    bed.panel.getClipSelection().setSelection({bed.midi});
+    EXPECT_FALSE(bed.lane().keyPressed(juce::KeyPress(juce::KeyPress::upKey, kPitchMods, 0)));
+}
+
+TEST(TimelinePanelClipPitch, APastedClipKeepsItsPitch) {
+    AudioEditorBed bed;
+    bed.doc.setClipPitchSemitones(bed.audio, 7.5);
+    bed.panel.getClipSelection().setSelection({bed.audio});
+    ASSERT_TRUE(bed.panel.copySelectedClips());
+    ASSERT_TRUE(bed.panel.pasteClipsAtPlayhead());
+    int shifted = 0;
+    for (const auto& clip : bed.doc.getTrack(bed.audioTrack)->clips)
+        shifted += clip.pitchSemitones == 7.5 ? 1 : 0;
+    EXPECT_EQ(bed.doc.getTrack(bed.audioTrack)->clips.size(), 2u);
+    EXPECT_EQ(shifted, 2);
+}
+
+TEST(TimelinePanelClipPitch, TheEditorBoxAppliesATypedValueAndStepsFromWhatIsTyped) {
+    AudioEditorBed bed;
+    bed.panel.openClipEditor(bed.audio);
+    auto& box = bed.editor().getPitchBox();
+    ASSERT_TRUE(box.isVisible());
+    EXPECT_EQ(box.getText(), "0 st");
+
+    box.setText("+3", juce::dontSendNotification);
+    box.onReturnKey(); // TextEditor posts Return as a message
+    EXPECT_DOUBLE_EQ(bed.stored().pitchSemitones, 3.0);
+    EXPECT_EQ(box.getText(), "+3 st");
+
+    // Typed but not applied, then an arrow: the step starts from the typed value and the box follows the clip.
+    box.setText("5", juce::dontSendNotification);
+    EXPECT_TRUE(box.keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
+    EXPECT_DOUBLE_EQ(bed.stored().pitchSemitones, 6.0);
+    EXPECT_EQ(box.getText(), "+6 st");
+
+    EXPECT_TRUE(box.keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
+    EXPECT_DOUBLE_EQ(bed.stored().pitchSemitones, 5.9);
+    EXPECT_TRUE(bed.editor().getAccessibilityValueText().contains("pitch plus 5.9 semitones"));
+
+    ASSERT_TRUE(bed.undo.undo());
+    bed.editor().refreshFromDoc();
+    EXPECT_EQ(box.getText(), "+6 st") << "undo shows in the box";
+}
+
+TEST(TimelinePanelClipPitch, TheEditorsPitchKeyActsOnTheOpenClipAndTheBoxIsOnTheTabWalk) {
+    AudioEditorBed bed;
+    bed.panel.openClipEditor(bed.audio);
+    EXPECT_TRUE(bed.editor().keyPressed(juce::KeyPress(juce::KeyPress::downKey, kPitchMods, 0)));
+    EXPECT_DOUBLE_EQ(bed.stored().pitchSemitones, -1.0);
+    EXPECT_EQ(bed.editor().getPitchBox().getText(), "-1 st");
+    const auto stops = bed.editor().getTabWalk().getStops();
+    EXPECT_NE(std::find(stops.begin(), stops.end(), &bed.editor().getPitchBox()), stops.end());
+    EXPECT_TRUE(bed.editor().getPitchBox().getTooltip().isNotEmpty());
 }

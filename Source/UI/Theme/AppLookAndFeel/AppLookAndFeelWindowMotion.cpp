@@ -1,8 +1,14 @@
 #include "AlertIconBounds.h"
 #include "AppLookAndFeel.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::theme {
+
+namespace {
+// Room round a call-out's content for its arrow (16 px) and the shadow, which starts 4.5 px out, at the bubble's edge.
+constexpr int kCallOutBorder = kPopoverShadowReach + 5;
+} // namespace
 
 // Concern: handing every popup window JUCE builds to synth::ui::PopupMotion. JUCE has no
 // "window created" hook of its own, so each window kind is caught at the earliest look-and-feel
@@ -34,8 +40,24 @@ juce::AlertWindow* AppLookAndFeel::createAlertWindow(const juce::String& title, 
 
 int AppLookAndFeel::getCallOutBoxBorderSize(const juce::CallOutBox& box) {
     // A call-out inside a parent component has no window of its own; attach() leaves it alone.
-    synth::ui::PopupMotion::attach(const_cast<juce::CallOutBox&>(box));
-    return juce::LookAndFeel_V4::getCallOutBoxBorderSize(box);
+    auto& callOut = const_cast<juce::CallOutBox&>(box);
+    synth::ui::PopupMotion::attach(callOut);
+    markPopoverSurface(callOut);
+    return kCallOutBorder;
+}
+
+// The bubble is the popover's own panel, so its rim, its arrow and the content on it are one surface.
+void AppLookAndFeel::drawCallOutBoxBackground(juce::CallOutBox& box, juce::Graphics& g, const juce::Path& path,
+                                              juce::Image& cachedShadow) {
+    if (cachedShadow.isNull()) {
+        cachedShadow =
+            juce::Image(juce::Image::ARGB, juce::jmax(1, box.getWidth()), juce::jmax(1, box.getHeight()), true);
+        juce::Graphics shadow(cachedShadow);
+        drawPopoverShadow(shadow, path);
+    }
+    g.setOpacity(1.0f);
+    g.drawImageAt(cachedShadow, 0, 0);
+    paintPopoverPanel(g, path, themeOf(box));
 }
 
 } // namespace synth::theme

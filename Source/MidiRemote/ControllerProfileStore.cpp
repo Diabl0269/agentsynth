@@ -1,4 +1,5 @@
 #include "ControllerProfileStore.h"
+#include "Project/SafeFileWrite.h"
 #include "UserSettings.h"
 
 namespace synth {
@@ -50,7 +51,7 @@ bool ControllerProfileStore::save(const ControllerProfile& profile) const {
         return false;
 
     const auto file = controllersDir_.getChildFile(profile.id + ".json");
-    return file.replaceWithText(juce::JSON::toString(profile.toVar()));
+    return writeTextSafely(file, juce::JSON::toString(profile.toVar()));
 }
 
 bool ControllerProfileStore::exportProfile(const juce::String& profileId, const juce::File& destFile) const {

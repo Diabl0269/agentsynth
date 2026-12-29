@@ -1,0 +1,73 @@
+# The folded card by keys alone: an arrow key selects it, Option+Down walks from its controls to the pencil and the arrow
+# with a visible ring, Return on the arrow opens it, and E opens Edit Layout.
+record: true
+motion: true
+pop_check: {undo: false}   # undo's own clicks would take the keyboard off the card
+save_project: "FRO3219 keyboard"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: folded-card-family.agsproj}
+  - openProject: {path: "${SCRATCH}/folded-card-family.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {settleMs: 500}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - click: {id: Done, instant: "set-up: the suggested face is kept"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Wobble Bass", face: true}
+  - click: {id: window, x: 1300, y: 640, instant: "the canvas takes the keyboard"}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, instant: "the card takes the selection border"}
+  - wait: {settleMs: 500}
+  - key: {keys: e, instant: "the editor opens"}
+  - wait: {settleMs: 900}
+  - expect: {id: Header, showing: true}
+  - screenshot: {name: e-opens-edit-layout}
+  - mark: {check: 1, name: e-opens-edit-layout}
+  - key: {keys: escape, instant: "the editor closes"}
+  - wait: {settleMs: 900}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, instant: "the card keeps the selection border"}
+  - key: {keys: return, instant: "the keys step into the card"}
+  - wait: {settleMs: 400}
+  # Option+Down walks the controls and stops at the last one, the arrow, however many the suggested face has.
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - key: {keys: alt+down, instant: "the focus ring moves"}
+  - wait: {settleMs: 400}
+  - expect: {id: "macroCard:Wobble Bass > foldArrow", hasFocus: true}
+  - screenshot: {name: ring-on-arrow}
+  - mark: {check: 2, name: ring-on-arrow}
+  - key: {keys: shift+tab, instant: "the focus ring moves"}
+  - wait: {settleMs: 400}
+  - expect: {id: "macroCard:Wobble Bass > editFace", hasFocus: true}
+  - screenshot: {name: ring-on-pencil}
+  - mark: {check: 2, name: ring-on-pencil}
+  - key: {keys: tab, instant: "the focus ring moves"}
+  - glide: {name: open-by-key, frames: 14, do: {key: {keys: return}}}
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: false}
+  - screenshot: {name: opened-by-key}
+  - mark: {check: 3, name: opened-by-key}

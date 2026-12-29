@@ -59,6 +59,7 @@
 
 #include "PianoRollComponent.h"
 #include "AppUndoManager.h"
+#include "PianoRollFixes.h"
 #include "PianoRollGrooveState.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
@@ -66,6 +67,7 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyGlide/ReturnedIds.h"
 #include "UI/Layout/PointerState.h"
@@ -125,6 +127,7 @@ PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     initClipLoop();
     initHearNotes();
     initHeaderChips();
+    fixes_ = std::make_unique<PianoRollFixes>(*this);
     setOpaque(true); // paint() starts with an opaque g.fillAll(bg0), so the parent need not repaint behind us
     // No scale context yet, so this just fills visiblePitches_ with every pitch — see the class
     // comment and rebuildVisiblePitches.
@@ -133,6 +136,11 @@ PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     addChildComponent(scalePanel_); // starts INVISIBLE; the header button / persisted flag show it
     scalePanel_.onScaleChanged = [this](std::optional<synth::MusicalScale> scale) {
         commitClipScale(std::move(scale), isScaleFilterOn(), /*carryRange=*/true);
+    };
+    scalePanel_.onUseKeyForSong = [this](const synth::MusicalScale& key) {
+        if (transport_ != nullptr)
+            transport_->setSongKey(key); // the owner's transport poll makes it an undo step, like the transport bar's
+        refreshSongKey();
     };
     // One finished range gesture is saved on the clip as one undo step (every timeline undo restores a whole-document
     // snapshot, so a range kept outside the doc would be lost or reverted by undoing something else).
@@ -195,6 +203,7 @@ PianoRollComponent::~PianoRollComponent() {
 
 void PianoRollComponent::openClip(synth::ClipId id) {
     clipLoop_->stop(); // a loop belongs to the clip it was started on
+    fixes_->stop();
     wheel_.stop();
     tabWalk_->reset();
     clearVelocityPreview(); // a strip gesture on the OLD clip commits nothing
@@ -271,6 +280,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     syncHeaderChipStates();
     refreshAccessibilityValue();
     velocityLane_->syncVelocities(clip->notes, false); // the baseline the first undo glides from
+    noteGlide_->presence().clear();                    // another clip's notes do not shrink over this one
     noteGlide_->sync(clip->notes, false);              // and the notes' first glide
     velocityLane_->syncController();
     repaint();
@@ -278,6 +288,7 @@ void PianoRollComponent::openClip(synth::ClipId id) {
 
 void PianoRollComponent::closeRoll() {
     clipLoop_->stop(); // a loop belongs to the clip it was started on
+    fixes_->stop();
     wheel_.stop();
     // BEFORE clipId_ is cleared, exactly like openClip's ordering — and load-bearing, not just
     // symmetry: stopAudition() calls out to the owner, and the owner resolves which track to send the
@@ -289,6 +300,7 @@ void PianoRollComponent::closeRoll() {
     clearVelocityPreview();
     clipId_ = {};
     selection_.clear();
+    noteGlide_->presence().clear();
     dragMode_ = DragMode::None;
     pendingEmptyClick_ = false;
     resizeNotes_.clear();
@@ -342,12 +354,13 @@ void PianoRollComponent::refreshFromDoc() {
         undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
     const auto returned = restored ? returnedIds(knownNotes_, alive) : std::vector<synth::NoteId>{};
     knownNotes_ = alive;
+    noteGlide_->presence().rememberSelection([this](synth::NoteId id) { return selection_.contains(id); });
     selection_.retainOnly(alive);
     if (!returned
              .empty()) { // an undo put notes back: they are selected, so the keys act on them (one is the focused note)
         selection_.setSelection(returned);
         if (const auto* first = doc_->getNote(returned.front()))
-            scrollNoteIntoView(*first);
+            scrollNoteIntoView(*first, true);
     }
     // Same pruning for the hovered cut: a Split click removes nothing, but an undo (or another
     // view's edit) can delete the note the preview line is drawn on.
@@ -368,9 +381,10 @@ void PianoRollComponent::refreshFromDoc() {
         rebuildVisiblePitches();
     refreshAccessibilityValue(); // a nudge or velocity edit changes what the focused note reads as
     const bool glides = restored || noteGlide_->isArmed();
-    noteGlide_->sync(clip->notes, glides); // an undo, redo or Functions pick eases the notes to their new place
+    noteGlide_->sync(clip->notes, restored); // an undo, redo or Functions pick eases notes; undo and redo grow them
     velocityLane_->syncVelocities(clip->notes, glides); // an undo or redo eases the sticks and the notes' colour
     velocityLane_->syncController();
+    fixes_->refresh();
     repaint();
 }
 

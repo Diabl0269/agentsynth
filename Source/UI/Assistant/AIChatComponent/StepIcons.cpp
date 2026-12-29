@@ -1,4 +1,6 @@
 #include "StepIcons.h"
+
+#include "AI/SongSteps/SongSteps.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>

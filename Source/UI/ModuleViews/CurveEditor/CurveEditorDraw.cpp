@@ -8,6 +8,7 @@
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include "UI/Timeline/AutomationLanes/LaneToolCursors.h"
+#include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 #include <cmath>
 
 namespace synth::ui {

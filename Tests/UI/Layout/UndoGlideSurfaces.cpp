@@ -1,14 +1,17 @@
 // UndoGlideSurfaces.cpp -- the registry of undoable move surfaces and the fixtures of the ones that need little setup.
 #include "UndoGlideSurfaces.h"
+#include "../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
 #include "../Timeline/TimelineClipLane/TimelineClipLaneTestFixture.h"
 #include "DrawCountGlideSurfaces.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/ModuleViews/ShapeEditor/PerNoteBar.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
+#include "UndoGlideSliderSurface.h"
 
 namespace undo_glide_test {
 
@@ -276,6 +279,33 @@ private:
 
 } // namespace
 
+namespace {
+
+/** The shape editor's Smoothness bar, which otherwise follows an undo on the editor's next tick. */
+class PerNoteSurface : public SliderSurface {
+public:
+    PerNoteSurface() {
+        bar_.setSize(600, synth::ui::PerNoteBar::kHeight);
+        bar_.refresh({}); // as the window does when it opens
+        start_ = bar_.getSmoothness().getValue();
+    }
+    bool undo() override { return rig_.undo.undo(); }
+    bool redo() override { return rig_.undo.redo(); }
+    void move() override { bar_.getSmoothness().setValue(start_ < 0.5 ? 0.9 : 0.1, juce::sendNotificationSync); }
+
+private:
+    juce::Slider& slider() const override { return const_cast<synth::ui::PerNoteBar&>(bar_).getSmoothness(); }
+
+    ForceSliderGlides forced_;
+    synth::ui::test::ShapeRig rig_;
+    synth::ui::PerNoteBar bar_{*rig_.adapter};
+    double start_ = 0.0;
+};
+
+} // namespace
+
+std::unique_ptr<SliderSurface> makePerNoteSmoothness() { return std::make_unique<PerNoteSurface>(); }
+
 const std::vector<Entry>& surfaces() {
     static const std::vector<Entry> list{
         {"Morph map dot", true, [] { return std::make_unique<MorphMapSurface>(false); }},
@@ -309,6 +339,15 @@ const std::vector<Entry>& surfaces() {
         {"Card knob", true, [] { return makeCardKnob(); }},
         {"Card fader", true, [] { return makeCardFader(); }},
         {"Mixer fader", true, [] { return makeMixerFader(); }},
+        {"Mixer pan", true, [] { return makeMixerPan(); }},
+        {"Mixer send level", true, [] { return makeMixerSendLevel(); }},
+        {"Mod matrix amount", true, [] { return makeModMatrixAmount(); }},
+        {"Mod dot amount bar", true, [] { return makeModDotAmountBar(); }},
+        {"Threshold slider", true, [] { return makeThresholdSlider(); }},
+        {"Hosted plugin knob", true, [] { return makeHostedPluginKnob(); }},
+        {"Per-note smoothness", true, [] { return makePerNoteSmoothness(); }},
+        {"Sample map field", true, [] { return makeSamplerMapField(); }},
+        {"Modulator rate", true, [] { return makeModulatorRate(); }},
         {"Drum grid hit accent", true, [] { return makeDrumGridAccent(); }},
         {"Drum grid hit loudness", true, [] { return makeDrumGridLoudness(); }},
         {"Drum lane bar", true, [] { return makeDrumLaneBar(); }},
@@ -320,6 +359,7 @@ const std::vector<Entry>& surfaces() {
         {"Macro port stereo split", true, [] { return makeMacroPortSplit(); }},
         {"Timeline track row", false, [] { return makeTimelineTrackRows(); }},
         {"Automation lane row", false, [] { return makeAutomationLaneReorder(); }},
+        {"Mixer insert row by key", true, [] { return makeMixerInsertRowKeyMove(); }},
         {"Mixer insert row", true, [] { return makeMixerInsertRowMove(); }},
         {"Mixer send row", true, [] { return makeMixerSendRowMove(); }},
         {"Mixer insert bypass dim", true, [] { return makeMixerInsertBypassDim(); }},

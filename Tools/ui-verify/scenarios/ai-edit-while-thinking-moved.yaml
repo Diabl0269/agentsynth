@@ -1,0 +1,28 @@
+# Check 3: only a card is moved while the AI thinks. Where a card stands is no part of any answer, so there is no note
+# and the card has its ordinary Apply.
+# The answer takes 20 s: a filmed step on a busy machine takes seconds, and the edit must land before the answer.
+record: true
+motion: true
+test_account: true
+save_project: fro2994 card moved while thinking
+settings: {themeId: obsidian, themeMode: Dark}
+steps:
+  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
+  - wait: {settleMs: 1500}
+  - click: {id: "Show AI"}
+  - wait: {settleMs: 600}
+  - aiServer: {delayMs: 20000, text: '{"mode":"merge","nodes":[{"id":19,"type":"ADSR","params":{"release":0.4}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make the release longer"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - drag: {from: "card:ADSR", fromX: 60, fromY: 10, to: "card:ADSR", toX: 110, toY: 50}
+  - wait: {settleMs: 1300}
+  - expect: {id: recalculateNote, exists: false}
+  - mark: {check: 3, name: moved-no-note}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 40000}
+  - expect: {id: recalculateNote, showing: false}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: moved-plain-apply}

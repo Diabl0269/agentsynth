@@ -5,6 +5,7 @@
 #include "UI/Layout/HearNotes.h"
 
 #include "AppUndoManager.h"
+#include "Transport/TransportService.h"
 #include <algorithm>
 #include <cmath>
 
@@ -24,18 +25,19 @@ void DrumMachineComponent::record(const std::function<void()>& mutation, bool ou
 
 // Rebuilds the cell index from the clip. Cells that appeared or vanished since the last build grow in or shrink out
 // (beginHitMotion), unless `animate` is false. When the grid's resolution changed every cell moved, but the notes did
-// not: their blocks slide to their places in the new cells (glideBlocks). Only a cell of notes the old grid did not
+// not: their blocks slide to their places in the new cells (glideBlocks); so do they when a time-signature change
+// moves the bar lines the cells start at. Only a cell of notes the old grid did not
 // hold grows in, and only a cell of notes that are gone shrinks out at its old place (startLeavingHits).
 void DrumMachineComponent::rebuildCells(bool animate) {
     auto previous = std::move(cells_);
-    const double previousStepLen = cellsStepBeats_;
+    const auto previousCells = std::move(shownCells_);
     cells_.clear();
     const auto* c = clip();
-    const double stepLen = getStepBeats();
+    shownCells_ = cellGrid();
+    shownTempoMapRevision_ = transport_ != nullptr ? transport_->getTempoMapRevision() : 0;
     if (c != nullptr)
-        cells_ = drumgrid::buildCellIndex(*c, stepLen, beatsPerBar());
-    const bool sameGrid = std::abs(cellsStepBeats_ - stepLen) < 1.0e-12;
-    cellsStepBeats_ = stepLen;
+        cells_ = drumgrid::buildCellIndex(*c, shownCells_, beatsPerBar());
+    const bool sameGrid = previousCells.sameCells(shownCells_);
     const bool stagger = staggerNext_ && !prefersReducedMotion();
     leavingHits_.clear();
     gridChanged_ = !sameGrid;
@@ -46,9 +48,9 @@ void DrumMachineComponent::rebuildCells(bool animate) {
         blockTween_.clear();
         return;
     }
-    glideBlocks(previous, previousStepLen);
+    glideBlocks(previous, previousCells);
     if (!sameGrid)
-        startGridFade(previous, previousStepLen);
+        startGridFade(previous, previousCells);
     const auto before = sameGrid ? std::unordered_set<std::int64_t>() : drumgrid::noteIds(previous);
     const auto isNew = [&](drumgrid::CellKey key, const drumgrid::CellHits& hits) {
         return sameGrid ? previous.count(key) == 0 : !drumgrid::holdsAny(hits, before);
@@ -59,7 +61,7 @@ void DrumMachineComponent::rebuildCells(bool animate) {
                            stagger ? std::min(kMaxStaggerMs, kStaggerMsPerColumn * static_cast<double>(key % 1000000))
                                    : 0.0);
     if (!sameGrid) {
-        startLeavingHits(previous, previousStepLen);
+        startLeavingHits(previous, previousCells);
         return;
     }
     for (const auto& [key, hits] : previous)
@@ -87,13 +89,13 @@ void DrumMachineComponent::audition(int pitch, int velocity) {
     onAuditionNote(pitch, v, false);
 }
 
-// A click on an empty cell: one note at the cell's start, one step long.
+// A click on an empty cell: one note at the cell's start, as long as the cell.
 void DrumMachineComponent::addHit(int pitch, int step, int velocity) {
     if (clip() == nullptr || step < 0 || isPastRowEnd(pitch, step))
         return;
     synth::MidiNote note;
-    note.startBeat = static_cast<double>(step) * getStepBeats();
-    note.lengthBeats = getStepBeats();
+    note.startBeat = cellGrid().start(step);
+    note.lengthBeats = cellGrid().length(step);
     note.pitch = pitch;
     note.velocity = juce::jlimit(1, 127, velocity);
     const auto id = clipId_;

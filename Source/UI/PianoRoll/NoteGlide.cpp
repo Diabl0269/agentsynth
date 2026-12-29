@@ -37,6 +37,7 @@ void NoteGlide::sync(const std::vector<synth::MidiNote>& notes, bool restored) {
             pitch_.erase(keyOf(id));
         }
     resting_ = std::move(next);
+    presence_.sync(notes, glide);
 }
 
 NoteGlide::Offset NoteGlide::offsetFor(synth::NoteId id) const {

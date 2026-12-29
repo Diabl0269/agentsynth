@@ -53,13 +53,14 @@ public:
     /** Prepare path: halts every capturing slot whose take rate differs from `sampleRate`. */
     void latchHaltIfRateDiffers(double sampleRate) noexcept;
 
-    /** AUDIO THREAD. `inputs[c]` is input channel c (null = silence); channels past `numInputs` record silence. */
+    /** AUDIO THREAD. `inputs[c]` is input channel c (null = silence); channels past `numInputs` record silence.
+     *  `loopOn`: see TakeCaptureWriter::push. */
     void push(const float* const* inputs, int numInputs, int numSamples, juce::int64 blockStartTimelineSample,
-              bool anchorValid) noexcept;
+              bool anchorValid, bool loopOn = true) noexcept;
 
     /** AUDIO THREAD, right after the graph rendered the same pass push() was given: feeds each capturing strip slot
      *  its buffer's first `numSamples` frames, then clears them. */
-    void pushStripSlots(int numSamples, juce::int64 blockStartTimelineSample) noexcept;
+    void pushStripSlots(int numSamples, juce::int64 blockStartTimelineSample, bool loopOn = true) noexcept;
 
 private:
     struct Slot {

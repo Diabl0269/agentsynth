@@ -4,6 +4,7 @@
 // few milliseconds).
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
 #include "Timeline/AudioClipStreamer.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -85,6 +86,10 @@ struct Rig {
     }
 };
 
+synth::TakeLaneId laneOf(const Rig& rig, int lane) {
+    return rig.doc.getTrack(rig.track)->takeLanes.at((size_t)lane).id;
+}
+
 float at(const juce::AudioBuffer<float>& b, double beat) { return b.getReadPointer(0)[(int)(beat * kSamplesPerBeat)]; }
 } // namespace
 
@@ -94,9 +99,8 @@ TEST(TakeCompPlaybackTest, TheCompositePlaysEachPickedTakeWithNoStepAtTheSeams) 
     std::vector<synth::Take> takes(2);
     takes[0] = {"Audio/a.wav", 0.0, 0.0, 8.0, "Take 1"};
     takes[1] = {"Audio/b.wav", 0.0, 0.0, 8.0, "Take 2"};
-    const int setId = synth::addTakeSet(rig.doc, rig.track, takes, kSecondsPerBeat);
-    ASSERT_GT(setId, 0);
-    ASSERT_TRUE(synth::swipeTakeComp(rig.doc, rig.track, setId, 2.0, 4.0, 0, kSecondsPerBeat));
+    ASSERT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
+    ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 0), 2.0, 4.0, kSecondsPerBeat));
 
     const auto out = rig.renderBeats(8.0);
     EXPECT_NEAR(at(out, 1.0), -0.5f, 1e-4f) << "before the swipe: the later take";
@@ -118,7 +122,9 @@ TEST(TakeCompPlaybackTest, AButtJoinedCompositeWouldStep) {
     const auto second = rig.doc.addClip(rig.track, 2.0, 2.0, "B");
     ASSERT_TRUE(rig.doc.setClipAsset(first, "Audio/a.wav", 0.0));
     ASSERT_TRUE(rig.doc.setClipAsset(second, "Audio/b.wav", 1.0));
+    synth::clipEdgeRampsEnabledForTest() = false; // the raw step, without the automatic edge ramps
     const auto out = rig.renderBeats(4.0);
+    synth::clipEdgeRampsEnabledForTest() = true;
     float worstStep = 0.0f;
     const float* l = out.getReadPointer(0);
     for (int i = 1; i < (int)(4.0 * kSamplesPerBeat); ++i)
@@ -136,11 +142,10 @@ juce::AudioBuffer<float> renderThreeTakes(int presses) {
     takes[0] = {"Audio/a.wav", 0.0, 0.0, 8.0, "Take 1"};
     takes[1] = {"Audio/b.wav", 0.0, 0.0, 8.0, "Take 2"};
     takes[2] = {"Audio/c.wav", 0.0, 0.0, 8.0, "Take 3"};
-    const int setId = synth::addTakeSet(rig.doc, rig.track, takes, kSecondsPerBeat);
-    EXPECT_GT(setId, 0);
-    EXPECT_TRUE(synth::swipeTakeComp(rig.doc, rig.track, setId, 2.0, 4.0, 0, kSecondsPerBeat));
+    EXPECT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
+    EXPECT_TRUE(rig.doc.compTakeLane(laneOf(rig, 0), 2.0, 4.0, kSecondsPerBeat));
     for (int i = 0; i < presses; ++i)
-        EXPECT_TRUE(synth::toggleSoloTake(rig.doc, rig.track, setId, 1));
+        EXPECT_TRUE(synth::toggleSoloLane(rig.doc, laneOf(rig, 1)));
     return rig.renderBeats(8.0);
 }
 } // namespace
@@ -152,7 +157,8 @@ TEST(TakeCompPlaybackTest, SoloingATakeRendersThatTakeAloneAndUnsoloingRendersTh
 
     // The null test: take 2 is a flat -0.5 over its whole span; the swipe and the other takes do not show.
     const auto soloed = renderThreeTakes(1);
-    for (int i = 0; i < (int)(8.0 * kSamplesPerBeat); i += 97)
+    // (The take ends inside its file, so the last 4 ms are the automatic edge ramp.)
+    for (int i = 0; i < (int)(8.0 * kSamplesPerBeat) - 192; i += 97)
         ASSERT_NEAR(soloed.getReadPointer(0)[i], -0.5f, 1e-4f) << "sample " << i;
 
     // Un-solo (solo, then press again) is the composite, sample for sample.
@@ -171,10 +177,9 @@ juce::AudioBuffer<float> renderFixtureTakes(const juce::File& fixtureAudio, bool
     std::vector<synth::Take> takes;
     for (int i = 1; i <= 3; ++i)
         takes.push_back({"Audio/take-" + juce::String(i) + ".wav", 0.0, 0.0, 8.0, {}});
-    const int setId = synth::addTakeSet(rig.doc, rig.track, takes, kSecondsPerBeat);
-    EXPECT_GT(setId, 0);
+    EXPECT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
     if (solo2)
-        EXPECT_TRUE(synth::toggleSoloTake(rig.doc, rig.track, setId, 1));
+        EXPECT_TRUE(synth::toggleSoloLane(rig.doc, laneOf(rig, 1)));
     return rig.renderBeats(8.0);
 }
 } // namespace

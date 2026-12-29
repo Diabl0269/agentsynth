@@ -13,6 +13,7 @@
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "PluginCanvas.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardLayoutEditor/HostedCardLayoutSource.h"
@@ -24,7 +25,6 @@
 #include "UI/Graph/PluginKnobPicker/HostedModTargetPicker.h"
 #include "UI/Graph/PluginKnobPicker/PluginTouchToAdd.h"
 #include "UI/Graph/PortPanel/PortConnectionList.h"
-#include <chrono>
 #include <set>
 
 using namespace cardbody_test;
@@ -32,95 +32,7 @@ using synth::HostedPluginModule;
 using synth::test::StubBackend;
 using synth::test::StubParamSpec;
 using synth::test::StubPluginInstance;
-
-namespace {
-
-template <typename Predicate>
-bool pumpUntil(Predicate predicate, int timeoutMs = 2000) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
-    do {
-        if (predicate())
-            return true;
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(5);
-    } while (std::chrono::steady_clock::now() < deadline);
-    return predicate();
-}
-
-juce::PluginDescription stubDescription() {
-    juce::PluginDescription description;
-    description.name = "Mod Plugin";
-    description.pluginFormatName = "VST3";
-    description.uniqueId = 0xC0DE02;
-    description.deprecatedUid = 0xC0DE02;
-    description.fileOrIdentifier = "/nonexistent/test/path/ModPlugin.vst3";
-    return description;
-}
-
-// Ten parameters: the automatic card layout shows the first eight, so "p8" and "p9" start off the card.
-std::vector<StubParamSpec> tenParams() {
-    std::vector<StubParamSpec> specs;
-    for (int i = 0; i < 10; ++i)
-        specs.push_back({"p" + juce::String(i), "Param " + juce::String(i), 0.25f});
-    return specs;
-}
-
-// A plugin whose saved state follows its parameter values, like a real one: a modulated parameter that moves changes
-// what the graph snapshot holds.
-class StateTrackingStub : public StubPluginInstance {
-public:
-    using StubPluginInstance::StubPluginInstance;
-    void getStateInformation(juce::MemoryBlock& destData) override {
-        juce::String state;
-        for (auto* param : getParameters())
-            state << juce::String(param->getValue(), 4) << ",";
-        destData.reset();
-        destData.append(state.toRawUTF8(), state.getNumBytesAsUTF8());
-    }
-};
-
-struct PluginCanvas : CardCanvas {
-    StubBackend backend;
-    NodeID lfoId, pluginId;
-    HostedPluginModule* hosted = nullptr;
-
-    PluginCanvas() {
-        backend.setFactory(
-            [] { return std::make_unique<StateTrackingStub>(2, 2, "Mod Plugin", 0xC0DE02, "VST3", tenParams()); });
-        lfoId = add(std::make_unique<LFOModule>(), 0, 0);
-        auto owned = std::make_unique<HostedPluginModule>();
-        hosted = owned.get();
-        pluginId = add(std::move(owned), 600, 0);
-        hosted->loadPlugin(stubDescription(), backend);
-        EXPECT_TRUE(pumpUntil([this] { return hosted->hasInstance(); }));
-        editor.updateComponents();
-        card(lfoId)->setTopLeftPosition(0, 0);
-        card(pluginId)->setTopLeftPosition(600, 0);
-    }
-
-    juce::Point<int> knobPoint(const juce::String& paramId) {
-        auto* plugin = card(pluginId);
-        for (auto* child : plugin->getChildren())
-            if (child->getComponentID() == "hostedKnob:" + paramId)
-                return plugin->getPosition() + child->getBounds().getCentre();
-        ADD_FAILURE() << "no knob for " << paramId;
-        return {};
-    }
-
-    bool routedTo(int channel) {
-        for (const auto& routing : engine.getModulationRoutings())
-            if (routing.sourceNodeID == lfoId && routing.destNodeID == pluginId && routing.destChannelIndex == channel)
-                return true;
-        return false;
-    }
-
-    void dropCableAt(juce::Point<int> point) {
-        editor.beginConnectionDrag(card(lfoId), 0, /*isInput*/ false, /*isMidi*/ false, {0, 0});
-        editor.dragConnection(point);
-        editor.endConnectionDrag(point);
-    }
-};
-
-} // namespace
+using namespace hosted_card_test;
 
 TEST(HostedPluginCardModTest, ACableDroppedOnAPluginKnobModulatesThatParameter) {
     PluginCanvas canvas;

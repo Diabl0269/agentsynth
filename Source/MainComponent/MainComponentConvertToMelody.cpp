@@ -1,4 +1,4 @@
-// MainComponentConvertToMelody.cpp -- "Convert to melody" (docs/timeline/clips.md#convert-to-melody). The audio range
+// MainComponentConvertToMelody.cpp -- "Convert to MIDI" (docs/timeline/clips.md#convert-to-midi). The audio range
 // is read and analysed on a background thread with its own reader; the result comes back to the message thread, which
 // re-checks the clip and adds the track, clip and notes in one undo step.
 #include "MainComponentConvertToMelody.h"
@@ -6,9 +6,12 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
-#include "Timeline/Melody/HumToMelody.h"
+#include "Timeline/Melody/PitchTracker.h"
+#include "Timeline/Melody/TakeFixes.h"
 #include "Transport/TransportNudge.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/PointerState.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
 #include <algorithm>
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -63,7 +66,50 @@ std::vector<float> readMono(const Job& job, double& sampleRate) {
     return mono;
 }
 
+// The user is in the middle of something the clip editor must not cover: a held button, a menu or dialog, typing,
+// another clip's editor, or a view without the timeline.
+bool userMovedOn(const synth::ui::TimelinePanelComponent& panel) {
+    if (synth::ui::isAnyMouseButtonDown() || juce::Component::getNumCurrentlyModalComponents() > 0 ||
+        panel.clipEditorOpen())
+        return true;
+    if (dynamic_cast<juce::TextInputTarget*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr)
+        return true;
+    for (const juce::Component* c = &panel; c->getParentComponent() != nullptr; c = c->getParentComponent())
+        if (!c->isVisible())
+            return true;
+    return false;
+}
+
 } // namespace
+
+void MainComponentConvertToMelody::openWithLights(MainComponent& mc, synth::ClipId melody, bool snapped) {
+    auto& panel = mc.timelinePanel;
+    const auto* clip = mc.timelineDoc.getClip(melody);
+    if (clip == nullptr)
+        return; // undone while its track eased in
+    auto& fixes = panel.getClipLaneArea().clipFixes();
+    fixes.setWaiting(melody, snapped);
+    if (userMovedOn(panel)) {
+        const auto text = clip->name + " is ready. Double-click to fix it.";
+        if (!fixes.sayAt(melody, text))
+            mc.statusBar.showMessage(text);
+        return;
+    }
+    panel.openClipEditor(melody); // takes the wait: its lights come on with it
+}
+
+void MainComponentConvertToMelody::present(MainComponent& mc, synth::ClipId melody, bool snapped) {
+    const double easeInMs = mc.timelinePanel.trackInsertMotionMs();
+    if (easeInMs <= 0.0) {
+        openWithLights(mc, melody, snapped);
+        return;
+    }
+    juce::Timer::callAfterDelay((int)easeInMs,
+                                [safe = juce::Component::SafePointer<MainComponent>(&mc), melody, snapped] {
+                                    if (safe != nullptr)
+                                        openWithLights(*safe, melody, snapped);
+                                });
+}
 
 void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, bool snapToKey) {
     const auto* clip = mc.timelineDoc.getClip(id);
@@ -91,6 +137,17 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
     job.options.key = songKey;
     job.options.secondsPerBeat = secondsPerBeat;
     job.options.lengthBeats = std::min(clip->lengthBeats, kMaxAnalysedSeconds / secondsPerBeat);
+    job.options.transposeSemitones = clip->pitchSemitones; // the notes match what the clip plays
+    if (clip->sourceBpm <= 0.0 && tempo.hasTempoChanges()) {
+        // The audio plays in real time, so a second of it covers more or fewer beats as the tempo changes. The map is
+        // copied: the notes are found on another thread.
+        const double first = clip->startBeat, firstSeconds = tempo.secondsFromBeat(first);
+        job.options.beatAtSeconds = [map = tempo, first, firstSeconds](double seconds) {
+            return map.beatFromSeconds(firstSeconds + seconds) - first;
+        };
+        job.options.lengthBeats =
+            std::min(clip->lengthBeats, job.options.beatAtSeconds(std::min(job.lengthSeconds, kMaxAnalysedSeconds)));
+    }
     const double grid = mc.timelinePanel.getViewState().divisionBeatsRaw(synth::beatsPerBarOf(snapshot));
     // The timeline snap is for placing clips (a quarter by default); notes never go coarser than a 1/16 step, or
     // quick hummed notes would merge.
@@ -101,17 +158,21 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
     juce::Thread::launch([safeThis, job] {
         double sampleRate = 0.0;
         const auto mono = readMono(job, sampleRate);
-        std::vector<synth::melody::MelodyNote> notes;
-        synth::MusicalScale usedKey;
+        std::vector<synth::melody::CutNote> cuts;
         if (!mono.empty())
-            notes = synth::melody::humToMelody(mono.data(), (int)mono.size(), sampleRate, job.options, &usedKey);
-        const std::optional<synth::MusicalScale> clipKey =
-            (!job.songHasKey && job.options.mode == synth::melody::MelodyMode::SnapToKey)
-                ? std::optional<synth::MusicalScale>(usedKey)
-                : std::nullopt;
-        juce::MessageManager::callAsync([safeThis, id = job.clip, notes = std::move(notes), clipKey] {
+            cuts = synth::melody::cutNotes(synth::melody::trackPitch(mono.data(), (int)mono.size(), sampleRate));
+        if (cuts.size() > (size_t)synth::TimelineDoc::kMaxNotesPerClip)
+            cuts.resize((size_t)synth::TimelineDoc::kMaxNotesPerClip);
+        const auto take =
+            std::make_shared<const synth::melody::HumTake>(synth::melody::makeHumTake(std::move(cuts), job.options));
+        const auto notes = synth::melody::takeMelody(*take);
+        const std::optional<synth::MusicalScale> clipKey = job.songHasKey ? std::nullopt : take->settings.key;
+        const bool snapped = job.options.mode == synth::melody::MelodyMode::SnapToKey;
+        juce::MessageManager::callAsync([safeThis, id = job.clip, notes, clipKey, take, snapped] {
             if (auto* self = safeThis.getComponent())
-                MainComponentConvertToMelody::apply(*self, id, notes, clipKey);
+                if (const auto melody = MainComponentConvertToMelody::apply(*self, id, notes, clipKey, take);
+                    melody.isValid())
+                    MainComponentConvertToMelody::present(*self, melody, snapped);
         });
     });
 }
@@ -121,12 +182,16 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
 // on it. The clip lies exactly over the audio clip, so the melody plays where the take was.
 synth::ClipId MainComponentConvertToMelody::apply(MainComponent& mc, synth::ClipId audioClip,
                                                   const std::vector<synth::melody::MelodyNote>& notes,
-                                                  const std::optional<synth::MusicalScale>& clipKey) {
+                                                  const std::optional<synth::MusicalScale>& clipKey,
+                                                  std::shared_ptr<const synth::melody::HumTake> take) {
     const auto* source = mc.timelineDoc.getClip(audioClip);
     if (source == nullptr)
         return {};
     if (notes.empty()) {
-        mc.statusBar.showMessage("No melody found in this clip");
+        const juce::String text = "No melody found in this clip. Try a cleaner take with one voice.";
+        // The tip needs the clip in view; the status bar always answers its own "Finding the melody".
+        mc.timelinePanel.getClipLaneArea().clipFixes().sayAt(audioClip, text);
+        mc.statusBar.showMessage(text);
         return {};
     }
     const juce::String name = source->name + " melody";
@@ -164,6 +229,8 @@ synth::ClipId MainComponentConvertToMelody::apply(MainComponent& mc, synth::Clip
             }
             if (clipKey.has_value())
                 mc.timelineDoc.setClipScale(newClip, clipKey, false);
+            if (take != nullptr)
+                mc.timelineDoc.setClipHumTake(newClip, take);
         });
     mc.audioEngine.updateModuleNames();
     mc.reconcileTimelineAfterGraphChange();
@@ -171,7 +238,8 @@ synth::ClipId MainComponentConvertToMelody::apply(MainComponent& mc, synth::Clip
         mc.statusBar.showMessage("Could not add a track");
         return {};
     }
-    mc.timelinePanel.getClipSelection().setSelection({newClip});
+    if (!synth::ui::isAnyMouseButtonDown()) // a held drag moves the selection it started with
+        mc.timelinePanel.getClipSelection().setSelection({newClip});
     mc.timelinePanel.getClipLaneArea().repaint();
     mc.statusBar.showMessage("Added " + name);
     return newClip;

@@ -1,6 +1,7 @@
 // OscillatorModulePoly.cpp -- poly voice rendering (voices 0-7, pitch CV driven).
 // The class, channel map and mono rendering: OscillatorModule.h, OscillatorModuleMono.cpp.
 
+#include "Modules/ModulationLaws.h"
 #include "Modules/OscillatorModule.h"
 
 // Copies every CV this mode reads out of the buffer BEFORE the buffer is cleared: ch0-7 carry both
@@ -245,9 +246,9 @@ void OscillatorModule::renderPolyVoiceModulated(int v, float* output, float* out
 
         float extraPitchShift = knobShift;
         if (polyCV.octave)
-            extraPitchShift += std::round(octaveCVCache[idx] * 4.0f) * 12.0f;
+            extraPitchShift += std::round(octaveCVCache[idx] * synth::modlaw::kOctavesPerCv) * 12.0f;
         if (polyCV.coarse)
-            extraPitchShift += std::round(coarseCVCache[idx] * 12.0f);
+            extraPitchShift += std::round(coarseCVCache[idx] * synth::modlaw::kSemitonesPerCv);
         if (polyCV.fine)
             extraPitchShift += fineCVCache[idx]; // cvFine * 100 / 100 == cvFine
 

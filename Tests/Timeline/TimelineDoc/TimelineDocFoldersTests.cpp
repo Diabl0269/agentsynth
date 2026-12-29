@@ -51,15 +51,13 @@ TEST_F(TimelineDocFolderTest, GroupPullsASeparatedSelectionTogetherAtTheFirstMem
     EXPECT_FALSE(doc.getTrack(c)->folder.isValid());
 }
 
-TEST_F(TimelineDocFolderTest, GroupRefusesFoldersAutomationAndTracksAlreadyInAFolder) {
-    const auto first = doc.groupTracks({a, b}, "One", 1);
-    ASSERT_TRUE(first.isValid());
-    EXPECT_FALSE(doc.groupTracks({first}, "Nested", 1).isValid()) << "a folder is never a member";
-    EXPECT_FALSE(doc.groupTracks({a}, "Again", 1).isValid()) << "a track in a folder is not re-grouped";
-    const auto mixed = doc.groupTracks({a, c}, "Mixed", 1);
-    ASSERT_TRUE(mixed.isValid());
-    EXPECT_EQ(doc.getTrack(a)->folder, first) << "a track already in a folder stays in it";
-    EXPECT_EQ(doc.getTrack(c)->folder, mixed);
+TEST_F(TimelineDocFolderTest, GroupRefusesAnEmptySelectionAndAutomation) {
+    const auto automation = doc.addTrack(TrackKind::Automation, "Lanes");
+    const int before = listener.calls;
+    EXPECT_FALSE(doc.groupTracks({}, "None", 1).isValid());
+    EXPECT_FALSE(doc.groupTracks({automation}, "Lanes", 1).isValid());
+    EXPECT_FALSE(doc.groupTracks({TrackId{999}}, "Gone", 1).isValid());
+    EXPECT_EQ(listener.calls, before);
 }
 
 TEST_F(TimelineDocFolderTest, UngroupRemovesTheRowAndFreesTheMembersInOneStep) {
@@ -112,14 +110,14 @@ TEST_F(TimelineDocFolderTest, ATrackDroppedInsideTheBlockJoinsAndOutsideLeaves) 
     EXPECT_EQ(doc.getTrack(c)->folder, folder);
 }
 
-TEST_F(TimelineDocFolderTest, AFolderDroppedInsideAnotherFolderIsRefused) {
+TEST_F(TimelineDocFolderTest, AFolderDroppedInsideAnotherFolderJoinsItWithItsTracks) {
     const auto first = doc.groupTracks({a, b}, "One", 1);  // F1 a b c d
     const auto second = doc.groupTracks({c, d}, "Two", 1); // F1 a b F2 c d
-    const auto before = order(doc);
-    EXPECT_FALSE(doc.moveTrack(second, 2)); // between a and b
-    EXPECT_EQ(order(doc), before);
-    EXPECT_FALSE(doc.setTrackOrder({first, a, second, c, d, b}));
-    EXPECT_EQ(order(doc), before);
+    ASSERT_TRUE(doc.moveTrack(second, 2));                 // between a and b
+    EXPECT_EQ(order(doc), (std::vector<std::int64_t>{first.value, a.value, second.value, c.value, d.value, b.value}));
+    EXPECT_EQ(doc.getTrack(second)->folder, first);
+    EXPECT_EQ(doc.getTrack(c)->folder, second);
+    EXPECT_EQ(doc.getTrack(d)->folder, second);
 }
 
 TEST_F(TimelineDocFolderTest, SetTrackOrderIsOneStepAndSettlesMembership) {

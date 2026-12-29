@@ -1,4 +1,5 @@
 #include "AI/KnowledgeStore.h"
+#include "Project/SafeFileWrite.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <iterator>
@@ -256,7 +257,7 @@ void KnowledgeStore::saveGlobal() const {
     obj->setProperty("learnOn", learnOn_);
     obj->setProperty("notes", list);
     globalFile_.getParentDirectory().createDirectory();
-    globalFile_.replaceWithText(juce::JSON::toString(juce::var(obj)));
+    writeTextSafely(globalFile_, juce::JSON::toString(juce::var(obj)));
 }
 
 void KnowledgeStore::loadGlobal() {

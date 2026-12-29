@@ -2,6 +2,7 @@
 // recorder. Exact samples for mono and stereo, silence for a missing channel, the frame-0 anchor, the rate halt,
 // and a writer driven from a second thread while the message thread reads its live peaks.
 
+#include "../TestWait.h"
 #include "TakeFileTestHelpers.h"
 #include "Timeline/PeaksFile.h"
 #include "Timeline/TakeCaptureWriter.h"
@@ -36,7 +37,59 @@ void pushBlocks(TakeCaptureWriter& writer, int blocks, int channels) {
     }
 }
 
+// A file on a disk that can fill up: once `full` is set the file grows no further, but what is there can still be
+// rewritten, as on a real full disk.
+struct FillableStream : juce::FileOutputStream {
+    FillableStream(const juce::File& file, const std::atomic<bool>& isFull)
+        : juce::FileOutputStream(file)
+        , full(isFull) {}
+    bool write(const void* data, size_t bytes) override {
+        const auto end = getPosition() + (juce::int64)bytes;
+        if (full.load() && end > length)
+            return false;
+        length = juce::jmax(length, end);
+        return juce::FileOutputStream::write(data, bytes);
+    }
+    const std::atomic<bool>& full;
+    juce::int64 length = 0;
+};
+
 } // namespace
+
+// Regression test for FRO3297: a take that ran out of disk space was committed at its full length with no warning.
+TEST(TakeCaptureWriterTest, AFullDiskKeepsWhatWasWrittenAndSaysSo) {
+    juce::TimeSliceThread thread("test writer");
+    ScopedTakeFile wav("agentsynth_capture_full_disk.wav");
+    ScopedTakeFile peaks("agentsynth_capture_full_disk.agpk");
+    std::atomic<bool> full{false};
+    TakeCaptureWriter writer(thread);
+    writer.openStreamForTest = [&full](const juce::File& file) -> std::unique_ptr<juce::OutputStream> {
+        return std::make_unique<FillableStream>(file, full);
+    };
+    ASSERT_TRUE(writer.start(wav.file, peaks.file, kRate, 2));
+
+    pushBlocks(writer, 4, 2);
+    std::vector<std::pair<float, float>> live;
+    ASSERT_TRUE(synth::test::waitUntil([&] {
+        writer.copyLivePeaks(live);
+        return live.size() == 4u * 2u;
+    }));
+    full.store(true);
+    pushBlocks(writer, 4, 2);
+    const auto result = writer.stop();
+    thread.stopThread(2000);
+
+    EXPECT_TRUE(result.ok);
+    EXPECT_TRUE(result.writeFailed);
+    EXPECT_FALSE(result.overran);
+    EXPECT_EQ(result.lengthSamples, 4 * kBlock);
+    const auto contents = readTakeWav(wav.file);
+    ASSERT_TRUE(contents.ok);
+    ASSERT_EQ(contents.lengthInSamples, 4 * kBlock);
+    for (int channel = 0; channel < 2; ++channel)
+        for (int i = 0; i < 4 * kBlock; ++i)
+            ASSERT_EQ(contents.audio.getSample(channel, i), sampleAt(i, channel)) << channel << ":" << i;
+}
 
 TEST(TakeCaptureWriterTest, StereoTakeWritesExactSamplesAndPeaks) {
     juce::TimeSliceThread thread("test writer");

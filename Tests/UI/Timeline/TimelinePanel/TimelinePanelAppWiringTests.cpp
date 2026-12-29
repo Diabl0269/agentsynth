@@ -316,6 +316,11 @@ TEST_F(TimelineAppWiringTest, NewPatchClearsTheTimeline) {
     mc.simulateAddMidiTrackClick();
     ASSERT_EQ(mc.getTimelineDoc().getTracks().size(), 1u);
 
+    // The track just added is unsaved work, so New Patch asks first.
+    mc.unsavedChangesPrompt = [](const juce::String&, std::function<void(MainComponent::UnsavedChangesChoice)> done) {
+        done(MainComponent::UnsavedChangesChoice::Discard);
+    };
+
     // invokeDirectly(..., false) runs the command synchronously — the toolbar button posts it
     // asynchronously, which a headless test has no message loop to deliver.
     mc.getCommandManager().invokeDirectly(AppCommands::newPatch, false);

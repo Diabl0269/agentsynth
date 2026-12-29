@@ -6,18 +6,19 @@
 #include <vector>
 
 // KeyRing.h: keyboard reach for a panel's top bar (docs/development/accessibility.md#key-rings). The panel root keeps
-// real focus; a key on it puts a painted ring on the first control and Left/Right/Home/End move the ring across the
-// visible, enabled controls, the way the main toolbar's ring does. A screen reader hears the ringed control's name as
-// the panel's value. Message thread only.
+// real focus; a key on it puts a painted ring on the first control and Left/Right (going round at the ends) and
+// Home/End move the ring across the visible, enabled controls, the way the main toolbar's ring does. A screen reader
+// hears the ringed control's name as the panel's value. Message thread only.
 namespace synth::ui {
 
-class KeyRing {
+class KeyRing : private juce::MouseListener {
 public:
     using StopsFn = std::function<std::vector<juce::Component*>()>;
     /** How the visible stops are ordered: left to right by on-screen position, or as `candidates` lists them. */
     enum class Order { byX, given };
 
     KeyRing(juce::Component& owner, StopsFn candidates, Order order = Order::byX);
+    ~KeyRing() override;
 
     /** The ring is on a control and the keys below are the ring's. */
     bool isActive() const noexcept { return active_; }
@@ -45,15 +46,22 @@ public:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler();
 
 private:
+    /** Hears every press in the owner: a press on a stop puts the ring's place there, one elsewhere ends the ring. It
+     *  never starts the ring and never takes focus, so Space still plays after a click on a button of the bar. */
+    void mouseDown(const juce::MouseEvent& e) override;
     void moveRingTo(juce::Component* stop);
+    void markStop(juce::Component* stop) const;
     void activate(juce::Component& stop);
     void announce() const;
+
+    JUCE_DECLARE_NON_COPYABLE(KeyRing)
 
     juce::Component& owner_;
     StopsFn candidates_;
     Order order_;
     bool active_ = false;
     juce::Component::SafePointer<juce::Component> ringed_;
+    mutable juce::Component::SafePointer<juce::Component> marked_; // the KeyRingStop that was told it is ringed
 };
 
 /** A hidden child for the owner to add: test mode reads it by `componentId` as {"topBarRing": the ringed control's

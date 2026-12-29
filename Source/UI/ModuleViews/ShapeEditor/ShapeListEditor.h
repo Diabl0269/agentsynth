@@ -22,17 +22,23 @@
 #include <optional>
 #include <vector>
 
+namespace synth::shapes {
+enum class ShapeKind;
+struct LibraryShape;
+} // namespace synth::shapes
+
 namespace synth::ui {
 
 class DrawShapeFlyout;
 class PitchGridRows;
+class ShapeFormulaRow;
 class PopoverSlot;
 class ShownShapeCurve;
 
 /** The content of the shape editor window: a large morph map on the left; on the right a row of shape chips, the
  *  curve editor for the selected shape (or, while the map's cursor is the selection, the read-only blend) and the
- * buttons that act on it (Add shape, Duplicate, Delete, Rename, Pick shape, Draw); the bottom bar holds the per-note
- * settings (when the adapter has them) and Done.
+ *  buttons that act on it (Add shape, Duplicate, Delete, Rename, Pick shape, Draw); the bottom bar holds the per-note
+ *  settings (when the adapter has them), the curve's formula to read or type (the LFO) and Done.
  *
  *  It edits whatever the `ShapeListAdapter` holds, so it is not tied to the Filter. Edits are heard live (every
  *  change goes to the adapter at once) and each gesture or button is one undo step.
@@ -41,11 +47,11 @@ class ShownShapeCurve;
  *  LFO, octaves for the Filter) and, for the Filter, a "Show spectrum" toggle that draws the live spectrum behind
  *  the curve. Both choices are remembered per kind of list in the adapter's settings.
  *
- *  Keyboard: 1 picks the plain cursor and 2..7 the six Draw pens from anywhere in the window but a text field.
+ *  Keyboard: 1 picks the plain cursor and 2..8 the seven Draw pens from anywhere in the window but a text field.
  *  Tab visits the map and its dots and cursor, the chips, the grid choice, the spectrum toggle, the curve
- *  editor, the buttons, the per-note controls and Done, in that order. Escape closes the window (`onDone`, else the
- *  hosting window) from any of them. Ctrl+T inserts a point on the curve or a dot on the map; when it cannot, a line
- *  under the map says why for a few seconds and is announced to screen readers.
+ *  editor, the buttons, the per-note controls or the formula and Done, in that order. Escape closes the window
+ * (`onDone`, else the hosting window) from any of them. Ctrl+T inserts a point on the curve or a dot on the map; when
+ * it cannot, a line under the map says why for a few seconds and is announced to screen readers.
  */
 class ShapeListEditor
     : public juce::Component
@@ -107,7 +113,7 @@ public:
     /** Save shape: asks for a name (refusing an empty one), asks before replacing a saved shape, then writes the
      *  selected shape's curve to the library. */
     void saveSelectedShape();
-    /** Applies a draw shape to the whole of the selected shape's curve (Free draws nothing here). */
+    /** Applies a draw shape to the whole of the selected shape's curve (Free and Steps draw nothing here). */
     void applyDrawShape(DrawShape shape);
     /** The Draw pen: while one is chosen a drag on the curve draws that stretch (CurveDrawGesture) instead of moving
      *  points. Remembered per kind of list in the window's settings. None leaves draw mode. */
@@ -145,6 +151,8 @@ public:
     void stepChipColourGlideForTest(double ms);
     /** The per-note settings in the bottom bar; null when the adapter has none. */
     PerNoteBar* getPerNoteBar() noexcept { return perNote_.get(); }
+    /** The selected curve's formula in the bottom bar; null unless the shapes are the LFO's. */
+    ShapeFormulaRow* getFormulaRow() noexcept { return formula_.get(); }
     /** The grid choice the adapter offers as the note-length box or as segments; null when it offers the other (or
      *  no grid). */
     NoteLengthBox* getGridBox() noexcept { return gridBox_.get(); }
@@ -200,10 +208,13 @@ private:
     void edit(const std::function<void(std::vector<ShapeItem>&)>& mutate);
     void stampCurveOnSelected(const LfoCustomWave& curve);
     void noteStartFromUsed(const juce::String& name, const LfoCustomWave& curve, bool saved);
-    void finishSave(const juce::String& typed, const LfoCustomWave& curve);
-    void writeShape(const juce::String& name, const LfoCustomWave& curve, bool replace);
     void openPickShapeMenu();
     void openDrawFlyout();
+    // ShapeListEditorFormula.cpp
+    void buildFormulaRow(int focusOrder);
+    void showFormula();
+    void finishTyping();
+    int bottomBarHeight() const;
     std::unique_ptr<DrawShapeFlyout> makeDrawFlyout();
     bool pickToolFromKey(const juce::KeyPress& key);
     void restorePen();
@@ -237,6 +248,7 @@ private:
     std::vector<ShapeItem> shapes_;
     int selected_ = 0;
     bool laidOut3D_ = false;
+    unsigned laidOutDirections_ = 0;
     int lastGeneration_ = -1;
     RestoreWatch chipsWatch_;
     std::optional<DrawShape> pen_;
@@ -265,6 +277,7 @@ private:
     WindowSnapKey snapKey_;
     juce::uint32 statusClearsAtMs_ = 0;
     std::unique_ptr<PerNoteBar> perNote_;
+    std::unique_ptr<ShapeFormulaRow> formula_;
     std::optional<ShapeGridOffer> gridOffer_;
     std::unique_ptr<NoteLengthBox> gridBox_;
     std::unique_ptr<CardSegmentedSwitch> gridSwitch_;

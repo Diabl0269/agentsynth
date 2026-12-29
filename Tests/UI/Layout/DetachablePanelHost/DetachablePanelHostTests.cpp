@@ -17,6 +17,7 @@
 #include "../FadeVisibilityTestGuard.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/DetachablePanelHost/DetachablePanelHost.h"
+#include "UI/Layout/DetachablePanelHost/DockBackButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
 

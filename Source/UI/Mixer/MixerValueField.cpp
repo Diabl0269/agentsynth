@@ -72,6 +72,10 @@ void MixerValueField::setText(const juce::String& text) {
     repaint();
 }
 
+bool MixerValueField::hasRoomFor(const juce::String& text) const {
+    return juce::GlyphArrangement::getStringWidth(fieldFont(), text) <= (float)getWidth() - 4.0f;
+}
+
 void MixerValueField::setAccessibleValue(const juce::String& value) {
     if (value == accessibleValue_)
         return;

@@ -1,4 +1,4 @@
-// Concern: MixerPanelComponent's keyboard walk through a column's insert, send and EQ rows -- entering
+// Concern: MixerPanelComponent's keyboard walk through a column's insert, send, EQ and loudness rows -- entering
 // them, stepping, nudging a send level, removing a row, opening it, leaving -- plus the focused row's
 // ring and its screen-reader text. Row focus is state of the panel (like focusedColumnIndex_), never
 // real focus on a child, so the panel stays the mixer's single focusable leaf.
@@ -8,6 +8,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Mixer/MixerColumnComponent.h"
+#include "UI/Mixer/MixerLoudnessReadouts.h"
 #include "UI/Mixer/MixerSendList.h"
 #include <algorithm>
 #include <utility>
@@ -65,7 +66,19 @@ MixerColumnComponent* MixerPanelComponent::focusedOutputColumn() const {
     return column->hasOutputButton() ? column : nullptr;
 }
 
-// Top to bottom as the column draws them: the inserts, the sends, the EQ curve, then the Output chip.
+// Master, while its loudness readouts have room to show.
+MixerMasterColumn* MixerPanelComponent::focusedLoudnessColumn() const {
+    if (focusedColumnIndex_ < 0 || focusedColumnIndex_ >= (int)columnEntries_.size())
+        return nullptr;
+    const auto& entry = columnEntries_[(size_t)focusedColumnIndex_];
+    if (entry.kind != ColumnEntry::Kind::Master)
+        return nullptr;
+    auto* master = static_cast<MixerMasterColumn*>(entry.component);
+    return master->getLoudnessReadouts().areShown() ? master : nullptr;
+}
+
+// Top to bottom as the column draws them: the inserts, the sends, the EQ curve, then the Output chip; on Master the
+// inserts, then the two loudness readouts.
 std::vector<MixerRowRef> MixerPanelComponent::focusedRows() const {
     std::vector<MixerRowRef> rows;
     if (const auto* inserts = focusedInsertList())
@@ -78,6 +91,9 @@ std::vector<MixerRowRef> MixerPanelComponent::focusedRows() const {
         rows.push_back({MixerRowKind::Eq, 0});
     if (focusedOutputColumn() != nullptr)
         rows.push_back({MixerRowKind::Output, 0});
+    if (focusedLoudnessColumn() != nullptr)
+        for (int cell = 0; cell < MixerLoudnessReadouts::kNumCells; ++cell)
+            rows.push_back({MixerRowKind::Loudness, cell});
     return rows;
 }
 
@@ -112,6 +128,9 @@ bool MixerPanelComponent::handleRowKey(const juce::KeyPress& key) {
     if (matchesAction(key, "mixerMoveRowDown",
                       juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::altModifier, 0)))
         return moveFocusedRow(1);
+    if (key.getModifiers() == juce::ModifierKeys(juce::ModifierKeys::shiftModifier) &&
+        (key.isKeyCode(juce::KeyPress::upKey) || key.isKeyCode(juce::KeyPress::downKey)))
+        return extendRowSelection(key.isKeyCode(juce::KeyPress::upKey) ? -1 : 1);
     if (key.isKeyCode(juce::KeyPress::upKey))
         return stepRow(-1);
     if (key.isKeyCode(juce::KeyPress::downKey))
@@ -173,7 +192,7 @@ bool MixerPanelComponent::foldFocusedRow(bool open) {
 // which normally rebuilds the mixer and destroys that list, so nothing may touch it afterwards. A
 // branching insert chain is read-only and keeps its rows.
 bool MixerPanelComponent::removeFocusedRow() {
-    if (!rowFocus_.has_value() || rowFocus_->kind == MixerRowKind::Eq || rowFocus_->kind == MixerRowKind::Output)
+    if (!rowFocus_.has_value() || !isListRow(rowFocus_->kind))
         return true; // the EQ is removed as an insert; the output is chosen, never removed
     const auto row = *rowFocus_;
     if (row.kind == MixerRowKind::Send) {
@@ -194,7 +213,7 @@ bool MixerPanelComponent::toggleFocusedRowBypass() {
         return true;
     if (rowFocus_->kind == MixerRowKind::Eq)
         return toggleFocusedEqBypass();
-    if (rowFocus_->kind == MixerRowKind::Output)
+    if (!isListRow(rowFocus_->kind))
         return true;
     const auto row = *rowFocus_;
     if (row.kind == MixerRowKind::Send) {
@@ -220,34 +239,28 @@ bool MixerPanelComponent::toggleFocusedEqBypass() {
     return true;
 }
 
-// Moves the focused row one place within its own list and keeps the focus on it: an insert only within its path (the
-// list says where it may go), a send within the sends. The move is one undo step through the list's own path, so it
-// settles like a drop; a move that cannot happen is swallowed rather than walking anything else.
+// Moves the focused row, or the selection it is in, one place within its own list and keeps the focus and the selection
+// on the same rows: inserts only within their path (the list says where they may go), sends within the sends. One undo
+// step through the list, and the rows glide; a move that cannot happen is swallowed rather than walking anything else.
 bool MixerPanelComponent::moveFocusedRow(int delta) {
-    if (!rowFocus_.has_value() || rowFocus_->kind == MixerRowKind::Eq || rowFocus_->kind == MixerRowKind::Output)
+    if (!rowFocus_.has_value() || !isListRow(rowFocus_->kind))
         return true;
     const auto row = *rowFocus_;
+    const bool several = selectedRowRange().has_value();
+    const int anchor = several ? rowWithKey(row.kind, rowSpan_->anchor) : row.index;
+    const int end = several ? rowWithKey(row.kind, rowSpan_->end) : row.index;
     bool moved = false;
     if (row.kind == MixerRowKind::Insert) {
-        auto* inserts = focusedInsertList();
-        const int target = inserts != nullptr ? inserts->keyboardMoveTarget(row.index, delta) : -1;
-        if (target < 0)
-            return true;
-        if (inserts->onSettlePending)
-            inserts->onSettlePending(target, (float)inserts->getRowBounds(row.index).getY());
-        moved = inserts->moveRowTo(row.index, target);
-        if (!moved && inserts->onSettlePending)
-            inserts->onSettlePending(-1, 0.0f);
+        if (auto* inserts = focusedInsertList())
+            moved = inserts->moveRow(row.index, delta);
     } else if (auto* sends = focusedSendList()) {
-        const int target = row.index + delta;
-        if (target < 0 || target >= sends->getRowCount())
-            return true;
-        pendingSendSettle_ = {};
-        if (sends->onSettlePending)
-            sends->onSettlePending(target, (float)sends->getRowBounds(row.index).getY());
-        moved = sends->moveRow(row.index, target);
+        moved = sends->stepRow(row.index, delta);
     }
-    if (moved)
+    if (!moved)
+        return true;
+    if (several)
+        setRowSpan(row.kind, anchor + delta, end + delta, row.index + delta);
+    else
         setRowFocus(MixerRowRef{row.kind, row.index + delta});
     reconcileRowFocus();
     refreshRowAccessibility();
@@ -257,8 +270,13 @@ bool MixerPanelComponent::moveFocusedRow(int delta) {
 // An insert opens the way the EQ thumbnail's click does -- it selects the module's channel on the
 // canvas; a split row opens or folds its paths, and "+ Insert" opens the effect picker. The EQ row does what a click on
 // the curve does: it selects the EQ on the canvas. The Output row opens its menu beside the chip. A send has nothing to
-// open.
+// open. On Master's whole-song loudness it does what a click on the number does: starts it over.
 bool MixerPanelComponent::openFocusedRow() {
+    if (rowFocus_.has_value() && rowFocus_->kind == MixerRowKind::Loudness) {
+        if (rowFocus_->index == MixerLoudnessReadouts::WholeSong)
+            resetWholeSongLoudness();
+        return true;
+    }
     if (rowFocus_.has_value() && rowFocus_->kind == MixerRowKind::Output) {
         if (auto* column = focusedOutputColumn())
             column->showOutputMenu();
@@ -283,6 +301,14 @@ bool MixerPanelComponent::openFocusedRow() {
                 selectOnCanvas(inserts->getRowUuid(row));
             }
         }
+    return true;
+}
+
+// Works on the hidden panel too: the number is the engine's, counted with the mixer closed.
+bool MixerPanelComponent::resetWholeSongLoudness() {
+    if (masterColumn_ == nullptr || !masterColumn_->resetWholeSongLoudness())
+        return false;
+    refreshRowAccessibility();
     return true;
 }
 
@@ -313,6 +339,7 @@ void MixerPanelComponent::openEqWindowOnCanvas(juce::AudioProcessorGraph::NodeID
 
 void MixerPanelComponent::setRowFocus(std::optional<MixerRowRef> row) {
     rowFocus_ = row;
+    rowSpan_.reset();
     syncRowVisuals();
     refreshRowAccessibility();
     repaint();
@@ -321,7 +348,7 @@ void MixerPanelComponent::setRowFocus(std::optional<MixerRowRef> row) {
 // After a rebuild or a section toggle the row the focus names may have gone: clamp it into its
 // list, fall back to the other list, or leave row mode when no row remains.
 void MixerPanelComponent::reconcileRowFocus() {
-    if (!rowFocus_.has_value())
+    if (!rowFocus_.has_value() || restoreRowSpan())
         return;
     const auto rows = focusedRows();
     if (rows.empty()) {
@@ -376,8 +403,9 @@ void MixerPanelComponent::applyPendingAddedRow() {
 
 // A press on an insert or send row puts the keys on the panel and its ring on the row, before the list opens any
 // menu or picker: that pop-up then hands the keys back here, never to the column's first child, the colour dot.
-// Row -1 and "+ Insert" leave row mode.
-void MixerPanelComponent::pressRow(juce::Component& list, MixerRowKind kind, int row) {
+// Row -1 and "+ Insert" leave row mode. `keepSelection` (a right-click, a row's own button) leaves a selection the row
+// is in as it is.
+void MixerPanelComponent::pressRow(juce::Component& list, MixerRowKind kind, int row, bool keepSelection) {
     const int column = columnIndexOf(&list);
     if (column < 0)
         return;
@@ -391,6 +419,9 @@ void MixerPanelComponent::pressRow(juce::Component& list, MixerRowKind kind, int
     const auto* inserts = dynamic_cast<const MixerInsertList*>(&list);
     if (row < 0 || (inserts != nullptr && row == inserts->getAddRowIndex()))
         exitRows();
+    else if (const auto range = selectedRowRange();
+             keepSelection && range && rowSpan_->kind == kind && row >= range->first && row <= range->second)
+        setRowSpan(kind, rowWithKey(kind, rowSpan_->anchor), rowWithKey(kind, rowSpan_->end), row);
     else
         setRowFocus(MixerRowRef{kind, row});
     noteKeyboardMoved();
@@ -402,9 +433,37 @@ void MixerPanelComponent::pressRowOfControl(juce::Component& control) {
     auto* parent = control.getParentComponent();
     const auto centre = control.getBounds().getCentre();
     if (auto* inserts = dynamic_cast<MixerInsertList*>(parent))
-        pressRow(*inserts, MixerRowKind::Insert, inserts->rowIndexAt(centre));
+        pressRow(*inserts, MixerRowKind::Insert, inserts->rowIndexAt(centre), true);
     else if (auto* sends = dynamic_cast<MixerSendList*>(parent))
-        pressRow(*sends, MixerRowKind::Send, sends->rowIndexAt(centre));
+        pressRow(*sends, MixerRowKind::Send, sends->rowIndexAt(centre), true);
+}
+
+// A press on a row that is a single part of the focused column (the EQ curve or its bypass button, the Output chip, a
+// loudness number) puts the keys on that row, as pressRow does for a list. A press on any other part of the strip ends
+// row mode, so Delete never acts on a row the user has left; the lists themselves have already said which row it is.
+void MixerPanelComponent::pressPartRow(const juce::MouseEvent& e) {
+    const auto* pressed = e.eventComponent;
+    const auto isOn = [pressed](const juce::Component& part) { return pressed == &part || part.isParentOf(pressed); };
+    for (const auto* c = pressed; c != nullptr && c != this; c = c->getParentComponent())
+        if (dynamic_cast<const MixerInsertList*>(c) != nullptr || dynamic_cast<const MixerSendList*>(c) != nullptr)
+            return;
+    std::optional<MixerRowRef> row;
+    if (auto* eq = focusedEqColumn(); eq != nullptr && (isOn(eq->getEqThumbnail()) || isOn(eq->getEqBypassButton())))
+        row = MixerRowRef{MixerRowKind::Eq, 0};
+    else if (auto* output = focusedOutputColumn(); output != nullptr && isOn(output->getOutputButton()))
+        row = MixerRowRef{MixerRowKind::Output, 0};
+    else if (auto* master = focusedLoudnessColumn(); master != nullptr && isOn(master->getLoudnessReadouts()))
+        for (int cell = 0; cell < MixerLoudnessReadouts::kNumCells; ++cell)
+            if (const auto& readouts = master->getLoudnessReadouts(); readouts.getCellBounds(cell).contains(
+                    e.getEventRelativeTo(&master->getLoudnessReadouts()).getPosition()))
+                row = MixerRowRef{MixerRowKind::Loudness, cell};
+    if (!row.has_value()) {
+        exitRows();
+        return;
+    }
+    if (isShowing())
+        grabKeyboardFocus();
+    setRowFocus(row);
 }
 
 // A menu or call-out of the app's own holds the keys: they come back to the row afterwards.
@@ -471,21 +530,24 @@ void MixerPanelComponent::noteKeyboardMoved() {
     syncFocusVisuals();
 }
 
-// Only the focused column's lists carry a focused row; every other list is cleared.
+// Only the focused column's lists carry a focused row and a selection; every other list is cleared.
 void MixerPanelComponent::syncRowVisuals() {
+    const auto selected = selectedRowRange();
+    const auto show = [&](auto& list, bool holdsKeys) {
+        const bool several = holdsKeys && selected.has_value();
+        list.setSelectedRows(several ? selected->first : -1, several ? selected->second : -1);
+        list.setFocusedRow(holdsKeys ? rowFocus_->index : -1);
+    };
     for (size_t i = 0; i < columnEntries_.size(); ++i) {
         auto& entry = columnEntries_[i];
         const bool focused = (int)i == focusedColumnIndex_ && rowFocus_.has_value();
         if (entry.kind == ColumnEntry::Kind::Strip) {
             auto* column = static_cast<MixerColumnComponent*>(entry.component);
-            column->getInsertList().setFocusedRow(focused && rowFocus_->kind == MixerRowKind::Insert ? rowFocus_->index
-                                                                                                     : -1);
-            column->getSendList().setFocusedRow(focused && rowFocus_->kind == MixerRowKind::Send ? rowFocus_->index
-                                                                                                 : -1);
+            show(column->getInsertList(), focused && rowFocus_->kind == MixerRowKind::Insert);
+            show(column->getSendList(), focused && rowFocus_->kind == MixerRowKind::Send);
         } else if (entry.kind == ColumnEntry::Kind::Master) {
-            static_cast<MixerMasterColumn*>(entry.component)
-                ->getInsertList()
-                .setFocusedRow(focused && rowFocus_->kind == MixerRowKind::Insert ? rowFocus_->index : -1);
+            show(static_cast<MixerMasterColumn*>(entry.component)->getInsertList(),
+                 focused && rowFocus_->kind == MixerRowKind::Insert);
         }
     }
 }
@@ -500,6 +562,9 @@ void MixerPanelComponent::refreshRowAccessibility() {
         } else if (rowFocus_->kind == MixerRowKind::Output) {
             if (const auto* column = focusedOutputColumn())
                 text = column->describeOutput();
+        } else if (rowFocus_->kind == MixerRowKind::Loudness) {
+            if (const auto* column = focusedLoudnessColumn())
+                text = column->getLoudnessReadouts().describeCell(rowFocus_->index);
         } else if (rowFocus_->kind == MixerRowKind::Insert) {
             if (const auto* inserts = focusedInsertList())
                 text = inserts->describeRow(rowFocus_->index);
@@ -507,6 +572,8 @@ void MixerPanelComponent::refreshRowAccessibility() {
             text = sends->describeRow(rowFocus_->index);
         }
     }
+    if (const auto selected = selectedRowRange())
+        text << ", " << juce::String(selected->second - selected->first + 1) << " rows selected";
     if (text == getDescription())
         return;
     setDescription(text);
@@ -539,6 +606,13 @@ juce::Rectangle<int> MixerPanelComponent::focusedRowBounds() const {
         auto& chip = column->getOutputButton();
         return getLocalArea(&chip, chip.getLocalBounds()).getIntersection(getLocalBounds());
     }
+    if (rowFocus_->kind == MixerRowKind::Loudness) {
+        auto* column = focusedLoudnessColumn();
+        if (column == nullptr)
+            return {};
+        auto& readouts = column->getLoudnessReadouts();
+        return getLocalArea(&readouts, readouts.getCellBounds(rowFocus_->index)).getIntersection(getLocalBounds());
+    }
     juce::Component* list = nullptr;
     juce::Rectangle<int> row;
     if (rowFocus_->kind == MixerRowKind::Insert) {
@@ -557,11 +631,14 @@ juce::Rectangle<int> MixerPanelComponent::focusedRowBounds() const {
 }
 
 // While the row's list is moving, the ring goes where the motion draws the row, not where the row ends up. The motion's
-// overlay repaints itself each frame, which repaints the ring over it.
+// overlay (or the gliding list) repaints itself each frame, which repaints the ring over it.
 juce::Rectangle<float> MixerPanelComponent::rowRingBounds() const {
-    const auto bounds = focusedRowBounds().toFloat();
-    if (bounds.isEmpty() || rowFocus_->kind == MixerRowKind::Eq || rowFocus_->kind == MixerRowKind::Output)
+    auto bounds = focusedRowBounds().toFloat();
+    if (bounds.isEmpty() || !isListRow(rowFocus_->kind))
         return bounds;
+    bounds.translate(0.0f, rowFocus_->kind == MixerRowKind::Insert
+                               ? focusedInsertList()->drawnRowOffset(rowFocus_->index)
+                               : focusedSendList()->rowGlideYOffset(rowFocus_->index));
     const auto& entry = columnEntries_[(size_t)focusedColumnIndex_];
     MixerRowsMotion* motion = nullptr;
     if (entry.kind == ColumnEntry::Kind::Strip)

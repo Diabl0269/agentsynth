@@ -1,6 +1,7 @@
 #include "ClipSplitAtPlayhead.h"
 
 #include "AppUndoManager.h"
+#include "Timeline/ClipSourceTime.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 
@@ -14,19 +15,26 @@ constexpr double kEdgeToleranceBeats = 1.0e-6;
 std::vector<synth::ClipId> targetsAt(const synth::TimelineDoc& doc, const std::vector<synth::ClipId>& selected,
                                      double beat) {
     std::vector<synth::ClipId> targets;
-    for (const auto& track : doc.getTracks())
-        for (const auto& clip : track.clips) {
-            if (!(beat > clip.startBeat + kEdgeToleranceBeats &&
-                  beat < clip.startBeat + clip.lengthBeats - kEdgeToleranceBeats))
-                continue;
-            if (selected.empty() || std::find(selected.begin(), selected.end(), clip.id) != selected.end())
-                targets.push_back(clip.id);
-        }
+    const auto isUnder = [beat](const synth::Clip& clip) {
+        return beat > clip.startBeat + kEdgeToleranceBeats &&
+               beat < clip.startBeat + clip.lengthBeats - kEdgeToleranceBeats;
+    };
+    // With nothing selected only what the tracks play is cut; a take lane's clip has to be picked.
+    if (selected.empty()) {
+        for (const auto& track : doc.getTracks())
+            for (const auto& clip : track.clips)
+                if (isUnder(clip))
+                    targets.push_back(clip.id);
+        return targets;
+    }
+    for (const auto id : selected)
+        if (const auto* clip = doc.getClip(id); clip != nullptr && isUnder(*clip))
+            targets.push_back(id);
     return targets;
 }
 
-Result splitAt(synth::TimelineDoc& doc, const std::vector<synth::ClipId>& selected, double beat, double secondsPerBeat,
-               AppUndoManager* undo, TrackFreezeUi* freeze) {
+Result splitAt(synth::TimelineDoc& doc, const std::vector<synth::ClipId>& selected, double beat,
+               const synth::SongTempo& song, AppUndoManager* undo, TrackFreezeUi* freeze) {
     const auto targets = targetsAt(doc, selected, beat);
     if (targets.empty())
         return {};
@@ -35,10 +43,9 @@ Result splitAt(synth::TimelineDoc& doc, const std::vector<synth::ClipId>& select
             return {Outcome::FrozenTrack, 0};
 
     int cut = 0;
-    auto mutate = [&doc, &targets, beat, secondsPerBeat, &cut] {
+    auto mutate = [&doc, &targets, beat, &song, &cut] {
         for (auto id : targets) {
-            const auto* clip = doc.getClip(id);
-            if (clip != nullptr && doc.splitClipAtTempo(id, beat - clip->startBeat, secondsPerBeat).second.isValid())
+            if (synth::splitClipAtSongBeat(doc, id, beat, song).isValid())
                 ++cut;
         }
     };

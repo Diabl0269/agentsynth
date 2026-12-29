@@ -4,6 +4,7 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "MacroCardComponent.h"
+#include "MacroCardFaceGrowth.h"
 #include "MacroFaceBodyHost.h"
 #include "MacroFaceGeometry.h"
 #include "MacroFaceMeasure.h"
@@ -15,12 +16,15 @@
 #include "Modules/ModuleBase.h"
 #include "SnippetManager.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Layout/FadeVisibility.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 
@@ -61,15 +65,23 @@ bool allAliveIn(const std::vector<const juce::AudioProcessor*>& processors, juce
 
 void MacroCardComponent::syncFace() {
     const auto* macro = owner.getMacros().find(macroId);
+    const int titleWas = builtFace_.has_value() && !stripGlide_.has_value()
+                             ? macro_face::titleStripFor(builtFace_->header.title)
+                             : titleStrip();
     const bool want = macro != nullptr && macro_face::drawsFace(*macro) && owner.getMacros().isVisible(macroId);
     if (!want) {
         if (faceBody_ != nullptr)
             dropFaceBody(allAliveIn(faceProcessors_, owner.getAudioEngine().getGraph()));
         polyPill_.reset();
         editButton_.reset();
+        stripGlide_.reset();
+        placeHeaderButtons();
         return;
     }
     syncEditButton();
+    syncWave();
+    dropStaleStripGlide();
+    placeHeaderButtons();
     const auto& face = *macro->shownFace();
     const auto resolve = makeResolver(owner, macroId);
     auto processors = resolvedProcessors(face, resolve);
@@ -81,12 +93,18 @@ void MacroCardComponent::syncFace() {
             faceRebuilt();
         return;
     }
-    if (faceBody_ != nullptr)
-        dropFaceBody(allAliveIn(faceProcessors_, owner.getAudioEngine().getGraph()));
+    const bool titleChanges = builtFace_.has_value() && builtFace_->header.title != face.header.title;
+    const StripGlide from{titleWas, getHeight(), macro_face::titleStripFor(face.header.title), 0};
+    if (faceBody_ != nullptr) {
+        const bool alive = allAliveIn(faceProcessors_, owner.getAudioEngine().getGraph());
+        if (alive && builtFace_.has_value())
+            faceGrowth_->faceWillChange(*faceBody_, builtFace_->layout, face.layout);
+        releaseFaceBody(alive);
+    }
 
     auto host = std::make_unique<synth::MacroFaceBodyHost>(*this, owner);
     faceHost_ = host.get();
-    faceBody_.reset(new synth::CardBody(std::move(host), face.layout, resolve));
+    faceBody_.reset(new synth::CardBody(std::move(host), face.layout, resolve, macro_face::bandKnobsOf(face)));
     faceBody_->createViews();
     faceBody_->createParameterWidgets();
     builtFace_ = face;
@@ -97,7 +115,12 @@ void MacroCardComponent::syncFace() {
     faceBody_->applyDimHints();
     syncPolyPill();
     faceHost_->tickRings();
+    stripGlide_.reset();
+    if (const int to = faceMeasuredHeight(); titleChanges && from.fromHeight > 0 && to != from.fromHeight)
+        stripGlide_ = StripGlide{from.fromStrip, from.fromHeight, from.toStrip, to};
+    placeHeaderButtons();
     layoutFace();
+    faceGrowth_->faceChanged(*faceBody_);
     repaint();
     faceRebuilt();
 }
@@ -116,6 +139,24 @@ void MacroCardComponent::faceRebuilt() {
         onFaceRebuilt_();
 }
 
+// What stands between the port names: the wave (MacroCardBetween.cpp) or the knobs the body gives up for the band.
+int MacroCardComponent::betweenHeight() const {
+    if (faceHeader().between == synth::MacroFaceHeader::Between::Wave)
+        return waveFade_ != nullptr && waveFade_->isShown() ? macro_face::kWaveHeight : 0;
+    return faceBody_ != nullptr ? faceBody_->bandHeight() : 0;
+}
+
+void MacroCardComponent::placeBetween() {
+    int rows = 0;
+    for (const auto& port : owner.getMacroController().macroCardPortLayout(macroId))
+        rows = std::max(rows, port.row + 1);
+    if (wave_ != nullptr)
+        wave_->setBounds(macro_face::betweenArea(getWidth(), titleStrip(), rows, macro_face::kWaveHeight));
+    if (faceBody_ != nullptr && !faceHeld_)
+        faceBody_->layoutBand(macro_face::betweenArea(getWidth(), titleStrip(), rows, faceBody_->bandHeight()),
+                              bodyGeometry());
+}
+
 synth::CardBody* MacroCardComponent::getCardBody() const { return faceBody_.get(); }
 
 synth::cardbody::BodyGeometry MacroCardComponent::bodyGeometry() const {
@@ -128,11 +169,25 @@ void MacroCardComponent::setBodyRebuiltCallback(std::function<void()> callback) 
     onFaceRebuilt_ = std::move(callback);
 }
 
+void MacroCardComponent::lookAndFeelChanged() {
+    if (faceBody_ == nullptr)
+        return;
+    for (const auto& item : faceBody_->getPlan().items)
+        if (auto* combo = dynamic_cast<juce::ComboBox*>(item.widget))
+            synth::CardBody::retintWaveformItems(*combo, getLookAndFeel());
+}
+
 void MacroCardComponent::FaceBodyDeleter::operator()(synth::CardBody* body) const noexcept { delete body; }
 
 void MacroCardComponent::dropFaceBody(bool processorsAlive) {
+    dropWave();
+    releaseFaceBody(processorsAlive);
+}
+
+void MacroCardComponent::releaseFaceBody(bool processorsAlive) {
     if (faceBody_ == nullptr)
         return;
+    faceGrowth_->releaseControls();
     faceBody_->releaseViews(processorsAlive);
     if (!processorsAlive) // one member went: the marks still let go of the others
         faceBody_->releasePolarityMarks([&graph = owner.getAudioEngine().getGraph()](const juce::AudioProcessor* p) {
@@ -149,6 +204,8 @@ void MacroCardComponent::dropFaceBody(bool processorsAlive) {
 }
 
 bool MacroCardComponent::faceBoundTo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) const {
+    if (wave_ != nullptr && std::find(nodes.begin(), nodes.end(), waveNode_) != nodes.end())
+        return true;
     if (faceBody_ == nullptr)
         return false;
     return std::any_of(
@@ -176,12 +233,15 @@ static int jackRowsOf(GraphEditor& owner, const juce::String& macroId) {
 // Measure and apply share this: the body from the lowest jack down, then the footer row, then the bottom padding.
 int MacroCardComponent::faceMeasuredHeight() const {
     const auto* macro = owner.getMacros().find(macroId);
-    if (faceBody_ == nullptr || macro == nullptr)
-        return 0;
-    const auto g = synth::cardbody::BodyGeometry::forCardWidth(macro_face::cardWidth(*macro->shownFace()));
-    int y = macro_face::bodyTop(jackRowsOf(owner, macroId));
+    return faceBody_ == nullptr || macro == nullptr ? 0 : faceHeightAt(macro_face::cardWidth(*macro->shownFace()));
+}
+
+int MacroCardComponent::faceHeightAt(int width) const {
+    const auto g = synth::cardbody::BodyGeometry::forCardWidth(width);
+    int y =
+        macro_face::bodyTop(jackRowsOf(owner, macroId), macro_face::titleStripFor(faceHeader().title), betweenHeight());
     y = faceBody_->layout(y, g, false);
-    y = faceBody_->layoutFooter(y, g, false, {polyPill_.get()});
+    y = faceBody_->layoutFaceFooter(y, g, false, polyPill_.get());
     return std::max(macro_face::kMinHeight, y + synth::cardbody::kBottomPadding);
 }
 
@@ -195,7 +255,7 @@ juce::Point<int> MacroCardComponent::getFaceSize() const {
 // While a port shape change glides the card's height, the body rides the card's bottom edge, so it moves with its
 // container instead of jumping to the new jack rows; at rest the offset is nothing.
 int MacroCardComponent::faceBodyTop() const {
-    int top = macro_face::bodyTop(jackRowsOf(owner, macroId));
+    int top = macro_face::bodyTop(jackRowsOf(owner, macroId), titleStrip(), betweenHeight());
     if (portGlide_ != nullptr && portGlide_->isLive())
         top += getHeight() - faceMeasuredHeight();
     return top;
@@ -207,26 +267,59 @@ void MacroCardComponent::layoutFace() {
     const auto g = synth::cardbody::BodyGeometry::forCardWidth(getWidth());
     int y = faceBodyTop();
     y = faceBody_->layout(y, g, true);
-    faceBody_->layoutFooter(y, g, true, {polyPill_.get()});
-    if (editButton_ != nullptr)
-        editButton_->setBounds(getEditButtonBounds());
+    faceBody_->layoutFaceFooter(y, g, true, polyPill_.get());
+    placeBetween();
 }
 
 void MacroCardComponent::resized() {
+    placeHeaderButtons(); // the header follows the drawn size, held or not
     if (!faceHeld_)
         layoutFace();
+    else
+        placeBetween();
+    // The jacks hang on the strip: their cables follow each frame of its glide.
+    if (const int strip = titleStrip(); stripGlide_.has_value() && strip != cabledStrip_) {
+        cabledStrip_ = strip;
+        owner.notifyModuleContentChanged();
+    }
+}
+
+// A glide is about the height it was measured for: once the card is meant to stand at another one, it is over.
+void MacroCardComponent::dropStaleStripGlide() {
+    if (stripGlide_.has_value() && faceMeasuredHeight() != stripGlide_->toHeight)
+        stripGlide_.reset();
+}
+
+void MacroCardComponent::layOutAtWidth(int width) {
+    if (faceBody_ == nullptr)
+        return;
+    faceHeld_ = false;
+    stripGlide_.reset();
+    setSize(width, faceHeightAt(width));
+    layoutFace();
 }
 
 void MacroCardComponent::faceContentChanged() {
     if (faceBody_ == nullptr)
         return;
     const auto size = getFaceSize();
+    dropStaleStripGlide();
+    if (faceGrowth_->isGliding()) { // its neighbours have their room already
+        setSize(getWidth(), faceGrowth_->heightFor(size.y));
+        layoutFace();
+        return;
+    }
     if (size.y != getHeight() && !portGlide_->isLive()) {
         setSize(getWidth(), size.y);
         faceResized();
         return;
     }
     layoutFace();
+}
+
+void MacroCardComponent::settleFaceGrowth(bool animate) {
+    faceGrowth_->settle(owner.getCardGlide(), CardGlideAnimator::macroKey(macroId), animate && isShowingFace(),
+                        [this] { owner.notifyModuleContentChanged(); });
 }
 
 void MacroCardComponent::faceResized() {
@@ -262,6 +355,17 @@ MacroCardComponent::faceMemberBoxes(const std::vector<std::set<juce::String>>& m
     return macro_preview::faceBoxes(controls, getLocalBounds());
 }
 
+// A face shows no module names, so the tooltip says whose control it is: "Cutoff, in Filter". One that already explains
+// the control keeps its words after that, unless the line would then be longer than a card's tooltip may be.
+static juce::String faceTooltip(const juce::String& name, const juce::String& module, const juce::String& existing) {
+    constexpr int kLongest = 90;
+    const auto lead = module.isNotEmpty() ? name + ", in " + module : name;
+    if (existing.isEmpty() || existing == name)
+        return lead;
+    const auto whole = existing.startsWith(name + ".") ? lead + existing.substring(name.length()) : existing;
+    return whole.length() <= kLongest ? whole : existing;
+}
+
 // Each face control's name and what it is and whose it is, for a screen reader: "Cutoff, knob, Filter".
 void MacroCardComponent::nameFaceControls() {
     if (faceHost_ == nullptr)
@@ -278,23 +382,22 @@ void MacroCardComponent::nameFaceControls() {
             control.widget->setTitle(name);
         control.widget->setDescription(name + ", " + control.kind +
                                        (module.isNotEmpty() ? ", " + module : juce::String()));
-        if (auto* tip = dynamic_cast<juce::SettableTooltipClient*>(control.widget);
-            tip != nullptr && tip->getTooltip().isEmpty())
-            tip->setTooltip(name);
+        if (auto* tip = dynamic_cast<juce::SettableTooltipClient*>(control.widget))
+            tip->setTooltip(faceTooltip(name, module, tip->getTooltip()));
     }
 }
 
-// Under the controls: the theme's card surface, so a knob reads as on any module card whatever colour the macro is.
-// The header band (the name and the jacks) keeps the macro's colour.
-void MacroCardComponent::paintFace(juce::Graphics& g, const synth::Macro&, juce::Colour, juce::Colour,
-                                   const synth::theme::Colors&) {
+// From the title strip down: the theme's card surface, so a jack, its name and a knob read as on any module card
+// whatever colour the macro is, and nothing is left empty in the macro's colour. Laid over the page colour: a glass
+// theme's translucent surface would let the macro's colour through.
+void MacroCardComponent::paintFace(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
-    const float top = (float)faceBodyTop() - 8.0f;
+    const float top = (float)titleStrip();
     const float inset = (float)macro_face::kBandInset;
     const juce::Rectangle<float> panel(inset, top, (float)getWidth() - 2.0f * inset, (float)getHeight() - top - inset);
     if (panel.isEmpty())
         return;
-    g.setColour(theme.colors.surface);
+    g.setColour(synth::theme::windowBackgroundFor(theme));
     g.fillRoundedRectangle(panel, macro_face::kPanelRadius);
     // Rings under the controls, marks on their corners, as a module card orders them.
     if (faceHost_ != nullptr) {
@@ -331,13 +434,17 @@ faceResolver(const synth::MacroSet& macros, const juce::String& macroId, MemberL
 }
 
 int faceCardHeight(const synth::Macro& macro, const synth::MacroSet& macros, const MemberLookup& lookup, int jackRows) {
-    const auto plan = synth::CardBodyPlan::forFace(macro.face->layout, faceResolver(macros, macro.id, lookup));
+    const auto& header = macro.face->header;
+    const auto plan = synth::CardBodyPlan::forFace(macro.face->layout, faceResolver(macros, macro.id, lookup),
+                                                   bandKnobsOf(*macro.face));
     const auto g = synth::cardbody::BodyGeometry::forCardWidth(cardWidth(*macro.face));
-    int y = synth::layoutCardBodySections(plan, nullptr, bodyTop(jackRows), g, false);
-    std::vector<synth::CardFooterExtra> poly;
+    const bool wave = header.between == synth::MacroFaceHeader::Between::Wave && firstAudioOutput(macro) != nullptr;
+    const int top = bodyTop(jackRows, titleStripFor(header.title), wave ? kWaveHeight : synth::faceBandHeight(plan));
+    int y = synth::layoutCardBodySections(plan, nullptr, top, g, false);
+    std::optional<synth::CardFooterExtra> poly;
     if (synth::macroPolyState(macros, macro.id, lookup).total() > 0)
-        poly.push_back({nullptr, "Poly"});
-    y = synth::layoutCardBodyFooter(plan, poly, y, g, false);
+        poly = synth::CardFooterExtra{nullptr, "Poly"};
+    y = synth::layoutFaceFooter(plan, poly, y, g, false);
     return std::max(kMinHeight, y + synth::cardbody::kBottomPadding);
 }
 

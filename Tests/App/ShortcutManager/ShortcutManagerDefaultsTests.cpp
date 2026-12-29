@@ -5,21 +5,22 @@
 
 namespace {
 
-// Every action id a COMPONENT resolves for itself, written out literally rather than derived from
-// the manager. That is the whole point: this list is a transcription of what
-// PianoRollComponent::keyPressed, TimelinePanelComponent::keyPressed,
-// TimelineClipLaneArea::keyPressed, MixerPanelComponent::keyPressed, EQCurveComponent::keyPressed and
-// CanvasCardKeyboard::keyPressed
-// actually ask for, so if one of them is missing from
-// ShortcutManager::resetToDefaults() the test fails instead of the KEY silently going dead.
-//
-// The failure mode it guards is specific and invisible: with a manager installed, resolution is
-// STRICT — getBinding() answers an unknown id with a default-constructed KeyPress, and every
-// matchesAction() treats that as "this action has no key" rather than falling back to the hardcoded
-// default. So a typo'd or unregistered id doesn't throw, doesn't warn, and doesn't fall back; the
-// key just stops working.
-const juce::StringArray& surfaceResolvedActionIds() {
-    static const juce::StringArray ids{
+juce::StringArray layoutEditorActionIds() {
+    return {
+        // CardLayoutEditorComponent's row keys (CardLayoutEditorComponentKeyboard.cpp) and the on-card nudge keys
+        "layoutEditorToggleShown",    "layoutEditorMoveUp",       "layoutEditorMoveDown",
+        "layoutEditorRename",         "layoutEditorNudgeLeft",    "layoutEditorNudgeRight",
+        "layoutEditorNudgeUp",        "layoutEditorNudgeDown",    "layoutEditorNudgeLeftBig",
+        "layoutEditorNudgeRightBig",  "layoutEditorNudgeUpBig",   "layoutEditorNudgeDownBig",
+        "layoutEditorRemoveControl",  "layoutEditorLanePrevSlot", "layoutEditorLaneNextSlot",
+        "layoutEditorLaneSlotUp",     "layoutEditorLaneSlotDown", "layoutEditorLaneNudgeLeft",
+        "layoutEditorLaneNudgeRight", "layoutEditorLaneNudgeUp",  "layoutEditorLaneNudgeDown",
+        "layoutEditorLaneNudgeReset",
+    };
+}
+
+juce::StringArray panelActionIds() {
+    return {
         // PianoRollComponent::keyPressed
         "pianoRollQuantise",
         "pianoRollQuantiseLength",
@@ -61,6 +62,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "shapeEditorToolTriangle",
         "shapeEditorToolSaw",
         "shapeEditorToolSquare",
+        "shapeEditorToolSteps",
         // DrumMachineComponent::keyPressed
         "drumMachineToggleHit",
         "drumMachineToggleAccent",
@@ -68,6 +70,10 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "drumMachineSofter",
         "drumMachineCarryRight",
         "drumMachineCarryLeft",
+        "drumMachineSelectLeft",
+        "drumMachineSelectRight",
+        "drumMachineSelectUp",
+        "drumMachineSelectDown",
         "drumMachinePlayClip",
         "drumMachineRowShorter",
         "drumMachineRowLonger",
@@ -77,6 +83,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "mixerToggleInserts",
         "mixerToggleSends",
         "mixerToggleEq",
+        "mixerResetLoudness",
         "mixerEnterRows",
         "mixerOpenEq",
         "mixerOpenColour",
@@ -93,29 +100,6 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "mixerNudgeFaderDown",
         // SoundBrowserComponent::handlePreviewKey (Shift+Space; plain Space stays the transport)
         "soundPreviewToggle",
-        // CardLayoutEditorComponent's row keys (CardLayoutEditorComponentKeyboard.cpp) and the on-card nudge keys
-        "layoutEditorToggleShown",
-        "layoutEditorMoveUp",
-        "layoutEditorMoveDown",
-        "layoutEditorRename",
-        "layoutEditorNudgeLeft",
-        "layoutEditorNudgeRight",
-        "layoutEditorNudgeUp",
-        "layoutEditorNudgeDown",
-        "layoutEditorNudgeLeftBig",
-        "layoutEditorNudgeRightBig",
-        "layoutEditorNudgeUpBig",
-        "layoutEditorNudgeDownBig",
-        "layoutEditorRemoveControl",
-        "layoutEditorLanePrevSlot",
-        "layoutEditorLaneNextSlot",
-        "layoutEditorLaneSlotUp",
-        "layoutEditorLaneSlotDown",
-        "layoutEditorLaneNudgeLeft",
-        "layoutEditorLaneNudgeRight",
-        "layoutEditorLaneNudgeUp",
-        "layoutEditorLaneNudgeDown",
-        "layoutEditorLaneNudgeReset",
         // EQCurveComponent::keyPressed
         "eqSelectPrev",
         "eqSelectNext",
@@ -160,6 +144,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineShapeTriangle",
         "timelineShapeSaw",
         "timelineShapeSquare",
+        "timelineShapeNoise",
         "timelineShapeMenu",
         "timelineJumpToLocator1",
         "timelineJumpToLocator2",
@@ -167,8 +152,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineZoomToSong",
         "timelineZoomToLoop",
         "timelineZoomPrevious",
-        // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
-        "timelineClipPrevious",
+        "timelineClipPrevious", // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
         "timelineClipNext",
         "timelineClipAbove",
         "timelineClipBelow",
@@ -181,15 +165,17 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineClipFadeOutShorter",
         "timelineClipGainUp",
         "timelineClipGainDown",
+        "timelineClipPitchUp",
+        "timelineClipPitchDown",
         "timelineClipDuplicateLinked",
         "timelineSplitAtPlayhead",
         "timelineRenderToAudioTrack",
         "timelineClipReverse",
         "timelineClipNormalize",
-        "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
-        "timelineMoveLaneUp",  // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
+        "timelineClipKeepSelection", // AudioClipEditorComponent::keyPressed, with a selected part
+        "timelineMakeSection",       // TimelineClipLaneArea::keyPressed, with a live range
+        "timelineMoveLaneUp", // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
         "timelineMoveLaneDown",
-        // TimelineTrackHeaderComponent::keyPressed
         "timelineMuteFocusedTrack",
         "timelineSoloFocusedTrack",
         "timelineArmFocusedTrack",
@@ -213,9 +199,32 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineTakeLaneUp",
         "timelineTakeLaneDown",
         "timelineSoloTake",
+        "timelineMakeSound",
         "timelineCompBar",
         "timelineKeepComposite",
+        "timelineInsertTakeLane",
     };
+}
+
+// Every action id a COMPONENT resolves for itself, written out literally rather than derived from
+// the manager. That is the whole point: this list is a transcription of what
+// PianoRollComponent::keyPressed, TimelinePanelComponent::keyPressed,
+// TimelineClipLaneArea::keyPressed, MixerPanelComponent::keyPressed, EQCurveComponent::keyPressed and
+// CanvasCardKeyboard::keyPressed
+// actually ask for, so if one of them is missing from
+// ShortcutManager::resetToDefaults() the test fails instead of the KEY silently going dead.
+//
+// The failure mode it guards is specific and invisible: with a manager installed, resolution is
+// STRICT — getBinding() answers an unknown id with a default-constructed KeyPress, and every
+// matchesAction() treats that as "this action has no key" rather than falling back to the hardcoded
+// default. So a typo'd or unregistered id doesn't throw, doesn't warn, and doesn't fall back; the
+// key just stops working.
+const juce::StringArray& surfaceResolvedActionIds() {
+    static const juce::StringArray ids = [] {
+        auto all = panelActionIds();
+        all.addArray(layoutEditorActionIds());
+        return all;
+    }();
     return ids;
 }
 
@@ -267,6 +276,9 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportToggleTempoLane",
         // Import MIDI: File menu and command palette.
         "importMidi",
+        // Tap Tempo and the time display cycle: rebindable, no key until the user binds one.
+        "transportTapTempo",
+        "transportCycleTimeDisplay",
         "transportJumpToPreviousMarker",
         // Selection stepping.
         "selectNextModule",

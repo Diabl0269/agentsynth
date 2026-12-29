@@ -8,6 +8,7 @@
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "PresetManager.h"
+#include "Project/SafeFileWrite.h"
 #include "ProjectBundle.h"
 #include "SnippetManager.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -16,12 +17,12 @@
 // "timeline"), stashed on load and re-merged on save so re-saving with an older build never destroys
 // a newer build's data. It is per-loaded-file (newPatch() clears it) and only the user preset
 // save/load path (savePreset/loadPreset) touches it -- undo/redo, snippets and AI apply must not.
-void GraphEditor::savePreset(juce::File file) {
+bool GraphEditor::savePreset(juce::File file) {
     auto json = synth::AIStateMapper::graphToJSON(audioEngine.getGraph());
     // Re-merge whatever unknown top-level keys were stashed on the last load (e.g. a future
     // build's "timeline") — graphToJSON only knows about the keys this build understands.
     json = patchDocument.toVar(json);
-    file.replaceWithText(juce::JSON::toString(json));
+    return synth::writeTextSafely(file, juce::JSON::toString(json));
 }
 
 // Loads a factory preset by index. Detaches existing module components (stopping their scope timers)

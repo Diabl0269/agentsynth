@@ -191,6 +191,9 @@ TEST(ThemeLoaderTest, JsonRoundTrip) {
     EXPECT_EQ(p.colors.surface.getARGB(), o.colors.surface.getARGB());
     EXPECT_EQ(p.colors.surfaceHi.getARGB(), o.colors.surfaceHi.getARGB());
     EXPECT_EQ(p.colors.border.getARGB(), o.colors.border.getARGB());
+    EXPECT_EQ(p.colors.popoverGround.getARGB(), o.colors.popoverGround.getARGB());
+    EXPECT_EQ(p.colors.popoverHover.getARGB(), o.colors.popoverHover.getARGB());
+    EXPECT_EQ(p.colors.popoverEdge.getARGB(), o.colors.popoverEdge.getARGB());
     EXPECT_EQ(p.colors.accent.getARGB(), o.colors.accent.getARGB());
     EXPECT_EQ(p.colors.accent2.getARGB(), o.colors.accent2.getARGB());
     EXPECT_EQ(p.colors.audioWire.getARGB(), o.colors.audioWire.getARGB());
@@ -275,6 +278,9 @@ TEST(ThemeLoaderTest, ObsidianFileMatchesBuiltIn) {
     EXPECT_EQ(p.colors.surface.getARGB(), o.colors.surface.getARGB());
     EXPECT_EQ(p.colors.surfaceHi.getARGB(), o.colors.surfaceHi.getARGB());
     EXPECT_EQ(p.colors.border.getARGB(), o.colors.border.getARGB());
+    EXPECT_EQ(p.colors.popoverGround.getARGB(), o.colors.popoverGround.getARGB());
+    EXPECT_EQ(p.colors.popoverHover.getARGB(), o.colors.popoverHover.getARGB());
+    EXPECT_EQ(p.colors.popoverEdge.getARGB(), o.colors.popoverEdge.getARGB());
     EXPECT_EQ(p.colors.accent.getARGB(), o.colors.accent.getARGB());
     EXPECT_EQ(p.colors.audioWire.getARGB(), o.colors.audioWire.getARGB());
     EXPECT_EQ(p.colors.modWire.getARGB(), o.colors.modWire.getARGB());

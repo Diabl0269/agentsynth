@@ -76,6 +76,26 @@ def _check_glide(args, index, name, record, seen):
         raise ScenarioError("%s: `frames` must be an integer from 4 to 80, got %r" % (where, frames))
 
 
+def _project_name(value, name):
+    """The bundle's name without its extension. It stays inside the output folder, so it cannot hold a path."""
+    text = str(value)
+    if text.endswith(".agsproj"):
+        text = text[: -len(".agsproj")]
+    if not text or text.startswith(".") or "/" in text or "\\" in text:
+        raise ScenarioError("%s: `save_project` must be a plain name, got %r" % (name, value))
+    return text
+
+
+def _project_chat(document, name):
+    """`save_project_chat: true`: the saved project carries the open AI chat, and opens on it."""
+    value = document.get("save_project_chat", False)
+    if not isinstance(value, bool):
+        raise ScenarioError("%s: `save_project_chat` must be true or false, got %r" % (name, value))
+    if value and document.get("save_project") is None:
+        raise ScenarioError("%s: `save_project_chat` needs `save_project`" % name)
+    return value
+
+
 def _print_proof(runner):
     for mark in getattr(runner, "marks", []):
         print("  check %d %s: still %s%s" % (mark["check"], mark["name"], mark["still"],

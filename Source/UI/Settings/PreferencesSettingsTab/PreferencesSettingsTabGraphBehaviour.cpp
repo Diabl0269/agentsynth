@@ -1,6 +1,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -682,8 +683,8 @@ void PreferencesSettingsTab::initMacroToggles() {
         appProperties.getUserSettings()->getBoolValue("moveMacroOnHullDrag", false), juce::dontSendNotification);
     moveMacroOnHullDragToggle.setTooltip(
         "When off (the default), dragging empty space inside an expanded macro's outline pans the "
-        "canvas. When on, it moves the whole macro instead, like dragging its name chip. Shift-drag "
-        "still draws a selection box either way.");
+        "canvas. When on, it moves the whole macro instead, like dragging its name chip. " +
+        platformCommandKeyName() + "-drag draws a selection box either way.");
     moveMacroOnHullDragToggle.onClick = [this] {
         persistMoveMacroOnHullDrag(moveMacroOnHullDragToggle.getToggleState());
     };

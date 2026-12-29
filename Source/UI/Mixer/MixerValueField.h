@@ -17,6 +17,8 @@ public:
     /** The number to paint, without a unit (the unit rides in the tooltip and the accessible value). */
     void setText(const juce::String& text);
     const juce::String& getText() const noexcept { return text_; }
+    /** Whether `text` fits inside the box, clear of its border. */
+    bool hasRoomFor(const juce::String& text) const;
 
     /** What a screen reader says for this field (with its unit, e.g. "-3.5 dB"); the field is hidden from screen
      *  readers until this is called with a non-empty value. */

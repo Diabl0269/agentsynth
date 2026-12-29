@@ -1,7 +1,9 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <vector>
 
 // ToolbarComponent  (docs/layout/chrome.md#toolbar)
 // FlexBox-based responsive top strip. Owns NO buttons itself — the buttons are direct
@@ -19,6 +21,7 @@
 class ToolbarComponent : public juce::Component {
 public:
     ToolbarComponent();
+    ~ToolbarComponent() override;
 
     // Logical slot order — matches the left group [Library..Redo] + right group
     // [Search, ToggleAiPanel, ToggleBottomPanel, ToggleTheme]. (Auto Arrange, Minimap and Matrix sit on the canvas's
@@ -61,9 +64,13 @@ public:
     void paintOverChildren(juce::Graphics& g) override;
 
     // Roving keyboard focus (docs/layout/chrome.md#toolbar): the toolbar is one Tab stop; while it holds
-    // focus, Left/Right/Home/End move a ring across the visible, enabled buttons (no wrap) and
-    // Space/Return press the ringed one. Plain keys only; modified chords bubble up unhandled.
+    // focus, Left/Right move a ring across the visible, enabled buttons, going round at the ends, Home/End jump
+    // to the ends and Space/Return press the ringed one. Down and Escape leave through onLeave. Plain keys only;
+    // modified chords bubble up unhandled.
     bool keyPressed(const juce::KeyPress& key) override;
+    // Moves the keyboard off the bar; false when it could not, so the key bubbles on. Set by the owner.
+    std::function<bool()> onLeave;
+    void mouseDown(const juce::MouseEvent& e) override;
     void focusGained(FocusChangeType cause) override;
     void focusLost(FocusChangeType cause) override;
 
@@ -81,9 +88,11 @@ private:
     // The next navigable slot strictly past `from` in direction `step` (+1/-1); -1 when none.
     int navigableSlotFrom(int from, int step) const;
     void setFocusedSlot(int slot);
+    void stopListening();
 
     int focusedSlot_{-1};
     std::array<juce::DrawableButton*, NumSlots> buttons_{};
+    std::vector<juce::Component::SafePointer<juce::Component>> listenedTo_; // buttons_, for the presses on them
     int narrowThreshold_{480};
     bool narrowMode_{false};
 

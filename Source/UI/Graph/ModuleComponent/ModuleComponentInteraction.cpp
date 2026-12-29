@@ -25,6 +25,7 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.h"
 #include "UI/Graph/ControlStyle/ControlStyleMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandleSync.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
@@ -63,6 +64,7 @@ void ModuleComponent::reflectParameterValue(const juce::AudioProcessorParameter*
         // this is exactly the value the attachment itself would have pushed.
         const double denormalised = static_cast<double>(sliderParams[i]->convertFrom0to1(normalized));
         sliders[i]->setValue(denormalised, juce::dontSendNotification);
+        synth::ui::syncSampleRegionHandle(*sliders[i]);
         return;
     }
 
@@ -88,7 +90,8 @@ void ModuleComponent::reflectParameterValue(const juce::AudioProcessorParameter*
 // `screenAnchor` (screen coordinates) opens the menu beside a control that is not the slider itself (a morph map
 // slider), like showContextMenu's.
 void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* param,
-                                                std::optional<juce::Rectangle<int>> screenAnchor) {
+                                                std::optional<juce::Rectangle<int>> screenAnchor,
+                                                const std::function<void(juce::PopupMenu&)>& extraItems) {
     if (param == nullptr)
         return;
 
@@ -101,6 +104,10 @@ void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* para
     appendMidiLearnMenuItems(menu, param);
     synth::ui::cutoffsnap::appendMenuItems(menu, module, param, sliders[sliderParams.indexOf(param)]);
     synth::appendCardLayoutMenuItems(menu, owner, undoManager, nodeId, cardBody_.get(), param->paramID);
+    if (extraItems) {
+        menu.addSeparator();
+        extraItems(menu);
+    }
     // Through showContextMenuHook_, not showMenuAsync, so a test can capture the built menu headlessly.
     menuAnchor_ = screenAnchor;
     showContextMenuHook_(menu);
@@ -265,6 +272,13 @@ void ModuleComponent::updateDualIOTooltip() {
 }
 
 void ModuleComponent::applyDualIOLayoutChange() {
+    glidePortLayout([this] {
+        updateDualIOTooltip();
+        owner.completeStereoPairConnections(this);
+    });
+}
+
+void ModuleComponent::glidePortLayout(const std::function<void()>& rewire) {
     if (module == nullptr)
         return;
 
@@ -275,8 +289,8 @@ void ModuleComponent::applyDualIOLayoutChange() {
     if (glide != nullptr)
         glide->captureBefore();
     captureLogicalPortMaps();
-    updateDualIOTooltip();
-    owner.completeStereoPairConnections(this);
+    if (rewire)
+        rewire();
     if (!updateLayoutGliding())
         owner.handleModuleResized(this);
     if (glide != nullptr)
@@ -301,15 +315,13 @@ void ModuleComponent::parameterGestureChanged(int parameterIndex, bool gestureIs
         return;
 
     if (gestureIsStarting) {
-        // Capture full graph snapshot at gesture start
-        gestureStartValues[parameterIndex] = 1.0f; // flag that gesture is active
-        undoManager->captureBeforeState(owner.getAudioEngine().getGraph());
+        parameterUndoGestures_[parameterIndex] = undoManager->beginGesture(owner.getAudioEngine().getGraph());
     } else {
-        auto it = gestureStartValues.find(parameterIndex);
-        if (it != gestureStartValues.end()) {
-            // Capture after snapshot and push as undo action
-            undoManager->pushSnapshotFromCapture(owner.getAudioEngine().getGraph());
-            gestureStartValues.erase(it);
+        auto it = parameterUndoGestures_.find(parameterIndex);
+        if (it != parameterUndoGestures_.end()) {
+            auto gesture = std::move(it->second);
+            parameterUndoGestures_.erase(it);
+            undoManager->endGesture(owner.getAudioEngine().getGraph(), gesture);
         }
     }
 }
@@ -467,7 +479,8 @@ juce::PopupMenu ModuleComponent::buildModuleContextMenu() {
     deleteItem.action = [this] { owner.deleteModule(this); };
     m.addItem(deleteItem);
 
-    synth::ui::asksynthy::appendItem(m, {}); // the press that opened this menu already selected the card
+    // The press that opened this menu already selected the card.
+    synth::ui::asksynthy::appendItem(m, synth::selectionctx::Kind::cards, {});
 
     // This module's own menu also offers the macro it belongs to, as an appended submenu — never folded into the items
     // above, and never built when this module is in no macro (a module in no macro sees no change at all).
@@ -675,7 +688,7 @@ void ModuleComponent::startBodyDrag(const juce::MouseEvent& e) {
     // armed yet, since Cmd can arm it mid-drag.
     owner.beginMacroDragFreeze(nodeId);
     if (undoManager)
-        undoManager->captureBeforeState(owner.getAudioEngine().getGraph());
+        bodyDragUndo_ = undoManager->beginGesture(owner.getAudioEngine().getGraph());
     dragger.startDraggingComponent(this, e);
     owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getMouseDownPosition());
     // Record every selected module's origin so they can all follow this one.
@@ -895,6 +908,7 @@ void ModuleComponent::mouseUp(const juce::MouseEvent& e) {
     if (!bodyDragActive)
         return;
     bodyDragActive = false;
+    const auto dragUndo = std::exchange(bodyDragUndo_, nullptr); // a drop takes the capture, a click lets it go
     owner.getEdgeScroll().end();
     synth::ui::endDragCursor(*this); // first: the release below may rebuild and destroy this card
 
@@ -946,7 +960,7 @@ void ModuleComponent::mouseUp(const juce::MouseEvent& e) {
     const juce::String leaveId = wasReparentArmed ? owner.getMacroDragLeaveId() : juce::String();
     const juce::String joinId = wasReparentArmed ? owner.getMacroDragJoinId() : juce::String();
     if (leaveId.isNotEmpty() || joinId.isNotEmpty() || owner.hasLiveMacroMembershipChange()) {
-        // This capture was never going to be consumed by a pushSnapshotFromCapture — the reparent
+        // This capture was never going to be consumed by an endGesture — the reparent
         // finalize below consumes it itself instead (GraphEditor::finalizeMacroMembershipDrag's
         // own comment has the full story on why it needs the ORIGINAL mousedown-time capture
         // rather than a fresh one). Finalize is the LAST thing this call does — nothing below may

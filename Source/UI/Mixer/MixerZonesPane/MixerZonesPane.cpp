@@ -146,10 +146,8 @@ MixerZonesRow& MixerZonesPane::rowFor(const MixerZoneChannel& channel) {
     auto& slot = rows_[channel.id];
     if (slot == nullptr) {
         MixerZonesRow::Hooks hooks;
-        hooks.onGrab = [this](const juce::String& id, const juce::MouseEvent& e) {
-            setCursor(id, false);
-            beginRowDrag(id, e);
-        };
+        hooks.onPress = [this](const juce::String& id) { setCursor(id, false); };
+        hooks.onGrab = [this](const juce::String& id, const juce::MouseEvent& e) { beginRowDrag(id, e); };
         hooks.onDrag = [this](const juce::MouseEvent& e) { dragRow(e); };
         hooks.onRelease = [this](const juce::MouseEvent& e) { endRowDrag(e); };
         hooks.onToggleHidden = [this](const juce::String& id) {

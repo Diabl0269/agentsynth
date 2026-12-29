@@ -1,6 +1,7 @@
 // Concern: DetachablePanelHost's dock/detach state machine, header layout, and
 // themed icon application.
 #include "DetachablePanelHost.h"
+#include "DockBackButton.h"
 
 namespace synth::ui {
 
@@ -12,7 +13,8 @@ DetachablePanelHost::DetachablePanelHost(juce::Component& panel, juce::String ti
     , boundsKey_(std::move(boundsKey))
     , appProperties_(appProperties)
     , lookAndFeel_(lookAndFeel)
-    , shortcutManager_(shortcutManager) {
+    , shortcutManager_(shortcutManager)
+    , dockBackButton_(std::make_unique<DockBackButton>()) {
     // paint() is intentionally blank -- this host is never itself a click target, only its header
     // strip and panel_ children are. Belt-and-braces against a host left erroneously visible (e.g. a
     // future MixerPlacementController-style bug that force-shows it via addAndMakeVisible() without
@@ -30,7 +32,7 @@ DetachablePanelHost::DetachablePanelHost(juce::Component& panel, juce::String ti
     // reports button text (Button::getButtonText() otherwise returns that name verbatim).
     detachButton_.setButtonText({});
     detachButton_.onClick = [this] { toggleDetach(); };
-    dockBackButton_.onClick = [this] { setDetached(false); };
+    dockBackButton_->onClick = [this] { setDetached(false); };
     addAndMakeVisible(detachButton_);
 
     addAndMakeVisible(panel_);
@@ -81,7 +83,7 @@ void DetachablePanelHost::setDetached(bool detached) {
         window_->onCloseRequested = [this] { setDetached(false); };
         window_->onAppShortcut = onAppShortcutFallback;
         if (auto* slot = dynamic_cast<DockBackSlot*>(&panel_))
-            slot->setDockBackButton(&dockBackButton_);
+            slot->setDockBackButton(dockBackButton_.get());
         if (editsBlocked_)
             window_->setEditsBlocked(true, onEditRefused_);
         if (focusRegionRoot_ != nullptr)

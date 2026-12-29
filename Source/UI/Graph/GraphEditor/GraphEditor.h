@@ -127,7 +127,7 @@ public:
     void clearModDropTargets();
     void disconnectPort(ModuleComponent* module, int portIndex, bool isInput, bool isMidi);
     // ---- Mod-amount drag gesture (the one path both the cable knob and a card knob's ring use) ----
-    void beginModAmountGesture();
+    void beginModAmountGesture(juce::AudioProcessorGraph::NodeID attenuverterNodeID);
     void adjustModAmount(juce::AudioProcessorGraph::NodeID attenuverterNodeID, float delta);
     void commitModAmountGesture();
     // See GraphEditorTypes.h for the PolyLink struct's full field-level doc.
@@ -146,7 +146,7 @@ public:
     void updateModulePosition(ModuleComponent* module);
 
     // Preset Management
-    void savePreset(juce::File file);
+    bool savePreset(juce::File file); // false when the write failed; the old file is then untouched
     juce::String loadPreset(juce::File file, bool append = false); // empty on success, else why not
     bool loadFactoryPreset(int index);
     void newPatch();
@@ -212,6 +212,7 @@ public:
 
     // ---- Marquee (rubber-band) selection; points are in CANVAS coordinates ----
     void beginMarquee(juce::Point<int> canvasAnchor, bool additive);
+    void beginMacroBodyDrag(const juce::String& macroId, juce::Point<int> pressCanvasPos);
     void updateMarquee(juce::Point<int> canvasCurrent);
     void endMarquee();
     bool isMarqueeActive() const { return marqueeActive; }
@@ -266,8 +267,7 @@ public:
     /** Preference "macroDragWithoutCmd": reparent by drag without Cmd (single-module drags only). */
     void setMacroDragWithoutCmdEnabled(bool enabled) { macroDragWithoutCmdEnabled = enabled; }
     bool getMacroDragWithoutCmdEnabled() const noexcept { return macroDragWithoutCmdEnabled; }
-    /** Preference "moveMacroOnHullDrag" (off by default): dragging empty space inside an expanded macro's hull moves
-     *  the macro (the name chip's drag) instead of panning. Shift still draws a marquee. */
+    /** Preference "moveMacroOnHullDrag" (off by default): a plain drag in an open hull moves the macro; Cmd boxes. */
     void setMoveMacroOnHullDragEnabled(bool enabled) { moveMacroOnHullDragEnabled = enabled; }
     bool getMoveMacroOnHullDragEnabled() const noexcept { return moveMacroOnHullDragEnabled; }
     juce::String macroJoinTargetAt(juce::Point<int> canvasCentre) const override;
@@ -867,12 +867,12 @@ private:
     // replaceModule()'s undo-recording step (graph-only, or combined with the MIDI Remote doc).
     void recordReplaceModuleUndo(juce::AudioProcessorGraph& graph, const std::function<void()>& doReplace);
     AppUndoManager* undoManager = nullptr;
-    std::unique_ptr<CanvasCardKeyboard> cardKeyboard_; // never null
+    AppUndoManager::Gesture modAmountUndo_, macroDragUndo_, modAmountHand_; // open while that drag runs
+    std::unique_ptr<CanvasCardKeyboard> cardKeyboard_;                      // never null
     synth::PluginCardLayoutStore* pluginCardLayoutStore_ = nullptr;
     synth::MidiRemoteProjectDoc* midiRemoteDocForUndo_ = nullptr; // see setMidiRemoteProjectDocForUndo
 
-    // See setPropertiesFile.
-    juce::PropertiesFile* propertiesFile_ = nullptr;
+    juce::PropertiesFile* propertiesFile_ = nullptr; // see setPropertiesFile
 
     // Unknown top-level JSON keys stashed on load and re-merged on save; only savePreset/loadPreset
     // touch it (newPatch() clears it).

@@ -201,7 +201,11 @@ juce::Rectangle<int> DrumHitLane::barFor(int index, double value) const {
     if (index < 0 || index >= static_cast<int>(hits_.size()) || !mapping_.stepRange)
         return {};
     const auto area = barsArea();
-    const auto range = mapping_.stepRange(hits_[(size_t)index].step);
+    auto range = mapping_.stepRange(hits_[(size_t)index].step);
+    if (mapping_.barInsets) {
+        const auto [left, right] = mapping_.barInsets(hits_[(size_t)index].step);
+        range = {range.getStart() + left, std::max(range.getStart() + left + 1, range.getEnd() - right)};
+    }
     const double fraction = spec_.fractionOf(value);
     const double span = static_cast<double>(area.getHeight());
     int top = 0, height = 1;
@@ -241,7 +245,10 @@ void DrumHitLane::paintBlocks(juce::Graphics& g, int index) {
     const bool live = hasLiveValue(index);
     auto cell = hits_[(size_t)index].cell;
     drumgrid::shiftLoudness(cell, valueOf(index));
-    for (const auto& block : drumblocks::layOut(cell, bar.getX(), bar.getWidth(), theme.metrics.cornerRadiusSmall)) {
+    const auto bars =
+        mapping_.barCutsAt ? mapping_.barCutsAt(hits_[(size_t)index].step) : std::vector<drumblocks::BarCut>{};
+    for (const auto& block :
+         drumblocks::layOut(cell, bar.getX(), bar.getWidth(), theme.metrics.cornerRadiusSmall, 1.0, bars)) {
         const auto glide = glideOf(block.id);
         const auto shape = drumblocks::moved(block.shape, glide.offset);
         if (shape.getWidth() <= 0.0f)
@@ -262,11 +269,20 @@ void DrumHitLane::paintBar(juce::Graphics& g, int index) {
     const auto bar = drawnBarBounds(index);
     if (bar.isEmpty())
         return;
-    if (getKind() == DrumLaneKind::Loudness && !hits_[(size_t)index].cell.blocks.empty()) {
-        paintBlocks(g, index);
-    } else {
-        g.setColour(theme.colors.accent.withMultipliedAlpha(barAlpha(index)));
-        g.fillRoundedRectangle(bar.toFloat(), theme.metrics.cornerRadiusSmall);
+    {
+        juce::Graphics::ScopedSaveState state(g);
+        // The focused bar, with every part of it, stands in from the ring.
+        const auto resting = bar.toFloat();
+        const float inset = drumcell::focusInset(resting, focusStepIn_.amount(hits_[(size_t)index].step));
+        if (inset > 0.0f)
+            g.addTransform(juce::RectanglePlacement(juce::RectanglePlacement::stretchToFit)
+                               .getTransformToFit(resting, resting.reduced(inset)));
+        if (getKind() == DrumLaneKind::Loudness && !hits_[(size_t)index].cell.blocks.empty()) {
+            paintBlocks(g, index);
+        } else {
+            g.setColour(theme.colors.accent.withMultipliedAlpha(barAlpha(index)));
+            g.fillRoundedRectangle(resting, theme.metrics.cornerRadiusSmall);
+        }
     }
     // The value reads on hover or while the bar is being set: a bar this narrow has no room for it otherwise. A
     // discrete lane (Repeat, Condition) labels every bar wide enough, since its value is a word.
@@ -294,13 +310,23 @@ void DrumHitLane::paint(juce::Graphics& g) {
                                  static_cast<float>(getWidth()));
         }
         g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value - 1.0f, juce::Font::plain));
+        std::optional<std::int64_t> ringed;
+        if (showsFocusRing(*this) && focusedHit_ >= 0 && focusedHit_ < static_cast<int>(hits_.size()))
+            ringed = hits_[(size_t)focusedHit_].step;
+        focusStepIn_.follow(ringed);
         for (int i = 0; i < static_cast<int>(hits_.size()); ++i)
             paintBar(g, i);
+        if (mapping_.barLineXs)
+            drumblocks::paintBarLines(g, theme, mapping_.barLineXs(), 0.0f, static_cast<float>(getHeight()));
     }
+    // A lane with no hit to ring is still a Tab stop: its bar area takes the ring.
+    if (showsFocusRing(*this) && focusedHit_ < 0)
+        drumcell::strokeFocusRing(g, theme, barsArea().reduced(3, 0).toFloat(), theme.metrics.cornerRadiusSmall);
     if (showsFocusRing(*this) && focusedHit_ >= 0) {
         const auto bar = drawnBarBounds(focusedHit_);
         if (!bar.isEmpty())
-            drumcell::strokeFocusRing(g, theme, bar.toFloat(), theme.metrics.cornerRadiusSmall);
+            drumcell::strokeFocusRing(g, theme, bar.toFloat(), theme.metrics.cornerRadiusSmall,
+                                      getLocalBounds().toFloat());
     }
 }
 
@@ -344,7 +370,12 @@ void DrumHitLane::applyPoint(int x, int y) {
 
 void DrumHitLane::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
-    if (e.mods.isPopupMenu() || hits_.empty() || e.x < mapping_.gutterWidth)
+    if (hits_.empty() || e.x < mapping_.gutterWidth)
+        return;
+    for (int i = 0; i < (int)hits_.size(); ++i)
+        if (mapping_.stepRange(hits_[(size_t)i].step).contains(e.x))
+            setFocusedHit(i);
+    if (e.mods.isPopupMenu())
         return;
     dragging_ = false;
     applyPoint(e.x, e.y);
@@ -402,6 +433,8 @@ bool DrumHitLane::keyPressed(const juce::KeyPress& key) {
     const int code = key.getKeyCode();
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) {
         setFocusedHit(focusedHit_ + (code == juce::KeyPress::rightKey ? 1 : -1));
+        if (onHitFocused && focusedHit_ >= 0)
+            onHitFocused(hits_[(size_t)focusedHit_].step);
         return true;
     }
     if (code != juce::KeyPress::upKey && code != juce::KeyPress::downKey)

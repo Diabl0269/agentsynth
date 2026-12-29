@@ -4,6 +4,7 @@
 // follows a drag.
 
 #include "../../Graph/ModuleComponent/ModuleComponentTestFixture.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "../ShapeEditor/ShapeEditorTestHelpers.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -23,6 +24,7 @@
 #include "UI/ModuleViews/ModCurve/ModCurveChip.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
@@ -166,8 +168,8 @@ TEST_F(CurvePreferenceTest, ShowCurvesOnCablesDefaultsOffPersistsAndReachesTheEd
 
 // Regression test for FRO1445: every curve editor draws its first and last dot whole and the shape edge to edge. One
 // guard over every user of CurveEditorComponent: the envelope card, the LFO card and its morph card, the shape window
-// (Filter and LFO) and the modulation curve box and window. A user missing from `registeredUsers()` fails the scan
-// below, so a new editor cannot join without a dot check.
+// (Filter and LFO), the modulation curve box and window and the "Draw or type" box. A user missing from
+// `registeredUsers()` fails the scan below, so a new editor cannot join without a dot check.
 using synth::ui::CurveEditorComponent;
 using synth::ui::CurveEditorGeometry;
 
@@ -206,8 +208,11 @@ void expectFirstDotPaintedWhole(CurveEditorComponent& editor, const juce::String
 }
 
 std::set<juce::String> registeredUsers() {
-    return {"Graph/CardBody/CardBodyViews.cpp", "Graph/ModuleComponent/ModuleComponentLfoCard.cpp",
-            "Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h", "ModuleViews/ModCurve/ModCurveEditorView.cpp",
+    return {"Graph/CardBody/CardBodyViews.cpp",
+            "Graph/ModuleComponent/ModuleComponentLfoCard.cpp",
+            "Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h",
+            "ModuleViews/ModCurve/ModCurveEditorView.cpp",
+            "ModuleViews/ShapeEditor/Formula/FormulaPanel.cpp",
             "ModuleViews/ShapeEditor/ShapeListEditor.h"};
 }
 
@@ -268,6 +273,16 @@ TEST_F(ModuleComponentTest, ShapeWindowsDrawBothEndDotsWhole) {
     lfoEditor.setSize(720, 460);
     expectEndDotsInside(lfoEditor.getCurveEditor(), "LFO shape window");
     expectSpansTheBox(lfoEditor.getCurveEditor(), "LFO shape window");
+}
+
+TEST_F(ModuleComponentTest, TheDrawOrTypeBoxDrawsBothEndDotsWholeSmallAndGrown) {
+    synth::ui::FormulaPanel box({.sketch = synth::ui::typedSketch("x")});
+    expectEndDotsInside(box.getPicture(), "small box");
+    expectSpansTheBox(box.getPicture(), "small box");
+    expectFirstDotPaintedWhole(box.getPicture(), "small box");
+    box.setGrown(true);
+    expectEndDotsInside(box.getPicture(), "grown box");
+    expectSpansTheBox(box.getPicture(), "grown box");
 }
 
 // The morph map joins the same guard: a dot or the cursor at any corner of its plot, with its selected ring and its
@@ -383,7 +398,7 @@ TEST_F(ModuleComponentTest, LfoAndEnvelopeCardsDrawBothEndDotsWhole) {
         juce::ToggleButton* toggle = nullptr;
         for (auto* child : card.getChildren())
             if (auto* t = dynamic_cast<juce::ToggleButton*>(child))
-                if (t->getButtonText() == "Show Envelope Graph")
+                if (t->getTitle() == "Show Envelope Graph")
                     toggle = t;
         ASSERT_NE(toggle, nullptr);
         toggle->setToggleState(true, juce::sendNotificationSync);

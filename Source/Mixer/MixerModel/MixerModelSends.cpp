@@ -5,6 +5,7 @@
 
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/ChannelMacroLookup.h"
+#include "Mixer/MasterSplice.h"
 #include "Mixer/MixerSends/MixerSends.h"
 #include "Mixer/TrackChannelLink.h"
 #include "MixerModelInternal.h"
@@ -36,6 +37,16 @@ juce::String stripColumnName(const MixerGraphView& view, const TimelineDoc& doc,
     return view.links.displayName(stripId, doc, "Channel");
 }
 
+juce::String mixerStripName(juce::AudioProcessorGraph& graph, const TimelineDoc& doc, const MacroSet& macros,
+                            NodeID node) {
+    if (const auto* master = findMasterNode(graph); master != nullptr && master->nodeID == node)
+        return "Master";
+    const auto* found = graph.getNodeForId(node);
+    if (found == nullptr || dynamic_cast<const ChannelStripModule*>(found->getProcessor()) == nullptr)
+        return {};
+    return stripColumnName(MixerGraphView(graph, macros), doc, node);
+}
+
 void buildBusSourcesForColumn(const MixerGraphView& view, const TimelineDoc& doc, MixerColumn& column) {
     if (column.kind != MixerColumn::Kind::Bus && column.kind != MixerColumn::Kind::Strip)
         return;
@@ -55,7 +66,7 @@ juce::String sendEntryTargetName(const MixerGraphView& view, const TimelineDoc& 
     if (!target.key)
         return stripColumnName(view, doc, target.node);
     const auto channel = view.stripFedBy(target.node); // findKeyTargetChannel's walk
-    return keySendTargetName(view.graph, target.node,
+    return keySendTargetName(view.graph, target,
                              channel != NodeID{} ? stripColumnName(view, doc, channel) : juce::String());
 }
 

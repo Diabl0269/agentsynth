@@ -128,9 +128,9 @@ TEST_F(SamplerModuleTest, FactoryInitialisation) {
     EXPECT_EQ(module->getName(), "Sampler");
     // bypassed, dualIO, playMode, pitch, rootNote, loop, start, grainSize, density, spray, level,
     // end, fine, reverse, muted, attack, release, tone, feel, voices, releaseSound, glide, mono, pitchSpread,
-    // stereoSpread, scan, grainShape, chords  (dualIO only changes the jack layout — the module always emits a real
-    // stereo pair)
-    EXPECT_EQ(module->getParameters().size(), 28);
+    // stereoSpread, scan, grainShape, chords, unison, detune, blend, width, sampleGlide  (dualIO only changes the jack
+    // layout — the module always emits a real stereo pair)
+    EXPECT_EQ(module->getParameters().size(), 33);
     EXPECT_EQ(module->getTotalNumInputChannels(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getTotalNumOutputChannels(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getVisibleInputPortCount(), SamplerModule::kNumChannels);
@@ -148,8 +148,17 @@ TEST_F(SamplerModuleTest, DefaultParameterValues) {
 
 TEST_F(SamplerModuleTest, ModulationTargetsExcludeTriggerJack) {
     auto targets = module->getModulationTargets();
-    // Root Note, End and Fine CV are the 7th-9th; Instrument knobs the 10th-15th; the Granular motion knobs the last 3
-    EXPECT_EQ(targets.size(), 18u);
+    // Root Note, End and Fine CV are the 7th-9th; Instrument knobs the 10th-15th; the Granular motion knobs the next 3;
+    // unison and Note Glide the last 5, appended so no older channel or its order moves
+    ASSERT_EQ(targets.size(), 23u);
+    const char* const names[] = {"Pitch",     "Start",  "Grain Size", "Density",      "Spray",         "Level",
+                                 "Root Note", "End",    "Fine",       "Attack",       "Release",       "Tone",
+                                 "Feel",      "Voices", "Glide",      "Pitch Spread", "Stereo Spread", "Scan",
+                                 "Unison",    "Detune", "Blend",      "Width",        "Note Glide"};
+    for (size_t i = 0; i < targets.size(); ++i) {
+        EXPECT_EQ(targets[i].name, names[i]) << i;
+        EXPECT_EQ(targets[i].channelIndex, (int)i + 1) << i;
+    }
     for (const auto& t : targets)
         EXPECT_NE(t.channelIndex, SamplerModule::kTriggerCh) << "the gate jack must never be auto-attenuverted";
 
@@ -779,6 +788,18 @@ TEST_F(SamplerModuleTest, ExtraStateCarriesTheLoadedFile) {
     EXPECT_EQ(restored.getSample()->audio.getNumSamples(), 1024);
 
     file.deleteFile();
+}
+
+// Regression test for FRO3266: a restore that could not open its file forgot the path.
+TEST_F(SamplerModuleTest, ARestoredStateWithAMissingFileKeepsItsPath) {
+    auto missing = synth::test::uniqueTempFile("sampler-unplugged.wav");
+    missing.deleteFile();
+    juce::DynamicObject::Ptr state = new juce::DynamicObject();
+    state->setProperty("sampleFile", missing.getFullPathName());
+
+    module->setExtraState(juce::var(state.get()));
+
+    EXPECT_EQ(module->getExtraState().getProperty("sampleFile", {}).toString(), missing.getFullPathName());
 }
 
 TEST_F(SamplerModuleTest, TrustedGraphJSONRestoresTheSample) {

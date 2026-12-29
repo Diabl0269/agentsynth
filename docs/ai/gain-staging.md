@@ -13,16 +13,25 @@ After a batch that **added channel strips** (an edit plan or song build applied 
    to the busiest stretches: for each melodic track its four busiest 4-beat stretches (a note counts its velocity
    times the beats it sounds in the stretch), started up to 8 beats early so held notes are heard, merged where they
    touch and capped at 640 beats in all (the busiest stretch of every track is always kept). No notes, no render.
-2. `gainstaging::measureChannelPeaks` renders those windows with the Export Stems path (`StemExporter`, 32-bit float,
-   so overs are measured) and keeps each channel's loudest sample. This blocks the message thread for a few seconds.
+2. `gainstaging::ChannelStagingRun` renders those windows with the Export Stems path (`StemSession`, 32-bit float, so
+   overs are measured) and keeps each channel's loudest sample. It renders a **copy** of the engine (graph, clips, tempo
+   and pan law taken at apply time), a few blocks per timer tick on the message thread (`kSliceMs`), so the window keeps
+   reacting, playback and the transport are not touched, and a knob moved meanwhile stays moved. The status bar shows
+   "Balancing channel levels..." with a percentage.
 3. `gainstaging::planTrims` lowers the fader of each **new** channel whose peak is over -3 dBFS until the peak sits
    0.5 dB under it (`kTrimMarginDb`: two renders of the same song differ by a few tenths of a dB, so aiming at exactly
    -3 could still read over on the next one), rounded down to the fader's 0.1 dB step. The fader is linear, so one measurement is enough. Nothing is ever raised, and
    channels that already existed are not touched.
-4. The fader moves are recorded into the batch's own undo step, so one Cmd+Z removes the build and redo brings it back
-   with its faders.
+4. The fader moves belong to the batch's own undo step (`ChannelStagingController` appends an action to it at apply
+   time and fills it when the measurement lands), so one Cmd+Z removes the build and redo brings it back with its
+   faders. A build undone before the measurement lands comes back trimmed on redo. A fader the user moved meanwhile is
+   left alone. Steps recorded meanwhile snapshotted the untrimmed faders, so undoing or redoing one of them puts the
+   trim back. The chat card's snapshot of the build is corrected too, so its Undo does not see the trim as a hand edit.
+   A new or loaded project drops the step, and the result with it.
 
-Only the faders move; module levels, VCA gains, sends and the Master are the model's and the user's. Measuring also never changes the
-project: every parameter is put back after the render, since the song's automation and modulation move them. A song
+A caller with no message loop (the eval harness, tests) finishes the run with `MainComponentTimelineOpsHost::finishGainStaging`.
+
+Only the faders move; module levels, VCA gains, sends and the Master are the model's and the user's. Measuring never changes the
+project: it happens on the copy. A song
 too long to render whole is measured on its busiest stretches only, so a part that is loudest somewhere else can
 still pass the target a little.

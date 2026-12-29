@@ -3,6 +3,7 @@
 
 #include "DrumMachineComponent.h"
 
+#include "Transport/TransportService.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/ScrollPolicy.h"
 #include <algorithm>
@@ -21,6 +22,7 @@ constexpr double kInViewSlackPx = 0.01; // a view that flew here is off by float
 
 void DrumMachineComponent::setRulerBandHeight(int heightPx) {
     rulerBandHeight_ = std::max(0, heightPx);
+    layoutBottom(); // the lanes' room follows the ruler
     layoutRows();
     layoutToolbar();
 }
@@ -90,11 +92,10 @@ int DrumMachineComponent::stepAtX(double x) const noexcept {
     const auto* c = clip();
     if (c == nullptr)
         return -1;
-    const double stepLen = getStepBeats();
     const double rel = xToBeat(x) - c->startBeat;
     if (rel < 0.0)
         return -1;
-    const int step = drumgrid::cellOf(rel, stepLen);
+    const int step = cellGrid().cellOf(rel);
     return step < getStepCount() ? step : -1;
 }
 
@@ -102,9 +103,10 @@ juce::Rectangle<int> DrumMachineComponent::cellBounds(int row, int step) const {
     const auto* c = clip();
     if (c == nullptr || slotIndexForRow(row) < 0 || step < 0 || step >= getStepCount())
         return {};
-    const double stepLen = getStepBeats();
-    const double start = step * stepLen;
-    return cellRectForSpan(row, start, std::min(stepLen, c->lengthBeats - start)); // the last cell stops with the clip
+    const auto& cells = cellGrid();
+    const double start = cells.start(step);
+    return cellRectForSpan(row, start,
+                           std::min(cells.length(step), c->lengthBeats - start)); // the last cell stops with the clip
 }
 
 juce::Rectangle<int> DrumMachineComponent::cellRectForSpan(int row, double startBeatInClip, double lengthBeats) const {
@@ -116,7 +118,9 @@ juce::Rectangle<int> DrumMachineComponent::cellRectForSpan(int row, double start
     const int height = rowHeightOf(slots_[(size_t)row]);
     const int inset = std::min(kCellInset, std::max(0, (x1 - x0 - 1) / 2));
     const int vInset = std::min(kCellInset, height / 4);
-    return {x0 + inset, rowTop(row) + vInset, std::max(1, x1 - x0 - 2 * inset), std::max(0, height - 2 * vInset)};
+    const auto [left, right] = barLineInsets(x1 - x0, inset, startBeatInClip, lengthBeats);
+    return {x0 + inset + left, rowTop(row) + vInset, std::max(1, x1 - x0 - 2 * inset - left - right),
+            std::max(0, height - 2 * vInset)};
 }
 
 std::optional<DrumMachineComponent::Cell> DrumMachineComponent::cellAt(juce::Point<int> pos) const {
@@ -137,9 +141,9 @@ juce::Rectangle<int> DrumMachineComponent::columnStrip(int step) const {
     const auto* c = clip();
     if (c == nullptr || step < 0)
         return {};
-    const double stepLen = getStepBeats();
-    const int x0 = static_cast<int>(std::floor(beatToX(c->startBeat + step * stepLen)));
-    const int x1 = static_cast<int>(std::ceil(beatToX(c->startBeat + (step + 1) * stepLen)));
+    const auto& cells = cellGrid();
+    const int x0 = static_cast<int>(std::floor(beatToX(c->startBeat + cells.start(step))));
+    const int x1 = static_cast<int>(std::ceil(beatToX(c->startBeat + cells.end(step))));
     return juce::Rectangle<int>(x0, canvasTop(), std::max(1, x1 - x0), gridRegion().getHeight())
         .getIntersection(gridRegion());
 }
@@ -173,7 +177,7 @@ void DrumMachineComponent::scrollAxisBy(int axis, double deltaPx) {
 // Scrolls just far enough that the cell is whole inside the grid, on both axes. The view flies there, as every view
 // jump does (docs/layout/animation.md#motion-rules); a key pressed mid-flight measures from where the view will rest,
 // so a held arrow scrolls as far as separate presses.
-void DrumMachineComponent::ensureCellVisible(Cell cell) {
+void DrumMachineComponent::ensureCellVisible(Cell cell, bool horizontal, bool vertical) {
     const auto* c = clip();
     if (c == nullptr || slotIndexForRow(cell.row) < 0)
         return;
@@ -181,19 +185,19 @@ void DrumMachineComponent::ensureCellVisible(Cell cell) {
     const bool flying = flyGoal_.has_value() && wheel_.isActive();
     const juce::Point<double> from = flying ? *flyGoal_ : juce::Point<double>(scrollPosition(0), scrollPosition(1));
     auto goal = from;
-    const double stepLen = getStepBeats();
-    const double left = (c->startBeat + cell.step * stepLen) * view_.pixelsPerBeat;
-    const double right = left + stepLen * view_.pixelsPerBeat;
-    if (left < from.x - kInViewSlackPx)
+    const auto& cells = cellGrid();
+    const double left = (c->startBeat + cells.start(cell.step)) * view_.pixelsPerBeat;
+    const double right = left + cells.length(cell.step) * view_.pixelsPerBeat;
+    if (horizontal && left < from.x - kInViewSlackPx)
         goal.x = left;
-    else if (right > from.x + grid.getWidth() + kInViewSlackPx)
+    else if (horizontal && right > from.x + grid.getWidth() + kInViewSlackPx)
         goal.x = std::max(0.0, right - grid.getWidth());
 
     const int top = rowTop(cell.row) + static_cast<int>(std::lround(scrollY_) - std::lround(from.y));
     const int height = rowHeightOf(slots_[(size_t)cell.row]);
-    if (top < grid.getY())
+    if (vertical && top < grid.getY())
         goal.y = from.y - (grid.getY() - top);
-    else if (top + height > grid.getBottom())
+    else if (vertical && top + height > grid.getBottom())
         goal.y = from.y + (top + height - grid.getBottom());
     goal.y = juce::jlimit(0.0, maxScrollY(), goal.y);
     if (goal == from)
@@ -265,6 +269,84 @@ void DrumMachineComponent::mouseWheelMove(const juce::MouseEvent& e, const juce:
             [this](int a, double px) { scrollAxisBy(a, px); }))
         return;
     scrollAxisBy(axis, amount);
+}
+
+//==============================================================================
+// Bar lines: a bar line must read as more than the gap between two hits, so cells on either side of one stand further
+// apart, two hits of one cell on either side are pulled apart (drumblocks::layOut), and the line is drawn over what
+// still crosses it. Drawing only: cells, notes and hit-testing stay where they are.
+// docs/timeline/drum-machine.md#bar-lines.
+
+namespace {
+constexpr int kBarExtraInset = 2; // on each side of the line, so two cells stand 8 px apart instead of 4
+constexpr int kMinCellPx = 3;     // a cell never gets narrower than this for a bar line's sake
+constexpr double kBarEpsilon = 1.0e-6;
+} // namespace
+
+// Clip-relative and strictly inside the clip, from the song's meter map: the lines the timeline's grid draws, whether
+// or not the cells start again at them.
+const std::vector<double>& DrumMachineComponent::barLineBeats() const {
+    cellGrid(); // drops the cache when the clip or the meter changed
+    auto& cached = gridCache_.barLines;
+    // A change of the song's one signature leaves the tempo map's revision alone, so the bar length is checked too.
+    if (gridCache_.barLinesBeatsPerBar != beatsPerBar())
+        cached.reset();
+    gridCache_.barLinesBeatsPerBar = beatsPerBar();
+    if (cached.has_value())
+        return *cached;
+    cached.emplace();
+    const auto* c = clip();
+    if (c == nullptr)
+        return *cached;
+    const auto* meter = transport_ != nullptr ? &transport_->getTempoMap() : nullptr;
+    synth::forEachBar(meter, beatsPerBar(), c->startBeat, c->startBeat + c->lengthBeats,
+                      [&](std::int64_t, double barStart, double) {
+                          const double line = barStart - c->startBeat;
+                          if (line > kBarEpsilon && line < c->lengthBeats - kBarEpsilon)
+                              cached->push_back(line);
+                      });
+    return *cached;
+}
+
+bool DrumMachineComponent::isBarLine(double beatInClip) const {
+    const auto& lines = barLineBeats();
+    return std::any_of(lines.begin(), lines.end(),
+                       [beatInClip](double line) { return std::abs(line - beatInClip) < kBarEpsilon; });
+}
+
+// The extra pixels a span `width` wide gives up at each end that is a bar line, beyond its usual `inset`.
+std::pair<int, int> DrumMachineComponent::barLineInsets(int width, int inset, double startBeatInClip,
+                                                        double lengthBeats) const {
+    int room = std::max(0, width - 2 * inset - kMinCellPx);
+    const auto take = [&room](bool onLine) {
+        const int extra = onLine ? std::min(kBarExtraInset, room) : 0;
+        room -= extra;
+        return extra;
+    };
+    const int left = take(isBarLine(startBeatInClip));
+    return {left, take(isBarLine(startBeatInClip + lengthBeats))};
+}
+
+// The bar lines strictly inside one cell of `cells`, for the blocks of its hits.
+std::vector<drumblocks::BarCut> DrumMachineComponent::barCutsIn(int step, const synth::DrumCellGrid& cells) const {
+    std::vector<drumblocks::BarCut> cuts;
+    const auto* c = clip();
+    if (c == nullptr || !(cells.step() > 0.0))
+        return cuts;
+    const double start = cells.start(step);
+    for (const double line : barLineBeats())
+        if (line > start + kBarEpsilon && line < start + cells.length(step) - kBarEpsilon)
+            cuts.push_back(
+                {(line - start) / cells.step(), static_cast<float>(std::lround(beatToX(c->startBeat + line)))});
+    return cuts;
+}
+
+std::vector<float> DrumMachineComponent::barLineXs() const {
+    std::vector<float> xs;
+    if (const auto* c = clip())
+        for (const double line : barLineBeats())
+            xs.push_back(static_cast<float>(std::lround(beatToX(c->startBeat + line))));
+    return xs;
 }
 
 } // namespace synth::ui

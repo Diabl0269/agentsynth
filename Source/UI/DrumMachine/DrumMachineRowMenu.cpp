@@ -5,6 +5,7 @@
 
 #include "DrumMachineComponent.h"
 #include "Modules/DrumKit/DrumKitPads.h"
+#include "UI/Layout/EditorTabWalk.h"
 
 #include "UI/Layout/ContextMenuPlacement.h"
 #include <algorithm>
@@ -157,10 +158,9 @@ bool DrumMachineComponent::showContextMenuForKeyboardFocus() {
     const int pitch = keyboardRowPitch();
     if (!clipId_.isValid() || pitch < 0)
         return false;
-    const auto* name = labels_.getNameButton(pitch);
-    const auto anchor = name != nullptr && name->hasKeyboardFocus(false)
-                            ? name->getScreenBounds()
-                            : localAreaToGlobal(cellBounds(focus_.row, focus_.step));
+    auto* focused = tabWalk_->currentFocus();
+    const auto anchor = labels_.controlOf(focused).has_value() ? focused->getScreenBounds()
+                                                               : localAreaToGlobal(cellBounds(focus_.row, focus_.step));
     showRowMenu(pitch, anchor.isEmpty() ? getScreenBounds() : anchor);
     return true;
 }

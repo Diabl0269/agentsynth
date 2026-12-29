@@ -93,7 +93,8 @@ public:
     // Stem export has no BounceResult (StemExporter reports StemResult) - both funnel into the same
     // progress-page text/button repurposing via this overload.
     void reportComplete(bool ok, const juce::String& message);
-    void reportComplete(const BounceResult& result) { reportComplete(result.ok, result.message); }
+    /** Also shows how loud the written file is. */
+    void reportComplete(const BounceResult& result);
 
     // Test seams - drive the real controls (not a backdoor into private state) and read back what
     // Export would send.
@@ -117,6 +118,7 @@ public:
     juce::Component& getBitrateBoxForTest() noexcept { return bitrateBox_; }
     juce::Component& getOptionsPageForTest() noexcept { return optionsPage_; }
     juce::Component& getProgressPageForTest() noexcept { return progressPage_; }
+    juce::Label& getLoudnessLabelForTest() noexcept { return loudnessLabel_; }
     // TextEditor::escapePressed() posts an async command message in real use (never delivered in
     // a headless test with no message loop), so this drives the wired fileNameEditor_.onEscapeKey
     // lambda directly instead — same idiom simulateEscapeKeyForTest above uses for keyPressed().
@@ -188,6 +190,8 @@ private:
     double progressValue_ = 0.0;
     juce::ProgressBar progressBar_{progressValue_};
     juce::TextButton progressCancelButton_{"Cancel"};
+    juce::Label loudnessLabel_; // the finished file's loudness, under the bar
+    synth::ui::FadeVisibility loudnessFade_{&loudnessLabel_};
     // The options page and the progress page cross-fade (same bounds). Which page is up is read from these
     // (isShown), not from the pages' visibility, which lags a fade-out.
     synth::ui::FadeVisibility optionsPageFade_{&optionsPage_};

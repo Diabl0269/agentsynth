@@ -32,8 +32,8 @@ struct ModDotPalette {
 
 inline ModDotPalette modDotPaletteFor(const juce::Component& comp) {
     ModDotPalette p;
-    if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&comp.getLookAndFeel())) {
-        const auto& theme = lf->getTheme();
+    if (dynamic_cast<synth::theme::AppLookAndFeel*>(&comp.getLookAndFeel()) != nullptr) {
+        const auto& theme = synth::theme::themeOf(comp); // the popover's own inside a panel, the card's on a card
         const auto& c = theme.colors;
         p.panel = c.surface;
         p.hover = c.surfaceHi;

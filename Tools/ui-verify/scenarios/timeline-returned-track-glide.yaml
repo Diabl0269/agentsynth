@@ -1,0 +1,33 @@
+# An undo that brings back a track row that is out of view glides the list to it.
+#
+# What a user does (fixture many-tracks.agsproj, 30 tracks): shows the timeline, deletes the first track, scrolls to the
+# bottom of the list and presses Cmd+Z: the list glides back up to the returned row.
+settings: {timelineAskBeforeDeletingTrack: "0"}
+motion: true
+record: true
+save_project: timeline-returned-track-glide
+steps:
+  - openProject: {path: "${FIXTURES}/many-tracks.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - expect: {id: trackNameLabel, contains: {text: "Track 1"}}
+  - remember: {as: first-row, id: "Track 1", field: bounds}
+  - click: {id: trackNameLabel}
+  - key: {keys: delete}
+  - wait: {settleMs: 900}
+  - expect: {id: trackNameLabel, contains: {text: "Track 2"}, within_ms: 2000}
+  - wheel: {id: timelineClipLaneArea, x: 300, y: 60, dy: -1.0, count: 30, instant: "the setup scroll to the bottom"}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: 1-scrolled-to-bottom}
+  - slow_motion: {factor: 4}
+  - glide: {name: row-glide-back, frames: 40, crop: {x: 200, y: 80, w: 500, h: 570}, do: {key: {keys: cmd+z}}}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: row-glided-back}
+  - screenshot: {name: 2-row-back}
+  # The returned first row sits where it did before it was deleted. The row is asked for by its name: the
+  # rebuilt row's label is no longer the first trackNameLabel in the component tree.
+  - expect: {id: "Track 1", bounds: {remembered: first-row}, within_ms: 3000}

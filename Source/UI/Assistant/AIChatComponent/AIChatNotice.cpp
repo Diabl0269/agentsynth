@@ -50,6 +50,8 @@ juce::String ChatNotice::body() const {
                " yet. Tell us you need more and we will open bigger plans sooner. Your uses refill " +
                (refillDate.isEmpty() ? juce::String("next month.") : "on " + refillDate + ".");
     case Kind::failed:
+        if (message.isNotEmpty())
+            return message;
         return noAnswer
                    ? "Synthy did not get an answer to this one. Your message is kept, so try again when you are ready."
                    : "Synthy could not reach the server. Nothing was spent, so try again when you are ready.";
@@ -133,7 +135,7 @@ void AIChatNotice::setUpButtons() {
         set(primary_, "Sign in to create", "Sign in, then this request goes out", Glyph::Person, actions_.primary);
         break;
     case Kind::signInContinue:
-        set(primary_, "Sign in", "Sign in, then this request is sent again", Glyph::Person, actions_.primary);
+        set(primary_, "Sign in", "Sign in, then your message is sent", Glyph::Person, actions_.primary);
         break;
     case Kind::quotaFree:
         set(primary_, "Upgrade to Pro", "See Pro plans in your browser", std::nullopt, actions_.primary);
@@ -184,7 +186,7 @@ void AIChatNotice::parentHierarchyChanged() {
 }
 
 void AIChatNotice::focusRetry() {
-    if (notice_->kind == Kind::failed && primary_.isShowing())
+    if ((notice_->kind == Kind::failed || notice_->kind == Kind::signInContinue) && primary_.isShowing())
         primary_.grabKeyboardFocus();
 }
 
@@ -196,7 +198,8 @@ void AIChatNotice::paint(juce::Graphics& g) {
             juce::roundToInt(juce::GlyphArrangement::getStringWidth(headline_.getFont(), headline_.getText()));
         const float x = (float)juce::jmax(0, (getWidth() - words) / 2 - kIconSide);
         synth::ui::paintStepIcon(g, {x, (float)(headline_.getBounds().getCentreY() - 6), 12.0f, 12.0f},
-                                 synth::songsteps::StepKind::plan, synth::ui::StepIconState::done, 0.0f, c.success);
+                                 synth::songsteps::StepKind{} /* plan */, synth::ui::StepIconState::done, 0.0f,
+                                 c.success);
         return;
     }
     const auto b = getLocalBounds().toFloat().reduced(0.5f);

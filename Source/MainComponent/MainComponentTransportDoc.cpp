@@ -4,6 +4,7 @@
 // implementation lives in the sibling MainComponent*.cpp units next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentStatusBarTransport.h"
 
 namespace {
 // A tempo or loop drag changes the value every tick; one undo step is recorded only once the value has
@@ -38,20 +39,27 @@ void MainComponent::pollTransportEdits(juce::uint32 nowMs) {
 }
 
 // The lambda is what undo/redo run: it applies the state and moves the baseline with it, so the
-// restore is not seen by the next poll as a fresh edit. A loop switched by undo or redo says so on a closed
-// timeline, as the Loop key does: the bar is off screen, so the restore would otherwise change nothing anyone sees.
+// restore is not seen by the next poll as a fresh edit. The status bar's Loop button follows at once.
 void MainComponent::recordTransportStep(const synth::TransportDoc& cur) {
+    // Taps come about half a second apart, longer than the debounce, so each would be a step of its own. A step from
+    // the series whose step is still the latest one joins it instead: one Cmd+Z undoes the whole series.
+    const int tapSeries = timelinePanel.getTransportBar().takeTapSeriesId();
+    auto tempoOnly = committedTransport_;
+    tempoOnly.bpm = cur.bpm;
+    tempoOnly.changes = cur.changes;
+    const bool joinTapSeries = tapSeries != 0 && tapSeries == lastTapStep_.first &&
+                               undoManager.getEditSerial() == lastTapStep_.second && tempoOnly == cur;
     undoManager.recordTransportChange(
         [this](const synth::TransportDoc& doc) {
-            const bool loopWas = audioEngine.getTransport().getDocumentState().loopEnabled;
             audioEngine.getTransport().applyDocumentState(doc);
-            if (doc.loopEnabled != loopWas)
-                toastHiddenTimeline(doc.loopEnabled ? "Loop on" : "Loop off");
+            MainComponentStatusBarTransport::sync(*this);
             committedTransport_ = doc;
             pendingTransport_ = doc;
         },
-        committedTransport_, cur);
+        committedTransport_, cur, joinTapSeries);
     committedTransport_ = cur;
+    lastTapStep_.first = tapSeries;
+    lastTapStep_.second = undoManager.getEditSerial();
 }
 
 // An AI edit's tempo: applied and recorded at once (no debounce) as a transport undo step, inside the edit's

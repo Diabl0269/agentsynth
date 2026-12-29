@@ -6,12 +6,16 @@
 // rest of the class.
 
 #include "ClipRenderDrop.h"
+#include "Timeline/ClipSourceTime.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
+#include "TimelineClipLaneFixes.h"
 #include "TimelineClipLaneProcess.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/SplitPreviewLine.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -26,41 +30,12 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionCapMessages.h"
 #include "UI/Timeline/ToolCursors.h"
+#include "UI/Timeline/ToolIcons.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
-
-namespace {
-// Half-width of the Split tool's preview line's repaint region. The stroke itself is 1 px; the
-// margin is what keeps an antialiased line from leaving a fringe outside the repainted column.
-constexpr int kSplitPreviewMarginPx = 2;
-
-// The icon each tool's cursor is rendered from — the SAME already-tinted Drawable the tool
-// strip's button paints, which is what keeps cursor and button in sync across themes (see
-// synth::ui::makeToolCursor).
-synth::theme::Icon iconForTool(synth::ui::EditTool tool) noexcept {
-    using synth::theme::Icon;
-    switch (tool) {
-    case synth::ui::EditTool::Select:
-        return Icon::ToolSelect;
-    case synth::ui::EditTool::Range:
-        return Icon::ToolRange;
-    case synth::ui::EditTool::Split:
-        return Icon::ToolSplit;
-    case synth::ui::EditTool::Glue:
-        return Icon::ToolGlue;
-    case synth::ui::EditTool::Erase:
-        return Icon::ToolErase;
-    case synth::ui::EditTool::Mute:
-        return Icon::ToolMute;
-    case synth::ui::EditTool::Draw:
-        return Icon::ToolDraw;
-    }
-    return Icon::ToolSelect;
-}
-} // namespace
 
 //==============================================================================
 // Edit tools: the active tool, its cursor, its gestures and its previews.
@@ -174,23 +149,37 @@ void TimelineClipLaneArea::handleToolMouseDown(const juce::MouseEvent& e) {
     }
 }
 
-// The clip on the SAME track with the smallest startBeat at or after `id`'s end.
+// The clip in the SAME row with the smallest startBeat at or after `id`'s end.
 // TimelineDoc::joinClips treats a gap as legal (it becomes silence) and rejects an overlap, so
 // "the next clip that does not overlap" is exactly the set of legal targets — picking the abutting
 // clip only would make the tool silently inert on the very arrangement (clips with gaps) where
 // gluing is most useful.
+// Nothing to join with is no mutation, so no undo entry. `target` is absorbed into `id`, which keeps its own id, so
+// only the swallowed one has to leave the selection.
+void TimelineClipLaneArea::glueClips(synth::ClipId id, synth::ClipId target) {
+    if (doc_ == nullptr || !target.isValid() || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
+        return;
+    auto mutate = [this, id, target] { doc_->joinClips(id, target); };
+    if (undoManager_)
+        undoManager_->recordTimelineChange(*doc_, mutate);
+    else
+        mutate();
+    selection_.remove(target);
+    repaint();
+}
+
 synth::ClipId TimelineClipLaneArea::findGlueTarget(synth::ClipId id) const {
     if (doc_ == nullptr)
         return {};
     const auto* clip = doc_->getClip(id);
-    const auto* track = doc_->getTrackForClip(id);
-    if (clip == nullptr || track == nullptr)
+    const auto* row = doc_->getRowClips(doc_->getRowForClip(id));
+    if (clip == nullptr || row == nullptr)
         return {};
 
     const double end = clip->startBeat + clip->lengthBeats;
     synth::ClipId best;
     double bestStart = 0.0;
-    for (const auto& candidate : track->clips) {
+    for (const auto& candidate : *row) {
         if (candidate.id == id || candidate.startBeat < end - 1e-9)
             continue; // itself, anything before it, and anything overlapping it (joinClips refuses)
         if (!best.isValid() || candidate.startBeat < bestStart) {
@@ -206,20 +195,21 @@ synth::ClipId TimelineClipLaneArea::findGlueTarget(synth::ClipId id) const {
 void TimelineClipLaneArea::beginDrawGesture(const juce::MouseEvent& e) {
     if (doc_ == nullptr)
         return;
-    const auto row = trackIndexAt(e.getPosition());
+    const auto row = rowAt(e.getPosition());
     if (!row)
         return;
 
-    const auto& track = doc_->getTracks()[(std::size_t)*row];
+    const auto& track = *row->track;
     if (TrackFreezeUi::refuseEdit(freezeUi_, *doc_, track.id))
         return;
+    if (track.kind == synth::TrackKind::Audio) // a pencil cannot draw a recording, on a track or a take lane
+        limitHint_->update("Draw makes MIDI clips. Drop an audio file here, or record", e.position);
     if (track.kind != synth::TrackKind::Midi)
-        return; // an audio row's content is an imported asset and an automation row's is
-                // breakpoints — neither is something a pencil can draw
+        return;
 
     dragMode_ = DragMode::Draw;
     drawTrack_ = track.id;
-    drawRow_ = *row;
+    drawRow_ = row->ref.track;
     drawAnchorBeat_ = floorSnappedBeatAt(viewState_.xToBeat((double)e.getPosition().x));
     drawEndBeat_ = drawAnchorBeat_;
     drawDragged_ = false;
@@ -303,14 +293,14 @@ void TimelineClipLaneArea::commitDrawGesture() {
 // a new hovered clip, a new ghost rect): pointer movement inside one snap cell repaints nothing.
 void TimelineClipLaneArea::requestToolPreviewRepaint(juce::Rectangle<int> region) { repaint(region); }
 
-// A few pixels wide (kSplitPreviewMarginPx either side) so the repaint region covers the stroke
+// A few pixels wide (splitpreview::kMarginPx either side) so the repaint region covers the stroke
 // rather than a zero-width column.
 juce::Rectangle<int> TimelineClipLaneArea::splitPreviewBounds(synth::ClipId clip, double beat) const {
     const auto rect = getClipRect(clip);
     if (rect.isEmpty())
         return {};
     const int x = (int)std::llround(viewState_.beatToX(beat));
-    return {x - kSplitPreviewMarginPx, rect.getY(), 2 * kSplitPreviewMarginPx + 1, rect.getHeight()};
+    return splitpreview::strip(x, rect.getY(), rect.getHeight());
 }
 
 void TimelineClipLaneArea::updateSplitPreview(juce::Point<int> pos) {
@@ -490,7 +480,7 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         shortcutHintFor(shortcuts_, "timelineSplitAtPlayhead", juce::KeyPress('x', juce::ModifierKeys::altModifier, 0));
     splitAtPlayhead.action = [this, playheadTargets, playheadBeat] {
         if (doc_ != nullptr)
-            splitatplayhead::splitAt(*doc_, playheadTargets, playheadBeat, secondsPerBeat(), undoManager_, freezeUi_);
+            splitatplayhead::splitAt(*doc_, playheadTargets, playheadBeat, songTempo(), undoManager_, freezeUi_);
     };
     menu.addItem(splitAtPlayhead);
 
@@ -518,6 +508,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     if (doc_->placementForClip(id) != nullptr)
         menu.addItem("New variation of this part",
                      [this, id] { applyClipContextChoice(id, ClipContextChoice::NewVariationOfPart, 0.0); });
+    menu.addSeparator();
+    fixes_->addFixItem(menu, id);
     // Greyed, not hidden, unless the clip is a MIDI clip with notes and a key (its own or the song's) to fit to.
     juce::PopupMenu::Item fitToKey("Fit to key");
     fitToKey.setEnabled(clip->assetRef.isEmpty() && !clip->notes.empty() && resolvedKeyFor(*clip).has_value());
@@ -536,6 +528,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         fitAll.action = [this, id] { applyClipContextChoice(id, ClipContextChoice::FitSelectionToKey, 0.0); };
         menu.addItem(fitAll);
     }
+    fixes_->addOriginalItem(menu, id);
+    menu.addSeparator();
     // One toggling item rather than two, labelled for what the click will DO.
     menu.addItem(clip->muted ? "Unmute" : "Mute",
                  [this, id] { applyClipContextChoice(id, ClipContextChoice::ToggleMute, 0.0); });
@@ -557,13 +551,21 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         menu.addItem("Relink audio...", [this, id] { onRelinkAudioRequested(id); });
     }
     if (clip->assetRef.isNotEmpty() && onConvertToMelodyRequested) {
-        menu.addItem("Convert to melody (as sung)", [this, id] { onConvertToMelodyRequested(id, false); });
-        menu.addItem("Convert to melody (snap to key and grid)", [this, id] { onConvertToMelodyRequested(id, true); });
+        menu.addItem("Convert to MIDI", [this, id] { onConvertToMelodyRequested(id, false); });
+        menu.addItem("Convert to MIDI, snapped", [this, id] { onConvertToMelodyRequested(id, true); });
     }
     if (clip->assetRef.isNotEmpty())
         process_->addMenuItems(menu, id);
+    if (clip->assetRef.isNotEmpty() && onMakeSoundRequested) {
+        juce::PopupMenu::Item makeSound("Make a sound");
+        const auto bound = shortcuts_ != nullptr ? shortcuts_->getBinding("timelineMakeSound") : juce::KeyPress();
+        if (bound.isValid())
+            makeSound.shortcutKeyDescription = bound.getTextDescriptionWithIcons();
+        makeSound.action = [this, id] { onMakeSoundRequested(id, localAreaToGlobal(getClipRect(id))); };
+        menu.addItem(makeSound);
+    }
     addRenderToAudioItem(menu, renderSpansForClips(id));
-    synth::ui::asksynthy::appendItem(menu, [this, id] {
+    synth::ui::asksynthy::appendItem(menu, synth::selectionctx::Kind::clips, [this, id] {
         if (!selection_.contains(id)) // a clip that is one of several selected keeps the whole selection
             selection_.setSelection({id});
     });
@@ -601,7 +603,9 @@ void TimelineClipLaneArea::applyClipContextChoice(synth::ClipId id, ClipContextC
         if (!(atBeat > 0.0 && atBeat < clip->lengthBeats))
             return; // must land strictly inside
 
-        auto mutate = [this, id, atBeat] { doc_->splitClipAtTempo(id, atBeat, secondsPerBeat()); };
+        auto mutate = [this, id, snappedPointer] {
+            synth::splitClipAtSongBeat(*doc_, id, snappedPointer, songTempo());
+        };
         if (undoManager_)
             undoManager_->recordTimelineChange(*doc_, mutate);
         else
@@ -672,18 +676,7 @@ void TimelineClipLaneArea::applyClipContextChoice(synth::ClipId id, ClipContextC
         break;
     }
     case ClipContextChoice::GlueWithNext: {
-        const auto target = findGlueTarget(id);
-        if (!target.isValid())
-            return; // nothing after this clip: no mutation, and therefore no undo entry
-
-        auto mutate = [this, id, target] { doc_->joinClips(id, target); };
-        if (undoManager_)
-            undoManager_->recordTimelineChange(*doc_, mutate);
-        else
-            mutate();
-        // `target` was absorbed into `id` — the survivor keeps its own id, so only the swallowed
-        // one has to leave the selection.
-        selection_.remove(target);
+        glueClips(id, findGlueTarget(id));
         break;
     }
     case ClipContextChoice::FitToKey: {

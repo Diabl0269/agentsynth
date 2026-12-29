@@ -172,7 +172,8 @@ Page up/down 106/107, Track left/right 103/102 and the Solo/Arm and Mute/Select 
 Shift is channel 7 and is not mapped. The template previously put the button rows on channel 16
 (the standalone Mode 16 table), so those buttons never fired. Buttons 63 and 104 on the p.9 figure
 are not mapped (their role is unclear in the guide). The device also reports its DAW mode and takes
-LED colours from the same CCs; the template does not use either yet.
+LED colours from the same CCs; both are used by the
+[automatic jobs](midi-remote-launch-control-xl3.md#the-device).
 
 The same session found CoreMIDI naming the device's four ports asymmetrically: the **sources**
 (this app's `input` choices) are `"LCXL3 1 MIDI Out"` / `"LCXL3 1 DAW Out"`; the **destinations**
@@ -184,6 +185,9 @@ same bytes back on `"DAW Out"`. This is exactly the case `resolveHandshakeOutput
 so a user who picks `"LCXL3 1 MIDI Out"` as the input (the popover no longer preselects the wrong
 one, but a hand-edited or imported profile still could) gets a visible warning instead of a
 controller that silently never leaves standalone mode.
+
+What the controls then do by themselves, and the lights and screen, is
+[midi-remote-launch-control-xl3.md](midi-remote-launch-control-xl3.md).
 
 ## Feedback rides the handshake's output (FRO343)
 

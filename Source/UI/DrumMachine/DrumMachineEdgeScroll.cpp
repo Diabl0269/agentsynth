@@ -15,21 +15,23 @@
 namespace synth::ui {
 
 bool DrumMachineComponent::gridDragFollows() const noexcept {
-    return gesture_.kind == Gesture::Kind::EdgeDrag || gesture_.kind == Gesture::Kind::Stroke;
+    const bool selecting = gesture_.kind == Gesture::Kind::BoxSelect || gesture_.kind == Gesture::Kind::CopyDrag;
+    return gesture_.kind == Gesture::Kind::EdgeDrag || gesture_.kind == Gesture::Kind::Stroke ||
+           (selecting && gesture_.moved);
 }
 
 // The raw pointer, not the stroke's (which is clamped inside the grid), so a pointer past the edge scrolls at full
 // speed.
 void DrumMachineComponent::trackGridDrag(juce::Point<int> pointer) {
     edgeLane_ = nullptr;
-    edgeScroll_->track(gridDragFollows(), pointer, gridRegion(), gesture_.kind == Gesture::Kind::Stroke);
+    edgeScroll_->track(gridDragFollows(), pointer, gridRegion(), gesture_.kind != Gesture::Kind::EdgeDrag);
 }
 
 void DrumMachineComponent::trackLaneDrag(DrumHitLane& lane, juce::Point<int> pointer, juce::Point<int> press) {
     edgeLane_ = &lane;
-    edgeScroll_->press(press + lane.getPosition());
-    const auto bars = lane.getBounds().withTrimmedLeft(kLabelColumnWidth);
-    edgeScroll_->track(lane.isDragging(), pointer + lane.getPosition(), bars);
+    edgeScroll_->press(getLocalPoint(&lane, press));
+    const auto bars = getLocalArea(&lane, lane.getLocalBounds()).withTrimmedLeft(kLabelColumnWidth);
+    edgeScroll_->track(lane.isDragging(), getLocalPoint(&lane, pointer), bars);
 }
 
 void DrumMachineComponent::edgeScrollTick() {
@@ -54,9 +56,13 @@ void DrumMachineComponent::edgeScrollTick() {
         notifyViewChanged();
     const auto pointer = edgeScroll_->pointer();
     if (laneDrag) {
-        edgeLane_->followScroll(static_cast<int>(std::lround(movedX)), pointer - edgeLane_->getPosition());
+        edgeLane_->followScroll(static_cast<int>(std::lround(movedX)), edgeLane_->getLocalPoint(this, pointer));
     } else if (gesture_.kind == Gesture::Kind::EdgeDrag) {
         dragEdgeTo(static_cast<double>(pointer.x));
+    } else if (gesture_.kind == Gesture::Kind::BoxSelect) {
+        updateBoxSelect(pointer);
+    } else if (gesture_.kind == Gesture::Kind::CopyDrag) {
+        updateCopyDrag(pointer);
     } else {
         gesture_.lastPos -= juce::Point<float>(static_cast<float>(movedX), static_cast<float>(movedY));
         extendStroke(pointer.toFloat());

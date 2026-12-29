@@ -8,6 +8,7 @@
 #include "MixerFaderSlider.h"
 #include "MixerFaderTaper.h"
 #include "MixerValueField.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <cmath>
@@ -112,7 +113,8 @@ void MixerFader::unbind() {
     graph_ = nullptr;
     undoManager_ = nullptr;
     gestureActive_ = false;
-    peers_.clear(); // raw pointers into a graph that is going away
+    undoGesture_.reset(); // its end can no longer arrive
+    peers_.clear();       // raw pointers into a graph that is going away
 }
 
 void MixerFader::parameterValueChanged(int, float) {
@@ -141,7 +143,7 @@ bool MixerFader::nudge(float deltaDb) {
     const float target = juce::jlimit(range.start, range.end, param_->get() + deltaDb);
     // Same bracket a real slider drag produces (juce::SliderParameterAttachment calls these two
     // around every drag) -- parameterGestureChanged (already listening, see the class comment)
-    // brackets exactly one captureBeforeState()/pushSnapshotFromCapture() pair around them, so a
+    // brackets exactly one undo gesture around them, so a
     // key nudge costs one undo step, same as a mouse drag.
     param_->beginChangeGesture();
     nudgeDeltaDb_ = deltaDb; // the peers take the asked step even when this fader is already at its end
@@ -201,12 +203,12 @@ void MixerFader::parameterGestureChanged(int, bool gestureIsStarting) {
         return;
     if (gestureIsStarting) {
         gestureActive_ = true;
-        undoManager_->captureBeforeState(*graph_);
+        undoGesture_ = undoManager_->beginGesture(*graph_);
         beginLinkedGesture();
     } else if (gestureActive_) {
         gestureActive_ = false;
         endLinkedGesture();
-        undoManager_->pushSnapshotFromCapture(*graph_);
+        undoManager_->endGesture(*graph_, undoGesture_);
     }
 }
 

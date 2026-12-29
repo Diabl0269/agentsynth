@@ -17,6 +17,7 @@
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
@@ -24,6 +25,8 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
@@ -81,9 +84,6 @@ void ModuleComponent::updateLayout() {
     // (doubled knob columns, paired combos). At single width the same content would run past 1150px.
     const auto type = getType(module);
     // A lane grid that needs more than the single width widens its card (CardBodyMeasure asks the same function).
-    // The mode row's pills are the chrome toggles showing now (the morph pills have their own row, MorphShapesCard).
-    if (cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow())
-        cardBody_->setModeRowChromeToggles(footerChromeToggles(/*visibleOnly*/ true));
     const int lanesWidth = cardBody_ != nullptr ? synth::cardBodyLaneWidthNeeded(cardBody_->getPlan()) : 0;
     // The layout's own width step (docs/layout/card-width-steps.md) widens the card past what its content needs, never
     // narrows it below that.
@@ -95,8 +95,31 @@ void ModuleComponent::updateLayout() {
         setSize(cardWidth, juce::jmax(getHeight(), 100));
 
     const int bodyHeight = layoutDefaultContent(/*apply*/ false);
+    if (heightGlide_ != nullptr)
+        heightGlide_->aimWidth(cardWidth);
     setSize(cardWidth, heightGlide_ ? heightGlide_->heightFor(std::max(100, bodyHeight))
                                     : std::max(100, bodyHeight)); // the Macros bank's count glides
+    resized();
+    // A width still gliding: the body stays laid out at the final width under the drawn edge.
+    if (const auto held = heightGlide_ != nullptr ? heightGlide_->heldSize() : std::nullopt) {
+        layoutHeld_ = true;
+        setSize(held->x, held->y);
+    }
+}
+
+// The neighbours move once, for the size the card ends at: a growth asks now, a shrink when the glide has landed.
+void ModuleComponent::makeRoomAtFinalSize() {
+    const auto drawn = juce::Point<int>(getWidth(), getHeight());
+    const auto target = heightGlide_ != nullptr && heightGlide_->isGliding() ? heightGlide_->targetSize() : drawn;
+    setSize(std::max(drawn.x, target.x), std::max(drawn.y, target.y));
+    owner.handleModuleResized(this);
+    setSize(drawn.x, drawn.y);
+}
+
+void ModuleComponent::layOutAtWidth(int width) {
+    layoutHeld_ = false;
+    setSize(width, juce::jmax(getHeight(), 100)); // measuring wraps on the width
+    setSize(width, std::max(100, layoutDefaultContent(/*apply*/ false)));
     resized();
 }
 
@@ -107,43 +130,46 @@ synth::CardHeightGlide& ModuleComponent::heightGlideForTest() {
     return *heightGlide_;
 }
 
-// A Macros bank's height change glides (CardHeightGlide), and so does a Dual I/O change's (its jacks glide with it).
-// The neighbours are asked for room as the card is measured at its final height (a growth when the glide starts or is
-// re-aimed higher), and again when it has landed; the routings left on the jacks that vanished go at once. Every other
-// card, and a bank off screen, lands at once like updateLayout().
+// A Macros bank's height change glides (CardHeightGlide), and so does a Dual I/O change's (its jacks glide with it),
+// and any card's width change (a lane that gains or loses a column). The neighbours are asked for room as the card is
+// measured at its final size (a growth when the glide starts or is re-aimed larger), and again when it has landed; the
+// routings left on the jacks that vanished go at once. Any other change, and a card off screen, lands at once like
+// updateLayout().
 bool ModuleComponent::updateLayoutGliding() {
-    if (getType(module) != ModuleType::MacroControl && getType(module) != ModuleType::ParametricEQ &&
-        (dualIOGlide_ == nullptr || !dualIOGlide_->isCapturing())) {
-        updateLayout();
-        return false;
-    }
-    auto& glide = heightGlideForTest();
-    const int from = getHeight();
-    const int aimedBefore = glide.isGliding() ? glide.targetHeight() : from;
+    const bool tallCard = getType(module) == ModuleType::MacroControl || getType(module) == ModuleType::ParametricEQ ||
+                          (dualIOGlide_ != nullptr && dualIOGlide_->isCapturing());
+    const bool gliding = heightGlide_ != nullptr && heightGlide_->isGliding();
+    const auto from = juce::Point<int>(getWidth(), getHeight());
+    const auto aimedBefore = gliding ? heightGlide_->targetSize() : from;
     updateLayout();
-    auto makeRoomAt = [this](int finalHeight) {
-        const int drawn = getHeight();
-        setSize(getWidth(), finalHeight);
-        owner.handleModuleResized(this);
-        setSize(getWidth(), drawn);
-    };
-    if (glide.isGliding()) { // a measure re-aimed it, or an earlier one began it
-        if (glide.targetHeight() > aimedBefore)
-            makeRoomAt(glide.targetHeight());
+    if (heightGlide_ != nullptr && heightGlide_->isGliding()) { // a measure re-aimed it, or an earlier one began it
+        const auto target = heightGlide_->targetSize();
+        if (target.x > aimedBefore.x || target.y > aimedBefore.y)
+            makeRoomAtFinalSize();
         return true;
     }
-    const int to = getHeight();
-    if (from == to || !glide.canGlide())
+    const auto to = juce::Point<int>(getWidth(), getHeight());
+    if (from == to || (!tallCard && from.x == to.x) || !heightGlideForTest().canGlide())
         return false;
-    if (to > from)
-        owner.handleModuleResized(this); // measured at the final height
+    if (to.x > from.x || to.y > from.y)
+        owner.handleModuleResized(this); // measured at the final size
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
-    glide.begin(from, to, [safeThis] {
-        if (safeThis != nullptr)
+    layoutHeld_ = from.x != to.x; // the body keeps the final layout while the drawn edge travels
+    heightGlide_->beginSize(
+        from, to,
+        [safeThis] {
+            if (safeThis != nullptr && safeThis->layoutHeld_)
+                safeThis->owner.notifyModuleContentChanged();
+        },
+        [safeThis] {
+            if (safeThis == nullptr)
+                return;
+            if (std::exchange(safeThis->layoutHeld_, false))
+                safeThis->resized();
             safeThis->owner.handleModuleResized(safeThis.getComponent());
-    });
-    if (to < from)
-        owner.handleModuleResized(this); // drawn at the old height: only the routings go now
+        });
+    if (to.x < from.x || to.y < from.y)
+        owner.handleModuleResized(this); // drawn at the old size: only the routings go now
     return true;
 }
 
@@ -213,7 +239,8 @@ int ModuleComponent::getInputPortColumns() const {
     // floor on the card height before any control is placed. Keyed off the DRAWN jack count
     // (a knob-bound jack draws no gutter row, so it must not count towards this threshold)
     // rather than the type so a future high-jack module gets the same treatment for free.
-    if (getWidth() >= synth::LayoutUtil::kDoubleWidth)
+    // The EQ's curve fills the space between its two gutters, so its jacks stay one column and the card grows instead.
+    if (getWidth() >= synth::LayoutUtil::kDoubleWidth && getType(module) != ModuleType::ParametricEQ)
         if ((int)drawnInputJackIndices().size() > 10)
             return 2;
     return 1;
@@ -277,6 +304,8 @@ int ModuleComponent::layoutBlocksAboveBody(int y, int contentX, int contentW, in
     // master Level) stays the last thing, bottom right, as on every other card ---
     if (instrumentChrome_ != nullptr)
         y = instrumentChrome_->layoutAfterChrome(y, contentX, contentW, apply);
+    if (apply)
+        placeEnvelopeGraphToggle(y, contentX, contentW);
     return y;
 }
 
@@ -306,52 +335,32 @@ void ModuleComponent::layoutHeldBlocks() {
 }
 
 // The panel Show Scope opens (the toggle is a chip in the card header; the Filter's Show Response / Spectrum are icons
-// on its picture). On a card whose layout has a footer row, the toggles are pills in that row, under the open panels.
+// on its picture, the ADSR's Show Envelope Graph one above its graph).
 int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool apply, bool applyFooter) {
-    // The toggles are pills in the footer row, or (a lane card) at the right end of the mode row.
-    const bool inModeRow = cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow();
-    const bool footer = (cardBody_ != nullptr && cardBody_->hasFooter()) || inModeRow;
-    if (envelopeGraphToggle && !footer) {
-        if (apply)
-            envelopeGraphToggle->setBounds(contentX, y, contentW, kRowHeight);
-        y += kRowHeight + 2;
-    }
+    const bool footer = cardBody_ != nullptr && cardBody_->hasFooter();
+    const bool footerOrModeRow = footer || (cardBody_ != nullptr && cardBody_->hasModeRow());
 
     // The panels below fade in and out and take their height in step (blockHeight), so what is under them slides.
     // With a footer there is no toggle row above a block, so a gap keeps it off the knob value labels above; a block
     // under another block already has the gap that block leaves.
     bool blockAbove = lfoCurveEditor != nullptr && lfoCurveEditor->isVisible();
-    const auto gapAfterControls = [&] { return synth::cardbody::gapUnderBodyControls(!footer || blockAbove); };
+    const auto gapAfterControls = [&] { return synth::cardbody::gapUnderBodyControls(!footerOrModeRow || blockAbove); };
     if (morphCard_ != nullptr)
         y = morphCard_->layout(y, contentX, contentW, apply, gapAfterControls());
 
     if (scopeComponent && scopeComponent->isVisible()) {
-        // The panel is the first thing under the controls unless a toggle row (the ADSR's graph row, the morph card's
-        // edit row) or another block already sits above it.
-        const bool rowAbove = blockAbove || (envelopeGraphToggle && !footer) ||
-                              (morphCard_ != nullptr && morphCard_->getEditButton().isVisible());
+        // The panel is the first thing under the controls unless a toggle row (the morph card's edit row) or another
+        // block already sits above it.
+        const bool rowAbove = blockAbove || (morphCard_ != nullptr && morphCard_->getEditButton().isVisible());
         y += blockHeight(scopeFade_, synth::cardbody::gapUnderBodyControls(rowAbove));
         if (apply)
             scopeComponent->setBounds(contentX, y, contentW, blockHeight(scopeFade_, 100));
         y += blockHeight(scopeFade_, 100);
     }
 
-    if (footer && !inModeRow)
-        y = cardBody_->layoutFooter(y, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), applyFooter,
-                                    footerChromeToggles(/*visibleOnly*/ true));
+    if (footer)
+        y = cardBody_->layoutFooter(y, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), applyFooter, {});
     return y;
-}
-
-// The Show Morph Map and Show Curve pills are not here: they sit in their own row under Edit shapes (MorphShapesCard).
-std::vector<juce::ToggleButton*> ModuleComponent::footerChromeToggles(bool visibleOnly) const {
-    std::vector<juce::ToggleButton*> toggles;
-    // The Filter's Show Response and Show Spectrum are icons on its picture, not pills.
-    const bool pictureIcons = freqResponseComponent != nullptr;
-    for (auto* toggle : {envelopeGraphToggle.get(), pictureIcons ? nullptr : freqResponseToggle.get(),
-                         pictureIcons ? nullptr : spectrumToggle.get()})
-        if (toggle != nullptr && (!visibleOnly || toggle->isVisible()))
-            toggles.push_back(toggle);
-    return toggles;
 }
 
 // The folded More row opens under a modulation cable, so a hidden parameter's knob can still take it.
@@ -493,6 +502,32 @@ std::optional<juce::Point<float>> ModuleComponent::foldedJackCentre(int destChan
     return std::nullopt;
 }
 
+// The Sampler handle `target` drives, shown or not; null for any other target.
+const juce::Slider* ModuleComponent::handleFor(const ModulationTarget& target) const {
+    const auto* mb = dynamic_cast<const ModuleBase*>(module);
+    const auto* param = mb != nullptr ? mb->parameterForModTarget(target) : nullptr;
+    const int si = param != nullptr ? sliderParams.indexOf(const_cast<juce::RangedAudioParameter*>(param)) : -1;
+    return si >= 0 ? dynamic_cast<const synth::ui::SampleRegionHandle*>(sliders[si]) : nullptr;
+}
+
+// The control that brings a Sampler handle back: the Mode row's Sample segment in Instrument mode, else (no sample
+// yet) Load Sample. Null when it is not on the card.
+juce::Component* ModuleComponent::parkedHandleControl() const {
+    auto* chrome = dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome());
+    if (chrome == nullptr)
+        return nullptr;
+    juce::Component* control = &chrome->getLoadSampleButton();
+    if (chrome->isInstrumentMode()) {
+        auto* mode = cardBody_ != nullptr
+                         ? dynamic_cast<synth::ui::CardSegmentedSwitch*>(cardBody_->findWidget("playMode"))
+                         : nullptr;
+        control = mode != nullptr ? mode->getSegment(SamplerModule::kModeSample) : nullptr;
+    }
+    const bool onCard = control != nullptr && control->isVisible() &&
+                        (control->getParentComponent() == this || control->getParentComponent()->isVisible());
+    return onCard ? control : nullptr;
+}
+
 // The knob `target` binds, shown or not, when it sits in a tab section; null for any other target. Only a bound
 // parameter is looked up (every tabbed knob has one).
 const juce::Slider* ModuleComponent::tabbedKnobFor(const ModulationTarget& target) const {
@@ -533,6 +568,8 @@ juce::String ModuleComponent::parkedName(int slot) const {
                 return tab->getButtonText();
         if (auto* kit = dynamic_cast<DrumKitModule*>(module); kit != nullptr)
             return kit->pad(padIndexOf(target.paramId)).name;
+        if (auto* chrome = dynamic_cast<synth::ui::SamplerChrome*>(getInstrumentChrome()))
+            return chrome->isInstrumentMode() ? "Sample" : "Load Sample";
     }
     return {};
 }
@@ -546,6 +583,8 @@ juce::Component* ModuleComponent::parkedFocusFallback(int slot) const {
             return cardBody_->tabStripOf(*knob);
         if (auto* chrome = dynamic_cast<synth::ui::DrumKitChrome*>(getInstrumentChrome()))
             return &chrome->getPads().grid();
+        if (handleFor(target) != nullptr)
+            return parkedHandleControl();
     }
     return nullptr;
 }
@@ -567,6 +606,10 @@ juce::Component* ModuleComponent::revealParkedKnob(int destChannel) {
             chrome->getPads().grid().pick(padIndexOf(target.paramId), false);
             return padKnobForTarget(target).slider;
         }
+        // A Sampler handle is off the wave only for want of a sample or in Instrument mode: neither is a view to
+        // switch, so the control its dot sits on takes the keys.
+        if (handleFor(target) != nullptr)
+            return parkedHandleControl();
     }
     return nullptr;
 }

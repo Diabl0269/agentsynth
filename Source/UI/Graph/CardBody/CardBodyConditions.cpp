@@ -276,7 +276,7 @@ void CardBody::applyVisibility() {
         const bool folded = inMore.count(i) > 0;
         const bool governed = folded || item.swapGroup >= 0 || plan_.isTabbed(i) || ruleHidden.count(i) > 0 ||
                               (item.section >= 0 && plan_.sections[(size_t)item.section].visibleWhen.has_value());
-        bool visible = folded ? moreUnfolded_ : plan_.isOnCard(i) && item.shown;
+        bool visible = folded ? moreUnfolded_ && item.shown : plan_.isOnCard(i) && item.shown;
         if (item.kind == CardBodyItem::Kind::View)
             visible = visible && item.open; // a view the card's toggle closed stays closed
         const bool dims = item.when.has_value() || dimmable.count(i) > 0;
@@ -285,7 +285,8 @@ void CardBody::applyVisibility() {
             return rule.item == i && rule.disabledHint.isNotEmpty();
         });
         // A fade owns its controls while it runs (More row, a conditional section).
-        const bool faded = (folded && fadeOwnsMore()) || fadeOwnsSection(item.section);
+        // (a More control a rule has taken out is not the row's fade's to hide)
+        const bool faded = (folded && item.shown && fadeOwnsMore()) || fadeOwnsSection(item.section);
         for (auto* component : {item.widget, item.label}) {
             if (component == nullptr)
                 continue;
@@ -312,8 +313,10 @@ void CardBody::applyVisibility() {
     for (int s = 0; s < (int)plan_.sections.size(); ++s)
         if (const auto& section = plan_.sections[(size_t)s]; section.divider != nullptr && !fadeOwnsSection(s))
             section.divider->setVisible(section.visible);
-    if (moreButton_ != nullptr)
+    if (moreButton_ != nullptr) {
         moreButton_->setUnfolded(moreUnfolded_);
+        moreButton_->setHiddenCount(shownMoreCount());
+    }
 }
 
 void CardBody::applyDimHints() {
@@ -422,6 +425,15 @@ void CardBody::refreshConditions() {
     // A plain section that comes or goes fades (it is no swap): one going stays laid out until it has faded out, then
     // the card closes up; one coming is laid out at once and fades in. Everything else swaps or lands as before.
     beginSectionFades(sectionWasVisible);
+    if (moreFade_.isAttached() && shownMoreCount() != moreFadeCount_) {
+        // A rule changed what the row holds while it was opening or folding: land that first.
+        if (moreFade_.isFading()) {
+            moreFade_.get()->snapTo(moreUnfolded_);
+            host_->updateLayout();
+            finishMoreResize();
+        }
+        attachMoreFade();
+    }
     // When nothing but fading-out sections flipped, the card stays exactly as it is until they have gone.
     bool onlyLeaving = !startingSections_.empty();
     for (int s = 0; s < (int)plan_.sections.size(); ++s)

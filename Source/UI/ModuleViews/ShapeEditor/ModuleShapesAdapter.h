@@ -6,6 +6,7 @@
 #include "AppUndoManager.h"
 #include "Modules/ModuleBase.h"
 #include "ShapeListAdapter.h"
+#include <span>
 
 namespace synth::ui {
 
@@ -14,12 +15,14 @@ public:
     /** `undo` may be null (no undo steps). The module and graph must outlive the adapter. */
     ModuleShapesAdapter(ModuleBase& module, AppUndoManager* undo, juce::AudioProcessorGraph& graph,
                         juce::AudioProcessorGraph::NodeID nodeId, juce::String moduleName);
+    ~ModuleShapesAdapter() override;
 
     void beginEdit() override;
     void endEdit() override;
 
     bool isRestoring() const override { return undo_ != nullptr && undo_->isRestoring(); }
     int restoreSerial() const override { return undo_ != nullptr ? undo_->getRestoreSerial() : 0; }
+    void applyAsRestore(const std::function<void()>& edit) override;
 
     bool hasCursor() const override { return true; }
     juce::Point<float> getCursor() const override;
@@ -27,10 +30,12 @@ public:
     void beginCursorGesture() override;
     void endCursorGesture() override;
     bool is3D() const override;
-    float getCursorDepth() const override;
-    void setCursorDepth(float depth) override;
-    void beginDepthGesture() override;
+    float getCursorDepth(int axis = 0) const override;
+    void setCursorDepth(float depth, int axis = 0) override;
+    void beginDepthGesture(int axis = 0) override;
     void endDepthGesture() override;
+    unsigned directionsOn() const override;
+    void setDirectionOn(int direction, bool on) override;
 
     /** The name the window title carries; the card refreshes it before opening. */
     void setModuleName(juce::String name) { moduleName_ = std::move(name); }
@@ -43,6 +48,8 @@ protected:
     juce::String moduleName_;
 
 private:
+    void endParameterGestures(std::span<const char* const> ids);
+
     juce::ApplicationProperties* appProperties_ = nullptr;
     AppUndoManager* undo_;
     juce::AudioProcessorGraph& graph_;
@@ -51,6 +58,11 @@ private:
     bool editOpen_ = false;
     bool cursorGestureOpen_ = false;
     bool depthGestureOpen_ = false;
+    int depthAxis_ = 0; // the hidden axis the open depth gesture is on
+    // AppUndoManager::Gesture each, while that gesture is open
+    std::shared_ptr<void> cursorUndo_;
+    std::shared_ptr<void> depthUndo_;
+    juce::AudioProcessorGraph::Node::Ptr gestureNode_; // keeps the module alive while either gesture is open
 };
 
 } // namespace synth::ui

@@ -1,6 +1,7 @@
 #include "AppLookAndFeel.h"
 #include "AppLookAndFeelInternal.h"
 #include "TestMode/AutomationHiding.h"
+#include "UI/Theme/PopoverTheme.h"
 #include "UI/Theme/ReadableText.h"
 
 namespace synth::theme {
@@ -41,6 +42,7 @@ void AppLookAndFeel::applyTheme(const Theme& newTheme) {
         (theme.type.uiFamily != newTheme.type.uiFamily) || (theme.type.monoFamily != newTheme.type.monoFamily);
 
     theme = newTheme;
+    popoverTheme_ = popoverThemeOf(theme);
     // Process-wide, so a look-and-feel built later at a freed one's address never repeats its serial.
     static std::uint64_t lastSerial = 0;
     themeSerial_ = ++lastSerial;

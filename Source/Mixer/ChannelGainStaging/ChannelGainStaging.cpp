@@ -127,17 +127,6 @@ double filePeakDb(const juce::File& file) {
     return peak > 0.0f ? 20.0 * std::log10((double)peak) : kSilentDb;
 }
 
-double gainDbOf(juce::AudioProcessorGraph& graph, NodeID id) {
-    auto* node = graph.getNodeForId(id);
-    if (node == nullptr)
-        return 0.0;
-    for (auto* param : node->getProcessor()->getParameters())
-        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
-            ranged != nullptr && ranged->paramID == "gain")
-            return (double)ranged->convertFrom0to1(ranged->getValue());
-    return 0.0;
-}
-
 } // namespace
 
 std::vector<BeatWindow> planWindows(const TimelineDoc& doc, const WindowOptions& options) {
@@ -177,6 +166,36 @@ std::set<NodeID> channelStripIds(const juce::AudioProcessorGraph& graph) {
     return ids;
 }
 
+synth::BounceOptions measureOptions(const BeatWindow& window) {
+    BounceOptions options;
+    options.startBeat = window.startBeat;
+    options.endBeat = window.endBeat;
+    options.tailSeconds = kRenderTailSeconds;
+    options.sampleRate = 44100.0;
+    options.blockSize = 512;
+    options.bitDepth = 32;
+    options.numChannels = 2;
+    return options;
+}
+
+void accumulatePeak(const synth::StemResult& result, int s, std::map<NodeID, double>& loudest) {
+    if (!result.ok || s >= result.stemFiles.size() || s >= (int)result.stemStrips.size())
+        return;
+    auto& peak = loudest.try_emplace(result.stemStrips[(size_t)s], kSilentDb).first->second;
+    peak = std::max(peak, filePeakDb(result.stemFiles[s]));
+}
+
+double faderDb(const juce::AudioProcessorGraph& graph, NodeID id) {
+    auto* node = graph.getNodeForId(id);
+    if (node == nullptr)
+        return 0.0;
+    for (auto* param : node->getProcessor()->getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
+            ranged != nullptr && ranged->paramID == "gain")
+            return (double)ranged->convertFrom0to1(ranged->getValue());
+    return 0.0;
+}
+
 std::vector<ChannelPeak> measureChannelPeaks(AudioEngine& engine, const std::vector<BeatWindow>& windows) {
     // The render plays the song, so automation lanes and modulation move parameters; put every one back afterwards so
     // measuring never changes the project.
@@ -198,21 +217,10 @@ std::vector<ChannelPeak> measureChannelPeaks(AudioEngine& engine, const std::vec
     const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
                             .getChildFile("agentsynth-gain-staging-" + juce::Uuid().toString());
     for (size_t i = 0; i < windows.size(); ++i) {
-        BounceOptions options;
-        options.startBeat = windows[i].startBeat;
-        options.endBeat = windows[i].endBeat;
-        options.tailSeconds = kRenderTailSeconds;
-        options.sampleRate = 44100.0;
-        options.blockSize = 512;
-        options.bitDepth = 32;
-        options.numChannels = 2;
-        const auto result = StemExporter::exportStems(engine, folder.getChildFile(juce::String((int)i)), options);
-        if (!result.ok)
-            continue;
-        for (int s = 0; s < result.stemFiles.size() && s < (int)result.stemStrips.size(); ++s) {
-            auto& peak = loudest.try_emplace(result.stemStrips[(size_t)s], kSilentDb).first->second;
-            peak = std::max(peak, filePeakDb(result.stemFiles[s]));
-        }
+        const auto result =
+            StemExporter::exportStems(engine, folder.getChildFile(juce::String((int)i)), measureOptions(windows[i]));
+        for (int stem = 0; stem < result.stemFiles.size(); ++stem)
+            accumulatePeak(result, stem, loudest);
     }
     folder.deleteRecursively();
     std::vector<ChannelPeak> peaks;
@@ -250,7 +258,7 @@ std::vector<Trim> planChannelTrims(AudioEngine& engine, const TimelineDoc& doc, 
     engine.publishTimeline(doc);
     auto& graph = engine.getGraph();
     return planTrims(
-        measureChannelPeaks(engine, windows), only, [&graph](NodeID id) { return gainDbOf(graph, id); }, targetPeakDb);
+        measureChannelPeaks(engine, windows), only, [&graph](NodeID id) { return faderDb(graph, id); }, targetPeakDb);
 }
 
 } // namespace synth::gainstaging

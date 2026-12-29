@@ -13,6 +13,7 @@
 #include "Branding.h"
 #include "PlanRig.h"
 #include "SongChatRig.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponentCardReply.h"
 #include "UI/Assistant/AIChatComponent/AIChatNotice.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
@@ -608,4 +609,89 @@ TEST_F(AIChatComponentTest, HostedModeHasNoModelBoxAndSaysItInTheGreeting) {
     for (auto* c : local.chat->getChildren())
         if (auto* box = dynamic_cast<juce::ComboBox*>(c))
             EXPECT_TRUE(box->isVisible());
+}
+
+TEST_F(AIChatComponentTest, AUsedUpTrialAsksToSignInAndSendsTheSameRequestOnceAfter) {
+    NoticeRig rig;
+    rig.failWith(ErrorKind::TrialExhausted, 402);
+    rig.send(kRequest);
+    auto* notice = rig.notice(Kind::signInContinue);
+    ASSERT_NE(notice, nullptr);
+    EXPECT_EQ(notice->primaryButtonForTesting().getButtonText(), "Sign in");
+    EXPECT_EQ(notice->notice().smallText(), "the server said no Your request is sent again once you are signed in.");
+    EXPECT_EQ(rig.userBubbles(kRequest), 1);
+    rig.press(notice->primaryButtonForTesting());
+    EXPECT_EQ(rig.signInPresses, 1);
+
+    const auto sent = rig.provider->capabilityCalls.size();
+    rig.provider->failure = {};
+    rig.signIn();
+    EXPECT_EQ(rig.provider->capabilityCalls.size(), sent + 1);
+    EXPECT_EQ(rig.userBubbles(kRequest), 1) << "the resend adds no second bubble";
+    EXPECT_EQ(rig.notice(Kind::signInContinue), nullptr);
+}
+
+TEST_F(AIChatComponentTest, ARequestResentAfterATrialSignInKeepsTheCardItRepliedTo) {
+    NoticeRig rig;
+    rig.send(kRequest);
+    auto& reply = rig.chat->cardReplyForTesting();
+    const auto card = reply.idAt(rig.chat->getMessageCountForTesting() - 1);
+    rig.failWith(ErrorKind::TrialExhausted, 402);
+    reply.begin(card);
+    rig.send("make it darker still");
+    ASSERT_NE(rig.notice(Kind::signInContinue), nullptr);
+    const auto sent = rig.provider->capabilityPrompts.size();
+    rig.provider->failure = {};
+    rig.signIn();
+    ASSERT_EQ(rig.provider->capabilityPrompts.size(), sent + 1);
+    EXPECT_TRUE(rig.provider->capabilityPrompts[sent].startsWith("[Reply to earlier card: "))
+        << rig.provider->capabilityPrompts[sent];
+}
+
+TEST_F(AIChatComponentTest, TryAgainSendsOnceWithNoSecondBubble) {
+    NoticeRig rig;
+    rig.failWith(ErrorKind::Network);
+    rig.send(kRequest);
+    auto* notice = rig.notice(Kind::failed);
+    ASSERT_NE(notice, nullptr);
+    const auto sent = rig.provider->capabilityCalls.size();
+    rig.provider->failure = {};
+    rig.press(notice->primaryButtonForTesting());
+    EXPECT_EQ(rig.provider->capabilityCalls.size(), sent + 1);
+    EXPECT_EQ(rig.userBubbles(kRequest), 1);
+}
+
+// Signed out, another build could only fail again: Build again asks to sign in first and sends nothing.
+TEST_F(AIChatComponentTest, BuildAgainWhileSignedOutAsksToSignInAndSendsNothing) {
+    NoticeRig rig;
+    rig.planThenSignOut();
+    rig.signIn();
+    rig.planCard()->pressBuildForTesting();
+    ASSERT_TRUE(synth::test::waitUntil([&] { return rig.buildCard() != nullptr; }));
+    rig.signOut();
+    synth::AIProvider::AIResponse used;
+    used.error = {ErrorKind::TrialExhausted, "Error: the server said no"};
+    auto finished = std::move(rig.provider->onFinished);
+    rig.provider->onFinished = nullptr;
+    finished(used);
+    NoticeRig::settle();
+    ASSERT_NE(rig.buildCard(), nullptr);
+    ASSERT_TRUE(rig.buildCard()->buildAgainShownForTesting());
+    rig.press(rig.buildCard()->buildAgainButtonForTesting());
+    EXPECT_EQ(rig.signInPresses, 1);
+    EXPECT_EQ(rig.buildsSent(), 1);
+    ASSERT_NE(rig.planCard(), nullptr);
+    EXPECT_EQ(rig.planCard()->buildButtonText(), "Sign in to create");
+}
+
+TEST_F(AIChatComponentTest, ATrialThatRanOutWhilePlanningAgainSaysToSignIn) {
+    NoticeRig rig;
+    rig.planThenSignOut();
+    rig.failWith(ErrorKind::TrialExhausted, 402);
+    rig.planCard()->chooseForTesting(2, rig.chat->getLastSongSessionForTesting()->detailIndex);
+    NoticeRig::settle();
+    const auto session = rig.chat->getLastSongSessionForTesting();
+    EXPECT_EQ(session->notice, "Your free trial is used up. Sign in to update the plan.");
+    EXPECT_TRUE(session->needsSignIn);
+    EXPECT_EQ(rig.planCard()->buildButtonText(), "Sign in to create");
 }

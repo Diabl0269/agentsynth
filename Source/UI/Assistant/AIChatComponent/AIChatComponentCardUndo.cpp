@@ -1,8 +1,11 @@
+#include "AI/PlanRejectionReasons.h"
 #include "AI/PlanRevert/PlanRevert.h"
-#include "AI/PlanRevert/PlanTrackRename.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentEditPlanCard.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
+#include "AIChatComponentPlacement.h"
+#include "AIChatComponentSteer.h"
 #include "CardActionRow.h"
 #include "CardUndoConflict.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
@@ -22,6 +25,8 @@ void AIChatComponent::rememberApplied(MessageData& data, const ProjectEditResult
     data.cardUndo = result.liveBefore != nullptr && result.liveAfter != nullptr
                         ? std::make_shared<CardUndoState>(CardUndoState{result.liveBefore, result.liveAfter})
                         : nullptr;
+    if (data.cardUndo != nullptr)
+        editWatch_->changedByCard(*data.cardUndo);
     // The card follows Cmd+Z and Shift+Cmd+Z for as long as the chat lives; the hook is made once the first card needs
     // it.
     if (undoSettledHook_ == nullptr)
@@ -58,6 +63,7 @@ void nameLikeTheRows(std::vector<planrevert::Conflict>& conflicts, const std::ve
 
 CardUndoHooks AIChatComponent::cardUndoHooks(size_t index) {
     CardUndoHooks hooks;
+    hooks.meter = aiService.tempoMap();
     hooks.canUndo = [this, index] {
         return index < messages.size() && messages[index].cardUndo != nullptr && messages[index].cardUndo->usable();
     };
@@ -96,12 +102,14 @@ bool AIChatComponent::restoreCard(size_t index, bool putBack, bool keepMine) {
     const auto result = aiService.restorePlanSnapshot(planrevert::PlanSnapshot::fromVar(target));
     juce::Logger::writeToLog(juce::String(putBack ? "Edit plan apply again: " : "Edit plan undo: ") +
                              (result.ok ? juce::String("done") : result.message));
-    if (result.ok)
+    if (result.ok) {
+        if (const auto after = aiService.capturePlanSnapshot(); after.has_value())
+            editWatch_->changedByCard({std::make_shared<const planrevert::PlanSnapshot>(*current),
+                                       std::make_shared<const planrevert::PlanSnapshot>(*after)});
         return true;
-    messages.push_back({"assistant",
-                        juce::String("Could not ") + (putBack ? "apply this change again: " : "undo this change: ") +
-                            (result.message.isNotEmpty() ? result.message : juce::String("unknown error")),
-                        ""});
+    }
+    const auto* leadIn = putBack ? "Could not apply this change again" : "Could not undo this change";
+    messages.push_back({"assistant", planrejection::couldNot(leadIn, result.message), ""});
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
     juce::MessageManager::callAsync([safeThis] {
         if (auto* self = safeThis.getComponent())
@@ -115,21 +123,15 @@ bool AIChatComponent::restoreCard(size_t index, bool putBack, bool keepMine) {
 bool AIChatComponent::applyEditPlanAgain(size_t index) {
     if (index >= messages.size() || isWaitingForResponse)
         return false;
-    std::vector<juce::String> existing;
-    if (const auto* doc = aiService.getTimelineDoc())
-        for (const auto& track : doc->getTracks())
-            existing.push_back(track.name);
-    const auto renamed = planrevert::renameClashingTracks(juce::JSON::parse(messages[index].planJson), existing);
-    const auto result = aiService.applyProjectEdit(renamed.plan);
+    const auto [result, added] = placing_->applyAgain(messages[index]);
     juce::Logger::writeToLog("Edit plan apply again: " + (result.ok ? juce::String("applied") : result.message));
     recordApplied(messages[index], result);
     juce::String text;
     if (result.ok) {
         rememberApplied(messages[index], result);
-        text = planrevert::addedOnTopNotice(renamed);
+        text = added;
     } else {
-        text = "Could not apply this edit plan again: " +
-               (result.message.isNotEmpty() ? result.message : juce::String("unknown error"));
+        text = planrejection::couldNot("Could not apply this edit plan again", result.message);
     }
     if (text.isNotEmpty()) {
         messages.push_back({"assistant", text, ""});
@@ -148,6 +150,7 @@ void AIChatComponent::refreshCardPhases() {
     if (!current.has_value())
         return;
     for (size_t i = 0; i < messages.size(); ++i) {
+        steer_->followUndo(i, *current);
         const auto& held = messages[i].cardUndo;
         if (held == nullptr || !held->usable())
             continue;
@@ -170,7 +173,10 @@ void AIChatComponent::refreshCardPhases() {
 
 void AIChatComponent::dropCardSnapshots() {
     editVersions_->dropSnapshots();
+    editWatch_->dropSnapshots();
     for (size_t i = 0; i < messages.size(); ++i) {
+        if (messages[i].song != nullptr)
+            steer_->dropSnapshots(*messages[i].song);
         if (messages[i].cardUndo == nullptr)
             continue;
         messages[i].cardUndo.reset();

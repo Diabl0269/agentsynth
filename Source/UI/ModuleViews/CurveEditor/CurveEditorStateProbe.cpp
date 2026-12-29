@@ -21,11 +21,14 @@ public:
     void addTestModeState(juce::DynamicObject& into) const override {
         const auto& model = editor_.getModel();
         juce::StringArray xs, ys;
+        int smooth = 0;
         for (int i = 0; i < model.getNumNodes(); ++i) {
             xs.add(juce::String(model.getNode(i).x, 2));
             ys.add(juce::String(model.getNode(i).y, 2));
+            smooth += model.getNode(i).smooth ? 1 : 0;
         }
         into.setProperty("points", model.getNumNodes());
+        into.setProperty("smoothPoints", smooth);
         into.setProperty("selected", (int)editor_.getSelectedIndices().size());
         into.setProperty("cursor", editor_.getSelectedIndex());
         const auto order = editor_.stackOrder();

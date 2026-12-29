@@ -3,6 +3,7 @@
 // shape of the right kind is skipped.
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include "Project/SafeFileWrite.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <cmath>
@@ -179,7 +180,7 @@ ShapeLibrary::SaveResult ShapeLibrary::save(ShapeKind kind, const juce::String& 
     obj->setProperty("kind", kindWord(kind));
     obj->setProperty("name", storedName);
     obj->setProperty("curve", sane.toVar());
-    if (!file.replaceWithText(juce::JSON::toString(juce::var(obj))))
+    if (!writeTextSafely(file, juce::JSON::toString(juce::var(obj))))
         return SaveResult::Failed;
     listeners_.call([](Listener& l) { l.shapeLibraryChanged(); });
     return existed ? SaveResult::Replaced : SaveResult::Saved;

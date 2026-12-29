@@ -43,7 +43,7 @@ Two consequences worth stating explicitly:
 
 The timeline shows this layering directly: every CV routing into an automated parameter's jack is a
 **modulator row** under its automation lane, and the lane's "..." menu adds an LFO cabled into that
-jack in one step ([timeline/automation.md](../timeline/automation.md#modulators)).
+jack in one step ([timeline/modulators.md](../timeline/modulators.md#modulators)).
 
 ### Recording a knob
 
@@ -527,7 +527,7 @@ The drag itself goes through `GraphEditor::beginModAmountGesture()` /
 `adjustModAmount(attenuverterNodeID, delta)` / `commitModAmountGesture()`
 (`GraphEditorModAmount.cpp`) — the SAME path the cable's own midpoint amount knob
 (`docs/layout/cables.md`) has always used, so the two gestures can never diverge: same delta/clamp
-math, same undo shape (`captureBeforeState` on the first mouseDown, `pushSnapshotFromCapture` on
+math, same undo shape (`beginGesture` on the first mouseDown, `endGesture` on
 mouseUp).
 
 ### A target binds to its parameter, never to a label
@@ -695,14 +695,12 @@ the arrows keep working.
   macro ports are minted where a macro boundary is crossed. The new routing starts at +25 percent
   (`kModDotNewSourceDepth`); the cable, its depth and any ports are ONE undo step. The list folds and the new row grows
   in selected (and chosen for a later dot drag).
-* **Pick on canvas.** The right half puts a transparent layer over the graph canvas (`ModDotCanvasPicker`, a child of
-  the `GraphEditor`; `PickTargetOverlay` is keyed to MIDI controls and parented on the main window, so it does not
-  fit). The module card under the pointer is outlined when it can be a source (not the knob's own card, not a source
-  already on the knob); a press on it adds it exactly as picking it from the list would (its first modulation output,
-  +25 percent, one undo step) and ends the mode; a press on anything else leaves the mode on. The mouse wheel still
-  scrolls the canvas. Esc, or the half again, ends it; so does the canvas being rebuilt
-  (`GraphEditor::onBeforeDetachAllModuleComponents` also ends it, through `ModDotController::endCanvasPick`). Picking
-  with the pointer has no keyboard equivalent by nature; the list is the keyboard path.
+* **Pick on canvas.** The right half puts the [shared pick layer](../layout/cables.md#picking-on-the-canvas) over the
+  canvas (`ModDotCanvasPicker`). A press on an output jack adds that output; a press on a module adds its only free
+  output, or its only free modulation output, and a module that leaves a choice lists its outputs at the pointer. The new
+  source starts at +25 percent, one undo step, its row selected, and the panel stays open. The knob's own card and
+  sources already on it cannot be picked. Esc, the half again or the canvas being rebuilt
+  (`ModDotController::endCanvasPick`) ends it. The Add source list is the keyboard path to the same outputs.
 * **Remove** goes through the same path as the timeline's "Remove modulator" (`ModDotController::host.removeModulator`,
   set by `MainComponent` to `removeModulator`): the routing and its amount lane go in one undo step, the ports it
   crossed are swept, and removing an LFO's last destination asks first (Remove LFO, Keep module or Cancel, with a
@@ -727,9 +725,9 @@ the arrows keep working.
   shows the lane of the knob's parameter, where its modulator rows sit. A parameter with no lane gets one the way
   "Automate" makes it (`automateParameter`, one undo step); the view scrolls to the lane row, not to the single
   modulator row under it. A MIDI clip open in the timeline (piano roll) is closed first, so the lanes are showing.
-* **Closing and keys.** A press outside closes it, the edits already applied. Esc steps back: it stops a canvas pick,
-  then clears the search, then folds the list, then closes; focus moves into the panel on open and back to the dot's
-  button on close. Up and Down walk the rows, the split button and (with the list open) the group headers and source
+* **Closing and keys.** A press outside closes it, the edits already applied. Esc steps back: it closes a
+  row's curve box, then the pick's choice list, stops a canvas pick, clears the search, folds the list, then closes;
+  focus moves into the panel on open and back to the dot's button on close. Up and Down walk the rows, the split button and (with the list open) the group headers and source
   rows; Left and Right on an amount bar step 1 percent (Shift 10), each key press one undo step; on a group header Left
   folds, Right unfolds, Return toggles.
 * **Accessibility.** Every control has a keyboard stop with the accent focus ring, a name and a tooltip: the bar is a
@@ -740,7 +738,8 @@ the arrows keep working.
   `Tests/UI/Accessibility/AccessibilityCoverageTests.cpp`.
 * **Where it lives.** The panel and its parts are `ModDotPopover` (+ `ModDotPanelFrame`, `ModDotPanelGeometry`),
   `ModDotSourcesPage` (+ `ModDotSourceRow`, `ModDotAmountBar`; the shared `SplitButton`), `ModDotAddSourcePage` (+
-  `ModDotAddSourceParts`) and `ModDotCanvasPicker`; `ModDotController` opens it (`popoverLauncher` is the seam a
+  `ModDotAddSourceParts`) and `ModDotPopoverPick`, which runs the canvas pick (`ModDotCanvasPicker` with the shared
+  `CanvasPick/` pointer label, choice list and veil); `ModDotController` opens it (`popoverLauncher` is the seam a
   headless test uses instead of a real window) and follows the graph with it open on the editor's tick. Motion:
   [animation.md](../layout/animation.md#what-moves-and-how).
 
@@ -935,7 +934,7 @@ static float modulateNormalised(const juce::RangedAudioParameter&, float base, f
 modulated this way rings exactly as far as it moves, and a bipolar LFO through a full-depth
 attenuverter swings the knob across its whole travel. `base` is the module's current base value:
 the smoothed value for a parameter the module ramps (Compressor Threshold, Chorus Centre Delay),
-`*param` for one it does not.
+`*param` for one it does not. Some knobs sweep by a law of their own: [CV laws](modulation-cv-laws.md).
 
 The read is **once per block** (`blockCV` takes the block's first sample) for these jacks because
 every one of them lands in a per-block quantity — a `juce::dsp` setter, a smoothing target, a
@@ -954,7 +953,7 @@ The surfaces that expose a routing's depth, and what each one does:
 
 - **The timeline's amount lane.** Under an automation lane, a modulator row's band sets the same
   attenuverter `amount` (a vertical drag or Up/Down while it has no lane) or draws how it changes over the
-  song as an ordinary automation lane on that `amount` ([amount lane](../timeline/automation.md#amount-lane)).
+  song as an ordinary automation lane on that `amount` ([amount lane](../timeline/modulators.md#amount-lane)).
 - **Smart cables.** Every mono CV cable (an `AttenuverterChain` routing) renders a circular knob at
   the midpoint of its bezier curve. Drag up/down to sweep depth from -100% to +100%; double-click to
   delete the connection.

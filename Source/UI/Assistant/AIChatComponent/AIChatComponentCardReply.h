@@ -65,6 +65,10 @@ struct AIChatComponent::CardReply {
     /** The next request is asked on top of message `id` (0 for none, or when it is gone). */
     void setAnchor(std::int64_t id);
     std::int64_t anchorId() const noexcept { return anchor; }
+    /** The next request asks a question (set after setAnchor, which clears it): the anchored card is what it is about,
+     * or, with none, the song plan of message `waitingPlan` (0 for none), which is told to the model and otherwise left
+     *  alone. */
+    void setQuestion(bool question, std::int64_t waitingPlan);
     /** The text that goes to the model for `userText`: the context block of the anchored card first, when there is one.
      */
     juce::String modelText(const juce::String& userText);
@@ -107,6 +111,8 @@ struct AIChatComponent::CardReply {
 private:
     std::int64_t quoteId = 0;
     std::int64_t anchor = 0;
+    bool question = false;
+    std::int64_t waitingPlan = 0;
     std::int64_t hoverLit = 0;
     std::int64_t arrived = 0;                 // the card a link click landed on, until the hold ends
     std::array<std::int64_t, 3> litBefore_{}; // what the last syncLit lit, so only a change fades

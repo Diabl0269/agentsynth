@@ -31,23 +31,26 @@ float DrumMachineComponent::cellRadius(double stepBeats) const {
                                                           : synth::theme::themeOf(*this).metrics.cornerRadiusSmall;
 }
 
-std::vector<drumblocks::Block>
-DrumMachineComponent::restingBlocks(drumgrid::CellKey key, const drumgrid::CellHits& hits, double stepBeats) const {
+std::vector<drumblocks::Block> DrumMachineComponent::restingBlocks(drumgrid::CellKey key,
+                                                                   const drumgrid::CellHits& hits,
+                                                                   const synth::DrumCellGrid& cells) const {
     const auto* c = clip();
     const int row = rowOfPitch(static_cast<int>(key / 1000000));
-    const double start = static_cast<double>(key % 1000000) * stepBeats;
-    if (c == nullptr || row < 0 || stepBeats <= 0.0 || start >= c->lengthBeats)
+    const int step = static_cast<int>(key % 1000000);
+    const double start = cells.start(step);
+    if (c == nullptr || row < 0 || cells.step() <= 0.0 || start >= c->lengthBeats)
         return {};
-    const double shown = std::min(stepBeats, c->lengthBeats - start);
+    const double shown = std::min(cells.length(step), c->lengthBeats - start);
     const auto area = cellRectForSpan(row, start, shown).toFloat();
-    return drumblocks::layOut(hits, area.getX(), area.getWidth(), cellRadius(stepBeats), shown / stepBeats);
+    return drumblocks::layOut(hits, area.getX(), area.getWidth(), cellRadius(cells.step()), shown / cells.step(),
+                              barCutsIn(step, cells));
 }
 
 //==============================================================================
 // Called by rebuildCells with the cells as they were. A note keeps its block, wherever the new cells put it: the block
 // slides there from where it is drawn now. Its loudness eases only after an undo or redo. A note that joins a cell
 // whose other hits stay rises from nothing; a cell of new notes grows in as a whole instead (hit motion).
-void DrumMachineComponent::glideBlocks(const CellIndex& previous, double previousStepBeats) {
+void DrumMachineComponent::glideBlocks(const CellIndex& previous, const synth::DrumCellGrid& previousCells) {
     struct Was {
         drumgrid::CellKey cell = 0;
         synth::NoteId id;
@@ -56,7 +59,7 @@ void DrumMachineComponent::glideBlocks(const CellIndex& previous, double previou
     };
     std::unordered_map<std::int64_t, Was> before;
     for (const auto& [key, hits] : previous)
-        for (const auto& block : restingBlocks(key, hits, previousStepBeats))
+        for (const auto& block : restingBlocks(key, hits, previousCells))
             before[block.id.value] = {key, block.id, block.velocity, block.shape};
 
     const auto region = gridRegion().toFloat();
@@ -64,7 +67,7 @@ void DrumMachineComponent::glideBlocks(const CellIndex& previous, double previou
         return shape.getRight() >= region.getX() && shape.getX() <= region.getRight();
     };
     for (const auto& [key, hits] : cells_) {
-        const auto blocks = restingBlocks(key, hits, cellsStepBeats_);
+        const auto blocks = restingBlocks(key, hits, shownCells_);
         const auto old = gridChanged_ ? previous.end() : previous.find(key);
         // Restoring a linked clip can give its notes new ids: the same count of notes in the same cell are the same
         // hits.
@@ -112,12 +115,13 @@ void DrumMachineComponent::glideBlocks(const CellIndex& previous, double previou
 }
 
 // The empty cells under the blocks change with the step too: the old ones stay while the new ones fade in over them.
-void DrumMachineComponent::startGridFade(const CellIndex& previous, double previousStepBeats) {
-    fadingStepBeats_ = previousStepBeats;
+void DrumMachineComponent::startGridFade(const CellIndex& previous, const synth::DrumCellGrid& previousCells) {
+    focusStepIn_.reset(); // the step numbers in its keys now mean other cells
+    fadingCells_ = previousCells;
     fadingHits_.clear();
     for (const auto& [key, hits] : previous)
         fadingHits_.insert(key);
-    if (previousStepBeats > 0.0)
+    if (previousCells.step() > 0.0)
         blockTween_.retarget(kGridFadeKey, {1.0f, 0.0f, 0.0f, 0.0f}, {}, true);
 }
 
@@ -160,12 +164,15 @@ juce::Path DrumMachineComponent::paintCellBlocks(juce::Graphics& g, const CellPa
     const bool edged = !cell.dense && colourContrast(behind.overlaidWith(colour), behind) < kMinBlockContrast;
     const auto edge = readableOn(colour, behind, kMinBlockContrast);
     // Under the changed outline the fill pulls in so its soft edge hides beneath the outline's stroke.
-    const float inset = drumcell::changeFillInset(changedAmount(cell.key));
+    // A focused hit stands further in still, clear of the ring.
+    const float inset = std::max(drumcell::changeFillInset(changedAmount(cell.key)),
+                                 drumcell::focusInset(cell.area, focusStepIn_.amount(cell.key)));
     const auto area = cell.area.reduced(inset);
     const float bottom = area.getBottom();
     juce::Path all;
-    for (const auto& block : drumblocks::layOut(cell.hits, area.getX(), area.getWidth(),
-                                                std::max(0.0f, cell.radius - inset), cell.shownShare)) {
+    for (const auto& block :
+         drumblocks::layOut(cell.hits, area.getX(), area.getWidth(), std::max(0.0f, cell.radius - inset),
+                            cell.shownShare, barCutsIn(cell.step, cellGrid()))) {
         const auto shape = drumblocks::moved(block.shape, blockTween_.offsetFor(block.id.value));
         if (shape.getWidth() <= 0.0f)
             continue;
@@ -204,7 +211,7 @@ std::vector<drumblocks::Block> DrumMachineComponent::drawnBlocksForTest(int row,
     const int pitch = getLanePitch(row);
     if (pitch < 0)
         return {};
-    auto blocks = restingBlocks(drumgrid::cellKey(pitch, step), shownHits(pitch, step), getStepBeats());
+    auto blocks = restingBlocks(drumgrid::cellKey(pitch, step), shownHits(pitch, step), cellGrid());
     for (auto& block : blocks)
         block.shape = drumblocks::moved(block.shape, blockTween_.offsetFor(block.id.value));
     return blocks;

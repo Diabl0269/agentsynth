@@ -9,6 +9,7 @@
 // with plain events.
 
 #include "ModDotPalette.h"
+#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -17,7 +18,7 @@ namespace synth::ui {
 
 class FineDrag; // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
 
-class ModDotAmountBar final : public juce::Slider {
+class ModDotAmountBar final : public RestoreGlidingSlider {
 public:
     static constexpr float kStep = 0.01f;
     static constexpr float kShiftStep = 0.10f;

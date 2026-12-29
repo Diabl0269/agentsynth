@@ -2,6 +2,7 @@
 // mouse events, the buttons, Pick shape, the lane draw shapes, undo and Escape.
 #include "../../../TestWait.h"
 #include "../../Accessibility/TabOrderHelpers.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "Modules/Filter/CustomFilterShapes.h"
 #include "ShapeEditorTestHelpers.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -11,6 +12,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDrawStroke.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
@@ -635,7 +637,7 @@ TEST(MorphMapMenu, TheShapeWindowsDotMenuOpensBesideTheDotWithoutEdit) {
 
     map.mouseDown(rightPress(map, map.getDotCentre(dot)));
 
-    EXPECT_EQ(captured.items, (std::vector<std::string>{"Duplicate", "Rename", "Colour...", "Delete"}));
+    EXPECT_EQ(captured.items, (std::vector<std::string>{"Duplicate", "Rename", "Colour...", "Delete", "Four corners"}));
     EXPECT_TRUE(area.contains(map.localPointToGlobal(map.getDotCentre(dot)).roundToInt()));
     EXPECT_LT(area.getWidth(), map.getWidth() / 4) << "the old target was the whole map, under its bottom-left";
     EXPECT_EQ(editor.getSelected(), dot) << "the press selected the dot, so nothing is left for Edit to do";
@@ -889,4 +891,72 @@ TEST(MorphMapDepth, TurningDepthOnSlidesTheMarginOpenAndOffSlidesItShut) {
     rig.map.set3D(false);
     rig.map.stepDepthMotionForTest(MorphMap::kDepthMotionMs + 20.0);
     EXPECT_FLOAT_EQ(rig.map.getDepthReveal(), 0.0f);
+}
+
+namespace {
+
+/** Draws `samples` (curve x, level) with the pen and real mouse events; returns the preview at the last drag. */
+synth::LfoCustomWave drawWithMouse(ShapeListEditor& editor, const std::vector<juce::Point<double>>& samples) {
+    auto& curve = editor.getCurveEditor();
+    const auto mods = juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier);
+    const auto from = curve.pixelForDrawPoint(samples.front());
+    curve.mouseDown(makeCurveMouseEvent(curve, from, mods, false, from));
+    for (size_t i = 1; i < samples.size(); ++i)
+        curve.mouseDrag(makeCurveMouseEvent(curve, curve.pixelForDrawPoint(samples[i]), mods, true, from));
+    const auto preview = curve.getDrawGesture().result().curve;
+    curve.mouseUp(makeCurveMouseEvent(curve, curve.pixelForDrawPoint(samples.back()), mods, true, from));
+    return preview;
+}
+
+} // namespace
+
+// Regression test for FRO3301: a hand-drawn shape was thinned only, leaving dozens of straight-joined points.
+TEST(ShapeDrawFreePenWindow, TheReleaseWritesFewBentPointsNearThePreviewAsOneUndoStep) {
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    editor.setPen(DrawShape::Free);
+    const auto before = rig.adapter->getShapes()[0].curve;
+    const int serial = rig.undo.getEditSerial();
+    std::vector<juce::Point<double>> humps;
+    for (int i = 0; i < 160; ++i)
+        humps.push_back({i / 159.0, 0.5 + 0.35 * std::sin(i / 159.0 * 4.0 * juce::MathConstants<double>::pi)});
+
+    const auto preview = drawWithMouse(editor, humps);
+    const auto stored = rig.adapter->getShapes()[0].curve;
+
+    EXPECT_GT(preview.points.size(), 20u) << "the drag shows the cheap thinned line";
+    EXPECT_LE(stored.points.size(), 20u);
+    int bent = 0;
+    for (const auto& p : stored.points)
+        bent += std::abs(p.bend) > 0.0f ? 1 : 0;
+    EXPECT_GT(bent, 2) << "the bends reach the stored shape";
+    for (int i = 0; i < 400; ++i)
+        EXPECT_NEAR(stored.evaluate(i / 400.0f), preview.evaluate(i / 400.0f), 0.035f) << i;
+    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1);
+    rig.undo.undo();
+    EXPECT_EQ(rig.adapter->getShapes()[0].curve, before);
+}
+
+// Regression test for FRO2095: with the cap at 64 a dense stroke was thinned or cut short instead of kept whole.
+TEST(ShapeDrawFreePenWindow, ADenseZigzagKeepsEveryCornerAsOneUndoStep) {
+    ShapeRig rig;
+    ShapeListEditor editor(rig.adapter, 0);
+    editor.setPen(DrawShape::Free);
+    const auto before = rig.adapter->getShapes()[0].curve;
+    const int serial = rig.undo.getEditSerial();
+    std::vector<juce::Point<double>> zigzag{{0.0, 0.5}};
+    for (int i = 1; i <= 200; ++i)
+        zigzag.push_back({i / 200.0, i % 2 == 0 ? 0.3 : 0.7});
+
+    const auto preview = drawWithMouse(editor, zigzag);
+
+    const auto stored = rig.adapter->getShapes()[0].curve;
+    EXPECT_GT((int)preview.points.size(), 64) << "every corner of a zigzag is kept";
+    EXPECT_GT((int)stored.points.size(), 64) << "the release keeps them too";
+    EXPECT_LE((int)stored.points.size(), synth::LfoCustomWave::kMaxPoints);
+    for (const auto& corner : preview.points)
+        EXPECT_NEAR(stored.evaluate(juce::jmin(corner.x, 0.999999f)), corner.y, 0.02f) << "the corner at " << corner.x;
+    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1);
+    rig.undo.undo();
+    EXPECT_EQ(rig.adapter->getShapes()[0].curve, before);
 }

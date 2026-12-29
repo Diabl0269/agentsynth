@@ -86,5 +86,5 @@ TEST(TimelineTransportBarReturnToStartTest, IsNotAMidiLearnTarget) {
     EXPECT_FALSE(bar.findMidiLearnableActionForTest(&bar.getPlayStopButton()).isEmpty());
     std::vector<synth::ui::PickCandidate> candidates;
     bar.collectPickCandidates(candidates);
-    EXPECT_EQ(candidates.size(), 4u) << "the four MIDI-learnable glyph buttons only";
+    EXPECT_EQ(candidates.size(), 5u) << "the five MIDI-learnable buttons only";
 }

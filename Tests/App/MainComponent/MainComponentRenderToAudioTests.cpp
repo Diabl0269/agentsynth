@@ -3,6 +3,7 @@
 // and mutes what they replace. The null test proves the point of the feature: the rendered track is not heard
 // differently from the source it replaces.
 
+#include "../../Timeline/AudioClipPlaybackRig.h"
 #include "../../Timeline/TakeFileTestHelpers.h"
 #include "AI/AIProvider.h"
 #include "AudioEngine/AudioEngine.h"
@@ -272,6 +273,34 @@ TEST_F(RenderToAudioTest, AddsTheTrackRightBelowItsSourceAsOneUndoStep) {
     EXPECT_EQ(doc.getTracks().size(), 2u);
     EXPECT_EQ(doc.getTrack(lead)->clips.size(), 3u);
     EXPECT_EQ(stripCount(), strips + 1);
+}
+
+// Regression test for FRO3333: the source was split at the render's average tempo, so what was left read the wrong
+// audio.
+TEST_F(RenderToAudioTest, UnderATempoChangeTheSourceKeepsItsAudioAroundTheRender) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    auto& transport = mc->getAudioEngine().getTransport();
+    ASSERT_TRUE(transport.setTimeSignature(1, 4)); // one beat a bar, so the change can fall on beat 1
+    synth::TempoChangeList changes;
+    changes.items[0].bar = 1;
+    changes.items[0].bpm = 60.0;
+    changes.count = 1;
+    ASSERT_TRUE(transport.setTempoChanges(changes));
+    mc->simulateAddAudioTrackClick();
+    auto& doc = mc->getTimelineDoc();
+    const auto track = doc.getTracks().back().id;
+    const auto wav = bundleDir.getSiblingFile(bundleDir.getFileName() + "_tempo.wav");
+    recordingsToClean.push_back(wav);
+    ASSERT_TRUE(audio_clip_rig::writeSourceWav(wav, 6 * (juce::int64)audio_clip_rig::kSampleRate));
+    mc->importAudioFileToClipForTest(track, 0.0, wav);
+    ASSERT_EQ(doc.getTrack(track)->clips.size(), 1u);
+    ASSERT_TRUE(doc.resizeClip(doc.getTrack(track)->clips.front().id, 5.0));
+
+    ASSERT_TRUE(render({{track, 2.0, 3.0}})) << status();
+    ASSERT_EQ(doc.getTrack(track)->clips.size(), 3u);
+    for (const auto& clip : doc.getTrack(track)->clips)
+        EXPECT_NEAR(clip.sourceStartSeconds, transport.getTempoMap().secondsFromBeat(clip.startBeat), 1.0e-9)
+            << "beat " << clip.startBeat;
 }
 
 TEST_F(RenderToAudioTest, ADropPutsTheRenderOnThatAudioTrackAsOneUndoStep) {
@@ -746,4 +775,43 @@ TEST(RenderToAudioScratchTest, EachRenderGetsItsOwnExistingFolder) {
     EXPECT_NE(first, second);
     first.deleteRecursively();
     second.deleteRecursively();
+}
+
+// Regression test for FRO3268: Save As left a frozen track's audio behind, and the next freeze reused its file name.
+TEST_F(RenderToAudioTest, SaveAsTakesTheFrozenAudioAlongAndTheNextFreezeGetsItsOwnFile) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto lead = addLead();
+    ASSERT_TRUE(freeze(lead));
+    ASSERT_TRUE(isFrozen(lead));
+
+    const auto copyDir = bundleDir.getSiblingFile(bundleDir.getFileNameWithoutExtension() + "_copy.agsproj");
+    EXPECT_TRUE(mc->saveProjectForTest(copyDir));
+    auto& doc = mc->getTimelineDoc();
+    const auto firstRef = doc.getTrack(lead)->freeze.assetRef;
+    EXPECT_TRUE(copyDir.getChildFile(firstRef).existsAsFile()) << firstRef;
+
+    const auto second = addLead(72);
+    EXPECT_TRUE(freeze(second));
+    EXPECT_TRUE(isFrozen(second));
+    if (isFrozen(second))
+        EXPECT_NE(doc.getTrack(second)->freeze.assetRef, firstRef) << "two frozen tracks never share a file";
+    copyDir.deleteRecursively();
+}
+
+// Regression test for FRO3268: a first save left a frozen track's audio outside the project.
+TEST_F(RenderToAudioTest, TheFirstSaveTakesAFrozenTracksAudioIntoTheProject) {
+    const auto lead = addLead();
+    ASSERT_TRUE(freeze(lead));
+    ASSERT_TRUE(isFrozen(lead));
+    auto& doc = mc->getTimelineDoc();
+    const auto recordedRef = doc.getTrack(lead)->freeze.assetRef;
+    ASSERT_TRUE(recordedRef.startsWith("Recordings/")) << recordedRef;
+    const auto recorded = synth::userSettingsRootDirectory().getChildFile(recordedRef);
+    recordingsToClean = {recorded, recorded.withFileExtension("agpk")};
+
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+
+    const auto adopted = doc.getTrack(lead)->freeze.assetRef;
+    EXPECT_TRUE(adopted.startsWith("Audio/")) << adopted;
+    EXPECT_TRUE(bundleDir.getChildFile(adopted).existsAsFile()) << adopted;
 }

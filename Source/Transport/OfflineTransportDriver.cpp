@@ -1,6 +1,7 @@
 #include "OfflineTransportDriver.h"
 
 #include "AudioEngine/AudioEngine.h"
+#include "Modules/FinishBackgroundWork.h"
 #include <cmath>
 
 namespace synth {
@@ -20,8 +21,8 @@ OfflineTransportDriver::OfflineTransportDriver(AudioEngine& engineToUse, double 
     , numChannels(numChannelsToUse) {
     // The precondition is "nothing else is clocking this graph", not "this engine is hosted":
     // driving a graph that a device callback is also driving would tick the transport twice per
-    // block and race the device thread. A Hosted engine is quiescent by construction; a Standalone
-    // one is quiescent once AudioEngine::suspendDeviceCallback() has detached it, which is how
+    // block and race the device thread. AudioEngine::suspendDeviceCallback() is what guarantees it on
+    // a live engine: it detaches the device (Standalone) or silences the host (Hosted), which is how
     // synth::BounceExporter renders a live app's patch offline.
     jassert(!engine.isReceivingDeviceCallbacks());
     jassert(sampleRate > 0.0);
@@ -33,8 +34,9 @@ OfflineTransportDriver::OfflineTransportDriver(AudioEngine& engineToUse, double 
 
     // Released first: the graph only prepares a node that is not already prepared, so without this a render at the
     // format the graph already has would start from whatever state the previous pass left in its modules.
-    engine.releaseFromHost();
-    engine.prepareForHost(sampleRate, blockSize, 0, numChannels);
+    engine.releaseOffline();
+    finishBackgroundWork(engine.getGraph());
+    engine.prepareOffline(sampleRate, blockSize, 0, numChannels);
 }
 
 TransportService& OfflineTransportDriver::getTransport() { return engine.getTransport(); }
@@ -44,7 +46,7 @@ const BlockTimeInfo& OfflineTransportDriver::renderOneBlock() {
     // renderNextBlock (transport tick, then the graph) doing the work. Neither clear() allocates.
     scratch.clear();
     scratchMidi.clear();
-    engine.processHostBlock(scratch, scratchMidi);
+    engine.processOfflineBlock(scratch, scratchMidi);
     return engine.getTransport().getCurrentBlockInfo();
 }
 

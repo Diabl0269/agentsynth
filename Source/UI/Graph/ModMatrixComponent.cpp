@@ -16,8 +16,10 @@
 #include "UI/Graph/ModMatrixPickerCreate.h"
 #include "UI/Graph/ModMatrixRowMotion.h"
 #include "UI/Graph/PluginKnobPicker/HostedModTargetPicker.h"
+#include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/ExitEnterList/ExitEnterListMotion.h"
 #include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/PanelEdge.h"
@@ -177,7 +179,7 @@ struct ModMatrixComponent::ModRow
     std::unique_ptr<juce::SliderParameterAttachment> amountAttachment;
     std::unique_ptr<juce::ButtonParameterAttachment> bypassAttachment;
 
-    std::map<int, float> gestureStartValues;
+    std::map<int, AppUndoManager::Gesture> undoGestures_; // open ones, by parameter index
 
     bool isPopupOpen() const {
         return sourceCombo.isPopupActive() || destCombo.isPopupActive() || sourcePicker != nullptr ||
@@ -582,6 +584,9 @@ ModMatrixComponent::ModRow::ModRow(ModMatrixComponent& o, juce::AudioProcessorGr
                 // SliderParameterAttachment's constructor moves the slider to the current value but
                 // does not fire onValueChange itself, so the readout would start blank without this.
                 amountValueLabel.setText(juce::String(amountSlider.getValue(), 2), juce::dontSendNotification);
+                synth::ui::glideOnRestore(
+                    amountSlider, synth::ui::restoreGlideKey(*node->getProcessor(), *param),
+                    [this](double v) { amountValueLabel.setText(juce::String(v, 2), juce::dontSendNotification); });
             }
         }
 
@@ -689,6 +694,7 @@ ModMatrixComponent::ModRow::~ModRow() {
 void ModMatrixComponent::ModRow::detach() {
     amountAttachment.reset();
     bypassAttachment.reset();
+    undoGestures_.clear(); // no end can arrive any more
 
     if (auto* node = owner.audioEngine.getGraph().getNodeForId(attenuverterId)) {
         for (auto* p : node->getProcessor()->getParameters())
@@ -718,13 +724,13 @@ void ModMatrixComponent::ModRow::parameterGestureChanged(int parameterIndex, boo
         return;
 
     if (gestureIsStarting) {
-        gestureStartValues[parameterIndex] = 1.0f;
-        owner.undoManager->captureBeforeState(owner.audioEngine.getGraph());
+        undoGestures_[parameterIndex] = owner.undoManager->beginGesture(owner.audioEngine.getGraph());
     } else {
-        auto it = gestureStartValues.find(parameterIndex);
-        if (it != gestureStartValues.end()) {
-            owner.undoManager->pushSnapshotFromCapture(owner.audioEngine.getGraph());
-            gestureStartValues.erase(it);
+        auto it = undoGestures_.find(parameterIndex);
+        if (it != undoGestures_.end()) {
+            auto gesture = std::move(it->second);
+            undoGestures_.erase(it);
+            owner.undoManager->endGesture(owner.audioEngine.getGraph(), gesture);
         }
     }
 }

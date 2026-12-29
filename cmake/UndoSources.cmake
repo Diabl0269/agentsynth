@@ -3,6 +3,7 @@
 target_sources(Core PRIVATE
     Source/AppUndoManager.cpp
     Source/AppUndoManager.h
+    Source/AppUndoManagerCapture.cpp
     Source/AppUndoManagerMixerView.cpp
     Source/AppUndoManagerTransport.cpp
     Source/AppUndoManagerHistory.cpp

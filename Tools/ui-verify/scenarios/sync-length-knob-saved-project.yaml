@@ -1,0 +1,19 @@
+# A project saved before the synced LFO Rate had a knob (LFO 1 synced at 1/4, Delay free with a cable into Time): it
+# opens with the knob at the saved length, and the Delay's Sync flips to its own saved 1/4 with no arc while synced.
+record: true
+motion: true
+save_project: sync length knob older project
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/pre-level-cv.agsproj"}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:LFO 1 > Sync Rate", exists: true, within_ms: 3000}
+  - expect: {id: "card:LFO 1 > feel:rateSync > S", toggleState: true}
+  - mark: {check: 7, name: older-project-opens}
+  - glide: {name: older-delay-sync, do: {click: {id: "card:Delay > Sync"}}}
+  - expect: {id: "card:Delay > Time Div", exists: true, within_ms: 3000}
+  - hover: {id: window, x: 60, y: 850}
+  - wait: {settleMs: 700}
+  - mark: {check: 7, name: older-project-delay-synced}

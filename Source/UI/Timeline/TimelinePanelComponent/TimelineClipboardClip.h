@@ -10,7 +10,7 @@ namespace synth::ui {
 // One captured clip, relative to the earliest selected clip's start at copy time (see copySelectedClips()).
 // Notes are already clip-relative in the doc; addNote() reassigns their ids on paste.
 struct TimelineClipboardClip {
-    synth::TrackId originalTrack;
+    synth::ClipRow originalRow; // a track, or one of its take lanes
     // The track kind this clip needs on paste, derived at COPY time from the payload
     // (non-empty assetRef -> Audio, else Midi) rather than from the track it sat on: the
     // payload is what decides where it can be played, and it is also what
@@ -29,7 +29,8 @@ struct TimelineClipboardClip {
     double fadeInBeats = 0.0;
     double fadeOutBeats = 0.0;
     double sourceStartSeconds = 0.0;
-    double sourceBpm = 0.0; // the tempo a warped audio clip follows the song from; 0 plays at its own speed
+    double sourceBpm = 0.0;      // the tempo a warped audio clip follows the song from; 0 plays at its own speed
+    double pitchSemitones = 0.0; // an audio clip's pitch shift
     int stepsPerBar = synth::Clip::kDefaultStepsPerBar;
     synth::DrumStep drumStep;
     double swing = synth::Clip::kStraightSwing;
@@ -42,5 +43,6 @@ struct TimelineClipboardClip {
     bool scaleVisible = false;
     std::optional<std::pair<int, int>> noteRange;            // the piano roll's saved note range
     std::optional<synth::Clip::StretchOrigin> stretchOrigin; // where a stretched audio clip's sound came from
+    std::shared_ptr<const synth::melody::HumTake> humTake;   // the hummed take a converted clip keeps
 };
 } // namespace synth::ui

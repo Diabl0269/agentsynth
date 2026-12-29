@@ -401,7 +401,7 @@ void MixerPanelComponent::appendAskSynthyItem(juce::PopupMenu& menu, const juce:
     const auto tracks = entry != columnEntries_.end() ? entry->feedingTracks : std::vector<synth::TrackId>();
     if (!tracks.empty() && selectionHost().select) {
         juce::Component::SafePointer<MixerPanelComponent> safe(this);
-        synth::ui::asksynthy::appendItem(menu, [safe, tracks] {
+        synth::ui::asksynthy::appendItem(menu, synth::selectionctx::Kind::tracks, [safe, tracks] {
             if (safe == nullptr)
                 return;
             const auto& host = safe->selectionHost();

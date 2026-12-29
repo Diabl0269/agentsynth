@@ -21,6 +21,7 @@
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/KeyRing.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TrackSelectionModel.h"
@@ -410,7 +411,9 @@ void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
     takeLanes().sync(true); // after the doc pointer is set (takeLanes() hands it the panel's)
     pushAutomationGeometry();
     syncTrackHeaders();
-    refreshRoutingPane(); // a binding, name or colour change shows in the routing pane too
+    for (auto* header : trackHeaderList_.headers)
+        header->describeRow(); // a folder moved, renamed or gone changes what its rows say
+    refreshRoutingPane();      // a binding, name or colour change shows in the routing pane too
     clipLaneArea_.refreshFromDoc();
     // The ruler's marker flags come straight off the doc, so a mutation is the ONLY thing that can
     // move them — this is the repaint that replaces polling them (see TimelineRulerComponent). The
@@ -529,12 +532,31 @@ void TimelinePanelComponent::syncTrackHeaders() {
     glideTrackRowsFrom(reorderedRows);
     // An undo that returns tracks selects them and puts the row focus (the keys' cursor) on the first, without taking
     // the keyboard away from wherever it is; a redo that deletes returns none, and the selection pruning above stands.
+    // A returned row wholly out of view is glided to from what was on screen, never jumped to.
+    const auto showReturned = [this] {
+        const auto span = rowLayout().trackSpan(focusedTrackIndex_);
+        const int viewTop = (int)std::llround(viewState_.trackScrollY);
+        const int viewHeight = trackHeaderViewport_.getMaximumVisibleHeight();
+        const bool below = span.getStart() >= viewTop + viewHeight;
+        const bool above = span.getStart() < viewTop && span.getEnd() <= viewTop + span.getLength();
+        if ((below || above) && canAnimateTrackGlide() && !prefersReducedMotion()) {
+            if (above)
+                scrollTrackRows(span.getLength()); // the rows on screen stay where they were
+            const double target = below ? span.getEnd() - viewHeight : span.getStart();
+            const auto read = [this](int axis) { return axis == 1 ? viewState_.trackScrollY : 0.0; };
+            const auto scroll = [this](int, double d) { scrollTrackRows(d); };
+            if (wheel_.tween().flyBy(*this, 0.0, target - viewState_.trackScrollY, ScrollTweenRunner::kDurationMs, read,
+                                     scroll))
+                return;
+        }
+        ensureTrackVisible(focusedTrackIndex_);
+    };
     if (!returnedTracks.empty()) {
         focusTrackKeepingSelection(returnedTracks.front());
         trackSelection_->selectAll(returnedTracks);
         applyTrackSelectionToHeaders();
         if (juce::isPositiveAndBelow(focusedTrackIndex_, trackHeaderList_.headers.size()))
-            ensureTrackVisible(focusedTrackIndex_);
+            showReturned();
     }
 }
 
@@ -562,6 +584,10 @@ void TimelinePanelComponent::wireTrackHeader(TimelineTrackHeaderComponent& row) 
             freezeUi().toggle(*doc_, id);
     };
     header->getFreezeButton().setLit(freezeUi().amount(trackId));
+    header->onMakeSoundRequested = [this, header](synth::TrackId id) {
+        if (onMakeSoundRequested)
+            onMakeSoundRequested(id, *header);
+    };
     // The header menu's "Add automation...": the picker opens anchored on the header row.
     header->onAddAutomationRequested = [this, header](synth::TrackId track) {
         openAddAutomationPicker(track, *header);
@@ -571,6 +597,12 @@ void TimelinePanelComponent::wireTrackHeader(TimelineTrackHeaderComponent& row) 
     // focusGained() round trip.
     header->onSelectRequested = [this, trackId](const juce::ModifierKeys& mods) {
         selectTrackFromClick(trackId, mods);
+    };
+    header->onFocusRequested = [this, trackId] {
+        if (trackSelection_->contains(trackId))
+            focusTrackKeepingSelection(trackId);
+        else
+            setFocusedTrack(trackId);
     };
     header->onRowClickReleased = [this] {
         if (const auto id = std::exchange(pendingClickCollapse_, synth::TrackId{}); id.isValid())
@@ -610,7 +642,12 @@ void TimelinePanelComponent::layoutTrackHeaders() {
     // into the lanes.
     const int viewHeight = trackHeaderViewport_.getMaximumVisibleHeight();
     const int slack = std::max(0, viewHeight - gridLanesBounds_.getHeight());
-    trackHeaderList_.setSize(width, std::max(layout.trackTop(count) + slack, viewHeight));
+    const int height = std::max(layout.trackTop(count) + slack, viewHeight);
+    trackHeaderList_.setSize(width, height);
+    // The list's old height can have the scrollbar up while `width` is read. The new height settles the bar, so read
+    // the room again, or the list stays narrower (or wider) than what the viewport shows and the rows are cut.
+    if (const int settled = std::max(0, trackHeaderViewport_.getMaximumVisibleWidth()); settled != width)
+        trackHeaderList_.setSize(settled, height);
     placeTrackHeaders();
 }
 
@@ -864,7 +901,7 @@ bool TimelinePanelComponent::handleAddTrackButtonKey(const juce::KeyPress& key) 
         topBarKeys_->enter();
         return true;
     }
-    focusedTrackIndex_ = count - 1;
+    focusedTrackIndex_ = std::max(0, stepVisibleRow(count, -1)); // the last row not folded away
     addTrackFocusRecorded_ = false;
     trackSelection_->selectOnly(trackHeaderList_.headers.getUnchecked(focusedTrackIndex_)->getTrackId());
     applyTrackSelectionToHeaders();

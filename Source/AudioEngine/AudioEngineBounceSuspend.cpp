@@ -1,13 +1,15 @@
-// Concern: bounce/suspend — detaching and re-attaching the device callback so an offline renderer (a bounce) can take
-// the graph over without the device fighting it for blocks.
+// Concern: bounce/suspend — detaching and re-attaching the device callback, or holding a host off, so an offline
+// renderer (a bounce) can take the graph over without anything fighting it for blocks.
 
 #include "AudioEngine.h"
 
 // Detaches this engine from the device callback so nothing clocks the graph, and returns true if it
-// actually detached (false when it wasn't attached in the first place — Hosted mode, before
-// initialise(), after shutdown(), or already suspended). Mirrors exactly how initialise() attached
-// it.
+// actually detached (false when it wasn't attached in the first place — before initialise(), after
+// shutdown(), or already suspended). Mirrors exactly how initialise() attached it. In Hosted mode the
+// host cannot be detached, so its blocks are answered with silence instead (closeHostGate()).
 bool AudioEngine::suspendDeviceCallback() {
+    if (isHosted())
+        return closeHostGate();
     if (!deviceCallbackAttached_)
         return false;
 
@@ -22,10 +24,14 @@ bool AudioEngine::suspendDeviceCallback() {
     return true;
 }
 
-// Undoes suspendDeviceCallback(). A no-op in Hosted mode or if already attached; callers must not
-// re-apply the device's sample rate / block size by hand — this re-prepares the graph itself.
+// Undoes suspendDeviceCallback(). A no-op if not suspended; callers must not re-apply the device's (or
+// the host's) sample rate / block size by hand — this re-prepares the graph itself.
 void AudioEngine::resumeDeviceCallback() {
-    if (isHosted() || deviceCallbackAttached_)
+    if (isHosted()) {
+        reopenHostGate();
+        return;
+    }
+    if (deviceCallbackAttached_)
         return;
 
     // juce::AudioDeviceManager::addAudioCallback calls audioDeviceAboutToStart() on the new

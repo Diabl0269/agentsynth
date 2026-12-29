@@ -24,15 +24,21 @@
 //   8. SerializationAdditive            — paramIndexHint absent -> -1 default; old files load.
 
 #include "../StubPluginInstance.h"
+#include "../TestWait.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "MainComponent/MainComponent.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "Plugin/Hosting/HostedPluginSleepGuard.h"
 #include "Timeline/AutomationBinding.h"
 #include "Timeline/AutomationRecorder.h"
 #include "Timeline/TimelineOps.h"
 #include "Timeline/TimelineReconciler.h"
 #include "Transport/OfflineTransportDriver.h"
 #include "Transport/TransportService.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ThemeManager.h"
 #include <chrono>
 #include <gtest/gtest.h>
 #include <memory>
@@ -90,6 +96,48 @@ bool pumpUntil(Predicate predicate, int timeoutMs = 2000) {
     } while (std::chrono::steady_clock::now() < deadline);
     return predicate();
 }
+
+class SilentProvider : public synth::AIProvider {
+public:
+    juce::String getProviderName() const override { return "HostedPluginLaneSilent"; }
+    void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
+        if (callback)
+            callback({}, true);
+    }
+    RequestId sendPrompt(const std::vector<Message>&, CompletionCallback callback, const juce::var&,
+                         std::function<void(const juce::String&)> = {}) override {
+        if (callback)
+            callback(AIResponse{false, {}, {}, {}});
+        return {};
+    }
+    void cancel(RequestId) override {}
+    void setModel(const juce::String&) override {}
+    juce::String getCurrentModel() const override { return {}; }
+    void setRequestTimeoutMs(int timeoutMs) override { requestTimeoutMs = timeoutMs; }
+    int getRequestTimeoutMs() const override { return requestTimeoutMs; }
+
+private:
+    int requestTimeoutMs = 240000;
+};
+
+/** Turns "Unload plugins while the Mac sleeps" on in the real user settings, and puts it back. */
+struct ScopedUnloadDuringSleep {
+    explicit ScopedUnloadDuringSleep(juce::PropertiesFile& file)
+        : settings(file)
+        , had(file.containsKey(synth::kUnloadPluginsDuringSleepKey))
+        , previous(file.getValue(synth::kUnloadPluginsDuringSleepKey)) {
+        settings.setValue(synth::kUnloadPluginsDuringSleepKey, true);
+    }
+    ~ScopedUnloadDuringSleep() {
+        if (had)
+            settings.setValue(synth::kUnloadPluginsDuringSleepKey, previous);
+        else
+            settings.removeValue(synth::kUnloadPluginsDuringSleepKey);
+    }
+    juce::PropertiesFile& settings;
+    bool had;
+    juce::String previous;
+};
 
 // AudioEngine + OfflineTransportDriver + a single HostedPluginModule node, wired the way every
 // other engine-level timeline test builds its fixture (AutomationApplierTests.cpp's Fixture).
@@ -415,6 +463,67 @@ TEST(HostedPluginLaneTest, InstanceUnloadOrphansLanesAndReloadRebinds) {
     EXPECT_FALSE(f.doc.getLane(laneId)->orphaned) << "reload must re-resolve the same lane";
     f.publish();
     EXPECT_EQ(f.bindingCount(), 1);
+}
+
+// The app itself, with no hand-made reconcile or publish between the sleep and the wake.
+// Regression test for FRO3281: automation kept the parameter of a plugin that sleep had freed.
+TEST(HostedPluginLaneTest, SleepUnbindsAHostedPluginsLaneAndWakeRebindsItToTheNewInstance) {
+    StubBackend backend([] {
+        return std::make_unique<StubPluginInstance>(2, 2, "Stub Plugin", 0x5754424, "VST3",
+                                                    std::vector<StubParamSpec>{{"cutoff", "Cutoff", 0.25f}});
+    });
+    synth::HostedPluginBackend::ScopedDefault installed(&backend);
+    synth::theme::ThemeManager tm;
+    synth::theme::AppLookAndFeel lf;
+    AudioEngine engine(AudioEngine::HostMode::Hosted);
+    engine.initialise();
+
+    {
+        MainComponent mc(tm, lf, engine, std::make_unique<SilentProvider>());
+        auto module = std::make_unique<HostedPluginModule>();
+        auto* hosted = module.get();
+        // Prepared and never rendered: the retired instance stays allocated, so a binding that wrongly survives the
+        // sleep points at live memory and this test fails on the count instead of crashing.
+        hosted->prepareToPlay(kSampleRate, kBlockSize);
+        auto node = engine.getGraph().addNode(std::move(module));
+        ASSERT_NE(node, nullptr);
+        node->properties.set("uuid", juce::String(kPluginUuid));
+        hosted->setNodeUuid(kPluginUuid);
+        mc.getGraphEditor().updateComponents();
+        hosted->loadPlugin(stubDescription(), backend);
+        ASSERT_TRUE(synth::test::waitUntil([&] { return hosted->hasInstance(); }));
+
+        auto& doc = mc.getTimelineDoc();
+        const auto trackId = doc.addTrack(TrackKind::Midi, "Track 1");
+        const auto laneId = doc.addLane(trackId, kPluginUuid, "cutoff", range(0.0f, 1.0f, 0.25f), 0);
+        ASSERT_TRUE(laneId.isValid());
+        doc.addBreakpoint(laneId, 0.0, 0.2f);
+        doc.addBreakpoint(laneId, 4.0, 0.8f);
+        const auto bindings = [&]() -> const auto& {
+            return engine.getAutomationBindings().beginAudioBlock().bindings;
+        };
+        ASSERT_EQ(bindings().size(), 1u);
+
+        ScopedUnloadDuringSleep unload(*mc.getAppPropertiesForTest().getUserSettings());
+        mc.startPluginSleepWatch();
+        auto* guard = mc.getPluginSleepGuard();
+        ASSERT_NE(guard, nullptr);
+        guard->setWakeDelayMs(0);
+
+        ASSERT_EQ(guard->systemWillSleep(), 1);
+        EXPECT_EQ(bindings().size(), 0u) << "automation must let go of the parameter before its plugin is freed";
+
+        guard->systemDidWake();
+        ASSERT_TRUE(synth::test::waitUntil([&] { return hosted->hasInstance(); }));
+        synth::test::flushMessageQueue();
+        ASSERT_EQ(bindings().size(), 1u) << "the lane must play again after wake, with no edit";
+        auto* instance = hosted->getActiveInstanceForEditor();
+        ASSERT_NE(instance, nullptr);
+        EXPECT_EQ(bindings().front().hostedParam, instance->getParameters()[0])
+            << "the lane must drive the reloaded instance's parameter";
+    }
+
+    engine.shutdown();
 }
 
 // ============================================================================

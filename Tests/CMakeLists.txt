@@ -100,27 +100,6 @@ add_executable(Tests
     Engine/TransportServiceTests.cpp
     Engine/TransportDocTests.cpp
     Engine/ViewDocTests.cpp
-    Timeline/TimelineDoc/TimelineDocCoreTests.cpp
-    Timeline/TimelineDoc/TimelineDocTracksTests.cpp
-    Timeline/TimelineDoc/TimelineDocClipsTests.cpp
-    Timeline/TimelineDoc/TimelineDocNotesTests.cpp
-    Timeline/TimelineDoc/TimelineDocLinkedClipsTests.cpp
-    Timeline/TimelineDoc/TimelineDocAutomationTests.cpp
-    Timeline/TimelineDoc/TimelineDocLaneRetargetTests.cpp
-    Timeline/TimelineDoc/TimelineDocLaneOrderTests.cpp
-    Timeline/TimelineDoc/TimelineDocSerializationTests.cpp
-    Timeline/TimelineDoc/TimelineDocMarkersTests.cpp
-    Timeline/TimelineDoc/TimelineDocRangesTests.cpp
-    Timeline/TimelineDoc/ClipStretchOriginTests.cpp
-    Timeline/TimelineDoc/ClipLiveWarpTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingNotesTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingQuantiseTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingSplitJoinTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingSerializationTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingToolsTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingDragTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingContextTests.cpp
-    Timeline/TimelineClipEditing/TimelineClipEditingGridHierarchyTests.cpp
     Timeline/TimelineSnapshotTests.cpp
     Timeline/AutomationKernelTests.cpp
     Timeline/TrackOwnershipTests.cpp
@@ -151,7 +130,6 @@ add_executable(Tests
     Timeline/RecordTapTests.cpp
     Mixer/ChannelStripTests.cpp
     Mixer/MixerPanLawTests.cpp
-    Mixer/PeakMeterLatchTests.cpp
     Mixer/MixerSoloTests.cpp
     Mixer/SidechainKeyGraphTests.cpp
     Mixer/ProjectLoadStripGainTests.cpp
@@ -204,7 +182,7 @@ add_executable(Tests
     Mixer/Sends/MixerKeySendTests.cpp
     Mixer/Sends/MixerKeySendDuckingTests.cpp
     Engine/LatencyAlignmentTests.cpp
-    Timeline/AudioClipPlaybackTests.cpp
+    Timeline/AudioClipPlaybackTests.cpp Timeline/AudioClipEdgeDeclickTests.cpp
     Plugin/PluginCardLayoutStoreTests.cpp
     Plugin/ModuleCardLayoutStoreTests.cpp
     Plugin/PluginScan/PluginScanLifecycleTests.cpp
@@ -251,10 +229,6 @@ add_executable(Tests
     AI/RemoteProvider/RemoteProviderCapabilityTests.cpp
     AI/RemoteProvider/RemoteProviderSongRouteTests.cpp
     AI/ChatTranscriptTests.cpp
-    AI/SongSteps/SongStepsProtocolTests.cpp
-    AI/SongSteps/SongDetailsTextTests.cpp
-    AI/SongSteps/SongStepsServiceTests.cpp
-    AI/SongSteps/SongStepsLiveTests.cpp
     Account/AuthClient/AuthClientDeviceAuthTests.cpp
     Account/AuthClient/AuthClientAccountTests.cpp
     Account/AuthClient/AuthClientConversationsTests.cpp
@@ -282,6 +256,7 @@ add_executable(Tests
     App/MainComponent/MainComponentToastSurfaceTests.cpp
     App/MainComponent/MainComponentDocumentTests.cpp
     App/MainComponent/MainComponentTransportPersistTests.cpp
+    App/MainComponent/MainComponentStatusBarTransportTests.cpp
     App/MainComponent/MainComponentViewPersistTests.cpp
     App/MainComponent/MainComponentUnsavedGuardTests.cpp
     App/MainComponent/MainComponentFreshUndoTests.cpp
@@ -358,6 +333,7 @@ add_executable(Tests
     UI/Graph/ModuleComponent/EnvelopeCardTempoSyncTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentLfoCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentFilterCurveViewTests.cpp
+    UI/Graph/ModuleComponent/ModuleComponentMorphDirectionsTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMorphShapesCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentLfoMorphCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMidiLearnTests.cpp
@@ -379,6 +355,7 @@ add_executable(Tests
     UI/Assistant/AIChatComponent/AIChatComponentEditPlanTests.cpp
     UI/Assistant/AIChatComponent/AIChatAccessibilityTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentExportTests.cpp
+    UI/Assistant/AIChatComponent/AIChatComponentBuildAgainTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentFoldTests.cpp
     UI/Assistant/UsageWidgetTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentUpgradeTests.cpp
@@ -501,6 +478,7 @@ add_executable(Tests
     UI/Theme/AlertIconBoundsTests.cpp
     UI/Theme/IconLibraryTests.cpp
     UI/Chrome/StatusBarTests.cpp
+    UI/Chrome/StatusBarTransportTests.cpp
     UI/ModuleViews/FrequencyResponseTests.cpp
     UI/ModuleViews/EQCurveTests.cpp
     UI/ModuleViews/EQCurvePointEditingTests.cpp
@@ -543,6 +521,7 @@ add_executable(Tests
     Project/SnippetManager/SnippetManagerPersistenceTests.cpp
     Project/SnippetManager/SnippetManagerCardLayoutTests.cpp
     UI/Graph/MultiSelectTests.cpp
+    UI/MultiSelectGestureTests.cpp
     UI/Graph/ModuleStepOrderTests.cpp
     UI/Graph/CardNavigationTests.cpp
     Macros/MacroGroupController/MacroGroupControllerTests.cpp
@@ -598,14 +577,13 @@ add_executable(Tests
     UI/Layout/PanelAnimationAndLoadingTests.cpp
     UI/PianoRoll/NoteSelectionModelTests.cpp
     UI/PianoRoll/NoteHitTestMarqueeTests.cpp
-    UI/DrumMachine/DrumMachineTests.cpp
     UI/PianoRoll/PianoRollComponentTests.cpp
     UI/PianoRoll/PianoRollEditToolsTests.cpp
     UI/PianoRoll/PianoRollClipboardTests.cpp
     UI/PianoRoll/PianoRollArrowKeyTests.cpp
     UI/PianoRoll/PianoRollShortcutsTests.cpp
     UI/PianoRoll/PianoRollZoomTests.cpp
-    UI/PianoRoll/PianoRollPaintingTests.cpp
+    UI/PianoRoll/PianoRollPaintingTests.cpp UI/PianoRoll/PianoRollNotePresenceTests.cpp
     UI/PianoRoll/PianoRollScaleAssistTests.cpp
     UI/PianoRoll/PianoRollHeaderChipsTests.cpp
     UI/PianoRoll/PianoRollAuditionTests.cpp
@@ -633,6 +611,7 @@ add_executable(Tests
     UI/Layout/ArrowKeyNavigationTests.cpp
     UI/Layout/NoteLengthMenu/NoteLengthMenuTests.cpp
     UI/Timeline/TimelinePanel/TimelineSnapNoteValueTests.cpp
+    UI/Timeline/TimelinePanel/TimelinePanelTempoChangeEditTests.cpp
     UI/Graph/CardBody/NoteLengthChoiceTests.cpp
     UI/Layout/DisclosureChevronTests.cpp
     UI/Layout/FoldAllButtonTests.cpp
@@ -643,6 +622,7 @@ add_executable(Tests
     UI/Layout/TabStripKeysTests.cpp
     UI/Layout/TextFieldKeysTests.cpp
     UI/Layout/TooltipBoundsTests.cpp
+    UI/Layout/EvenSpacingTests.cpp
     UI/Layout/ListBoxFocusRingTests.cpp
     UI/Mixer/MixerPanelComponentTests.cpp
     UI/Mixer/MixerPanelColumnDragTests.cpp
@@ -820,7 +800,6 @@ add_executable(Tests
     Mixer/MixerModel/MixerModelMasterInsertTests.cpp
     Mixer/MixerModel/MixerModelMasterRecTapTests.cpp
     UI/Mixer/MixerMasterColumnInsertTests.cpp
-    Engine/OutputMeterTapTests.cpp
     UI/Layout/KeyboardContextMenuTests.cpp
     UI/Layout/MenuPlacementTests.cpp
     # Piano roll focused note, spoken value, names and keyboard reach
@@ -957,6 +936,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/TestModeTests.cmake) # the in-app test mode
 include(${CMAKE_CURRENT_SOURCE_DIR}/ProjectLoadTests.cmake) # the project-load reveal tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/ClickAuditTests.cmake) # the headless click audit of module edges
 include(${CMAKE_CURRENT_SOURCE_DIR}/TimelineTests.cmake) # the timeline UI tests
+include(${CMAKE_CURRENT_SOURCE_DIR}/SongStepsTests.cmake) # hosted whole songs: plan, build, changes while it builds
 include(${CMAKE_CURRENT_SOURCE_DIR}/SongLayoutTests.cmake) # the song-layout expansion and sequencer repair tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/RecordingTests.cmake) # MIDI and audio recording, each track's input
 include(${CMAKE_CURRENT_SOURCE_DIR}/KnowledgeTests.cmake) # the AI Knowledge notes: store, request, project file, card
@@ -976,11 +956,13 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/MacroFoldTests.cmake) # the macro fold motio
 include(${CMAKE_CURRENT_SOURCE_DIR}/MacroCardCableDropTests.cmake) # a cable dragged onto a folded macro card
 include(${CMAKE_CURRENT_SOURCE_DIR}/InsertBetweenTests.cmake) # a module dropped between cards
 include(${CMAKE_CURRENT_SOURCE_DIR}/SharedOutputCvTests.cmake) # cables on Level, Pan and the shared Mix
+include(${CMAKE_CURRENT_SOURCE_DIR}/OutputMeterTests.cmake) # the master output's peak and loudness
 include(${CMAKE_CURRENT_SOURCE_DIR}/MixerRowTests.cmake) # mixer insert/send rows and focusable controls
 include(${CMAKE_CURRENT_SOURCE_DIR}/ParametricEQTests.cmake) # the Parametric EQ engine, saved model and hidden bands
 include(${CMAKE_CURRENT_SOURCE_DIR}/MotionPolishTests.cmake) # the last instant changes that now animate
 include(${CMAKE_CURRENT_SOURCE_DIR}/CurveEditorTests.cmake) # curve editor multi-select, per-note Pitch cable
 include(${CMAKE_CURRENT_SOURCE_DIR}/SequencerTests.cmake) # the sequencers' pattern, playback and legacy adoption
+include(${CMAKE_CURRENT_SOURCE_DIR}/DrumSequencerTests.cmake) # the Drum Sequencer engine and the Density rule
 include(${CMAKE_CURRENT_SOURCE_DIR}/TokenStoreTests.cmake) # the refresh-token stores' tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/HostedPluginTests.cmake) # the hosted plugin node, its card and mod slots
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowserTests.cmake) # the sound index and the Sounds view
@@ -994,6 +976,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/DrumKitPadSoundTests.cmake) # Drum Kit pads 
 include(${CMAKE_CURRENT_SOURCE_DIR}/CableFoldTests.cmake) # the More row a cable drag opened folds away again
 include(${CMAKE_CURRENT_SOURCE_DIR}/MidiRemoteTests.cmake) # the MIDI Remote model, engine and MIDI Learn pages
 include(${CMAKE_CURRENT_SOURCE_DIR}/SamplerTests.cmake) # the Sampler engine: instruments, regions, granular
+include(${CMAKE_CURRENT_SOURCE_DIR}/DrumMachineGridTests.cmake) # the drum grid, selection and copying
 include(GoogleTest)
 # The post-build discovery step runs the binary with --gtest_list_tests. CMake's default budget for
 # that is 5 s, which the suite outgrew somewhere past ~1250 tests: discovery times out, the build

@@ -2,12 +2,18 @@
 
 #include "ModDotPanelFrame.h"
 
-#include "ModDotPalette.h"
+#include "ModDotCanvasPicker.h"
 #include "TestMode/AutomationHiding.h"
+#include "UI/Graph/CanvasPick/PickThroughVeil.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/PressBeneath.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
+
+namespace {
+constexpr float kPickingAlpha = 0.4f; // the panel while a canvas pick runs: what it covers shows through
+} // namespace
 
 // Everything the window draws: the shadow, the fill and outline, and the panel on top. It fills the frame and takes
 // the same clicks (the panel and its arrow only), so scaling it scales the whole picture.
@@ -21,17 +27,41 @@ public:
 
     bool hitTest(int x, int y) override { return outline_.contains((float)x, (float)y); }
 
+    void outlineChanged(bool arrowOnLeft) {
+        arrowOnLeft_ = arrowOnLeft;
+        shadow_ = {};
+        repaint();
+    }
+
     void paint(juce::Graphics& g) override {
-        const auto p = modDotPaletteFor(*this);
-        juce::DropShadow(juce::Colours::black.withAlpha(0.35f), 8, {0, 2}).drawForPath(g, outline_);
-        g.setColour(p.panel);
-        g.fillPath(outline_);
-        g.setColour(p.border);
-        g.strokePath(outline_, juce::PathStrokeType(1.0f));
+        if (shadow_.isNull())
+            shadow_ = makeShadow();
+        g.drawImageAt(shadow_, 0, 0);
+        synth::theme::paintPopoverPanel(g, outline_, synth::theme::themeOf(*this));
     }
 
 private:
+    // Kept as a picture, since the grow repaints it every frame. The window ends at the dot on the arrow's side, closer
+    // than the shadow reaches, so there it fades to nothing instead of being cut in a straight line.
+    juce::Image makeShadow() const {
+        juce::Image image(juce::Image::ARGB, juce::jmax(1, getWidth()), juce::jmax(1, getHeight()), true);
+        {
+            juce::Graphics g(image);
+            synth::theme::drawPopoverShadow(g, outline_);
+        }
+        juce::Image::BitmapData pixels(image, juce::Image::BitmapData::readWrite);
+        for (int i = 0; i < juce::jmin(kArrowSideMargin, image.getWidth()); ++i) {
+            const int x = arrowOnLeft_ ? i : image.getWidth() - 1 - i;
+            for (int y = 0; y < image.getHeight(); ++y)
+                pixels.setPixelColour(
+                    x, y, pixels.getPixelColour(x, y).withMultipliedAlpha((float)i / (float)kArrowSideMargin));
+        }
+        return image;
+    }
+
     const juce::Path& outline_;
+    juce::Image shadow_;
+    bool arrowOnLeft_ = true;
 };
 
 ModDotPanelFrame::ModDotPanelFrame(std::unique_ptr<juce::Component> content, juce::Component& anchor,
@@ -43,14 +73,19 @@ ModDotPanelFrame::ModDotPanelFrame(std::unique_ptr<juce::Component> content, juc
     setOpaque(false);
     setWantsKeyboardFocus(false);
     setTitle(content_->getTitle());
+    synth::theme::markPopoverSurface(*this);
     body_ = std::make_unique<Body>(outline_);
     addAndMakeVisible(*body_);
     body_->addAndMakeVisible(*content_);
+    fadedBack_.onFrame = [this] { body_->setAlpha(1.0f - (1.0f - kPickingAlpha) * fadedBack_.value()); };
+    content_->sendLookAndFeelChange(); // its colours were read before it was in a popover
     content_->addComponentListener(this);
     reposition();
 }
 
 ModDotPanelFrame::~ModDotPanelFrame() {
+    veil_.reset();
+    retiredVeil_.reset();
     tooltipWindow_.reset();
     content_->removeComponentListener(this);
     if (listening_)
@@ -64,7 +99,7 @@ int ModDotPanelFrame::maxContentHeight() const { return modDotPanel::maxPanelHei
 // the dot's centre line whatever the panel's height.
 void ModDotPanelFrame::reposition() {
     const auto outer = modDotPanel::place(dot_, {content_->getWidth(), content_->getHeight()}, area_);
-    const auto frame = outer.panel.expanded(kShadow);
+    const auto frame = marginsFor(outer.arrowOnLeft).addedTo(outer.panel);
     setBounds(frame);
     const auto origin = frame.getPosition();
     local_ = outer;
@@ -73,7 +108,11 @@ void ModDotPanelFrame::reposition() {
     local_.tipY -= origin.y;
     content_->setTopLeftPosition(local_.panel.getPosition());
     outline_ = modDotPanel::outline(local_);
-    body_->repaint();
+    body_->outlineChanged(local_.arrowOnLeft);
+}
+
+juce::BorderSize<int> ModDotPanelFrame::marginsFor(bool arrowOnLeft) {
+    return {kShadow, arrowOnLeft ? kArrowSideMargin : kShadow, kShadow, arrowOnLeft ? kShadow : kArrowSideMargin};
 }
 
 juce::Component& ModDotPanelFrame::body() noexcept { return *body_; }
@@ -81,6 +120,8 @@ juce::Component& ModDotPanelFrame::body() noexcept { return *body_; }
 void ModDotPanelFrame::resized() {
     if (body_ != nullptr)
         body_->setBounds(getLocalBounds());
+    if (veil_ != nullptr)
+        veil_->setBounds(getLocalBounds());
 }
 
 void ModDotPanelFrame::componentMovedOrResized(juce::Component& component, bool, bool wasResized) {
@@ -125,6 +166,7 @@ void ModDotPanelFrame::close() {
     if (closing_)
         return;
     closing_ = true;
+    pickTipBlock_.set(false); // a pick ends with its panel, not with the end of the fade
     stopTimer();
     juce::Component::SafePointer<ModDotPanelFrame> self(this);
     PopupMotion::dismiss(*this, [self] {
@@ -151,6 +193,9 @@ void ModDotPanelFrame::mouseDown(const juce::MouseEvent& e) {
     }
     if (e.eventComponent->getTopLevelComponent() == getTopLevelComponent())
         return;
+    // The press that ends a canvas pick reaches this after the pick is over: it is the pick, not a click away.
+    if (dynamic_cast<ModDotCanvasPicker*>(e.eventComponent) != nullptr)
+        return;
     // A question a row raised ("Remove LFO 2?") is answered without losing the list it came from.
     if (auto* modal = juce::Component::getCurrentlyModalComponent();
         modal != nullptr && (e.eventComponent == modal || modal->isParentOf(e.eventComponent)))
@@ -173,6 +218,29 @@ PressOutsideShape& ModDotPanelFrame::pressOutside() {
     if (pressOutsideShape_ == nullptr)
         pressOutsideShape_ = std::make_unique<PressOutsideShape>();
     return *pressOutsideShape_;
+}
+
+void ModDotPanelFrame::beginPickThrough(ModDotCanvasPicker& picker, juce::Component& button) {
+    veil_ = std::make_unique<PickThroughVeil>(picker, button);
+    addAndMakeVisible(*veil_);
+    veil_->setBounds(getLocalBounds());
+    // juce leaves a tip up once the pointer moves on to another window, so the button's own would lie over the canvas
+    // and then over the panel for good.
+    pickTipBlock_.set(true);
+    if (tooltipWindow_ != nullptr)
+        tooltipWindow_->hideTip();
+    fadedBack_.setShown(true);
+    body_->setAlpha(1.0f - (1.0f - kPickingAlpha) * fadedBack_.value());
+}
+
+void ModDotPanelFrame::endPickThrough() {
+    if (veil_ == nullptr)
+        return;
+    removeChildComponent(veil_.get());
+    retiredVeil_ = std::move(veil_);
+    pickTipBlock_.set(false);
+    fadedBack_.setShown(false);
+    body_->setAlpha(1.0f - (1.0f - kPickingAlpha) * fadedBack_.value());
 }
 
 void ModDotPanelFrame::mouseUp(const juce::MouseEvent& e) {

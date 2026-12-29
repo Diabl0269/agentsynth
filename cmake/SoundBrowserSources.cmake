@@ -3,6 +3,27 @@
 include(${CMAKE_CURRENT_LIST_DIR}/SignalsmithStretch.cmake)
 target_sources(Core PRIVATE
     Source/Modules/Shapes/FactoryShapes.cpp
+    Source/Modules/Lfo/SmoothCurve.h
+    Source/Modules/Shapes/FewPoints.cpp
+    Source/Modules/Shapes/FewPoints.h
+    Source/Modules/Shapes/FormulaNumbers.h
+    Source/Modules/Shapes/FormulaFromWave.cpp
+    Source/Modules/Shapes/FormulaFromWave.h
+    Source/Modules/Shapes/ShapeFormula.cpp
+    Source/Modules/Shapes/ShapeFormula.h
+    Source/Modules/FinishBackgroundWork.cpp
+    Source/Modules/FinishBackgroundWork.h
+    Source/Modules/Shapes/ShapeFormulaGrid.cpp
+    Source/Modules/Shapes/ShapeFormulaGrid.h
+    Source/Modules/Shapes/DrawnFormula.cpp
+    Source/Modules/Shapes/DrawnFormula.h
+    Source/Modules/WavetableOscillatorModule/DrawnTable.cpp
+    Source/Modules/WavetableOscillatorModule/DrawnTable.h
+    Source/Modules/WavetableOscillatorModule/TableSketch.cpp
+    Source/Modules/WavetableOscillatorModule/TableSketch.h
+    Source/Modules/WavetableOscillatorModule/WavetableFormulaTable.cpp
+    Source/Modules/WavetableOscillatorModule/WavetableFormulaTable.h
+    Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleDrawn.cpp
     Source/Modules/Shapes/ShapeLibrary.cpp
     Source/Modules/Shapes/ShapeLibrary.h
     Source/SoundBrowser/KeyAuditionSound.cpp

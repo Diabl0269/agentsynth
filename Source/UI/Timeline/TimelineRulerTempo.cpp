@@ -9,6 +9,8 @@
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TempoChangeEditor.h"
+#include "UI/Timeline/TimelineClockLabels.h"
+#include "UI/Timeline/TransportReadout.h"
 #include <algorithm>
 #include <cmath>
 
@@ -20,7 +22,6 @@ constexpr float kChipCharWidth = 5.6f;
 constexpr float kChipPadX = 4.0f;
 constexpr float kChipTop = 5.0f; // below the loop brace
 constexpr float kChipNumberGap = 4.0f;
-constexpr float kBarNumberCharWidth = 6.5f;
 constexpr float kChipWashAlpha = 0.18f;
 constexpr float kChipHoverWashAlpha = 0.34f;
 // A ramp's flag starts with a slope glyph, so it reads apart from a jump at a glance.
@@ -56,8 +57,12 @@ int rampSlope(const synth::TransportService& transport, const synth::TempoChange
 
 juce::Rectangle<float> TimelineRulerComponent::tempoChipBounds(int bar, const juce::String& text, float glyph) const {
     const double beat = transport_->getTempoMap().beatOfBar(bar);
-    // After the bar's own number, so the two read side by side.
-    const float numberWidth = (float)juce::String(bar + 1).length() * kBarNumberCharWidth;
+    // After the bar's own number, or the clock time in its place, so the two read side by side.
+    float numberWidth = (float)juce::String(bar + 1).length() * kRulerBarCharWidth;
+    if (unitMix_.time() > 0.0f)
+        numberWidth +=
+            unitMix_.time() *
+            (barClockWidth(transport_->getTempoMap(), mapPixelsPerBeat(), currentBeatsPerBar(), bar) - numberWidth);
     const float x = (float)mapBeatToX(beat) + 3.0f + numberWidth + kChipNumberGap;
     const float height = rulerLabelRowHeight(getHeight()) - kChipTop;
     const float width = 2.0f * kChipPadX + (float)text.length() * kChipCharWidth + glyph * kRampGlyphWidth;
@@ -91,14 +96,38 @@ int TimelineRulerComponent::tempoChipBarAt(juce::Point<float> pos) const {
     return -1;
 }
 
-// Fades in a chip that appeared and fades out one that went, so an edit or an undo never pops one.
-void TimelineRulerComponent::syncTempoChips() {
+std::map<int, juce::String> TimelineRulerComponent::currentChipTexts() const {
     std::map<int, juce::String> now;
     if (transport_ != nullptr) {
         const auto& changes = transport_->getDocumentState().changes;
         for (int i = 0; i < changes.count; ++i)
             now[changes.items[(size_t)i].bar] = chipText(changes.items[(size_t)i]);
     }
+    return now;
+}
+
+std::map<int, int> TimelineRulerComponent::currentRampSlopes() const {
+    std::map<int, int> ramps;
+    if (transport_ != nullptr) {
+        const auto& changes = transport_->getDocumentState().changes;
+        for (int i = 0; i < changes.count; ++i)
+            if (const int slope = rampSlope(*transport_, changes.items[(size_t)i]); slope != 0)
+                ramps[changes.items[(size_t)i].bar] = slope;
+    }
+    return ramps;
+}
+
+void TimelineRulerComponent::adoptTempoChips() {
+    knownChips_ = currentChipTexts();
+    rampSlopes_ = currentRampSlopes();
+    leavingChips_.clear();
+    fadingSlopes_.clear();
+    repaint();
+}
+
+// Fades in a chip that appeared and fades out one that went, so an edit or an undo never pops one.
+void TimelineRulerComponent::syncTempoChips() {
+    auto now = currentChipTexts();
     for (const auto& [bar, text] : now) {
         leavingChips_.erase(bar);
         if (knownChips_.find(bar) == knownChips_.end())
@@ -118,13 +147,7 @@ void TimelineRulerComponent::syncTempoChips() {
 
 // A ramp's glyph fades in when a change starts to ramp and out when it stops, the flag widening and narrowing with it.
 void TimelineRulerComponent::syncRampGlyphs() {
-    std::map<int, int> ramps;
-    if (transport_ != nullptr) {
-        const auto& changes = transport_->getDocumentState().changes;
-        for (int i = 0; i < changes.count; ++i)
-            if (const int slope = rampSlope(*transport_, changes.items[(size_t)i]); slope != 0)
-                ramps[changes.items[(size_t)i].bar] = slope;
-    }
+    auto ramps = currentRampSlopes();
     if (!chipFade_->isAnimating())
         fadingSlopes_.clear();
     for (const auto& [bar, slope] : ramps)
@@ -207,8 +230,11 @@ bool TimelineRulerComponent::handleTempoMouseDown(const juce::MouseEvent& e) {
 
 void TimelineRulerComponent::openTempoMenu(int bar) {
     // A menu needs a strip on screen: without one there is nowhere to put it, and it would hold the app modal.
-    if (!isShowing())
-        return;
+    if (isShowing())
+        buildRulerMenu(bar).showMenuAsync(synth::ui::contextMenuOptionsAtPointer());
+}
+
+juce::PopupMenu TimelineRulerComponent::buildRulerMenu(int bar) {
     juce::Component::SafePointer<TimelineRulerComponent> safeThis(this);
     const bool exists = transport_->getDocumentState().changes.atBar(bar) != nullptr;
     const auto at = " at bar " + juce::String(bar + 1);
@@ -222,7 +248,13 @@ void TimelineRulerComponent::openTempoMenu(int bar) {
             if (safeThis != nullptr)
                 safeThis->removeTempoChange(bar);
         });
-    menu.showMenuAsync(synth::ui::contextMenuOptionsAtPointer());
+    menu.addSectionHeader("Ruler shows");
+    for (const auto mode : {TimeDisplayMode::Bars, TimeDisplayMode::Time, TimeDisplayMode::Both})
+        menu.addItem(timeDisplayModeName(mode), true, mode == displayMode_, [safeThis, mode] {
+            if (safeThis != nullptr && safeThis->onTimeDisplayModeChosen)
+                safeThis->onTimeDisplayModeChosen(mode);
+        });
+    return menu;
 }
 
 void TimelineRulerComponent::removeTempoChange(int bar) {

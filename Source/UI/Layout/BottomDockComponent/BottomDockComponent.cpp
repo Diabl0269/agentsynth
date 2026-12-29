@@ -266,10 +266,30 @@ bool BottomDockComponent::hasAnyVisibleTab() const noexcept {
 
 BottomDockComponent::~BottomDockComponent() = default;
 
+juce::Component* BottomDockComponent::getActivePanelRoot() noexcept {
+    if (!isTabOfferedInStrip(activeTab_))
+        return nullptr;
+    switch (activeTab_) {
+    case Tab::Mixer:
+        return mixer_.get();
+    case Tab::MidiRemote:
+        return &midiRemotePanel_;
+    case Tab::Canvas:
+        return nullptr; // no canvas panel lives in the dock yet
+    case Tab::Timeline:
+        break;
+    }
+    return &timelinePanel_;
+}
+
 void BottomDockComponent::rebuildMixer() {
     mixer_->rebuildWhenShown();
     mixerMirror_.rebuildIfOpen();
 }
+
+void BottomDockComponent::revealMixerStrip(juce::AudioProcessorGraph::NodeID node) { mixer_->revealColumn(node); }
+
+void BottomDockComponent::resetMixerView() { mixer_->getViewDoc() = synth::MixerViewDoc::forNewProject(); }
 
 void BottomDockComponent::refreshMixerTrackColours() {
     mixer_->refreshTrackColours();

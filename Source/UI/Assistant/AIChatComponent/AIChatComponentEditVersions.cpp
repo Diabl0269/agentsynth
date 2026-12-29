@@ -1,6 +1,9 @@
 #include "AIChatComponentEditVersions.h"
+#include "AI/PlanRejectionReasons.h"
 #include "AI/PlanRevert/PlanRevert.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditWatch.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "CardUndoState.h"
@@ -112,8 +115,10 @@ void AIChatComponent::EditVersions::dropSnapshots() {
     for (auto& [id, entry] : entries_) {
         entry.projectless = true;
         entry.shownAt = nullptr;
-        for (auto& version : entry.versions)
+        for (auto& version : entry.versions) {
             version.endState = nullptr;
+            EditWatch::forgetProject(version.tail);
+        }
     }
 }
 
@@ -330,6 +335,7 @@ std::vector<AIProvider::Message> AIChatComponent::EditVersions::historyUpTo(size
             continue;
         auto content = reconstructMessageContent(m);
         takeDurationMarker(content);
+        Placing::takeMarker(content);
         takeSongMarker(content);
         turns.push_back({m.role, content});
     }
@@ -351,9 +357,7 @@ void AIChatComponent::EditVersions::resend(std::int64_t id, const juce::String& 
     if (restoreBefore && before != nullptr) {
         const auto result = chat.aiService.restorePlanSnapshot(*before);
         if (!result.ok) {
-            chat.messages.push_back(
-                {"assistant", "Could not go back: " + (result.message.isNotEmpty() ? result.message : "unknown error"),
-                 ""});
+            chat.messages.push_back({"assistant", planrejection::couldNot("Could not go back", result.message), ""});
             rebuild();
             return;
         }
@@ -447,10 +451,9 @@ void AIChatComponent::EditVersions::switchTo(std::int64_t id, int target, bool r
     if (restoreProject && !entry.projectless && arriving.endState != nullptr) {
         const auto result = chat.aiService.restorePlanSnapshot(*arriving.endState);
         if (!result.ok)
-            chat.messages.push_back({"assistant",
-                                     "Could not put the project back to this version: " +
-                                         (result.message.isNotEmpty() ? result.message : juce::String("unknown error")),
-                                     ""});
+            chat.messages.push_back(
+                {"assistant", planrejection::couldNot("Could not put the project back to this version", result.message),
+                 ""});
     }
     entry.shownAt = entry.projectless ? nullptr : arriving.endState;
 
@@ -531,22 +534,25 @@ AIChatComponent::MessageData AIChatComponent::EditVersions::replayed(const juce:
         }
     }
     const int tookMs = takeDurationMarker(content);
+    auto place = Placing::takeMarker(content);
     const auto savedSong = takeSongMarker(content);
     const bool applied = content.contains(kPlanAppliedMarker);
     juce::String cleanText;
-    const juce::var plan = extractEditPlan(content.replace(kPlanAppliedMarker, ""),
-                                           /*wholeResponseIsJson=*/role == "assistant", cleanText);
-    const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
-    MessageData data{role, cleanText.trim(), planJson};
+    juce::var plan = extractEditPlan(content.replace(kPlanAppliedMarker, ""),
+                                     /*wholeResponseIsJson=*/role == "assistant", cleanText);
+    MessageData data{role, cleanText.trim(), ""};
+    data.place = std::move(place); // the preview reads the saved choice, and whether the plan was applied
+    data.planApplied = applied && !plan.isVoid();
+    chat.presentPlan(data, plan, /*live=*/false);
     data.replyTitle = replyTitle;
     data.selection = selection;
     if (!wordReplies.empty())
         data.wordReplies = std::make_shared<const std::vector<wordreply::Item>>(std::move(wordReplies));
-    data.planApplied = applied && !planJson.isEmpty();
     data.responseMs = role == "assistant" ? tookMs : -1;
-    chat.attachPlanPreview(data, plan);
     if (role == "assistant")
         restoreBuiltSong(data, savedSong);
+    if (data.song != nullptr)
+        data.song->place = std::exchange(data.place, nullptr);
     return data;
 }
 

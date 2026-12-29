@@ -17,6 +17,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "KeyboardReachFixture.h"
 #include "KeyboardSweepShell.h"
+#include "Mixer/MasterLoudness.h"
 #include "RealKeyDelivery.h"
 #include "ShortcutManager/ShortcutScope.h"
 #include "Transport/TransportNudge.h"
@@ -32,6 +33,7 @@
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include <cmath>
 #include <gtest/gtest.h>
 #include <map>
 
@@ -125,6 +127,20 @@ protected:
                 [write, was] { write(*was); }};
     }
 
+    // The loudness reset: two seconds of a counted tone first, so there is a number to lose.
+    Probe loudnessResetProbe(std::function<bool()> showing) {
+        auto& loudness = mc_->getAudioEngine().getMasterLoudness();
+        return {std::move(showing),
+                [&loudness] {
+                    std::vector<float> tone(96000);
+                    for (size_t i = 0; i < tone.size(); ++i)
+                        tone[i] = (i / 24) % 2 == 0 ? 0.2f : -0.2f;
+                    loudness.process(tone.data(), tone.data(), (int)tone.size(), 48000.0, true);
+                    ASSERT_TRUE(std::isfinite(loudness.read().integrated));
+                },
+                [&loudness] { return !std::isfinite(loudness.read().integrated); }};
+    }
+
     std::map<juce::String, Probe> probes() {
         std::map<juce::String, Probe> p;
         const auto timelineShows = [this] { return mc_->getBottomDock().isTimelineShowing(); };
@@ -136,7 +152,8 @@ protected:
             {"timelineShapeSine", synth::ui::DrawShape::Sine},
             {"timelineShapeTriangle", synth::ui::DrawShape::Triangle},
             {"timelineShapeSaw", synth::ui::DrawShape::Saw},
-            {"timelineShapeSquare", synth::ui::DrawShape::Square}};
+            {"timelineShapeSquare", synth::ui::DrawShape::Square},
+            {"timelineShapeNoise", synth::ui::DrawShape::Noise}};
         for (const auto& [id, shape] : shapes)
             p[id] = shapeProbe(shape);
         p["timelineSnapToggle"] = flipProbe(
@@ -172,20 +189,13 @@ protected:
                     const double ppq = transport().getPositionSnapshot().ppq;
                     return forward ? ppq > 8.0 + 1.0e-6 : ppq < 8.0 - 1.0e-6;
                 },
-                1000, 10);
+                20000, 10);
         };
-        // A tap glides a step and then settles; the next press waits for the settle, or it starts from where it got to.
+        // A tap glides a step and then settles, on frames a busy machine delivers late. A press before that is over is
+        // taken as a repeat of the running one, so ask the glide itself, never whether the cursor looks still.
         const auto settled = [this] {
-            auto last = std::make_shared<double>(-1.0);
-            synth::test::waitUntil(
-                [this, last] {
-                    settleTransport();
-                    const double ppq = transport().getPositionSnapshot().ppq;
-                    const bool still = std::abs(ppq - *last) < 1.0e-9;
-                    *last = ppq;
-                    return still;
-                },
-                2000, 50);
+            synth::test::waitUntil([this] { return !panel().getCursorGlide().isAnimating(); }, 20000, 10);
+            settleTransport();
         };
         p["timelineGlideBack"] = {timelineShows, [locate] { locate(8.0); }, [glided] { return glided(false); },
                                   settled};
@@ -255,6 +265,7 @@ protected:
                     synth::test::flushMessageQueue(); // a click is delivered on the message loop
                 });
         }
+        p["mixerResetLoudness"] = loudnessResetProbe(mixerShows);
         // The AI panel's keys click their title-bar buttons; the clicks are counted, so no chat is cleared or exported.
         auto& bar = mc_->getAiChatComponent().getTitleBar();
         for (const auto& [id, button] : {std::pair<const char*, juce::Button*>{"aiNewChat", &bar.newChatButton()},

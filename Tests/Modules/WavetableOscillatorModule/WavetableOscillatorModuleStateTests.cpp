@@ -52,6 +52,18 @@ TEST_F(WavetableOscillatorModuleTest, StateRoundTripSurvivesAMissingWavetableFil
     EXPECT_GT(rms(out, 0), 0.05f);
 }
 
+// Regression test for FRO3266: a restore that could not open its file forgot the path.
+TEST_F(WavetableOscillatorModuleTest, ARestoredStateWithAMissingFileKeepsItsPath) {
+    const juce::File missing = synth::test::uniqueTempFile("wt-unplugged.wav");
+    missing.deleteFile();
+    juce::DynamicObject::Ptr state = new juce::DynamicObject();
+    state->setProperty("wavetableFile", missing.getFullPathName());
+
+    module->setExtraState(juce::var(state.get()));
+
+    EXPECT_EQ(module->getExtraState().getProperty("wavetableFile", {}).toString(), missing.getFullPathName());
+}
+
 TEST_F(WavetableOscillatorModuleTest, TrustedGraphJSONRestoresTheWavetable) {
     // getStateInformation is NOT what presets or undo use — AIStateMapper::graphToJSON
     // persists parameters plus getExtraState(). A wavetable path that only lived in the

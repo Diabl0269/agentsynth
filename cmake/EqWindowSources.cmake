@@ -10,4 +10,38 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/EQKeyCap.h
     Source/UI/ModuleViews/EQKeyList.h
     Source/UI/ModuleViews/EQKeyList.cpp
+    Source/UI/ModuleViews/EQCompare/EQClashLabel.h
+    Source/UI/ModuleViews/EQCompare/EQClashLabel.cpp
+    Source/UI/ModuleViews/EQCompare/EQCompare.h
+    Source/UI/ModuleViews/EQCompare/EQCompare.cpp
+    Source/UI/ModuleViews/EQCompare/EQCompareLabels.h
+    Source/UI/ModuleViews/EQCompare/EQCompareLabels.cpp
+    Source/UI/ModuleViews/EQCompare/EQCompareLayer.h
+    Source/UI/ModuleViews/EQCompare/EQCompareLayer.cpp
+    Source/UI/ModuleViews/EQCompare/EQCompareLook.h
+    Source/UI/ModuleViews/EQCompare/EQCompareLook.cpp
+    Source/UI/ModuleViews/EQCompare/EQCompareModel.h
+    Source/UI/ModuleViews/EQCompare/EQCompareModel.cpp
+    Source/UI/ModuleViews/EQCompare/EQComparePopover.h
+    Source/UI/ModuleViews/EQCompare/EQComparePopover.cpp
+    Source/UI/ModuleViews/EQCompare/EQCompareRow.h
+    Source/UI/ModuleViews/EQCompare/EQCompareRow.cpp
+    Source/UI/ModuleViews/EQCompare/EQCompareText.h
+    Source/UI/ModuleViews/EQCompare/EQCompareText.cpp
+    Source/UI/ModuleViews/EQCompare/EqCompareSource.h
+    Source/UI/ModuleViews/EQCompare/EqCompareSource.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggest.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggest.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestBar.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestBar.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestButton.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestButton.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestMeasure.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestMeasure.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestModel.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestModel.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestText.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestText.cpp
 )

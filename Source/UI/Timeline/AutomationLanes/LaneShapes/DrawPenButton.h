@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include <functional>
@@ -10,14 +11,16 @@ namespace synth::ui {
 
 class SideMenuGesture; // SideMenuMark.h: kept out of this header so the many files that include it stay light
 
-// The timeline's Draw (pen) tool button. It paints the CURRENT draw shape's icon, centred in the full button
+// The timeline's Draw (pen) tool button: a neutral ToolbarButton that paints the CURRENT draw shape's icon
 // (crossfading old to new when the shape changes), with the shared menu notch in its lower-right corner. A right-click,
 // a press in the corner or a press held for SideMenuGesture::kHoldMs asks the owner to open the shape flyout; a plain
 // click picks the tool like any tool button. Message thread only.
-class DrawPenButton : public juce::DrawableButton {
+class DrawPenButton : public ToolbarButton {
 public:
-    /** The menu notch, painted by the button background under its border and focus ring. */
-    void paintMarkUnderBorder(juce::Graphics& g) const;
+    /** The menu notch, painted on the chip under its focus ring. */
+    void paintMarkUnderBorder(juce::Graphics& g) const override;
+    bool paintsOwnGlyph() const override { return true; }
+    void paintOwnGlyph(juce::Graphics& g, juce::Rectangle<float> cell, juce::Colour ink, bool lit) const override;
     static constexpr double kCrossfadeMs = 160.0;
     static constexpr double kCrossfadeReducedMs = 80.0;
 
@@ -40,7 +43,6 @@ public:
     bool isHoldGestureDown() const noexcept;
 
 protected:
-    void paintButton(juce::Graphics& g, bool over, bool down) override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;

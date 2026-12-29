@@ -65,6 +65,7 @@ class MixerSendList;
 namespace synth::ui {
 
 struct MixerTrackSelectionHost;
+enum class TrackSwitch;
 
 class MixerPanelComponent
     : public juce::Component
@@ -254,10 +255,6 @@ public:
     void pressStripHeaderForTest(int index, juce::ModifierKeys mods);
     /** Test seam: the same press at `localPoint` of strip column `index`, on whatever part of the strip is there. */
     void pressStripAtForTest(int index, juce::Point<int> localPoint, juce::ModifierKeys mods);
-    /** Test seam: the tracks Option+Left/Right would move one place, as the new track order; empty when none. */
-    std::vector<synth::TrackId> trackOrderAfterMoveForTest(int direction) const {
-        return trackOrderAfterMove(direction);
-    }
 
     /** The ShortcutManager the M/S/R keys resolve their rebindable bindings against
      *  ("timelineMuteFocusedTrack"/"timelineSoloFocusedTrack"/"timelineArmFocusedTrack" -- the
@@ -421,6 +418,7 @@ public:
     /** The send or insert row the keyboard focus sits on, or none while it is on a column
      *  ("mixerEnterRows" moves into the rows, Esc back out). See MixerPanelRowKeyboard.cpp. */
     std::optional<MixerRowRef> getFocusedRowForTest() const noexcept { return rowFocus_; }
+    std::optional<std::pair<int, int>> getSelectedRowRangeForTest() const { return selectedRowRange(); }
     /** What a screen reader hears for the focused row ("Send to Reverb Bus, -6.0 dB"); empty in column mode. */
     juce::String getFocusedRowDescriptionForTest() const { return getDescription(); }
     /** The focused row's ring rectangle in this panel's coordinates; empty when none or scrolled out of view. */
@@ -560,6 +558,7 @@ private:
     bool toggleFocusedLink(); // the link key: unlinks the focused strip, or links it with the selected strips
     juce::StringArray linkedNamesFor(const juce::String& channelId) const;
     juce::String linkShortcutText() const;
+    juce::String loudnessShortcutText() const;
     bool toggleFocusedMuted();
     bool toggleFocusedSoloed();
     bool armFocusedTrack();
@@ -567,8 +566,9 @@ private:
     int columnIndexOf(const juce::Component* c) const; // the column holding `c`, or -1
     /** A press anywhere in a column (a control, the header or empty space) focuses that column. */
     void focusColumnFromClick(const juce::MouseEvent& e);
-    void pressRow(juce::Component& list, MixerRowKind kind, int row);
+    void pressRow(juce::Component& list, MixerRowKind kind, int row, bool keepSelection);
     void pressRowOfControl(juce::Component& control);
+    void pressPartRow(const juce::MouseEvent& e);
     bool popupHoldsKeys() const;
     bool duplicateFocusedTrack(); // the Duplicate key: the focused strip's one feeding track
     // Selection, delete and move (MixerPanelTrackSelection.cpp): the timeline's conventions on the strips.
@@ -578,7 +578,7 @@ private:
     bool toggleFocusedTrackSelection(); // Cmd+Space
     bool moveSelectedStrips(int direction); // Option+Left / Option+Right
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip
-    std::vector<synth::TrackId> trackOrderAfterMove(int direction) const;
+    std::vector<synth::TrackId> tracksToMove() const;
     void settleColumnsAfterMove(const std::vector<juce::String>& uuids);
     // A rebuild that only reorders strips (MixerPanelColumnDrag.cpp): where they stood, then their glide.
     struct StripPlace {
@@ -591,6 +591,10 @@ private:
     void selectFromStripPress(const juce::MouseEvent& e, int index);
     bool extendStripSelection(int direction);       // Shift+Left / Shift+Right
     void claimTrackSelection(synth::TrackId track); // the strip's track becomes the mixer's own selection if not yet
+    /** M, S or Arm on the strip `column`: to every selected track when its track is one of them, else `actHere` only.
+     */
+    void switchOnSelection(const juce::Component* column, TrackSwitch which, const std::function<void()>& actHere);
+    bool switchFromKey_ = false;       // set around M, S and R on the focused strip, unlike a press on its button
     bool modifiedHeaderPress_ = false; // a Cmd/Ctrl/Shift press on a strip edits the selection, never selects the macro
     void noteKeyboardMoved();          // shows or hides the focused column's ring as the keyboard leaves or returns
     bool handlePanelKey(const juce::KeyPress& key); // keyPressed's body, before the keys come back from a control
@@ -606,6 +610,7 @@ private:
     std::vector<MixerRowRef> focusedRows() const;
     MixerColumnComponent* focusedEqColumn() const;
     MixerColumnComponent* focusedOutputColumn() const;
+    MixerMasterColumn* focusedLoudnessColumn() const;
     bool enterRows();
     void exitRows();
     bool handleRowKey(const juce::KeyPress& key);
@@ -616,11 +621,23 @@ private:
     bool removeFocusedRow();
     bool toggleFocusedRowBypass();
     bool toggleFocusedEqBypass();
+    bool resetWholeSongLoudness(); // its key, from any focus
     bool moveFocusedRow(int delta);
     bool openFocusedRow();
     bool openFocusedEq();
     void openEqWindowOnCanvas(juce::AudioProcessorGraph::NodeID nodeId);
+    /** Puts the keys on `row` alone: a selection of several rows ends. */
     void setRowFocus(std::optional<MixerRowRef> row);
+    // Several rows at once -- implemented in MixerPanelRowSelection.cpp
+    bool extendRowSelection(int direction); // Shift+Up / Shift+Down
+    void setRowSpan(MixerRowKind kind, int anchor, int end, int focus);
+    bool restoreRowSpan();
+    /** The selected rows, first and last; empty when there are none or the rows are no longer neighbours. */
+    std::optional<std::pair<int, int>> selectedRowRange() const;
+    juce::String rowKeyOf(MixerRowKind kind, int row) const;
+    int rowWithKey(MixerRowKind kind, const juce::String& key) const;
+    int selectableRowCount(MixerRowKind kind) const;
+    juce::String rowKeysText() const;
     /** Keeps the row focus valid after the rows or the sections shown changed under it. */
     void reconcileRowFocus();
     /** After a rebuild: puts the keys on the row an add just made (set by noteRowAdded), once. */
@@ -795,6 +812,8 @@ private:
 
     std::vector<ColumnEntry> columnEntries_;
     int focusedColumnIndex_ = -1;
+    std::optional<MixerRowSpan> rowSpan_; // several rows selected; rowFocus_ is one of them
+    bool rowsMoved_ = false;              // a one-step row move is committing: the next rebuild glides its rows
     std::optional<MixerRowRef> rowFocus_; // set only while the focused column's rows hold the keys
     struct AddedRow {
         ColumnEntry::Kind column = ColumnEntry::Kind::Strip;

@@ -14,8 +14,10 @@
 #include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
-#include "UI/Graph/CardWidgets/CardTogglePill.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
@@ -193,16 +195,15 @@ void ModuleComponent::createEnvelopeCardControls() {
 
     // Same pattern as the scope/frequency-response toggles: opens and closes the view, NOT persisted --
     // every construction starts with the layout's own `open` (docs/modules/modules.md#adsr-envelope-module).
-    // On a card with a footer it is a pill in that row.
-    envelopeGraphToggle = std::make_unique<juce::ToggleButton>(synth::cardbody::kShowEnvelopeText);
+    envelopeGraphToggle = std::make_unique<synth::ui::CardIconToggle>(synth::ui::CardIconToggle::Glyph::envelope,
+                                                                      synth::ui::actiontext::kShowEnvelope,
+                                                                      synth::ui::actiontext::kShowEnvelopeTip);
     envelopeGraphToggle->setToggleState(cardBody_->isViewOpen(synth::CardView::Envelope), juce::dontSendNotification);
     envelopeGraphToggle->onClick = [this] {
         // The view fades and the card follows it; the body makes the neighbours room (CardBlockFade).
         cardBody_->setViewOpen(synth::CardView::Envelope, envelopeGraphToggle->getToggleState());
     };
     addAndMakeVisible(envelopeGraphToggle.get());
-    if (cardBody_->hasFooter())
-        synth::ui::setTogglePillStyle(*envelopeGraphToggle, true);
 
     // Builds the curve's initial model (MS- or tempo-shaped) and time-label formatter, since the editor has
     // no model yet at this point.
@@ -212,26 +213,40 @@ void ModuleComponent::createEnvelopeCardControls() {
     updateLayout();
 }
 
+// The toggle stands above the graph's right corner, in the free end of the last jack row: it takes no height of its own
+// and stays in place while the graph folds away. `bodyTop` is where the card's body, and so the graph, starts.
+void ModuleComponent::placeEnvelopeGraphToggle(int bodyTop, int contentX, int contentW) {
+    if (envelopeGraphToggle == nullptr)
+        return;
+    constexpr int kGapToGraph = 6;
+    constexpr int kSize = synth::ui::CardIconToggle::kSize;
+    envelopeGraphToggle->setBounds(
+        juce::Rectangle<int>(contentX + contentW - kSize, bodyTop - kGapToGraph - kSize, kSize, kSize)
+            .expanded(synth::ui::kCardChipRoom));
+}
+
 void ModuleComponent::wireEnvelopeGestureCallbacks() {
     if (envelopeCurveEditor == nullptr)
         return;
 
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
-    envelopeCurveEditor->onGestureStart = [safeThis] {
+    auto gesture = std::make_shared<AppUndoManager::Gesture>(); // let go with the curve if its end never comes
+    envelopeCurveEditor->onGestureStart = [safeThis, gesture] {
         if (safeThis == nullptr)
             return;
         safeThis->envelopeCurveGestureActive = true;
         if (safeThis->undoManager != nullptr && safeThis->module != nullptr)
-            safeThis->undoManager->captureBeforeState(safeThis->owner.getAudioEngine().getGraph());
+            *gesture = safeThis->undoManager->beginGesture(safeThis->owner.getAudioEngine().getGraph());
     };
     // One undo entry per whole drag (mirrors wireEqGestureCallbacks), not per intermediate delta:
     // writeEnvelopeParamsFromCurve's setValueNotifyingHost calls never bracket themselves with
     // beginChangeGesture/endChangeGesture, so parameterGestureChanged never fires for them.
-    envelopeCurveEditor->onGestureEnd = [safeThis] {
+    envelopeCurveEditor->onGestureEnd = [safeThis, gesture] {
         if (safeThis == nullptr)
             return;
         if (safeThis->undoManager != nullptr && safeThis->module != nullptr)
-            safeThis->undoManager->pushSnapshotFromCapture(safeThis->owner.getAudioEngine().getGraph());
+            safeThis->undoManager->endGesture(safeThis->owner.getAudioEngine().getGraph(), *gesture);
+        gesture->reset();
         safeThis->envelopeCurveGestureActive = false;
         // Snap the graph to the quantised/clamped param values now that the gesture (and this
         // component's own suppression of the reverse sync) has ended.

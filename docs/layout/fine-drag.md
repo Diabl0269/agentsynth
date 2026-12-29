@@ -25,7 +25,7 @@ at the new rate.
 ## Where Shift already meant something
 
 Shift is read per mouse move on a control that is already being dragged, so it never collides with a press-time use:
-Shift-press on empty canvas still starts a marquee, Shift-click on a card still toggles its selection, and Shift on a
+Shift-click on a card still toggles its selection, Shift adds to a box selection, and Shift on a
 point editor (curve, lane, morph map, EQ band, piano roll) still means axis lock or extend, because those drags move
 points, not values. The keyboard's Shift step (a finer arrow step) is unchanged.
 

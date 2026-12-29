@@ -70,8 +70,9 @@ juce::String laneCursorKind(const juce::MouseCursor& cursor) {
     if (cursor == dragGrabCursor())
         return "grab";
     if (const auto* image = findToolCursorImage(cursor))
-        for (const auto shape : kAllDrawShapes)
-            if (isPeriodicShape(shape) && image->name == shapeCursorName(shape))
+        for (std::size_t i = 0; i < kDrawShapeCount; ++i)
+            if (const auto shape = static_cast<DrawShape>(i);
+                isPeriodicShape(shape) && image->name == shapeCursorName(shape))
                 return image->name;
     return "tool";
 }

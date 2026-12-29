@@ -7,7 +7,12 @@
 // clip-relative in the document, so every cell maps through clip->startBeat.
 
 #include "DrumMachineComponent.h"
+#include "DrumSelectionState.h"
+#include "UI/Layout/HeaderMoreButton.h"
+
 #include "AppUndoManager.h"
+#include "DrumIdeasPanel.h"
+#include "DrumLaneScroller.h"
 #include "Modules/Envelope/NoteLength.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/ClipLoopPreview.h"
@@ -57,11 +62,13 @@ DrumMachineComponent::DrumMachineComponent()
     setTitle("Drum machine grid");
     attachStateProbe();
     edgeScroll_ = std::make_unique<EdgeScrollTimer>(*this);
+    selection_ = std::make_unique<DrumSelection>();
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
     setTooltip("Drum grid: click a step to add a hit, press and drag across steps to add several.\n"
                "Click a hit to remove it, drag a hit sideways to remove several\n"
                "or up or down to change how loud it is.\n"
-               "Shift-click for an accent");
+               "Shift-click for an accent\n"
+               "Cmd-drag a box, or Cmd-click hits, to select; Option-drag copies them");
     setWantsKeyboardFocus(true);
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     colourGlide_->setOnDirty([this](juce::Rectangle<int>) { recolourRows(); });
@@ -84,6 +91,13 @@ DrumMachineComponent::DrumMachineComponent()
     viewSwitch_.setComponentID("drumViewSwitch");
     viewSwitch_.setTooltip("Show this clip as a drum grid or as a piano roll (Return switches)");
     viewSwitch_.setArrowsSelect(false); // Left/Right walk the header; the arrows must not open the piano roll
+    viewSwitch_.setGlidesSelection(true);
+    viewSwitch_.setSegmentGlyph(0, synth::theme::Glyph::ViewDrumGrid);
+    viewSwitch_.setSegmentGlyph(1, synth::theme::Glyph::ViewNotes);
+    moreButton_ = std::make_unique<HeaderMoreButton>();
+    addChildComponent(*moreButton_);
+    moreButton_->setComponentID("drumHeaderMore");
+    moreButton_->fill = [this](juce::PopupMenu& menu) { fillMoreMenu(menu); };
     viewSwitch_.setSelectedIndex(0, juce::dontSendNotification);
     viewSwitch_.onChange = [this](int index) {
         if (index == 1 && clipId_.isValid() && onPianoRollRequested)
@@ -174,6 +188,25 @@ double DrumMachineComponent::getStepBeats() const {
     return c != nullptr ? c->stepBeats(beatsPerBar()) : synth::Clip{}.stepBeats(beatsPerBar());
 }
 
+const synth::DrumCellGrid& DrumMachineComponent::cellGrid() const { return cellsOf(getStepBeats()); }
+
+// Asked for every cell of a paint, so each grid is built once for as long as what it is made of stays the same.
+const synth::DrumCellGrid& DrumMachineComponent::cellsOf(double stepBeats) const {
+    const auto* c = clip();
+    const double start = c != nullptr ? c->startBeat : 0.0;
+    const double length = c != nullptr ? c->lengthBeats : 0.0;
+    const auto revision = transport_ != nullptr ? transport_->getTempoMapRevision() : 0;
+    auto& cache = gridCache_;
+    if (cache.clipStart != start || cache.clipLength != length || cache.transport != transport_ ||
+        cache.tempoMapRevision != revision)
+        cache = {start, length, transport_, revision, {}, {}, 0.0};
+    const auto found = cache.byStep.find(stepBeats);
+    if (found != cache.byStep.end())
+        return found->second;
+    const auto* meter = transport_ != nullptr ? &transport_->getTempoMap() : nullptr;
+    return cache.byStep.emplace(stepBeats, synth::DrumCellGrid(start, length, stepBeats, meter)).first->second;
+}
+
 // One step of the grid a setting was written on (Clip::swingStep and the like), else of the grid on screen.
 double DrumMachineComponent::ownStepBeats(const synth::OwnStep& own) const {
     return own.isSet() ? own.beats(beatsPerBar()) : getStepBeats();
@@ -200,16 +233,14 @@ void DrumMachineComponent::showGridChoice() {
     stepsCombo_.setSelectedId(0, juce::dontSendNotification);
 }
 
-int DrumMachineComponent::getStepCount() const {
-    const auto* c = clip();
-    return c != nullptr ? drumgrid::stepCount(c->lengthBeats, getStepBeats()) : 0;
-}
+int DrumMachineComponent::getStepCount() const { return clip() != nullptr ? cellGrid().count() : 0; }
 
 //==============================================================================
 void DrumMachineComponent::openClip(synth::ClipId id) {
     stopClipPreview();
     wheel_.stop();
     gesture_ = {};
+    resetSelection();
     hitMotions_.clear();
     leavingHits_.clear();
     flashes_.clear();
@@ -247,6 +278,7 @@ void DrumMachineComponent::openClip(synth::ClipId id) {
     showGridChoice();
     fitViewToClip();
     layoutRows();
+    focusCopiedDrum();
     refreshGroove();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
@@ -257,8 +289,10 @@ void DrumMachineComponent::closeGrid() {
     stopClipPreview();
     wheel_.stop();
     endGesture(false);
+    resetSelection();
     velocityTween_.clear();
     blockTween_.clear();
+    focusStepIn_.reset();
     motionAnim_.stop(vblank_);
     rowAnim_.stop(vblank_);
     hitMotions_.clear();
@@ -292,6 +326,13 @@ void DrumMachineComponent::fitViewToClip() {
     setHorizontalView(fitted, c->startBeat);
 }
 
+// The cells come from the live tempo map but the hits from the last refresh, so a change of signature must refresh
+// before the next paint: one frame of old hits on new cells shows as a jump before the glide.
+void DrumMachineComponent::followTimeSignature() {
+    if (isOpen() && transport_ != nullptr && transport_->getTempoMapRevision() != shownTempoMapRevision_)
+        refreshFromDoc();
+}
+
 void DrumMachineComponent::refreshFromDoc() {
     if (!clipId_.isValid())
         return;
@@ -306,8 +347,12 @@ void DrumMachineComponent::refreshFromDoc() {
         undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
     const auto returned =
         restored ? firstReturnedHit(*c) : std::nullopt; // before outlinePatternChange moves seenNotes_
-    const bool sameGrid = std::abs(cellsStepBeats_ - getStepBeats()) < 1.0e-12;
+    const bool sameGrid = shownCells_.sameCells(cellGrid());
     glideRestore_ = restored; // a velocity an undo or redo changed glides (cells and lanes), a live edit does not
+    if (!sameGrid)
+        resetSelection(); // its steps were cells of the old grid
+    else if (restored)
+        clearSelection();
     rebuildCells();
     outlinePatternChange(c->notes);
     syncRowLengths(sameGrid);
@@ -322,6 +367,8 @@ void DrumMachineComponent::refreshFromDoc() {
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
+    if (ideasPanel_ != nullptr)
+        ideasPanel_->refresh();
 }
 
 // Undo and redo hand focus to the first hit they bring back (a redo that deletes returns none, so focus stays put).
@@ -330,7 +377,7 @@ std::optional<DrumMachineComponent::Cell> DrumMachineComponent::firstReturnedHit
     before.reserve(seenNotes_.size());
     for (const auto& note : seenNotes_)
         before.push_back(note.id);
-    const double stepBeats = getStepBeats();
+    const auto& cells = cellGrid();
     std::optional<Cell> first;
     for (const auto& note : clip.notes) {
         if (std::find(before.begin(), before.end(), note.id) != before.end())
@@ -338,7 +385,7 @@ std::optional<DrumMachineComponent::Cell> DrumMachineComponent::firstReturnedHit
         const int row = rowOfPitch(note.pitch);
         if (row < 0)
             continue;
-        const Cell cell{row, drumgrid::cellOf(note.startBeat, stepBeats)};
+        const Cell cell{row, cells.cellOf(note.startBeat)};
         if (!first || cell.row < first->row || (cell.row == first->row && cell.step < first->step))
             first = cell;
     }
@@ -397,6 +444,7 @@ void DrumMachineComponent::syncLanes(bool animate) {
     for (size_t i = 0; i < slots_.size(); ++i)
         if (slots_[i].lane.pitch == focusPitch)
             focus_.row = static_cast<int>(i);
+    pruneSelection();
     if (changed)
         startRowMotion();
 }
@@ -434,6 +482,7 @@ void DrumMachineComponent::pushRowsToLabels() {
         }
         rows.push_back(std::move(row));
     }
+    leaveDepartingRow();
     labels_.setRows(std::move(rows));
 }
 

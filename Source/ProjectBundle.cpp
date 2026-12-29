@@ -4,6 +4,7 @@
 #include "Branding.h"
 #include "MacroPortRepair.h"
 #include "Project/ModuleFileRefs.h"
+#include "Project/SafeFileWrite.h"
 #include "Timeline/TimelineReconciler.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UserSettings.h"
@@ -146,8 +147,7 @@ ProjectLoadResult ProjectBundle::save(const juce::File& bundleDir, juce::AudioPr
         return {false, "io: graphToJSON did not produce a JSON object."};
 
     auto projectFile = bundleDir.getChildFile(kProjectFileName);
-    // juce::File::replaceWithText already writes to a temp file and renames over the target.
-    if (!projectFile.replaceWithText(juce::JSON::toString(json)))
+    if (!writeTextSafely(projectFile, juce::JSON::toString(json)))
         return {false, "io: could not write \"" + projectFile.getFullPathName() + "\"."};
 
     return {true, {}};
@@ -196,12 +196,16 @@ ProjectLoadResult ProjectBundle::saveAutosave(const juce::File& bundleDir, juce:
     if (json.getDynamicObject() == nullptr)
         return {false, "io: graphToJSON did not produce a JSON object."};
 
-    // Rotate the PREVIOUS sidecar into the numbered history before writing the new one over it.
-    rotateAutosaveBackups(bundleDir, maxBackups);
-
+    // The PREVIOUS sidecar moves into the numbered history only once the new one is complete on disk, so a failed
+    // autosave leaves the last good one where recovery looks for it.
     auto autosaveFile = bundleDir.getChildFile(kAutosaveFileName);
-    if (!autosaveFile.replaceWithText(juce::JSON::toString(json)))
+    const bool rotates = maxBackups > 0 && autosaveFile.existsAsFile();
+    if (!writeTextSafely(autosaveFile, juce::JSON::toString(json),
+                         [&] { rotateAutosaveBackups(bundleDir, maxBackups); })) {
+        if (rotates && !autosaveFile.existsAsFile())
+            bundleDir.getChildFile("autosave-1.json").moveFileTo(autosaveFile);
         return {false, "io: could not write \"" + autosaveFile.getFullPathName() + "\"."};
+    }
 
     return {true, {}};
 }

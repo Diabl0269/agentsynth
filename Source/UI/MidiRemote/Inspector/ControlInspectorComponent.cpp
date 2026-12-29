@@ -20,6 +20,7 @@ constexpr int kPadding = 10;
 constexpr int kHeaderLineHeight = 20;
 constexpr int kHeaderRowHeight = 26;
 constexpr int kDividerGap = 14;
+constexpr int kJobNoteHeight = 52;
 constexpr int kAssignmentRowHeight = 132;
 constexpr int kLearnTargetRowHeight = 32;
 constexpr int kRowSpacing = 10;
@@ -207,7 +208,7 @@ void populateTakeoverCombo(juce::ComboBox& combo, synth::Takeover preferencesDef
 // ================================================================================================
 class ControlInspectorComponent::AssignmentRow : public juce::Component {
 public:
-    AssignmentRow(const AssignmentRowModel& rowModel, int index, synth::Takeover preferencesDefault)
+    AssignmentRow(const AssignmentRowModel& rowModel, int index, synth::Takeover preferencesDefault, bool overJob)
         : model_(rowModel) {
         setComponentID("assignmentRow" + juce::String(index));
 
@@ -256,7 +257,9 @@ public:
         invertToggle_.onClick = [this] { toggleInvert(); };
         addAndMakeVisible(invertToggle_);
 
-        forgetButton_.setButtonText("Forget");
+        forgetButton_.setButtonText(overJob ? "Clear" : "Forget");
+        forgetButton_.setTooltip(overJob ? "Remove your assignment and get the automatic job back"
+                                         : "Remove this assignment");
         forgetButton_.setComponentID("assignmentForgetButton" + juce::String(index));
         forgetButton_.onClick = [this] {
             if (onForgetRequested)
@@ -486,6 +489,12 @@ ControlInspectorComponent::ControlInspectorComponent() {
     buttonModeLabel_.setComponentID("buttonModeLabel");
     addAndMakeVisible(buttonModeLabel_);
 
+    jobNoteLabel_.setComponentID("controlJobNote");
+    jobNoteLabel_.setFont(juce::Font(juce::FontOptions(12.0f)));
+    jobNoteLabel_.setJustificationType(juce::Justification::topLeft);
+    jobNoteLabel_.setMinimumHorizontalScale(1.0f);
+    addAndMakeVisible(jobNoteLabel_);
+
     // Membership only -- the CURRENT binding is never shown/edited here, it lives on the
     // surface cell (ControllerSurfaceComponent)
     // (see docs/control/midi-remote.md#focus-bank).
@@ -553,6 +562,7 @@ void ControlInspectorComponent::setControl(const ControlModel& model) {
                              juce::dontSendNotification);
 
     focusBankToggle_.setToggleState(model_.control.focusBank, juce::dontSendNotification);
+    jobNoteLabel_.setText(model_.jobNote, juce::dontSendNotification);
 
     fieldsFade_.setShown(true);
 
@@ -579,7 +589,8 @@ void ControlInspectorComponent::rebuildRows() {
 
     int index = 0;
     for (const auto& rowModel : model_.assignments) {
-        auto* row = assignmentRows_.add(new AssignmentRow(rowModel, index++, defaultTakeover_));
+        auto* row =
+            assignmentRows_.add(new AssignmentRow(rowModel, index++, defaultTakeover_, model_.jobNote.isNotEmpty()));
         row->onLocateRequested = [this](const juce::String& nodeUuid) {
             if (onLocateRequested)
                 onLocateRequested(nodeUuid);
@@ -627,6 +638,7 @@ void ControlInspectorComponent::resized() {
 
     bounds.removeFromTop(kDividerGap);
     learnTargetButton_.setBounds(bounds.removeFromTop(kLearnTargetRowHeight).removeFromLeft(120).reduced(0, 3));
+    jobNoteLabel_.setBounds(bounds.removeFromTop(model_.jobNote.isEmpty() ? 0 : kJobNoteHeight));
     for (auto* row : assignmentRows_) {
         row->setBounds(bounds.removeFromTop(kAssignmentRowHeight));
         bounds.removeFromTop(kRowSpacing);
@@ -637,6 +649,7 @@ void ControlInspectorComponent::paint(juce::Graphics& g) {
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
     const juce::Colour background = lf != nullptr ? lf->getTheme().colors.surface : juce::Colours::black;
     g.fillAll(background);
+    jobNoteLabel_.setColour(juce::Label::textColourId, synth::theme::themeOf(*this).colors.textMuted);
 
     if (!fieldsFade_.isShown() && !fieldsFade_.isFading())
         return;

@@ -285,6 +285,8 @@ public:
     /** The lowest frequency a voice renders at in the current Rate mode. */
     float minRenderHz() const;
 
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     std::vector<ModulationTarget> getModulationTargets() const override {
         if (polyParam->get())
             return {{"Waveform", 8, "waveform"},

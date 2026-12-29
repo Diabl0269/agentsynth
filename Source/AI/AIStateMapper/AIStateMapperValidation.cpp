@@ -21,10 +21,10 @@ namespace {
 // -1 is the MIDI sentinel used by graphToJSON/applyJSONToGraph (mapped to
 // juce::AudioProcessorGraph::midiChannelIndex on apply); anything else must be a plausible raw
 // channel index.
-bool isValidPatchPort(int port) {
+bool isValidPatchPort(int port, bool appData) {
     if (port == -1)
         return true;
-    return port >= 0 && port <= AIStateMapper::kMaxPortIndex;
+    return port >= 0 && port <= (appData ? AIStateMapper::kMaxAppDataPortIndex : AIStateMapper::kMaxPortIndex);
 }
 
 // Renders whatever the model put in an id field, so the rejection names the offending value even
@@ -196,7 +196,7 @@ juce::String describeModulatableParams(ModuleBase& module) {
 // which on most modules is the AUDIO input, so a model that forgot it silently modulated the wrong
 // thing.
 PatchValidationResult checkModulationDestination(const juce::DynamicObject& mObj, juce::uint32 dest,
-                                                 ModulationDestLookup& lookup) {
+                                                 ModulationDestLookup& lookup, bool appData) {
     const bool hasPort = mObj.hasProperty("destPort");
     const bool hasParam = mObj.hasProperty("destParam");
     if (!hasPort && !hasParam)
@@ -210,7 +210,7 @@ PatchValidationResult checkModulationDestination(const juce::DynamicObject& mObj
         // Modulation ports are always real audio/CV channels, never MIDI — reject the -1
         // sentinel here even though it's legal for plain connections.
         destPort = static_cast<int>(mObj.getProperty("destPort"));
-        if (destPort < 0 || !isValidPatchPort(destPort))
+        if (destPort < 0 || !isValidPatchPort(destPort, appData))
             return {false, PatchValidationError::ModulationInvalidPort, "Modulation destPort out of range."};
     }
     if (!hasParam)
@@ -238,8 +238,37 @@ PatchValidationResult checkModulationDestination(const juce::DynamicObject& mObj
     return {};
 }
 
+PatchValidationResult checkConnectionEntries(const juce::Array<juce::var>& connList,
+                                             const std::set<juce::uint32>& knownIds, bool appData) {
+    for (const auto& cVar : connList) {
+        auto* cObj = cVar.getDynamicObject();
+        if (!cObj)
+            return {false, PatchValidationError::ConnectionEntryInvalid, "Connection entry is not an object."};
+
+        juce::uint32 src = 0, dst = 0;
+        if (!detail::extractUnsignedInt(cObj->getProperty("src"), src) || knownIds.count(src) == 0)
+            return {false, PatchValidationError::ConnectionUnknownNode,
+                    "Connection references unknown source node id " + describeId(cObj->getProperty("src")) + ". " +
+                        describeKnownIds(knownIds)};
+        if (!detail::extractUnsignedInt(cObj->getProperty("dst"), dst) || knownIds.count(dst) == 0)
+            return {false, PatchValidationError::ConnectionUnknownNode,
+                    "Connection references unknown destination node id " + describeId(cObj->getProperty("dst")) + ". " +
+                        describeKnownIds(knownIds)};
+        if (src == dst)
+            return {false, PatchValidationError::ConnectionSelfCycle,
+                    "Connection would create a self-cycle (src == dst == " + juce::String(src) + ")."};
+
+        int srcPort = static_cast<int>(cObj->getProperty("srcPort"));
+        int dstPort = static_cast<int>(cObj->getProperty("dstPort"));
+        if (!isValidPatchPort(srcPort, appData) || !isValidPatchPort(dstPort, appData))
+            return {false, PatchValidationError::ConnectionInvalidPort, "Connection port index out of range."};
+    }
+    return {};
+}
+
 PatchValidationResult checkModulationEntries(const juce::Array<juce::var>& modList,
-                                             const std::set<juce::uint32>& knownIds, ModulationDestLookup& lookup) {
+                                             const std::set<juce::uint32>& knownIds, ModulationDestLookup& lookup,
+                                             bool appData) {
     for (const auto& mVar : modList) {
         auto* mObj = mVar.getDynamicObject();
         if (!mObj)
@@ -254,16 +283,17 @@ PatchValidationResult checkModulationEntries(const juce::Array<juce::var>& modLi
             return {false, PatchValidationError::ModulationUnknownNode,
                     "Modulation references unknown destination node id " + describeId(mObj->getProperty("dest")) +
                         ". " + describeKnownIds(knownIds)};
-        if (source == dest)
+        // A user may modulate a module from its own output, so the app's own saved data is allowed to hold it.
+        if (source == dest && !appData)
             return {false, PatchValidationError::ModulationSelfCycle,
                     "Modulation would create a self-cycle (source == dest == " + juce::String(source) + ")."};
 
-        if (const auto destination = checkModulationDestination(*mObj, dest, lookup); !destination.ok)
+        if (const auto destination = checkModulationDestination(*mObj, dest, lookup, appData); !destination.ok)
             return destination;
 
         if (mObj->hasProperty("sourcePort")) {
             int sourcePort = static_cast<int>(mObj->getProperty("sourcePort"));
-            if (sourcePort < 0 || !isValidPatchPort(sourcePort))
+            if (sourcePort < 0 || !isValidPatchPort(sourcePort, appData))
                 return {false, PatchValidationError::ModulationInvalidPort, "Modulation sourcePort out of range."};
         }
     }
@@ -623,36 +653,14 @@ PatchValidationResult AIStateMapper::validatePatch(const juce::var& json, const 
     }
     knownIds.insert(patchNodeIds.begin(), patchNodeIds.end());
 
-    if (connList) {
-        for (const auto& cVar : *connList) {
-            auto* cObj = cVar.getDynamicObject();
-            if (!cObj)
-                return {false, PatchValidationError::ConnectionEntryInvalid, "Connection entry is not an object."};
-
-            juce::uint32 src = 0, dst = 0;
-            if (!detail::extractUnsignedInt(cObj->getProperty("src"), src) || knownIds.count(src) == 0)
-                return {false, PatchValidationError::ConnectionUnknownNode,
-                        "Connection references unknown source node id " + describeId(cObj->getProperty("src")) + ". " +
-                            describeKnownIds(knownIds)};
-            if (!detail::extractUnsignedInt(cObj->getProperty("dst"), dst) || knownIds.count(dst) == 0)
-                return {false, PatchValidationError::ConnectionUnknownNode,
-                        "Connection references unknown destination node id " + describeId(cObj->getProperty("dst")) +
-                            ". " + describeKnownIds(knownIds)};
-            if (src == dst)
-                return {false, PatchValidationError::ConnectionSelfCycle,
-                        "Connection would create a self-cycle (src == dst == " + juce::String(src) + ")."};
-
-            int srcPort = static_cast<int>(cObj->getProperty("srcPort"));
-            int dstPort = static_cast<int>(cObj->getProperty("dstPort"));
-            if (!isValidPatchPort(srcPort) || !isValidPatchPort(dstPort))
-                return {false, PatchValidationError::ConnectionInvalidPort, "Connection port index out of range."};
-        }
-    }
+    if (connList)
+        if (const auto cables = checkConnectionEntries(*connList, knownIds, allowInternalModuleTypes); !cables.ok)
+            return cables;
 
     if (modList) {
         ModulationDestLookup lookup(liveNodesById, nodesList);
-        if (const auto modulations = checkModulationEntries(*modList, knownIds, lookup); !modulations.ok)
-            return modulations;
+        if (const auto mods = checkModulationEntries(*modList, knownIds, lookup, allowInternalModuleTypes); !mods.ok)
+            return mods;
     }
 
     if (removeList) {

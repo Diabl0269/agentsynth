@@ -6,40 +6,26 @@
 // is pressed or released mid-drag. Every slider in the app derives from this (or from a class that does); the guard
 // FineDragEveryControl in Tests/UI/Controls/FineDragTests.cpp fails on a juce::Slider that does not.
 
-#include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
 #include <memory>
 
 namespace synth::ui {
 
+class FineDrag; // not included: this header is wide (the header-reach guard)
+
 class FineDragSlider : public RestoreGlidingSlider {
 public:
-    FineDragSlider() { noModifierSwapsDragMode(); }
-    FineDragSlider(SliderStyle style, TextEntryBoxPosition textBox)
-        : RestoreGlidingSlider(style, textBox) {
-        noModifierSwapsDragMode();
-    }
+    FineDragSlider();
+    FineDragSlider(SliderStyle style, TextEntryBoxPosition textBox);
+    ~FineDragSlider() override;
 
-    void mouseDown(const juce::MouseEvent& e) override {
-        fine_.begin(e.position);
-        // A linear slider jumps its value to the press by default; a Shift press is a fine drag, so it grabs the
-        // value where it is and only travels from there.
-        const bool snaps = getSliderSnapsToMousePosition();
-        if (e.mods.isShiftDown() && snaps)
-            setSliderSnapsToMousePosition(false);
-        juce::Slider::mouseDown(e);
-        if (snaps)
-            setSliderSnapsToMousePosition(true);
-    }
-
-    void mouseDrag(const juce::MouseEvent& e) override { juce::Slider::mouseDrag(fine_.scaled(e)); }
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
 
 private:
-    // juce::Slider swaps to a velocity-based (slow) drag while Cmd, Ctrl or Alt is held. Shift is the only fine-drag
-    // key, so turn that off: sensitivity 1, threshold 1, offset 0, and keyOverridesVelocity false.
-    void noModifierSwapsDragMode() { setVelocityModeParameters(1.0, 1, 0.0, false); }
+    void noModifierSwapsDragMode();
 
-    FineDrag fine_;
+    const std::unique_ptr<FineDrag> fine_;
 };
 
 // A new FineDragSlider as a plain juce::Slider, for a widely included header that must not include this file (the

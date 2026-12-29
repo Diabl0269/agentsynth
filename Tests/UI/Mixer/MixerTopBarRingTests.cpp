@@ -2,6 +2,8 @@
 // key ring entered with Cmd+Up from the panel, which keeps real focus. Drives a real, off-screen MainComponent through
 // MixerPanelComponent::keyPressed, like MixerPanelKeyboardFocusTests.cpp.
 #include "../../TestWait.h"
+#include "../Chrome/ToolbarButton/PlainTextButtons.h"
+#include "../Layout/PaintedBounds.h"
 #include "../Timeline/TimelinePanel/TimelinePanelTestEvents.h"
 #include "AI/AIProvider.h"
 #include "AppUndoManager.h"
@@ -117,6 +119,34 @@ TEST(MixerTopBarRingTest, CmdUpEntersAndTheStopsRunInReadingOrder) {
     EXPECT_EQ(f.ring().getRingedStop(), expected.back());
 }
 
+TEST(MixerTopBarRingTest, ArrowsGoRoundAtBothEndsPastGreyedStops) {
+    RingFixture f;
+    ASSERT_TRUE(f.panel->keyPressed(cmdUp()));
+    const auto all = f.ring().getStops();
+    ASSERT_GT(all.size(), 3u);
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::leftKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all.back());
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all.front());
+
+    all.front()->setEnabled(false);
+    all.back()->setEnabled(false);
+    f.panel->keyPressed(plain(juce::KeyPress::homeKey));
+    f.panel->keyPressed(plain(juce::KeyPress::leftKey));
+    EXPECT_EQ(f.ring().getRingedStop(), all[all.size() - 2]);
+    f.panel->keyPressed(plain(juce::KeyPress::rightKey));
+    EXPECT_EQ(f.ring().getRingedStop(), all[1]);
+
+    for (auto* stop : all)
+        stop->setEnabled(stop == all[1]);
+    EXPECT_TRUE(f.panel->keyPressed(plain(juce::KeyPress::rightKey)));
+    EXPECT_EQ(f.ring().getRingedStop(), all[1]);
+    all[1]->setEnabled(false);
+    EXPECT_TRUE(f.ring().getStops().empty());
+    f.ring().handleKey(plain(juce::KeyPress::rightKey));
+    EXPECT_FALSE(f.ring().isActive()) << "nothing left to ring";
+}
+
 TEST(MixerTopBarRingTest, ClosingTheSidePaneDropsTheZonesStops) {
     RingFixture f;
     f.panel->toggleSidePane();
@@ -211,6 +241,31 @@ TEST(MixerTopBarRingTest, TheScreenReaderValueNamesTheRingedControlAndChangesWit
     EXPECT_TRUE(value().isEmpty());
 }
 
+// Regression test for FRO2989: the ring stood outside a toolbar button, whose box fills the bar, so it was cut off.
+TEST(MixerTopBarRingTest, EveryToolbarButtonAndItsRingStayInsideTheBar) {
+    RingFixture f;
+    auto& toolbar = f.panel->getToolbarForTest();
+    const auto bar = f.panel->getLocalArea(&toolbar, toolbar.getLocalBounds());
+    for (const bool captions : {true, false}) {
+        f.panel->setToolbarLabelsShown(captions);
+        int measured = 0;
+        for (auto* stop : f.ring().getStops()) {
+            auto* chip = dynamic_cast<synth::ui::ToolbarButton*>(stop);
+            if (chip == nullptr)
+                continue;
+            const auto painted = synth::test::paintedBounds(*f.panel, *chip, bar.getBottom() + 4, [&](bool ringed) {
+                ringed ? (void)f.ring().enterAt(*chip) : f.ring().leave();
+            });
+            const auto what = chip->getTitle() + (captions ? " captioned " : " icon only ") + painted.toString();
+            EXPECT_FALSE(painted.isEmpty()) << what;
+            EXPECT_TRUE(bar.reduced(1).contains(painted)) << what << " in " << bar.toString();
+            EXPECT_TRUE(f.panel->getLocalArea(chip, chip->getLocalBounds()).contains(painted)) << what;
+            ++measured;
+        }
+        EXPECT_EQ(measured, 6);
+    }
+}
+
 // ---- MixerMouseDragUndoTests ----
 // MixerMouseDragUndoTests.cpp: a mouse drag of a mixer strip's knobs is one undo step, like the key nudge beside it.
 // The knobs are attached to their parameters (the attachment brackets the parameter gesture but records nothing), so
@@ -294,4 +349,15 @@ TEST(MixerMouseDragUndo, ASendKnobDragIsOneUndoStepAndUndoRestoresIt) {
         ASSERT_NE(restored, nullptr);
         EXPECT_NEAR(restored->getValue(), before, 1.0e-3) << (pan ? "send pan" : "send level");
     }
+}
+
+TEST(ToolbarBarsUseToolbarButton, TheMixerToolbarHasNoPlainTextButton) {
+    MixerZonesRig r(1);
+    auto& toolbar = r.panel->getToolbarForTest();
+    using namespace synth::test::toolbar_bars;
+    std::vector<juce::Component*> found;
+    collectTextButtons(toolbar, toolbar.getLocalBounds(), found);
+    for (auto* button : found)
+        EXPECT_TRUE(isAllowed(*button)) << "a plain TextButton in the Mixer toolbar, use ToolbarButton: "
+                                        << describe(*button);
 }

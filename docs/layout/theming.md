@@ -37,6 +37,9 @@ are also accepted.
 | `surface` | `#FF1B1F26` | Module card / panel fill |
 | `surfaceHi` | `#FF232833` | Raised surface — card top gradient stop, header band |
 | `border` | `#FF2A2F38` | Hairline borders |
+| `popoverGround` | `#FF303743` | The ground of a popover (what opens from a knob, a jack or a button on a card): lighter than the card in the dark themes, white in Daylight (Neon `#341F60`, Warm `#453C31`, Daylight `#FFFFFF`). Drawn opaque |
+| `popoverHover` | `#FF3F4857` | A hovered or raised row on that ground (Neon `#472C80`, Warm `#564B3D`, Daylight `#E9ECEF`) |
+| `popoverEdge` | `#FF717B8B` | The popover's line, a neutral 3:1 or more on a card (Neon `#8068B4`, Warm `#908069`, Daylight `#868E96`); the accent stays for what is picked. A theme file without these three gets them worked out from its own `surface` and `textPrimary` (`derivePopoverColours`) |
 | `accent` | `#FF00D1FF` | Primary accent — selection glow, value arc, active states |
 | `accent2` | `#FF00D1FF` | Secondary accent (Neon: magenta against cyan) |
 | `audioWire` | `#FFE8EDF2` | Audio signal connection wires |
@@ -166,7 +169,7 @@ rather than repeating it.
 | `iconSize` | `16` | Icon render size in library and status-bar contexts (px) |
 | `timelinePanelHeight` | `220` | Timeline panel **default** height and minimum drag height (px) — the live height is the user's, persisted under the `timelinePanelHeight` setting key (see [timeline](../timeline/timeline.md#panel-height)) |
 | `timelineTrackHeaderWidth` | `240` | Timeline track-header column width (px) — wide enough that the M/S/R/Monitor toggle row and the fold arrow still leave a name like "AI Pad A" whole, so tracks named alike (an A/B pair) stay distinguishable |
-| `timelineTransportBarHeight` | `35` | Timeline transport-bar strip height (px) — sized so `TimelineTransportBar`'s 26 px glyph buttons are not clamped back down by the strip |
+| `timelineTransportBarHeight` | `35` | Timeline transport-bar strip height (px) — the bar's 24 px [chips](chrome.md#neutral-chips) sit in its middle |
 | `timelineRulerHeight` | `35` | Timeline ruler strip height, top of the lanes region (px) — the strip carries TWO tiled rows, the bar/beat numbers (17 px) and the marker band (13 px); at 24 the marker flag was squeezed to 9 px |
 | `timelineSectionStripHeight` | `24` | The Sections strip above the timeline ruler (px); 0 when the strip is hidden. Code-only, not in the theme JSON ([sections](../timeline/sections.md)) |
 | `timelineTrackRowHeight` | `56` | The row height BOTH the track-header column and the clip-lane area lay their rows out at — the single source keeping header rows and clip rows aligned. `TimelineTrackHeaderComponent::kRowHeight` is only the headless literal fallback and is kept equal to this default. |
@@ -351,6 +354,15 @@ The shared styles are in `Source/UI/Theme/ButtonStyles.h` (`synth::theme`); appl
 On anything but the window background, pass that colour: `applyChipStyle(button, colours, {colours.surface})`.
 A translucent colour is taken as drawn over `bg0`. A footer toggle pill's off outline shares the floor: it is nudged to 3:1 against `surface` and `bg0` at paint time (a lit pill's rim mixes to the tick colour and is unchanged).
 
+### Suggested controls
+
+A control the app suggests using next (the piano roll's [Fix clip](../timeline/clips.md#fix-clip) buttons) is painted
+through `Layout/Suggested.h`, never at the call site. A chip takes `ChipState::suggested` (0 to 1): an accent tint over
+its surface (24%, 38% hovered), text and glyph mixed towards the accent (`suggestedInk`), and a 6 px dot at the top
+right corner (`paintSuggestedDot`), so the state never rests on colour alone. A chip that is also on keeps its full
+accent fill and its dot takes the text colour. In a menu, `addSuggestedMenuRow` gives a row the dot and a count. The
+light fades in over 250 ms and out over 220 ms, and never blinks.
+
 ## Colour-code kinds
 
 Every type label in the app is colour-coded: one hue per kind, so a row's kind reads at a glance without reading the
@@ -471,7 +483,7 @@ same content with the same options as the call site, or an exemption with a reas
 ticketed sit in `kKnownGaps` in `ThemeSweepTests.cpp`; the list is shrink-only: a new finding fails, and so does an
 entry that no longer fails ("fixed - remove it from kKnownGaps"). With `AGENTSYNTH_WRITE_THEME_PNG` set the sweep (and
 `ShapeWindowThemeTests`) also writes one PNG per surface and theme to `build-ci-local/theme-sweep/` under the working
-directory. The popovers have their own sweep, `ThemeSweepPopoverTests.cpp`: `ThemeSweepPopovers.EveryPopoverContentIsListed` fails when a content class named in `PopoverRegistry.h` is neither rendered nor exempt with a reason (the exempt list is shrink-only), and the pen's shape flyout is rendered in every theme to check an opaque panel in the theme's window colour and 4.5:1 for each row's name and shortcut. A glyph a control paints in `paint()` is not text, so the text check cannot see it:
+directory. The popovers have their own sweep, `ThemeSweepPopoverTests.cpp`: `ThemeSweepPopovers.EveryPopoverContentIsListed` fails when a content class named in `PopoverRegistry.h` is neither rendered nor exempt with a reason (the exempt list is shrink-only), and the pen's shape flyout is rendered in every theme to check an opaque panel in the popover's ground and 4.5:1 for each row's name and shortcut. It also holds the popover's ground and line against the card ([card-popovers](card-popovers.md#how-it-stands-out-from-the-card)). A glyph a control paints in `paint()` is not text, so the text check cannot see it:
 `ThemeSweepGlyphTests.cpp` renders such controls (today the timeline's clip sizing button, in each of its modes) in every
 built-in theme and requires each mode's icon to differ at one fixed size and its menu-mark notch to stay in the chip's corner.
 A new control that shows its state only as a painted glyph joins that file.
@@ -551,10 +563,10 @@ implemented in `AppLookAndFeel`:
   bar's button: a group-coloured chip, a multi-role glyph and a caption, painted by
   `AppLookAndFeel::drawToolbarButton` (free function `paintToolbarButton` outside any
   `AppLookAndFeel`). See [toolbar buttons](chrome.md#toolbar-buttons).
-- **Side-pane toggle** — `SidePaneToggleButton` is a `Bare` `IconButton` whose glyph is
+- **Side-pane toggle** — `SidePaneToggleButton` is a [neutral](chrome.md#neutral-chips) `ToolbarButton` whose glyph is
   `Glyph::SidePane` (a window with a divider after its left strip) while the pane is closed and
-  `Glyph::SidePaneOpen` (the strip filled) while it is open, via `setGlyphWhenOn`. It keeps its tooltip,
-  title, description and its binding to the pane; colours and the focus ring come from `drawIconButton`.
+  `Glyph::SidePaneOpen` (the strip filled) while it is open. It keeps its tooltip, title, description and its binding
+  to the pane.
 - **Chip** — `AppLookAndFeel::drawChip(g, bounds, ChipState)` (free function `synth::theme::paintChip`,
   which a control outside any `AppLookAndFeel` calls with a default `Theme`) paints the chip surface and
   nothing else: `surface` fill (`surfaceHi` when `raised`, `toolActive` when `active`), brighter on hover

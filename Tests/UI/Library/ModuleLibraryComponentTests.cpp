@@ -122,9 +122,9 @@ TEST(ModuleLibraryCategoryIconForHeader, UtilityAndUnknownHeadersFallBackToCatUt
 //   y=10: header  "Sources"          h=25  (y 10..34)
 //   y=35: item    "Oscillator"       h=32  (y 35..66)
 //   y=67: item    "LFO"              h=32  (y 67..98)
-//   y=98: header  "Sequencing"       h=25  (extra 5px gap -> y starts at 103)
+//   y=98: header  "Sequencing"       h=25  (extra 6px gap -> y starts at 104)
 //   actually layout: after the first header (y=10, h=25) y becomes 35.
-//   Second header gets an extra 5px gap so: y=35+32=67, 67+32=99; then gap: 99+5=104, header h=25.
+//   Second header gets an extra 6px gap so: y=35+32=67, 67+32=99; then gap: 99+6=105, header h=25.
 //
 // The exact y values are verified by the component's own getEntryIndexAt
 // logic. These tests exercise known-good and boundary points.

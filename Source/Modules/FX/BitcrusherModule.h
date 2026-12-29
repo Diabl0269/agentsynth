@@ -109,8 +109,8 @@ public:
         float rateScale = static_cast<float>(currentSampleRate / 44100.0);
 
         for (int i = 0; i < numSamples; ++i) {
-            float rateMod = cvRateActive ? cvRate[i] * 25.0f : 0.0f;
-            float depthMod = cvDepthActive ? cvDepth[i] * 12.0f : 0.0f;
+            float rateMod = cvRateActive ? cvRate[i] * kRatePerCv : 0.0f;
+            float depthMod = cvDepthActive ? cvDepth[i] * kDepthPerCv : 0.0f;
             float mixMod = cvMixActive ? cvMix[i] : 0.0f;
             float ditherMod = cvDitherActive ? cvDither[i] : 0.0f;
 
@@ -169,6 +169,8 @@ public:
     bool hasStereoAudioInputPair() const override { return true; }
     LogicalPort mapOutputChannel(int raw) const override { return mapStereoPairOutput(raw); }
 
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     std::vector<ModulationTarget> getModulationTargets() const override {
         return {{"Rate", 2, "rate"},
                 {"Depth", 3, "depth"},
@@ -186,6 +188,8 @@ public:
     ModuleType getModuleType() const override { return ModuleType::Bitcrusher; }
 
 private:
+    static constexpr float kRatePerCv = 25.0f;
+    static constexpr float kDepthPerCv = 12.0f;
     static bool isChannelActive(const float* channel, int numSamples) { return hasAnyNonZero(channel, numSamples); }
 
     double currentSampleRate = 44100.0;

@@ -1,6 +1,8 @@
-#include "AI/PlanRevert/PlanTrackRename.h"
+#include "AI/JsonDepth.h"
+#include "AI/PlanRejectionReasons.h"
 #include "AI/SongSteps/SongDetailsText.h"
-#include "AIChatComponent.h"
+#include "AIChatComponentPlacement.h"
+#include "AIChatComponentSteer.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 
 namespace synth {
@@ -40,7 +42,8 @@ juce::var AIChatComponent::takeSongMarker(juce::String& content) {
     juce::MemoryOutputStream decoded;
     if (!juce::Base64::convertFromBase64(decoded, encoded))
         return {};
-    return juce::JSON::parse(decoded.toUTF8());
+    const auto text = decoded.toUTF8();
+    return jsonNestingDepth(text) <= kMaxSavedJsonDepth ? juce::JSON::parse(text) : juce::var();
 }
 
 void AIChatComponent::restoreBuiltSong(MessageData& data, const juce::var& saved) {
@@ -64,7 +67,32 @@ void AIChatComponent::restoreBuiltSong(MessageData& data, const juce::var& saved
     data.planApplied = true;
 }
 
+// A song that was built (and charged) but refused by the project: the same edit once more, with no request.
+void AIChatComponent::applyRejectedSong(size_t index, const std::shared_ptr<SongSession>& session) {
+    AIIntegrationService::SongBuildOutcome outcome;
+    outcome.done = *session->rejectedResult;
+    if (!isWaitingForResponse && !projectLoading_) {
+        const auto request = Placing::songRequest(*session);
+        outcome.edit = aiService.applyProjectEdit(outcome.done.envelope, request.get());
+        juce::Logger::writeToLog("Song apply again: " +
+                                 (outcome.edit.ok ? juce::String("applied") : outcome.edit.message));
+    }
+    if (!outcome.edit.ok) {
+        session->notice = isWaitingForResponse ? "Wait for the current answer to finish, then apply again."
+                                               : "Still could not be added. Nothing was spent.";
+        session->noticeIsError = true;
+        refreshSongBubble(index);
+        return;
+    }
+    steer_->rejectedWentIn(index, session, outcome.edit);
+}
+
 void AIChatComponent::applySongAgain(size_t index) {
+    if (index < messages.size() && messages[index].song && messages[index].song->rejectedResult != nullptr &&
+        messages[index].song->phase == SongSession::Phase::failed) {
+        applyRejectedSong(index, messages[index].song);
+        return;
+    }
     if (index >= messages.size() || !messages[index].song || !messages[index].song->canApplyAgain)
         return;
     auto session = messages[index].song;
@@ -80,23 +108,17 @@ void AIChatComponent::applySongAgain(size_t index) {
     } else {
         // A song from a saved chat, or one whose snapshots went with the project it was built in: the plan again, on
         // top of what is there, with new names for tracks that are still in the project.
-        std::vector<juce::String> existing;
-        if (const auto* doc = aiService.getTimelineDoc())
-            for (const auto& track : doc->getTracks())
-                existing.push_back(track.name);
-        const auto renamed = planrevert::renameClashingTracks(juce::JSON::parse(messages[index].planJson), existing);
-        const auto result = aiService.applyProjectEdit(renamed.plan);
+        const auto [result, added] = placing_->applyAgain(messages[index]);
         juce::Logger::writeToLog("Song apply again: " + (result.ok ? juce::String("applied") : result.message));
         recordApplied(messages[index], result);
         session->noticeIsError = !result.ok;
         if (result.ok) {
             rememberApplied(messages[index], result);
             session->undone = false;
-            session->notice = renamed.renames.empty()
-                                  ? juce::String("Added to the project again. One Undo takes it back.")
-                                  : planrevert::addedOnTopNotice(renamed);
+            session->notice =
+                added.isEmpty() ? juce::String("Added to the project again. One Undo takes it back.") : added;
         } else {
-            session->notice = "Could not apply this song: " + result.message;
+            session->notice = planrejection::couldNot("Could not apply this song", result.message);
         }
     }
     session->undoable = messages[index].cardUndo != nullptr && messages[index].cardUndo->usable();

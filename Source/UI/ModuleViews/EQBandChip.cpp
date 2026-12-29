@@ -8,6 +8,7 @@
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
+#include <cmath>
 #include <utility>
 
 namespace synth::ui {
@@ -22,10 +23,10 @@ constexpr float kChipFont = 11.0f;
 // The open part: a divider kDividerGap after the glyph, then the power and headphones slots, each kSlot wide, and the
 // chip's right edge kOpenPad after them. Both icons are kIcon square and centred on the chip's midline, as the number
 // and the glyph are.
-constexpr int kDividerGap = 7;
+constexpr int kDividerGap = 8;
 constexpr int kSlot = 18;
 constexpr int kSlotGap = 2;
-constexpr int kOpenPad = 5;
+constexpr int kOpenPad = 6;
 constexpr float kIcon = 12.0f;
 // Both icons carry their weight low (the power ring's bottom, the headphone cups), so centred by their box they read as
 // sitting low: they are drawn this much higher, which balances their mass on the midline at 1x and 2x.
@@ -212,6 +213,18 @@ juce::Point<float> EQBandChip::badgeCentre() const {
     return corner + juce::Point<float>(radius * kDiagonal, -radius * kDiagonal);
 }
 
+namespace {
+constexpr float kDashOn = 3.0f;
+constexpr float kDashOff = 2.5f;
+} // namespace
+
+std::pair<float, float> eqChipDashPattern(float outlineLength) {
+    const float period = kDashOn + kDashOff;
+    const float periods = juce::jmax(1.0f, std::round(outlineLength / period));
+    const float scale = outlineLength / (periods * period);
+    return {kDashOn * scale, kDashOff * scale};
+}
+
 // Off: the body at kOffAlpha with a dashed outline, selected or not, so an off band reads as off wherever it is.
 void EQBandChip::paintBody(juce::Graphics& g, bool over, float alpha) {
     const auto& theme = synth::theme::themeOf(*this);
@@ -231,7 +244,8 @@ void EQBandChip::paintBody(juce::Graphics& g, bool over, float alpha) {
         juce::Path outline;
         outline.addRoundedRectangle(area, radius);
         juce::Path dashed;
-        const float dashes[] = {3.0f, 2.5f};
+        const auto [dashOn, dashOff] = eqChipDashPattern(outline.getLength());
+        const float dashes[] = {dashOn, dashOff};
         juce::PathStrokeType(thickness).createDashedStroke(dashed, outline, dashes, 2);
         g.fillPath(dashed);
     }

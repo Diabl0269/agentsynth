@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
-#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <functional>
@@ -22,6 +21,7 @@ struct TransportDoc;
 namespace synth::ui {
 
 class AutomationLaneEditor;
+class ToolbarButton;
 struct LanePointClipboard;
 
 class TempoLane

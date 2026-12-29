@@ -47,8 +47,9 @@ struct TrackInputActivity;
 class KeyboardTip;       // UI/Layout/KeyboardTip.h
 enum class FolderAction; // TrackFolderAction.h
 class MidiDestinationPicker;
-class PluginOffBadge; // UI/Mixer/MixerHeader/PluginOffBadge.h
-struct KitRows;       // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a reference crosses this header
+struct LfoCurveAccess; // UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.h
+class PluginOffBadge;  // UI/Mixer/MixerHeader/PluginOffBadge.h
+struct KitRows;        // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a reference crosses this header
 
 /**
  * @brief What a track header needs from the app to resolve and re-bind its track's "Track In" node.
@@ -125,6 +126,7 @@ struct TrackHeaderHost {
      *  whole selection, in timeline order, when `clicked` is one of two or more selected tracks, else just `clicked`
      *  (a track outside the selection is acted on alone, as in Finder and Logic). */
     virtual std::vector<synth::TrackId> tracksActedOnBy(synth::TrackId clicked) const { return {clicked}; }
+    virtual bool trackButtonsActOnClickedOnly() const { return false; } // kTrackButtonsClickedOnlyKey
 
     /** Runs `edits` -- several single-track edits, each of which records its own undo step -- as ONE undo step. */
     virtual void performTrackGroupEdit(const std::function<void()>& edits) {
@@ -283,7 +285,7 @@ struct TrackHeaderHost {
         return {};
     }
 
-    // ---- Modulators under an automation lane (docs/timeline/automation.md#modulators) ----
+    // ---- Modulators under an automation lane (docs/timeline/modulators.md#modulators) ----
     // Every default answers "nothing", so a stub host needs none of them.
 
     /** Every routing into the CV jack of `paramId` on `nodeUuid`, in graph order. */
@@ -303,10 +305,10 @@ struct TrackHeaderHost {
     }
     /** True when the parameter has a CV jack an LFO can be cabled into. */
     virtual bool canModulate(const juce::String& /*nodeUuid*/, const juce::String& /*paramId*/) { return false; }
-    /** `value` (in the parameter's own units) as a position in the parameter's normalised 0..1 range, skew included;
-     *  nullopt when the parameter does not resolve. */
-    virtual std::optional<double> normaliseParameterValue(const juce::String& /*nodeUuid*/,
-                                                          const juce::String& /*paramId*/, double /*value*/) {
+    /** The CV on the parameter's modulation input that moves it from `base` to `value` (both in its own units), by its
+     *  module's law; nullopt when the parameter does not resolve. */
+    virtual std::optional<double> cvForParameterValue(const juce::String& /*nodeUuid*/, const juce::String& /*paramId*/,
+                                                      double /*base*/, double /*value*/) {
         return std::nullopt;
     }
     /** "Create custom LFO": turns the movement of lane `lane` between `startBeat` and `endBeat` into a new LFO whose
@@ -484,6 +486,7 @@ struct TrackHeaderHost {
     virtual std::shared_ptr<void> holdTrackPolyStates() { return nullptr; }
     /** The audio Input row's view of the app's inputs, same one-accessor shape; null for a host with none. */
     virtual TrackAudioInputSurface* getAudioInputSurface() { return nullptr; }
+    virtual LfoCurveAccess* getLfoCurves() { return nullptr; } // the LFO rows' "Draw your own..."; null: no such row
 
     /** The mono / poly voice toggle (docs/timeline/tracks.md#the-monopoly-switch): whether the voice graph that starts
      * at `track`'s source is mono, poly or half and half; `none` (the default) when it has nothing poly-capable, which
@@ -613,8 +616,8 @@ public:
 
     /** Fired from mouseUp() when the press that selected this row never became a drag: a plain click on a row that
      *  is one of several selected collapses the selection to it only now, so pressing a selected row and dragging
-     *  moves the whole selection. */
-    std::function<void()> onRowClickReleased;
+     *  moves the whole selection. onFocusRequested: a right press; it selects the row only if it is not selected. */
+    std::function<void()> onRowClickReleased, onFocusRequested;
 
     /** Shift+Up (-1) / Shift+Down (+1): grow or shrink the selection by one row from the anchor. Same
      *  sibling-blind division of labour as onFocusMoveRequested; the key is claimed either way. */
@@ -680,7 +683,7 @@ public:
     bool isSectionHeader() const;
     bool isFolderHeader() const; // a Folder row: chevron, name, M and S (TimelineTrackHeaderComponentFolder.cpp)
     std::function<void(synth::ui::FolderAction, synth::TrackId)> onFolderActionRequested; // the menu's folder items
-    std::function<void(synth::TrackId)> onFreezeRequested; // the chip, menu item or key: freeze or unfreeze
+    std::function<void(synth::TrackId)> onFreezeRequested, onMakeSoundRequested;          // chip, menu item, key
 
     // ---- whole-row drag-to-reorder -----------------------------------------
     //
@@ -719,8 +722,7 @@ public:
      *  kNewTrackInNodeMenuId creates a node and binds to it, kMidiDestinationsMenuId opens the
      *  MIDI-destinations picker. Anything else is ignored. */
     void applyBindingMenuChoice(int menuId);
-    /** Whether showBindingMenu() would add the "MIDI destinations..." entry (a seam for a menu that cannot open
-     * headless). */
+    /** Whether showBindingMenu() would add "MIDI destinations..." (a seam for a menu that cannot open headless). */
     bool offersMidiDestinationsMenuEntryForTest() const;
     /** Replaces what kMidiDestinationsMenuId does in place of openMidiDestinationsPicker() (a CallOutBox cannot run
      * headless). */
@@ -738,6 +740,7 @@ public:
     bool tickChannelMeter();
     /** One meter tick of the armed track's input dot (docs/timeline/tracks.md#the-input-dot). */
     void tickInputActivity();
+    void describeRow();                 // for a screen reader: the folder the row is in, and what its input dot says
     juce::String getTooltip() override; // the filtered-note text while the dot shows it
 
     /** Applies a header context-menu choice (kDeleteTrackMenuId today). Same test seam as applyBindingMenuChoice. */
@@ -746,9 +749,9 @@ public:
     void hidePluginOffBadge();                         // (the badge type stays out of the folder file)
     void refreshFolderRow(const synth::Track& folder); // the folder variant of refreshFromDoc()
 
-    /** The header context menu (Make Channel, Delete Track) as showContextMenu() builds it —
-     *  item ids are the k*MenuId constants above, fed back through applyContextMenuChoice(). */
+    /** The context menu as shown; its ids are the k*MenuId constants, fed back through applyContextMenuChoice(). */
     juce::PopupMenu buildContextMenu() const;
+    std::function<void()> makeSoundChoice() const; // what the menu's "Make a sound" runs
 
     /** Test seam, same shape as ModuleComponent::setShowContextMenuHookForTest: a real right-click
      *  mouseDown() builds the menu and hands it here instead of showing it. Null = the real menu. */
@@ -770,7 +773,7 @@ public:
     TrackDrumMachineButton& getDrumMachineButton() noexcept { return drumButton_; }
     TrackVoiceToggle& getVoiceToggle() noexcept { return voiceToggle_; }
     TrackFreezeButton& getFreezeButton() noexcept;
-    TrackTakesButton& getTakesButton() noexcept; // made on first use; shown only on a track that has takes
+    TrackTakesButton& getTakesButton() noexcept; // made on first use; shown only on an audio track
     juce::Colour getResolvedColour() const noexcept { return resolvedColour_; }
     /** Drawn colour of the stripe and swatch; trails getResolvedColour() while an undo glides. colourGlide() takes the
      *  undo manager (setUndoManager) and, in tests, the clock. */
@@ -817,10 +820,9 @@ private:
     // every OTHER pixel of the row and have no popup menu of their own, so a right-click there used
     // to be swallowed silently instead of ever reaching showContextMenu() (4 real right-click spots that a direct
     // `header.mouseDown(...)` test can't catch, since
-    // that bypasses the child entirely). This subclass is the fix for the label: a right-click goes
-    // straight to the SAME showContextMenu() a right-click on the background uses; anything else is
-    // untouched juce::Label behaviour. The binding chip and the colour swatch are deliberately left
-    // as plain buttons — they already open a menu/picker of their own on click, and that stays (see
+    // that bypasses the child entirely). Here a right-click on the label does what one on the background does
+    // (pressForMenu()); anything else is untouched juce::Label behaviour. The binding chip and the colour swatch are
+    // deliberately left as plain buttons — they already open a menu/picker of their own on click, and that stays (see
     // docs/timeline/tracks.md#row-context-menu).
     class ContextMenuForwardingLabel : public synth::ui::CursorDelegatingLabel {
     public:
@@ -830,7 +832,7 @@ private:
         }
         void mouseDown(const juce::MouseEvent& e) override {
             if (e.mods.isPopupMenu()) {
-                owner_.showContextMenu();
+                owner_.pressForMenu();
                 return;
             }
             juce::Label::mouseDown(e);
@@ -864,7 +866,7 @@ private:
             , owner_(owner) {}
         void mouseDown(const juce::MouseEvent& e) override {
             if (e.mods.isPopupMenu()) {
-                owner_.showContextMenu();
+                owner_.pressForMenu();
                 return;
             }
             juce::TextButton::mouseDown(e);
@@ -881,25 +883,22 @@ private:
     // Read-flip-write for M/S/R, shared by the toggle buttons' own onClick and keyPressed()'s
     // bare m/s/r — one path so a button click and a keystroke can never disagree about what
     // "toggle" means. No-op when the track is gone (mid-delete race).
-    void toggleMuted();
-    void toggleSoloed();
+    void toggleMuted(bool fromKey = false);
+    void toggleSoloed(bool fromKey = false);
     // toggleMuted/toggleSoloed for the clicked track alone (the single-track path), and the follow-up that makes
     // every other selected track take the state it ended in (TimelineTrackHeaderBulk.cpp).
     void toggleMutedOne();
     void toggleSoloedOne();
-    void setOtherTrackMuted(synth::TrackId id, bool muted);
-    void setOtherTrackSoloed(synth::TrackId id, bool soloed);
-    bool isMutedNow(synth::TrackId id) const;
-    bool isSoloedNow(synth::TrackId id) const;
-    std::vector<synth::TrackId> bulkTargets() const;
+    std::vector<synth::TrackId> bulkTargets(bool fromKey) const;
     bool handleTrackClipboardKey(const juce::KeyPress& key);
-    void toggleArmed();
-    void toggleMonitor(); // On <-> Auto (nextMonitorMode); a no-op off an audio track
+    void toggleArmed(bool fromKey = false);
+    void toggleMonitor(bool fromKey = false); // On <-> Auto (nextMonitorMode); a no-op off an audio track
     // Position of this track in the doc's track list — the index resolveTrackColour falls back to
     // for a track that has never been coloured. -1 when the track is gone.
     int trackIndex() const;
 
     void showBindingMenu();
+    void pressForMenu(); // a right press: the row takes the keys, then its menu opens
     /** `keyboardAnchor` set = opened from the keyboard, anchored at the header; empty = right-click, at the pointer. */
     void showContextMenu(std::optional<juce::Rectangle<int>> keyboardAnchor = std::nullopt);
 

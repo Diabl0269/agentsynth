@@ -4,6 +4,7 @@
 #include "../../../TestSettingsHelpers.h"
 #include "../../../TestWait.h"
 #include "../../Accessibility/TabOrderHelpers.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "Modules/Filter/CustomFilterShapes.h"
 #include "ShapeEditorTestHelpers.h"
 #include "UI/ModuleViews/ShapeEditor/PitchGridRows.h"

@@ -2,7 +2,7 @@
 // The "moveMacroOnHullDrag" preference (GraphEditor::setMoveMacroOnHullDragEnabled): with it OFF
 // (default) a drag on empty space inside an expanded macro's hull pans the canvas; with it ON the same
 // drag moves the macro through the name chip's beginSelectionDrag/dragSelectionBy/finalizeSelectionDrag
-// path (one undo step). Shift-drag is a marquee either way. Events go through the real
+// path (one undo step). Cmd-drag is a marquee either way. Events go through the real
 // GraphEditor::mouseDown/mouseDrag/mouseUp.
 
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -18,12 +18,12 @@
 
 namespace {
 
-juce::MouseEvent makeHullMouseEvent(juce::Component& comp, juce::Point<int> position, bool shift = false,
+juce::MouseEvent makeHullMouseEvent(juce::Component& comp, juce::Point<int> position, bool cmd = false,
                                     int numClicks = 1) {
     const auto pos = position.toFloat();
     int flags = juce::ModifierKeys::leftButtonModifier;
-    if (shift)
-        flags |= juce::ModifierKeys::shiftModifier;
+    if (cmd)
+        flags |= juce::ModifierKeys::commandModifier;
     return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), pos, juce::ModifierKeys(flags), 0.0f,
                             0.0f, 0.0f, 0.0f, 0.0f, &comp, &comp, juce::Time::getCurrentTime(), pos,
                             juce::Time::getCurrentTime(), numClicks, false);
@@ -61,10 +61,10 @@ struct HullFixture {
         return true;
     }
 
-    void drag(juce::Point<int> delta, bool shift = false) {
-        editor.mouseDown(makeHullMouseEvent(editor, emptyHullPoint, shift));
-        editor.mouseDrag(makeHullMouseEvent(editor, emptyHullPoint + delta, shift));
-        editor.mouseUp(makeHullMouseEvent(editor, emptyHullPoint + delta, shift));
+    void drag(juce::Point<int> delta, bool cmd = false) {
+        editor.mouseDown(makeHullMouseEvent(editor, emptyHullPoint, cmd));
+        editor.mouseDrag(makeHullMouseEvent(editor, emptyHullPoint + delta, cmd));
+        editor.mouseUp(makeHullMouseEvent(editor, emptyHullPoint + delta, cmd));
     }
 };
 
@@ -173,7 +173,7 @@ TEST(MacroHullDrag, ClickingEmptyCanvasOutsideTheHullClearsASelectedMacroInOneCl
     EXPECT_EQ(f.editor.getSelectionCount(), 0);
 }
 
-TEST(MacroHullDrag, ShiftDragInsideTheHullStillMarqueesInBothModes) {
+TEST(MacroHullDrag, CmdDragInsideTheHullStillMarqueesInBothModes) {
     for (const bool pref : {false, true}) {
         HullFixture f;
         f.editor.setMoveMacroOnHullDragEnabled(pref);

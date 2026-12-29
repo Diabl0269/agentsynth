@@ -11,6 +11,8 @@
 // [Assign...] starts the panel-side assign flow for the selected control.
 namespace synth::ui {
 
+class DetectTypeRow;
+
 class ControllerSurfaceToolbar : public juce::Component {
 public:
     ControllerSurfaceToolbar();
@@ -25,6 +27,8 @@ public:
     /** Reflects Detect's state (button toggle + hint row) without firing onDetectToggled. */
     void setDetectOn(bool on);
     bool isDetectOn() const noexcept { return detectOn_; }
+    /** Detect's type chooser and hint, in the hint row. Every session starts on Auto. */
+    DetectTypeRow& getTypeRow() { return *typeRow_; }
 
     /** The "Dock back" button at the right end of the button row (see DockBackSlot); nullptr takes it away. */
     void setDockBackButton(juce::Button* button) {
@@ -63,6 +67,7 @@ public:
 
     void resized() override;
     void paint(juce::Graphics& g) override;
+    void lookAndFeelChanged() override;
 
     static constexpr int kRowHeight = 30;
     static constexpr int kHintHeight = 34;
@@ -70,20 +75,21 @@ public:
 
 private:
     void relayoutForHintFade();
+    void applyWarningColour();
     bool detectOn_ = false;
     juce::Button* dockBack_ = nullptr; // borrowed; a child while set
     juce::TextButton detectButton_;
     juce::TextButton assignButton_;
     juce::TextButton templatesButton_;
     juce::TextButton moreButton_;
-    juce::Label hintLabel_;
+    std::unique_ptr<DetectTypeRow> typeRow_; // held by pointer: this header is widely included
     juce::Label undoHintLabel_;
     juce::Label portHintLabel_;
     juce::TextButton portFixButton_;
     bool portFixAvailable_ = false;
     // The hint rows fade (FadeVisibility, docs/layout/animation.md#fading-things-in-and-out); the two full-width
     // rows also tween their height with the fade.
-    FadeVisibility detectHintFade_{&hintLabel_};
+    FadeVisibility detectHintFade_;
     FadeVisibility undoFade_{&undoHintLabel_};
     FadeVisibility portFade_{&portHintLabel_};
 

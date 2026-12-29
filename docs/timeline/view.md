@@ -241,7 +241,8 @@ the ceiling is centred at it and one too long stops at the floor) and every fram
 locate glide's time: the centre beat moves linearly and the zoom geometrically); with Reduce Motion, Animations Off
 or the panel off screen it lands at once, and a wheel zoom, scroll or drag mid-glide ends it. A fit stops following the
 playhead (as a manual scroll does). With nothing to fit (no clips, no selection, no loop, no earlier zoom) a toast
-says what to do. With a clip editor open the keys are the editor's; the piano roll has no fit verbs yet. Tests:
+says what to do. With a clip editor open the keys are the editor's: the audio clip editor answers them on its own view
+([its zoom and scroll](clips.md#the-audio-clip-editor)); the piano roll has no fit verbs yet. Tests:
 `TimelinePanelZoomFitTests.cpp`.
 
 **The grid division** is likewise reachable from the keyboard, alongside the snap combo:

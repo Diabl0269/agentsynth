@@ -1,12 +1,15 @@
 #pragma once
 
-#include "AI/SongSteps/SongSteps.h"
 #include "UI/Layout/UIAnimation.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
 
 // The icon of one step (docs/ai/song-steps.md): eleven kinds, each moving in its own way while its step runs and
 // still otherwise. The painter is a free function so a card row, the edit-plan card and a test draw the same art.
+namespace synth::songsteps {
+enum class StepKind;
+}
+
 namespace synth::theme {
 struct Colors;
 }
@@ -65,7 +68,7 @@ private:
     void updateLoop();
     void startCycle();
 
-    songsteps::StepKind kind_ = songsteps::StepKind::plan;
+    songsteps::StepKind kind_{}; // zero is StepKind::plan
     StepIconState state_ = StepIconState::still;
     juce::Colour colour_{juce::Colours::white};
     std::optional<juce::Colour> doneColour_;

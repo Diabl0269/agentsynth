@@ -1,6 +1,9 @@
 // SamplerModuleState.cpp -- the Sampler's parameters, jacks, saved state and sample publication.
+#include "Modules/ModulationLaws.h"
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
+#include "Modules/Sampler/SamplerGrainFeed.h"
+#include "Modules/Sampler/SamplerUnison.h"
 #include "Modules/SamplerModule.h"
 
 // Instrument-mode parameters sit after every older one (saved projects keep their order); time knobs are skewed.
@@ -31,6 +34,9 @@ void SamplerModule::GranularDelete::operator()(synth::sampler::ChordVoices* voic
 void SamplerModule::addGranularMotionParameters() {
     grainCloud.reset(new synth::sampler::GrainCloud());
     chordVoices.reset(new synth::sampler::ChordVoices());
+    grainFeed = std::make_shared<synth::sampler::GrainFeed>();
+    grainCloud->setReporter(grainFeed.get(), 0);
+    chordVoices->setReporter(*grainFeed);
     addParameter(pitchSpreadParam = synth::newRangedParameter("pitchSpread", "Pitch Spread", 0.0f, kMaxPitchSpread,
                                                               0.0f, synth::semitonesAttributes()));
     addParameter(stereoSpreadParam = synth::newFractionParameter("stereoSpread", "Stereo Spread", 0.0f));
@@ -44,13 +50,33 @@ void SamplerModule::addGranularMotionParameters() {
 void SamplerModule::applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) {
     if (trusted && !storedParams.contains("chords"))
         *chordsParam = false;
+    // A state without them predates them: one copy and no slide, whatever this module holds now.
+    if (trusted && !storedParams.contains("unison"))
+        *unisonParam = 1;
+    if (trusted && !storedParams.contains("sampleGlide"))
+        *noteGlideParam = 0.0f;
 }
 
 void SamplerModule::setStateInformation(const void* data, int sizeInBytes) {
     ModuleBase::setStateInformation(data, sizeInBytes);
-    if (auto xml = getXmlFromBinary(data, sizeInBytes);
-        xml != nullptr && xml->hasTagName("ModuleState") && !xml->hasAttribute("chords"))
+    const auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (xml == nullptr || !xml->hasTagName("ModuleState"))
+        return;
+    if (!xml->hasAttribute("chords"))
         *chordsParam = false;
+    if (!xml->hasAttribute("unison"))
+        *unisonParam = 1;
+    if (!xml->hasAttribute("sampleGlide"))
+        *noteGlideParam = 0.0f;
+}
+
+// Fine's CV adds semitones (kFineCVCh in both render paths) to a knob held in cents.
+float SamplerModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
+    if (&param == fineParam)
+        return synth::modlaw::offsetCv(base, value, synth::modlaw::kCentsPerCv);
+    if (&param == detuneParam)
+        return synth::modlaw::offsetCv(base, value, synth::modlaw::kCentsPerCv);
+    return ModuleBase::cvForModulatedValue(param, base, value);
 }
 
 std::vector<ModulationTarget> SamplerModule::getModulationTargets() const {
@@ -75,13 +101,20 @@ std::vector<ModulationTarget> SamplerModule::getModulationTargets() const {
             // The Granular motion knobs are on the card in every mode (dimmed outside Granular): reached through them.
             {"Pitch Spread", kPitchSpreadCVCh, "pitchSpread", true},
             {"Stereo Spread", kStereoSpreadCVCh, "stereoSpread", true},
-            {"Scan", kScanCVCh, "scan", true}};
+            {"Scan", kScanCVCh, "scan", true},
+            // Unison and Note Glide live in the More row: reached through their knobs only.
+            {"Unison", kUnisonCVCh, "unison", true},
+            {"Detune", kDetuneCVCh, "detune", true},
+            {"Blend", kBlendCVCh, "blend", true},
+            {"Width", kWidthCVCh, "width", true},
+            {"Note Glide", kNoteGlideCVCh, "sampleGlide", true}};
 }
 
 juce::String SamplerModule::getInputPortLabel(int i) const {
-    static const char* const labels[] = {
-        "Trig",   "Pitch",   "Start", "Grain Size", "Density", "Spray", "Level",        "Root Note",     "End", "Fine",
-        "Attack", "Release", "Tone",  "Feel",       "Voices",  "Glide", "Pitch Spread", "Stereo Spread", "Scan"};
+    static const char* const labels[] = {"Trig",  "Pitch",     "Start",  "Grain Size", "Density",      "Spray",
+                                         "Level", "Root Note", "End",    "Fine",       "Attack",       "Release",
+                                         "Tone",  "Feel",      "Voices", "Glide",      "Pitch Spread", "Stereo Spread",
+                                         "Scan",  "Unison",    "Detune", "Blend",      "Width",        "Note Glide"};
     static_assert(std::size(labels) == kNumChannels, "one label per input channel");
     return (i >= 0 && i < kNumChannels) ? juce::String(labels[i]) : ModuleBase::getInputPortLabel(i);
 }
@@ -99,9 +132,12 @@ LogicalPort SamplerModule::mapInputChannel(int raw) const {
 }
 
 // A file still decoding (a project opening) is what the module holds: a save or undo snapshot taken before it lands
-// keeps it. The sample file and the instrument are both held; the play mode picks which one sounds.
+// keeps it. So is a restored file that could not be read (an unplugged drive): saving must not forget it. The sample
+// file and the instrument are both held; the play mode picks which one sounds.
 juce::var SamplerModule::getExtraState() const {
-    const juce::String path = pendingPath.isNotEmpty() ? pendingPath : loadedPath;
+    const juce::String path = pendingPath.isNotEmpty()   ? pendingPath
+                              : missingPath.isNotEmpty() ? missingPath
+                                                         : loadedPath;
     const auto& source = instrumentSlot.sourceToSave();
     if (path.isEmpty() && source.kind == synth::sampler::InstrumentSource::Kind::None)
         return {};
@@ -117,7 +153,7 @@ void SamplerModule::setExtraState(const juce::var& state) {
     const auto path = obj ? obj->getProperty(synth::module_file_keys::kSampleFile).toString() : juce::String();
     if (path.isNotEmpty() && !deferSampleLoad(juce::File(path)))
         loadSampleFile(juce::File(path), /*fromRestoredState=*/true);
-    else if (path.isEmpty() && (loadedPath.isNotEmpty() || pendingPath.isNotEmpty()))
+    else if (path.isEmpty() && (loadedPath.isNotEmpty() || pendingPath.isNotEmpty() || missingPath.isNotEmpty()))
         clearSample(); // a state with no file: undo of the first load drops the sample
     if (obj)
         instrumentSlot.restore(synth::sampler::readInstrumentState(*obj));
@@ -155,6 +191,7 @@ void SamplerModule::publishSample(SampleData::Ptr newSample) {
         activeSample = newSample;
     }
 
+    missingPath.clear();
     loadedPath = newSample != nullptr ? newSample->filePath : juce::String();
     loadedName = newSample != nullptr ? newSample->fileName : juce::String();
     sampleGeneration.fetch_add(1);
@@ -173,12 +210,13 @@ bool SamplerModule::deferSampleLoad(const juce::File& file) {
     juce::WeakReference<SamplerModule> self(this);
     loads->enqueue(synth::DeferredAssetLoads::Kind::Sample, this, [self, serial, file] {
         auto decoded = decodeSampleFile(file);
-        return synth::DeferredAssetLoads::Install([self, serial, decoded] {
+        return synth::DeferredAssetLoads::Install([self, serial, decoded, file] {
             auto* module = self.get();
             if (module == nullptr || module->fileLoadSerial != serial)
                 return;
             module->pendingPath.clear();
-            module->installSample(decoded, /*fromRestoredState=*/true);
+            if (!module->installSample(decoded, /*fromRestoredState=*/true))
+                module->missingPath = file.getFullPathName();
         });
     });
     return true;
@@ -192,6 +230,10 @@ void SamplerModule::resetPlayback() {
     triggerEverConnected = false;
     grainCloud->reset();
     scanOffset = 0.0;
+    unison->stack.reset();
+    unison->heads = {};
+    unison->glide.reset();
+    unison->glideTarget = 1.0f;
     chordVoices->reset();
     chordActive = false;
     chordTail = false;

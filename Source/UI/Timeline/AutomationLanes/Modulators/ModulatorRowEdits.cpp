@@ -3,12 +3,15 @@
 // "..." menu (Show on canvas, Change source..., Remove modulator).
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/RowTabWalk.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h"
+#include "UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
 
 #include "UI/Layout/DragCursor.h"
 
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h"
 #include "UI/Timeline/AutomationLanes/LaneMenuHook.h"
@@ -43,6 +46,43 @@ void ModulatorRow::wireDragEdits(juce::Slider& slider, const juce::String& param
     };
 }
 
+// The Shape menu's Smooth bar is the LFO's Glide parameter: one undo step per drag, or per key press.
+void ModulatorRow::wireSmoothEdits() {
+    shape_->readSmooth = [this] {
+        return host_ != nullptr ? (double)host_->getNodeParameter(info_.sourceUuid, "glide") : 0.0;
+    };
+    shape_->onSmoothDragStart = [this] {
+        smoothDragging_ = true;
+        edit(info_.sourceUuid, "glide", (float)shape_->readSmooth(), ParameterEditPhase::Begin);
+    };
+    shape_->onSmoothChange = [this](double value) {
+        edit(info_.sourceUuid, "glide", (float)value,
+             smoothDragging_ ? ParameterEditPhase::Change : ParameterEditPhase::Once);
+    };
+    shape_->onSmoothDragEnd = [this] {
+        smoothDragging_ = false;
+        edit(info_.sourceUuid, "glide", (float)shape_->readSmooth(), ParameterEditPhase::End);
+    };
+}
+
+// "Draw your own..." starts from the shape the LFO plays. Using a drawing can rebuild the row, so the box asks the
+// host, and names the LFO it was opened for.
+void ModulatorRow::openFormulaBox() {
+    auto* curves = host_ != nullptr ? host_->getLfoCurves() : nullptr;
+    if (curves == nullptr)
+        return;
+    if (formulaBox_ == nullptr)
+        formulaBox_ = std::make_unique<FormulaPopover>();
+    FormulaSetup setup;
+    setup.target = FormulaTarget::Lfo;
+    setup.place = info_.sourceTitle;
+    setup.sketch = curves->getShape(info_.sourceUuid);
+    setup.onUse = [curves, uuid = info_.sourceUuid](const wavetable::TableSketch& sketch) {
+        curves->setShape(uuid, sketch.shape().getWave());
+    };
+    formulaBox_->open(std::move(setup), *shape_, shape_.get());
+}
+
 // Pulled by the panel's existing transport poll (and after every graph change), so an edit on the
 // canvas card shows here without a listener holding a pointer into a node an undo can free. Writes
 // only what changed, without notifications, so the refresh can never itself become an edit; a changed
@@ -58,6 +98,9 @@ void ModulatorRow::refreshValues() {
     };
     if (info_.isLfo) {
         const auto& lfo = info_.sourceUuid;
+        ui::glideOnRestore(getRateSlider(), lfo + "/rateHz", [this](double) { rateLine_->repaint(); });
+        // The row is only polled, so a restore asks for the rate before it looks at where the bar ends up.
+        ui::refreshBeforeGlide(getRateSlider(), [this] { refreshValues(); });
         shape_->showShape(juce::roundToInt(host_->getNodeParameter(lfo, "shape")));
         getSyncRateCombo().setSelectedId(juce::roundToInt(host_->getNodeParameter(lfo, "rateSync")) + 1,
                                          juce::dontSendNotification);
@@ -173,11 +216,13 @@ void ModulatorRow::showMenuAt(const juce::PopupMenu::Options& options) {
 // menu at the pointer.
 void ModulatorRow::mouseDown(const juce::MouseEvent& e) {
     if (e.mods.isPopupMenu()) {
+        if (e.eventComponent != &selectedReadout_)
+            takePressFocus();
         showMenuAt(contextMenuOptionsAtPoint(e.getScreenPosition()));
         return;
     }
-    if (!e.mods.isLeftButtonDown())
-        return;
+    if (!e.mods.isLeftButtonDown() || e.eventComponent == &selectedReadout_)
+        return; // the value slot takes its own press
     pressed_ = true;
     dragged_ = false;
     pressedOnName_ = nameButton_.getBounds().contains(e.getEventRelativeTo(this).getPosition());
@@ -196,8 +241,13 @@ void ModulatorRow::mouseDrag(const juce::MouseEvent& e) {
     followDragCursor(*this, dragging);
 }
 
-// A press that never became a drag is a click: on the name button it opens the Change source picker, anywhere else on
-// the row it gives the row keyboard focus.
+void ModulatorRow::takePressFocus() {
+    ++clickFocusRequests_;
+    grabKeyboardFocus();
+}
+
+// A press that never became a drag is a click: it gives the row keyboard focus, and on the name button it also opens
+// the Change source picker.
 void ModulatorRow::mouseUp(const juce::MouseEvent& e) {
     if (!pressed_)
         return;
@@ -205,13 +255,10 @@ void ModulatorRow::mouseUp(const juce::MouseEvent& e) {
     endDragCursor(*this);
     const bool click = !dragged_;
     const bool onName = pressedOnName_ && nameButton_.getBounds().contains(e.getEventRelativeTo(this).getPosition());
-    const bool wasName = pressedOnName_;
     pressedOnName_ = false;
     dragged_ = false;
-    if (click && !wasName) {
-        ++clickFocusRequests_;
-        grabKeyboardFocus();
-    }
+    if (click)
+        takePressFocus();
     if (onDragRelease)
         onDragRelease(); // a move to another lane can retire this row: nothing here touches it afterwards
     if (click && onName && nameButton_.isEnabled() && nameButton_.onClick)

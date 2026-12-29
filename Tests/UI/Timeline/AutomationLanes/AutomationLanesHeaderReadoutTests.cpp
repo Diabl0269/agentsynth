@@ -116,13 +116,12 @@ TEST(AutomationLanesHeaderReadoutTest, ClickingEmptySpaceReturnsToThePlayheadVal
     EXPECT_EQ(ReadoutLanes::text(f.headerA), "20.0");
 }
 
-TEST(AutomationLanesHeaderReadoutTest, SeveralSelectedPointsShowTheCursorPointElseTheFirst) {
+TEST(AutomationLanesHeaderReadoutTest, SeveralSelectedPointsShowHowManyThereAre) {
     ReadoutLanes f;
     f.editorA->getPointSelection().setSelection({2.0, 3.0});
-    f.editorA->getPointSelection().setCursor(3.0);
-    EXPECT_EQ(ReadoutLanes::text(f.headerA), "40.0") << "the cursor point";
-    f.editorA->getPointSelection().setCursor(std::nullopt);
-    EXPECT_EQ(ReadoutLanes::text(f.headerA), "60.0") << "no cursor: the first selected point";
+    EXPECT_EQ(ReadoutLanes::text(f.headerA), "2 points");
+    f.editorA->getPointSelection().setSelection({1.0, 2.0, 3.0});
+    EXPECT_EQ(ReadoutLanes::text(f.headerA), "3 points");
 }
 
 TEST(AutomationLanesHeaderReadoutTest, MovingAndNudgingTheSelectedPointUpdatesTheText) {
@@ -159,12 +158,12 @@ TEST(AutomationLanesHeaderReadoutTest, TheAccessibleNameAndTooltipSayWhichValueI
     ReadoutLanes f;
     auto& readout = f.headerA->getReadout();
     EXPECT_EQ(readout.getTitle(), "cutoff value at playhead");
-    EXPECT_EQ(readout.getTooltip(), "Value at the playhead");
+    EXPECT_EQ(readout.getTooltip(), "Select a point to type its value");
     EXPECT_EQ(readout.getDescription(), "20.0");
 
     f.click(f.editorA, f.at(f.editorA, 2.0, 60.0));
     EXPECT_EQ(readout.getTitle(), "cutoff selected point value");
-    EXPECT_EQ(readout.getTooltip(), "Value of the selected point");
+    EXPECT_TRUE(readout.getTooltip().startsWith("Value of the selected point"));
     EXPECT_EQ(readout.getDescription(), "60.0");
     EXPECT_TRUE(readout.isAccessible());
 }

@@ -13,7 +13,7 @@
 
 namespace synth::ui::sectionstrip {
 
-constexpr float kBlockInsetY = 3.0f;   // above and below every block
+constexpr float kBlockInsetY = 4.0f;   // above and below every block
 constexpr float kMinBlockWidth = 1.0f; // a block never vanishes, however far out the zoom
 constexpr float kBlockPadX = 6.0f;     // name inset from the block's left edge
 constexpr float kCountReserve = 34.0f; // room kept for the "2/3" count when it is drawn

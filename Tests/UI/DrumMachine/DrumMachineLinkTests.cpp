@@ -161,7 +161,7 @@ TEST(DrumMachineLinkTest, AHitDragDuringAnUndoGlideFollowsThePointerWithNoEasing
     GrooveFixture f(800);
     f.addHits(kKick, {0});
     f.grid.setFocusCell({kickRow(f), 0});
-    f.grid.keyPressed(key(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier));
+    f.grid.keyPressed(key(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier));
     f.grid.forceVelocityGlideForTest(true);
     f.undo.undo();
     f.grid.refreshFromDoc();
@@ -175,9 +175,9 @@ TEST(DrumMachineLinkTest, ShiftUpAndDownOnAHitMoveItsBar) {
     f.addHits(kKick, {0});
     f.showLoudness();
     f.grid.setFocusCell({kickRow(f), 0});
-    f.grid.keyPressed(key(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier));
+    f.grid.keyPressed(key(juce::KeyPress::downKey, juce::ModifierKeys::commandModifier));
     EXPECT_EQ(f.grid.getLane(DrumLaneKind::Loudness).valueOf(0), 90);
-    f.grid.keyPressed(key(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier));
+    f.grid.keyPressed(key(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier));
     EXPECT_EQ(f.grid.getLane(DrumLaneKind::Loudness).valueOf(0), 100);
 }
 

@@ -15,7 +15,7 @@ class BounceSession;
 // thread for the whole render, so a progress dialog stays responsive and Cancel actually works.
 //
 // This is NOT a second thread. suspendDeviceCallback/resumeDeviceCallback are message-thread
-// only, and OfflineTransportDriver's constructor calls prepareForHost, also message-thread only
+// only, and OfflineTransportDriver's constructor calls prepareOffline, also message-thread only
 // (see AudioEngine.h) — "just run bounce() on a worker" would violate both. Instead this renders
 // the SAME BounceSession a synchronous BounceExporter::bounce() would, in small chunks, letting
 // the message thread's own event loop (repaint, mouse, other timers) run between chunks. At

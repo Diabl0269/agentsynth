@@ -1,8 +1,8 @@
 #pragma once
 
 // AudioEngine's single RemoteMessageSink (docs/control/midi-remote-mcu-hui.md#1-one-seam-routed-by-source): a port
-// bound to a protocol surface is consumed whole by that surface, everything else goes to the fallback
-// (RemoteEngine) unchanged.
+// bound to a protocol surface is consumed by that surface, whole or (a shared port) after the user's own assignments;
+// everything else goes to the fallback (RemoteEngine) unchanged.
 
 #include "MidiRemote/RemoteEngine/RemoteMappingSnapshot.h"
 #include "MidiRemote/RemoteEngine/RemoteMessageSink.h"
@@ -42,6 +42,9 @@ public:
     const SnapshotPublisherOf<OwnedSourceTable>& publisher() const noexcept { return publisher_; }
 
 private:
+    bool handleShared(ProtocolSurface& surface, const juce::String& sourceKey,
+                      const juce::MidiMessage& message) noexcept;
+
     RemoteMessageSink& fallback_;
     SnapshotPublisherOf<OwnedSourceTable> publisher_;
 };

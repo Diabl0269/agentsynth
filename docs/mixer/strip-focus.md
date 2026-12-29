@@ -6,18 +6,29 @@ the keys act on ([panel](panel.md#keyboard-navigation-and-accessibility)). Left 
 ## A click focuses the column
 
 A press anywhere in a column (a control, the header or the empty space beside the name) focuses that column, without
-scrolling. A right-click does too. A press shows no ring (see below); the next key acts on that column and rings it.
+scrolling. A right-click does too. A left press shows no ring (see below); the next key acts on that column and rings
+it. A right press shows it at once.
 The panel hears every press through a nested mouse listener (`MixerPanelComponent::focusColumnFromClick`,
 `MixerPanelKeyboard.cpp`) and takes the keyboard itself: left alone, JUCE would hand it to the column's first focusable
 child, the colour dot, which is why the column's keys used to miss. A pressed control that takes the keyboard (the
-rename editor, the colour dot, a bypass or sources button) keeps it, and the strip is then not the one with the keys; a
+rename editor, the colour dot, a sources button) keeps it, and the strip is then not the one with the keys; a
 press on a fader, knob, mute or solo hands the keys to the panel.
+
+## A click focuses the row
+
+A left or right press on an insert or send row, the EQ curve or its bypass button, the Output chip or one of Master's
+loudness numbers puts the keys on that row (`pressRow` for the lists, `pressPartRow` for the single parts,
+`MixerPanelRowKeyboard.cpp`). A right press also shows the row's ring, with its menu open and after. A press anywhere
+else on the strip, the fader included, ends row mode, so Backspace never removes an insert the user has pressed away
+from. A left press on a row also ends a selection of [several rows](row-selection.md); a right press or a
+press on a row's button keeps one that the row is in. In the side pane's list a press with either button on a channel or its eye moves the list's cursor there. Tests:
+`Tests/UI/Layout/PressFocusAppSweepTests.cpp`.
 
 ## One mark per state
 
 A strip shows at most two marks, one for each state: its **selection** is the accent wash (14 percent, over the plain
 surface), and **key focus** is the shared focus ring (`synth::ui::paintFocusRingAlways`, the same ring every control
-draws; Direct and Master draw it too), shown while the keyboard is in use and hidden from a mouse press until the next
+draws; Direct and Master draw it too), shown while the keyboard is in use or after a right press, and hidden from a left press until the next
 key ([accessibility](../development/accessibility.md#the-ring-is-for-the-keyboard)). There is no third "revealed" border: the channel chip's reveal
 (`MixerPanelComponent::revealColumn(id, takeKeys = true)`) makes the strip the focused one and hands the mixer the keys,
 so the ring is its "found it"; a control surface's select only scrolls. The strip's grey text (peak readout, meter
@@ -61,10 +72,13 @@ meter, the space between sections and a list's empty area alike. Nothing lists t
 from the pressed part up to the strip (`pressSelectsSurface`, `UI/Layout/SurfacePress.h`) and the press is a control's
 when a part on the way is a button, slider, text field or combo box, or one of the strip's parts that act on a press
 only in places and say so in `MixerColumnComponent::partHandlesPress` (a list row or its add space, a divider, a hidden
-section's strip, the EQ curve). `MixerTrackSelection.EveryPointOfAStripEitherSelectsItOrBelongsToAControl` presses a
+section's strip, the EQ curve). `MixerTrackSelection.EveryPointOfAStripSelectsItAndAControlKeepsASelectionItLandsIn` presses a
 grid over a strip, so a new part that acts on a press but is missing there fails it. Plain selects, **Cmd** toggles,
 **Shift** extends from the anchor; a Cmd or Shift press only edits the selection and does not also pick the macro on
-the canvas. The same press works in the detached mixer window, which shows the same selection. The arrow keys carry
+the canvas. A plain press on a control (a button, knob, fader, list row) of a strip outside the selection selects that
+strip too, before the control acts; inside the selection it keeps the set, so the control acts on what the strips show.
+A Cmd or Shift press on a control leaves the selection alone, and Master and Direct select nothing. The same press works
+in the detached mixer window, which shows the same selection. The arrow keys carry
 the selection with the focus, **Shift+Left / Shift+Right** extend it one strip at a time from the anchor (the strip the
 key started on) and the other way shrinks it back, as Shift+Up / Shift+Down do on the timeline's rows (a fixed chord;
 the pan keys took Option+Shift+arrows for it), and **Cmd+Space** toggles the focused strip's track. A selected strip is
@@ -75,6 +89,10 @@ The wash belongs to the strips' own selection: it shows only while the selection
 still the one shared set; the timeline's pick just is not "selected in the mixer", and a delete or move from a strip then
 acts on that strip's track alone (`claimTrackSelection`). Buses, Direct, Master and a strip several tracks feed are not
 selectable.
+
+**M**, **S** and arm (**R**) on a selected strip act on every selected strip: each takes the pressed strip's new state,
+as one undo step (the timeline rows' [rule](../timeline/tracks.md#selecting-several-tracks)); on a strip outside the
+selection they act on it alone. Faders and knobs stay single-strip (a [link](channel-link.md) moves them together).
 
 **Backspace** or **Delete** (`timelineDeleteFocusedTrack`) and the header menu's **Delete Track** / **Delete N Tracks** delete the
 selected set, or just the focused strip's track when it is not in the set. They go through `deleteTrackAfterConfirm`:
@@ -113,7 +131,7 @@ stop that unlinks on Return or Space.
 
 ## Test mode
 
-`getState` on `mixerFocusedColumn` (a hidden child of the panel) reports `focusedColumn`, the title of the column whose outline shows (empty when none), and `focusedRow` / `focusedRowIndex`, the focused row's screen-reader text and index (empty and -1 in column mode), and `zonesCursor`, the channel the side pane's list cursor is on while the list holds the keys.
+`getState` on `mixerFocusedColumn` (a hidden child of the panel) reports `focusedColumn`, the title of the column whose outline shows (empty when none), and `focusedRow` / `focusedRowIndex`, the focused row's screen-reader text and index (empty and -1 in column mode), `selectedRowCount` / `selectedRowFirst`, the rows selected together (0 and -1 for none), and `zonesCursor`, the channel the side pane's list cursor is on while the list holds the keys.
 `Tools/ui-verify/scenarios/mixer-strip-click-focus.yaml` clicks a strip, duplicates it three times, clicks the canvas
 and presses Cmd+Up; `Tests/UI/Mixer/MixerPanelKeyboardFocusTests.cpp` drives the same through the real ComponentPeer.
 `mixer-colour-key.yaml` opens the picker with C and with Return on the dot; `MixerColourDotTests.cpp` pins the keys.

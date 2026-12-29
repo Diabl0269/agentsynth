@@ -2,6 +2,7 @@
 
 #include "AIChatComponent.h"
 #include "ChatChipRow.h"
+#include "ChatPins.h"
 #include "SelectionContext.h"
 #include <functional>
 #include <memory>
@@ -18,9 +19,11 @@ enum class ChipGroup { card, words, selection };
 
 /**
  * What is selected in the project, as chips above the request field (docs/ai/chat-component.md#selection-as-context):
- * one chip per kind (cards, clips, bars, tracks, notes) on the line the card quote and the word-reply chips share. The
+ * one chip per kind (cards, clips, bars, tracks, notes, automation points, sections, the marker or control touched
+ * last) on the line the card quote and the word-reply chips share. The
  * chips follow the live selection while the panel shows; after a Send or an x a kind stays hidden until its selection
- * changes. Routing never reads it: the block (SelectionContext.h) joins the text only where it goes to the model. The
+ * changes. What the user added by name is a pin (ChatPins.h): it stays through sends until its x or a new chat.
+ * Routing never reads any of it: the block (SelectionContext.h) joins the text only where it goes to the model. The
  * points the user drew a box for (Point, docs/ai/chat-component.md#point) are chips of the same row, numbered 1 to 9;
  * the app owns what each box covers and its outline, and hears of a chip's x, its hover and the send through `points`.
  */
@@ -42,9 +45,9 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     const selectionctx::Snapshot& live() const { return live_; }
     /** Hides chip `index`'s kind until that kind's selection changes. */
     void remove(int index);
-    /** The ask-about-selection key or menu item: every kind shows again and the keys go to the request field; a
-     *  `pinned` part (Kind::pinned) joins the chips and stays until it is sent or removed. */
-    void askAbout(const std::optional<selectionctx::Part>& pinned = {});
+    /** The ask-about-selection key or menu item: every kind shows again and the keys go to the request field;
+     *  `add` is pinned. */
+    void askAbout(const std::vector<selectionctx::Part>& add = {});
     int askCount() const noexcept { return asks_; }
     /** The ask-about-selection key: adds what it names to the message, or takes it off when it is already there.
      *  `control` is the control that had the keys (Kind::pinned); with none, the control the key named last, else the
@@ -61,7 +64,8 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
 
     /** Takes the shown parts for the message about to go; they hide until the selection changes. */
     void armChips();
-    /** Puts back what an earlier message carried (Try again, a sign-in that went through); null for none. */
+    /** Puts back what an earlier message carried (Try again, Recalculate, a sign-in that went through), each thing by
+     *  the name it has now and without the ones deleted since; null for none. */
     void arm(const std::shared_ptr<const selectionctx::Snapshot>& sent);
     /** The armed parts become the ones the request now going out carries. */
     void beginRequest();
@@ -115,15 +119,28 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     ContextSources sources;
 
     /** The most parts the + menu adds to one message. */
-    static constexpr int kMaxAdded = 8;
+    static constexpr int kMaxAdded = ChatPins::kMax;
     /** Adds a preset or a sample chip (several allowed, in the order added; none twice); false when it was there, has
      *  no name or the cap is reached. The keys go to the request field. */
     bool addPreset(const juce::String& name, const juce::String& detail = {});
     bool addSample(const juce::String& name, const juce::String& detail = {});
     /** Adds the whole-project chip (at most once). */
     bool addWholeProject();
-    /** Adds a track, clip or other named part to the "About:" chip, as the right-click menu does. */
-    void addPin(const juce::String& name);
+    /** Pins the card, track or clip the + menu or an @ name picked, as the right-click menu does. */
+    void addPin(const namelinks::PartRef& picked);
+    /** The pinned chips' words, "|" between them, for test mode. */
+    juce::String pinTexts() const;
+    /** The ids (selectionctx::Part::id) of everything the message going out or in flight was sent with. */
+    juce::StringArray sentIds() const;
+    /** The things added by name (ChatPins.h). */
+    ChatPins pins;
+    /** A drag from elsewhere in the app is at `screen` (none: it ended): lights the request field and returns true
+     *  while it is over it. */
+    bool dragOverField(std::optional<juce::Point<int>> screen);
+    /** Another project is open: every pin goes, and nothing of the old one is sent again. */
+    void projectReplaced();
+    /** What the request in flight carried was another project's. */
+    void forgetSent();
     /** The added chips as "Preset: Night Bass|Sample: kick_09.wav", for test mode. */
     juce::String addedTexts() const;
     /** True when the message about to go (or in flight) carries the whole project: it routes as an edit request. */
@@ -146,8 +163,13 @@ private:
     void timerCallback() override { poll(); }
     void sync();
     void focusField();
+    bool isHidden(const selectionctx::Part& part) const;
     bool liveWasShown() const; // false: a selection made since the last read has no chip yet
-    void relightPoint(int index);
+    void relight(int index);
+    void unpin(const selectionctx::Part& pin);
+    void clearPins();
+    bool keepsPins() const;
+    void sayFull();
     void installContextMenu();
     void installFieldContext();
     bool addPart(const std::optional<selectionctx::Part>& part);
@@ -156,12 +178,16 @@ private:
     std::function<selectionctx::Snapshot()> provider_;
     selectionctx::Snapshot live_;
     selectionctx::Snapshot shown_;
-    juce::StringArray pinned_;               // names asked about, shown as one chip
-    juce::String keyPin_;                    // the control the key named last: a second press takes it off again
-    std::vector<selectionctx::Part> points_; // the boxes drawn, by number
-    std::vector<selectionctx::Part> added_;  // presets, samples, the whole project: added from the + menu
-    int litPoint_ = 0;                       // the point whose chip is hovered or has the keys, 0 none
-    std::vector<selectionctx::Part> hidden_; // a kind sent or removed, at the value it had then
+    enum class Source { point, pin, live };
+    std::vector<Source> from_;                  // where each part of shown_ came from, in step with it
+    std::vector<selectionctx::Part> pinsShown_; // the pins as last read
+    juce::StringArray dropped_;                 // unpinned but still selected: not shown until selected afresh
+    std::optional<selectionctx::Part> keyPin_;  // the control the key named last: a second press takes it off again
+    juce::StringArray keyAdded_;                // what the key pinned: it takes off no other pin
+    std::vector<selectionctx::Part> points_;    // the boxes drawn, by number
+    int litPoint_ = 0;                          // the point whose chip is hovered or has the keys, 0 none
+    std::optional<selectionctx::Part> litPin_;  // the pin whose chip is hovered or has the keys
+    std::vector<selectionctx::Part> hidden_;    // a kind sent or removed, at the value it had then
     selectionctx::Snapshot armed_;
     selectionctx::Snapshot current_;
     int asks_ = 0;

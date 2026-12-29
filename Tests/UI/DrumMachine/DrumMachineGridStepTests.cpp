@@ -62,8 +62,12 @@ TEST(DrumMachineGridStepTest, SixteenthTripletsShowSixCellsABeatAndLeaveTheHitsI
     EXPECT_DOUBLE_EQ(f.c().notes[2].startBeat, 1.5);
     for (const int step : {0, 6, 9})
         EXPECT_GT(f.grid.getCellVelocity(f.kickRow(), step), 0) << step;
-    for (int beat = 0; beat < 8; ++beat)
-        EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), beat * 6).getX(), f.grid.beatToX(beat) + kCellInset, 1.0) << beat;
+    for (int beat = 0; beat < 8; ++beat) {
+        const double barLineRoom = beat == 4 ? 2.0 : 0.0; // the cell after bar 2's line stands further in
+        EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), beat * 6).getX(), f.grid.beatToX(beat) + kCellInset + barLineRoom,
+                    1.0)
+            << beat;
+    }
     f.undo.undo();
     EXPECT_FALSE(f.c().drumStep.isSet()) << "the pick is one undo step";
     EXPECT_FALSE(f.undo.canUndo());
@@ -255,7 +259,8 @@ TEST(DrumMachineGridStepTest, RandomizeReachesTheCellTheClipsEndCuts) {
     f.pick("1/8D");
     bool last = false;
     for (int seed = 1; seed <= 40 && !last; ++seed) {
-        f.grid.randomizePattern(1.0, false, seed);
+        const synth::ui::drumideas::Grid grid{f.c().lengthBeats, 4.0, 0.75};
+        f.grid.pickTake(synth::ui::drumideas::randomize(f.c().notes, grid, 1.0, false, seed).notes, 0);
         for (const auto& n : f.c().notes) {
             EXPECT_NEAR(std::remainder(n.startBeat, 0.75), 0.0, 1e-9);
             EXPECT_LT(n.startBeat, 8.0);

@@ -1,7 +1,8 @@
 #include "TimelineSnapshot.h"
+#include "AudioClipEdgeDeclick.h"
 #include "Timeline/AudioClipCrossfade.h"
+#include "Timeline/ClipNoteEvents.h"
 #include "Timeline/ControllerLanes.h"
-#include "Timeline/GrooveMath.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TrackFolders.h"
@@ -13,11 +14,6 @@
 namespace synth {
 
 namespace {
-
-using groove::kHumaniseTimingSteps;
-using groove::kHumaniseVelocity;
-using groove::swingDelayBeats;
-using groove::unitFromHash;
 
 // Copies at most `capacity - 1` bytes and always NUL-terminates. Truncation is by BYTE, not by
 // codepoint — the fields this is used for (node uuids, param ids, bundle-relative asset paths) are
@@ -35,10 +31,6 @@ void copyFixedString(char* dest, const juce::String& source) noexcept {
     copyFixedString(dest, source, (std::size_t)TimelineSnapshot::kMaxStringBytes);
 }
 
-bool noteEventLess(const TimelineSnapshot::NoteEvent& a, const TimelineSnapshot::NoteEvent& b) noexcept {
-    return a.startBeat < b.startBeat;
-}
-
 // dB -> linear, with juce::Decibels' own -100 dB floor (anything at or below it is exactly silent).
 // Spelled out here rather than pulled from juce_audio_basics so this translation unit keeps its
 // juce_core-only dependency, and so the floor is visible at the one place it is applied.
@@ -46,105 +38,6 @@ float gainFromDecibels(double gainDb) noexcept {
     if (!std::isfinite(gainDb) || gainDb <= -100.0)
         return 0.0f;
     return (float)std::pow(10.0, gainDb * 0.05);
-}
-
-constexpr double kEps = 1.0e-6;
-constexpr double kFlamLeadSteps = 0.15; // the grace hit sits this far (in steps) before the hit
-
-// Everything the expansion of one clip's notes shares.
-struct ClipGrid {
-    const Clip& clip;
-    double bar;
-    int linkIndex; // this clip's place among the track's clips of its link group
-
-    // One step of the grid a setting was written on. The clip's own grid is a view and is read only for a setting that
-    // carries none, so changing it never moves a hit.
-    double stepOf(const OwnStep& own) const noexcept { return own.isSet() ? own.beats(bar) : clip.stepBeats(bar); }
-};
-
-struct Swing {
-    double amount;
-    double step; // beats
-};
-
-const Clip::DrumRow* findDrumRow(const Clip& clip, int pitch) noexcept {
-    for (const auto& row : clip.drumRows)
-        if (row.pitch == pitch)
-            return &row;
-    return nullptr;
-}
-
-// The events of one occurrence of a note: its hit (or `repeat` hits spread over a step) and an optional grace hit.
-// `occurrenceStart` is clip-relative and before swing, nudge and humanise.
-void appendOccurrence(std::vector<TimelineSnapshot::NoteEvent>& out, const ClipGrid& grid, const MidiNote& note,
-                      double occurrenceStart, int repetition, const Swing& swing, int cycle, int cyclesPerPass) {
-    const Clip& clip = grid.clip;
-    const std::uint64_t hash =
-        TimelineSnapshot::mixHash(static_cast<std::uint64_t>(note.id.value), static_cast<std::uint64_t>(repetition));
-    double start = occurrenceStart + swingDelayBeats(swing.amount, occurrenceStart, swing.step, clip.lengthBeats) +
-                   note.nudge * grid.stepOf(note.nudgeStep);
-    int velocity = note.velocity;
-    if (clip.humanise > 0.0) {
-        start += unitFromHash(hash, 0) * kHumaniseTimingSteps * clip.humanise * grid.stepOf(clip.humaniseStep);
-        velocity = std::clamp(
-            velocity + static_cast<int>(std::lround(unitFromHash(hash, 24) * kHumaniseVelocity * clip.humanise)), 1,
-            127);
-    }
-    start = std::max(0.0, start);
-    if (start >= clip.lengthBeats)
-        return;
-
-    const double clipEnd = clip.startBeat + clip.lengthBeats;
-    TimelineSnapshot::NoteEvent event;
-    event.pitch = note.pitch;
-    event.velocity = velocity;
-    event.channel = note.channel;
-    event.rollSeed = static_cast<std::uint32_t>(hash);
-    event.chance = static_cast<std::uint8_t>(note.chance);
-    event.condHit = static_cast<std::uint8_t>(note.condHit);
-    event.condOf = static_cast<std::uint8_t>(note.condOf);
-    event.cycle = cycle + grid.linkIndex * cyclesPerPass;
-    event.cyclesPerPass = cyclesPerPass;
-
-    const int repeats = std::max(1, note.repeat);
-    const double repeatStep = grid.stepOf(note.repeatStep);
-    const double slot = repeatStep / static_cast<double>(repeats);
-    const double hitLength = repeats > 1 ? std::min(note.lengthBeats, slot) : note.lengthBeats;
-    if (note.flam) {
-        const double lead = kFlamLeadSteps * repeatStep;
-        if (start - lead >= 0.0) {
-            auto grace = event;
-            grace.velocity = std::max(1, static_cast<int>(std::lround(0.6 * velocity)));
-            grace.startBeat = clip.startBeat + start - lead;
-            grace.endBeat = std::min(grace.startBeat + std::min(note.lengthBeats, lead), clipEnd);
-            out.push_back(grace);
-        }
-    }
-    for (int j = 0; j < repeats; ++j) {
-        const double hitStart = start + static_cast<double>(j) * slot;
-        if (hitStart >= clip.lengthBeats)
-            break;
-        event.startBeat = clip.startBeat + hitStart;
-        event.endBeat = std::min(event.startBeat + hitLength, clipEnd);
-        out.push_back(event);
-    }
-}
-
-// One note of a clip with a per-drum length shorter than the clip: only the cells inside the length play, and the
-// pattern repeats every length across the clip.
-void appendRowRepeats(std::vector<TimelineSnapshot::NoteEvent>& out, const ClipGrid& grid, const MidiNote& note,
-                      const Clip::DrumRow& row, const Swing& swing) {
-    const double step = grid.stepOf(row.lengthStep);
-    const double rowLength = static_cast<double>(row.lengthSteps) * step;
-    if (std::floor(note.startBeat / step + kEps) >= static_cast<double>(row.lengthSteps))
-        return; // stored past the drum's length: kept in the clip, never played
-    const int cyclesPerPass = std::max(1, static_cast<int>(std::ceil(grid.clip.lengthBeats / rowLength - kEps)));
-    for (int r = 0;; ++r) {
-        const double occurrence = note.startBeat + static_cast<double>(r) * rowLength;
-        if (occurrence >= grid.clip.lengthBeats)
-            break;
-        appendOccurrence(out, grid, note, occurrence, r, swing, r, cyclesPerPass);
-    }
 }
 
 // One controller's run across a track's clips (sorted by start): a later clip takes over from an earlier one, and the
@@ -190,50 +83,6 @@ void appendTrackControllers(TimelineSnapshot& snapshot, const Track& track, Time
         }
     }
     info.numCcLanes = static_cast<int>(snapshot.ccLanes.size()) - info.firstCcLane;
-}
-
-// Flattens one clip's notes onto the end of `out`, applying the clip's mute, solo, swing and per-hit drum settings
-// (see TimelineSnapshot::notePlays). The run is stable-sorted by start afterwards: swing, nudge, repeats, flams and
-// repeated drum patterns all move events out of the stored order.
-void appendClipNotes(std::vector<TimelineSnapshot::NoteEvent>& out, const Clip& clip, double beatsPerBar,
-                     int linkIndex) {
-    const auto runStart = out.size();
-    const auto& mutedPitches = clip.mutedPitches;
-    const auto& soloPitches = clip.soloPitches;
-    const double bar = beatsPerBar > 0.0 ? beatsPerBar : 4.0;
-    const ClipGrid grid{clip, bar, linkIndex};
-    const int barCycles = std::max(1, static_cast<int>(std::ceil(clip.lengthBeats / bar - kEps)));
-
-    for (const auto& note : clip.notes) {
-        // Notes are sorted by (startBeat, pitch), so the first one at or past the clip
-        // end means every remaining note is too.
-        if (note.startBeat >= clip.lengthBeats)
-            break;
-        // A muted note is skipped, never emitted silent: dropping it keeps the run
-        // free of events no consumer would know to ignore. `continue`, not `break` --
-        // mute is not part of the sort key, so a muted note says nothing about the
-        // ones after it.
-        if (note.muted)
-            continue;
-        // Drum-machine mute/solo is applied here and never written onto the note, so
-        // un-muting a row restores exactly the notes that were there.
-        if (std::binary_search(mutedPitches.begin(), mutedPitches.end(), note.pitch))
-            continue;
-        if (!soloPitches.empty() && !std::binary_search(soloPitches.begin(), soloPitches.end(), note.pitch))
-            continue;
-
-        const auto* row = findDrumRow(clip, note.pitch);
-        const Swing swing = (row != nullptr && row->swing >= 0.0) ? Swing{row->swing, grid.stepOf(row->swingStep)}
-                                                                  : Swing{clip.swing, grid.stepOf(clip.swingStep)};
-        const double rowLength =
-            row != nullptr ? static_cast<double>(row->lengthSteps) * grid.stepOf(row->lengthStep) : 0.0;
-        if (row != nullptr && row->lengthSteps > 0 && rowLength < clip.lengthBeats - kEps)
-            appendRowRepeats(out, grid, note, *row, swing);
-        else
-            appendOccurrence(out, grid, note, note.startBeat, 0, swing,
-                             static_cast<int>(std::floor(note.startBeat / bar + kEps)), barCycles);
-    }
-    std::stable_sort(out.begin() + static_cast<std::ptrdiff_t>(runStart), out.end(), noteEventLess);
 }
 
 // The clip's place among the track's clips of the same non-zero link group (in clip order, muted ones counted), so
@@ -287,7 +136,8 @@ TimelineSnapshot::TimelineSnapshot() { liveInstanceCount().fetch_add(1, std::mem
 TimelineSnapshot::~TimelineSnapshot() { liveInstanceCount().fetch_sub(1, std::memory_order_relaxed); }
 
 std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc& doc, double beatsPerBar,
-                                                              const InputStatusProvider& inputStatus) {
+                                                              const InputStatusProvider& inputStatus,
+                                                              const TempoMapData* meter) {
     auto snapshot = std::make_unique<TimelineSnapshot>();
     snapshot->revision = doc.getRevision();
 
@@ -343,7 +193,7 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
                     continue;
 
                 const auto runStart = snapshot->notes.size();
-                appendClipNotes(snapshot->notes, clip, beatsPerBar, linkIndexOf(track, clipIndex));
+                appendClipNotes(snapshot->notes, clip, beatsPerBar, linkIndexOf(track, clipIndex), meter);
 
                 // Each clip contributes an already-sorted run (its notes are sorted and shifted by
                 // one constant), so folding it into the track's run is a stable merge, never a sort.
@@ -389,6 +239,7 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
                 clipInfo.fadeOutBeats = clip.fadeOutBeats;
                 clipInfo.sourceStartSeconds = clip.sourceStartSeconds;
                 clipInfo.sourceBpm = clip.sourceBpm;
+                clipInfo.pitchSemitones = clip.pitchSemitones;
                 snapshot->audioClips.push_back(clipInfo);
             }
 
@@ -406,6 +257,9 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
                 (runStart + (std::ptrdiff_t)i)->fadeInBeats = effective[i].fadeInBeats;
                 (runStart + (std::ptrdiff_t)i)->fadeOutBeats = effective[i].fadeOutBeats;
             }
+            // Edges that cut into a file get a few-ms ramp; the frozen player below is left alone on purpose.
+            planClipEdges(snapshot->audioClips.data() + info.firstAudioClip,
+                          static_cast<int>(snapshot->audioClips.size()) - info.firstAudioClip);
         }
 
         info.numAudioClips = static_cast<int>(snapshot->audioClips.size()) - info.firstAudioClip;

@@ -2,6 +2,7 @@
 // is declared in PianoRollComponent.h.
 
 #include "PianoRollComponent.h"
+#include "PianoRollFixes.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/HearNotes.h"
@@ -40,6 +41,7 @@ public:
         into.setProperty("focusedNote", roll_.getFocusedNote().isValid());
         into.setProperty("noteStarts", roll_.getNoteStartsText());
         addNoteLists(into);
+        addFixes(into);
     }
 
 private:
@@ -58,6 +60,26 @@ private:
         into.setProperty("noteLengths", lengths.joinIntoString(","));
         into.setProperty("notePitches", pitches.joinIntoString(","));
         into.setProperty("noteVelocities", velocities.joinIntoString(","));
+    }
+
+    // `litFixes`: the header buttons lit as suggested ("quantise,fit,functions,scale"); `fixGhosts`: the pitches of the
+    // dashed notes a pointed-at fix shows; `fixNote`: the line under Functions; `fixTip`: what a lit Fit notes to key
+    // says; `fittingKeysShown`: the Scale panel lists the keys that fit.
+    void addFixes(juce::DynamicObject& into) const {
+        using Id = PianoRollComponent::HeaderButtonId;
+        const auto& fixes = roll_.getFixes();
+        juce::StringArray lit, ghosts;
+        for (const auto& [id, name] : {std::pair{Id::Quantise, "quantise"}, std::pair{Id::QuantisePitches, "fit"},
+                                       std::pair{Id::Functions, "functions"}, std::pair{Id::Scale, "scale"}})
+            if (fixes.isLit(id))
+                lit.add(name);
+        for (const auto& ghost : fixes.lights().ghosts())
+            ghosts.add(juce::String(ghost.pitch) + (ghost.goes ? "x" : ""));
+        into.setProperty("litFixes", lit.joinIntoString(","));
+        into.setProperty("fixGhosts", ghosts.joinIntoString(","));
+        into.setProperty("fixNote", fixes.noteText());
+        into.setProperty("fixTip", fixes.tooltip(Id::QuantisePitches));
+        into.setProperty("fittingKeysShown", roll_.getScaleAssistPanel().areFittingKeysShown());
     }
 
     const PianoRollComponent& roll_;

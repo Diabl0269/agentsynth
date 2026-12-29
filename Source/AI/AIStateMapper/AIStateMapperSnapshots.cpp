@@ -50,7 +50,11 @@ struct SnapshotTargetConnection {
 // setExtraState is not a cheap setter — SamplerModule and WavetableOscillatorModule read a file off
 // disk from it — so a restore that re-applied it unconditionally would reload every sample and every
 // wavetable on every single Cmd+Z.
-void applyExtraStateIfChanged(juce::AudioProcessor* processor, const juce::DynamicObject* nObj) {
+//
+// A hosted plugin keeps what was done inside it since the snapshot (its own window records no step), unless
+// `restorePluginState`. The two states cannot simply be compared for that: a modulated parameter moves every block.
+void applyExtraStateIfChanged(juce::AudioProcessor* processor, const juce::DynamicObject* nObj,
+                              bool restorePluginState) {
     auto* mb = dynamic_cast<ModuleBase*>(processor);
     if (mb == nullptr)
         return;
@@ -58,6 +62,10 @@ void applyExtraStateIfChanged(juce::AudioProcessor* processor, const juce::Dynam
     // A node saved with no "state" had none to save: a module that has gained some since (a Sampler's first
     // instrument) goes back to nothing.
     const juce::var target = nObj->hasProperty("state") ? nObj->getProperty("state") : juce::var();
+    if (!restorePluginState)
+        if (auto* hosted = dynamic_cast<HostedPluginModule*>(processor))
+            if (hosted->applyStateKeepingPluginEdits(target))
+                return;
     if (juce::JSON::toString(mb->getExtraState()) == juce::JSON::toString(target))
         return;
 
@@ -75,7 +83,8 @@ void applyPositionToNode(juce::AudioProcessorGraph::Node* node, const juce::Dyna
 } // namespace
 
 bool AIStateMapper::applySnapshotPreservingNodes(const juce::var& snapshot, juce::AudioProcessorGraph& graph,
-                                                 NodeRemovalHook beforeNodeRemoval) {
+                                                 NodeRemovalHook beforeNodeRemoval,
+                                                 const std::set<juce::String>& restorePluginStateOf) {
     auto* rootObj = snapshot.isObject() ? snapshot.getDynamicObject() : nullptr;
     if (rootObj == nullptr)
         return false;
@@ -96,8 +105,7 @@ bool AIStateMapper::applySnapshotPreservingNodes(const juce::var& snapshot, juce
     // exactly as it was and the caller's full-rebuild fallback starts from a clean slate.
     // ---------------------------------------------------------------------------------------
 
-    // Live nodes, indexed by identity. A node with no uuid, or a uuid two nodes share, means
-    // identity cannot be decided — give up rather than guess which node the snapshot meant.
+    // Live nodes by identity. A missing uuid, or one two nodes share, identifies nothing: give up, don't guess.
     std::map<juce::String, juce::AudioProcessorGraph::Node*> liveByUuid;
     for (auto* node : graph.getNodes()) {
         if (node->getProcessor() == nullptr)
@@ -209,7 +217,7 @@ bool AIStateMapper::applySnapshotPreservingNodes(const juce::var& snapshot, juce
             if (auto* pObj = t.obj->getProperty("params").getDynamicObject())
                 applyParamsToProcessor(live->getProcessor(), pObj, /*trusted=*/true, /*skipUnchanged=*/true);
         if (auto* live = resolve(t))
-            applyExtraStateIfChanged(live->getProcessor(), t.obj);
+            applyExtraStateIfChanged(live->getProcessor(), t.obj, restorePluginStateOf.count(t.uuid) != 0);
         if (auto* live = resolve(t)) {
             applyPositionToNode(live, t.obj);
             detail::restoreNodePresentation(live, t.obj);

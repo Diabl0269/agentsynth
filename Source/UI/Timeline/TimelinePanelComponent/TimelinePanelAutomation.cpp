@@ -61,6 +61,7 @@ void TimelinePanelComponent::pushAutomationGeometry() {
     for (size_t i = 0; i < extras.size() && i < takes.size(); ++i)
         extras[i] += takes[i];
     clipLaneArea_.setTrackExtraHeights(std::move(extras));
+    clipLaneArea_.setTakeLaneHeights(takeLanes().laneSlots());
     clipLaneArea_.setTrackRowHeightOverrides(automationLanes_.rowHeightOverrides());
 }
 
@@ -77,10 +78,7 @@ void TimelinePanelComponent::layoutAutomationRows() {
     syncTrackScroll();
 }
 
-void TimelinePanelComponent::placeLaneBodies() {
-    automationLanes_.placeBodies(rowLayout());
-    takeLanes().placeBodies(rowLayout());
-}
+void TimelinePanelComponent::placeLaneBodies() { automationLanes_.placeBodies(rowLayout()); }
 
 void TimelinePanelComponent::toggleAutomationForTrack(synth::TrackId trackId) {
     if (const auto* t = doc_ != nullptr ? doc_->getTrack(trackId) : nullptr;

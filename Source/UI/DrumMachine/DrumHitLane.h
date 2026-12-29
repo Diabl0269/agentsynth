@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DrumFocusStepIn.h"
+#include "DrumHitBlocks.h"
 #include "DrumLaneSpec.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include <functional>
@@ -47,7 +49,11 @@ public:
          *  scroll, which measures its edge intent from the press. */
         std::function<void(juce::Point<int> pointer, juce::Point<int> press)> onDragAt;
         std::function<void()> onDragEnd;
-        std::function<BlockGlide(synth::NoteId id)> glideOf; ///< may be left empty (nothing glides)
+        std::function<BlockGlide(synth::NoteId id)> glideOf;                ///< may be left empty (nothing glides)
+        std::function<std::vector<drumblocks::BarCut>(int step)> barCutsAt; ///< bar lines inside a step; may be empty
+        std::function<std::vector<float>()> barLineXs;                      ///< may be empty
+        /** Px a bar of a step gives up at each end for a bar line; drawing only, clicks keep stepRange. */
+        std::function<std::pair<int, int>(int step)> barInsets; ///< may be empty
     };
 
     explicit DrumHitLane(DrumLaneKind kind);
@@ -83,6 +89,8 @@ public:
     /** Tests: glide as if the lane were on screen, and step the glide's clock. */
     void forceGlideForTest(bool force) noexcept { valueTween_.forceAnimateForTest(force); }
     void stepGlideForTest(double ms) { valueTween_.stepForTest(ms); }
+    /** Tests: the easing of the focused bar in from the ring. */
+    drumcell::FocusStepIn& focusStepInForTest() noexcept { return focusStepIn_; }
     juce::String getAccessibilityValueText() const;
     bool isDragging() const noexcept { return dragging_; }
     /** The value a live drag across the lane gives the hit on `step`; none without a drag. */
@@ -95,6 +103,8 @@ public:
     /** The columns moved `movedPx` under the still `pointer`: the hits that passed under it take its height. */
     void followScroll(int movedPx, juce::Point<int> pointer);
 
+    /** Left/Right moved the keyboard to the hit on `step`: the owner scrolls it into view. */
+    std::function<void(int step)> onHitFocused;
     /** Fired once per gesture (a whole drag, or one key press) with the hits whose value changed. */
     std::function<void(const std::vector<Hit>& changed)> onCommit;
 
@@ -140,6 +150,7 @@ private:
     /** The drawn value of each bar (x), keyed by step, or by note where a hit has a bar part of its own: an undo or
      * redo eases it instead of popping. */
     KeyedPointTween valueTween_{*this};
+    drumcell::FocusStepIn focusStepIn_{*this}; ///< keyed by step
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumHitLane)
 };

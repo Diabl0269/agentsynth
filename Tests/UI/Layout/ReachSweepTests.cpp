@@ -32,32 +32,6 @@ namespace {
 
 // A gap that is known and has a ticket. Key: "<scene> / <region id> / <control>: <what>" as a finding prints it.
 const std::vector<KnownGap> kKnownGaps = {
-    // The drum machine's rows and lane chips are not on its Tab walk: the grid's own keys reach a row.
-    {"drum machine open / timeline / LaneChipRow 'Lanes': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Clap row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Closed hat row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Cowbell row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Cymbal row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Kick row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Open hat row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Snare row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / NameButton 'Tom row': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Clap': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Closed hat': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Cowbell': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Cymbal': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Kick': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Open hat': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Snare': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Mute Tom': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Clap': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Closed hat': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Cowbell': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Cymbal': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Kick': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Open hat': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Snare': not reached by keys", "FRO1549"},
-    {"drum machine open / timeline / TextButton 'Solo Tom': not reached by keys", "FRO1549"},
     // Seen on the CI runner only, so marked `varies`: its smaller screen changes the piano roll's layout and the
     // timing of the mixer's column fade and the dock's closing.
     {"piano roll open / timeline / TimelineClipLaneArea 'Clips': not reached by keys", "FRO1818", true},
@@ -279,6 +253,46 @@ protected:
         return key;
     }
 
+    // Real presses with `button` on the controls of every open region of every scene (ReachSweepPress.h).
+    void pressEveryRegion(synth::testmode::Button button) {
+        const synth::test::reach::IgnoreWindowOrder ignoreWindowOrder;
+        const synth::test::reach::MotionOff motionOff;
+        static const std::vector<KnownGap> kNoGaps;
+        SweepFindings findings(button == synth::testmode::Button::left ? "press" : "right press", kNoGaps);
+        static const std::map<std::string, std::string> kClickNeverGivesKeys{
+            {"toolbar", "its buttons take no keyboard focus: the bar is one stop with a roving ring"},
+            {"dockTabs", "a pressed tab hands the keys to the view it opens"},
+            {"timelineRouting", "its controls leave the keys with the timeline"},
+            {"statusBar", "a pressed transport button leaves the keys where they were, so Space still plays"},
+        };
+        synth::test::reach::PressWalker::Coverage covered;
+        auto all = scenes();
+        all.push_back({"undo history", [this] {
+                           arrange({Tab::Canvas});
+                           if (const auto* region = mc_->getFocusRegionsForTest().findById("undoHistory");
+                               region != nullptr && !region->isCurrentlyOpen())
+                               region->open();
+                           mc_->resized();
+                       }});
+        for (const auto& scene : all) {
+            scene.setup();
+            synth::test::flushMessageQueue();
+            synth::test::reach::PressWalker(*mc_, helper_, findings, scene.name, scene.setup, button).pressAll(covered);
+        }
+        findings.expectOnlyKnownGaps();
+        for (const auto& region : mc_->getFocusRegionsForTest().getRegions()) {
+            const auto id = region.id.toStdString();
+            EXPECT_TRUE(covered.pressed.count(id) > 0) << "no scene pressed a control of region " << id;
+            const auto listed = kClickNeverGivesKeys.find(id);
+            if (listed == kClickNeverGivesKeys.end())
+                EXPECT_TRUE(covered.judged.count(id) > 0)
+                    << "no press in region " << id << " put the keys on something that shows a ring";
+            else if (button == synth::testmode::Button::left) // the routing pane's Monitor switch keeps a right press
+                EXPECT_EQ(covered.judged.count(id), 0u) << "a click now gives region " << id
+                                                        << " the keys, take it off the list (" << listed->second << ")";
+        }
+    }
+
     FocusHelper helper_;
     std::optional<synth::ClipId> clip_;
     bool planCardShown_ = false;
@@ -311,41 +325,13 @@ TEST_F(ReachSweepShell, RealKeysReachEveryStopOfEveryRegionAndEachLandingShowsIt
 // region added to the registry that no scene opens and presses fails here, and so does one where no press puts the
 // keys on something ringed, unless a click never gives that region the keys (kClickNeverGivesKeys, which only shrinks).
 TEST_F(ReachSweepShell, APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt) {
-    const synth::test::reach::IgnoreWindowOrder ignoreWindowOrder;
-    const synth::test::reach::MotionOff motionOff;
-    static const std::vector<KnownGap> kNoGaps;
-    SweepFindings findings("press", kNoGaps);
-    static const std::map<std::string, std::string> kClickNeverGivesKeys{
-        {"toolbar", "its buttons take no keyboard focus: the bar is one stop with a roving ring"},
-        {"dockTabs", "a pressed tab hands the keys to the view it opens"},
-        {"timelineRouting", "its controls leave the keys with the timeline"},
-    };
-    synth::test::reach::PressWalker::Coverage covered;
-    auto all = scenes();
-    all.push_back({"undo history", [this] {
-                       arrange({Tab::Canvas});
-                       if (const auto* region = mc_->getFocusRegionsForTest().findById("undoHistory");
-                           region != nullptr && !region->isCurrentlyOpen())
-                           region->open();
-                       mc_->resized();
-                   }});
-    for (const auto& scene : all) {
-        scene.setup();
-        synth::test::flushMessageQueue();
-        synth::test::reach::PressWalker(*mc_, helper_, findings, scene.name, scene.setup).pressAll(covered);
-    }
-    findings.expectOnlyKnownGaps();
-    for (const auto& region : mc_->getFocusRegionsForTest().getRegions()) {
-        const auto id = region.id.toStdString();
-        EXPECT_TRUE(covered.pressed.count(id) > 0) << "no scene pressed a control of region " << id;
-        const auto listed = kClickNeverGivesKeys.find(id);
-        if (listed == kClickNeverGivesKeys.end())
-            EXPECT_TRUE(covered.judged.count(id) > 0)
-                << "no press in region " << id << " put the keys on something that shows a ring";
-        else
-            EXPECT_EQ(covered.judged.count(id), 0u)
-                << "a click now gives region " << id << " the keys, take it off the list (" << listed->second << ")";
-    }
+    pressEveryRegion(synth::testmode::Button::left);
+}
+
+// The same presses with the right button: whatever takes the keys shows its ring at once, with its menu open, and a
+// right press on something that takes no focus lights no ring anywhere else.
+TEST_F(ReachSweepShell, ARightPressShowsTheFocusRingOnWhatItPressedInEveryRegion) {
+    pressEveryRegion(synth::testmode::Button::right);
 }
 
 // A scene with an action toast showing, on both toast surfaces: real Tab from each open region's root (and Shift+Tab)

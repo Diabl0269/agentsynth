@@ -1,5 +1,6 @@
 #include "LocalHistoryStore.h"
 #include "../UserSettings.h"
+#include "Project/SafeFileWrite.h"
 #include <algorithm>
 
 namespace synth {
@@ -342,7 +343,7 @@ bool LocalHistoryStore::save(const juce::File& dir, const LocalConversation& con
     if (file == juce::File())
         return false;
 
-    bool ok = file.replaceWithText(juce::JSON::toString(conversationToVar(conversation)));
+    bool ok = writeTextSafely(file, juce::JSON::toString(conversationToVar(conversation)));
     if (ok)
         pruneOldConversations(dir, retentionDays);
     return ok;
@@ -457,7 +458,7 @@ bool LocalHistoryStore::saveOverlay(const juce::File& dir, const std::map<juce::
         entry->setProperty("hidden", value.hidden);
         root->setProperty(juce::Identifier(id), juce::var(entry.get()));
     }
-    return overlayFile(dir).replaceWithText(juce::JSON::toString(juce::var(root.get())));
+    return writeTextSafely(overlayFile(dir), juce::JSON::toString(juce::var(root.get())));
 }
 
 void LocalHistoryStore::applyOverlay(std::vector<LocalConversationSummary>& list,

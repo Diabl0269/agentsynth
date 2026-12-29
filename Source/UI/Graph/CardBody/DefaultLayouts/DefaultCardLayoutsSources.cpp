@@ -22,10 +22,10 @@ using namespace cardlayout;
 // (earlier: group tabs, then the pads area) take the grid at 4. A stored layout based on an older revision is stale.
 constexpr int kLaneRevision = 2;
 constexpr int kOscillatorRevision = 4;
-constexpr int kSamplerRevision = 5; // earlier 4: no granular spreads, Scan or Chords
+constexpr int kSamplerRevision = 6; // earlier 5: Start and End knobs in a time lane (SamplerRegionUpgrade)
 constexpr int kDrumKitRevision = 4;
 constexpr int kWavetableRevision = 4; // earlier 3: no FM, FM Ratio; 2: the first lane was titled "Hero"
-constexpr int kLfoRevision = 4;       // earlier: the old grid with a Free/Sync switch
+constexpr int kLfoRevision = 6;       // earlier 5: no Morph 4..6; then the synced Rate as a box, or the old grid
 
 CardLayout layoutOf(std::vector<CardSection> sections) {
     CardLayout layout;
@@ -68,37 +68,35 @@ CardLayout noiseLayout() {
 }
 
 // The Sampler's three modes share one card. The waveform (or the Instrument picker and key strip) and the load row
-// are chrome drawn above the body. Each mode's controls fill the same cells, so a mode switch never resizes the card:
-// Loop and Reverse swap with Release Sound and Mono in the mode row's right end, Start and End
-// swap with Attack and Release in the time lane, the three grain controls with Tone, Feel and Voices in the shape
-// lane, and Root Note's cell holds Glide in Instrument mode. The grain controls stay on the card in Sample mode (their
-// CV jacks are bound to them) and dim until the mode is Granular (a code rule: a swap member carries no second
-// condition). Pitch Spread, Scan and Chords are Granular-only too: they fill the lanes' free cells and the mode
-// row, stay in place in every mode and dim outside Granular. Grain Shape and Stereo Spread have no free cell at
-// this width (the Out lane takes only Mix, Pan and the output control), so they wait in the More row, dimmed by
-// code rules.
+// are chrome drawn above the body; Start and End are handles on the waveform, so no lane holds them. Each mode's
+// controls fill the same cells, so a mode switch never resizes the card: Loop swaps with Mono, Reverse with Release
+// Sound (which also runs over Chords' cell, to keep the row narrow), Root Note with Glide, Pitch Spread with Voices,
+// and the grain controls and Scan with Tone, Feel, Attack and Release. A swap member carries no second condition, so
+// what only Granular uses dims by a code rule. Grain Shape and Stereo Spread have no free cell (the Out lane takes
+// only Mix, Pan and the output control), so they wait in the More row, dimmed by code rules.
 CardLayout samplerLayout() {
     const juce::StringArray sampled{"Sample", "Granular"};
     const juce::StringArray instrument{"Instrument"};
-    const juce::StringArray granular{"Granular"};
-    return layoutOf(
+    auto releaseSound = showWhen(param("releaseSound"), "playMode", instrument);
+    releaseSound.span = 2;
+    auto layout = layoutOf(
         {modeRow({param("playMode", CardWidget::Segmented), showWhen(param("loop"), "playMode", sampled),
-                  showWhen(param("releaseSound"), "playMode", instrument),
-                  showWhen(param("reverse"), "playMode", sampled), showWhen(param("mono"), "playMode", instrument),
-                  dimUnless(param("chords"), "playMode", granular)}),
+                  showWhen(param("mono"), "playMode", instrument), showWhen(param("reverse"), "playMode", sampled),
+                  releaseSound, showWhen(param("chords"), "playMode", sampled)}),
          lane("pitch", "Pitch",
               {param("pitch"), showWhen(param("rootNote"), "playMode", sampled),
                showWhen(param("glide"), "playMode", instrument), param("fine"),
-               labelled(dimUnless(param("pitchSpread"), "playMode", granular), "Spread")}),
+               labelled(showWhen(param("pitchSpread"), "playMode", sampled), "Spread"),
+               showWhen(param("voices"), "playMode", instrument), labelled(param("sampleGlide"), "Glide")}),
          lane("shape", "Shape",
               {showWhen(param("grainSize"), "playMode", sampled), showWhen(param("tone"), "playMode", instrument),
                showWhen(param("density"), "playMode", sampled), showWhen(param("feel"), "playMode", instrument),
-               showWhen(param("spray"), "playMode", sampled), showWhen(param("voices"), "playMode", instrument),
-               dimUnless(param("scan"), "playMode", granular)}),
-         lane("time", "Time",
-              {showWhen(param("start"), "playMode", sampled), showWhen(param("attack"), "playMode", instrument),
-               showWhen(param("end"), "playMode", sampled), showWhen(param("release"), "playMode", instrument)}),
+               showWhen(param("spray"), "playMode", sampled), showWhen(param("attack"), "playMode", instrument),
+               showWhen(param("scan"), "playMode", sampled), showWhen(param("release"), "playMode", instrument)}),
          outLane({param("level")})});
+    // The Sample and Granular Glide waits in the More row with the unison knobs; listed above only to caption it.
+    layout.hidden.add("sampleGlide");
+    return layout;
 }
 
 CardDimRule dimUnlessGranular(const juce::String& paramId) {
@@ -115,6 +113,27 @@ CardDimRule dimOutsideGranular(const juce::String& paramId) {
                            auto* mode =
                                dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "playMode"));
                            return mode != nullptr && mode->getCurrentChoiceName() != "Granular";
+                       }};
+}
+
+// Note Glide slides between the notes of the single cloud or read head: not in Instrument mode, which has its own
+// Glide on the card, and it does nothing while Granular plays chords.
+CardDimRule hideNoteGlideInInstrument() {
+    CardDimRule rule{"sampleGlide", {"playMode"}, [](juce::AudioProcessor& module) {
+                         auto* mode = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "playMode"));
+                         return mode != nullptr && mode->getCurrentChoiceName() == "Instrument";
+                     }};
+    rule.hides = true;
+    return rule;
+}
+
+CardDimRule dimNoteGlideUnderChords() {
+    return CardDimRule{"sampleGlide", {"playMode", "chords"}, [](juce::AudioProcessor& module) {
+                           auto* mode =
+                               dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "playMode"));
+                           auto* chords = findParameterByID(&module, "chords");
+                           return mode != nullptr && chords != nullptr && mode->getCurrentChoiceName() == "Granular" &&
+                                  chords->getValue() > 0.5f;
                        }};
 }
 
@@ -152,24 +171,26 @@ CardLayout malletLayout() {
 // sliders move the same parameters but never stand in for the knobs, so the cables and mod dots stay on them. The map,
 // its Edit shapes button and its pill are card chrome under the curve editor (MorphShapesCard).
 CardSection morphLane() {
-    auto morph =
-        lane("custom", "Morph", {param("morphX"), param("morphY"), showWhen(param("morphZ"), "morph3d", {"true"})});
+    auto morph = lane("custom", "Morph",
+                      {param("morphX"), param("morphY"), showWhen(param("morphZ"), "morph3d", {"true"}),
+                       showWhen(param("morph4"), "morph4d", {"true"}), showWhen(param("morph5"), "morph5d", {"true"}),
+                       showWhen(param("morph6"), "morph6d", {"true"})});
     morph.visibleWhen = CardCondition{"shape", {"Custom"}, CardConditionEffect::Show};
     return morph;
 }
 
 // The Shape choice is the mode row's selector (six values do not fit one switch), with Bipolar and Retrig as pills at
 // its right end. Rate is the one control the LFO is about, so it is the hero: its Sync button sits at the end of its
-// caption (lit = the note division takes the dial's cell, off = Hz). Phase, Fade In and Smooth are the shape and time
-// of the wave; Level is the Out lane. The custom-wave editor stays card chrome and opens under the body while the
-// shape is Custom.
+// caption (lit = a length knob with S | T | D under it takes the Hz knob's place, off = Hz). Phase, Fade In and Smooth
+// are the shape and time of the wave; Level is the Out lane. The custom-wave editor stays card chrome and opens under
+// the body while the shape is Custom.
 CardLayout lfoLayout() {
     return layoutOf(
         {modeRow({param("shape"), param("bipolar"), param("retrig")}),
          lane("hero", "Rate",
               {param("mode", CardWidget::Sync),
                showWhen(labelled(param("rateHz", CardWidget::KnobLarge), "Rate"), "mode", {"false"}),
-               showWhen(labelled(param("rateSync"), "Rate"), "mode", {"true"})}),
+               showWhen(labelled(param("rateSync", CardWidget::KnobLarge), "Rate"), "mode", {"true"})}),
          lane("shape-time", joined("Shape", "Time"),
               {param("phase"), labelled(param("fadeIn"), "Fade In"), dimUnless(param("glide"), "shape", {"S&H"})}),
          morphLane(), outLane({param("level")})});
@@ -220,11 +241,16 @@ void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
     defaults.add("Noise", noiseLayout(), kLaneRevision);
     defaults.add("Sampler", samplerLayout(), kSamplerRevision,
                  {dimUnlessGranular("grainSize"), dimUnlessGranular("density"), dimUnlessGranular("spray"),
-                  dimOutsideGranular("grainShape"), dimOutsideGranular("stereoSpread")});
+                  dimUnlessGranular("scan"), dimUnlessGranular("pitchSpread"), dimUnlessGranular("chords"),
+                  dimOutsideGranular("grainShape"), dimOutsideGranular("stereoSpread"), dimAtOneVoice("detune"),
+                  dimAtOneVoice("blend"), dimAtOneVoice("width"), hideNoteGlideInInstrument(),
+                  dimNoteGlideUnderChords()});
     defaults.add("Drum Kit", drumKitLayout(), kDrumKitRevision);
     defaults.add("Pluck", pluckLayout(), kLaneRevision);
     defaults.add("Mallet", malletLayout(), kLaneRevision);
-    defaults.add("LFO", lfoLayout(), kLfoRevision, {lfoDepthRule()});
+    auto lfoRules = morphDirectionRules({});
+    lfoRules.push_back(lfoDepthRule());
+    defaults.add("LFO", lfoLayout(), kLfoRevision, std::move(lfoRules));
     defaults.add("Wavetable", wavetableLayout(), kWavetableRevision, {dimWithoutFm()});
 }
 

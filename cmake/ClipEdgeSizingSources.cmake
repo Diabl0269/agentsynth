@@ -7,6 +7,8 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineDoc/ClipEdgeSizing.h
     Source/Timeline/AudioClipProcess.cpp
     Source/Timeline/AudioClipProcess.h
+    Source/Timeline/ZeroCrossing.cpp
+    Source/Timeline/ZeroCrossing.h
 )
 target_sources(AppUI PRIVATE
     Source/UI/Timeline/ClipSizingButton.cpp
@@ -17,6 +19,7 @@ target_sources(AppUI PRIVATE
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneSizing.cpp
     Source/MainComponent/MainComponentClipProcess.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.cpp
 )
 include(cmake/ClipFadeGainHandlesSources.cmake) # the fade and gain handles, in the same lane
 include(cmake/MidiControllerSources.cmake)     # controller curves under a clip's notes

@@ -3,6 +3,7 @@
 // landing point. The look is AppLookAndFeel's fader painter, chosen by the slider's own size.
 #include "CardFader.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Graph/CardWidgets/CardFaderModBar.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeelFader.h"
 
 namespace synth::ui {
@@ -177,6 +178,7 @@ void CardFader::reanchor(juce::Point<float> mouse) {
 void CardFader::mouseDown(const juce::MouseEvent& e) {
     if (!isEnabled() || e.mods.isPopupMenu())
         return; // a right click is the card's control menu
+    landGlide();
     if (claimMouseDown(e))
         return;
     if (e.getNumberOfClicks() > 1)

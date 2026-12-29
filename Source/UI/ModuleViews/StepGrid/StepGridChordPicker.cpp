@@ -5,6 +5,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
 
@@ -14,7 +15,7 @@ constexpr int kPad = 10;
 constexpr int kLabelWidth = 54;
 constexpr int kChipHeight = 22;
 constexpr int kChipGap = 4;
-constexpr int kChipPadding = 7;
+constexpr int kChipPadding = 8;
 constexpr int kRowGap = 6;
 constexpr int kHeaderHeight = 14;
 constexpr int kGroupHeight = 16;
@@ -101,7 +102,7 @@ void StepGridChordPicker::resized() { layoutAll(); }
 
 void StepGridChordPicker::paint(juce::Graphics& g) {
     const auto& c = theme::themeOf(*this).colors;
-    g.fillAll(c.surfaceHi);
+    theme::fillPopoverContent(g, *this);
     g.setFont(theme::AppLookAndFeel::uiFont(kSmallFont));
     g.setColour(c.textMuted);
     g.drawText(content_.header, juce::Rectangle<int>(kPad, kPad, kWidth - 2 * kPad, kHeaderHeight),
@@ -201,7 +202,12 @@ void StepGridChordPicker::mouseExit(const juce::MouseEvent&) { setHover(-1, -1);
 void StepGridChordPicker::mouseDown(const juce::MouseEvent& e) {
     int row = 0;
     int chip = 0;
-    if (findChip(e.getPosition(), row, chip))
+    if (!findChip(e.getPosition(), row, chip))
+        return;
+    row_ = row;
+    chip_ = chip;
+    repaint();
+    if (!e.mods.isPopupMenu())
         pickChip(row, chip);
 }
 

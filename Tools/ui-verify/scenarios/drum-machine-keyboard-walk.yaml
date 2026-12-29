@@ -5,9 +5,12 @@
 #   1. Opens the project with a Drum Kit track and its "Beat 1" clip, and focuses the timeline (Cmd+Shift+T).
 #   2. Tab: the Sections lane. Tab: the header column divider. Tab: the Drum Kit track's row. Tab: its clip, outlined, read as "MIDI clip Beat 1 ...".
 #   3. Return: the drum machine opens on the clip with the grid focused.
-#   4. Tab, Tab, ...: Back to clips, View switch, Play clip, Hear notes while editing, Grid, Swing, Humanise, Ideas (Show all drums is greyed with
-#      nothing hidden, so it is skipped), then back to the grid. Each stop shows the accent focus ring.
-#   5. Shift+Tab from the grid goes back to Ideas; Escape closes the drum machine and focus is back on the clip.
+#   4. On the grid, Return adds a hit, Shift+Right twice selects three steps, Escape clears the selection only,
+#      and Cmd+Up makes the hit on the first step louder.
+#   5. Shift+Tab lands on the lane chips, where the clipboard keys do nothing; Alt+Right returns to the grid.
+#   6. Tab, Tab, ...: Back to clips, View switch, Play clip, Hear notes while editing, Grid, Swing, Humanise, Ideas (Show
+#      all drums is greyed with nothing hidden, so it is skipped), Kick's name, Kick's Mute. Each stop shows the accent
+#      focus ring. Escape closes the drum machine and focus is back on the clip.
 record: true
 save_project: keyboard-walk
 steps:
@@ -31,6 +34,32 @@ steps:
   - expect: {id: timelineDrumMachine, hasFocus: true}
   - getState: {id: drumMachineState}
   - screenshot: {name: 03-grid}
+  - key: {keys: return}                                          # a hit on the focused step
+  - wait: {}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - wait: {}
+  - expect: {id: drumMachineState, selectedCount: 3}
+  - screenshot: {name: 03b-selected}
+  - key: {keys: escape}
+  - wait: {}
+  - expect: {id: drumMachineState, selectedCount: 0}
+  - expect: {id: timelineDrumMachine, showing: true}
+  - key: {keys: left}
+  - key: {keys: left}
+  - key: {keys: cmd+up}
+  - wait: {}
+  - expect: {id: drumMachineState, velocities: "36:0=110"}
+  - screenshot: {name: 03c-louder}
+  - key: {keys: shift+tab}                                        # backwards from the grid: the lane chips
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Lanes}
+  - key: {keys: cmd+d}                                            # the clipboard keys do nothing there
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Lanes, hitCount: 1}
+  - key: {keys: alt+right}                                        # past the last stop: the grid again
+  - wait: {}
+  - expect: {id: timelineDrumMachine, hasFocus: true}
   - key: {keys: tab}
   - wait: {}
   - expect: {id: drumMachineState, focused: Back to clips}
@@ -62,16 +91,14 @@ steps:
   - wait: {}
   - expect: {id: drumMachineState, focused: Ideas}
   - screenshot: {name: 09-ideas}
+  - key: {keys: tab}                                              # the first drum's name
+  - wait: {}
+  - expect: {id: drumMachineState, focused: Kick row}
+  - screenshot: {name: 10-kick-name}
   - key: {keys: tab}
   - wait: {}
-  - getState: {id: drumMachineState}
-  - expect: {id: drumMachineState, contains: {focused: Drum machine}}
-  - expect: {id: timelineDrumMachine, hasFocus: true}
-  - screenshot: {name: 10-back-to-grid}
-  - key: {keys: shift+tab}
-  - wait: {}
-  - expect: {id: drumMachineState, focused: Ideas}
-  - screenshot: {name: 11-shift-tab-ideas}
+  - expect: {id: drumMachineState, focused: Mute Kick}
+  - screenshot: {name: 11-kick-mute}
   - key: {keys: escape}
   - wait: {}
   - expect: {id: timelineDrumMachine, showing: false, within_ms: 1500}

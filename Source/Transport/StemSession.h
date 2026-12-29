@@ -7,10 +7,12 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
+#include <limits>
 #include <memory>
 #include <vector>
 
 class AudioEngine;
+class TimelineAudioSourceModule;
 
 namespace synth {
 
@@ -21,6 +23,8 @@ class TimelineDoc; // Forward declaration (Source/Timeline/TimelineDoc.h) — se
 // BounceSession.h does — StemSession.cpp includes the real definitions.
 struct MetronomeForceOffGuard;
 struct ExternalMidiSuspendGuard;
+class MasterLoudnessSuspendGuard; // Mixer/MasterLoudness.h
+struct AuditionSuspendGuard;
 
 // One ChannelStrip node found in the graph, paired with the node id that makes the enumeration
 // order well-defined (see collectStemStrips). Free function rather than a StemSession member so
@@ -29,6 +33,7 @@ struct ExternalMidiSuspendGuard;
 struct StemStripEntry {
     juce::AudioProcessorGraph::NodeID nodeId;
     ChannelStripModule* strip = nullptr;
+    TimelineAudioSourceModule* source = nullptr; // an onlySources entry (a "Track Audio" node) in place of a strip
 };
 
 // Every ChannelStripModule node in `graph`, ordered by node id (ascending) — the "else node id"
@@ -100,12 +105,16 @@ private:
     struct StemWriter {
         juce::AudioProcessorGraph::NodeID nodeId;
         ChannelStripModule* strip = nullptr;
+        TimelineAudioSourceModule* source = nullptr; // set instead of `strip` for an onlySources entry
         juce::File finalFile;
         // blockSize x 2, preallocated once in setup — see ChannelStripModule's stem tap contract.
         juce::AudioBuffer<float> tapBuffer;
         std::unique_ptr<juce::TemporaryFile> temporary;
         std::unique_ptr<juce::AudioFormatWriter> writer;
+        int skipRemaining = 0;         // frames still to drop: the strip's own path latency
+        juce::int64 framesWritten = 0; // up to fileLength_
     };
+    bool writeStems(int numSamples);
 
     AudioEngine& engine_;
     juce::File destinationFolder_;
@@ -117,6 +126,8 @@ private:
 
     std::unique_ptr<MetronomeForceOffGuard> metronomeGuard_;
     std::unique_ptr<ExternalMidiSuspendGuard> externalMidiGuard_;
+    std::unique_ptr<MasterLoudnessSuspendGuard> liveLoudnessGuard_;
+    std::unique_ptr<AuditionSuspendGuard> auditionGuard_;
     std::unique_ptr<OfflineTransportDriver> driver_;
     std::vector<StemWriter> stems_;
 
@@ -133,7 +144,9 @@ private:
     bool deviceWasAttached_ = false;
 
     juce::int64 expectedTotalSamples_ = 0;
-    juce::int64 samplesWritten_ = 0; // per stem - every stem writer receives the same block count
+    juce::int64 samplesWritten_ = 0;                                   // per stem - every stem file ends up this long
+    juce::int64 fileLength_ = std::numeric_limits<juce::int64>::max(); // known once the range is done
+    int flushBlocks_ = 0; // rendered after the tail, so a latent strip's last frames come out
     int streamDropouts_ = 0;
     bool cancelled_ = false;
     bool writeFailed_ = false;

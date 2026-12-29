@@ -32,6 +32,8 @@ SnapModeButton::SnapModeButton(const juce::String& componentId, const juce::Stri
     : ToolbarButton(componentId)
     , propertyKey_(propertyKey) {
     setComponentID(componentId);
+    setCaption({});
+    setLook(ToolbarButtonLook::Neutral);
     setLayout(ToolbarButtonLayout::Inline);
     setClickingTogglesState(false);
     setMouseClickGrabsKeyboardFocus(false);

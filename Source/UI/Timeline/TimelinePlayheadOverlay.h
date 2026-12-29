@@ -1,7 +1,6 @@
 #pragma once
 
 #include "PlayheadWrapCompensation.h"
-#include "TimelineViewState.h"
 #include "Transport/TransportService.h"
 #include <array>
 #include <functional>
@@ -46,6 +45,8 @@
 // Headless-safe: paint() dynamic_cast<AppLookAndFeel*>s and falls back to a literal colour, and no
 // path here needs a peer, a device or a message loop.
 namespace synth::ui {
+
+struct TimelineViewState;
 
 /** What a clip editor's owner wires so Play clip can loop the open clip. An editor derives from it. */
 struct ClipLoopHooks {

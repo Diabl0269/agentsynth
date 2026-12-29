@@ -12,11 +12,19 @@ namespace synth::cardbody {
 /** No control, pill or value box comes closer than this to a lane's hairline. */
 inline constexpr int kLaneClear = 6;
 inline constexpr int kLaneRuleWidth = 1;
-inline constexpr int kLaneColumnGap = 15; ///< Between two columns of one lane.
+inline constexpr int kLaneColumnGap = 16; ///< Between two columns of one lane.
 /** A lane title's text row, then its 1 px hairline, then kLaneTitleGap before the first control. */
 inline constexpr int kLaneTitleHeight = 16;
-inline constexpr int kLaneTitleGap = 5;
+inline constexpr int kLaneTitleGap = 6;
 inline constexpr int kLaneTitleBand = kLaneTitleHeight + kLaneRuleWidth + kLaneTitleGap;
+/** The strip of a grid whose title holds a button (a lane's Sync): the button's box, whose pill is drawn 1 px inside
+ * it, so 8 px show between the pill and the rule. The box starts 2 px above the strip, so 16 px show between its pill
+ * and the mode row's pills over it. */
+inline constexpr int kLaneTitleButtonTop = -2;
+inline constexpr int kLaneTitleButtonHeight = 24;
+inline constexpr int kLaneTitleButtonClear = 7;
+inline constexpr int kLaneTitleButtonBand =
+    kLaneTitleButtonTop + kLaneTitleButtonHeight + kLaneTitleButtonClear + kLaneRuleWidth + kLaneTitleGap;
 inline constexpr float kLaneTitleFontHeight = 9.0f;
 inline constexpr float kLaneTitleKerning = 0.09f;
 
@@ -24,18 +32,18 @@ inline constexpr float kLaneTitleKerning = 0.09f;
 // the band.
 inline constexpr int kSmallKnobCellWidth = 52;
 inline constexpr int kSmallKnobCaptionHeight = kCaptionBoxHeight; ///< as tall as its text, descender included
-/** Between a small knob's caption box and its dial: half the normal caption gap, so three knobs still fit. */
-inline constexpr int kSmallKnobCaptionGap = kCaptionGap / 2;
+/** Between a small knob's caption box and its dial: tighter than the normal caption gap, so three knobs still fit. */
+inline constexpr int kSmallKnobCaptionGap = 4;
 inline constexpr int kSmallKnobWidgetHeight = 50;
 inline constexpr int kSmallKnobTextBoxHeight = 12;
 inline constexpr int kSmallKnobTextBoxWidth = 48;
 inline constexpr int kSmallKnobCellHeight = kSmallKnobCaptionHeight + kSmallKnobCaptionGap + kSmallKnobWidgetHeight;
 
 /** Between two cells stacked in a lane's column, so their edit outlines and captions never touch. */
-inline constexpr int kLaneCellGap = 13;
+inline constexpr int kLaneCellGap = 16;
 /** A sequencer's Key field reads "Song key . E Natural Minor", which a 96 px choice cell would cut short. */
 inline constexpr int kKeyFieldWidth = 184;
-/** What a lane of ordinary cells stacks against: two knob cells fit it (18 caption + 58 knob, twice, and a gap). */
+/** What a lane of ordinary cells stacks against: two knob cells fit it (caption slot and knob, twice, and a gap). */
 inline constexpr int kLaneStackBand = 2 * (kLabelHeight + kKnobHeight) + kLaneCellGap;
 /** A lane grid's band: the Out lane's three small knobs (two knob cells and a gap fit it too); a taller control grows
  *  it. */

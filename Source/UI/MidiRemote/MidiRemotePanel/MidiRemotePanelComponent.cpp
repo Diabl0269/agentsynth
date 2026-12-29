@@ -3,6 +3,8 @@
 // regions themselves (ControllersListComponent, ControllerSurfaceComponent, ControlInspectorComponent)
 // know nothing about RemoteEngine/MidiLearnController -- this is the one place that does.
 #include "MidiRemotePanelComponent.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/MidiRemote/Detect/DetectTypeRow.h"
 
 #include "AudioEngine/AudioEngine.h"
 #include "MidiRemote/ContinuousTarget.h"
@@ -10,6 +12,7 @@
 #include "MidiRemote/MidiLearnController.h"
 #include "MidiRemote/RemoteEngine/RemoteEngine.h"
 #include "MidiRemote/RemoteEngine/RemoteMessageSink.h"
+#include "MidiRemote/Surface/SurfaceController.h"
 #include "Modules/ChannelStripModule.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/AutomationBinding.h"
@@ -168,6 +171,10 @@ MidiRemotePanelComponent::MidiRemotePanelComponent() {
     controllersList_.onAddControllerRequested = [this](juce::Component& anchor) { showAddControllerPopover(anchor); };
 
     toolbar_.onDetectToggled = [this](bool on) { setDetectActive(on); };
+    toolbar_.getTypeRow().onTypeChanged = [this](std::optional<synth::ControlKind> type) {
+        detect_.setType(type);
+        toolbar_.getTypeRow().setNoteHint(false);
+    };
     toolbar_.onAssignRequested = [this](juce::Component& anchor) { showAssignMenu(anchor); };
     toolbar_.onTemplatesRequested = [this](juce::Component& anchor) { showTemplatesMenu(anchor); };
     toolbar_.onPortFixRequested = [this] { switchSelectedProfileToHandshakePort(); };
@@ -200,6 +207,12 @@ MidiRemotePanelComponent::MidiRemotePanelComponent() {
 
     // The strip acts on the SELECTED profile, never a profile id of its own -- it knows
     // nothing about which controller is showing (see docs/control/midi-remote.md#pages).
+    pageStrip_.onModeSelected = [this](int index) {
+        if (surfaces_ != nullptr)
+            surfaces_->selectMode(selectedProfileId_, index == 0 ? synth::midi::LaunchControlMode::mixer
+                                                                 : synth::midi::LaunchControlMode::control);
+    };
+    pageStrip_.onStepToControls = [this] { controllerSurface_.grabKeyboardFocus(); };
     pageStrip_.onPageSelected = [this](int page) {
         if (remoteEngine_ != nullptr && selectedProfileId_.isNotEmpty())
             remoteEngine_->setActivePage(selectedProfileId_, page); // onActivePageChanged refreshes the panel
@@ -306,7 +319,9 @@ void MidiRemotePanelComponent::refreshActivity() {
     bool profileChanged = false;
     std::vector<juce::String> litControlIds;
     std::vector<synth::midi::RemoteEvent> selectedEvents;
+    juce::String shownControlId; // Detect: the newest or touched control, for the view to follow
 
+    syncDetectWithHistory();
     remoteEngine_->drainActivity([&](const juce::String& sourceKey, const synth::midi::RemoteEvent& event) {
         // Every profile bound to this device hears it, not just the first one found -- two
         // profiles can share an input (an imported copy, a file carried over from another machine),
@@ -332,6 +347,8 @@ void MidiRemotePanelComponent::refreshActivity() {
             profileChanged = profileChanged || step.controlAdded;
             if (step.litControlId.isNotEmpty())
                 litControlIds.push_back(step.litControlId);
+            if (step.shownControlId.isNotEmpty())
+                shownControlId = step.shownControlId;
         }
         if (const auto* control = synth::midi::findControlForEvent(profile->controls, event)) {
             if (event.kind == synth::midi::RemoteEventKind::absolute)
@@ -340,7 +357,10 @@ void MidiRemotePanelComponent::refreshActivity() {
         }
     });
 
+    tickDetect(working, profileChanged, shownControlId, static_cast<std::uint16_t>(now & 0xffffu));
     commitDetectStep(working, profileChanged, litControlIds, selectedEvents);
+    if (shownControlId.isNotEmpty())
+        controllerSurface_.revealControl(shownControlId);
 
     for (const auto& profile : profiles) {
         const auto lastMs = profileLastActivityMs_.count(profile.id) ? profileLastActivityMs_[profile.id] : 0;
@@ -351,6 +371,7 @@ void MidiRemotePanelComponent::refreshActivity() {
             controllersList_.setActivityLit(profile.id, lit);
         }
     }
+    refreshJobs();
 }
 
 bool MidiRemotePanelComponent::selectAssignmentForParameter(const juce::String& nodeUuid, const juce::String& paramId) {
@@ -413,6 +434,7 @@ void MidiRemotePanelComponent::refreshSurfaceForSelectedProfile() {
         controllerSurface_.setControls({}, {});
         pageStrip_.setPages(1, 1);
         pageStripFade_.setShown(false); // no controller -> no pages to switch or add
+        shownJobsLayout_ = shownJobsRevision_ = -1;
         return;
     }
     toolbar_.setLearnShown(!profile->isProtocolSurface());
@@ -420,8 +442,10 @@ void MidiRemotePanelComponent::refreshSurfaceForSelectedProfile() {
         controllerSurface_.setControls(profile->id, {});
         controllerSurface_.setEmptyMessage(protocolSurfaceSummary());
         pageStripFade_.setShown(false);
+        shownJobsLayout_ = shownJobsRevision_ = -1;
         return;
     }
+    showModes(*profile);
 
     // The strip always shows this controller's effective page count, even with only one page
     // (discoverability; see docs/control/midi-remote-ui.md#pages and docs/control/midi-remote.md#pages).
@@ -537,9 +561,14 @@ void MidiRemotePanelComponent::refreshSurfaceForSelectedProfile() {
             cell.assignmentLabel = "-";
         }
 
+        applyJob(control, cell);
         cells.push_back(cell);
     }
     controllerSurface_.setControls(profile->id, cells);
+    nameJobRows(*profile);
+    if (cells.empty()) // after setControls(), which restores the default text
+        controllerSurface_.setEmptyMessage(detect_.isActive() ? "Move a control to add it."
+                                                              : "No controls yet. Press Detect to add them.");
 }
 
 void MidiRemotePanelComponent::refreshInspectorForSelection() {
@@ -633,6 +662,7 @@ void MidiRemotePanelComponent::refreshInspectorForSelection() {
         model.assignments.push_back(row);
     }
 
+    model.jobNote = shownJobNote_ = inspectorJobNote(model.control);
     inspector_.setControl(model);
 }
 
@@ -813,8 +843,8 @@ void MidiRemotePanelComponent::attachPaneKeys() {
     // Every control that takes focus, shown or not: Add controller fades in after the first layout.
     std::function<void(juce::Component&)> attachIn = [&](juce::Component& parent) {
         for (auto* child : parent.getChildren()) {
-            if (child == &controllerSurface_)
-                continue;
+            if (child == &controllerSurface_ || child == &pageStrip_.getModeSwitch())
+                continue; // both take some arrows themselves and let the rest through to keyPressed below
             if (child->getWantsKeyboardFocus() && dynamic_cast<juce::Viewport*>(child) == nullptr &&
                 dynamic_cast<juce::ScrollBar*>(child) == nullptr)
                 paneKeys_->attach(*child);

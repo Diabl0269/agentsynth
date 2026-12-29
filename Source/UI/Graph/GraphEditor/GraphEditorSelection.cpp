@@ -26,8 +26,8 @@
 //
 // Gesture contract, chosen so the existing drag-to-pan muscle memory is untouched:
 //   plain drag on empty canvas          -> pan (unchanged)
-//   Shift + drag on empty canvas        -> marquee select, replacing the selection
-//   Cmd/Ctrl + Shift + drag             -> marquee select, adding to the selection
+//   Cmd (Ctrl off the Mac) + drag       -> marquee select, replacing the selection
+//   Cmd + Shift + drag                  -> marquee select, adding to the selection
 //   click a module                      -> select just it
 //   Shift/Cmd + click a module          -> toggle it in the selection
 //   drag any selected module            -> moves the whole selection together
@@ -284,29 +284,23 @@ void GraphEditor::deleteSelection() {
 
 namespace {
 // A press on an open macro's empty space (not its chip) that never became a box: endMarquee toggles that macro.
-juce::String shiftClickedHull(const MacroGroupController& controller, juce::Point<int> anchor) {
+juce::String clickedHull(const MacroGroupController& controller, juce::Point<int> anchor) {
     return controller.macroChipAt(anchor).isEmpty() ? controller.macroHullAt(anchor) : juce::String();
 }
 bool isClickSized(juce::Rectangle<int> band) { return band.getWidth() < 4 && band.getHeight() < 4; }
 } // namespace
 
 void GraphEditor::beginMarquee(juce::Point<int> canvasAnchor, bool additive) {
-    // Shift on an expanded macro's name chip adds the macro to the selection (or takes it out), as it does on a
-    // folded card; a drag from there carries on as an additive marquee.
-    if (const auto chipId = macroController_.macroChipAt(canvasAnchor); chipId.isNotEmpty()) {
-        macroController_.toggleMacroInSelection(chipId);
-        additive = true;
-    }
     marqueeActive = true;
     marqueeAdditive = additive;
     marqueeAnchor = canvasAnchor;
     marqueeRect = juce::Rectangle<int>(canvasAnchor, canvasAnchor);
-    // Kept for a non-additive press too: a Shift-click on an open macro's empty space restores it in endMarquee.
+    // Kept for a non-additive press too: a Cmd-click on an open macro's empty space restores it in endMarquee.
     marqueeBaseSelection = selection.getSelected();
 
     // A non-additive marquee starts from nothing, so dragging over no module deselects. Inside an open macro the
     // press may still be a click that adds the macro, so the selection is only replaced once the box is drawn.
-    if (!additive && shiftClickedHull(macroController_, canvasAnchor).isEmpty())
+    if (!additive && clickedHull(macroController_, canvasAnchor).isEmpty())
         applySelectionChange({});
     edgeScroll_->beginCanvasDrag(); // held at the edge of the view, the canvas scrolls and the box grows with it
 }
@@ -331,9 +325,9 @@ void GraphEditor::updateMarquee(juce::Point<int> canvasCurrent) {
 void GraphEditor::endMarquee() {
     if (!marqueeActive)
         return;
-    // Shift-click (no box) on an open macro's empty space adds that macro to the selection or takes it out, as
-    // Shift-click on its name chip does.
-    if (const auto hullId = shiftClickedHull(macroController_, marqueeAnchor);
+    // Cmd-click (no box) on an open macro's empty space adds that macro to the selection or takes it out, as
+    // Cmd-click on its name chip does.
+    if (const auto hullId = clickedHull(macroController_, marqueeAnchor);
         hullId.isNotEmpty() && isClickSized(marqueeRect)) {
         applySelectionChange(marqueeBaseSelection);
         macroController_.toggleMacroInSelection(hullId);
@@ -635,6 +629,7 @@ void GraphEditor::cancelLiveDragGestures() {
     // highlighted forever — no-op when nothing was armed, same as the two clears above.
     clearMacroDragCandidate();
     macroController_.clearMacroNestCandidate(); // a macro body drag's nest target, likewise
+    macroDragUndo_.reset();
 }
 
 // ---- Macro card drag (MacroCardComponent's own ComponentDragger calls these) -------------------
@@ -645,11 +640,25 @@ void GraphEditor::cancelLiveDragGestures() {
 // call straight back into selection machinery that isn't a macro concern at all. See
 // MacroGroupController.h's class comment.
 
+// The name chip's rigid-body drag, shared with the hull-drag preference so both run the one
+// beginSelectionDrag/dragSelectionBy/finalizeSelectionDrag path.
+void GraphEditor::beginMacroBodyDrag(const juce::String& macroId, juce::Point<int> pressCanvasPos) {
+    macroController_.selectMacroForDrag(macroId); // kept when it is selected with others: they all move
+    if (undoManager)
+        macroDragUndo_ = undoManager->beginGesture(audioEngine.getGraph());
+    beginSelectionDrag();
+    macroController_.beginMacroUnitDrag(macroId); // holds the parent's border still while it drags
+    macroChipDragId = macroId;
+    macroChipDragStartCanvasPos = pressCanvasPos;
+    pendingEmptyCanvasClick = false;
+    edgeScroll_->beginCanvasDrag(); // a lone member never arms the move, so nothing scrolls for it
+}
+
 void GraphEditor::beginMacroCardDrag(const juce::String& macroId) {
     macroController_.selectMacroForDrag(macroId); // a macro already selected with others drags them all
     // Every drag tick writes the members' live positions into the graph, so undo's "before" is taken here, not at drop.
     if (undoManager)
-        undoManager->captureBeforeState(audioEngine.getGraph());
+        macroDragUndo_ = undoManager->beginGesture(audioEngine.getGraph());
     beginSelectionDrag();
     macroController_.beginMacroUnitDrag(macroId); // holds the parent's border still while it drags
 }
@@ -751,8 +760,7 @@ bool GraphEditor::cancelMacroUnitDrag() {
         if (card != nullptr && card->isBodyDragActive())
             card->abandonBodyDrag();
     macroController_.clearMacroNestCandidate();
-    if (undoManager)
-        undoManager->takeCapturedGraphBeforeState(); // discard the unused "before" capture
+    macroDragUndo_.reset(); // nothing moved: let the "before" capture go
     edgeScroll_->end();
     cancelSelectionDrag();
     repaintCanvas();
@@ -763,8 +771,7 @@ bool GraphEditor::cancelMacroUnitDrag() {
 // multi-selection so a drag could move it; a plain click selects just this macro, as a click on a module does.
 void GraphEditor::cancelMacroCardDrag(const juce::String& macroId) {
     macroController_.clearMacroNestCandidate();
-    if (undoManager)
-        undoManager->takeCapturedGraphBeforeState(); // discard the unused "before" capture
+    macroDragUndo_.reset(); // nothing moved: let the "before" capture go
     cancelSelectionDrag();
     if (!macroController_.isMacroSelected(macroId))
         macroController_.selectMacro(macroId, false);

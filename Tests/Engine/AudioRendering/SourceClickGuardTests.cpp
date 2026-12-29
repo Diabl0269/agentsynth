@@ -65,6 +65,7 @@ const std::set<std::string>& notNoteSources() {
         "Compressor",
         "Delay",
         "Distortion",
+        "Drum Sequencer",
         "Envelope Follower",
         "External MIDI",
         "Filter",

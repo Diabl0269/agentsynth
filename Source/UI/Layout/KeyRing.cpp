@@ -1,9 +1,11 @@
 #include "UI/Layout/KeyRing.h"
 
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
+#include "UI/Layout/RingStep.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -44,7 +46,26 @@ juce::String nameOf(const juce::Component& c) {
 KeyRing::KeyRing(juce::Component& owner, StopsFn candidates, Order order)
     : owner_(owner)
     , candidates_(std::move(candidates))
-    , order_(order) {}
+    , order_(order) {
+    owner_.addMouseListener(this, true);
+}
+
+KeyRing::~KeyRing() { owner_.removeMouseListener(this); }
+
+// Without this the ring would stay on the stop the keys last chose, and Return would press that one, not the control
+// just clicked.
+void KeyRing::mouseDown(const juce::MouseEvent& e) {
+    const auto stops = getStops();
+    const auto pressed = std::find_if(stops.begin(), stops.end(), [&e](const juce::Component* stop) {
+        return stop == e.eventComponent || stop->isParentOf(e.eventComponent);
+    });
+    if (pressed == stops.end())
+        leave();
+    else if (active_)
+        moveRingTo(*pressed);
+    else
+        ringed_ = *pressed;
+}
 
 std::vector<juce::Component*> KeyRing::getStops() const {
     auto stops = candidates_();
@@ -89,12 +110,25 @@ void KeyRing::leave() {
     if (!active_)
         return;
     active_ = false;
+    markStop(nullptr);
     owner_.repaint();
     announce();
 }
 
+// A stop that draws its own ring (KeyRingStop) is told when the ring comes and goes; the last one told is told off.
+void KeyRing::markStop(juce::Component* stop) const {
+    if (marked_ == stop)
+        return;
+    if (auto* before = dynamic_cast<KeyRingStop*>(marked_.getComponent()))
+        before->setKeyRingMarked(false);
+    marked_ = stop;
+    if (auto* now = dynamic_cast<KeyRingStop*>(stop))
+        now->setKeyRingMarked(true);
+}
+
 void KeyRing::moveRingTo(juce::Component* stop) {
     ringed_ = stop;
+    markStop(stop);
     owner_.repaint();
     announce();
 }
@@ -127,11 +161,13 @@ bool KeyRing::handleKey(const juce::KeyPress& key) {
         leave();
         return false;
     }
-    const auto at = std::find(stops.begin(), stops.end(), current) - stops.begin();
+    const auto at = (int)(std::find(stops.begin(), stops.end(), current) - stops.begin());
+    // Every stop here is reachable (getStops() filtered them), so the walk only has to go round.
+    const auto neighbour = [&](int step) { return ringStep((int)stops.size(), at, step, [](int) { return true; }); };
     if (key.isKeyCode(juce::KeyPress::leftKey)) {
-        moveRingTo(stops[(size_t)std::max<long>(0, at - 1)]);
+        moveRingTo(stops[(size_t)neighbour(-1)]);
     } else if (key.isKeyCode(juce::KeyPress::rightKey)) {
-        moveRingTo(stops[(size_t)std::min<long>((long)stops.size() - 1, at + 1)]);
+        moveRingTo(stops[(size_t)neighbour(1)]);
     } else if (key.isKeyCode(juce::KeyPress::homeKey)) {
         moveRingTo(stops.front());
     } else if (key.isKeyCode(juce::KeyPress::endKey)) {
@@ -167,9 +203,13 @@ void KeyRing::activate(juce::Component& stop) {
 }
 
 void KeyRing::paintRing(juce::Graphics& g) const {
-    if (!active_ || !focusMarksShown())
+    if (!active_)
         return;
-    if (const auto* stop = getRingedStop())
+    auto* stop = getRingedStop();
+    markStop(stop); // the ringed control may have gone since, which hands the ring on
+    if (const auto* own = dynamic_cast<const KeyRingStop*>(stop); own != nullptr && own->paintsKeyRing())
+        return;
+    if (stop != nullptr && focusMarksShown())
         paintFocusRingAlways(g, boundsInOwner(*stop, owner_).expanded(kRingOutset).toFloat(), owner_, 4.0f);
 }
 

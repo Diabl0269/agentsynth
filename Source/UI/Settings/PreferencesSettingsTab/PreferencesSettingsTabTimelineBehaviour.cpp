@@ -13,6 +13,7 @@
 #include "UI/Timeline/HandWaitSetting.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDropWords.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
+#include "UI/Timeline/TrackButtonsWords.h"
 
 // Concern: timeline/piano-roll editing preferences — loop-selection-arms, double-click-spans-
 // locators, natural scrolling, wheel-zoom direction, piano-roll key-label density, and
@@ -53,6 +54,13 @@ bool PreferencesSettingsTab::isSectionsCoverOnDropEnabled() const { return secti
 void PreferencesSettingsTab::setSectionsCoverOnDropEnabled(bool enabled) {
     sectionsDropCombo.setSelectedId(enabled ? 2 : 1, juce::dontSendNotification);
     persistSectionsSetting(synth::ui::kTimelineSectionsCoverOnDropKey, enabled);
+}
+
+bool PreferencesSettingsTab::isTrackButtonsClickedOnlyEnabled() const { return trackButtonsCombo.getSelectedId() == 2; }
+
+void PreferencesSettingsTab::setTrackButtonsClickedOnlyEnabled(bool enabled) {
+    trackButtonsCombo.setSelectedId(enabled ? 2 : 1, juce::dontSendNotification);
+    persistSectionsSetting(synth::ui::kTrackButtonsClickedOnlyKey, enabled); // read at use time, on the next press
 }
 
 void PreferencesSettingsTab::persistSectionsSetting(const char* key, bool enabled) {
@@ -104,6 +112,7 @@ void PreferencesSettingsTab::changeListenerCallback(juce::ChangeBroadcaster* sou
     }
     syncUsageStatsFromSettings();
     syncFollowUpSuggestionsFromSettings();
+    syncKeepAddedContextFromSettings();
     playScaleOnBrowseToggle.setToggleState(
         appProperties.getUserSettings()->getBoolValue(synth::kPlayScaleOnBrowseSettingsKey, true),
         juce::dontSendNotification);
@@ -189,6 +198,24 @@ void PreferencesSettingsTab::initTimelineEditingToggles() {
     askBeforeDeletingTrackToggle.onClick = [this] {
         persistAskBeforeDeletingTrack(askBeforeDeletingTrackToggle.getToggleState());
     };
+
+    contentHost.addAndMakeVisible(trackButtonsLabel);
+    trackButtonsLabel.setText(synth::ui::TrackButtonsWords::label(), juce::dontSendNotification);
+    trackButtonsLabel.setFont(juce::Font(juce::FontOptions(13.0f)));
+    contentHost.addAndMakeVisible(trackButtonsCombo);
+    trackButtonsCombo.setTitle(trackButtonsLabel.getText());
+    trackButtonsCombo.addItem(synth::ui::TrackButtonsWords::allChoice(), 1);
+    trackButtonsCombo.addItem(synth::ui::TrackButtonsWords::clickedChoice(), 2);
+    trackButtonsCombo.setTooltip(
+        "What a click on Record, Monitor, Mute or Solo does when several tracks are selected.");
+    trackButtonsCombo.setSelectedId(synth::ui::trackButtonsChangeClickedOnly(appProperties.getUserSettings()) ? 2 : 1,
+                                    juce::dontSendNotification);
+    trackButtonsCombo.onChange = [this] {
+        persistSectionsSetting(synth::ui::kTrackButtonsClickedOnlyKey, trackButtonsCombo.getSelectedId() == 2);
+    };
+    contentHost.addAndMakeVisible(trackButtonsHint);
+    trackButtonsHint.setText(synth::ui::TrackButtonsWords::hint(), juce::dontSendNotification);
+    styleMutedHintLabel(trackButtonsHint);
 
     contentHost.addAndMakeVisible(recordStartsPlaybackToggle);
     recordStartsPlaybackToggle.setToggleState(
@@ -429,17 +456,13 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
     enterCategory(Category::Timeline, y);
     // Group 5: the two loop-locator toggles and the LFO-removal and track-delete questions (no divider between them).
     {
-        const std::initializer_list<juce::Component*> rows{&loopSelectionArmsToggle,
-                                                           &doubleClickSpansLocatorsToggle,
-                                                           &showSectionsStripToggle,
-                                                           &sectionsDropLabel,
-                                                           &sectionsDropCombo,
-                                                           &sectionsDropHint,
-                                                           &askBeforeRemovingLfoToggle,
-                                                           &askBeforeDeletingTrackToggle,
-                                                           &toolHintToggle,
-                                                           &toolHintDurationLabel,
-                                                           &toolHintDurationCombo};
+        const std::initializer_list<juce::Component*> rows{&loopSelectionArmsToggle,    &doubleClickSpansLocatorsToggle,
+                                                           &showSectionsStripToggle,    &sectionsDropLabel,
+                                                           &sectionsDropCombo,          &sectionsDropHint,
+                                                           &askBeforeRemovingLfoToggle, &askBeforeDeletingTrackToggle,
+                                                           &trackButtonsLabel,          &trackButtonsCombo,
+                                                           &trackButtonsHint,           &toolHintToggle,
+                                                           &toolHintDurationLabel,      &toolHintDurationCombo};
         const bool visible = groupMatches(rows);
         setGroupVisible(rows, visible);
         beginGroup(visible);
@@ -460,6 +483,12 @@ void PreferencesSettingsTab::layoutTimelineGroups(int& y, int contentWidth, bool
             y += 34;
             askBeforeDeletingTrackToggle.setBounds({0, y, contentWidth, 24});
             y += 34;
+            juce::Rectangle<int> buttonsRow(0, y, contentWidth, 24);
+            trackButtonsLabel.setBounds(buttonsRow.removeFromLeft(270));
+            trackButtonsCombo.setBounds(buttonsRow.removeFromLeft(230));
+            y += 24;
+            trackButtonsHint.setBounds({0, y, contentWidth, kHintHeight});
+            y += kHintHeight + 2;
             toolHintToggle.setBounds({0, y, contentWidth, 24});
             y += 30;
             juce::Rectangle<int> hintRow(0, y, contentWidth, 24);

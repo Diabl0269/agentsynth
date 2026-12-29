@@ -3,7 +3,10 @@
 #include "OnCardCells.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/CardBodyLaneTitle.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
+#include "UI/Layout/UIAnimation.h"
 #include <algorithm>
 #include <map>
 #include <utility>
@@ -33,7 +36,8 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
               const cardbody::BodyGeometry& geometry, bool widen, OnCardCell& cell) {
     const auto& section = plan.sections[(size_t)sectionIndex];
     cell = {}; // a cell rebuilt narrower starts clean
-    cell.panelOnly = section.footer || section.tabGroup >= 0 || section.mode;
+    cell.band = plan.items[(size_t)members.front()].inBand;
+    cell.panelOnly = section.footer || section.tabGroup >= 0 || section.mode || cell.band;
     cell.lane = section.lane && !cell.panelOnly;
     const CardBodyItem* shown = nullptr;
     for (int member : members) {
@@ -53,6 +57,9 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     const int widgetWidth = rect.getWidth();
     if (widen && !cell.panelOnly && !cell.lane && !shown->pill && box.x > widgetWidth)
         rect = rect.withX(rect.getX() - (box.x - widgetWidth) / 2).withWidth(box.x);
+    // A length knob's cell holds the room its S | T | D picker takes, shown or not, as the card's layout does.
+    const int feelRoom = cardBodyFeelRoom(plan, plan.items[(size_t)members.front()].swapGroup, members.front());
+    rect.setHeight(rect.getHeight() + feelRoom);
     cell.key = shown->key();
     cell.caption = shown->captionText();
     cell.section = sectionIndex;
@@ -61,9 +68,11 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
     cell.widgetRel = shown->widget->getBounds().translated(-rect.getX(), -rect.getY());
     cell.widgetInk = widgetInkRect(*shown->widget).translated((float)-rect.getX(), (float)-rect.getY());
     // A lane's Sync button sits at the end of its host's caption and takes no cell of its own: its pill belongs in the
-    // host's outline, so the outline holds it with the same gap as the rest.
-    for (const auto& item : plan.items) {
-        if (!item.isLaneSync(plan) || item.widget == nullptr || !item.widget->isVisible())
+    // host's outline, so the outline holds it with the same gap as the rest. One on the lane's title is no cell's.
+    const int onTitle = cardbody::laneTitleSyncOf(plan, sectionIndex);
+    for (int index = 0; index < (int)plan.items.size(); ++index) {
+        const auto& item = plan.items[(size_t)index];
+        if (index == onTitle || !item.isLaneSync(plan) || item.widget == nullptr || !item.widget->isVisible())
             continue;
         const bool hosted = std::any_of(item.syncHosts.begin(), item.syncHosts.end(), [&](int host) {
             return std::find(members.begin(), members.end(), host) != members.end();
@@ -72,6 +81,13 @@ bool makeCell(const CardBodyPlan& plan, int sectionIndex, const std::vector<int>
             continue;
         cell.riders.push_back({item.widget, item.widget->getBounds().translated(-rect.getX(), -rect.getY())});
         const auto ink = widgetInkRect(*item.widget).translated((float)-rect.getX(), (float)-rect.getY());
+        if (!ink.isEmpty())
+            cell.widgetInk = cell.widgetInk.isEmpty() ? ink : cell.widgetInk.getUnion(ink);
+    }
+    if (auto* knob = dynamic_cast<NoteLengthKnob*>(shown->widget); knob != nullptr && knob->getPicker().isVisible()) {
+        auto& picker = knob->getPicker();
+        cell.riders.push_back({&picker, picker.getBounds().translated(-rect.getX(), -rect.getY())});
+        const auto ink = widgetInkRect(picker).translated((float)-rect.getX(), (float)-rect.getY());
         if (!ink.isEmpty())
             cell.widgetInk = cell.widgetInk.isEmpty() ? ink : cell.widgetInk.getUnion(ink);
     }
@@ -189,6 +205,49 @@ std::vector<OnCardView> collectViews(const OnCardSurface& card, int section) {
 
 oncard::Limits limitsFor(const synth::CardBody& body, int section, const cardbody::BodyGeometry& g) {
     return {g.contentX, g.contentX + g.contentW, body.getPlan().sections[(size_t)section].cellTop};
+}
+
+juce::Rectangle<int> rectDrawnAs(const OnCardCell& cell, const OnCardCell& drawn) {
+    if (cell.rect.getWidth() == drawn.rect.getWidth() && cell.rect.getHeight() == drawn.rect.getHeight())
+        return drawn.rect;
+    const int wider = drawn.widgetRel.getWidth() - cell.widgetRel.getWidth();
+    const auto at = drawn.rect.getPosition() + drawn.widgetRel.getPosition() - cell.widgetRel.getPosition();
+    const int height = cell.rect.getHeight() + drawn.widgetRel.getHeight() - cell.widgetRel.getHeight();
+    // Only a widget as wide as its cell is stretched with it (moveCellTo); any other keeps its middle where it was.
+    if (cell.widgetRel.getWidth() >= cell.rect.getWidth())
+        return {at.x, at.y, cell.rect.getWidth() + wider, height};
+    return {at.x + wider / 2, at.y, cell.rect.getWidth(), height};
+}
+
+OnCardCell cellBetween(const OnCardCell& from, const OnCardCell& to, float t) {
+    auto cell = from;
+    cell.rect = AnimationDriver::lerpBounds(from.rect, to.rect, t);
+    const auto onCard = [](auto rel, const OnCardCell& of) {
+        return rel.translated((decltype(rel.getX()))of.rect.getX(), (decltype(rel.getX()))of.rect.getY());
+    };
+    const auto part = [&](juce::Rectangle<int> a, juce::Rectangle<int> b) {
+        return AnimationDriver::lerpBounds(onCard(a, from), onCard(b, to), t) - cell.rect.getPosition();
+    };
+    const auto ink = [&](juce::Rectangle<float> a, juce::Rectangle<float> b) {
+        if (a.isEmpty() || b.isEmpty())
+            return a;
+        const auto start = onCard(a, from), end = onCard(b, to);
+        const auto mix = [t](float x, float y) { return x + (y - x) * t; };
+        return juce::Rectangle<float>(mix(start.getX(), end.getX()), mix(start.getY(), end.getY()),
+                                      mix(start.getWidth(), end.getWidth()), mix(start.getHeight(), end.getHeight())) -
+               cell.rect.getPosition().toFloat();
+    };
+    cell.widgetRel = part(from.widgetRel, to.widgetRel);
+    cell.widgetInk = ink(from.widgetInk, to.widgetInk);
+    if (from.label != nullptr && to.label != nullptr) {
+        cell.labelRel = part(from.labelRel, to.labelRel);
+        cell.captionText = ink(from.captionText, to.captionText);
+    }
+    for (auto& rider : cell.riders)
+        for (const auto& target : to.riders)
+            if (target.comp == rider.comp)
+                rider.rel = part(rider.rel, target.rel);
+    return cell;
 }
 
 void placeCell(const OnCardCell& cell, juce::Point<int> topLeft) {

@@ -1,6 +1,6 @@
-// MainComponentCustomLfo.cpp -- the TrackHeaderHost side of a lane's "Create custom LFO": the parameter normaliser the
-// plan is computed with, and the command that turns a lane range into an LFO, its routing, its amount lane and the
-// flattened lane as ONE undo step.
+// MainComponentCustomLfo.cpp -- the TrackHeaderHost side of a lane's "Create custom LFO": the parameter's modulation
+// law the plan is computed with, and the command that turns a lane range into an LFO, its routing, its amount lane and
+// the flattened lane as ONE undo step.
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
@@ -29,13 +29,14 @@ void configureLfo(LFOModule& lfo, const synth::ui::CustomLfoPlan& plan) {
 }
 } // namespace
 
-std::optional<double> MainComponent::normaliseParameterValue(const juce::String& nodeUuid, const juce::String& paramId,
-                                                             double value) {
+std::optional<double> MainComponent::cvForParameterValue(const juce::String& nodeUuid, const juce::String& paramId,
+                                                         double base, double value) {
     auto* node = findNodeByUuid(nodeUuid);
+    auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
     auto* param = node != nullptr ? findParameterByID(node->getProcessor(), paramId) : nullptr;
-    if (param == nullptr)
+    if (module == nullptr || param == nullptr)
         return std::nullopt;
-    return (double)param->convertTo0to1((float)value);
+    return (double)module->cvForModulatedValue(*param, (float)base, (float)value);
 }
 
 // The LFO and its routing, the LFO's settings and wave, the routing's amount lane and the lane's flattened range are
@@ -50,8 +51,9 @@ bool MainComponent::createCustomLfoFromRange(synth::LaneId laneId, double startB
     if (track == nullptr || param == nullptr || graphEditor.modulationChannelFor(target->nodeID, lane->paramId) < 0)
         return false;
 
-    const auto plan = synth::ui::planCustomLfoFromRange(
-        *lane, startBeat, endBeat, [param](double v) { return (double)param->convertTo0to1((float)v); });
+    const auto plan = synth::ui::planCustomLfoFromRange(*lane, startBeat, endBeat, [this, lane](double base, double v) {
+        return cvForParameterValue(lane->nodeUuid, lane->paramId, base, v).value_or(0.0);
+    });
     if (!plan.ok())
         return false;
 

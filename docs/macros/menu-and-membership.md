@@ -338,7 +338,7 @@ transaction.
 
 The graph "before" half of that transaction is deliberately NOT `recordGraphAndMacroChange`'s own
 default fresh `graphToJSON()` capture: it is whatever `ModuleComponent::mouseDown`'s
-`captureBeforeState()` stashed, handed back via `AppUndoManager::takeCapturedGraphBeforeState()` and
+`beginGesture()` stashed, handed back via `AppUndoManager::takeCapturedGraphBeforeState()` and
 passed as the `graphBeforeOverride` parameter. **This is load-bearing.**
 `ModuleComponent::moved()` fires on EVERY position change, including every live `mouseDrag` tick, and
 unconditionally writes the module's current, mid-drag, unsnapped position into its graph node's
@@ -346,8 +346,8 @@ properties right then — not only once at finalize. By the time `finalizeMacroM
 fresh capture would already see that contaminated mid-drag position as "before", and the combined undo
 would land the module wherever the live drag last released it rather than at its true pre-drag
 position. Consuming the mousedown-time capture is what every ordinary body drag already relies on via
-the plain `captureBeforeState()`/`pushSnapshotFromCapture()` pair. `ModuleComponent::mouseUp` must
-NOT also call `pushSnapshotFromCapture()` on the reparent path — that would push a SECOND,
+the plain `beginGesture()`/`endGesture()` pair. `ModuleComponent::mouseUp` must
+NOT also call `endGesture()` on the reparent path — that would push a SECOND,
 position-only undo step from the same capture — and it does not need to discard it either, since
 `finalizeMacroMembershipDrag` consumes it via `takeCapturedGraphBeforeState()`, which clears it as a
 side effect.
@@ -430,7 +430,7 @@ Cmd+Alt+G still always toggles.
 
 "Fold and Pack Macros" (`MacroGroupController::foldAndPackSelectionMacros`, default Cmd+Ctrl+G on macOS and
 Ctrl+Alt+Shift+G elsewhere, where Cmd and Ctrl are the same key; Edit menu, next to Collapse / Expand Macro; rebindable
-in the Keyboard Shortcuts list) acts on every macro the selection touches (Cmd+A selects them all; Shift-click a folded card or an open macro's name chip adds or removes one macro, and a Shift marquee across folded cards selects them, see [selection](../layout/selection.md)):
+in the Keyboard Shortcuts list) acts on every macro the selection touches (Cmd+A selects them all; Shift-click a folded card or an open macro's name chip adds or removes one macro, and a marquee across folded cards selects them, see [selection](../layout/selection.md)):
 
 - **Any of them open:** every open one folds with the usual [fold motion](../layout/animation.md#macro-fold). With the
   preference **Collapsing also packs macros together** on (Preferences > Graph, on by default, key
@@ -704,22 +704,21 @@ kind and a plain group move the ghost shown before the release is where the card
 
 ## The expanded hull's collapse button
 
-`GraphEditor::macroCollapseButtonBounds()` is the ONE definition of a small square hit zone at the
+`GraphEditor::macroCollapseButtonBounds()` is the ONE definition of the fold arrow's hit zone at the
 RIGHT end of the same top-of-hull row `macroChipBounds()` occupies at the left end — the two together
 read as one row-spanning control, chip on the left for drag and rename, button on the right for
 collapse.
 
-**Why it exists.** The collapsed card has always drawn a visible expand chevron
-(`MacroCardComponent::getExpandButtonBounds`) precisely because the right-click "Expand" item alone
+**Why it exists.** The collapsed card has always drawn a visible fold arrow
+(`MacroCardComponent::getFoldButton`) precisely because the right-click "Expand" item alone
 left nothing on the card that *looked* clickable. An EXPANDED macro had the same gap on the other side
 of the toggle: its only routes back to collapsed were the right-click menu and an undocumented
 double-click on the name chip (`GraphEditor::mouseDoubleClick`'s `macroChipAt` branch, which renames
 rather than collapses), and the chip itself, while mouse-interactive, reads as a drag handle.
 
-It is painted as a filled `juce::Path` triangle, not a text glyph, for the same reason the card's own
-chevron is — `check-nonascii-literals.test.sh` rejects a chevron character outright — pointing UP,
-the opposite direction from the card's expand chevron, so the pair reads as opposite ends of one
-toggle. `macroCollapseButtonAt()` is the matching hit test, called from `GraphEditor::mouseDown`
+It is the card's own fold arrow chip (`synth::ui::paintCardFoldChip`, placed by `macro_card::foldChipIn`), at the
+same distance from the corner, so folding turns one arrow in place instead of swapping two controls
+([the header](../layout/macro-cards.md#the-header)). `macroCollapseButtonAt()` is the matching hit test, called from `GraphEditor::mouseDown`
 **before** the chip check: the two rectangles never actually overlap (the chip is a short label plus a
 fixed pad, comfortably clear of the hull's right edge for any real macro), but the button is still
 checked first and returns immediately so it can never be shadowed by the chip's own drag gesture even

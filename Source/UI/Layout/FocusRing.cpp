@@ -50,6 +50,7 @@ bool& focusFillStepShownForTest() {
 } // namespace
 
 void setFocusFillStepShownForTest(bool shown) { focusFillStepShownForTest() = shown; }
+bool isFocusFillStepShownForTest() { return focusFillStepShownForTest(); }
 
 // Within 0.12 per channel (RGB, 0..1): a fill that close to the accent leaves the ring no contrast to read by.
 bool fillHidesFocusRing(juce::Colour fill, const synth::theme::Theme& theme) {
@@ -63,7 +64,7 @@ bool fillHidesFocusRing(juce::Colour fill, const synth::theme::Theme& theme) {
 bool showsFocusFillStep(const juce::Component& comp) {
     if (comp.getProperties()[kFocusFillHasOwnBandProperty])
         return false;
-    if (focusFillStepShownForTest())
+    if (focusFillStepShownForTest() || comp.getProperties()[kFocusFillRingedProperty])
         return true;
     const juce::Component* owner = &comp;
     if (comp.getProperties()[kFocusRingOwnerIsParentProperty] && comp.getParentComponent() != nullptr)

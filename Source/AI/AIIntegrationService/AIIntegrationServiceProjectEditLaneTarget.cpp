@@ -6,6 +6,7 @@
 // sweep takes it. In a local model's song such a sweep is also opened up to a range that is heard (widenSweep).
 // Documented in docs/ai/timeline-ops.md#default-stages-and-inserts.
 #include "AIIntegrationServiceInternal.h"
+#include "Transport/BarSpan.h"
 
 #include "Timeline/AutomationKernel.h"
 #include "Timeline/TimelineOps.h"
@@ -144,9 +145,6 @@ int beatsPlayedInSpan(const juce::Array<juce::var>& ops, const juce::String& tra
                     addClipBeats(clip, first, last, cells);
     return static_cast<int>(cells.size());
 }
-
-// Beats in a bar of the 4/4 the song layout is written in.
-constexpr double kBeatsPerBar = 4.0;
 
 // The first beat a note of `trackName` sounds on, and the last beat any placed clip reaches.
 bool placedSpan(const juce::Array<juce::var>& ops, const juce::String& trackName, double& firstNote, double& songEnd) {
@@ -323,7 +321,7 @@ bool aimAtDefaultFilter(juce::DynamicObject& lane, juce::uint32 orphanId, const 
         "the filter sweep was put on the " + track->name.substring(0, kNoteNameMaxChars) + " track's filter";
     if (const auto entry = shiftToTrackEntry(lane, ops, track->name); entry.has_value())
         note += ", starting where the " + track->name.substring(0, kNoteNameMaxChars) + " comes in (bar " +
-                juce::String(static_cast<int>(std::floor(*entry / kBeatsPerBar)) + 1) + ")";
+                juce::String(bars::numberAt(out.meter, *entry)) + ")";
     // This Filter is one the answer never described, a plain low-pass, so the values written fit no filter it knew of.
     if (localSong && widenSweep(lane, *track, ops))
         note += ", made wider so it is clearly heard";

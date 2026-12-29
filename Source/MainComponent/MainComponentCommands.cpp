@@ -147,7 +147,7 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
             root = &aiChatComponent;
             open = isAiPanelVisible;
             run = [this, key, ask = action == "aiAskAboutSelection", wasOpen = isAiPanelVisible,
-                   control = action == "aiAskAboutSelection" ? focusedControlLabel() : juce::String()] {
+                   control = action == "aiAskAboutSelection" ? focusedControlPin() : std::nullopt] {
                 if (!ask)
                     return aiChatComponent.handleTitleBarShortcut(key);
                 toggleAISelectionContext(aiChatComponent, control, wasOpen);

@@ -2,6 +2,7 @@
 #include "ShapeToolKeys.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/AppShortcutRelay.h"
+#include <algorithm>
 
 namespace synth::ui {
 
@@ -12,7 +13,10 @@ juce::String ShapeToolKeys::actionId(ShapeTool tool) {
 juce::KeyPress ShapeToolKeys::defaultKey(ShapeTool tool) {
     // Select takes the timeline's Select digit; the pens follow in flyout order, with no Shift because nothing else
     // in this window reads a digit.
-    const int digit = tool ? drawShapeKeyDigit(*tool) + 1 : 1;
+    int digit = 1;
+    if (tool)
+        digit = 2 + (int)std::distance(kWindowDrawShapes.begin(),
+                                       std::find(kWindowDrawShapes.begin(), kWindowDrawShapes.end(), *tool));
     return juce::KeyPress('0' + digit, juce::ModifierKeys::noModifiers, 0);
 }
 
@@ -29,7 +33,7 @@ bool ShapeToolKeys::isKeyFor(ShapeTool tool, const juce::KeyPress& key) const {
 std::optional<ShapeTool> ShapeToolKeys::toolFor(const juce::KeyPress& key) const {
     if (isKeyFor(std::nullopt, key))
         return ShapeTool{};
-    for (const auto shape : kAllDrawShapes)
+    for (const auto shape : kWindowDrawShapes)
         if (isKeyFor(shape, key))
             return ShapeTool{shape};
     return std::nullopt;

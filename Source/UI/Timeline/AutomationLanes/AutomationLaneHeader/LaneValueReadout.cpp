@@ -2,6 +2,7 @@
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/LaneValueReadout.h"
 
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControls.h"
@@ -27,6 +28,7 @@ ReadoutColours coloursFor(const juce::Component& c) {
 LaneValueReadout::LaneValueReadout() {
     setComponentID("automationLaneValueReadout");
     setAccessible(true);
+    setMouseClickGrabsKeyboardFocus(false); // the value box takes the focus, a plain click keeps it where it was
     refreshAccessibility();
 }
 
@@ -58,6 +60,7 @@ void LaneValueReadout::setHandText(const std::optional<juce::String>& text) {
     const auto was = look();
     hand_ = text;
     refreshAccessibility();
+    refreshButtonState();
     if (look() != was)
         retargetColour();
     repaint();
@@ -71,6 +74,7 @@ void LaneValueReadout::setSelectedText(const std::optional<juce::String>& text) 
     const auto was = look();
     selected_ = text;
     refreshAccessibility();
+    refreshButtonState();
     if (look() != was)
         retargetColour();
     repaint();
@@ -82,17 +86,67 @@ void LaneValueReadout::refreshAccessibility() {
     switch (look()) {
     case Look::Playhead:
         setTitle(name + " value at playhead");
-        setTooltip("Value at the playhead");
+        setTooltip("Select a point to type its value");
         break;
     case Look::Selected:
         setTitle(name + " selected point value");
-        setTooltip("Value of the selected point");
+        setTooltip(juce::String::fromUTF8("Value of the selected point. Click or press \xe2\x86\xa9 to type it"));
         break;
     case Look::Hand:
         setTitle(name + " value from your hand");
         setTooltip("Your hand's value. The lane takes over again shortly after you let go");
         break;
     }
+}
+
+void LaneValueReadout::refreshButtonState() {
+    const bool button = isButton();
+    if (button == wasButton_)
+        return;
+    wasButton_ = button;
+    // A slot that stops being a button while focused hands the focus back to its row.
+    if (!button && hasKeyboardFocus(false))
+        if (auto* row = getParentComponent())
+            row->grabKeyboardFocus();
+    setWantsKeyboardFocus(button);
+    setMouseCursor(button ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    invalidateAccessibilityHandler();
+    repaint();
+}
+
+std::unique_ptr<juce::AccessibilityHandler> LaneValueReadout::createAccessibilityHandler() {
+    if (!isButton())
+        return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::staticText);
+    return std::make_unique<juce::AccessibilityHandler>(
+        *this, juce::AccessibilityRole::button,
+        juce::AccessibilityActions().addAction(juce::AccessibilityActionType::press, [this] {
+            if (onPress)
+                onPress();
+        }));
+}
+
+void LaneValueReadout::mouseEnter(const juce::MouseEvent&) {
+    hovered_ = true;
+    repaint();
+}
+
+void LaneValueReadout::mouseExit(const juce::MouseEvent&) {
+    hovered_ = false;
+    repaint();
+}
+
+void LaneValueReadout::mouseUp(const juce::MouseEvent& e) {
+    if (isButton() && !e.mods.isPopupMenu() && getLocalBounds().contains(e.getPosition()) &&
+        !e.mouseWasDraggedSinceMouseDown())
+        onPress();
+}
+
+bool LaneValueReadout::keyPressed(const juce::KeyPress& key) {
+    // Return only: Space stays the transport.
+    if (key != juce::KeyPress::returnKey || !isButton())
+        return false;
+    onPress();
+    return true;
 }
 
 // Starts from the colour the slot is showing now, so a reversal mid-fade turns around instead of jumping.
@@ -129,6 +183,11 @@ void LaneValueReadout::paint(juce::Graphics& g) {
     g.setColour(getTextColour());
     g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), kFontSize, juce::Font::plain)));
     g.drawText(getDisplayedText(), getLocalBounds(), juce::Justification::centredRight, true);
+    if (hovered_ && isButton()) {
+        g.setColour(synth::theme::themeOf(*this).colors.accent);
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 3.0f, 1.0f);
+    }
+    paintFocusRing(g, getLocalBounds().toFloat(), *this, 3.0f);
 }
 
 } // namespace synth::ui

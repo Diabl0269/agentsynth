@@ -56,7 +56,7 @@ a **note path only** ([`midi-input.md`](midi-input.md)):
   lock-free `AutomationUiFeed` ring), and every mouse gesture
   (`juce::SliderParameterAttachment`, message thread, `beginChangeGesture` /
   `setValueNotifyingHost` / `endChangeGesture`, one undo snapshot per gesture via
-  `AppUndoManager::captureBeforeState` / `pushSnapshotFromCapture`).
+  `AppUndoManager::beginGesture` / `endGesture`).
 - `synth::TransportService` producers (`play/stop/locateBeat/setLoop/setBpm`) are
   **message-thread only**. `ShortcutManager` is a real action registry (dozens of named actions), but
   only *command-dispatched* actions carry a `juce::CommandID` (`AppCommands::getCommandForAction`);
@@ -207,7 +207,8 @@ hundreds. A button press is begin+set+end in one drain.
 `~RemoteEngine()` ends whatever is still open. So an owner whose `RemoteEngine` outlives the graph
 calls `RemoteEngine::endAllGestures()` after detaching the message sink and before the graph is
 cleared. `~MainComponent()` does this before `audioEngine.shutdown()`. Without it, quitting within
-250 ms of turning a mapped knob was a use-after-free.
+250 ms of turning a mapped knob was a use-after-free. A reconcile that finds the module gone or
+rebuilt ends the gesture only when the graph still has that parameter, and otherwise just drops it.
 
 *Interaction with the automation-record claim:* `AutomationRecorder::isClaimed(param)` /
 `ScopedProgrammaticApply` treat the parameter as "hand on the knob" for the gesture's duration,
@@ -551,7 +552,9 @@ driving nothing.
 with the selected module's own on-card parameter order (`ModuleComponent::collectPickCandidates`'s
 registry order, the same list the pick-target overlay reads, filtered to parameter candidates whose
 component is actually on screen). Bank control *i* drives on-card parameter *i*; a bank with more
-controls than the module has parameters leaves the extra ones idle, and vice versa.
+controls than the module has parameters leaves the extra ones idle, and vice versa. The bank itself does not page. The
+[Launch Control XL 3's Control mode](midi-remote-launch-control-xl3.md#control-mode) runs the same list in the same
+order, sixteen a page; while its Mixer or Control mode runs, the bank's bindings on that device stand aside.
 
 **The app layer polls the canvas selection, not the other way round.** `MidiLearnController`
 already runs a 200 ms `UiWatcher` timer for a learn's silent timeout; a second, always-running
@@ -817,8 +820,9 @@ see [Threading](#threading-the-mapping-table-crosses-threads)).
 In the app the sink `AudioEngine` holds is not `RemoteEngine` itself but a **`RemoteSinkRouter`**
 (`Source/MidiRemote/Surface/RemoteSinkRouter.h`, installed by `MainComponent::wireControlSurfaces()`): a port bound
 to a protocol surface (a [Mackie Control](midi-remote-mcu-hui.md)) is consumed whole by that surface, every message
-from it, so it never reaches the collector, `ExternalMidiModule`, a take or a learn; every other port goes to
-`RemoteEngine` unchanged. The owned-port table is published with the same `SnapshotPublisherOf` discipline as the
+from it, so it never reaches the collector, `ExternalMidiModule`, a take or a learn; a
+[Launch Control XL 3](midi-remote-launch-control-xl3.md#one-port-shared-with-the-users-assignments) shares its port, so
+`RemoteEngine` is asked first and the user's own assignments win; every other port goes to `RemoteEngine` unchanged. The owned-port table is published with the same `SnapshotPublisherOf` discipline as the
 mapping table (`RemoteEngine/RemoteMappingSnapshot.h`), and the surfaces drain from `RemoteEngine`'s own 60 Hz tick
 (`RemoteEngine::setSurfaceDrain`), never a second timer. Teardown: clear the sink, end gestures, detach the
 surfaces, then destroy the router.

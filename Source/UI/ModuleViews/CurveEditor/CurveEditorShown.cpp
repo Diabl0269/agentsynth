@@ -8,6 +8,7 @@
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -47,6 +48,8 @@ void CurveEditorComponent::dropPointState() {
                       // meaningfully for the old points
         gestureActive_ = false;
     }
+    if (positionField_ != nullptr && positionField_->isOpen())
+        positionField_->close(false); // it was typed for a point that is gone
     dragKind_ = DragKind::None;
     dragIndex_ = -1;
     dragFrozenRange_.reset();
@@ -104,7 +107,8 @@ void CurveEditorComponent::switchTo(CurveModel model) {
     std::vector<LeavingDot> leaving;
     const auto drawn = getDrawnDotsForTest(); // none on a read-only curve
     for (int i = 0; i < (int)drawn.size(); ++i)
-        leaving.push_back({drawn[(size_t)i].pos, dotMorphScale(i)});
+        if (showsPoint(i))
+            leaving.push_back({drawn[(size_t)i].pos, dotMorphScale(i), !model_.getNode(i).smooth});
     dropPointState();
     model_ = std::move(model);
     leavingDots_ = std::move(leaving);
@@ -162,6 +166,15 @@ void CurveEditorComponent::paintLeavingDots(juce::Graphics& g, const CurveEditor
         if (!drawn.empty())
             y += line_morph::lineYAt(drawn, dot.at.x) - line_morph::lineYAt(morphFrom_, dot.at.x);
         const float radius = kDotRadius * dot.scale * (weight > 0.0f ? weight : 1.0f);
+        if (corners_) {
+            const juce::Point<float> at(dot.at.x, y);
+            const float size = CurveEditorGeometry::kCornerRadiusPx * radius / kDotRadius;
+            g.setColour(colours.background.withMultipliedAlpha(alpha));
+            paintPoint(g, at, size, dot.square, true);
+            g.setColour(leavingColour_.withMultipliedAlpha(alpha));
+            paintPoint(g, at, size, dot.square, false);
+            continue;
+        }
         const juce::Rectangle<float> box(dot.at.x - radius, y - radius, radius * 2.0f, radius * 2.0f);
         g.setColour(colours.background.withMultipliedAlpha(alpha));
         g.fillEllipse(box);
@@ -211,6 +224,10 @@ void CurveEditorComponent::pressReadOnly(const juce::MouseEvent& e) {
 bool CurveEditorComponent::refuseKeyWhenReadOnly(const juce::KeyPress& key) {
     using Kind = PointKeyAction::Kind;
     const auto action = pointKeyAction(key);
+    if (corners_ && key == juce::KeyPress('c')) {
+        showReadOnlyHint();
+        return true;
+    }
     const bool appliesPen = key == juce::KeyPress::returnKey && onPenApply && draw_.getPen().has_value();
     if (!appliesPen && (action.kind == Kind::none || action.kind == Kind::clear))
         return false;

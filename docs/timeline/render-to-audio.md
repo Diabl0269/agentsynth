@@ -85,7 +85,7 @@ lanes):
 
 - for each source track, a new Audio track directly below it, built like **Add Track > Audio Track** (a macro-boxed channel), named
   "<source> audio" in the source's colour with input No input, holding one clip at exactly the span, named after the source;
-- the source's clips are split at the span's edges (`TimelineDoc::splitClipsAtRangeEdges`, the same as **Split at range edges**) and
+- the source's clips are split at the span's edges (`TimelineDoc::splitClipsAtRangeEdges`, the same as **Split at edges**) and
   every clip now inside the span is muted.
 
 Undo removes the new tracks and their channels and un-splits and un-mutes the source; redo restores them. The status bar says

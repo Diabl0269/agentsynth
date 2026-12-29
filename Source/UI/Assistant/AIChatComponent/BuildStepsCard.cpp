@@ -2,9 +2,11 @@
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 #include "CardActionRow.h"
+#include "SongSteering.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/ButtonStyles.h"
+#include "UI/Theme/ReadableText.h"
 #include <cmath>
 
 namespace synth {
@@ -82,6 +84,14 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
             actions.onListToggled(openTargetMs > 0.0f);
     };
     addAndMakeVisible(box);
+    addChildComponent(offer);
+    offer.onAction = [this](int serial, SongChangeOfferView::Action action) {
+        if (actions.onOffer)
+            actions.onOffer(serial, action);
+    };
+    offer.onHeightChanged = [this] { layoutChanged(); };
+    offerFade_.setFadeOutMs(synth::ui::FadeVisibility::kFadeInMs); // the rows below glide as slowly as they opened
+    offerFade_.onFrame = [this] { layoutChanged(); };
     addAndMakeVisible(cancelButton);
     cancelButton.setTitle("Cancel song build");
     cancelButton.setTooltip("Stop building; the uses are not returned");
@@ -131,6 +141,13 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     applyAgainButton.setTooltip("Add this song to the project again. One Undo takes it back. No uses are spent.");
     applyAgainButton.onClick = [this] { pressApplyAgainOrUndo(); };
     addChildComponent(applyAgainButton);
+    buildAgainButton.setComponentID("songBuildAgain");
+    buildAgainButton.onClick = [this] {
+        if (actions.onBuildAgain)
+            actions.onBuildAgain();
+    };
+    addChildComponent(buildAgainButton);
+    buildAgainFade_.onFrame = [this] { layoutChanged(); };
     addChildComponent(statusLabel);
     statusLabel.setComponentID("songStatus");
     statusLabel.setFont(juce::Font(12.0f));
@@ -166,11 +183,13 @@ BuildStepsCard::BuildStepsCard(SongSession& sessionIn, Actions actionsIn)
     commentFade_.onFrame = [this] { layoutChanged(); };
     detailsFade_.onFrame = [this] { layoutChanged(); };
 
+    summary.onLayoutChanged = [this] { layoutChanged(); };
     syncBlocks();
     setListOpen(session.listOpen, false);
     detailsFold.setOpen(false);
     progressShown = session.model.progress();
     refresh();
+    summary.sectionDetails().bind(session.openSection);
     if (session.phase == SongSession::Phase::built) {
         if (session.detailsOpen)
             setDetailsOpen(true, false);
@@ -232,7 +251,7 @@ void BuildStepsCard::refresh() {
         const int cur = m.currentIndex();
         if (cur >= 0) {
             const auto& step = m.steps()[(size_t)cur];
-            nowLabel.setText(step.info.label, juce::dontSendNotification);
+            nowLabel.setText(stepLabel(step.info), juce::dontSendNotification);
             const auto kind = m.isFixing() ? songsteps::StepKind::fix : step.info.kind;
             icon.setKind(kind);
             icon.setColour(synth::ui::stepKindColour(c, kind));
@@ -258,7 +277,7 @@ void BuildStepsCard::refresh() {
         headerLabel.setText(cancelled ? "Build cancelled" : "Build stopped", juce::dontSendNotification);
         nowLabel.setText(cancelled ? juce::String("You cancelled this build.") : session.failureText,
                          juce::dontSendNotification);
-        const int units = session.reply.units;
+        const int units = session.usesToSay > 0 ? session.usesToSay : session.reply.units;
         // Cancel keeps the build's uses spent (the server stops refunding when the app leaves), and the
         // Cancel tooltip says so; a build that failed on the server's side still says its uses were returned.
         juce::String useLine;
@@ -266,6 +285,9 @@ void BuildStepsCard::refresh() {
             useLine = "This build used " + juce::String(units) + (units == 1 ? " use." : " uses.");
         else if (m.wasRefunded())
             useLine = "Your " + juce::String(units) + (units == 1 ? " use was" : " uses were") + " returned.";
+        if (session.rejectedResult != nullptr)
+            useLine = "This build used " + juce::String(units) + (units == 1 ? " use." : " uses.") +
+                      " Apply again spends none.";
         subLabel.setText(useLine, juce::dontSendNotification);
         icon.setKind(songsteps::StepKind::fix);
         icon.setColour(c.warning);
@@ -284,9 +306,12 @@ void BuildStepsCard::refresh() {
     stepsFold.setVisible(m.total() > 0);
     box.setVisible(m.total() > 0 && openMs > 0.0f);
     cancelFade_.setShown(building);
+    refreshOffer(building || built);
     detailsFoldFade_.setShown(phase == SongSession::Phase::built);
     thumbsFade_.setShown(phase == SongSession::Phase::built);
-    applyAgainFade_.setShown(built && session.canApplyAgain);
+    const bool refused = phase == SongSession::Phase::failed && session.rejectedResult != nullptr;
+    applyAgainFade_.setShown((built && session.canApplyAgain) || refused);
+    refreshBuildAgain();
     // Undo while the song is in the project and can be taken out; Apply again once it is out (or when it cannot be).
     showApplyAgainMode(session.undoable && !session.undone);
     statusLabel.setText(session.undone ? juce::String("Undone") : juce::String::fromUTF8("\xE2\x9C\x93 Applied"),
@@ -297,11 +322,12 @@ void BuildStepsCard::refresh() {
     conflict.applyColours(*this);
     if (!(built && session.undoable && !session.undone))
         conflictFade_.setShown(false);
-    if (built && session.notice.isNotEmpty())
+    const bool noted = (built || phase == SongSession::Phase::failed) && session.notice.isNotEmpty();
+    if (noted)
         applyAgainNote.setText(session.notice, juce::dontSendNotification);
     applyAgainNote.setColour(juce::Label::textColourId, session.noticeIsError ? c.warning : c.textMuted);
     synth::theme::applyOutlinedStyle(applyAgainButton, c);
-    applyAgainNoteFade_.setShown(built && session.notice.isNotEmpty());
+    applyAgainNoteFade_.setShown(noted);
     styleFeedbackControls();
     if (building)
         nowPulse.start(vblank, synth::theme::themeOf(*this), [this] { repaint(nowRowBounds.expanded(8, 4)); });
@@ -324,6 +350,20 @@ void BuildStepsCard::refresh() {
             });
     }
     layoutChanged();
+}
+
+// The price is on the button, filled with the accent as on the plan card's Build.
+void BuildStepsCard::refreshBuildAgain() {
+    const int units = session.reply.units;
+    const auto uses = juce::String(units) + (units == 1 ? " use" : " uses");
+    buildAgainButton.setButtonText("Build again" + cardDot() + uses);
+    buildAgainButton.setTitle("Build again, " + uses);
+    buildAgainButton.setTooltip("Spend " + uses + " to build this song again");
+    const auto& c = colours();
+    buildAgainButton.setColour(juce::TextButton::buttonColourId, c.accent);
+    buildAgainButton.setColour(juce::TextButton::textColourOffId,
+                               synth::theme::readableTextOn(c.accent, c.textPrimary));
+    buildAgainFade_.setShown(session.phase == SongSession::Phase::failed && !session.holdActions);
 }
 
 void BuildStepsCard::setListOpen(bool open, bool animate) {
@@ -358,6 +398,7 @@ void BuildStepsCard::setListOpen(bool open, bool animate) {
 void BuildStepsCard::parentHierarchyChanged() {
     SongCardBase::parentHierarchyChanged();
     styleFeedbackControls();
+    refreshBuildAgain();
 }
 
 // Label, icon and chip colours are set from the theme in refresh(), so a theme switch has to run it again.
@@ -525,6 +566,11 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         y += kGap;
     }
 
+    // The change being talked about opens at its full size, and the rows under it glide down as it fades in.
+    if (apply)
+        offer.setBounds(kPadding, y, inner, offer.heightFor(inner));
+    y += offerSlot(inner);
+
     // Fold two (built): Details, and under everything the thumbs and their comment.
     if (apply) {
         detailsFold.setBounds(kPadding, y, inner, synth::ui::kFoldSectionHeaderHeight);
@@ -546,8 +592,10 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
     y += feedbackHeight(inner);
 
     // The same action row as the other AI cards (CardActionRow): Cancel is the outlined stop button at the far left.
-    // Cancel while building, Apply again once built: one row, whichever is showing.
-    const float rowShown = juce::jmax(cancelFade_.progress(), applyAgainFade_.progress());
+    // Cancel while building, Apply again once built, Build again after a build with no song: one row, whichever is
+    // showing. A build that ended keeps the row's height while its button fades in.
+    const bool ended = session.phase == SongSession::Phase::failed;
+    const float rowShown = ended ? 1.0f : juce::jmax(cancelFade_.progress(), applyAgainFade_.progress());
     const int actionH = juce::roundToInt((float)(synth::ui::cardactions::kRowHeight + kGap) * rowShown);
     if (apply) {
         const int buttonWidth = synth::ui::cardactions::fitWidth(applyAgainButton, 10, 64);
@@ -558,6 +606,10 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         row.linkWidth = cancelButton.getIdealWidth();
         row.middle = &applyAgainButton;
         row.middleWidth = synth::ui::cardactions::fitWidth(applyAgainButton, 10, 64);
+        if (ended) {
+            row.primary = &buildAgainButton;
+            row.primaryWidth = synth::ui::cardactions::fitWidth(buildAgainButton, 10, 64);
+        }
         synth::ui::cardactions::layout({kPadding, y, inner, synth::ui::cardactions::kRowHeight}, row);
     }
     y += actionH;
@@ -572,6 +624,25 @@ int BuildStepsCard::layoutFor(int width, bool apply) {
         conflict.setBounds(kPadding, y, inner, conflict.heightFor(inner));
     y += conflictSlot(inner);
     return y - kGap + kPadding;
+}
+
+int BuildStepsCard::offerSlot(int width) {
+    return offerFade_.progress() > 0.0f
+               ? juce::roundToInt((float)(offer.heightFor(width) + kGap) * offerFade_.progress())
+               : 0;
+}
+
+void BuildStepsCard::refreshOffer(bool canShow) {
+    const bool shown = canShow && session.steering != nullptr && session.steering->view.shown;
+    if (shown)
+        offer.setView(session.steering->view);
+    offer.applyColours(*this);
+    offerFade_.setShown(shown);
+}
+
+// A part made again says so ("Rewriting Bass"); every other step keeps the server's words.
+juce::String BuildStepsCard::stepLabel(const songsteps::StepInfo& step) const {
+    return session.steering != nullptr ? session.steering->labelOf(step) : step.label;
 }
 
 int BuildStepsCard::conflictSlot(int width) const {

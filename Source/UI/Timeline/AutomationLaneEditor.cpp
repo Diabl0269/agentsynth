@@ -188,6 +188,8 @@ AutomationLaneEditor::~AutomationLaneEditor() = default;
 juce::MouseCursor AutomationLaneEditor::getMouseCursor() {
     if (const auto resize = stretchCursor())
         return *resize;
+    if (bubbleHover_)
+        return juce::MouseCursor(juce::MouseCursor::PointingHandCursor);
     // The hand is for a drag that has started, never for hovering a point
     // (docs/layout/animation.md#drag-and-drop-cursor).
     if (dragMode_ == DragMode::MoveHandle || dragMode_ == DragMode::TensionScrub || dragMode_ == DragMode::LaneConstant)
@@ -529,10 +531,16 @@ void AutomationLaneEditor::updateHover(juce::Point<int> pos) {
     std::optional<HandleHit> hit = hoverHandle_ == StretchHandle::None ? hitTestHandle(pos) : std::nullopt;
     if (hit)
         hovered = hit->beat;
-    if (hit)
+    if (hit) {
+        setBubbleHover(false);
         showBubbleAt(hit->beat, hit->value);
-    else
+    } else if (overBubbleZone(pos)) {
+        hovered = bubbleBeat_; // on the way to the label, or on it: the point stays lit and its value stays up
+        setBubbleHover(bubble_.getBounds().contains(pos));
+    } else {
         bubble_.hide();
+        setBubbleHover(false);
+    }
     if (hovered != hoveredBeat_) {
         hoveredBeat_ = hovered;
         updateMouseCursor();
@@ -543,6 +551,7 @@ void AutomationLaneEditor::updateHover(juce::Point<int> pos) {
 void AutomationLaneEditor::showBubbleAt(double beat, double value) {
     if (valueField_.isOpen())
         return;
+    bubbleBeat_ = beat;
     bubble_.show({(float)viewState_.beatToX(beat), (float)valueToY(value)}, valueText(value));
 }
 
@@ -566,6 +575,7 @@ void AutomationLaneEditor::mouseExit(const juce::MouseEvent&) {
     if (dragMode_ != DragMode::None)
         return;
     bubble_.hide();
+    setBubbleHover(false);
     trackStretchHover({-1000, -1000});
     if (hoveredBeat_.has_value()) {
         hoveredBeat_.reset();
@@ -596,7 +606,7 @@ void AutomationLaneEditor::mouseDown(const juce::MouseEvent& e) {
         return;
     }
 
-    if (!e.mods.isLeftButtonDown())
+    if (!e.mods.isLeftButtonDown() || pressBubble(e))
         return;
     if (shapeGesture_.mouseDown(e, editTool_)) {
         repaint();
@@ -904,9 +914,13 @@ bool AutomationLaneEditor::handleEditorKey(const juce::KeyPress& key) {
 // own menu, which only the owner of the lane can build (the parameter, the track, the host).
 void AutomationLaneEditor::handlePopupClick(const juce::MouseEvent& e) {
     const auto pos = e.getPosition();
-    if (auto hit = hitTestHandle(pos))
+    if (auto hit = hitTestHandle(pos)) {
+        if (!selection_.contains(hit->beat))
+            selection_.setSelection({hit->beat});
+        selection_.setCursor(hit->beat);
+        repaint();
         showHandleContextMenu(hit->beat, pos);
-    else if (auto segIdx = onCurve(pos) ? hitTestSegmentLeftIndex(pos.x) : std::nullopt)
+    } else if (auto segIdx = onCurve(pos) ? hitTestSegmentLeftIndex(pos.x) : std::nullopt)
         showSegmentContextMenu(*segIdx, pos);
     else if (isInSelectedRange(pos) && addRangeMenuItems)
         showContextMenu({}, pos);
@@ -936,6 +950,8 @@ bool AutomationLaneEditor::showContextMenuForKeyboardFocus() {
             return true;
         }
     }
+    if (showCursorPointMenu())
+        return true;
     if (!onLaneMenuRequested)
         return false;
     onLaneMenuRequested(synth::ui::contextMenuOptionsAtPoint(getScreenBounds().getPosition()));
@@ -956,20 +972,6 @@ void AutomationLaneEditor::showContextMenu(juce::PopupMenu menu, juce::Point<int
         return;
     }
     menu.showMenuAsync(options);
-}
-
-void AutomationLaneEditor::showHandleContextMenu(double beat, juce::Point<int> pos) {
-    const auto laneId = laneId_;
-    juce::PopupMenu menu;
-    menu.addItem("Delete point", [this, laneId, beat] {
-        auto mutate = [this, laneId, beat] { doc_->removeBreakpoint(laneId, beat); };
-        if (undoManager_)
-            undoManager_->recordTimelineChange(*doc_, mutate);
-        else
-            mutate();
-        repaint();
-    });
-    showContextMenu(menu, pos);
 }
 
 void AutomationLaneEditor::setUndoManager(AppUndoManager* undoManager) {

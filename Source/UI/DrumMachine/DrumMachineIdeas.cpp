@@ -3,9 +3,13 @@
 // right, and outlines the cells that changed.
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/HeaderMoreButton.h"
+
+#include "DrumIdeasPanel.h"
 
 #include "AppUndoManager.h"
 #include "Modules/Envelope/NoteLength.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <algorithm>
@@ -34,7 +38,7 @@ void DrumMachineComponent::setupIdeas() {
 
 drumideas::Grid DrumMachineComponent::ideaGrid() const {
     const auto* c = clip();
-    return {c != nullptr ? c->lengthBeats : 0.0, beatsPerBar(), getStepBeats()};
+    return {c != nullptr ? c->lengthBeats : 0.0, beatsPerBar(), getStepBeats(), cellGrid()};
 }
 
 DrumIdeasContext DrumMachineComponent::ideasContext() const {
@@ -46,6 +50,12 @@ DrumIdeasContext DrumMachineComponent::ideasContext() const {
     }
     const double bpm = transport_ != nullptr ? transport_->getPositionSnapshot().bpm : 0.0;
     ctx.secondsPerBeat = bpm > 0.0 ? 60.0 / bpm : 0.5;
+    if (undoManager_ != nullptr) {
+        const auto history = undoManager_->getHistory();
+        ctx.undoStep = history.done.empty() ? 0 : history.done.back().id;
+    }
+    if (shortcuts_ != nullptr)
+        ctx.undoShortcut = ShortcutManager::keyPressToDisplayString(shortcuts_->getBinding("undo"));
     return ctx;
 }
 
@@ -63,13 +73,13 @@ void DrumMachineComponent::openIdeasPanel() {
         if (safe != nullptr)
             safe->addFill(fill, everyFourth);
     };
-    panel->onRandomize = [safe](double density, bool keep, int seed) {
+    panel->onPick = [safe](const std::vector<synth::MidiNote>& notes, int takeIndex) {
         if (safe != nullptr)
-            safe->randomizePattern(density, keep, seed);
+            safe->pickTake(notes, takeIndex);
     };
-    panel->onPick = [safe](const std::vector<synth::MidiNote>& notes, int) {
-        if (safe != nullptr)
-            safe->pickTake(notes);
+    panel->onUndo = [safe] {
+        if (safe != nullptr && safe->undoManager_ != nullptr && safe->undoManager_->undo())
+            safe->refreshFromDoc();
     };
     panel->onAudition = [safe](int pitch, int velocity) {
         if (safe != nullptr)
@@ -79,17 +89,28 @@ void DrumMachineComponent::openIdeasPanel() {
         if (safe != nullptr)
             safe->focusIdeasButton();
     };
+    ideasPanel_ = panel.get();
+    // The document's own refresh runs mid-restore, while the step being undone is still the newest one in the history.
+    if (undoManager_ != nullptr)
+        ideasRestoreHook_ = undoManager_->addRestoreSettledHook([this] {
+            if (ideasPanel_ != nullptr)
+                ideasPanel_->refresh();
+        });
     if (auto& hook = test_hooks::drumIdeasPanelHookForTest()) {
         hook(std::move(panel));
         return;
     }
-    synth::ui::launchPopover(std::move(panel), ideasButton_.getScreenBounds(), &ideasButton_,
-                             {.trigger = &ideasButton_});
+    // A narrow header has Ideas in its More menu: the panel then comes out of that button.
+    juce::Button& anchor = ideasButton_.getWidth() > 0 ? static_cast<juce::Button&>(ideasButton_) : *moreButton_;
+    synth::ui::launchPopover(std::move(panel), anchor.getScreenBounds(), &anchor, {.trigger = &anchor});
 }
 
 void DrumMachineComponent::focusIdeasButton() {
     ++ideasFocusReturns_;
-    ideasButton_.grabKeyboardFocus();
+    // In a narrow header the panel came out of the More button, so focus goes back there.
+    juce::Component& opener = ideasButton_.getWidth() > 0 ? static_cast<juce::Component&>(ideasButton_) : *moreButton_;
+    if (opener.isShowing()) // the editor may have gone from the screen with the panel still open
+        opener.grabKeyboardFocus();
 }
 
 void DrumMachineComponent::announce(const juce::String& text) {
@@ -131,17 +152,8 @@ void DrumMachineComponent::fillWithStarter(drumideas::Style style) {
     std::function<void()> setGrid;
     if (!drumgrid::gridHolds(getStepBeats(), beatsPerBar() / steps))
         setGrid = [this, id = clipId_, steps] { doc_->setClipStepsPerBar(id, steps); };
-    applyIdeaNotes(drumideas::starter(style, ideaGrid()), setGrid,
-                   "Filled with " + drumideas::styleName(style) + " starter", static_cast<int>(style));
-}
-
-void DrumMachineComponent::randomizePattern(double density, bool keepKickAndSnare, int seed) {
-    const auto* c = clip();
-    if (c == nullptr)
-        return;
-    auto result = drumideas::randomize(c->notes, ideaGrid(), density, keepKickAndSnare, seed);
-    applyIdeaNotes(std::move(result.notes), nullptr,
-                   keepKickAndSnare ? "Randomized the other drums" : "Randomized the pattern");
+    applyIdeaNotes(drumideas::starter(style, ideaGrid()), setGrid, "Filled with " + drumideas::styleName(style),
+                   static_cast<int>(style));
 }
 
 // A fill is a pattern edit like the others: ONE undo step, the changed-cell outline, an announcement. Its hits
@@ -156,14 +168,14 @@ void DrumMachineComponent::addFill(drumideas::Fill fill, bool everyFourthBar) {
         setGrid = [this, id = clipId_, sixteenth] { doc_->setClipDrumStep(id, sixteenth); };
     auto result = drumideas::addFill(c->notes, ideaGrid(), fill, everyFourthBar);
     applyIdeaNotes(std::move(result), setGrid,
-                   "Added a " + drumideas::fillName(fill).toLowerCase() + (everyFourthBar ? " every 4th bar" : "") +
+                   drumideas::fillName(fill) + " added" + (everyFourthBar ? " every 4th bar" : "") +
                        (setGrid ? ", grid set to " + sixteenth.name() : juce::String()));
 }
 
-// A take always replaces this clip's pattern, through the path starters and randomize use: the clip stays open (so a
+// A take always replaces this clip's pattern, through the path starters and fills use: the clip stays open (so a
 // playing loop is not stopped by a reopen), the grid and the drums' own length and swing stay, one undo step.
-void DrumMachineComponent::pickTake(const std::vector<synth::MidiNote>& notes) {
-    applyIdeaNotes(notes, nullptr, "Replaced this clip with the take");
+void DrumMachineComponent::pickTake(const std::vector<synth::MidiNote>& notes, int takeIndex) {
+    applyIdeaNotes(notes, nullptr, "Take " + juce::String(takeIndex + 1) + " is in your clip");
 }
 
 //==============================================================================
@@ -198,7 +210,7 @@ void DrumMachineComponent::outlinePatternChange(const std::vector<synth::MidiNot
     const bool own = ownEditPending_;
     ownEditPending_ = false;
     if (!own)
-        markChanged(drumideas::changedCells(seenNotes_, now, getStepBeats()));
+        markChanged(drumideas::changedCells(seenNotes_, now, cellGrid()));
     seenNotes_ = now;
 }
 

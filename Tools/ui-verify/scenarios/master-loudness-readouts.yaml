@@ -1,0 +1,45 @@
+# Feature: the Master column shows how loud the mix sounds (LUFS), beside its peak meter.
+#
+# What a user does:
+#   1. Opens a project whose track plays notes, opens the Mixer and presses Play. "Last 3 s" rises from "-inf LUFS" and
+#      settles; "Whole song" follows. The project loops one bar, and the whole-song number keeps counting through it.
+#   2. Presses Stop. "Whole song" keeps its number, "Last 3 s" falls back to "-inf LUFS".
+#   3. Presses Play again: "Whole song" starts over.
+#   4. Clicks "Whole song" while it plays: it starts over; "Last 3 s" runs on.
+# The Master's faders, meter and readout line stay level with the strip's beside it.
+motion: true
+record: true
+save_project: master-loudness-readouts
+skip_reopen_check: "the numbers are live, not project state"
+steps:
+  - openProject: {path: "${FIXTURES}/macros-osc-track.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+2}
+  - wait: {}
+  - expect: {id: "Whole song loudness", showing: true, within_ms: 3000}
+  - expect: {id: masterLoudness, shortTermLufs: -70, integratedLufs: -70}
+  - mark: {check: 1, name: loudness-silent}
+  - glide: {name: loudness-rises, frames: 30, crop: {x: 1456, y: 746, w: 142, h: 130}, do: {key: {keys: space}}}
+  - expect: {id: masterLoudness, above: {shortTermLufs: -40, integratedLufs: -40}, within_ms: 4000}
+  - wait: {settleMs: 3500}                                    # a 3 second window is full; the loop has wrapped
+  - expect: {id: masterLoudness, above: {shortTermLufs: -30, integratedLufs: -30}}
+  - remember: {id: masterLoudness, field: integratedLufs, as: playing}
+  - mark: {check: 1, name: loudness-settled}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 2000}
+  - expect: {id: masterLoudness, shortTermLufs: -70, within_ms: 6000}
+  - expect: {id: masterLoudness, above: {integratedLufs: -30}}
+  - remember: {id: masterLoudness, field: integratedLufs, as: held}
+  - mark: {check: 2, name: loudness-held-after-stop}
+  - expect: {id: masterLoudness, integratedLufs: {remembered: held}}
+  - glide: {name: loudness-restarts, frames: 16, crop: {x: 1456, y: 746, w: 142, h: 130}, do: {key: {keys: space}}}
+  - expect: {id: masterLoudness, integratedLufs: {differsFrom: held}, within_ms: 3000}
+  - mark: {check: 3, name: loudness-restarted}
+  - wait: {settleMs: 3500}
+  - glide: {name: loudness-click-reset, frames: 16, crop: {x: 1456, y: 746, w: 142, h: 130}, do: {click: {id: "Whole song loudness"}}}
+  - expect: {id: masterLoudness, above: {shortTermLufs: -30}}
+  - mark: {check: 4, name: loudness-click-reset}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 2000}

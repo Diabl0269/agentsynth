@@ -450,6 +450,61 @@ TEST(ExportAudioDialogTest, ReportCompleteBoolOverloadRepurposesTheProgressPage)
     EXPECT_FALSE(closeRequested);
 }
 
+TEST(ExportAudioDialogTest, TheProgressPagesButtonTipSaysWhatItDoesNow) {
+    auto dialog = makeDialog();
+    const auto tip = [&]() -> juce::String {
+        for (auto* child : dialog.getProgressPageForTest().getChildren())
+            if (auto* button = dynamic_cast<juce::TextButton*>(child))
+                return button->getButtonText() + ": " + button->getTooltip();
+        return {};
+    };
+    dialog.showProgressPage();
+    EXPECT_EQ(tip(), "Cancel: Stop the export (Esc)");
+    dialog.reportComplete(true, "Done.");
+    EXPECT_EQ(tip(), "Close: Close this window (Esc)");
+    dialog.showProgressPage();
+    EXPECT_EQ(tip(), "Cancel: Stop the export (Esc)");
+}
+
+TEST(ExportAudioDialogTest, AFinishedExportSaysHowLoudTheFileIs) {
+    auto dialog = makeDialog();
+    dialog.showProgressPage();
+    auto& label = dialog.getLoudnessLabelForTest();
+    EXPECT_FALSE(label.isVisible()) << "nothing to say while it renders";
+
+    BounceResult result;
+    result.ok = true;
+    result.integratedLufs = -14.23f;
+    dialog.reportComplete(result);
+    EXPECT_TRUE(label.isVisible());
+    EXPECT_EQ(label.getText(), "Loudness: -14.2 LUFS");
+    EXPECT_FALSE(label.getTooltip().isEmpty());
+    EXPECT_TRUE(dialog.getProgressPageForTest().getLocalBounds().contains(label.getBounds()));
+    for (auto* sibling : dialog.getProgressPageForTest().getChildren())
+        EXPECT_TRUE(sibling == &label || !sibling->getBounds().intersects(label.getBounds()));
+
+    result.integratedLufs.reset();
+    dialog.reportComplete(result);
+    EXPECT_EQ(label.getText(), "Loudness: too quiet or too short to measure");
+
+    dialog.showProgressPage();
+    EXPECT_FALSE(label.isVisible()) << "a new export starts without the last one's number";
+}
+
+TEST(ExportAudioDialogTest, AFailedOrStemExportShowsNoLoudness) {
+    auto dialog = makeDialog();
+    dialog.showProgressPage();
+    BounceResult failed;
+    failed.integratedLufs = -10.0f;
+    dialog.reportComplete(failed);
+    EXPECT_FALSE(dialog.getLoudnessLabelForTest().isVisible());
+
+    auto stems = makeStemsDialog();
+    stems.showProgressPage();
+    stems.reportComplete(true, "Exported 3 stem(s)");
+    EXPECT_FALSE(stems.getLoudnessLabelForTest().isVisible());
+}
+
 TEST(ExportAudioDialogTest, CancelChoiceDoesNotFireOnExport) {
     auto dialog = makeDialog();
     const auto file = synth::test::uniqueTempFile("ExportAudioDialogTest_Cancel.wav");

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "UI/Layout/DetachablePanelHost/DetachedPanelWindow.h"
-#include "UI/Layout/DetachablePanelHost/DockBackButton.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -16,6 +15,7 @@ class ShortcutManager;
 namespace synth::ui {
 
 class CanvasToolbar;
+class DockBackButton;
 
 class CanvasWindowController {
 public:
@@ -50,7 +50,7 @@ public:
 
     // ---- Testing hooks ----
     DetachedPanelWindow* getWindowForTest() const noexcept { return window_.get(); }
-    DockBackButton& getDockBackButtonForTest() noexcept { return dockBackButton_; }
+    DockBackButton& getDockBackButtonForTest() noexcept { return *dockBackButton_; }
     int getDropRaiseCountForTest() const noexcept { return dropRaiseCount_; }
 
 private:
@@ -61,7 +61,7 @@ private:
     juce::ApplicationProperties* appProperties_ = nullptr;
     synth::theme::AppLookAndFeel* lookAndFeel_ = nullptr;
     ShortcutManager* shortcutManager_ = nullptr;
-    DockBackButton dockBackButton_;
+    std::unique_ptr<DockBackButton> dockBackButton_;
     bool createsNativeWindows_ = false;
     bool editsBlocked_ = false;
     int dropRaiseCount_ = 0;

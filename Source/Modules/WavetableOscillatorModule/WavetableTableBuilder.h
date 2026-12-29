@@ -14,7 +14,14 @@
 #include <memory>
 #include <vector>
 
+namespace synth::shapes {
+class ShapeFormula;
+}
+
 namespace wavetable {
+
+class PendingFormulaTable; // WavetableFormulaTable.h
+struct DrawnTable;         // DrawnTable.h
 
 // -------------------------------------------------------------------------
 // Mip geometry

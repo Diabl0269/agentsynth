@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../../Graph/ModuleComponent/ModuleComponentTestFixture.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "Modules/LFOModule.h"
 #include "ShapeEditorTestHelpers.h"
 #include "UI/Graph/CardBody/CardBody.h"

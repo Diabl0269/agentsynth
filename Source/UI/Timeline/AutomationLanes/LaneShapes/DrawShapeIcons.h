@@ -15,4 +15,7 @@ juce::Path drawShapeIconPath(DrawShape shape);
 void paintDrawShapeIcon(juce::Graphics& g, DrawShape shape, juce::Rectangle<float> area, juce::Colour colour,
                         float alpha = 1.0f);
 
+/** The kDrawYourOwn row of a plain pop-up menu, with its pencil; `ink` is the menu's text colour. */
+juce::PopupMenu::Item drawYourOwnItem(int itemId, juce::Colour ink);
+
 } // namespace synth::ui

@@ -104,7 +104,7 @@ public:
         smoothedDepth.setTargetValue(*depthParam);
         smoothedCentreFreq.setTargetValue(*centreFreqParam);
 
-        float rate = juce::jlimit(0.1f, 20.0f, smoothedRate.getCurrentValue() + cvRateVal * 10.0f);
+        float rate = juce::jlimit(0.1f, 20.0f, smoothedRate.getCurrentValue() + cvRateVal * kRateHzPerCv);
         float depth = juce::jlimit(0.0f, 1.0f, smoothedDepth.getCurrentValue() + cvDepthVal);
 
         phaser.setRate(rate);
@@ -150,6 +150,8 @@ public:
 
     // Level and Pan are appended last and reached through their knobs; paramId binds each jack to its knob ("Rate" is
     // the jack label, "Rate" the knob) so the card rings it and accepts a cable dropped on it.
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     std::vector<ModulationTarget> getModulationTargets() const override {
         return {{"Rate", 2, "rate"},
                 {"Depth", 3, "depth"},
@@ -167,6 +169,7 @@ public:
     ModuleType getModuleType() const override { return ModuleType::Phaser; }
 
 private:
+    static constexpr float kRateHzPerCv = 10.0f;
     juce::dsp::Phaser<float> phaser;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedRate;

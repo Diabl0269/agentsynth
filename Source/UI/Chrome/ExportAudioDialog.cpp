@@ -3,6 +3,7 @@
 #include "Transport/LameLocator.h"
 #include "UI/Chrome/ExpandingRangeSlider.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Mixer/MixerLoudnessReadouts.h"
 
 namespace synth::ui {
 
@@ -156,6 +157,9 @@ ExportAudioDialog::ExportAudioDialog(double arrangementEndBeat, bool hasLoopRang
     progressPage_.addAndMakeVisible(progressStatusLabel_);
     progressPage_.addAndMakeVisible(progressBar_);
     progressPage_.addAndMakeVisible(progressCancelButton_);
+    progressPage_.addChildComponent(loudnessLabel_);
+    loudnessLabel_.setComponentID("exportLoudness");
+    loudnessLabel_.setTooltip("How loud the whole file sounds. Many streaming services play at about -14 LUFS.");
     progressCancelButton_.onClick = [this] {
         if (onCancelRender)
             onCancelRender();
@@ -205,7 +209,6 @@ void ExportAudioDialog::nameControlsForAccessibility() {
     chooseDestinationButton_.setTooltip("Choose the folder the export is written into");
     exportButton_.setTooltip("Start the export (Return)");
     cancelButton_.setTooltip("Close without exporting (Esc)");
-    progressCancelButton_.setTooltip("Stop the export (Esc)");
 }
 
 void ExportAudioDialog::handleEscapeRequested() {
@@ -453,7 +456,9 @@ void ExportAudioDialog::showProgressPage() {
     progressPageFade_.setShown(true);
     progressStatusLabel_.setText("Bouncing...", juce::dontSendNotification);
     progressValue_ = 0.0;
+    loudnessFade_.setShown(false);
     progressCancelButton_.setButtonText("Cancel");
+    progressCancelButton_.setTooltip("Stop the export (Esc)");
     progressCancelButton_.onClick = [this] {
         if (onCancelRender)
             onCancelRender();
@@ -467,10 +472,23 @@ void ExportAudioDialog::reportComplete(bool ok, const juce::String& message) {
     progressValue_ = 1.0;
     progressStatusLabel_.setText(message, juce::dontSendNotification);
     progressCancelButton_.setButtonText("Close");
+    progressCancelButton_.setTooltip("Close this window (Esc)");
     progressCancelButton_.onClick = [this] {
         if (onRequestClose)
             onRequestClose();
     };
+}
+
+// Stems get no number: each is a part of the mix, and it is the mix that has a loudness to aim for.
+void ExportAudioDialog::reportComplete(const BounceResult& result) {
+    reportComplete(result.ok, result.message);
+    if (!result.ok)
+        return;
+    loudnessLabel_.setText(result.integratedLufs.has_value()
+                               ? "Loudness: " + loudnessText(*result.integratedLufs)
+                               : juce::String("Loudness: too quiet or too short to measure"),
+                           juce::dontSendNotification);
+    loudnessFade_.setShown(true);
 }
 
 void ExportAudioDialog::paint(juce::Graphics& g) { g.fillAll(findColour(juce::ResizableWindow::backgroundColourId)); }
@@ -535,6 +553,8 @@ void ExportAudioDialog::resized() {
         auto area = progressPage_.getLocalBounds().reduced(12);
         progressStatusLabel_.setBounds(area.removeFromTop(40));
         progressBar_.setBounds(area.removeFromTop(24));
+        area.removeFromTop(6);
+        loudnessLabel_.setBounds(area.removeFromTop(24));
         progressCancelButton_.setBounds(area.removeFromBottom(28).removeFromRight(90));
     }
 }

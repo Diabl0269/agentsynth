@@ -5,6 +5,8 @@
 #include "UI/Timeline/AutomationLanes/LaneShapes/LaneRangeSelection.h"
 #include "UI/Timeline/EditTool.h"
 #include "UI/Timeline/TimelineViewState.h"
+#include <cstdint>
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
@@ -26,7 +28,9 @@ class CycleCountStepper; // CycleCountStepper.h; held by pointer so this header 
 // `]` step it by key, in a drag or between strokes; the preview wave eases into the new count (DrawCountGlide). The
 // count is held to what fits under the lane's point cap, so the count asked is the count drawn. Every edit is ONE
 // TimelineDoc::editBreakpoints call in ONE undo step. The count rides beside the pointer while a box is held
-// (PointerChip); the grid message and the status and note lines stay on the lane. Message thread only.
+// (PointerChip); the grid message and the status and note lines stay on the lane. Noise takes its seed once per
+// stroke, so the preview and the commit draw the same values and `[` `]` keep the values of the steps they keep.
+// Message thread only.
 class AutomationLaneShapeGesture : private juce::Timer {
 public:
     AutomationLaneShapeGesture(AutomationLaneEditor& editor, TimelineViewState& viewState);
@@ -35,6 +39,15 @@ public:
     /** A change of shape drops the chip beside the pointer; the next drag step brings back what then applies. */
     void setDrawShape(DrawShape shape) noexcept;
     DrawShape getDrawShape() const noexcept { return shape_; }
+    /** How far a Noise step eases into its value, 0 (hard steps) to 1. */
+    void setNoiseSmooth(double smooth) noexcept;
+    double getNoiseSmooth() const noexcept { return noiseSmooth_; }
+    /** One cycle of what the Formula shape stamps. */
+    void setFormulaWave(FormulaWave wave) { formulaWave_ = std::move(wave); }
+    const FormulaWave& getFormulaWave() const noexcept { return formulaWave_; }
+    /** The seed the Noise stroke in hand (or the last one) draws with; a new one for every stroke. */
+    std::uint64_t getNoiseSeedForTest() const noexcept { return noiseSeed_; }
+    void setNoiseSeedSourceForTest(std::function<std::uint64_t()> source) { noiseSeedSource_ = std::move(source); }
     /** The shared lane range; non-owning, may be null (no lane ranges then). */
     void setLaneRange(LaneRangeSelection* range) noexcept { laneRange_ = range; }
     const LaneRangeSelection* getLaneRange() const noexcept { return laneRange_; }
@@ -87,6 +100,9 @@ private:
     bool countApplies() const;
     double cycleBeatsFor(double startBeat, double endBeat) const;
     long long pointsKeptOutside(double startBeat, double endBeat) const;
+    long long pointCount(DrawShape shape, double startBeat, double endBeat, double cycleBeats) const;
+    std::vector<synth::AutomationLane::Breakpoint> stampPoints(DrawShape shape, double startBeat, double endBeat,
+                                                               double cycleBeats, double lo, double hi) const;
     int maxCycles(double startBeat, double endBeat) const;
     bool cycleCountClamped(double startBeat, double endBeat) const;
     void setCycles(double span, int cycles, bool over);
@@ -94,6 +110,8 @@ private:
     void updatePointerChip();
     bool stepCount(int delta);
     void showNote(const juce::String& message);
+    void newNoiseSeed();
+    juce::String countText(double count) const;
     double beatsPerBar() const;
     bool commitReplace(double startBeat, double endBeat, std::vector<synth::AutomationLane::Breakpoint> points);
     bool commitStamp(DrawShape shape, double startBeat, double endBeat, double lo, double hi);
@@ -107,6 +125,10 @@ private:
     TimelineViewState& viewState_;
     LaneRangeSelection* laneRange_ = nullptr;
     DrawShape shape_ = DrawShape::Free;
+    double noiseSmooth_ = 0.0;
+    FormulaWave formulaWave_;
+    std::uint64_t noiseSeed_ = 0;
+    std::function<std::uint64_t()> noiseSeedSource_;
     Mode mode_ = Mode::None;
 
     double boxStartBeat_ = 0.0;

@@ -271,7 +271,8 @@ TEST_F(BottomDockResizeTest, TheTimelinePanelHasNoHandleOfItsOwnAndItsTransportB
     EXPECT_EQ(panel.getTransportBarBounds().getY(), 0);
     EXPECT_EQ(panel.getTransportBar().getY(), 0);
     EXPECT_EQ(panel.getTransportBar().getHeight(), panel.getTransportBarBounds().getHeight());
-    EXPECT_EQ(panel.getSnapCombo().getY(), 2) << "the snap combo's own 2 px inset, nothing more";
+    EXPECT_EQ(panel.getSnapCombo().getBounds().getCentreY(), panel.getTransportBarBounds().getCentreY())
+        << "the snap combo stands in the middle of the bar";
 }
 
 // ---- MainComponent owns the height the dock reports ----

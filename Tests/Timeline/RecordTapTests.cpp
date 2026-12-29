@@ -783,6 +783,81 @@ TEST_F(RecordFlowTest, RecordFlowCreatesAudioClip) {
         << "undo removes the clip, not the recording — a separate clean pass owns orphaned files";
 }
 
+// Regression test for FRO3286: undo during an audio take threw the take away without a word.
+TEST_F(RecordFlowTest, UndoDuringAnAudioTakeDoesNotLoseIt) {
+    MainComponent mc(std::make_unique<MockProviderRT>());
+    mc.setSize(1600, 900);
+    quiesceEngine(mc);
+    ASSERT_TRUE(mc.saveProjectForTest(bundleDir));
+
+    auto& doc = mc.getTimelineDoc();
+    const auto track = doc.addTrack(synth::TrackKind::Audio, "Audio 1");
+    ASSERT_TRUE(doc.setTrackAudioInput(track, {synth::AudioInputChoice::Kind::WholeMix}));
+    ASSERT_TRUE(doc.setTrackArmed(track, true));
+    mc.getUndoManager().clearUndoHistory();
+
+    auto& bar = mc.getTimelinePanel().getTransportBar();
+    bar.getRecordButton().onClick();
+    auto* tap = findTapIn(mc.getAudioEngine().getGraph());
+    ASSERT_NE(tap, nullptr);
+    ASSERT_TRUE(tap->isCapturing());
+    juce::AudioBuffer<float> buffer(2, kBlockSize);
+    juce::MidiBuffer midi;
+    for (int block = 0; block < 8; ++block) {
+        fillWithRamp(buffer, (juce::int64)block * kBlockSize);
+        tap->processBlock(buffer, midi);
+        mc.getAudioEngine().getTransport().tick(kBlockSize);
+    }
+
+    mc.simulateUndoClick(); // may remove the tap: `tap` must not be used past here
+    if (mc.isRecordingActiveForTest())
+        bar.getRecordButton().onClick();
+
+    const auto* recorded = doc.getTrack(track);
+    ASSERT_NE(recorded, nullptr);
+    EXPECT_EQ(recorded->clips.size(), 1u) << "the recorded audio must still be in the project";
+}
+
+// Regression test for FRO3286: undo during a MIDI take removed its track and the notes were lost.
+TEST_F(RecordFlowTest, UndoDuringAMidiTakeDoesNotLoseIt) {
+    MainComponent mc(std::make_unique<MockProviderRT>());
+    mc.setSize(1600, 900);
+    quiesceEngine(mc);
+
+    auto& doc = mc.getTimelineDoc();
+    auto& transport = mc.getAudioEngine().getTransport();
+    auto& recorder = mc.getMidiRecorderForTest();
+    synth::TrackId track;
+    ASSERT_TRUE(mc.getUndoManager().recordTimelineChange(
+        doc, [&] { track = doc.addTrack(synth::TrackKind::Midi, "Track 1"); }));
+    ASSERT_TRUE(doc.setTrackArmed(track, true));
+
+    auto& bar = mc.getTimelinePanel().getTransportBar();
+    bar.getRecordButton().onClick();
+    ASSERT_TRUE(recorder.isRecording());
+    transport.tick(512);
+    {
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100), 10);
+        recorder.captureBlock(midi, transport.tick(512));
+    }
+    {
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOff(1, 60), 20);
+        recorder.captureBlock(midi, transport.tick(512));
+    }
+
+    mc.simulateUndoClick();
+    if (mc.isRecordingActiveForTest())
+        bar.getRecordButton().onClick();
+
+    std::size_t notes = 0;
+    for (const auto& each : doc.getTracks())
+        for (const auto& clip : each.clips)
+            notes += clip.notes.size();
+    EXPECT_EQ(notes, 1u) << "the played note must still be in the project";
+}
+
 // ============================================================================
 // 8. The MIDI path is unaffected
 // ============================================================================

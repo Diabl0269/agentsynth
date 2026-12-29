@@ -9,6 +9,9 @@
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Timeline/SplitPreviewLine.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "Modules/RecordTapModule.h"
@@ -48,11 +51,12 @@ using namespace detail;
 // computing them separately is how a drawn affordance drifts from the one a test pins (the same
 // reasoning GraphEditor::buildVisibleCables() states).
 juce::Rectangle<int> TimelineClipLaneArea::dragGhostRectFor(const TimelineRowLayout& layout,
-                                                            const DragOrigin& origin) const {
+                                                            const ClipDragOrigin& origin) const {
     // Drawn at the length the drop commits: the whole clip, because Option (the copy) makes the section it lands in
     // longer to hold it (TimelineDoc::growSectionsToFit); only a plain move is cut back to its section's end.
     const double start = origin.originalStart + previewDeltaBeats_;
-    return computeClipRect(viewState_, layout, origin.trackIndex + previewRowDelta_, start, origin.lengthBeats);
+    return computeClipRect(viewState_, layout, steppedRow(layout, origin.row, previewRowDelta_), start,
+                           origin.lengthBeats);
 }
 
 float TimelineClipLaneArea::getCopyGhostFadeForTest() const noexcept { return copyGhostFade_->value(); }
@@ -102,9 +106,9 @@ void TimelineClipLaneArea::paintDragGhosts(juce::Graphics& g) {
         // that vanished mid-drag, so an out-of-range index still paints something rather than
         // reading tracks[] out of bounds.
         juce::Colour base = juce::Colours::white;
-        if (juce::isPositiveAndBelow(origin.trackIndex, (int)tracks.size())) {
-            const auto& track = tracks[(std::size_t)origin.trackIndex];
-            base = drawnTrackColour(track, origin.trackIndex, clipColours_->muteStates.trackMuted(track.id));
+        if (juce::isPositiveAndBelow(origin.row.track, (int)tracks.size())) {
+            const auto& track = tracks[(std::size_t)origin.row.track];
+            base = drawnTrackColour(track, origin.row.track, clipColours_->muteStates.trackMuted(track.id));
         }
 
         const auto body = paintableRect(rect, g.getClipBounds()).toFloat().reduced(1.0f);
@@ -146,9 +150,7 @@ void TimelineClipLaneArea::paintSplitPreview(juce::Graphics& g) {
     // accent instead of a flat white literal.
     const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
 
-    const float x = (float)bounds.getCentreX();
-    g.setColour(accent.withAlpha(0.9f));
-    g.drawLine(x, (float)bounds.getY(), x, (float)bounds.getBottom(), 1.0f);
+    splitpreview::paint(g, bounds, accent);
 }
 
 //==============================================================================
@@ -268,8 +270,8 @@ void TimelineClipLaneArea::updateLiveRecordings(const std::vector<LiveRecordingI
                 info.copyPeaks(strip.peaks, strip.rms);
             else
                 info.tap->copyLivePeaks(strip.peaks, &strip.rms);
-            strip.rect = computeClipRect(viewState_, getRowLayout(), (int)(found - tracks.begin()), info.punchBeat,
-                                         std::max(0.0, info.currentBeat - info.punchBeat));
+            strip.rect = computeClipRect(viewState_, getRowLayout(), rowRefOf(*doc_, {info.track, info.lane}),
+                                         info.punchBeat, std::max(0.0, info.currentBeat - info.punchBeat));
             next.push_back(std::move(strip));
         }
     }
@@ -339,13 +341,14 @@ void TimelineClipLaneArea::paintAutomationRows(juce::Graphics& g, const Timeline
     const int scroll = (int)std::llround(viewState_.trackScrollY);
     const auto& tracks = doc_->getTracks();
     for (int i = 0; i < (int)tracks.size(); ++i) {
-        const auto row = rowBounds(layout, i);
+        auto row = rowBounds(layout, i);
         if (tracks[(size_t)i].kind == synth::TrackKind::Automation) {
             g.setColour(sectionBg);
             g.fillRect(row);
         } else if (tracks[(size_t)i].kind == synth::TrackKind::Folder) {
             // A folder row holds no clips of its own: it shows its members' content, a lane each in its own colour
             // (FolderRowPreview.h), with the clips' drawn colours so a member's mute dims and fades its lane.
+            row = clipGlide_->drawnAt(-tracks[(size_t)i].id.value, row.toFloat()).toNearestInt(); // with its header
             g.setColour(sectionBg);
             g.fillRect(row);
             FolderPreviewSource source;

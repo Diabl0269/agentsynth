@@ -4,6 +4,7 @@
 #include "UI/Layout/SearchMatch.h"
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -77,26 +78,7 @@ public:
         layoutRowColumn();
     }
 
-    // Paints an OPAQUE themed panel — surface fill, 1px border — rather than relying on
-    // juce::CallOutBox's own (semi-transparent, unthemed-when-parentless) bubble background.
-    void paint(juce::Graphics& g) override {
-        juce::Colour bg = juce::Colours::darkgrey.darker(0.4f);
-        juce::Colour border = juce::Colours::grey.darker();
-        float radius = 6.0f;
-
-        if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel())) {
-            const auto& c = lf->getTheme().colors;
-            bg = c.surface;
-            border = c.border;
-            radius = lf->getTheme().metrics.cornerRadius;
-        }
-
-        auto bounds = getLocalBounds().toFloat();
-        g.setColour(bg);
-        g.fillRoundedRectangle(bounds, radius);
-        g.setColour(border);
-        g.drawRoundedRectangle(bounds.reduced(0.5f), radius, 1.0f);
-    }
+    void paint(juce::Graphics& g) override { synth::theme::fillPopoverContent(g, *this); }
 
     // Re-resolves every cached colour (search field + every row) against whatever LookAndFeel is
     // active now — a theme switch, or this popup finally being parented under one, must not leave
@@ -470,8 +452,8 @@ private:
         juce::Colour tick = juce::Colours::lightblue;
         juce::Colour tickOff = juce::Colours::grey;
 
-        if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel())) {
-            const auto& c = lf->getTheme().colors;
+        if (dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()) != nullptr) {
+            const auto& c = synth::theme::themeOf(*this).colors;
             text = c.textPrimary;
             muted = c.textMuted;
             tick = c.accent;

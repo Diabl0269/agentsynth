@@ -1,5 +1,6 @@
 // The song steps wire format: NDJSON lines cut from arbitrary reads, each event kind, a plan reply, and the build
 // model the build card reads (running -> fixing -> done or skipped, and the progress count).
+#include "AI/SongSteps/LineSplitter.h"
 #include "AI/SongSteps/SongSteps.h"
 #include <gtest/gtest.h>
 

@@ -8,7 +8,10 @@
 #include "PolarityMarks.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyHost.h"
+#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
+#include "UI/Layout/KeyGlide/SliderValueGlide.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <algorithm>
 #include <cmath>
@@ -18,15 +21,38 @@ namespace synth {
 
 namespace cm = ui::control_motion;
 
+namespace {
+
+// A picture that fades out where it stands, over what took its place.
+class FadeGhost : public juce::Component {
+public:
+    FadeGhost(juce::Image image, juce::Rectangle<int> bounds)
+        : image_(std::move(image)) {
+        setBounds(bounds);
+        setInterceptsMouseClicks(false, false);
+    }
+    void paint(juce::Graphics& g) override { g.drawImage(image_, getLocalBounds().toFloat()); }
+
+private:
+    juce::Image image_;
+};
+
+} // namespace
+
 // One change of controls: its ghosts shrink, then its arrivals grow, on a clock that starts at `startMs`.
 struct SwapMotion::Wave {
     Wave(juce::Component& card, std::vector<Departure> leaving, std::vector<Arrival> arriving, double start)
         : card_(card)
         , arriving_(std::move(arriving))
-        , hasLeaving_(!leaving.empty())
+        , hasLeaving_(std::any_of(leaving.begin(), leaving.end(), [](const Departure& d) { return !d.fade; }))
         , hasArriving_(!arriving_.empty())
         , startMs_(start) {
         for (auto& departure : leaving) {
+            if (departure.fade) {
+                auto* fading = fades_.add(new FadeGhost(std::move(departure.image), departure.rect));
+                card_.addAndMakeVisible(fading);
+                continue;
+            }
             auto* ghost = ghosts_.add(new cm::ShrinkGhost(std::move(departure.image), departure.rect,
                                                           departure.axis.value_or(cm::axisFor(departure.rect)), false));
             card_.addAndMakeVisible(ghost);
@@ -53,6 +79,10 @@ struct SwapMotion::Wave {
             return 0.0;
         return ridesContainer() ? containerMs_ : cm::kGrowMs;
     }
+
+    double fadeMs() const noexcept { return fades_.isEmpty() ? 0.0 : cm::kGrowMs; }
+
+    double lengthMs() const noexcept { return std::max(shrinkMs() + growMs(), fadeMs()); }
 
     bool holdsHidden(const juce::Component& component) const {
         if (growing_)
@@ -88,6 +118,9 @@ struct SwapMotion::Wave {
     // phase there is spans the glide and takes its ease. True once it has run its length.
     bool step(double elapsedMs) {
         elapsedMs -= startMs_;
+        const bool fading = elapsedMs < fadeMs();
+        for (auto* ghost : fades_)
+            ghost->setAlpha(fading ? 1.0f - ui::easeOutCubic((float)juce::jmax(0.0, elapsedMs / fadeMs())) : 0.0f);
         const double shrink = shrinkMs();
         if (elapsedMs < shrink) {
             float t = (float)(elapsedMs / shrink);
@@ -110,7 +143,7 @@ struct SwapMotion::Wave {
         const double grow = growMs();
         const float t = grow <= 0.0 ? 1.0f : (float)juce::jlimit(0.0, 1.0, (elapsedMs - shrink) / grow);
         if (t >= 1.0f)
-            return true;
+            return !fading;
         const float scale = ridesContainer() ? ui::easeOutCubic(t) : cm::growScale(t);
         for (const auto& arrival : arriving_) {
             const auto cellAxis = cm::axisFor(arrival.rect);
@@ -124,6 +157,7 @@ struct SwapMotion::Wave {
     }
 
     void land() {
+        fades_.clear();
         ghosts_.clear();
         for (const auto& arrival : arriving_)
             for (auto* part : {arrival.widget.getComponent(), arrival.label.getComponent()})
@@ -135,6 +169,7 @@ struct SwapMotion::Wave {
     juce::Component& card_;
     std::vector<Arrival> arriving_;
     juce::OwnedArray<cm::ShrinkGhost> ghosts_;
+    juce::OwnedArray<FadeGhost> fades_;
     bool hasLeaving_ = false;
     bool hasArriving_ = false;
     double containerMs_ = 0.0;
@@ -156,7 +191,7 @@ SwapMotion::~SwapMotion() {
 double SwapMotion::endMs() const {
     double end = 0.0;
     for (const auto& wave : waves_)
-        end = std::max(end, wave->startMs_ + wave->shrinkMs() + wave->growMs());
+        end = std::max(end, wave->startMs_ + wave->lengthMs());
     return end;
 }
 
@@ -192,6 +227,10 @@ bool SwapMotion::canRetarget() const {
 
 void SwapMotion::add(std::vector<Departure> leaving, std::vector<Arrival> arriving, double containerMs) {
     const double now = nowMs();
+    const bool fadesAgain = std::any_of(leaving.begin(), leaving.end(), [](const Departure& d) { return d.fade; });
+    for (auto& wave : waves_)
+        if (fadesAgain)
+            wave->fades_.clear(); // the new picture was taken with the older one on it
     for (auto& wave : waves_)
         wave->release([&](const Arrival& old) {
             auto* widget = old.widget.getComponent();
@@ -275,7 +314,6 @@ juce::Rectangle<int> cellOf(const CardBodyItem& item) {
         rect = rect.getUnion(item.label->getBounds());
     return rect;
 }
-
 } // namespace
 
 CardBody::~CardBody() { *widgetsAlive_ = false; }
@@ -315,10 +353,41 @@ bool CardBody::isSwapGoverned(int item) const {
 // Before a re-read: the cell and visibility of every governed control.
 CardBody::SwapSnapshot CardBody::snapshotForSwap() const {
     SwapSnapshot snapshot;
+    snapshot.width = laidOutWidth_;
+    snapshot.ride = rideDx_;
     for (int i = 0; i < (int)plan_.items.size(); ++i)
         if (isSwapGoverned(i) && plan_.items[(size_t)i].widget->isVisible())
             snapshot.shown.push_back({i, cellOf(plan_.items[(size_t)i]), {}, {}, {}, {}});
     return snapshot;
+}
+
+bool CardBody::movedSince(const SwapSnapshot& snapshot, const SwapSnapshot::Part& part) const {
+    const auto& item = plan_.items[(size_t)part.item];
+    const auto now = cellOf(item);
+    if (item.section < 0 || (size_t)item.section >= plan_.sections.size())
+        return synth::cardbody::movedCell(part.rect, now);
+    const auto& section = plan_.sections[(size_t)item.section];
+    if (!section.outLane && !section.mode)
+        return synth::cardbody::movedCell(part.rect, now);
+    // Compared as laid out: a gliding card moves these with its edge (CardBodyRide.cpp), which is not a swap.
+    const int grown = laidOutWidth_ - snapshot.width;
+    if (section.mode && plan_.isModeSelector(part.item)) // on the left: the ride narrows it instead
+        return synth::cardbody::movedCell(part.rect.withWidth(part.rect.getWidth() - snapshot.ride + grown),
+                                          now.withWidth(now.getWidth() - rideDx_));
+    return synth::cardbody::movedCell(part.rect.translated(grown - snapshot.ride, 0), now.translated(-rideDx_, 0));
+}
+
+bool CardBody::underRidingLane(const SwapSnapshot& snapshot, juce::Rectangle<int> cell) const {
+    const int grown = laidOutWidth_ - snapshot.width;
+    if (grown <= 0)
+        return false;
+    for (const auto& section : plan_.sections)
+        if (section.outLane)
+            for (int index : section.items)
+                if (auto* widget = plan_.items[(size_t)index].widget; widget != nullptr && widget->isVisible())
+                    if (cell.getRight() > widget->getX() - rideDx_ - grown)
+                        return true;
+    return false;
 }
 
 // After the re-read has changed which controls show, and before the card shows it: a picture of each control
@@ -329,6 +398,15 @@ void CardBody::pictureLeavingControls(SwapSnapshot& snapshot) const {
         const bool stays = plan_.isOnCard(part.item) && item.shown;
         if (stays && item.alsoIn.empty())
             continue;
+        // A length knob's cell also gets the picture of what a flip changes: the number and the picker under it.
+        if (auto* knob = dynamic_cast<ui::CardKnobSlider*>(item.widget);
+            knob != nullptr && cardBodyFeelRoom(plan_, item.swapGroup, part.item) > 0 && knob->valueBox() != nullptr) {
+            const auto box = knob->valueBox()->getBounds() + knob->getPosition();
+            part.readoutRect =
+                box.withBottom(knob->getBottom() + ui::NoteLengthKnob::kPickerGap + ui::NoteLengthKnob::kPickerHeight);
+            part.readoutImage = host_->hostComponent().createComponentSnapshot(part.readoutRect, true, 2.0f);
+            part.drawn = ui::drawnProportionOf(*knob);
+        }
         part.widgetRect = item.widget->getBounds();
         part.image = host_->hostComponent().createComponentSnapshot(part.widgetRect, true, 2.0f);
         if (item.label != nullptr && item.label->isVisible()) {
@@ -338,24 +416,53 @@ void CardBody::pictureLeavingControls(SwapSnapshot& snapshot) const {
     }
 }
 
+int CardBody::knobTakingOver(const SwapSnapshot::Part& part) const {
+    const auto& item = plan_.items[(size_t)part.item];
+    if (part.readoutImage.isNull() || item.swapGroup < 0 || (item.shown && item.widget->isVisible()))
+        return -1;
+    for (int member : plan_.swapGroups[(size_t)item.swapGroup].members) {
+        const auto& other = plan_.items[(size_t)member];
+        if (member != part.item && other.shown && plan_.isOnCard(member) && other.widget != nullptr &&
+            other.widget->isVisible() && dynamic_cast<ui::CardKnobSlider*>(other.widget) != nullptr &&
+            cellOf(other) == part.rect)
+            return member;
+    }
+    return -1;
+}
+
 // After the card has laid out: the controls that left or moved leave as ghosts, the ones that arrived or
 // moved arrive grown. Nothing runs when the card changed height at once (a mode switch the card makes whole); when
 // it glides to its new height (`containerMs`, the Macros count) the controls ride the glide.
 void CardBody::startSwapMotion(SwapSnapshot& snapshot, double containerMs) {
     std::vector<SwapMotion::Departure> leaving;
     std::vector<SwapMotion::Arrival> arriving;
+    std::vector<int> takenOver; // knobs that stay put and only change what they say
     for (const auto& part : snapshot.shown) {
         const auto& item = plan_.items[(size_t)part.item];
+        if (const int next = knobTakingOver(part); next >= 0) {
+            // The dial stays: its pointer glides to the new value, the number and S | T | D cross-fade.
+            SwapMotion::Departure readout{part.readoutImage, part.readoutRect};
+            readout.fade = true;
+            leaving.push_back(std::move(readout));
+            takenOver.push_back(next);
+            if (auto* knob = dynamic_cast<ui::CardKnobSlider*>(plan_.items[(size_t)next].widget);
+                knob != nullptr && knob->valueGlide() != nullptr) {
+                knob->valueGlide()->forceAnimateForTest(forceAnimateForTest_ || animateSwapOffScreenForTest());
+                knob->valueGlide()->glideFrom(part.drawn);
+            }
+            continue;
+        }
         const bool nowShown = item.widget->isVisible() && plan_.isOnCard(part.item) && item.shown;
         const auto now = cellOf(item);
-        if (!nowShown || now != part.rect) {
+        const bool moved = movedSince(snapshot, part);
+        if (!nowShown || moved) {
             const auto axis = cm::axisFor(part.rect);
             if (!part.image.isNull())
                 leaving.push_back({part.image, part.widgetRect, axis});
             if (!part.captionImage.isNull())
                 leaving.push_back({part.captionImage, part.captionRect, axis});
         }
-        if (nowShown && now != part.rect)
+        if (nowShown && moved)
             arriving.push_back({item.widget, item.label, now});
     }
     for (int i = 0; i < (int)plan_.items.size(); ++i) {
@@ -364,7 +471,10 @@ void CardBody::startSwapMotion(SwapSnapshot& snapshot, double containerMs) {
         const auto& item = plan_.items[(size_t)i];
         const bool wasShown =
             std::any_of(snapshot.shown.begin(), snapshot.shown.end(), [i](const auto& part) { return part.item == i; });
-        if (!wasShown && item.widget->isVisible())
+        // Under the riding lane the edge itself reveals it (CardBodyRide.cpp): a picture growing there would
+        // sit on top of the lane.
+        if (!wasShown && item.widget->isVisible() && !(containerMs > 0.0 && underRidingLane(snapshot, cellOf(item))) &&
+            std::find(takenOver.begin(), takenOver.end(), i) == takenOver.end())
             arriving.push_back({item.widget, item.label, cellOf(item)});
     }
     if (leaving.empty() && arriving.empty())

@@ -7,6 +7,7 @@
 
 #include "ClipRenderDrop.h"
 #include "TimelineClipLaneArea.h"
+#include "TimelineClipLaneInternal.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include "UI/Timeline/SectionCapMessages.h"
 #include "UI/Timeline/SectionLimitHint.h"
@@ -38,7 +39,7 @@ std::optional<synth::ClipEdgeResult> TimelineClipLaneArea::resizePreviewFor(cons
         return std::nullopt;
     const auto edge = left ? synth::ClipEdge::Left : synth::ClipEdge::Right;
     auto result = synth::clipEdgeResult(*active, edge, dragSizingMode(), left ? previewStart_ : active->startBeat,
-                                        previewLength_);
+                                        previewLength_, &detail::songTempo(transport_));
     if (clip.id == active->id)
         return result;
 

@@ -20,6 +20,7 @@ constexpr int kToggleGap = 2;
 constexpr int kRightPad = 4;
 constexpr float kDimmedAlpha = 0.45f;
 constexpr int kNameLeft = kDotLeft + kDotDiameter + 6;
+constexpr int kNameInset = 4;  // the focus ring clears the first letter
 constexpr int kNameRowGap = 1; // the name buttons of two rows never touch
 
 // The drum's name as a button: it draws the text itself (accent colour while selected) and the focus ring.
@@ -32,10 +33,13 @@ public:
     }
 
     float alpha = 1.0f;
+    std::function<void()> onPress;
     std::function<void(juce::Point<int>)> onContextMenu;
 
     // A right-click opens the row's menu instead of pressing the button (which would select the row).
     void mouseDown(const juce::MouseEvent& e) override {
+        if (onPress)
+            onPress();
         if (!e.mods.isPopupMenu())
             juce::Button::mouseDown(e);
         else if (onContextMenu)
@@ -50,7 +54,8 @@ public:
         const auto& theme = synth::theme::themeOf(*this);
         g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain));
         g.setColour((getToggleState() ? theme.colors.accent : theme.colors.textPrimary).withAlpha(alpha));
-        g.drawText(getButtonText(), getLocalBounds(), juce::Justification::centredLeft, true);
+        g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(kNameInset), juce::Justification::centredLeft,
+                   true);
         if (hasKeyboardFocus(false))
             paintFocusRing(g, getLocalBounds().toFloat(), *this, theme.metrics.cornerRadiusSmall);
     }
@@ -149,6 +154,10 @@ DrumRowLabels::Controls& DrumRowLabels::controlsFor(const DrumLane& lane) {
     const int pitch = lane.pitch;
     controls.name->setComponentID("drumRowName" + juce::String(pitch));
     controls.name->setTitle(lane.name + " row");
+    static_cast<NameButton&>(*controls.name).onPress = [this, pitch] {
+        if (onRowPressed)
+            onRowPressed(pitch);
+    };
     static_cast<NameButton&>(*controls.name).onContextMenu = [this, pitch](juce::Point<int> p) {
         if (onRowContextMenu)
             onRowContextMenu(pitch, p);
@@ -217,6 +226,18 @@ juce::Button* DrumRowLabels::getNameButton(int pitch) const {
     return it == controls_.end() ? nullptr : it->second.name.get();
 }
 
+std::optional<DrumRowLabels::ControlRef> DrumRowLabels::controlOf(const juce::Component* component) const {
+    for (const auto& [pitch, controls] : controls_)
+        for (int column = 0; column < 3; ++column)
+            if (component != nullptr && getControl(pitch, column) == component)
+                return ControlRef{pitch, column};
+    return std::nullopt;
+}
+
+juce::Button* DrumRowLabels::getControl(int pitch, int column) const {
+    return column == 0 ? getNameButton(pitch) : column == 1 ? getMuteButton(pitch) : getSoloButton(pitch);
+}
+
 void DrumRowLabels::layoutControls() {
     for (const auto& row : rows_) {
         auto& controls = controls_[row.lane.pitch];
@@ -232,7 +253,7 @@ void DrumRowLabels::layoutControls() {
         controls.mute->setVisible(whole);
         controls.solo->setVisible(whole);
         const auto nameArea = juce::Rectangle<int>(0, row.top, getWidth(), row.height)
-                                  .withTrimmedLeft(kNameLeft)
+                                  .withTrimmedLeft(kNameLeft - kNameInset)
                                   .withTrimmedRight(2 * kToggleWidth + kToggleGap + kRightPad + 2)
                                   .withTrimmedBottom(kNameRowGap);
         controls.name->setBounds(nameArea);

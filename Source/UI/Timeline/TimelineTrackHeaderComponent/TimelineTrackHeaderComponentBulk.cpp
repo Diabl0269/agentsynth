@@ -1,8 +1,10 @@
-// Concern: M and S on a track row when several tracks are selected -- the single-track toggle for the clicked row,
-// then every other selected track made to take the state it ended in, as ONE undo step.
+// Concern: M, S, Arm and Monitor on a track row when several tracks are selected, as ONE undo step: the clicked row's
+// new state for every selected track, or (the Settings choice) a press on the clicked track alone and a key flipping
+// each selected track.
 #include "TimelineTrackHeaderComponent.h"
 #include "TimelineTrackHeaderInternal.h"
 #include "UI/Assistant/AskSynthyMenu.h"
+#include "UI/Timeline/TrackSwitches.h"
 
 namespace synth::ui {
 
@@ -10,6 +12,20 @@ namespace {
 const juce::KeyPress kCopyTracksKey('c', juce::ModifierKeys::commandModifier, 0);
 const juce::KeyPress kPasteTracksKey('v', juce::ModifierKeys::commandModifier, 0);
 const juce::KeyPress kSelectAllTracksKey('a', juce::ModifierKeys::commandModifier, 0);
+
+// `apply` on every target, as one undo step when there is more than one.
+template <typename Apply>
+void onEachTarget(TrackHeaderHost* host, const std::vector<synth::TrackId>& targets, const Apply& apply) {
+    if (targets.size() < 2) {
+        for (const auto id : targets)
+            apply(id);
+        return;
+    }
+    host->performTrackGroupEdit([&] {
+        for (const auto id : targets)
+            apply(id);
+    });
+}
 } // namespace
 
 // Cmd+A, Cmd+C / Cmd+V on a row whose track is one of several selected / with tracks copied: the track clipboard
@@ -26,7 +42,7 @@ bool TimelineTrackHeaderComponent::handleTrackClipboardKey(const juce::KeyPress&
     if (host_ == nullptr)
         return false;
     if (matchesAction(key, "timelineCopyFocusedTracks", kCopyTracksKey)) {
-        const auto targets = bulkTargets();
+        const auto targets = bulkTargets(true);
         if (targets.size() > 1) {
             host_->copyTracks(targets);
             return true;
@@ -39,75 +55,46 @@ bool TimelineTrackHeaderComponent::handleTrackClipboardKey(const juce::KeyPress&
     return false;
 }
 
-std::vector<synth::TrackId> TimelineTrackHeaderComponent::bulkTargets() const {
-    return host_ != nullptr ? host_->tracksActedOnBy(trackId_) : std::vector<synth::TrackId>{trackId_};
+std::vector<synth::TrackId> TimelineTrackHeaderComponent::bulkTargets(bool fromKey) const {
+    if (host_ == nullptr || (!fromKey && host_->trackButtonsActOnClickedOnly()))
+        return {trackId_};
+    return host_->tracksActedOnBy(trackId_);
 }
 
-bool TimelineTrackHeaderComponent::isMutedNow(synth::TrackId id) const {
-    if (auto* link = linkSurface())
-        if (const auto linked = link->linkedChannelMuted(id))
-            return *linked;
-    const auto* t = doc_.getTrack(id);
-    return t != nullptr && t->muted;
-}
-
-bool TimelineTrackHeaderComponent::isSoloedNow(synth::TrackId id) const {
-    if (auto* link = linkSurface())
-        if (const auto linked = link->linkedChannelSoloed(id))
-            return *linked;
-    const auto* t = doc_.getTrack(id);
-    return t != nullptr && t->soloed;
-}
-
-// A linked track's M is its channel strip's mute (one stored mute, docs/mixer/mixer.md), anything else is the doc's.
-void TimelineTrackHeaderComponent::setOtherTrackMuted(synth::TrackId id, bool muted) {
-    if (isMutedNow(id) == muted)
-        return;
-    if (auto* link = linkSurface(); link != nullptr && link->linkedChannelMuted(id).has_value()) {
-        link->toggleLinkedChannelMuted(id);
-        return;
-    }
-    performEdit([this, id, muted] { doc_.setTrackMuted(id, muted); });
-}
-
-void TimelineTrackHeaderComponent::setOtherTrackSoloed(synth::TrackId id, bool soloed) {
-    if (isSoloedNow(id) == soloed)
-        return;
-    if (auto* link = linkSurface(); link != nullptr && link->linkedChannelSoloed(id).has_value()) {
-        link->toggleLinkedChannelSoloed(id);
-        return;
-    }
-    performEdit([this, id, soloed] { doc_.setTrackSoloed(id, soloed); });
-}
-
-void TimelineTrackHeaderComponent::toggleMuted() {
-    const auto targets = bulkTargets();
+void TimelineTrackHeaderComponent::toggleMuted(bool fromKey) {
+    const auto targets = bulkTargets(fromKey);
     if (targets.size() < 2) {
         toggleMutedOne();
         return;
     }
-    host_->performTrackGroupEdit([this, &targets] {
+    const bool each = host_->trackButtonsActOnClickedOnly();
+    host_->performTrackGroupEdit([this, &targets, each] {
         toggleMutedOne();
-        const bool muted = isMutedNow(trackId_);
+        const bool muted = trackSwitchState(doc_, linkSurface(), trackId_, TrackSwitch::Mute);
         for (const auto id : targets)
             if (id != trackId_)
-                setOtherTrackMuted(id, muted);
+                setTrackSwitch(doc_, linkSurface(), id, TrackSwitch::Mute,
+                               each ? !trackSwitchState(doc_, linkSurface(), id, TrackSwitch::Mute) : muted,
+                               [this](const std::function<void()>& edit) { performEdit(edit); });
     });
     refreshFromDoc(); // a linked strip's state is not a doc change: nothing else tells the rows
 }
 
-void TimelineTrackHeaderComponent::toggleSoloed() {
-    const auto targets = bulkTargets();
+void TimelineTrackHeaderComponent::toggleSoloed(bool fromKey) {
+    const auto targets = bulkTargets(fromKey);
     if (targets.size() < 2) {
         toggleSoloedOne();
         return;
     }
-    host_->performTrackGroupEdit([this, &targets] {
+    const bool each = host_->trackButtonsActOnClickedOnly();
+    host_->performTrackGroupEdit([this, &targets, each] {
         toggleSoloedOne();
-        const bool soloed = isSoloedNow(trackId_);
+        const bool soloed = trackSwitchState(doc_, linkSurface(), trackId_, TrackSwitch::Solo);
         for (const auto id : targets)
             if (id != trackId_)
-                setOtherTrackSoloed(id, soloed);
+                setTrackSwitch(doc_, linkSurface(), id, TrackSwitch::Solo,
+                               each ? !trackSwitchState(doc_, linkSurface(), id, TrackSwitch::Solo) : soloed,
+                               [this](const std::function<void()>& edit) { performEdit(edit); });
     });
     refreshFromDoc();
 }
@@ -140,9 +127,39 @@ void TimelineTrackHeaderComponent::toggleSoloedOne() {
     performEdit([this, next] { doc_.setTrackSoloed(trackId_, next); });
 }
 
+void TimelineTrackHeaderComponent::toggleArmed(bool fromKey) {
+    const auto* t = track();
+    if (t == nullptr || t->kind == synth::TrackKind::Folder)
+        return;
+    const bool next = !t->armed;
+    const bool each = host_ != nullptr && host_->trackButtonsActOnClickedOnly();
+    onEachTarget(host_, bulkTargets(fromKey), [this, next, each](synth::TrackId id) {
+        setTrackSwitch(doc_, nullptr, id, TrackSwitch::Arm,
+                       each ? !trackSwitchState(doc_, nullptr, id, TrackSwitch::Arm) : next,
+                       [this](const std::function<void()>& edit) { performEdit(edit); });
+    });
+}
+
+// Monitor is an audio track's own: other selected kinds are left alone.
+void TimelineTrackHeaderComponent::toggleMonitor(bool fromKey) {
+    const auto* t = track();
+    if (t == nullptr || t->kind != synth::TrackKind::Audio)
+        return;
+    const auto shared = nextMonitorMode(t->monitorMode);
+    const bool each = host_ != nullptr && host_->trackButtonsActOnClickedOnly();
+    onEachTarget(host_, bulkTargets(fromKey), [this, shared, each](synth::TrackId id) {
+        const auto* other = doc_.getTrack(id);
+        if (other == nullptr || other->kind != synth::TrackKind::Audio)
+            return;
+        const auto next = each ? nextMonitorMode(other->monitorMode) : shared;
+        if (other->monitorMode != next)
+            performEdit([this, id, next] { doc_.setTrackMonitorMode(id, next); });
+    });
+}
+
 juce::PopupMenu detail::withAskSynthyItem(TimelineTrackHeaderComponent& header, juce::PopupMenu menu) {
     juce::Component::SafePointer<TimelineTrackHeaderComponent> safe(&header);
-    synth::ui::asksynthy::appendItem(menu, [safe] {
+    synth::ui::asksynthy::appendItem(menu, synth::selectionctx::Kind::tracks, [safe] {
         auto* self = safe.getComponent();
         if (self != nullptr && !self->isSelected() && self->onSelectRequested)
             self->onSelectRequested(juce::ModifierKeys()); // a row outside the selection is asked about alone

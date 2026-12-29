@@ -12,11 +12,14 @@
 #include <bitset>
 #include <cmath>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <memory>
 
 namespace synth::sampler {
 class ChordVoices;
 class GrainCloud;
+class GrainFeed;
 struct GrainSpawn;
+struct ModuleUnison;
 } // namespace synth::sampler
 
 /**
@@ -62,6 +65,11 @@ struct GrainSpawn;
  *   | 16     | Pitch Spread CV   | silent pass-through        |
  *   | 17     | Stereo Spread CV  | silent pass-through        |
  *   | 18     | Scan CV           | silent pass-through        |
+ *   | 19     | Unison CV         | silent pass-through        |
+ *   | 20     | Detune CV         | silent pass-through        |
+ *   | 21     | Blend CV          | silent pass-through        |
+ *   | 22     | Width CV          | silent pass-through        |
+ *   | 23     | Note Glide CV     | silent pass-through        |
  *
  * (*) ignored in Instrument mode (MIDI only). (**) Instrument mode only: read once per block over the knob's span.
  *
@@ -101,7 +109,12 @@ public:
     static constexpr int kPitchSpreadCVCh = 16; // the Granular motion CVs
     static constexpr int kStereoSpreadCVCh = 17;
     static constexpr int kScanCVCh = 18;
-    static constexpr int kNumChannels = 19;
+    static constexpr int kUnisonCVCh = 19; // the unison CVs and Note Glide's, read once per block in every mode
+    static constexpr int kDetuneCVCh = 20;
+    static constexpr int kBlendCVCh = 21;
+    static constexpr int kWidthCVCh = 22;
+    static constexpr int kNoteGlideCVCh = 23;
+    static constexpr int kNumChannels = 24;
 
     // ---- Limits --------------------------------------------------------------
     static constexpr int kMaxGrains = 24; ///< Grains one cloud holds at once; a spawn past it is dropped.
@@ -159,6 +172,7 @@ public:
         addMuteParameter();
         addInstrumentParameters();
         addGranularMotionParameters();
+        addUnisonParameters();
         enableVisualBuffer(true);
     }
 
@@ -204,7 +218,10 @@ public:
     bool loadSampleFile(const juce::File& file, bool fromRestoredState = false) {
         ++fileLoadSerial; // a decode still pending for an earlier file no longer applies
         pendingPath.clear();
-        return installSample(decodeSampleFile(file), fromRestoredState);
+        const bool installed = installSample(decodeSampleFile(file), fromRestoredState);
+        if (!installed && fromRestoredState)
+            missingPath = file.getFullPathName();
+        return installed;
     }
 
     /** Reads `file` into memory; null when it is missing, unreadable or too short. Any thread: it touches no module. */
@@ -250,6 +267,8 @@ public:
 
     /** True while playback is running (a sample is loaded and the gate is open). */
     bool isPlaying() const noexcept { return playingFlag.load(); }
+    /** What the card's grain picture reads (SamplerGrainFeed.h); shared so a view can outlive the module. */
+    std::shared_ptr<synth::sampler::GrainFeed> getGrainFeed() const noexcept { return grainFeed; }
 
     // =========================================================================
     // Instrument mode (message thread only unless noted)
@@ -333,6 +352,7 @@ public:
     // =========================================================================
 
     std::vector<ModulationTarget> getModulationTargets() const override;
+    float cvForModulatedValue(const juce::RangedAudioParameter&, float base, float value) const override;
 
     juce::String getInputPortLabel(int i) const override;
 
@@ -369,6 +389,19 @@ private:
 
     void addInstrumentParameters();
     void addGranularMotionParameters();
+    void addUnisonParameters();
+
+    // ---- Unison and Note Glide (SamplerModuleUnison.cpp) ----
+    /** The knobs after their CV, into `unison`. Call before the outputs are cleared. */
+    void readUnisonInputs(const juce::AudioBuffer<float>& buffer);
+    /** Advances the Sample-mode copies' gains for a block and, in Granular, fills what each new grain copies. */
+    void beginUnisonBlock(SampleBlock& block, int numSamples);
+    /** One frame of the Sample-mode read heads; sets the gate closing when the last one-shot head has ended. */
+    void renderSampleHeads(SampleBlock& block, int i, double increment, double regionStart, double regionEnd,
+                           float& left, float& right);
+    /** `increment` slid towards the newest note by Note Glide; unchanged when nothing is gliding. */
+    double glidedIncrement(double increment);
+    void retargetGlide();
 
     bool loadInstrument(const synth::sampler::InstrumentSource& source) {
         if (!instrumentSlot.load(source))
@@ -393,6 +426,7 @@ private:
                            bool emptyRegion, float& left, float& right);
     void finishSampleBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages,
                            const SampleBlock& block);
+    void publishGrainPicture(const SampleBlock& block, int numSamples);
     void processInstrumentMode(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages);
 
     // ---- Sample publication (SamplerModuleState.cpp) ----
@@ -406,8 +440,10 @@ private:
     /** Updates `heldNotes`/`midiNote` from one message; true for a Note-On (the caller retriggers). */
     bool applyHeldNoteMessage(const juce::MidiMessage& message);
     void onGateRising(float baseStart, float positionCV, float endPosition, bool reverse, int sampleFrames);
-    void advanceForward(double increment, double regionStart, double regionEnd, bool looping, int sampleFrames);
-    void advanceReverse(double increment, double regionStart, double regionEnd, bool looping);
+    /** Each moves a read head by one frame; true when it ran off a region that does not loop. */
+    static bool advanceForward(double& head, double increment, double regionStart, double regionEnd, bool looping,
+                               int sampleFrames);
+    static bool advanceReverse(double& head, double increment, double regionStart, double regionEnd, bool looping);
     void advanceEnvelope();
 
     /** 4-point Catmull-Rom: linear interpolation of a pitched-down sample audibly dulls the top octave. */
@@ -434,12 +470,21 @@ private:
     juce::String loadedPath;                                 // message thread only
     juce::String loadedName;                                 // message thread only
     juce::String pendingPath;                                // message thread only: a deferred decode in flight
-    int fileLoadSerial = 0;                                  // message thread only: bumped by every load request
+    juce::String missingPath; // message thread only: a restored file that would not load; saved until one does
+    int fileLoadSerial = 0;   // message thread only: bumped by every load request
     std::atomic<int> sampleGeneration{0};
+
+    // Deleted where the types are complete, so the header needs only their names.
+    struct GranularDelete {
+        void operator()(synth::sampler::GrainCloud* cloud) const noexcept;
+        void operator()(synth::sampler::ChordVoices* voices) const noexcept;
+        void operator()(synth::sampler::ModuleUnison* unison) const noexcept;
+    };
 
     double currentSampleRate = 44100.0;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedLevel;
-    double playhead = -1.0; // -1 == stopped (Sample mode)
+    double playhead = -1.0;                                               // -1 == stopped (Sample mode)
+    std::unique_ptr<synth::sampler::ModuleUnison, GranularDelete> unison; // made with the parameters
     float envelope = 0.0f;
     float envelopeTarget = 0.0f;
     bool lastGate = false;
@@ -453,12 +498,8 @@ private:
     synth::VoiceCountLatch voiceCountLatch; // the status bar's count; audio thread writes
     std::bitset<128> heldNotes;             // keyed by MIDI note number only, channel-agnostic (mirrors ADSRModule)
 
-    // Deleted where the types are complete, so the header needs only their names.
-    struct GranularDelete {
-        void operator()(synth::sampler::GrainCloud* cloud) const noexcept;
-        void operator()(synth::sampler::ChordVoices* voices) const noexcept;
-    };
     // Made with the parameters, never on the audio thread.
+    std::shared_ptr<synth::sampler::GrainFeed> grainFeed; // births and voice levels for the card's picture
     std::unique_ptr<synth::sampler::GrainCloud, GranularDelete> grainCloud;
     double scanOffset = 0.0;   // frames the single cloud's scan has moved since the note started
     juce::Random random;       // spray draws
@@ -511,6 +552,11 @@ private:
     juce::AudioParameterFloat* scanParam = nullptr;
     juce::AudioParameterChoice* grainShapeParam = nullptr;
     juce::AudioParameterBool* chordsParam = nullptr;
+    juce::AudioParameterInt* unisonParam = nullptr;
+    juce::AudioParameterFloat* detuneParam = nullptr;
+    juce::AudioParameterFloat* blendParam = nullptr;
+    juce::AudioParameterFloat* widthParam = nullptr;
+    juce::AudioParameterFloat* noteGlideParam = nullptr;
 
     synth::sampler::InstrumentPlayer instrumentPlayer; // before the slot, which refers to it
     synth::sampler::InstrumentSlot instrumentSlot{instrumentPlayer, this};

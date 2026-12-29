@@ -4,17 +4,22 @@
 namespace synth::ui {
 
 SidePaneToggleButton::SidePaneToggleButton()
-    : IconButton("Side pane", synth::theme::Glyph::SidePane, Style::Bare) {
-    setGlyphWhenOn(synth::theme::Glyph::SidePaneOpen);
+    : SpaceClaimingButton<ToolbarButton>("Side pane") {
+    setLabel("Side pane", false);
+    setLook(ToolbarButtonLook::Neutral);
+    setLayout(ToolbarButtonLayout::Inline);
     setClickingTogglesState(false); // the pane is the source of truth, see refresh()
     setWantsKeyboardFocus(true);
-    setTitle("Side pane");
     setDescription("Shows or hides this tab's side pane");
     onClick = [this] {
         if (pane_ != nullptr)
             pane_->toggle();
     };
     refresh();
+}
+
+void SidePaneToggleButton::paintOwnGlyph(juce::Graphics& g, juce::Rectangle<float> cell, juce::Colour ink, bool) const {
+    synth::theme::paintGlyph(g, currentGlyph(), cell, ink);
 }
 
 SidePaneToggleButton::~SidePaneToggleButton() { bind(nullptr); }

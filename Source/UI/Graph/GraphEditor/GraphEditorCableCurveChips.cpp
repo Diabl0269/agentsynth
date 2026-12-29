@@ -173,10 +173,10 @@ PolyBadgeLabel polyBadgeFor(const graph_editor_types::VisibleCable& cable) {
 }
 
 juce::String canvasHintTooltip() {
-    return formatShortcutHint(
-        "Patch canvas - drag modules here to build your patch",
-        "Swipe or scroll to pan | Pinch or " + platformCommandKeyName() +
-            "+scroll to zoom | Drag to pan | Shift+drag to select | Double-click mod knob to remove");
+    return formatShortcutHint("Patch canvas - drag modules here to build your patch",
+                              "Swipe or scroll to pan | Pinch or " + platformCommandKeyName() +
+                                  "+scroll to zoom | Drag to pan | " + platformCommandKeyName() +
+                                  "+drag to select | Double-click mod knob to remove");
 }
 
 juce::String tooltipAt(GraphEditor& editor, juce::Point<float> canvasPos) {

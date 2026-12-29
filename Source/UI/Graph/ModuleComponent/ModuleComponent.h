@@ -53,9 +53,13 @@ class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
 class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
+class WavetableTableBox;     // Forward declaration -- see WavetableTable/WavetableTableBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
 } // namespace synth::ui
 
+namespace synth::ui::asksynthy {
+struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
+}
 namespace synth::theme {
 class AppLookAndFeel; // Forward declaration — see Theme/AppLookAndFeel.h
 }
@@ -126,7 +130,8 @@ public:
     /** Re-measures the card after its visible port count changed outside a parameter gesture. */
     void refreshPortLayout();
     void setLayoutHeld(bool held) noexcept { layoutHeld_ = held; } // resized() leaves the body, not the blocks
-    synth::CardHeightGlide& heightGlideForTest();                  // creates it on first use
+    void layOutAtWidth(int width); // a whole layout at another width, for Edit Layout to read; stores nothing
+    synth::CardHeightGlide& heightGlideForTest();                                   // creates it on first use
     DualIOJackGlide* getDualIOGlide() const noexcept { return dualIOGlide_.get(); } // null until first painted
 
     /** Audio Output card only: sets the muted destination line under its title (empty hides it); a no-op on
@@ -239,7 +244,10 @@ private:
     std::optional<juce::Point<float>> knobAnchorForVisibleInputJack(int index) const;
     const juce::Component* moreRowButtonForKnobOnlyJack(int index) const;
     const juce::Slider* tabbedKnobFor(const ModulationTarget& target) const; // shown or not; null when untabbed
+    const juce::Slider* handleFor(const ModulationTarget& target) const;     // a Sampler handle; null otherwise
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedPlaceFor(const ModulationTarget& target) const;
+    juce::Component* parkedHandleControl() const; // where a handle cable parks; null when not on the card
+    std::optional<juce::Point<float>> offWaveHandleJack(int index) const; // a handle's jack while it has no handle
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedTabPlaceFor(const juce::Slider& knob) const;
     // A press on a parked dot: a release without a drag opens its panel, a drag picks the cable up.
     bool pressParkedDot(const juce::MouseEvent& e);
@@ -264,11 +272,15 @@ public:
      *  so GraphEditor drops the cables left on it (the card gets one jack row shorter, see
      *  ModuleBase::getReservedInputPortCount). Called synchronously by GraphEditor too. Message thread only. */
     void applyDualIOLayoutChange();
+    /** Lays the card out for the jacks it shows now, gliding there; `rewire` runs once they are adopted. */
+    void glidePortLayout(const std::function<void()>& rewire = {});
 
     /** Serum-style modulation drop: the visible knob under `localPoint` as the input Port its CV jack would be (`index`
      *  is the RAW channel). Not part of getPortForPoint: a press on a knob must keep starting a value drag, so this
      *  is consulted only while a cable is in flight and no real jack was hit. */
     std::optional<Port> getModTargetPortForPoint(juce::Point<int> localPoint) const;
+    /** Every knob that function answers for, on show now, each once. */
+    std::vector<Port> modTargetPorts() const;
 
     /** Highlights a knob as the pending modulation drop target (-1 clears); true when the highlight changed. */
     bool setModDropTargetChannel(int channelIndex);
@@ -277,14 +289,13 @@ public:
     bool unfoldMoreRowForCableDrag(juce::Point<int> localPoint);
     /** Null for a card whose widgets are not built by a card body. */
     synth::CardBody* getCardBody() const noexcept { return cardBody_.get(); }
-    // The toggles that join a footer row (Show Response, Show Spectrum, Show Scope), in that order.
-    std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly = false) const;
     int getModDropTargetChannel() const noexcept { return modDropTargetChannel; }
     synth::ui::ModRingFades& getModRingFades() noexcept { return ringFades_; }
     /** The ring round an output jack with a bent curve (ModuleComponentShapedRing.cpp). */
     synth::ui::ShapedOutputRing& getShapedRing() const;
     /** The editor's tick: output jack -> its bent cables and knob curve; repaints only what changed. */
     void setShapedOutputs(const std::map<int, synth::ui::ShapedOutput>& now, bool enabled);
+    void syncPastEndNotice(const std::vector<ModulationDisplayInfo>& infos); // the Sampler's "No sound" warning
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
     /** The display-rate frames of the card's curve marker (null until it first moves); tests step them. */
@@ -376,8 +387,9 @@ public:
      *  for tests, which cannot see a popup headless. */
     juce::PopupMenu buildModuleContextMenu();
 
-    /** "<control> on <card title>" for the learnable control that is or holds `control`; empty when it is none. */
-    juce::String askLabelFor(const juce::Component* control) const;
+    /** This card, and the learnable control on it that is or holds a component, for the AI panel. */
+    synth::ui::asksynthy::ControlRef controlOwner() const;
+    std::optional<synth::ui::asksynthy::ControlRef> controlAt(const juce::Component& within) const;
 
     /** A macro port node's right-click menu: "Delete Port", plus "Rename Port..." and "Configure I/O..." while its
      *  macro is live. Public for tests, like buildModuleContextMenu. */
@@ -547,6 +559,7 @@ private:
     juce::Array<juce::ComboBox*> comboBoxes;
     juce::Array<juce::Label*> comboLabels;
     juce::Array<juce::ToggleButton*> toggles;
+    void refreshCardConditions();               // the body re-reads which knobs show and why one is greyed
     std::unique_ptr<synth::CardBody> cardBody_; // null for MIDI Keyboard, External MIDI, Hosted Plugin
     juce::OwnedArray<juce::Component> ownedBespokeWidgets_;
     template <typename Widget>
@@ -665,7 +678,8 @@ private:
     std::unique_ptr<juce::ParameterAttachment> octaveAttachment_;
 
     AppUndoManager* undoManager = nullptr;
-    std::map<int, float> gestureStartValues;
+    std::map<int, std::shared_ptr<void>> parameterUndoGestures_;         // open ones, by parameter index
+    std::shared_ptr<void> bodyDragUndo_, modAmountUndo_, modAmountHand_; // held while each drag runs
     juce::Point<int> dragStartPosition;
 
     // True only between a body mouseDown that armed the ComponentDragger and its mouseUp. A Shift-click toggles
@@ -783,9 +797,9 @@ private:
     bool openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused);
     void appendModulateItem(juce::PopupMenu& menu, const ModControl& target, const juce::String& name);
     void appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
-    // A slider's right-click menu (Modulate, Automate, MIDI Learn); `screenAnchor` replaces the mouse.
-    void showAutomateMenuForSlider(juce::RangedAudioParameter* param,
-                                   std::optional<juce::Rectangle<int>> screenAnchor = std::nullopt);
+    // A slider's menu (Modulate, Automate, MIDI Learn) at the mouse or `anchor`; `extraItems` adds items at the end.
+    void showAutomateMenuForSlider(juce::RangedAudioParameter* param, std::optional<juce::Rectangle<int>> anchor = {},
+                                   const std::function<void(juce::PopupMenu&)>& extraItems = {});
 
     // ---- MIDI Learn (ModuleComponentMidiLearn.cpp) ----
     /** A control whose right-click offers MIDI Learn, registered once; a null `param` is ignored. */
@@ -854,8 +868,9 @@ private:
     void updateDualIOTooltip();
 
     void applyMacroCountChange(); // Macro bank only: re-lays out for the new "Controllers" count, the height gliding
-    /** updateLayout() with a Macros bank's height gliding; true when a glide began or runs (room is made). */
+    /** updateLayout() with a height (Macros) or width change gliding; true when one began or runs (room is made). */
     bool updateLayoutGliding();
+    void makeRoomAtFinalSize(); // neighbours move for the size a running glide ends at
 
     // First y below header, MIDI row and every visible jack (from getPortCenter()): content never lands on a label.
     int getContentTopY();
@@ -883,6 +898,7 @@ private:
     // Builds the Wavetable module's frame display, Table selector and load row. No-op for other modules.
     void createWavetableControls();
     void createWavetableTableSelector(juce::AudioParameterChoice& table);
+    void wireWavetableFormula(synth::ui::WavetableTableBox& box, juce::AudioParameterChoice& table);
 
     // Opens an async file chooser and, on success, loads the chosen file into the
     // Wavetable module and switches its Table parameter to "Loaded File".
@@ -913,15 +929,14 @@ private:
     // --- Parametric EQ card ---
     // Curve, strip, the selected band's controls (EqBandRow), trim, buttons; height from parametricEQHeight().
     void layoutParametricEQ();
-    int parametricEQHeight() const;
+    int parametricEQHeight();
+    int parametricEQContentTop(); // where the strip starts: under the curve and the lowest jack
     std::optional<std::pair<juce::Point<int>, int>> eqLaneStop(const juce::Component* stop) const;
     /** Tells a Parametric EQ card which band channels' cables land on a chip now; no-op on any other card. */
     void setEqChipBadges(const std::vector<int>& channels);
     // Brackets a curve's edits in one undo step. Uses a SafePointer, so a pop-out window that
     // outlives this component becomes a no-op rather than a dangling call.
     void wireEqGestureCallbacks(EQCurveComponent& curve);
-    // Auto-UI controls are looked up by their parameter display name (set as the componentID in
-    // createControls), which keeps the layout independent of parameter ordering.
 
     // --- Envelope (ADSR) card ---
     // Wires the body's Envelope view (the curve editor, fixed 5-node topology) to the parameters and builds
@@ -931,6 +946,7 @@ private:
     // Brackets a whole curve drag in one undo step (mirrors wireEqGestureCallbacks) and toggles
     // envelopeCurveGestureActive around it.
     void wireEnvelopeGestureCallbacks();
+    void placeEnvelopeGraphToggle(int bodyTop, int contentX, int contentW);
     // Forward sync: writes the graph's change since envelopeShown (the modulated values it was drawn from) onto the
     // stored stage/sustain/*Curve params, epsilon-gated; installed as onNodeChanged/onBendChanged.
     void writeEnvelopeParamsFromCurve();
@@ -961,15 +977,12 @@ private:
     // No-op when the themed LnF is not installed (headless tests).
     void applyHeaderButtonIcons();
 
-    // Rebuild the root-menu items of each waveform ComboBox with fresh icon clones
-    // from the now-retinted IconLibrary, then restore the previous selection without
-    // firing the parameter attachment. Called from lookAndFeelChanged() after a theme
-    // switch so popup glyphs match the new theme tint.
+    // Rebuild the root-menu items of each waveform ComboBox with fresh icon clones from the now-retinted IconLibrary,
+    // then restore the selection without firing the parameter attachment. Called from lookAndFeelChanged().
     void refreshWaveformComboIcons();
 
-    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any).
-    // MidiKeyboard ColourIds live in juce_audio_utils, which Core does not link, so they
-    // cannot be set from AppLookAndFeel::applyTheme — this is the only theming seam.
+    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any): its ColourIds live in
+    // juce_audio_utils, which Core does not link, so AppLookAndFeel::applyTheme cannot set them.
     // Called from createControls() and again from lookAndFeelChanged() on every theme switch.
     void applyKeyboardThemeColours();
 

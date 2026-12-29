@@ -1,5 +1,6 @@
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
 #include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include <algorithm>
 #include <cmath>
 
@@ -50,19 +51,23 @@ KeyedPointTween& SliderValueGlide::tween() {
     return *tween_;
 }
 
-bool SliderValueGlide::isActive() const noexcept {
-    return held_.has_value() || (tween_ != nullptr && tween_->isAnimating());
+// A value that moved on from the one the glide is heading for (a poll or automation writes with dontSendNotification,
+// which valueChanged() never hears) ends it: the picture never trails a live change.
+bool SliderValueGlide::isActive() const {
+    if (!held_.has_value() && (tween_ == nullptr || !tween_->isAnimating()))
+        return false;
+    return std::abs(resting_ - slider_.valueToProportionOfLength(slider_.getValue())) < kMovedBy;
 }
 
 double SliderValueGlide::drawnProportion() const {
+    if (!isActive())
+        return slider_.valueToProportionOfLength(slider_.getValue());
     if (held_.has_value())
         return *held_;
-    if (tween_ != nullptr && tween_->isAnimating())
-        return juce::jlimit(0.0, 1.0, (double)tween_->drawnAt(kValue, {(float)resting_, 0.0f}).x);
-    return slider_.valueToProportionOfLength(slider_.getValue());
+    return juce::jlimit(0.0, 1.0, (double)tween_->drawnAt(kValue, {(float)resting_, 0.0f}).x);
 }
 
-float SliderValueGlide::alpha() const { return tween_ != nullptr ? tween_->alphaFor(kValue) : 1.0f; }
+float SliderValueGlide::alpha() const { return tween_ != nullptr && isActive() ? tween_->alphaFor(kValue) : 1.0f; }
 
 void SliderValueGlide::hold(double from) {
     resting_ = slider_.valueToProportionOfLength(slider_.getValue());
@@ -106,8 +111,15 @@ bool SliderValueGlide::isHiddenByAncestor() const {
     return false;
 }
 
+void SliderValueGlide::glideFrom(double proportion) {
+    stopTimer();
+    pointerOnly_ = true;
+    hold(juce::jlimit(0.0, 1.0, proportion));
+    start();
+}
+
 void SliderValueGlide::land() {
-    if (!isActive())
+    if (!held_.has_value() && (tween_ == nullptr || !tween_->isAnimating()))
         return;
     stopTimer();
     held_.reset();
@@ -120,10 +132,11 @@ void SliderValueGlide::land() {
 // user is typing in is left alone.
 void SliderValueGlide::frame() {
     const bool active = isActive();
+    pointerOnly_ = pointerOnly_ && active;
     const double value = active ? slider_.proportionOfLengthToValue(drawnProportion()) : slider_.getValue();
     for (auto* child : slider_.getChildren())
         if (auto* box = dynamic_cast<juce::Label*>(child); box != nullptr && !box->isBeingEdited()) {
-            if (active)
+            if (active && !pointerOnly_)
                 box->setText(slider_.getTextFromValue(value), juce::dontSendNotification);
             else
                 slider_.updateText();
@@ -157,6 +170,7 @@ SliderGlideBracket::SliderGlideBracket() {
 }
 
 void SliderGlideBracket::hold() {
+    refreshPolledSliders();
     const auto live = liveGlides(); // a frame may rebuild a readout
     for (auto* glide : live) {
         std::optional<double> from;
@@ -170,9 +184,26 @@ void SliderGlideBracket::hold() {
             continue;
         if (std::abs(*from - slider.valueToProportionOfLength(slider.getValue())) < kMovedBy)
             continue;
+        glide->pointerOnly_ = false;
         glide->hold(*from);
         held_.push_back(glide->id_);
     }
+}
+
+// By id, looked up again each time: a re-read may destroy another slider.
+void SliderGlideBracket::refreshPolledSliders() {
+    std::vector<std::uint64_t> ids;
+    for (const auto* glide : liveGlides())
+        if (glide->refreshFromModel)
+            ids.push_back(glide->id_);
+    for (const auto id : ids)
+        for (auto* glide : liveGlides())
+            if (glide->id_ == id) {
+                if (glide->forced_ || forceAll || glide->slider_.isShowing())
+                    // A copy: the re-read may set the hook again while it runs.
+                    std::function<void()>(glide->refreshFromModel)();
+                break;
+            }
 }
 
 void SliderGlideBracket::release() {
@@ -196,6 +227,16 @@ void RestoreGlidingSlider::glideOnRestore(const juce::String& key) {
 }
 
 void RestoreGlidingSlider::stopGlidingOnRestore() { glide_.reset(); }
+
+void RestoreGlidingSlider::landGlide() {
+    if (glide_ != nullptr)
+        glide_->land();
+}
+
+void RestoreGlidingSlider::mouseDown(const juce::MouseEvent& e) {
+    landGlide(); // the pointer takes hold of the value, not of its picture
+    juce::Slider::mouseDown(e);
+}
 
 // juce::Slider asks valueToProportionOfLength() where to draw its thumb, so only the answer it gets while painting
 // trails; a drag, a key and a screen reader get the real one.
@@ -229,11 +270,18 @@ SliderValueGlide* glideOf(const juce::Slider& slider) {
 }
 } // namespace
 
+SliderValueGlide* valueGlideOf(const juce::Slider& slider) { return glideOf(slider); }
+
 void glideOnRestore(juce::Slider& slider, const juce::String& key, std::function<void(double)> onDrawnValue) {
     if (auto* gliding = dynamic_cast<RestoreGlidingSlider*>(&slider)) {
         gliding->glideOnRestore(key);
         gliding->valueGlide()->onDrawnValue = std::move(onDrawnValue);
     }
+}
+
+void refreshBeforeGlide(juce::Slider& slider, std::function<void()> refresh) {
+    if (auto* glide = glideOf(slider))
+        glide->refreshFromModel = std::move(refresh);
 }
 
 double drawnProportionOf(juce::Slider& slider) {

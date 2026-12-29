@@ -1,6 +1,7 @@
 #include "CurveModel.h"
 #include "Modules/Envelope/EnvelopeGenerator.h"
 #include "Modules/Lfo/LfoCustomWave.h"
+#include "Modules/Lfo/SmoothCurve.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -49,7 +50,7 @@ void CurveModel::setBend(int segment, float bend) {
 
 bool CurveModel::isBendable(int segment) const {
     checkSegmentIndex(segment);
-    return entries_[(size_t)segment].outgoingBendable;
+    return entries_[(size_t)segment].outgoingBendable && !isSmoothStretch(segment);
 }
 
 void CurveModel::setBendable(int segment, bool bendable) {
@@ -66,8 +67,26 @@ float CurveModel::valueAt(int segment, float progress) const {
     checkSegmentIndex(segment);
     const float start = entries_[(size_t)segment].node.y;
     const float end = entries_[(size_t)segment + 1].node.y;
+    if (isSmoothStretch(segment)) {
+        const auto slopes = synth::stretchSlopes(
+            segment, getNumNodes(), [this](int i) -> const CurveNode& { return entries_[(size_t)i].node; });
+        return start + (end - start) * (float)slopes.riseAt((double)progress);
+    }
     const float shaped = shapeFn_ ? shapeFn_(progress, entries_[(size_t)segment].outgoingBend, segment) : progress;
     return start + (end - start) * shaped;
+}
+
+bool CurveModel::isSmoothStretch(int segment) const {
+    return entries_[(size_t)segment].node.smooth || entries_[(size_t)segment + 1].node.smooth;
+}
+
+bool CurveModel::setSmooth(int index, bool smooth) {
+    if (mode_ != CurveMode::Free || index <= 0 || index >= getNumNodes() - 1 || getNode(index).smooth == smooth)
+        return false;
+    entries_[(size_t)index].node.smooth = smooth;
+    if (smooth)
+        entries_[(size_t)index].outgoingBend = entries_[(size_t)index - 1].outgoingBend = 0.0f;
+    return true;
 }
 
 void CurveModel::setNodeY(int index, float newY) {

@@ -73,7 +73,7 @@ void expectOneRow(juce::Component& card, juce::Component& link, juce::Component*
 
 TEST_F(AIChatComponentTest, EditPlanCardActionsShareOneRowAtNarrowAndWideChats) {
     for (const int chatWidth : {280, 340}) {
-        for (const int variant : {0, 1, 2}) { // save enabled, save off, refused (no Apply, no Save)
+        for (const int variant : {0, 1, 2}) { // save enabled, save off, refused (both off)
             PlanRig rig;
             rig.chat->setSize(chatWidth, 700);
             rig.provider->answer = variant == 0 ? kPatchOnly : kPlan;
@@ -87,10 +87,12 @@ TEST_F(AIChatComponentTest, EditPlanCardActionsShareOneRowAtNarrowAndWideChats) 
             const auto links = rig.findTitled("Show details");
             ASSERT_FALSE(cards.empty()) << label;
             ASSERT_FALSE(links.empty()) << label;
-            auto* apply = rig.applyButton();
+            auto* apply = variant == 2 ? findButtonTitled(rig, "Apply is off") : rig.applyButton();
             auto* save = findButtonTitled(rig, "Save patch as preset");
-            EXPECT_EQ(apply == nullptr, variant == 2) << label;
-            EXPECT_EQ(save == nullptr, variant == 2) << label;
+            ASSERT_NE(apply, nullptr) << label;
+            ASSERT_NE(save, nullptr) << label;
+            EXPECT_EQ(apply->isEnabled(), variant != 2) << label;
+            EXPECT_EQ(save->isEnabled(), variant == 0) << label;
             expectOneRow(*cards.front(), *links.front(), save, apply, label);
         }
     }

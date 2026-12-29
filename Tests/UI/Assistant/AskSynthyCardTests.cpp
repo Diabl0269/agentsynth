@@ -1,6 +1,6 @@
 // AskSynthyCardTests.cpp -- "Ask Synthy about this" on a module card: the card's own right-click menu offers it (the
 // card is already selected by the press), a knob's right-click offers it for that control ("Cutoff on <card title>"),
-// and the ask-about-selection key resolves a focused knob to the same words.
+// and the ask-about-selection key and the last-touched chip resolve a knob to the same words.
 
 #include "../Graph/ModuleComponent/ModuleComponentTestFixture.h"
 #include "AskSynthyTestSupport.h"
@@ -58,7 +58,7 @@ TEST_F(ModuleComponentTest, TheCardMenuOffersAskSynthyAndPicksAskAboutTheSelecti
     EXPECT_EQ(item->shortcutKeyDescription, "Opt+Cmd+A");
     item->action();
     ASSERT_EQ(guard.asks.size(), 1u);
-    EXPECT_FALSE(guard.asks[0].pinned.has_value()) << "the card is the selection, not a pinned part";
+    EXPECT_FALSE(guard.asks[0].control.has_value()) << "the card is the selection, not a pinned part";
 }
 
 TEST_F(ModuleComponentTest, AKnobMenuOffersAskSynthyForThatKnobOnItsCard) {
@@ -71,10 +71,10 @@ TEST_F(ModuleComponentTest, AKnobMenuOffersAskSynthyForThatKnobOnItsCard) {
     ASSERT_TRUE(item.has_value());
     item->action();
     ASSERT_EQ(guard.asks.size(), 1u);
-    ASSERT_TRUE(guard.asks[0].pinned.has_value());
+    ASSERT_TRUE(guard.asks[0].control.has_value());
     const auto* param = rig.card.findMidiLearnableParamForTest(slider);
     ASSERT_NE(param, nullptr);
-    EXPECT_EQ(guard.asks[0].pinned->full, param->getName(100) + " on " + synth::moduleTitle(*rig.node));
+    EXPECT_EQ(guard.asks[0].control->full, param->getName(100) + " on " + synth::moduleTitle(*rig.node));
 }
 
 TEST_F(ModuleComponentTest, TheKnobMenuHasNoAskItemWithoutAHandler) {
@@ -92,8 +92,7 @@ TEST_F(ModuleComponentTest, TheAskKeyOnAFocusedKnobNamesTheKnobAndACardWithNoKno
     const auto* param = rig.card.findMidiLearnableParamForTest(slider);
     ASSERT_NE(param, nullptr);
     const auto expected = param->getName(100) + " on " + synth::moduleTitle(*rig.node);
-    EXPECT_EQ(synth::ui::asksynthy::cardControlLabel(slider), expected);
-    EXPECT_EQ(rig.card.askLabelFor(slider), expected);
-    EXPECT_TRUE(synth::ui::asksynthy::cardControlLabel(&rig.card).isEmpty()) << "the card body is no control";
-    EXPECT_TRUE(synth::ui::asksynthy::cardControlLabel(nullptr).isEmpty());
+    EXPECT_EQ(synth::ui::asksynthy::controlLabelAt(slider), expected);
+    EXPECT_TRUE(synth::ui::asksynthy::controlLabelAt(&rig.card).isEmpty()) << "the card body is no control";
+    EXPECT_TRUE(synth::ui::asksynthy::controlLabelAt(nullptr).isEmpty());
 }

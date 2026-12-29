@@ -8,15 +8,16 @@ base for arrow-key navigation within the module library and for Up/Down + M/S/R 
 track header rows ([`shortcuts.md`](shortcuts.md#library-keyboard-navigation), [Timeline](shortcuts.md#timeline)); both build on top of it without changing the registry itself. A
 `synth::ui::FocusRegionRegistry` is a plain member of `MainComponent` (never a `Desktop`-global
 singleton — a host process can run multiple plugin instances, and a future separate-window
-mixer/timeline would need its own registry), populated with twelve regions once every root component
+mixer/timeline would need its own registry), populated with thirteen regions once every root component
 exists: **Toolbar** (always open — the top strip), **Library** (`isLibraryVisible`), **Canvas toolbar** (`canvasToolbar`: the strip on the canvas's top row, open while it is visible; its `open` callback reveals the canvas, see [chrome](../layout/chrome.md#canvas-toolbar)), **Canvas**
 (open while the `graphEditor` is visible: always in the main area, in the bottom panel only while its Canvas tab shows; its `open` callback reveals it, see [chrome](../layout/chrome.md#the-canvas-as-a-tab)), **Dock tabs** (`isBottomDockVisible` with at least one docked tab; the
 dock's tab strip, ahead of the panel it selects), **Timeline** (`isBottomDockVisible` with the Timeline the active dock tab, or the Timeline in the main area: `MainComponent::isViewOnScreen`),
 **Routing pane** (`timelineRouting`: the Timeline showing with its side pane open) and **Scale pane** (`scaleAssist`: the Timeline showing with the piano roll's scale panel on screen), both straight after Timeline and with no `open` callback, **Mixer** (`isBottomDockVisible && bottomDock.isMixerTabActive()`, no `open` callback — like Mod
 Matrix, no direct-focus shortcut targets it), **Controllers** (`isBottomDockVisible` with the Controllers the active dock tab, or the panel in the
 main area, FRO131 — same dock-tab shape as Mixer, but does take a direct
-`open` callback, which changes nothing while the panel is in the main area), **AI Panel** (`isAiPanelVisible`) and **Mod Matrix**
-(`graphEditor.isModMatrixVisible()`). Timeline, Mixer and Controllers share one dock
+`open` callback, which changes nothing while the panel is in the main area), **AI Panel** (`isAiPanelVisible`) **Mod Matrix**
+(`graphEditor.isModMatrixVisible()`) and **Status bar** (`statusBar`: always open; Tab walks its transport buttons and mute
+before leaving, [chrome](../layout/chrome.md#status-bar)). Timeline, Mixer and Controllers share one dock
 (`BottomDockComponent`) with one tab visible at a time, so `isBottomDockVisible` alone (the dock's own
 open/closed state) stopped being enough to say the Timeline region is on screen the moment a second
 tab exists — each region's `isOpen` also checks which of the dock's tabs is active, and each
@@ -25,7 +26,7 @@ closed" step every panel toggle already does. See [**Mixer column navigation**](
 below for the Mixer region's own keyboard behaviour.
 
 - **The order follows the layout** — Toolbar, Library, the view in the main area, Dock tabs, then the views in the
-  panel (Canvas, Timeline, Mixer, Controllers), AI Panel, Mod Matrix; the Timeline's two side panes stay right after
+  panel (Canvas, Timeline, Mixer, Controllers), AI Panel, Mod Matrix, Status bar; the Timeline's two side panes stay right after
   the Timeline, and the Canvas toolbar stop sits right before the Canvas wherever the canvas is. A swap (icon or
   Opt+Cmd+1-3, [shortcuts](shortcuts.md)) re-registers the regions, so with the Timeline in the main area Tab goes
   Library, Timeline, Dock tabs, Canvas toolbar, Canvas (both while the Canvas tab shows).
@@ -108,7 +109,8 @@ below for the Mixer region's own keyboard behaviour.
 - **Arrow keys inside the Toolbar and the dock's tab strip** — both are plain focus-region stops with a
   small roving selection inside, surface-local like the mixer's column navigation (their own `keyPressed`,
   no `ShortcutManager` actions): in the **Toolbar**, Left/Right move the ring across the visible, enabled
-  buttons (no wrap), Home/End jump to the ends, Space/Return press the ringed button; in the **Dock tabs**
+  buttons, going round at the ends, Home/End jump to the ends, Space/Return press the ringed button, Down and Escape go
+  to the view in the main area (from the canvas toolbar, to the canvas); in the **Dock tabs**
   region, Left/Right select the previous/next tab (which switches the panel), Home/End the first/last, and
   Return moves focus into the selected panel, and Down does too and then takes the panel's first Down step (on the Timeline that lands on `"Add Track"`) (the key rule is shared with the Settings tabs, `tabStripKeyTarget`).
   Cmd+J, when it opens the pane, and Cmd+1/2/3, for a docked tab, focus this region; Cmd+J closing the pane
@@ -129,10 +131,10 @@ below for the Mixer region's own keyboard behaviour.
   `Source/UI/Layout/FocusStepWithin.h` (`PaneKeys`). The AI panel and the MIDI Remote panel follow the same rule (the
   AI panel's message box keeps its Up/Down and Escape leaves it; the controller surface shows the shared focus ring). The
   Mod Matrix keeps its own grid keys (`ModMatrixKeyboard.h`) and is a region only while it is on screen.
-- **The Timeline's top bar** (side-pane toggle, tool strip, Sizing, Snap, Follow, the transport buttons, count-in,
-  tempo, time signature, song Key) — focus stays on the Timeline root. Up on the root raises a ring on the first
+- **The Timeline's top bar** (side-pane toggle, the transport buttons, Follow,
+  tempo, time signature, song Key, tool strip, Sizing, Snap) — focus stays on the Timeline root. Up on the root raises a ring on the first
   control (`synth::ui::KeyRing`); Left/Right/Home/End move it across the visible, enabled controls in on-screen order
-  (no wrap), Return or Space presses the ringed one (tempo and time signature start typing); a menu field (Snap, Follow, song Key) opens with Return only, and Space on it plays and stops, Down or
+  (going round at the ends), Return or Space presses the ringed one (tempo and time signature start typing); a menu field (Snap, Follow, song Key) opens with Return only, and Space on it plays and stops, Down or
   Escape drops back to the root, and a chord or a tool digit still reaches the panel. The main Toolbar and the Canvas
   toolbar already have the same ring, and the Mixer's top bar has it too (entered with Up from a strip, or Cmd+Up
   from anywhere in the mixer; Down enters the strip's rows; [top bar keys](../mixer/top-bar-keys.md)). The Timeline's and the Mixer's rings are one

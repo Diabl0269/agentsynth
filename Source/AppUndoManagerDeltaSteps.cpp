@@ -184,6 +184,7 @@ void AppUndoManager::recordMixerPanLawChange(std::function<void(synth::MixerPanL
                                              synth::MixerPanLaw after) {
     if (before == after)
         return;
+    beginTransaction();
     // Same firstPerform convention as recordParameterChange above -- the caller already applied
     // `after` before calling this.
     performAction(new MixerPanLawAction(std::move(apply), before, after),

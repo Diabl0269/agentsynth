@@ -4,6 +4,7 @@
 // getLastWalkTargetForTest (a headless test has no native window to hold focus). Past the map, the shape window's chips
 // turn its shape buttons back on.
 #include "../../../TestWait.h"
+#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "ShapeEditorTestHelpers.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/FocusStepWithin.h"

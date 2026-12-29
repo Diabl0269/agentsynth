@@ -1,10 +1,12 @@
 #include "StatusBarComponent.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/IconGlyphs.h"
 #include <cmath>
 
 namespace {
@@ -19,19 +21,21 @@ constexpr int kVoiceSlotWidth = 80;
 constexpr int kCpuX = 170;
 constexpr int kCpuWidth = 60;
 
-// Transport cluster geometry: play/stop glyph button + "bar.beat.ticks   BPM" readout, placed
-// right after the round-trip segment (x=236, width 90 — see paint()). Named constants here (unlike
-// the older segments' inline literals) because, unlike the round-trip TEXT, the play/stop button is
-// a live child component: resized() has to run the exact same fit check paint() uses so it can
-// actually hide the button, not merely skip drawing over it.
+// Transport cluster geometry: the four buttons at a fixed pitch, then the "bar.beat.ticks   BPM" readout. It rests
+// after the round-trip segment, or in that segment's place when the window is too narrow for both.
 constexpr int kRoundTripX = 236;
 constexpr int kRoundTripWidth = 90;
 constexpr int kTransportGap = 6;
 constexpr int kTransportX = kRoundTripX + kRoundTripWidth + kTransportGap;
-constexpr int kTransportButtonSize = 16;
-constexpr int kTransportTextGap = 4;
+constexpr int kTransportTextGap = 4; // past the last button's pitch, ahead of the readout
+constexpr int kTransportButtonsWidth =
+    StatusBarComponent::kTransportButtonCount * StatusBarComponent::kTransportButtonPitch + kTransportTextGap;
+// From the first button's left edge to the last one's right edge: the trailing gap is not painted.
+constexpr int kTransportButtonsExtent =
+    (StatusBarComponent::kTransportButtonCount - 1) * StatusBarComponent::kTransportButtonPitch +
+    StatusBarComponent::kTransportButtonSize;
 constexpr int kTransportTextWidth = 118;
-constexpr int kTransportClusterWidth = kTransportButtonSize + kTransportTextGap + kTransportTextWidth;
+constexpr double kFoldMs = 160.0;
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -65,15 +69,127 @@ StatusBarComponent::StatusBarComponent() {
     addChildComponent(*stateProbe_);
     addAndMakeVisible(masterMuteButton_);
 
+    masterMuteButton_.setTooltip("Mute master");
+    masterMuteButton_.setMouseClickGrabsKeyboardFocus(false);
+    setWantsKeyboardFocus(true); // a focus region: taking it hands the keys to Play (focusGained)
+    setMouseClickGrabsKeyboardFocus(false);
+
     transportButton_.setGlyphWhenOn(synth::theme::Glyph::Stop); // playing: accent, shows the stop square
-    addAndMakeVisible(transportButton_);
-    transportButton_.setComponentID("statusBarTransportPlayStop");
-    transportButton_.setClickingTogglesState(false); // the transport is the truth — see updateTransport()
-    transportButton_.setTooltip("Play / Stop");
-    // Without this, Button::getButtonText() (this button's ctor "name" argument,
-    // "statusBarTransportPlayStop") leaks as the AX title -- see
-    // ButtonAccessibilityHandler::getTitle()'s own fallback.
-    transportButton_.setTitle("Play / Stop");
+    recordButton_.setGlyphWhenOn(synth::theme::Glyph::RecordOn);
+    recordButton_.setOnColour(juce::Colour(synth::theme::kRecordRedArgb));
+    setUpTransportButton(transportButton_, 0, "Play / Stop");
+    setUpTransportButton(recordButton_, 1, "Record");
+    setUpTransportButton(loopButton_, 2, "Loop");
+    setUpTransportButton(metronomeButton_, 3, "Metronome");
+    transportButton_.setComponentID("statusBarTransportPlayStop"); // play also keeps its long-standing id
+}
+
+// Without setTitle, Button::getButtonText() (the ctor's internal name) leaks as the screen-reader title.
+void StatusBarComponent::setUpTransportButton(TransportButton& button, int index, const juce::String& title) {
+    addAndMakeVisible(button);
+    button.setComponentID(button.getName());
+    button.setClickingTogglesState(false); // the transport is the truth
+    // A click leaves the keys where they were, so Space after it still runs the transport; a Tab stop presses it.
+    button.setMouseClickGrabsKeyboardFocus(false);
+    button.setTitle(title);
+    button.setTooltip(title);
+    button.setExplicitFocusOrder(index + 1); // left to right, ahead of master mute
+    button.onPopupClick = [this, &button, index] {
+        if (onTransportContextMenu)
+            onTransportContextMenu(transportActionIds()[(size_t)index], button);
+    };
+}
+
+void StatusBarComponent::TransportButton::mouseDown(const juce::MouseEvent& e) {
+    if (!e.mods.isPopupMenu())
+        synth::ui::IconButton::mouseDown(e);
+    else if (onPopupClick)
+        onPopupClick();
+}
+
+void StatusBarComponent::TransportButton::mouseUp(const juce::MouseEvent& e) {
+    if (!e.mods.isPopupMenu())
+        synth::ui::IconButton::mouseUp(e);
+}
+
+const std::array<const char*, StatusBarComponent::kTransportButtonCount>& StatusBarComponent::transportActionIds() {
+    static const std::array<const char*, kTransportButtonCount> ids{"transportTogglePlayStop", "transportRecord",
+                                                                    "transportToggleLoop", "transportToggleMetronome"};
+    return ids;
+}
+
+juce::Button* StatusBarComponent::getTransportButtonFor(const juce::String& actionId) {
+    const auto stops = getKeyboardStops();
+    for (int i = 0; i < kTransportButtonCount; ++i)
+        if (actionId == transportActionIds()[(size_t)i])
+            return stops[(size_t)i];
+    return nullptr;
+}
+
+bool StatusBarComponent::updateTransportMark(const juce::String& actionId, const juce::String& midiLabel, bool armed) {
+    for (int i = 0; i < kTransportButtonCount; ++i) {
+        if (actionId != transportActionIds()[(size_t)i])
+            continue;
+        auto& mark = marks_[(size_t)i];
+        const bool changed = mark.label != midiLabel;
+        if (changed || armed || mark.armed)
+            repaint(getKeyboardStops()[(size_t)i]->getBounds().expanded(2));
+        mark = {midiLabel, armed};
+        return changed;
+    }
+    return false;
+}
+
+void StatusBarComponent::updateTransportSwitches(bool recording, bool looping, bool metronomeOn) {
+    // setToggleState is already a no-op, repaint included, when nothing changes.
+    recordButton_.setToggleState(recording, juce::dontSendNotification);
+    loopButton_.setToggleState(looping, juce::dontSendNotification);
+    metronomeButton_.setToggleState(metronomeOn, juce::dontSendNotification);
+}
+
+// ---------------------------------------------------------------------------
+std::array<juce::Button*, StatusBarComponent::kTransportButtonCount + 1> StatusBarComponent::getKeyboardStops() {
+    return {&transportButton_, &recordButton_, &loopButton_, &metronomeButton_, &masterMuteButton_};
+}
+
+juce::Button* StatusBarComponent::stepTarget(const juce::Component* current, bool forward) {
+    const auto stops = getKeyboardStops();
+    for (int i = 0; i < (int)stops.size(); ++i) {
+        if (stops[(size_t)i] != current)
+            continue;
+        const int next = i + (forward ? 1 : -1);
+        return next >= 0 && next < (int)stops.size() ? stops[(size_t)next] : nullptr;
+    }
+    return nullptr;
+}
+
+// Tab is the app's step to its next area, so the bar claims it between its own stops and lets it go past either end;
+// Left and Right walk the same stops, as in any bar of controls.
+bool StatusBarComponent::keyPressed(const juce::KeyPress& key) {
+    std::optional<bool> forward = readTabKey ? readTabKey(key) : std::nullopt;
+    if (!forward && !key.getModifiers().isAnyModifierKeyDown()) {
+        if (key.isKeyCode(juce::KeyPress::leftKey))
+            forward = false;
+        else if (key.isKeyCode(juce::KeyPress::rightKey))
+            forward = true;
+    }
+    if (!forward)
+        return false;
+    auto* target = stepTarget(juce::Component::getCurrentlyFocusedComponent(), *forward);
+    if (target == nullptr)
+        return false;
+    target->grabKeyboardFocus();
+    return true;
+}
+
+void StatusBarComponent::focusGained(juce::Component::FocusChangeType) { transportButton_.grabKeyboardFocus(); }
+
+void StatusBarComponent::paintOverChildren(juce::Graphics& g) {
+    if (!paintTransportOverlay)
+        return;
+    const auto stops = getKeyboardStops();
+    for (int i = 0; i < kTransportButtonCount; ++i)
+        paintTransportOverlay(g, transportActionIds()[(size_t)i], stops[(size_t)i]->getBounds());
 }
 
 // ---------------------------------------------------------------------------
@@ -131,7 +247,7 @@ juce::String StatusBarComponent::getAccessibilityText() const {
     items.add("CPU " + juce::String(juce::roundToInt(cpuPct_)) + "%");
     if (isRoundTripSegmentVisible())
         items.add(roundTripText_.endsWith("ms") ? roundTripText_ : "RT unavailable");
-    if (transportClusterFits_ && transportDisplayText_.isNotEmpty()) {
+    if (geometry_.readout && transportDisplayText_.isNotEmpty()) {
         items.add("position " + transportPositionText_);
         const bool wholeBpm = std::abs(transportBpm_ - std::round(transportBpm_)) < 0.05;
         items.add((wholeBpm ? juce::String(juce::roundToInt(transportBpm_)) : juce::String(transportBpm_, 1)) + " BPM");
@@ -149,8 +265,23 @@ std::unique_ptr<juce::AccessibilityHandler> StatusBarComponent::createAccessibil
 
 // ---------------------------------------------------------------------------
 bool StatusBarComponent::isRoundTripSegmentVisible() const noexcept {
-    const int rightEdge = getWidth() - kMuteSlotWidth - kPadH;
-    return roundTripText_.isNotEmpty() && kRoundTripX + kRoundTripWidth <= rightEdge - kVoiceSlotWidth - kPadH;
+    return roundTripText_.isNotEmpty() && geometry_.roundTrip;
+}
+
+// One function for every reader of the layout: what rests where at this width. The round-trip reading leaves first
+// (the cluster takes its place), then the position readout; the four buttons always stay.
+StatusBarComponent::Geometry StatusBarComponent::geometryFor(int width, int height) {
+    const int limit = width - kMuteSlotWidth - kPadH - kVoiceSlotWidth - kPadH;
+    Geometry g;
+    g.roundTrip = kTransportX + kTransportButtonsWidth + kTransportTextWidth <= limit;
+    g.readout = g.roundTrip || kRoundTripX + kTransportButtonsWidth + kTransportTextWidth <= limit;
+    g.buttonsX = g.roundTrip ? kTransportX : kRoundTripX;
+    g.roundTripBounds = {kRoundTripX, 1, kRoundTripWidth, height - 2};
+    g.readoutBounds = {g.buttonsX + kTransportButtonsWidth, 1, kTransportTextWidth, height - 2};
+    const int y = (height - kTransportButtonSize) / 2;
+    for (int i = 0; i < kTransportButtonCount; ++i)
+        g.buttons[(size_t)i] = {g.buttonsX + i * kTransportButtonPitch, y, kTransportButtonSize, kTransportButtonSize};
+    return g;
 }
 
 // ---------------------------------------------------------------------------
@@ -183,9 +314,8 @@ juce::String StatusBarComponent::getTooltipForPosition(juce::Point<int> localPos
                "a recorded take is shifted back to line it up.";
 
     // Transport position + tempo readout — only "hit" while the cluster fits and has a reading.
-    if (transportClusterFits_ && transportDisplayText_.isNotEmpty()) {
-        const int transportTextX = kTransportX + kTransportButtonSize + kTransportTextGap;
-        if (x >= transportTextX && x < transportTextX + kTransportTextWidth)
+    if (geometry_.readout && transportDisplayText_.isNotEmpty()) {
+        if (x >= geometry_.readoutBounds.getX() && x < geometry_.readoutBounds.getRight())
             return "Playback position (bar.beat.ticks) and tempo (BPM).";
     }
 
@@ -337,15 +467,30 @@ void StatusBarComponent::paint(juce::Graphics& g) {
             g.endTransparencyLayer();
     }
     if (msgA > 0.0f) {
-        // Transient message overrides the normal status text — draw it centred across the
-        // full available width (left pad to right edge before the mute button slot).
+        // Transient message overrides the normal status text, on whichever side of the buttons holds it.
         if (swapping_) {
             g.setColour(textPrimary.withMultipliedAlpha(msgA * (1.0f - messageSwap_)));
-            g.drawText(prevMessage_, padH, textY, rightEdge - padH, textH, juce::Justification::centredLeft, true);
+            g.drawText(prevMessage_, messageBounds(prevMessage_), juce::Justification::centredLeft, true);
         }
         g.setColour(textPrimary.withMultipliedAlpha(msgA * (swapping_ ? messageSwap_ : 1.0f)));
-        g.drawText(displayedMessage_, padH, textY, rightEdge - padH, textH, juce::Justification::centredLeft, true);
+        g.drawText(displayedMessage_, messageBounds(displayedMessage_), juce::Justification::centredLeft, true);
     }
+}
+
+// The transport buttons stay up and clickable under a message, so it never runs under them: one that fits left of
+// them starts at the left edge, a longer one after them.
+juce::Rectangle<int> StatusBarComponent::messageBounds(const juce::String& message) const {
+    const int rightEdge = getWidth() - kMuteSlotWidth - kPadH;
+    const int buttonsLeft = transportButton_.getX();
+    const int roomLeft = buttonsLeft - kTransportGap - kPadH;
+    const int rightX = buttonsLeft + kTransportButtonsExtent + kTransportGap;
+    const int roomRight = juce::jmax(0, rightEdge - rightX);
+    // Too long for either side (a narrow window): the wider one, ellipsised.
+    const float textWidth = juce::GlyphArrangement::getStringWidth(juce::Font(11.0f), message);
+    const bool onLeft = textWidth <= (float)roomLeft || (textWidth > (float)roomRight && roomLeft >= roomRight);
+    const int x = onLeft ? kPadH : rightX;
+    const int width = onLeft ? roomLeft : roomRight;
+    return {x, 1, width, getHeight() - 2};
 }
 
 // ---------------------------------------------------------------------------
@@ -372,24 +517,19 @@ void StatusBarComponent::paintStatusText(juce::Graphics& g, int rightEdge, int t
     g.setColour(cpuPct_ > 80.0f ? warningColour : textMuted);
     g.drawText(cpuStr, kCpuX, textY, kCpuWidth, textH, juce::Justification::centredLeft, true);
 
-    // Round trip — after CPU, and only while it actually fits before the voice count's own
-    // slot (isRoundTripSegmentVisible() — shared with getTooltipForPosition() so the two can
-    // never disagree about whether this segment is on screen).
-    if (isRoundTripSegmentVisible()) {
-        g.setColour(textMuted);
-        g.drawText(roundTripText_, kRoundTripX, textY, kRoundTripWidth, textH, juce::Justification::centredLeft, true);
+    // Round trip — after CPU, and only while the window has room for it beside the transport cluster
+    // (geometry_); it fades as the cluster slides into or out of its place.
+    if (roundTripText_.isNotEmpty() && roundTripAlpha_ > 0.0f) {
+        g.setColour(textMuted.withMultipliedAlpha(roundTripAlpha_));
+        g.drawText(roundTripText_, geometry_.roundTripBounds, juce::Justification::centredLeft, true);
     }
 
-    // Transport cluster readout ("001.1.000   120.0 BPM") — after the play/stop glyph button
-    // (see resized() for its bounds), and only while the whole cluster fits before the
-    // voice-count slot; transportClusterFits_ is computed once in resized() rather than here
-    // because the button is a live child component that resized() must actually hide, not just
-    // skip drawing over — see the header comment. Accent while playing, same "obviously
-    // running" cue as the button's own glyph colour.
-    if (transportClusterFits_ && transportDisplayText_.isNotEmpty()) {
-        g.setColour(transportPlaying_ ? accentColour : textMuted);
-        const int transportTextX = kTransportX + kTransportButtonSize + kTransportTextGap;
-        g.drawText(transportDisplayText_, transportTextX, textY, kTransportTextWidth, textH,
+    // Transport cluster readout ("001.1.000   120.0 BPM") — after the four buttons, wherever they are drawn now.
+    // Accent while playing, the same "obviously running" cue as the play glyph.
+    if (readoutAlpha_ > 0.0f && transportDisplayText_.isNotEmpty()) {
+        g.setColour((transportPlaying_ ? accentColour : textMuted).withMultipliedAlpha(readoutAlpha_));
+        g.drawText(transportDisplayText_,
+                   geometry_.readoutBounds.withX(transportButton_.getX() + kTransportButtonsWidth),
                    juce::Justification::centredLeft, true);
     }
 
@@ -401,19 +541,82 @@ void StatusBarComponent::paintStatusText(juce::Graphics& g, int rightEdge, int t
 }
 
 // ---------------------------------------------------------------------------
+// Only crossing a threshold starts a fold; a resize that stays on one side places things at once, so dragging the
+// window never lags.
 void StatusBarComponent::resized() {
     masterMuteButton_.setBounds(getWidth() - kMuteSlotWidth, 2, 20, getHeight() - 4);
 
-    // Transport cluster fit check — the SAME "does it fit before the voice-count slot" gate the
-    // round-trip segment uses in paint(), evaluated here too because the play/stop button is a live
-    // child component and paint() alone cannot hide it (see the header's class comment).
-    const int rightEdge = getWidth() - kMuteSlotWidth - kPadH;
-    transportClusterFits_ = kTransportX + kTransportClusterWidth <= rightEdge - kVoiceSlotWidth - kPadH;
-    transportButton_.setVisible(transportClusterFits_);
-    if (transportClusterFits_) {
-        const int buttonY = (getHeight() - kTransportButtonSize) / 2;
-        transportButton_.setBounds(kTransportX, buttonY, kTransportButtonSize, kTransportButtonSize);
+    const auto next = geometryFor(getWidth(), getHeight());
+    const bool folded = next.roundTrip != geometry_.roundTrip || next.readout != geometry_.readout;
+    geometry_ = next;
+    if (!laidOut_) {
+        laidOut_ = getWidth() > 0;
+        landFold();
+    } else if (folded) {
+        startFold();
+    } else if (!foldMotion_.isRunning()) {
+        landFold();
+    } else {
+        placeTransportButtons();
     }
+}
+
+void StatusBarComponent::startFold() {
+    foldMotion_.stop(vblankUpdater_);
+    if (!synth::ui::FadeVisibility::canAnimateIn(this)) {
+        landFold();
+        return;
+    }
+    // From wherever things are now, so a threshold crossed back mid-way turns round without a jump.
+    foldFromX_ = clusterX_;
+    foldFromRoundTrip_ = roundTripAlpha_;
+    foldFromReadout_ = readoutAlpha_;
+    slides_ = !synth::ui::prefersReducedMotion(); // Reduce Motion: the buttons jump, the readings only fade
+    foldMotion_.start(
+        vblankUpdater_, synth::ui::motionMs(kFoldMs, synth::ui::FadeVisibility::kReducedMs), [](float t) { return t; },
+        [this](float t) { applyFold(t); }, [this] { landFold(); });
+    applyFold(0.0f);
+}
+
+// A leaving reading is gone by half way and an arriving one starts there, so neither sits under the sliding buttons.
+void StatusBarComponent::applyFold(float t) {
+    const auto fade = [t](float from, bool shown) {
+        return shown ? from + (1.0f - from) * juce::jlimit(0.0f, 1.0f, 2.0f * t - 1.0f)
+                     : from * juce::jlimit(0.0f, 1.0f, 1.0f - 2.0f * t);
+    };
+    const float eased = slides_ ? synth::ui::easeOutCubic(t) : 1.0f;
+    clusterX_ = foldFromX_ + ((float)geometry_.buttonsX - foldFromX_) * eased;
+    roundTripAlpha_ = fade(foldFromRoundTrip_, geometry_.roundTrip);
+    readoutAlpha_ = fade(foldFromReadout_, geometry_.readout);
+    placeTransportButtons();
+    repaint();
+}
+
+void StatusBarComponent::landFold() {
+    foldMotion_.stop(vblankUpdater_);
+    clusterX_ = (float)geometry_.buttonsX;
+    roundTripAlpha_ = geometry_.roundTrip ? 1.0f : 0.0f;
+    readoutAlpha_ = geometry_.readout ? 1.0f : 0.0f;
+    placeTransportButtons();
+    repaint();
+}
+
+void StatusBarComponent::stepFoldForTest(float t) {
+    if (!foldMotion_.isRunning())
+        return;
+    if (t >= 1.0f)
+        landFold();
+    else
+        applyFold(t);
+}
+
+// Held short of the voice count, so a window snapped narrow mid-slide never overlaps it.
+void StatusBarComponent::placeTransportButtons() {
+    const int limit = getWidth() - kMuteSlotWidth - kPadH - kVoiceSlotWidth - kPadH;
+    const int x = juce::jmin(juce::roundToInt(clusterX_), juce::jmax(kRoundTripX, limit - kTransportButtonsExtent));
+    const auto stops = getKeyboardStops();
+    for (int i = 0; i < kTransportButtonCount; ++i)
+        stops[(size_t)i]->setBounds(geometry_.buttons[(size_t)i].withX(x + i * kTransportButtonPitch));
 }
 
 // ---------------------------------------------------------------------------

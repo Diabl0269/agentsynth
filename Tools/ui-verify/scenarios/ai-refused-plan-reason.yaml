@@ -18,5 +18,5 @@ steps:
   - wait: {settleMs: 1500}
   - aiAnswer: {text: '{"nodes":[{"id":40,"type":"Delay","params":{"time":375,"feedback":0.35,"mix":0.25,"pingPong":0}},{"id":41,"type":"Reverb","params":{"roomSize":0.6,"damping":0.5,"width":0.999999,"mix":0.25,"preDelay":20}}],"connections":[{"src":32,"srcPort":0,"dst":40,"dstPort":0},{"src":32,"srcPort":1,"dst":40,"dstPort":1},{"src":40,"srcPort":0,"dst":41,"dstPort":0},{"src":40,"srcPort":1,"dst":41,"dstPort":1},{"src":41,"srcPort":0,"dst":36,"dstPort":0},{"src":41,"srcPort":1,"dst":36,"dstPort":4}],"mode":"merge","remove":[33,34,35]}'}
   - wait: {settleMs: 800}
-  - expect: {id: "Assistant: I couldn't produce changes that apply to this project: it named a module that isn't in this project.", exists: true, within_ms: 3000}
+  - expect: {id: "Assistant: I couldn't make changes that fit this project.", exists: true, within_ms: 3000}
   - mark: {check: 2, name: refusal-says-why}

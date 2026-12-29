@@ -1,6 +1,8 @@
 // Request building & sending: sendMessage/sendProjectMessage and the content/body builders they share (including
 // the per-request collapsing of tracks, docs/ai/request-context.md), plus chat-history bookkeeping (trim/clear) that
 // every send path feeds into.
+#include "AI/ProjectSounds.h"
+#include "AI/RequestTracks.h"
 #include "AIIntegrationService.h"
 #include "MacroSet.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
@@ -15,6 +17,17 @@ namespace synth {
 AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text,
                                                         AIProvider::CompletionCallback callback,
                                                         bool useStructuredOutput) {
+    return sendLocalMessage(text, std::move(callback), useStructuredOutput ? LocalAsk::edit : LocalAsk::chat);
+}
+
+AIProvider::RequestId AIIntegrationService::sendQuestion(const juce::String& text,
+                                                         AIProvider::CompletionCallback callback) {
+    return sendLocalMessage(text, std::move(callback), LocalAsk::question);
+}
+
+AIProvider::RequestId AIIntegrationService::sendLocalMessage(const juce::String& text,
+                                                             AIProvider::CompletionCallback callback, LocalAsk ask) {
+    const bool useStructuredOutput = ask == LocalAsk::edit;
     // The stored history always keeps the user's original text. Patch context is ephemeral:
     // it is spliced into the outgoing request only, never retained in chatHistory.
     chatHistory.push_back({"user", text});
@@ -33,8 +46,8 @@ AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text
 
     std::vector<AIProvider::Message> request = chatHistory;
     lastRequestMergeOnly_ = false; // buildPatchAugmentedContent sets it when a local model is shown a non-empty patch
-    if (useStructuredOutput && !request.empty())
-        request.back().content = buildPatchAugmentedContent(text);
+    if (ask != LocalAsk::chat && !request.empty())
+        request.back().content = buildPatchAugmentedContent(text, ask == LocalAsk::question);
 
     // With the timeline tools on, the output contract grows an OPTIONAL `timelineOps` array —
     // patch-only responses stay exactly as valid, so nothing changes for pure patch asks.
@@ -120,7 +133,7 @@ juce::var AIIntegrationService::buildStrippedPatchJson(const juce::String& reque
     return graphJson;
 }
 
-juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String& text) {
+juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String& text, bool question) {
     juce::StringArray collapsedLines;
     juce::var graphJson = buildStrippedPatchJson(text, collapsedLines);
     juce::String patchSection;
@@ -136,8 +149,8 @@ juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String
     // security model (read-path only; name-only file references; no plugin identifiers).
     juce::String arrangementSection;
     if (timelineDoc != nullptr && transportService != nullptr && !timelineDoc->isEmpty()) {
-        const juce::String summary =
-            ArrangementContext::summarize(*timelineDoc, audioGraph, transportService->getPositionSnapshot());
+        const juce::String summary = ArrangementContext::summarize(
+            *timelineDoc, audioGraph, transportService->getPositionSnapshot(), 2000, &transportService->getTempoMap());
         if (summary.isNotEmpty())
             arrangementSection = "## Arrangement\n" + summary;
     }
@@ -153,6 +166,13 @@ juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String
         content << "Current patch is empty.\n\n";
     if (arrangementSection.isNotEmpty())
         content << arrangementSection << "\n\n";
+    if (question) {
+        if (const auto key = songKeyContext(); key.isNotEmpty())
+            content << "Song key: " << key << "\n\n";
+        content << "The user asks a question about the project above. Answer it in plain words, with no JSON.\n\n";
+        content << "User question: " << text;
+        return content;
+    }
     if (timelineToolsActive()) {
         const juce::String targets = buildAutomationTargetsSection();
         if (targets.isNotEmpty())
@@ -273,7 +293,8 @@ juce::var AIIntegrationService::buildArrangeRequestBody(const juce::String& text
     // say so explicitly rather than have the field quietly go missing").
     juce::String arrangement;
     if (timelineDoc != nullptr && transportService != nullptr && !timelineDoc->isEmpty())
-        arrangement = ArrangementContext::summarize(*timelineDoc, audioGraph, transportService->getPositionSnapshot());
+        arrangement = ArrangementContext::summarize(*timelineDoc, audioGraph, transportService->getPositionSnapshot(),
+                                                    2000, &transportService->getTempoMap());
     body->setProperty("arrangementContext", arrangement);
 
     juce::Array<juce::var> paramTargets;
@@ -356,28 +377,6 @@ void AIIntegrationService::setHistory(const std::vector<AIProvider::Message>& tu
 // ---- Scoping what a request shows the model --------------------------------------------------------------------
 namespace {
 
-bool isWordChar(juce::juce_wchar c) { return juce::CharacterFunctions::isLetterOrDigit(c); }
-
-// True when `name` appears in `request` as its own word(s), ignoring case: "bass" in "make the bass wobble", not in
-// "bassoon".
-bool requestNames(const juce::String& request, const juce::String& name) {
-    const auto trimmed = name.trim();
-    if (trimmed.isEmpty())
-        return false;
-    int from = 0;
-    for (;;) {
-        const int at = request.indexOfIgnoreCase(from, trimmed);
-        if (at < 0)
-            return false;
-        const int end = at + trimmed.length();
-        const bool startOk = at == 0 || !isWordChar(request[at - 1]);
-        const bool endOk = end >= request.length() || !isWordChar(request[end]);
-        if (startOk && endOk)
-            return true;
-        from = at + 1;
-    }
-}
-
 void addWithRelatives(const MacroSet& macros, const juce::String& id, std::set<juce::String>& out) {
     for (const auto& ancestor : macros.ancestorChain(id))
         out.insert(ancestor);
@@ -435,10 +434,42 @@ juce::String describeIdRanges(const std::set<int>& ids) {
     return parts.joinIntoString(", ");
 }
 
+// The module kinds the request says in words ("the osc's I added"), whole words only: "oscillate" is not one, and
+// "osc's" matches "osc" at the apostrophe. EQ, compressor, gate and "fx" stay out: every channel holds those, so they
+// would expand everything.
+std::set<ModuleType> moduleKindsNamed(const juce::String& request) {
+    static const std::pair<const char*, ModuleType> words[] = {{"osc", ModuleType::Oscillator},
+                                                               {"oscs", ModuleType::Oscillator},
+                                                               {"oscillator", ModuleType::Oscillator},
+                                                               {"oscillators", ModuleType::Oscillator},
+                                                               {"osc", ModuleType::Wavetable},
+                                                               {"oscs", ModuleType::Wavetable},
+                                                               {"oscillator", ModuleType::Wavetable},
+                                                               {"oscillators", ModuleType::Wavetable},
+                                                               {"filter", ModuleType::Filter},
+                                                               {"filters", ModuleType::Filter},
+                                                               {"lfo", ModuleType::LFO},
+                                                               {"lfos", ModuleType::LFO},
+                                                               {"reverb", ModuleType::Reverb},
+                                                               {"reverbs", ModuleType::Reverb},
+                                                               {"delay", ModuleType::Delay},
+                                                               {"delays", ModuleType::Delay},
+                                                               {"distortion", ModuleType::Distortion},
+                                                               {"distortions", ModuleType::Distortion}};
+    std::set<ModuleType> kinds;
+    const auto typed = requesttracks::typedWords(request); // a context block naming a module asks for nothing
+    for (const auto& [word, kind] : words)
+        if (requestNamesSound(typed, word))
+            kinds.insert(kind);
+    return kinds;
+}
+
 } // namespace
 
 // Channel macros only: a loose node and a plain group always stay as they are. A macro is expanded when the request
-// names it, when a selected node is in it, or when it is an ancestor or descendant of one that is.
+// names it, when it is the only track of a role the request asks for ("the bass"), when it holds a module kind the
+// request says and no track was found by name or role, when a selected node is in it, or when it is an ancestor or
+// descendant of one that is.
 juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& graphJson,
                                                                  const juce::String& request) const {
     lastContextCollapsed_ = false;
@@ -451,9 +482,25 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
         byUuid[node->properties["uuid"].toString()] = node;
 
     std::set<juce::String> expanded;
+    const auto soundNames = soundNamesOfMacros(macros); // a chip names a sound as the request listed it
     for (const auto& macro : macros.getAll())
-        if (requestNames(request, macro.name))
+        if (requestNamesSound(request, macro.name) || requestNamesSound(request, soundNames.at(macro.id)))
             addWithRelatives(macros, macro.id, expanded);
+    std::vector<requesttracks::Track> tracks;
+    for (const auto& macro : macros.getAll())
+        if (isChannelMacro(macro, audioGraph))
+            tracks.push_back({macro.id, macro.name, macros.ancestorChain(macro.id)});
+    for (const auto& id : requesttracks::tracksMeantByRole(request, tracks))
+        addWithRelatives(macros, id, expanded);
+    // Only with no track found by name or role: in "make the bass osc brighter" the kind points inside Bass.
+    if (expanded.empty()) {
+        const auto kinds = moduleKindsNamed(request);
+        for (const auto& [uuid, node] : byUuid)
+            if (const auto* module = dynamic_cast<const ModuleBase*>(node->getProcessor());
+                module != nullptr && kinds.count(module->getModuleType()) != 0)
+                if (const auto* owner = macros.findByMember(uuid))
+                    addWithRelatives(macros, owner->id, expanded);
+    }
     if (scopeSelection_)
         for (const auto& id : scopeSelection_())
             if (auto* node = audioGraph.getNodeForId(id))

@@ -424,7 +424,7 @@ TEST(AudioInputModuleTest, DeviceShrinkDropsHiddenRoutings) {
     for (auto* comp : editor.getModuleComponents())
         if (comp != nullptr && comp->getNodeId() == in->nodeID)
             tallHeight = comp->getHeight();
-    EXPECT_EQ(tallHeight, 225) << "eight jacks measure 225px — the port gutter alone sets the card height, since the "
+    EXPECT_EQ(tallHeight, 226) << "eight jacks measure 226px — the port gutter alone sets the card height, since the "
                                   "module has no controls (see GraphEditor::estimateModuleSize's note)";
 
     // The user switches to a 2-in device. Channel 3's jack no longer exists, so its cable cannot be
@@ -446,4 +446,32 @@ TEST(AudioInputModuleTest, DeviceShrinkDropsHiddenRoutings) {
             EXPECT_LT(comp->getHeight(), tallHeight) << "fewer jacks must give a shorter card";
 
     engine.audioDeviceStopped();
+}
+
+// Regression test for FRO3278: a device change with no input open deleted the cables of every input but the first.
+TEST(AudioInputModuleTest, AStoppedDeviceKeepsTheCablesOnEveryInput) {
+    AudioEngine engine(AudioEngine::HostMode::Standalone);
+    auto& graph = engine.getGraph();
+    graph.setPlayConfigDetails(8, 2, kSampleRate, kBlockSize);
+
+    auto in = graph.addNode(std::make_unique<AudioInputModule>());
+    auto b = graph.addNode(std::make_unique<FilterModule>());
+    auto c = graph.addNode(std::make_unique<FilterModule>());
+    ASSERT_TRUE(graph.addConnection({{in->nodeID, 1}, {b->nodeID, 0}}));
+    ASSERT_TRUE(graph.addConnection({{in->nodeID, 3}, {c->nodeID, 0}}));
+
+    GraphEditor editor(engine);
+    editor.setSize(1200, 800);
+    editor.updateComponents();
+
+    FakeAudioIODevice wide(8, 2);
+    engine.audioDeviceAboutToStart(&wide);
+    editor.refreshIoModulesAfterDeviceChange();
+
+    engine.audioDeviceStopped(); // no input is open: nothing replaced the interface
+    ASSERT_EQ(engine.getDeviceInputChannelCount(), 0);
+    editor.refreshIoModulesAfterDeviceChange();
+
+    EXPECT_TRUE(hasConnection(graph, in->nodeID, 1)) << "input 2's cable must survive";
+    EXPECT_TRUE(hasConnection(graph, in->nodeID, 3)) << "input 4's cable must survive";
 }

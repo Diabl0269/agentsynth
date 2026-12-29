@@ -218,12 +218,12 @@ TEST_F(ShortcutHintMainWindowTest, TheMixerTabLabelsItsSidePaneButtonWithTheTogg
     auto& button = mc.getBottomDock().getMixerPanel().getSidePaneButton();
     ASSERT_TRUE(button.isVisible());
     const auto buttonBounds = overlay->getLocalArea(&button, button.getLocalBounds());
-    // A toolbar-style bubble sits beside its button rather than inside it: the one carrying the toggle's
-    // key and centred over the button is the button's own.
+    // The button is the first in its row, so off the Mac the window edge holds the wider "Ctrl + Shift + B" bubble
+    // off centre: the button's own bubble is the one that carries the toggle's key and spans the button's middle.
     bool labelled = false;
     for (const auto& e : overlay->getEntries())
         if (!e.isPill && e.keyText == keyText(mc, "toggleSidePane") &&
-            std::abs(e.bounds.getCentreX() - buttonBounds.getCentreX()) <= buttonBounds.getWidth())
+            e.bounds.getHorizontalRange().contains(buttonBounds.getCentreX()))
             labelled = true;
     EXPECT_TRUE(labelled);
     overlay->modifierKeysChanged(juce::ModifierKeys());

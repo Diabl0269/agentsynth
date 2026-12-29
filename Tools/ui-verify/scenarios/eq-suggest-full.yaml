@@ -1,0 +1,25 @@
+# An EQ with all 24 bands in use: Suggest in the EQ window is dimmed and says why when it is pressed.
+#
+# What a user does: presses the dimmed Suggest and reads why. Removes a band: the button is itself again.
+motion: true
+record: true
+save_project: eq-suggest-full
+steps:
+  - copyFixture: {name: eq-suggest-full.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-suggest-full.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - expect: {id: eqSuggest, blocked: true, state: idle}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, state: idle, hint: "All 24 bands are in use. Remove one to make room for a suggestion."}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: no-free-band}
+  - key: {keys: tab, target: eqWindowCurve}
+  - key: {keys: right, target: eqWindowCurve}
+  - key: {keys: backspace, target: eqWindowCurve}
+  - expect: {id: eqSuggest, blocked: false, within_ms: 1500}
+  - hover: {id: eqWindowCurve, x: 40, y: 20}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: one-band-removed}

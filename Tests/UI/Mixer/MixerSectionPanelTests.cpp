@@ -600,7 +600,7 @@ TEST_F(MixerSectionPanelTest, ToolbarButtonsShowTheirNameBesideTheIconAndFitTheB
         EXPECT_TRUE(toolbar.getLocalBounds().contains(b.getBounds())) << kButtonNames[i];
         const auto chip = synth::theme::toolbarChipBounds(b);
         EXPECT_LE(chip.getBottom(), (float)b.getHeight()) << "the chip is not shifted down by a caption row";
-        EXPECT_LT(chip.getRight(), (float)b.getWidth()) << "the caption sits to the right of the chip";
+        EXPECT_FLOAT_EQ(chip.getWidth(), (float)b.getWidth()) << "one chip holds glyph and caption";
     }
 }
 
@@ -765,8 +765,9 @@ TEST(ThemeSweepToolbarIcons, MixerToolbarButtonsTakeTheRootsThemeColourFromTheFi
         for (auto* button : buttons) {
             if (button->getWidth() <= 0 || button->getIcon() == synth::theme::Icon::kCount)
                 continue;
-            const auto hue = synth::ui::toolbarGroupHue(themes[i], button->getGroup());
-            EXPECT_GT(tsweep::solidPixelsOf(tsweep::renderToImage(*button), hue), 0)
+            const auto& colours = themes[i].colors;
+            const auto expected = button->getToggleState() ? colours.accent : colours.textPrimary;
+            EXPECT_GT(tsweep::solidPixelsOf(tsweep::renderToImage(*button), expected), 0)
                 << themes[i].id << ": " << button->getName() << " does not show the theme's colour";
             ++checked;
         }

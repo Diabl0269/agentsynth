@@ -151,11 +151,10 @@ so the toolbar is the only thing that holds focus and the ring is the only focus
 
 | Key | Action |
 |---|---|
-| Left / Right | Move the ring to the previous / next button. Hidden and disabled buttons are skipped (Undo and Redo while there is nothing to undo); it stops at the ends and never wraps |
+| Left / Right | Move the ring to the previous / next button. Hidden and disabled buttons are skipped (Undo and Redo while there is nothing to undo); Left on the first goes to the last and Right on the last to the first ([bars](../development/accessibility.md#arrows-go-round-in-a-bar)) |
 | Home / End | First / last button |
 | Space / Return | Press the ringed button (its `onClick`) |
-
-This is a focus walk. A search list's highlight is a different case and wraps (Up on the first row goes to the last); see the exception in [accessibility](../development/accessibility.md).
+| Down / Escape | Leave the toolbar: focus goes to the view in the main area (`ToolbarComponent::onLeave`). An armed MIDI Learn keeps Escape |
 
 Only plain keys are handled; any modified chord bubbles up to the app shortcuts. The ring starts on the
 first button and afterwards returns to the last one used when the region regains focus. If the ringed
@@ -190,22 +189,24 @@ screen reader and a hover still name each button. Tests: `Tests/UI/Chrome/Canvas
 ### Inline buttons
 
 The Timeline and Mixer toolbars have no room for a caption under the chip, so their buttons are `ToolbarButton`s in an
-inline layout (`ToolbarButtonLayout`, `toolbarChipSpec()`): the chip, then the caption to its right, in one row, so
-no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's 35 px transport bar and its Add Track
-strip, the pitch grid's and mod curve window's rows) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`: the Mixer's 32 px bar). Every inline chip, captioned or not, stands in a button `kChipRingPad` (11 px) larger than it both ways, so its focus ring has permanent room (`kChipRingRoom` 4.5 px plus the ring's 1 px inset on every side) and a lit chip's fill is the same box focused after a click, focused by key and unfocused; the bars above are sized to it (the chip rows of the pitch grid and the mod curve window are 35 px). The look-and-feel paints them
+inline layout. The buttons of the bar above the timeline, the Mixer's bar and the curve windows' grid rows also wear the
+[neutral look](#neutral-chips), which has its own sizes and colours; the rest of this section is the group-coloured one
+(Add Track, Tempo, the canvas strip). Layouts (`ToolbarButtonLayout`, `toolbarChipSpec()`): the chip, then the caption to its right, in one row, so
+no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's Add Track
+strip) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`). Every inline chip, captioned or not, stands in a button `kChipRingPad` (11 px) larger than it both ways, so its focus ring has permanent room (`kChipRingRoom` 4.5 px plus the ring's 1 px inset on every side) and a lit chip's fill is the same box focused after a click, focused by key and unfocused. The look-and-feel paints them
 with the same chip, glyph roles, hover, press and lit tweens as the top bar; a lit toggle with a caption also sits on a
 faint pill of its group colour. A captioned inline button's pill and hover ground are exactly as tall as its chip, with the
 chip's corners, from the chip to the end of the caption (`toolbarBackdrop`); only its focus ring takes the body box, with corners no rounder than the chip's. `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
 full name) and the caption (the name, or empty when labels are off); `getPreferredWidth()` is the width the caption
 needs, and `setContentCentred(true)` (Add Track) centres chip and caption in a wider button.
 
-| Button | Glyph (`Icon`) | Group colour | Lit |
+| Button | Glyph (`Icon`) | Look | Lit |
 |---|---|---|---|
 | Timeline "Add Track" | `ToolbarAddTrack` | amber | no |
-| Timeline "Snap" | `ToolbarSnap` | amber | while snapping is on |
-| Mixer "Inserts" / "Sends" / "EQ" | `MixerInserts` / `MixerSends` / `MixerEq` | accent | while the section is shown |
-| Mixer "Reset Meters" | `MixerResetMeters` | violet | no |
-| Mixer "Add Bus" | `MixerAddBus` | amber | no |
+| Timeline "Snap" | `ToolbarSnap` | neutral | while snapping is on |
+| Mixer "Inserts" / "Sends" / "EQ" | `MixerInserts` / `MixerSends` / `MixerEq` | neutral | while the section is shown |
+| Mixer "Reset Meters" | `MixerResetMeters` | neutral | no |
+| Mixer "Add Bus" | `MixerAddBus` | neutral | no |
 
 The glyphs are multi-role SVGs ([icons](icons.md#multi-role-icons)). `MainComponent::applyToolbarLabels` pushes the
 preference to `TimelinePanelComponent::setToolbarLabelsShown` and `MixerPanelComponent::setToolbarLabelsShown`; the
@@ -214,11 +215,43 @@ them. With labels off the tooltip still names the button ("Add Track: ...", "Sna
 `Tests/UI/Chrome/ToolbarButton/ToolbarButtonPaintTests.cpp`, `TimelinePanelResizeTests.cpp`,
 `MixerSectionPanelTests.cpp`.
 
+### Neutral chips
+
+`ToolbarButton::setLook(ToolbarButtonLook::Neutral)` is the look of the bar above the timeline and its siblings: the
+Mixer's bar, the audio clip editor's selection strip, the Snap button and picker of the curve windows, the side-pane toggles and the Dock back buttons. The main
+toolbar keeps its group colours. State and metrics are in `ToolbarButtonNeutral.cpp`, the painter is
+`AppLookAndFeelNeutralButton.cpp`.
+
+- **One chip** holds glyph and caption (`neutralChipSpec`): 24 px high with 7 px corners, 28 px wide with no caption
+  (`Inline`), or 20 px high, 6 px corners and 24 px wide (`InlineCompact`, the Mixer's bar). Icons draw at 18 px (14
+  compact), which keeps their ink under 15 px. A button may be taller than its chip; the chip sits in the middle.
+- **Spacing**: 4 px between two chips of a group, 12 px between groups.
+- **Narrow**: the timeline's bar drops its captions, with the same slide, when it has no room for every control with
+  them (`TimelinePanelComponent::barCaptionsFit`), then narrows the snap value's field (never below what its longest
+  value needs), then [folds controls into a More button](../timeline/transport.md#a-narrow-bar-folds): none is ever cut
+  or out of reach.
+- **Colours**: the ground is the theme's text colour at 10% (9% on a light theme), hovered 19% (17%), pressed 26%
+  (24%). Lit is the accent with the ink that reads best on it (`bestInkOn`), whatever the button's group; hovering a lit
+  chip leans its fill towards that ink. Only Record has a lit colour of its own (`setLitColour`).
+- **The focus ring runs inside the chip**, along its edge, and a lit fill steps in from it (`focusSteppedFill`), so
+  nothing is ever painted outside the chip. A [key ring](../development/accessibility.md#key-rings) marks the button
+  (`KeyRingStop`) and the button draws the ring.
+- **Motion**: colours only, no lift or squash. Hover 110 ms in, 90 ms out; press 80 ms; lit 160 ms in, 110 ms out; the
+  ring fades like a hover. Turning Show button labels off or on slides each chip's width over 160 ms while the caption
+  fades (`getEasedWidth`, `onWidthChanged`); under Reduce Motion the width changes at once and only the colours fade.
+- **A joined strip** (the [edit tools](../timeline/edit-tools.md#the-tool-strip)) sets `setStripCell` on its buttons and
+  paints the ground and dividers itself.
+- **Own glyphs**: a button whose glyph is a `Path` (play, record, the side-pane window, the Draw pen's shape) overrides
+  `paintsOwnGlyph` and `paintOwnGlyph`.
+
+Tests: `TimelineBarPaintTests.cpp` (every control and its ring inside the bar, sizes, gaps, the strip), the mixer's in
+`MixerTopBarRingTests.cpp`.
+
 ### Snap mode picker
 
 `SnapModeButton` (`Source/UI/Chrome/ToolbarButton/SnapModeButton.h`) sits immediately right of the Snap button in the
 modulation curve window (`modCurveSnapMode`) and the Filter shape editor's grid row (`shapeSnapMode`). It is a
-menu button in the Sizing field's pattern: an icon-only `Inline` chip (Edit group) whose glyph is the mode
+menu button in the Sizing field's pattern: an icon-only [neutral](#neutral-chips) chip whose glyph is the mode
 (`Icon::SnapModeBoth`, `SnapModeTime` with vertical lines, `SnapModeLevel` with horizontal lines), the corner notch that
 marks a menu (`paintToolbarMenuNotch`, the 12 px side-menu notch shared with `ClipSizingButton`, in the theme's `menuNotch` ink, set against the toolbar, no chevron), never lit. A click, a right-click, a press in the corner or a held press, or Enter while
 it has focus, opens a menu of **Time and level** (the default), **Time only** and **Level only** with the current one
@@ -258,7 +291,8 @@ does the same (drags land on the canvas, so they already show it). The greyed-ou
 
 **Keyboard.** The strip is one Tab stop, the "canvasToolbar" focus region (right before Canvas, wherever the canvas is: the main
 area or the bottom panel's Canvas tab; open while the strip is visible), with the same roving ring as the top bar: Left/Right/Home/End move across the visible, enabled
-buttons (the greyed Minimap is skipped), Space/Return press the ringed one, modified chords bubble up. The buttons give
+buttons (the greyed Minimap is skipped; Left and Right go round at the ends), Space/Return press the ringed one, Down and
+Escape go to the canvas, modified chords bubble up. The buttons give
 up their own focus, the ring is drawn with `paintFocusRing`, and the strip's accessibility value is the ringed button's
 name.
 
@@ -279,25 +313,38 @@ shrinking below the point where toolbar buttons could clip to zero width.
 - **Round trip**: `RT <n> ms`, immediately after the CPU figure (`x = 236`, 90 px wide),
   `textMuted`. Drawn only while it *fits* before the voice-count slot — a cramped window drops the
   segment rather than overlapping two readings — and only once a first reading has arrived.
-- **Transport cluster**: a 16x16 play/stop glyph button immediately after the round-trip segment
-  (`x = 236 + 90 + 6 = 332`), followed by a 118 px wide `"bar.beat.ticks   BPM"` readout. Drawn and
-  shown only while the whole cluster fits before the voice-count slot — the same fit-check-then-drop
-  the round-trip segment uses, computed in `resized()` rather than `paint()` because the button is a
-  live child component that must actually be hidden (`setVisible(false)`), not merely left undrawn.
-  The button is the shared `synth::ui::IconButton` (Bare style, Play glyph, Stop while on): accent
-  while playing, muted while stopped, the same glyphs as the timeline bar's play/stop
-  ([`theming.md`](theming.md#themed-widgets)); `IconButton` and `IconGlyphs` are compiled into `Core`
-  precisely so this bar can use them. **The
-  cluster is visible regardless of the timeline panel's visibility** — play/stop/position previously
-  existed only inside `TimelineTransportBar`, a child of the often-hidden timeline panel.
+- **Transport cluster**: Play, Record, Loop and Metronome buttons (the timeline bar's order), 20 px at a 22 px pitch,
+  followed by a 118 px wide `"bar.beat.ticks   BPM"` readout; it rests after the round-trip segment (`x = 332`).
+  **The four buttons are visible at every width and whether or not the timeline is open.** When the window narrows,
+  the round-trip reading leaves first and the cluster takes its place (`x = 236`), then the readout leaves too;
+  `StatusBarComponent::geometryFor()` is the one place that decides, read by layout, paint, tooltips and the
+  screen-reader text. Crossing a threshold fades the reading and slides the buttons (160 ms, turning round from where
+  they are if it is crossed back); Reduce Motion fades without the slide, Animations Off and an off-screen bar land at
+  once, and a resize that stays on one side places things with no motion. Each button is the shared
+  `synth::ui::IconButton` (Bare): Play (Stop while playing), Record (filled, in the timeline's record red,
+  `UI/Theme/RecordRed.h`, while recording), Loop and Metronome
+  ([`theming.md`](theming.md#themed-widgets)).
+  - **One state.** A click runs the same command as the key, menu and MIDI control (`transportRecord`,
+    `transportToggleLoop`, `transportToggleMetronome`), so the record gate and a held display apply. The buttons never
+    set their own state: `updateTransportSwitches()` is fed on every 10 Hz tick and right after a command or an undo
+    (`MainComponentStatusBarTransport.cpp`), Record and Metronome from the timeline bar's buttons, Loop from the
+    transport itself. Switching Loop on while the locators span no range leaves it off and the bar says how to set one.
+  - **Right-click** shows the same menu as the timeline's button (MIDI Learn and, on the metronome, its options, whose
+    popover then grows from this button); it never presses the button. MIDI-mapped dots and the armed outline show
+    here as on the timeline, and the tooltips carry the bound key and the mapping.
+  - **Keys.** The bar is the last Tab stop (`statusBar`, [focus-regions](../control/focus-regions.md)): Tab, Shift+Tab,
+    Left and Right walk Play, Record, Loop, Metronome and mute; Space or Return presses the focused one. A mouse click
+    leaves the keys where they were, so Space after it still plays.
+  - **Messages** run left of the buttons when they fit there, else after them, never under them.
 - Voice count: right-aligned before the mute button slot. Every sound source counts (Sampler in all modes,
   Oscillator, Wavetable, Pluck, Mallet, Drum Kit, Poly MIDI), and a count holds its peak for about 200 ms
   (`synth::VoiceCountLatch`) so a note shorter than the 5 Hz poll still shows.
-- **Messages** (`showMessage`, `showStickyMessage`) replace the centre text for about 2.5 s (the tool hint has its own duration) with a cross-fade and move
+- **Messages** (`showMessage`, `showStickyMessage`) replace the readings for about 2.5 s (the tool hint has its own duration) with a cross-fade and move
   none of the other fields. The timeline's tool hint (`Range tool (2)` when a tool is picked, switch in Settings,
   Preferences, Timeline; [edit-tools](../timeline/edit-tools.md#the-tool-selected-hint)) is one of them. The bar answers
   test-mode `getState` at id `statusBar` (`message`).
-- `masterMuteButton_` (a `DrawableButton`): positioned in `resized()` at `(w-28, 2, 20, h-4)`.
+- `masterMuteButton_` (a bare `IconButton`, a crossed loudspeaker): positioned in `resized()` at `(w-28, 2, 20, h-4)`.
+  It is lit in the warning colour while the engine's master is muted, and its tooltip then reads "Unmute master".
 
 **Each reading has its own gated setter**, so a moving CPU figure never repaints on account of an
 unchanged latency, or vice versa:
@@ -349,8 +396,8 @@ itself a `juce::TooltipClient`: `getTooltip()` delegates to
 using the exact x-ranges `paint()` draws into (`isRoundTripSegmentVisible()` is shared by both, so
 the two can never disagree about whether a segment is on screen).
 `juce::TooltipWindow::getTipFor()` checks only the exact component the mouse is over and does not
-walk up parents, so hovering `masterMuteButton_` or `transportButton_` — both real child components,
-both already `SettableTooltipClient` via `juce::Button` — reaches THEIR OWN tooltip text, and
+walk up parents, so hovering the mute or a transport button — real child components,
+already `SettableTooltipClient` via `juce::Button` — reaches THEIR OWN tooltip text, and
 `getTooltip()` is never invoked for them.
 
 The text, verified against what each value actually reads:
@@ -363,8 +410,8 @@ The text, verified against what each value actually reads:
   a recorded take is shifted back to line it up." Answered only while
   `isRoundTripSegmentVisible()` is true — a hidden segment has no tooltip.
 - **Transport readout**: "Playback position (bar.beat.ticks) and tempo (BPM)."
-- **Transport play/stop button**: "Play / Stop", set in the constructor — the same text
-  `TimelineTransportBar`'s own play/stop button uses.
+- **Transport buttons**: each names itself with its bound key (the metronome's also says to right-click for
+  options), plus a "MIDI: ..." line when mapped; refreshed on a rebind.
 
 A transient message (`showMessage()`) cross-fades over the normal text (160 ms in, 110 ms out; see
 [animation](animation.md#fading-things-in-and-out)) and suppresses every tooltip on the row —
@@ -376,7 +423,7 @@ accessibility value, `getAccessibilityText()`: the items currently drawn, in dra
 `Project clips, CPU 13%, RT 12.5 ms, position 001.1.000, 120 BPM, 0 voices`. It follows `paint()`'s own
 visibility rules: the round-trip and position/tempo items are left out when the bar is too narrow to draw
 them, an unavailable round trip reads "RT unavailable", and while a transient or sticky message covers the
-bar the message alone is read. The mute and play/stop buttons stay separate named children. The value is
+bar the message alone is read. The mute and transport buttons stay separate named children. The value is
 read when a screen reader reaches the bar; the 5 Hz updates do not announce themselves.
 
 ### The mod drop hint
@@ -701,14 +748,14 @@ as an error toast ([cables](cables.md#a-refused-drop-says-why)); other status me
 A second use is a plain message with no action: a timeline hotkey that changes a setting says what it did ("Follow
 playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to
 `MainComponent::showTimelineMessage`: plain over the timeline while it is on screen (docked, in the main area or popped
-out), else through the closed-timeline toast below. Only key presses call it (a click on the button already shows the new
+out; while the audio clip editor is open it sits higher, above the place of the editor's selection strip), else through the closed-timeline toast below. Only key presses call it (a click on the button already shows the new
 state). One key shows one toast.
 
 **A key on a closed timeline says so.** With the timeline closed (and not in the main area) the transport bar is off
-screen, so a key that changes it would leave no trace. Loop, Record and Metronome show "Loop on" / "Loop off" and so on,
-the word read from the button's toggle state after the click (never inverted locally), and a key that changes only what the timeline shows (the snap
+screen, so a key that changes it would leave no trace. Loop, Record and Metronome show on the status bar's buttons ([status bar](#status-bar)) and toast nothing, undo and redo of a loop switch included;
+a key that changes only what the timeline shows (the snap
 grid values and cycle, Select Next / Previous Track, a tool, a locator jump, a draw shape, snap, follow, Make Section) acts and shows what it did ("Grid: 1/8", "Track: Bass", "Tool: Range", "Cursor: locator 1"). All carry the action "Show timeline",
-which opens the dock on the Timeline tab. Undo and Redo of a loop switch say the same ("Loop on" / "Loop off"), because with the bar off screen the restore would change nothing anyone sees. The toast sits over the canvas. With the timeline showing (a popped-out window counts), no such toast appears, because the control
+which opens the dock on the Timeline tab. The toast sits over the canvas. With the timeline showing (a popped-out window counts), no such toast appears, because the control
 already shows the state. One helper owns it, `MainComponent::toastHiddenTimeline`
 (`MainComponentTransportCommandRows.cpp`; the surface keys' toasts come from `forwardGlobalSurfaceKey`); `HiddenTimelineToast` walks every Transport and Timeline command and every global surface key.
 

@@ -40,7 +40,8 @@ void AudioEngine::pushInputTakes(int sampleOffset, int numSamples) noexcept {
                                           : nullptr;
     }
     inputRecorder_.push(inputTakePointers_.data(), (int)inputTakePointers_.size(), numSamples,
-                        transport.getCurrentBlockInfo().blockStartSample, /*anchorValid*/ true);
+                        transport.getCurrentBlockInfo().blockStartSample, /*anchorValid*/ true,
+                        transport.getCurrentBlockInfo().looping);
 }
 
 // AUDIO THREAD, from captureDeviceInput. Keeps the loudest block peak per snapshot channel until the message
@@ -196,4 +197,30 @@ juce::String AudioEngine::applyInputEnabledSetup() {
         return "No input device";
     return deviceManager.setAudioDeviceSetup(
         synth::makeInputEnabledSetup(setup, inputDevice, countDeviceInputs(inputDevice)), true);
+}
+
+// When the open device goes away, the manager opens the system's defaults with as many inputs as before, which can be
+// the headphones' microphone. That is told apart from a choice by the manager's explicit state, which still names the
+// device that left. The replacement is not marked as chosen either, so the state keeps naming it for the next launch.
+// With only Bluetooth microphones left the inputs go off: playback matters more than an input nobody asked for.
+void AudioEngine::replaceFallbackBluetoothInput() {
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    const auto chosen = deviceManager.createStateXml();
+    const auto setup = deviceManager.getAudioDeviceSetup();
+    const auto& open = setup.inputDeviceName;
+    if (type == nullptr || chosen == nullptr || setup.inputChannels.isZero() || open.isEmpty() ||
+        open == inputLayout_.pickedInput() || !deviceTransports_->isBluetooth(open))
+        return;
+    if (open == chosen->getStringAttribute("audioInputDeviceName", chosen->getStringAttribute("audioDeviceName")))
+        return;
+
+    const auto wired =
+        synth::chooseInputDeviceOf(*type, open, setup.outputDeviceName, inputLayout_.pickedInput(), *deviceTransports_);
+    if (wired.isNotEmpty() && !deviceTransports_->isBluetooth(wired) &&
+        deviceManager
+            .setAudioDeviceSetup(synth::makeInputEnabledSetup(setup, wired, countDeviceInputs(wired)),
+                                 /*treatAsChosenDevice*/ false)
+            .isEmpty())
+        return;
+    deviceManager.setAudioDeviceSetup(synth::makeInputEnabledSetup(setup, {}, 0), /*treatAsChosenDevice*/ false);
 }

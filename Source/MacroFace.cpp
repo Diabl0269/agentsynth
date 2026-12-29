@@ -1,5 +1,6 @@
 #include "MacroFace.h"
 #include "MacroSet.h"
+#include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
 #include <algorithm>
 
@@ -32,10 +33,52 @@ bool MacroFace::isWidthStep(double width) {
     return std::find(kWidthSteps.begin(), kWidthSteps.end(), width) != kWidthSteps.end();
 }
 
+namespace {
+
+// The words a face's header is saved in, in the order of each enum.
+const juce::StringArray kIconWords{"none", "wave", "bolt", "star"};
+const juce::StringArray kTitleWords{"small", "normal", "large"};
+const juce::StringArray kBetweenWords{"empty", "knobs", "wave"};
+
+template <typename Enum>
+void writeWord(juce::DynamicObject& into, const juce::Identifier& key, const juce::StringArray& words, Enum value,
+               Enum standard) {
+    if (value != standard)
+        into.setProperty(key, words[(int)value]);
+}
+
+template <typename Enum>
+Enum readWord(const juce::var& from, const juce::Identifier& key, const juce::StringArray& words, Enum standard) {
+    const auto word = from.getProperty(key, {});
+    const int index = word.isString() ? words.indexOf(word.toString()) : -1;
+    return index >= 0 ? (Enum)index : standard;
+}
+
+} // namespace
+
+juce::var MacroFaceHeader::toVar() const {
+    const MacroFaceHeader plain;
+    auto* obj = new juce::DynamicObject();
+    writeWord(*obj, "icon", kIconWords, icon, plain.icon);
+    writeWord(*obj, "title", kTitleWords, title, plain.title);
+    writeWord(*obj, "between", kBetweenWords, between, plain.between);
+    return juce::var(obj);
+}
+
+MacroFaceHeader MacroFaceHeader::fromVar(const juce::var& v) {
+    MacroFaceHeader header;
+    header.icon = readWord(v, "icon", kIconWords, header.icon);
+    header.title = readWord(v, "title", kTitleWords, header.title);
+    header.between = readWord(v, "between", kBetweenWords, header.between);
+    return header;
+}
+
 juce::var MacroFace::toVar() const {
     auto* obj = new juce::DynamicObject();
     obj->setProperty("width", widthStep);
     obj->setProperty("layout", layout.toVar());
+    if (header != MacroFaceHeader())
+        obj->setProperty("header", header.toVar());
     return juce::var(obj);
 }
 
@@ -58,6 +101,7 @@ std::optional<MacroFace> MacroFace::fromVar(const juce::var& v) {
         return std::nullopt;
     face.layout = std::move(parsed.layout);
     face.layout.version = CardLayout::kCurrentVersion;
+    face.header = MacroFaceHeader::fromVar(obj->getProperty("header"));
     return face;
 }
 
@@ -146,6 +190,24 @@ juce::String validateMacroFace(const MacroFace& face, const std::set<juce::Strin
         }
     }
     return {};
+}
+
+// "poly" is a wiring mode, not a control. A Macros module has 16 knobs' worth of parameters; only those it shows count.
+bool macroFaceDraws(const ModuleBase& module, const juce::RangedAudioParameter& param) {
+    if (param.paramID == "poly")
+        return false;
+    if (dynamic_cast<const juce::AudioParameterFloat*>(&param) == nullptr &&
+        dynamic_cast<const juce::AudioParameterInt*>(&param) == nullptr &&
+        dynamic_cast<const juce::AudioParameterChoice*>(&param) == nullptr &&
+        dynamic_cast<const juce::AudioParameterBool*>(&param) == nullptr)
+        return false;
+    const auto* macros = dynamic_cast<const MacroControlModule*>(&module);
+    if (macros == nullptr)
+        return true;
+    for (int i = 0; i < macros->getMacroCount(); ++i)
+        if (param.paramID == "macro" + juce::String(i + 1))
+            return true;
+    return false;
 }
 
 MacroFaceParamLookup macroFaceParamsInGraph(juce::AudioProcessorGraph& graph) {

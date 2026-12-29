@@ -29,13 +29,14 @@
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
-#include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/JackInset.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/ParameterHand.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -62,9 +63,12 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("outOfView", synth::ui::isScrolledOutOfView(*this)); // its displays skip their ticks
     if (freqResponseComponent != nullptr)
         freqResponseComponent->addSpectrumTestState(into);
-    if (morphCard_ != nullptr) // the cursor's display-rate frames that moved it in the last second
+    if (morphCard_ != nullptr) {
+        // the cursor's display-rate frames that moved it in the last second
         into.setProperty("morphCursorFramesPerSecond",
                          morphCard_->getController().getFollowPump().movedFramesPerSecond());
+        morphCard_->addTestState(into);
+    }
     // The loudest sample of the card's scope feed: 0 means it draws nothing.
     if (auto* base = dynamic_cast<ModuleBase*>(module); base != nullptr && base->getVisualBuffer() != nullptr)
         into.setProperty("visualBufferPeak", (double)base->getVisualBuffer()->peakMagnitude());
@@ -273,13 +277,6 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         eqPopOutButton->toFront(false);
     }
 
-    // On a card whose layout has a footer row (or a lane card's mode row), the chrome toggles are pills in it.
-    if (cardBody_ != nullptr && cardBody_->hasFooter())
-        for (auto* toggle : footerChromeToggles())
-            synth::ui::setTogglePillStyle(*toggle, true);
-    else if (cardBody_ != nullptr && cardBody_->hasModeRow())
-        cardBody_->setModeRowChromeToggles(footerChromeToggles());
-
     // Attenuverter has no header at all; a macro-port widget has no header CHROME —
     // "no module header chrome and no body" — so neither gets bypass/mute/delete/Dual I/O buttons.
     if (getType(module) != ModuleType::Attenuverter && !isMacroPortType(getType(module))) {
@@ -326,11 +323,19 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     {
         auto cache = std::make_unique<synth::ui::ZoomFrozenCachedImage>(*this);
         // The rings move with the sound, so they draw over the picture (docs/layout/rendering.md, live layer).
+        // The Sampler's grains move with the sound too: under the rings, then what they covered back on top.
         cache->setLivePainter(
-            [this] { return modDropTargetChannel != -1 || !ringFades_.drawsNothing() || hasJackMarks(); },
+            [this] {
+                return modDropTargetChannel != -1 || !ringFades_.drawsNothing() || hasJackMarks() ||
+                       (instrumentChrome_ != nullptr && instrumentChrome_->hasLivePicture());
+            },
             [this](juce::Graphics& g) {
+                if (instrumentChrome_ != nullptr)
+                    instrumentChrome_->paintLivePicture(g);
                 paintModulationRings(g, dynamic_cast<ModuleBase*>(module), synth::theme::themeOf(*this).colors.accent,
                                      true);
+                if (instrumentChrome_ != nullptr)
+                    instrumentChrome_->paintOverLivePicture(g);
             });
         rasterCache = cache.get();
         setCachedComponentImage(cache.release()); // Component takes ownership
@@ -501,59 +506,8 @@ void ModuleComponent::applyHeaderButtonIcons() {
 }
 
 void ModuleComponent::refreshWaveformComboIcons() {
-    using synth::theme::AppLookAndFeel;
-    using synth::theme::Icon;
-
-    auto* lf = dynamic_cast<AppLookAndFeel*>(&getLookAndFeel());
-    // Headless / no themed LnF: nothing to refresh.
-    if (lf == nullptr)
-        return;
-
-    const Icon kIcons[4] = {Icon::WaveformSine, Icon::WaveformSquare, Icon::WaveformSaw, Icon::WaveformTriangle};
-    const juce::StringArray kChoices{"Sine", "Square", "Saw", "Triangle"};
-
-    for (auto* combo : comboBoxes) {
-        // Detect waveform combos by the same 4-element choice set used in createControls().
-        // We probe the root menu: it must have exactly 4 items with the right IDs and text.
-        const juce::PopupMenu* root = combo->getRootMenu();
-        if (root == nullptr)
-            continue;
-
-        // Count items and check texts match the waveform set.
-        bool isWaveform = true;
-        int itemCount = 0;
-        {
-            juce::PopupMenu::MenuItemIterator it(*root, false);
-            while (it.next()) {
-                const auto& item = it.getItem();
-                if (itemCount >= 4 || item.text != kChoices[itemCount]) {
-                    isWaveform = false;
-                    break;
-                }
-                ++itemCount;
-            }
-            if (itemCount != 4)
-                isWaveform = false;
-        }
-        if (!isWaveform)
-            continue;
-
-        // Save the current selection BEFORE rebuilding so we can restore it.
-        const int savedId = combo->getSelectedId();
-
-        // Rebuild the root menu items with freshly tinted icon clones.
-        // getRootMenu() returns a const pointer; clear via the combo's non-const accessor.
-        combo->clear(juce::dontSendNotification);
-        for (int i = 0; i < 4; ++i) {
-            std::unique_ptr<juce::Drawable> icon = lf->getIcon(kIcons[i]); // may be nullptr in headless
-            combo->getRootMenu()->addItem(i + 1, kChoices[i], true, false, std::move(icon));
-        }
-
-        // Restore selection without notifying listeners — the ComboBoxParameterAttachment
-        // is NOT disturbed (it listens on parameterValueChanged, not on the combo's onChange
-        // when dontSendNotification is passed), so no spurious parameter change fires.
-        combo->setSelectedId(savedId, juce::dontSendNotification);
-    }
+    for (auto* combo : comboBoxes)
+        synth::CardBody::retintWaveformItems(*combo, getLookAndFeel());
 }
 
 void ModuleComponent::applyKeyboardThemeColours() {
@@ -845,7 +799,11 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
     if (phase == 0) {
         modAmountGestureAttenuverterId_ = firstAttenuverterForChannel(destChannelForKnob(param, knob));
         modAmountGestureLastPos_ = e.getPosition();
-        owner.beginModAmountGesture();
+        if (undoManager != nullptr && modAmountGestureAttenuverterId_.uid != 0)
+            modAmountUndo_ = undoManager->beginGesture(owner.getAudioEngine().getGraph());
+        modAmountHand_.reset();
+        modAmountHand_ =
+            synth::ui::holdParameter(owner.getAudioEngine().getGraph(), modAmountGestureAttenuverterId_, "amount");
         return;
     }
     if (modAmountGestureAttenuverterId_.uid == 0)
@@ -857,37 +815,10 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
         owner.adjustModAmount(modAmountGestureAttenuverterId_, delta);
         return;
     }
-    owner.commitModAmountGesture(); // phase 2
+    modAmountHand_.reset(); // phase 2, before the undo step closes: a recorded take lands on top of it
+    if (undoManager != nullptr)
+        undoManager->endGesture(owner.getAudioEngine().getGraph(), modAmountUndo_);
     modAmountGestureAttenuverterId_ = {};
-}
-
-// True when a click on `param`'s knob lands within a few px of the landing dot GraphEditorCables.cpp
-// paints there -- never inside the ring's own annulus, which wantsModAmountGestureFor above already
-// claimed first. `knob`'s LOCAL bounds are used (same as wantsModAmountGestureFor) -- `e.position`
-// arrives in that same local frame, so the landing point must be computed from them too, NOT from
-// getModTargetKnobAnchor (which is CARD-local). The mod dot (wantsModDotGestureFor) and the cable
-// pickup share this hit zone; which one a press starts is decided by the order they are asked in.
-bool ModuleComponent::pressIsOnLandingDot(juce::RangedAudioParameter* param, const juce::Slider& knob,
-                                          const juce::MouseEvent& e) const {
-    if (destChannelForKnob(param, knob) < 0)
-        return false;
-    // The dot is only 7px across; a pixel-perfect target is unfriendly, more so on a zoomed-out canvas.
-    const float scale = hitToleranceScale();
-    const float kPickupHitPad = 4.0f * scale;
-    const float dotReach = kKnobLandingDotDiameter * 0.5f * scale + kPickupHitPad;
-    if (const auto* fader = dynamic_cast<const synth::ui::CardFader*>(&knob))
-        return fader->landingPoint(kKnobLandingDotDiameter).getDistanceFrom(e.position) <= dotReach;
-    const auto bounds = knob.getLocalBounds().toFloat();
-    const float ringRadius = modRingRadiusFor(bounds);
-    if (ringRadius <= 0.0f)
-        return false;
-    const auto centre = modRingCentreFor(knob, bounds);
-    const float landingRadius = ringRadius + knobLandingRadiusOffset();
-    const auto anchor = modRingPointForNorm(centre, landingRadius, 0.0f);
-
-    // The pad stays comfortably clear of the ring annulus (see knobLandingRadiusOffset's push-out
-    // math): the dot sits well beyond the ring, so it never reaches back into the ring's +-5px zone.
-    return anchor.getDistanceFrom(e.position) <= dotReach;
 }
 
 // Claims a click on the dot when this knob's CV jack is knob-bound (hidden -- getPortForPoint can no
@@ -986,4 +917,9 @@ juce::Slider* ModuleComponent::EqBandRow::newKnob() {
 void ModuleComponent::EqBandRow::wireKnobGestures(juce::Slider& knob, juce::RangedAudioParameter* param) {
     if (auto* gestures = dynamic_cast<synth::ui::CardControlGestures*>(&knob))
         card_.wireCardControlGestures(knob, *gestures, param);
+}
+
+void ModuleComponent::refreshCardConditions() {
+    if (cardBody_ != nullptr)
+        cardBody_->refreshConditions();
 }

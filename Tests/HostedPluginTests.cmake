@@ -2,6 +2,7 @@
 # (loading, Dual I/O, lanes, latency, modulation slots), its card and the knob picker (docs/control/plugin-card-layout.md).
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/HostedPluginTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/HostedPluginMidiTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/HostedPluginDualIOTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/HostedPluginOutputsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/HostedPluginTitleTests.cpp
@@ -16,6 +17,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabPluginSleepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/HostedPluginCardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/HostedPluginCardModTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/HostedPluginCardCableTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/HostedPluginCardMidiLearnTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/PluginKnobPicker/PluginKnobPickerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/PluginKnobPicker/PluginKnobPickerTouchFallbackTests.cpp

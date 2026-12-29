@@ -74,6 +74,39 @@ TEST(CardSegmentedSwitch, AClickPicksTheSegmentUnderItAndARightClickPicksNothing
     EXPECT_EQ(s.picks, (std::vector<int>{2}));
 }
 
+TEST(CardSegmentedSwitch, AGreyedSegmentIsSkippedByAPressAndByTheKeys) {
+    LoneSwitch s;
+    s.control.setSegmentEnabled(2, false);
+    EXPECT_FALSE(s.control.isSegmentEnabled(2));
+    const auto saw = s.control.getSegment(2)->getBounds().getCentre().toFloat();
+    s.control.mouseDown(mouseAt(s.control, saw, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 1);
+    // A screen reader's press: the greyed one is pressed first, so it has been handled once the live one has.
+    for (const int i : {2, 3}) {
+        auto handler = static_cast<juce::Component*>(s.control.getSegment(i))->createAccessibilityHandler();
+        handler->getActions().invoke(juce::AccessibilityActionType::press);
+    }
+    ASSERT_TRUE(synth::test::waitUntil([&] { return !s.picks.empty(); }, 1000, 10));
+    EXPECT_EQ(s.picks, (std::vector<int>{3}));
+    s.control.setSelectedIndex(1, juce::dontSendNotification);
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 3) << "Right steps over the greyed one";
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::leftKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 1);
+    s.control.setSegmentEnabled(3, false);
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::endKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 1) << "End stops at the last live segment";
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::homeKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 0);
+    s.control.setSelectedIndex(2, juce::dontSendNotification);
+    EXPECT_EQ(s.control.getSelectedIndex(), 2) << "code still selects a greyed one";
+
+    s.control.setArrowsSelect(false); // Return steps round the live segments
+    s.control.setSelectedIndex(1, juce::dontSendNotification);
+    EXPECT_TRUE(s.control.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_EQ(s.control.getSelectedIndex(), 0) << "2 and 3 are greyed, so it wraps";
+}
+
 TEST(CardSegmentedSwitch, ScreenReaderSeesAGroupOfTitledRadioButtons) {
     LoneSwitch s;
     // Built directly: getAccessibilityHandler() needs a native window, which a headless test has not.

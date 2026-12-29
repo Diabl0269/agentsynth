@@ -1,0 +1,70 @@
+# M, S and R on a selected mixer strip act on every selected strip; a press on a control of another strip selects that
+# strip first.
+#
+# What a user does: opens a project with three audio tracks, shows the Mixer, clicks Audio 1's strip and Cmd-clicks
+# Audio 2's.
+#   1. Presses M on Audio 2: Audio 1 and 2 mute and stay selected.
+#   2. Presses S on Audio 2, then R: both solo, then both tracks arm.
+#   3. Presses M on Audio 3: only Audio 3 is selected and only it changes.
+# It then undoes the four steps, so the saved project is back in the state the checks start from.
+record: true
+save_project: mixer group switches
+steps:
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio 1", x: 70, y: 100}
+  - click: {id: "Audio 2", x: 70, y: 100, mods: cmd}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio 2 > M"}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > M", toggleState: true}
+  - expect: {id: "Audio 2 > M", toggleState: true}
+  - expect: {id: "Audio 3 > M", toggleState: false}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 1,Audio 2"}
+  - screenshot: {id: window, name: 1-m-mutes-both}
+  - mark: {check: 1, name: m-on-a-selected-strip-mutes-both}
+  - click: {id: "Audio 2 > S"}
+  - wait: {settleMs: 600}
+  - expect: {id: "Audio 1 > S", toggleState: true}
+  - expect: {id: "Audio 2 > S", toggleState: true}
+  - expect: {id: "Audio 3 > S", toggleState: false}
+  - key: {keys: r, target: mixerPanel}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: 2-s-solos-both-r-arms-both}
+  - mark: {check: 2, name: s-and-r-on-both}
+  - click: {id: "Audio 3 > M"}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 3"}
+  - expect: {id: "Audio 3 > M", toggleState: true}
+  - expect: {id: "Audio 1 > M", toggleState: true}
+  - screenshot: {id: window, name: 3-m-on-an-unselected-strip}
+  - mark: {check: 3, name: m-on-another-strip-acts-alone}
+  - click: {id: Timeline}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: true, within_ms: 3000}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: true}
+  - wait: {settleMs: 800}
+  - screenshot: {id: window, name: 4-track-rows-after-r}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 300}
+  - holdModifiers: {mods: []}
+  - expect: {id: "Audio 1 > trackMuteButton", toggleState: false}
+  - expect: {id: "Audio 2 > trackMuteButton", toggleState: false}
+  - expect: {id: "Audio 3 > trackMuteButton", toggleState: false}
+  - expect: {id: "Audio 1 > trackSoloButton", toggleState: false}
+  - expect: {id: "Audio 2 > trackSoloButton", toggleState: false}
+  - expect: {id: "Audio 3 > trackSoloButton", toggleState: false}
+  - expect: {id: "Audio 1 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 2 > trackArmButton", toggleState: false}
+  - expect: {id: "Audio 3 > trackArmButton", toggleState: false}

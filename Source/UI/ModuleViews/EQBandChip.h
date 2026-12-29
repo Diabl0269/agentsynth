@@ -5,8 +5,13 @@
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <utility>
 
 namespace synth::ui {
+
+/** The dash and gap lengths for a switched-off chip's outline of the given length: scaled so a whole number of
+ *  dash-gap periods fits around it, so the seam where the path closes lands on a dash, not on a longer gap. */
+std::pair<float, float> eqChipDashPattern(float outlineLength);
 
 /** The power or headphones button inside the selected EQ band chip. The chip paints the icon; this paints only its
  *  focus ring (hover thickens the chip's icon), so the button can move from chip to chip as the selection does. A right

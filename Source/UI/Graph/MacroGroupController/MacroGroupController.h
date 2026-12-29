@@ -160,6 +160,11 @@ public:
      *  spliced through ports; no undo record of its own. Empty when the members cannot be grouped. */
     juce::String addCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
                                  const synth::MacroFace& face);
+    /** Quick controls: shows `face` on macro `macroId`'s folded card, folding it when open; with an empty id first
+     * groups `memberUuids` (one is enough) into a macro `name`. No undo record and no fold motion of its own: run it
+     * inside AppUndoManager::runAsRestore. False when nothing was changed. */
+    bool applyQuickControls(const juce::String& macroId, const juce::String& name,
+                            const std::vector<juce::String>& memberUuids, const synth::MacroFace& face);
     bool selectionHasCrossingMacroCable() const;
     void ungroupSelection();
     /** `recordUndo=false`: runs the `doAdd` mutation directly, with no
@@ -201,6 +206,9 @@ public:
     bool isMacroInSelection(const juce::String& macroId) const;
     /** Shift-click: adds the macro's members to the selection, or removes them when it is already all selected. */
     void toggleMacroInSelection(const juce::String& macroId);
+    /** A Cmd press on a name chip, neither a click nor a drag yet; empty drops it. */
+    void holdChipPress(const juce::String& macroId) { heldChipPress_ = macroId; }
+    const juce::String& heldChipPress() const noexcept { return heldChipPress_; }
     /** The node ids selecting the macro selects: its members, nested macros' too. Empty for an unknown macro. */
     std::vector<juce::AudioProcessorGraph::NodeID> macroSelectionIds(const juce::String& macroId) const;
     const synth::Macro* macroForNode(juce::AudioProcessorGraph::NodeID nodeId) const;
@@ -243,6 +251,8 @@ public:
     std::function<bool(const juce::String& macroId, juce::Colour colour, const std::function<void()>& recolourMutation)>
         recordMacroColourHook;
     void setMacroColour(const juce::String& macroId, juce::Colour colour);
+    /** The same colour on the card and on the track that mirrors it, recording no undo step. */
+    void showMacroColour(const juce::String& macroId, juce::Colour colour);
     /** Sets or clears a macro's face as one undo step; a write that changes nothing records nothing. */
     void setMacroFace(const juce::String& macroId, synth::MacroFaceRef face, bool recordUndo = true);
     /** Shows `face` on a faceless folded macro without writing anything (nullopt takes it down again); the next
@@ -351,6 +361,19 @@ public:
     }
     /** Drops the pushes remembered for one module card (it was deleted). */
     void forgetModuleDisplacements(juce::AudioProcessorGraph::NodeID nodeId);
+    /** One card of the canvas (a module's or a folded macro's) and where it stands. */
+    struct CardPlace {
+        juce::Component::SafePointer<juce::Component> card;
+        juce::Rectangle<int> bounds;
+    };
+    std::vector<CardPlace> cardPlaces() const;
+    /** Where every card would stand once the card of unit `growerKey`, now at the size it is being previewed at, is
+     *  released there; `before` is the rect it grew from. Writes nothing (MacroGroupControllerPreview.cpp). */
+    std::vector<CardPlace> planRoomFor(const juce::String& growerKey, juce::Rectangle<int> before);
+    /** Moves cards on the canvas only: no node's saved place changes. */
+    void showCardsAt(const std::vector<CardPlace>& places);
+    /** Where a macro previewing a face stood as a plain card; nullopt when it previews none. */
+    std::optional<juce::Rectangle<int>> facePreviewedFrom(const juce::String& macroId) const;
     /** Adds pushes the card `growerKey` caused by landing between others, as if its own growth had made them, so
      *  deleting or shrinking it offers them their way back. Call inside the landing's undo record. */
     void notePushesBy(const juce::String& growerKey, const std::vector<synth::Macro::DisplacedNeighbour>& records);
@@ -698,6 +721,7 @@ private:
     juce::String macroNestCandidate_;
     juce::String macroLeaveCandidate_;
     juce::String draggedMacroUnit_;
+    juce::String heldChipPress_;
     struct GroupDragUnit {
         juce::String macroId; // a whole macro, or empty for a loose node
         juce::String uuid;    // a loose node's uuid
@@ -715,6 +739,14 @@ private:
 
     // A previewing macro's plain-card rectangle: what its first face write grew from.
     std::map<juce::String, juce::Rectangle<int>> previewFrom_;
+    struct NodePlace {
+        juce::AudioProcessorGraph::NodeID id;
+        juce::var x, y;
+    };
+    std::vector<NodePlace> nodePlaces() const;
+    void putNodesBack(const std::vector<NodePlace>& nodes);
+    bool planning_ = false; // planRoomFor runs: the moves are read and taken back
+    void settleFaceRoom(const juce::String& macroId, juce::Rectangle<int> before);
 
     // The shared return walk behind returnDisplacedNeighbours and reflowForResizedModule: offers each record (newest
     // first, repeated until a pass returns nothing) its way back and answers the ones that could not go, in push
@@ -737,6 +769,8 @@ private:
     // ---- Internal-only helpers (no cross-file caller outside this class; original visibility
     // on GraphEditor was private and stays private here) ----
     void applyMacroCollapsed(const juce::String& macroId, bool collapsed);
+    juce::String groupNodes(const std::vector<juce::AudioProcessorGraph::NodeID>& ids, const juce::String& name,
+                            synth::MacroFaceRef face, bool autoCreatePorts);
     // True while a multi-macro toggle runs: its folds start together, after the last macro has changed.
     bool batchingFolds_ = false;
     // What the macros of a multi-macro fold pushed aside, held until the last of them has folded.

@@ -286,13 +286,22 @@ public:
             customServerRevealed = false;
         }
 
-        appProperties.getUserSettings()->setValue("aiProvider", providerId);
-        appProperties.getUserSettings()->setValue(hostKey, newHost);
+        // The live provider was built from the saved values, and replacing it cancels the answer it is waiting for:
+        // keep it when nothing changed (leaving the field lands here too).
+        auto* settings = appProperties.getUserSettings();
+        const bool unchanged = aiService.hasProvider() &&
+                               aiService.isCurrentProviderHosted() == (providerId == "remote") &&
+                               settings->getValue("aiProvider") == providerId &&
+                               settings->getValue(hostKey, defaultHostFor(descriptor)) == newHost;
+
+        settings->setValue("aiProvider", providerId);
+        settings->setValue(hostKey, newHost);
         appProperties.saveIfNeeded();
 
         updateHostFieldForSelectedProvider();
 
-        aiService.setProvider(providerRegistry.create(providerId, {newHost, {}}));
+        if (!unchanged)
+            aiService.setProvider(providerRegistry.create(providerId, {newHost, {}}));
         aiChatComponent.refreshModels();
     }
 

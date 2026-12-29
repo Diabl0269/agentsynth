@@ -30,7 +30,8 @@ struct LaneShape {
      *  the band. */
     bool fullBand = false;
     bool titled = false;
-    int titleWidth = 0;
+    int titleWidth = 0;                    ///< With the room its button needs, if it holds one.
+    bool titleButton = false;              ///< Its title holds a button, so the whole grid's title strip is higher.
     std::vector<std::vector<int>> columns; ///< Cell indices per column, top to bottom.
     std::vector<int> columnWidths;
     std::vector<int> underCells; ///< Indices of the `under` cells, top to bottom.
@@ -42,6 +43,9 @@ struct LaneGridShape {
     std::vector<LaneShape> lanes;
     int band = kLaneStackBand;
     bool titled = false;
+    bool titleButton = false;
+    /** The height of the title strip over the band: none, the titles, or the titles with a button. */
+    int titleBand() const { return !titled ? 0 : titleButton ? kLaneTitleButtonBand : kLaneTitleBand; }
 };
 
 /** Packs `lanes` (already in left-to-right order) into a grid: the band is two knob cells high, grown by the tallest

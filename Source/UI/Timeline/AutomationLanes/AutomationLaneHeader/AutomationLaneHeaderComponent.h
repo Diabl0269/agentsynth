@@ -10,6 +10,7 @@
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneMarkerIcon.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneNameButton.h"
 #include "UI/Timeline/AutomationLanes/LaneMenuHook.h"
+#include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
@@ -40,6 +41,7 @@ struct TrackHeaderHost;
 // returns (the owning panel prunes it on the doc notification).
 class RestoredColourGlide;
 class AutomationLaneEditor;
+class SelectedValueEntry;
 class LaneHandMark;
 
 class AutomationLaneHeaderComponent
@@ -82,6 +84,8 @@ public:
      *  value again. Cheap to call repeatedly: nothing repaints unless the text or the mode changed. */
     void setSelectedPointValue(const std::optional<juce::String>& text);
     LaneValueReadout& getReadout() noexcept { return readout_; }
+    /** The box the value slot opens over the selected points; the pool sets its `begin`. */
+    SelectedValueEntry& getValueEntry() noexcept { return *valueEntry_; }
     /** A hand on the lane's knob while the lane plays in Read: the readout, the Read chip and a line across `editor`
      *  (the lane's band, may be null) show it. Called on the playhead's frames. */
     void setHand(const synth::HandOnLane& hand, AutomationLaneEditor* editor);
@@ -201,6 +205,7 @@ private:
     std::unique_ptr<RestoredColourGlide> colourGlide_; // the stripe eases on an undo or redo
     std::unique_ptr<LaneHandMark> hand_;
     LaneValueReadout readout_;
+    std::unique_ptr<SelectedValueEntry> valueEntry_;
     std::vector<synth::TrackId> moveTargets_; // what buildMenu() last listed under "Move to track"
 
     LaneMarkerIcon marker_{LaneMarkerIcon::Kind::Automation};
@@ -212,6 +217,7 @@ private:
     float lift_ = 0.0f;
     bool pressed_ = false;       // a left press is down on the header
     bool pressedOnName_ = false; // ...and landed on the parameter name button
+    void takePressFocus();       // a press on the header, either button
     int clickFocusRequests_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AutomationLaneHeaderComponent)

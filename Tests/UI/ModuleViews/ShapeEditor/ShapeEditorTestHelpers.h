@@ -2,7 +2,6 @@
 // shape adapter, and menu capture helpers. Header-only.
 #pragma once
 
-#include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/FilterModule.h"

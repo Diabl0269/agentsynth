@@ -8,6 +8,7 @@
 #include "OnCardLaneMove.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/CardBodyLaneTitle.h"
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -19,7 +20,6 @@ namespace synth::ui {
 
 namespace {
 
-const juce::String kCardKey = "card";
 const juce::String kLanePrefix = "lane:"; // lane:<section id>:<d|h|r>
 // How far past its place at rest the lit lane keeps the drag, while the pointer is still inside it as drawn.
 constexpr int kLaneHoldMargin = 8;
@@ -74,6 +74,17 @@ int slotAt(const cardbody::LaneGridView& view, int lane, const juce::String& key
 // card.
 juce::Point<int> gridOrigin(const CardBodyPlan& plan, const cardbody::LaneGridView& view, int planSection) {
     return {0, plan.sections[(size_t)planSection].cellTop - view.titleBand};
+}
+
+// How far the Sync button on lane `planSection`'s title moves from one view to the other: with the lane's right end.
+juce::Point<int> titleSyncShift(const cardbody::LaneGridView& now, const cardbody::LaneGridView& then,
+                                int planSection) {
+    const auto rectIn = [planSection](const cardbody::LaneGridView& view) {
+        const auto at = std::find(view.laneSections.begin(), view.laneSections.end(), planSection);
+        return at == view.laneSections.end() ? juce::Rectangle<int>()
+                                             : view.chrome[(size_t)(at - view.laneSections.begin())].titleSync;
+    };
+    return rectIn(then).getPosition() - rectIn(now).getPosition();
 }
 
 } // namespace
@@ -226,8 +237,12 @@ void CardLayoutOnCardEditor::previewLaneCells(const cardbody::LaneGridView& now,
         const auto& stood = drag_.baseline[(size_t)i];
         if (laneCellFor(now, cells_[(size_t)i].key) != nullptr)
             return stood.translated(movedBy(i).x, movedBy(i).y);
-        const auto* body = surface()->getCardBody();
-        const int gridBottom = body->getPlan().sections[(size_t)cells_[(size_t)drag_.cell].section].cellBottom;
+        const auto& plan = surface()->getCardBody()->getPlan();
+        const int own = cells_[(size_t)i].section;
+        if (const int sync = cardbody::laneTitleSyncOf(plan, own);
+            sync >= 0 && plan.items[(size_t)sync].key() == cells_[(size_t)i].key)
+            return stood + titleSyncShift(now, preview.view, own);
+        const int gridBottom = plan.sections[(size_t)cells_[(size_t)drag_.cell].section].cellBottom;
         return laneContentRect(stood, preview.view.cardWidth - now.cardWidth,
                                preview.view.titleBand + preview.view.band - now.titleBand - now.band, gridBottom);
     };
@@ -379,6 +394,13 @@ void CardLayoutOnCardEditor::glideKeyTo(const juce::String& key, juce::Rectangle
     if (shown == want || want.isEmpty())
         return;
     shown = want;
+    if (key == kCardKey) { // the cards around it make the room its new size will need
+        if (const auto rest = cardHeld_ ? cardRest_ : card_->getBounds();
+            want.withPosition(0, 0) == rest.withPosition(0, 0))
+            settleNeighbours();
+        else
+            showNeighboursAt({want.getWidth(), want.getHeight()});
+    }
     const auto from = keyRectOf(key);
     glidePreviewTo(key, from.isEmpty() ? want : from, want);
 }
@@ -441,43 +463,6 @@ void CardLayoutOnCardEditor::previewCardGrowth(int dw, int dh, int gridBottom,
             glideKeyTo(key, laneContentRect(stood, dw, dh, gridBottom));
         }
     }
-}
-
-// What a width preview is measured from, read once before the first previewWidth: where every part and the card stand,
-// and a cell in a lane (-1 on a card without lanes).
-void CardLayoutOnCardEditor::beginWidthPreview() {
-    drag_ = {};
-    if (card_ == nullptr)
-        return;
-    readKeyBaseline();
-    drag_.keyBaseline[kCardKey] = card_->getBounds();
-    drag_.keyShown = drag_.keyBaseline;
-    for (const auto& c : cells_)
-        drag_.baseline.push_back(c.rect);
-    drag_.shown = drag_.baseline;
-    const auto now = laneViewNow();
-    for (int i = 0; i < (int)cells_.size(); ++i)
-        if (laneCellFor(now, cells_[(size_t)i].key) != nullptr)
-            drag_.cell = i;
-}
-
-// Every part to where a card `widthChange` wider than at beginWidthPreview has it, with nothing written: a lane card's
-// cells and lane parts by the lane grid at that width, everything else by laneContentRect. Safe to call again with
-// another change while the parts are still gliding.
-void CardLayoutOnCardEditor::previewWidth(int widthChange) {
-    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
-    if (body == nullptr || drag_.baseline.size() != cells_.size())
-        return;
-    if (drag_.cell >= 0) {
-        cardbody::LanePreview preview;
-        preview.valid = true;
-        preview.view = cardbody::laneGridView(body->getPlan(), laidOutContentWidth() + widthChange);
-        previewLaneCells(laneViewNow(), preview);
-        return;
-    }
-    for (int i = 0; i < (int)cells_.size(); ++i)
-        glideNeighbourTo(i, laneContentRect(drag_.baseline[(size_t)i], widthChange, 0, card_->getHeight()));
-    previewCardGrowth(widthChange, 0, card_->getHeight(), {});
 }
 
 } // namespace synth::ui

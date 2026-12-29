@@ -3,6 +3,7 @@
 // map: WavetableOscillatorModule.h; the render loop: WavetableOscillatorModuleRender.cpp. The unison maths is
 // shared with the Oscillator (UnisonVoicing.h).
 
+#include "Modules/ModulationLaws.h"
 #include "WavetableOscillatorModule.h"
 
 // Every voice has a target gain on each leg: its Blend level times its Width pan gain, or 0 once Unison no
@@ -24,7 +25,7 @@ WavetableOscillatorModule::BlockSettings WavetableOscillatorModule::gatherBlockS
     bs.subOctaveRatio = (subOctaveParam->getIndex() == 1) ? 0.25f : 0.5f;
     bs.subPosition = (subShapeParam->getIndex() == 1) ? 1.0f : 0.0f; // Basic Shapes: sine .. square
 
-    bs.detuneCents = juce::jlimit(0.0f, 100.0f, detuneParam->get() + cvAt(kJackDetune, 0) * 100.0f);
+    bs.detuneCents = juce::jlimit(0.0f, 100.0f, detuneParam->get() + cvAt(kJackDetune, 0) * synth::modlaw::kCentsPerCv);
     const float width = juce::jlimit(0.0f, 1.0f, widthParam->get() + cvAt(kJackWidth, 0));
     const float blend = juce::jlimit(0.0f, 1.0f, blendParam->get() + cvAt(kJackBlend, 0));
 
@@ -52,4 +53,18 @@ WavetableOscillatorModule::BlockSettings WavetableOscillatorModule::gatherBlockS
         bs.uniRatio[u] = std::pow(2.0f, semis / 12.0f + cents / 1200.0f);
     }
     return bs;
+}
+
+float WavetableOscillatorModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base,
+                                                     float value) const {
+    const auto offset = [base, value](float unitsPerCv) { return synth::modlaw::offsetCv(base, value, unitsPerCv); };
+    if (&param == octaveParam)
+        return offset(synth::modlaw::kOctavesPerCv);
+    if (&param == coarseParam)
+        return offset(synth::modlaw::kSemitonesPerCv);
+    if (&param == fineParam || &param == detuneParam)
+        return offset(synth::modlaw::kCentsPerCv);
+    if (&param == panParam)
+        return offset(1.0f);
+    return ModuleBase::cvForModulatedValue(param, base, value);
 }

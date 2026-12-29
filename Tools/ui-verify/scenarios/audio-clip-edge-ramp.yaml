@@ -1,0 +1,28 @@
+# A trimmed audio clip fades its cut edge by itself, so it does not click.
+#
+# What a user does: opens a project with one 4-beat audio clip, drags the clip's right edge one beat to the left (the
+# end now cuts into the file), then zooms in on that edge: a 4 ms ramp is drawn over the end of the waveform, the same
+# one playback applies. No fade is stored (`clipMix` stays 0); `clipEdgeRamps` reads which edges ramp.
+record: true
+save_project: fro3040 edge ramp
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  # The whole file: neither edge ramps.
+  - expect: {id: timelineClipPitches, clipEdgeRamps: "Tone:in=0,out=0"}
+  # Trim the end one beat (24 px).
+  - drag: {from: timelineClipLaneArea, fromX: 94, fromY: 40, to: timelineClipLaneArea, toX: 70, toY: 40}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipEdgeRamps: "Tone:in=0,out=1", within_ms: 2000}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=0.000,fadeOut=0.000,gainDb=0.0"}
+  # Zoom in on the cut edge until 4 ms is wide enough to see.
+  - wheel: {id: timelineClipLaneArea, x: 72, y: 28, dy: 0.5, mods: [cmd], count: 6, everyMs: 40}
+  - wait: {}
+  - screenshot: {name: 1-edge-ramp}
+  - mark: {check: 1, name: edge-ramp}

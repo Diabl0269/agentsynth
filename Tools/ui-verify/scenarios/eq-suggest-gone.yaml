@@ -1,0 +1,53 @@
+# The EQ goes away while Suggest listens and while it shows a suggestion: the window closes and the song plays on.
+#
+# What a user does: opens another project while a suggestion shows (nothing asks to save: a suggestion is no change to the
+# project). Comes back, deletes the Guitar's EQ and undoes that, so Redo takes it away again. Then redoes the delete with
+# the window open, once while a suggestion shows and once while Suggest still listens.
+motion: true
+record: true
+pop_check: {undo: false} # the steps below depend on the redo history
+save_project: eq-suggest-gone
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - key: {keys: space, target: eqWindowCurve}
+  - wait: {settleMs: 1200}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
+  - expect: {id: eqSuggest, settled: true, within_ms: 2000}
+  - copyFixture: {name: eq-suggest-held.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-suggest-held.agsproj"}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: another-project-opened}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 5", x: 60, y: 12}
+  - key: {keys: backspace, target: "card:Parametric EQ 5"}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
+  - expect: {id: eqSuggest, settled: true, within_ms: 2000}
+  - key: {keys: "cmd+shift+z", target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: eq-gone-while-showing}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, text: "Listening, 2 s", within_ms: 8000}
+  - key: {keys: "cmd+shift+z", target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: eq-gone-while-listening}

@@ -1,6 +1,7 @@
 // Concern: MixerSectionViewport's list fitting and its painted scroll thumb and fade.
 #include "MixerSectionViewport.h"
 
+#include "UI/Mixer/MixerStripText.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -69,7 +70,6 @@ void MixerSectionViewport::paintOverChildren(juce::Graphics& g) {
     if (!isScrollable() || getHeight() <= 0)
         return;
     const auto thumbColour = synth::theme::themeOf(*this).colors.textDisabled;
-    const auto surface = synth::theme::themeOf(*this).colors.surface;
 
     const float visible = (float)getHeight();
     const float total = (float)contentHeight_;
@@ -82,6 +82,8 @@ void MixerSectionViewport::paintOverChildren(juce::Graphics& g) {
 
     // The fade marks "more below"; it goes once the list is scrolled to its end.
     if (getViewPositionY() < (int)maxScroll) {
+        const auto* strip = findParentComponentOfClass<StripBackdrop>();
+        const auto surface = strip != nullptr ? strip->drawnBackdrop() : synth::theme::themeOf(*this).colors.surface;
         const auto fade = getLocalBounds().removeFromBottom(kFadeHeight).toFloat();
         g.setGradientFill(
             juce::ColourGradient(surface.withAlpha(0.0f), 0.0f, fade.getY(), surface, 0.0f, fade.getBottom(), false));

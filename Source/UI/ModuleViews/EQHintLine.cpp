@@ -77,7 +77,29 @@ void EQHintLine::followShortcuts() {
 
 void EQHintLine::changeListenerCallback(juce::ChangeBroadcaster*) { eqCurveChanged(); }
 
-void EQHintLine::eqCurveChanged() { show(hintFor(curve_)); }
+void EQHintLine::eqCurveChanged() {
+    if (!(said_ == EqHint())) {
+        show(said_);
+        return;
+    }
+    if (notice_.isEmpty()) {
+        show(hintFor(curve_));
+        return;
+    }
+    EqHint noticed;
+    noticed.parts.push_back({{}, notice_});
+    show(std::move(noticed));
+}
+
+void EQHintLine::say(EqHint hint) {
+    said_ = std::move(hint);
+    eqCurveChanged();
+}
+
+void EQHintLine::setNotice(const juce::String& notice) {
+    notice_ = notice;
+    eqCurveChanged();
+}
 
 void EQHintLine::show(EqHint next) {
     if (next == shown_)

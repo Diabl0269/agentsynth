@@ -32,6 +32,10 @@ inline const juce::Identifier kFocusRingOwnerIsParentProperty{"focusRingOwnerIsP
 // A component that paints its own band between fill and ring (the dock tab) sets this so its fill does not step in too.
 inline const juce::Identifier kFocusFillHasOwnBandProperty{"focusFillHasOwnBand"};
 
+// A control that draws its ring eased, or because a key ring sits on it (KeyRingStop), sets this for as long as any
+// of that ring shows, so its fill steps in although it does not hold keyboard focus.
+inline const juce::Identifier kFocusFillRingedProperty{"focusFillRinged"};
+
 // A component whose ring is drawn away from its own bounds (the dock's tab strip rings its active tab) sets this to
 // that area, in its parent's coordinates, as Rectangle::toString; test mode's no-pop check reads it.
 inline const juce::Identifier kFocusRingAreaProperty{"focusRingArea"};
@@ -60,6 +64,7 @@ juce::Rectangle<float> focusSteppedFill(const juce::Component& comp, const synth
 // Tests: every stepped-in fill steps in as if its component showed the ring, without the ring itself, so the sweep
 // can paint the control's at-rest image with the band and take the ring out of the difference.
 void setFocusFillStepShownForTest(bool shown);
+bool isFocusFillStepShownForTest();
 
 // The ring for a caller with a theme but no component (the fader painter): the same stroke paintFocusRingAlways draws.
 void paintFocusRingForTheme(juce::Graphics& g, const synth::theme::Theme& theme, juce::Rectangle<float> area,

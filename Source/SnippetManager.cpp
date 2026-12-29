@@ -6,6 +6,7 @@
 #include "Modules/AudioInputModule.h"
 #include "Modules/CardLayout.h"
 #include "Modules/ModuleBase.h"
+#include "Project/SafeFileWrite.h"
 #include "SnippetManager/SnippetManagerInternal.h"
 #include "UserSettings.h"
 #include <algorithm>
@@ -98,7 +99,7 @@ struct SnippetNameComparator {
 // A node whose "state" is pure data (no file or resource name) and re-parsed with clamping on load, so a snippet file
 // may carry it: the sequencers' pattern.
 bool stateIsSafeInSnippetFile(const juce::var& type) {
-    return type == juce::var("Sequencer") || type == juce::var("Poly Sequencer");
+    return type == juce::var("Sequencer") || type == juce::var("Poly Sequencer") || type == juce::var("Drum Sequencer");
 }
 
 // The node key that carries a module's still-missing sound names through the in-app clipboard.
@@ -904,7 +905,7 @@ bool SnippetManager::saveSnippet(const juce::File& dir, const juce::String& name
         obj->setProperty("name", safe);
 
     auto file = dir.getChildFile(safe + kFileExtension);
-    return file.replaceWithText(juce::JSON::toString(stored));
+    return writeTextSafely(file, juce::JSON::toString(stored));
 }
 
 juce::var SnippetManager::loadSnippet(const juce::File& file) {
