@@ -786,6 +786,7 @@ TEST_F(ModuleComponentTest, TheMapsRightClickMenuOffersSquareMapAndSquareMapForA
 namespace {
 
 struct DepthCardRig {
+    static constexpr int kPressStepMs = 20;
     AudioEngine engine;
     juce::AudioProcessor* module = nullptr;
     juce::AudioProcessorGraph::Node::Ptr node;
@@ -831,8 +832,12 @@ struct DepthCardRig {
     }
     MorphShapesCard& custom() { return *card->getMorphCard(); }
     void press3D() {
+        // The click and the card's new layout are two queued messages, one posting the other: wait for the layout
+        // itself, a slow build (TSAN) does not reach it in one fixed wait.
+        const bool on = !is3D();
         custom().get3DToggle().triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        for (int i = 0; i < 100 && (is3D() != on || knobShown("Morph Z") != on); ++i)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(kPressStepMs);
         card->timerCallback();
     }
 };
