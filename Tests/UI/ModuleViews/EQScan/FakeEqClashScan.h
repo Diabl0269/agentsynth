@@ -21,6 +21,7 @@ public:
         places[{eq, strip}] = found;
     }
     void change(State newState) {
+        stale = newState == State::Stale || (newState == State::Scanning && stale);
         shownState = newState;
         sendSynchronousChangeMessage();
     }
@@ -35,7 +36,7 @@ public:
     void cancel() override {
         ++cancels;
         if (shownState == State::Scanning)
-            change(eqs.empty() ? State::Idle : State::Done);
+            change(eqs.empty() ? State::Idle : stale ? State::Stale : State::Done);
     }
     juce::String problem() const override { return refusal; }
     juce::String note() const override { return shownNote; }
@@ -65,6 +66,7 @@ public:
     }
 
     State shownState = State::Idle;
+    bool stale = false; // the older result, which a cancelled scan shows again as it was
     double shownProgress = 0.0, endBeat = 128.0, playhead = 0.0;
     juce::String refusal, shownNote;
     synth::TempoMapData map{120.0, 4, 4};
