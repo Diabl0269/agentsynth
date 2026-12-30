@@ -832,8 +832,10 @@ struct DepthCardRig {
     }
     MorphShapesCard& custom() { return *card->getMorphCard(); }
     void press3D() {
-        custom().get3DToggle().triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        const bool was = is3D();
+        custom().get3DToggle().triggerClick(); // a posted message
+        EXPECT_TRUE(synth::test::waitUntil([&] { return is3D() != was; })) << "the click never arrived";
+        synth::test::flushMessageQueue();
         card->timerCallback();
     }
 };
