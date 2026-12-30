@@ -294,7 +294,9 @@ TEST_F(SnapshotsMotion, TheDotOnTheButtonRidesACableThatGoesOrComesBack) {
     ASSERT_TRUE(cable.has_value());
     ASSERT_TRUE(cable->parkedEnd);
     const auto inkAtButton = [&](const CableRetractAnimator& motion, bool leaving) {
-        juce::Image image(juce::Image::ARGB, rig.canvas().getWidth(), rig.canvas().getHeight(), true);
+        // A software image: Windows' default Direct2D image is not drawn into until its Graphics goes away.
+        juce::Image image(juce::Image::ARGB, rig.canvas().getWidth(), rig.canvas().getHeight(), true,
+                          juce::SoftwareImageType());
         juce::Graphics g(image);
         if (leaving)
             rig.panels().paintLeavingButtonDots(g, motion);
@@ -333,7 +335,7 @@ TEST_F(SnapshotsMotion, TheDotOnTheButtonLeavesWithItsCableWhenTheModuleGoesToo)
 
     auto& motion = rig.editor->getCableRetractForTest();
     motion.applyTweenAt(0.0f);
-    juce::Image image(juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true);
+    juce::Image image(juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true, juce::SoftwareImageType());
     juce::Graphics g(image);
     rig.panels().paintLeavingButtonDots(g, motion);
     EXPECT_GT(image.getPixelAt(juce::roundToInt(cable->p2.x), juce::roundToInt(cable->p2.y)).getAlpha(), 200)
