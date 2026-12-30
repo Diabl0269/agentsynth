@@ -364,8 +364,18 @@ TEST_F(VisibleEditorKeySweep, ShiftQFromATrackHeaderOpensTheGrooveMenuWithItsFir
     openFresh(KeyOwner::pianoRoll);
     const auto untouched = content();
     const DesktopWatch clickWatch;
-    const auto chip =
-        roll().getHeaderChipBounds(synth::ui::PianoRollComponent::HeaderButtonId::Groove).getCentre().toFloat();
+    // The roll glides open, and its header row is cut short until it has room: click once the chip has stopped growing.
+    const auto chipBounds = [&] {
+        return roll().getHeaderChipBounds(synth::ui::PianoRollComponent::HeaderButtonId::Groove);
+    };
+    auto last = chipBounds();
+    int still = 0;
+    ASSERT_TRUE(synth::test::waitUntil([&] {
+        still = chipBounds() == last ? still + 1 : 0;
+        last = chipBounds();
+        return still >= 20 && !last.isEmpty();
+    }));
+    const auto chip = last.getCentre().toFloat();
     roll().mouseDown(leftClick(roll(), chip));
     synth::test::flushMessageQueue();
     ASSERT_EQ(clickWatch.opened().size(), 1u);

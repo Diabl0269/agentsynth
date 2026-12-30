@@ -117,6 +117,9 @@ std::vector<TimelineRulerComponent::TempoChip> TimelineRulerComponent::drawnTemp
             addGone(position, text, kShown, rampSlopes_);
     for (const auto& [position, text] : leavingChips_)
         addGone(position, text, kGone, fadingSlopes_);
+    // A flag that has faded out is not there, so it hides no label either.
+    chips.erase(std::remove_if(chips.begin(), chips.end(), [](const TempoChip& chip) { return chip.alpha <= 0.0f; }),
+                chips.end());
     return chips;
 }
 

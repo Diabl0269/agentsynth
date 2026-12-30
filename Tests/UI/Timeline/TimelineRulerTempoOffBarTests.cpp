@@ -8,6 +8,7 @@
 #include "UI/Theme/ThemeManager.h"
 #include "UI/Timeline/TempoChangeEditor.h"
 #include "UI/Timeline/TimelineRulerComponent.h"
+#include "UI/Timeline/TransportReadout.h"
 #include <gtest/gtest.h>
 
 using synth::TempoPosition;
@@ -200,4 +201,33 @@ TEST(TimelineRulerTempoOffBarTest, AMovedFlagAndTheBarNumberUnderItChangeOnlyThr
     rig.ruler.stepTempoChipFadesForTest(1000.0);
     rig.ruler.syncTempoChips();
     EXPECT_FALSE(differsIn(before, rig.snapshot(), numberArea(3))) << "bar 4's number is back";
+}
+
+// A flag that has faded out covers nothing: the label it lay over is back without waiting for another edit.
+TEST(TimelineRulerTempoOffBarTest, ADeletedFlagStopsHidingTheLabelsUnderItOnceItHasFaded) {
+    using Mode = synth::ui::TimeDisplayMode;
+    struct Case {
+        Mode mode;
+        double pixelsPerBeat, offset;
+    };
+    for (const auto& c : {Case{Mode::Time, 60.0, 2.0}, Case{Mode::Time, 6000.0, 0.1}, Case{Mode::Bars, 6000.0, 0.1}}) {
+        SCOPED_TRACE(std::to_string((int)c.mode) + " at " + std::to_string(c.pixelsPerBeat));
+        Rig rig;
+        rig.view.pixelsPerBeat = c.pixelsPerBeat;
+        rig.ruler.setTimeDisplayMode(c.mode);
+        rig.ruler.completeUnitFadeForTest();
+        ASSERT_TRUE(rig.transport.setTempoChanges({}));
+        rig.ruler.adoptTempoChips();
+        const auto plain = rig.snapshot();
+        synth::TempoChangeList changes;
+        changes.put({0, 90.0, 0, 0, false, c.offset});
+        ASSERT_TRUE(rig.transport.setTempoChanges(changes));
+        rig.ruler.adoptTempoChips();
+        ASSERT_EQ(rig.ruler.drawnTempoChips().size(), 1u);
+
+        ASSERT_TRUE(rig.transport.setTempoChanges({}));
+        rig.ruler.syncTempoChips();
+        rig.ruler.stepTempoChipFadesForTest(1000.0);
+        EXPECT_FALSE(differsIn(plain, rig.snapshot(), rig.ruler.getLocalBounds()));
+    }
 }
