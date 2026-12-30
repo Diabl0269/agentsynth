@@ -41,7 +41,7 @@
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
-#include "UI/PianoRoll/GrooveFeelPanel.h"
+#include "UI/PianoRoll/Groove/GroovePanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include "UI/Timeline/MakeASoundPanel.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
@@ -178,13 +178,15 @@ std::vector<ContentEntry> contentEntries() {
                                                              synth::MusicalScale{});
          },
          nullptr},
-        {"GrooveFeelPanel",
+        {"GroovePanel",
          [] {
-             return std::make_unique<synth::ui::GrooveFeelPanel>(
-                 std::vector<synth::ui::GrooveFeelPanel::Source>{
-                     {"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
-                     {"Bass", "Notes snap to its 1/4 grid"}},
-                 0, 100);
+             return std::make_unique<synth::ui::GroovePanel>(
+                 synth::ui::GrooveOffer{"1/8",
+                                        {{"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
+                                         {"Bass", "Notes snap to its 1/4 grid"}},
+                                        true,
+                                        "Track is muted, so you won't hear it."},
+                 synth::ui::GrooveChoice{});
          },
          nullptr},
         {"QuantiseAmountPanel", [] { return std::make_unique<synth::ui::QuantiseAmountPanel>("1/8", 100); }, nullptr},

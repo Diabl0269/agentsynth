@@ -22,6 +22,9 @@ class PopoverContent {
 public:
     virtual ~PopoverContent() = default;
     virtual void onPopoverCancel() {}
+    /** The popover starts to close, whichever way, its fade still ahead: for content that must stop something at once.
+     *  Can be called again before the content is gone. */
+    virtual void onPopoverLeaving() {}
     /** True when the popover grows out of the row or button that opened it and shrinks back into it, instead of
      *  rising out of it. */
     virtual bool growsFromOpener() const { return false; }

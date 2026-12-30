@@ -59,6 +59,26 @@ The immutable, flattened projection of `TimelineDoc` the audio thread reads, plu
 - **Audio clips.** An **Audio**-kind track contributes an `audioClips` run and **no** notes; a **MIDI** track contributes notes and **no** audio clips. One `synth::Clip` type covers both kinds in the document, so the track's `TrackKind` is what decides which half is flattened — a note left on an audio clip, or an `assetRef` left on a MIDI clip, is inert rather than half-played. Each `AudioClipInfo` carries the clip's doc `clipId` (the identity `AudioClipStreamer` keys its pool on — stable for the clip's lifetime, never reused), its absolute `startBeat`/`lengthBeats`, the `assetRef` copied into a fixed `char[256]` (larger than the 64-byte uuid buffers on purpose: an assetRef is a *path*, and truncating one silently would point at a different file rather than merely fail to match), the fades, the source trim, and `gainDb` already converted to a linear factor — **once**, here, with `juce::Decibels`' own −100 dB floor, so the audio thread never runs a `pow()` per clip per block. Runs are sorted by `startBeat` with no merge step (the doc already keeps a track's clips sorted) and clips are **not** clipped to anything: overlap is legal and sums at playback.
 - **Testing.** `Tests/Timeline/TimelineSnapshotTests.cpp` pins the flatten policy and the reclamation protocol, including a `TimelineSnapshot::liveInstanceCount()` counter (always compiled in) that proves snapshots are actually freed. `StressPublishAcquire` runs a reader thread against a publisher for ~1.2 s; on its own it only proves nothing crashed, but under the label-gated `run-asan` CI job it becomes a hard use-after-free detector — a premature free racing a concurrent read is exactly what ASAN reports.
 
+### Trying an edit out
+
+`Source/AudioEngine/TimelineAudition.h/.cpp`
+
+A panel can let an edit be heard before it is made (the piano roll's
+[Groove and Quantise amount](../timeline/piano-roll.md#hearing-a-change-before-it-is-made)). The edit is a function that
+changes the `TimelineDoc` it is given. `AudioEngine::setTimelineAudition` keeps a `weak_ptr` to it, and `publishTimeline`,
+the one place a snapshot is built, runs it on a **copy** of the document (ids kept) and builds the snapshot from that. So:
+
+- The document, its revision and the undo stack never see it, and an unrelated publish keeps it playing.
+- Its life is the owner's `shared_ptr`: reset it and publish, and the document's own notes play. An owner that is
+  destroyed needs no call, since the next publish finds the edit gone.
+- **It never reaches a file.** The snapshot carries the untouched one (`withoutAudition`), and `AudioEngine::renderPass`
+  reads that while `TransportService::areAuditionsSuspended()`: a bounce, stems, render to audio, a freeze and a host's
+  offline render. The switch is per block, so an edit that starts mid-render is not printed either.
+- A note whose start moves while it sounds is let go by the start it was played with
+  (`TimelineMidiSourceModule`), so no voice hangs.
+
+Guarded by `Tests/Engine/TimelineAuditionTests.cpp` and `TimelineMidiSourceMovedNoteTests.cpp`.
+
 ### AutomationKernel (evaluating a lane on the audio thread)
 
 `Source/Timeline/AutomationKernel.h` — header-only, `noexcept`, allocation- and lock-free. `synth::AutomationKernel::evaluate(points, numPoints, beat, fallbackValue, cursor)` turns one lane's contiguous breakpoint run (`snapshot.points.data() + lane.firstPoint`, `lane.numPoints`) into its value at a beat, in the lane's own denormalised units. The applier is the consumer — it walks a snapshot's lanes, calls this once per lane per block and pushes the result at the bound parameter.

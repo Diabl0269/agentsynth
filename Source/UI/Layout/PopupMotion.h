@@ -209,8 +209,10 @@ public:
      *  LaunchOptions (the window is deleted by the modal manager). */
     static void dismissModal(juce::Component& window);
 
-    /** dismiss() whose close is `box.dismiss()` (a call-out popover). */
+    /** dismiss() whose close is `box.dismiss()` (a call-out popover). Its content is told first. */
     static void dismissCallOut(juce::CallOutBox& box);
+    /** Tells a call-out's content that it is leaving (PopoverContent::onPopoverLeaving). */
+    static void tellContentItLeaves(juce::CallOutBox& box);
 
     /** True from dismiss() until a turn after its `reallyClose` has run. Until then the window stays faded out,
      *  so a close that only posts its hide (a call-out's dismiss) never shows it whole again for a moment. */
