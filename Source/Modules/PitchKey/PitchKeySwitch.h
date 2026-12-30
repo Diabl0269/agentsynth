@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Modules/ModulationLaws.h"
-#include "Music/MusicalScale.h"
 #include "Music/PitchMovementSnap.h"
 #include <array>
 #include <atomic>
@@ -10,6 +9,8 @@
 #include <optional>
 
 namespace synth {
+
+struct MusicalScale; // Music/MusicalScale.h
 
 namespace pitch_key_ids {
 inline constexpr const char* kSwitch = "songKey";
