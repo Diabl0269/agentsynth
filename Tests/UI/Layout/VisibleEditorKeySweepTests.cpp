@@ -95,6 +95,8 @@ protected:
         process.onReversePart = [this](const auto&, const auto&) { ++partJobs_; };
         process.onNormalizePart = [this](const auto&, const auto&) { ++partJobs_; };
         mc_->showBottomDockTab(Tab::Timeline);
+        // The dock slides open; until it lands the editor is a few pixels tall and its header has no chip to click.
+        ASSERT_TRUE(synth::test::waitUntil([this] { return !mc_->isPanelSlideAnimatingForTest(); }));
         mc_->resized();
     }
     void TearDown() override {
@@ -366,6 +368,7 @@ TEST_F(VisibleEditorKeySweep, ShiftQFromATrackHeaderOpensTheGrooveMenuWithItsFir
     const DesktopWatch clickWatch;
     const auto chip =
         roll().getHeaderChipBounds(synth::ui::PianoRollComponent::HeaderButtonId::Groove).getCentre().toFloat();
+    ASSERT_TRUE(roll().getLocalBounds().toFloat().contains(chip)) << "the chip is on screen";
     roll().mouseDown(leftClick(roll(), chip));
     synth::test::flushMessageQueue();
     ASSERT_EQ(clickWatch.opened().size(), 1u);
