@@ -62,6 +62,7 @@ void WavetableOscillatorModule::setExtraState(const juce::var& state) {
 // or Rand keeps the legacy values instead of the new module defaults. A model-authored node was never stored, so it
 // keeps the current defaults for any of them it leaves out.
 void WavetableOscillatorModule::applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) {
+    restorePitchKey([&](const char* key) { return storedParams.contains(key); });
     if (!trusted)
         return;
     synth::restoreLegacyUnisonDefaults([&](const char* key) { return storedParams.contains(key); }, *detuneParam,
@@ -86,8 +87,9 @@ void WavetableOscillatorModule::setStateInformation(const void* data, int sizeIn
                 param->setValue((float)state.getProperty(p->paramID));
 
     // A state saved before the current unison defaults has no key for them and keeps the sound it had.
-    synth::restoreLegacyUnisonDefaults([&](const char* key) { return state.hasProperty(key); }, *detuneParam,
-                                       *blendParam, *widthParam, *randomPhaseParam);
+    const auto stored = [&](const char* key) { return state.hasProperty(key); };
+    restorePitchKey(stored);
+    synth::restoreLegacyUnisonDefaults(stored, *detuneParam, *blendParam, *widthParam, *randomPhaseParam);
 
     missingFile = juce::File();
     restoreFormula(state.getProperty(synth::module_file_keys::kWavetableFormula, juce::String()).toString());

@@ -73,14 +73,6 @@ public:
     /** The scale the steps play through, given the song key now (nullopt = No key, which plays every note). */
     MusicalScale resolvedScale(const std::optional<MusicalScale>& songKey) const;
 
-    /** The Key and Scale values (and custom mask, for a scale that is not a preset) that store `key` as own key. */
-    struct OwnKeyValues {
-        int root = 0;
-        int scaleIndex = 0;
-        std::optional<std::uint16_t> customMask;
-    };
-    static OwnKeyValues ownKeyValuesFor(const std::optional<MusicalScale>& key);
-
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
 

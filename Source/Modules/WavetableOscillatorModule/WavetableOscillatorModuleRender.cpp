@@ -3,6 +3,7 @@
 // WavetableOscillatorModuleNotes.cpp / WavetableOscillatorModuleVoicing.cpp.
 
 #include "Modules/ModulationLaws.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 #include "WavetableOscillatorModule.h"
 #include <juce_dsp/juce_dsp.h>
 
@@ -143,10 +144,15 @@ void WavetableOscillatorModule::renderVoice(const Wavetable& wt, VoiceState& voi
         float freq = freqRamp[(size_t)idx];
         if (bs.pitchModulated) {
             float semis = 0.0f;
-            if (hasCV(kJackOctave))
-                semis += std::round(cvAt(kJackOctave, idx) * synth::modlaw::kOctavesPerCv) * 12.0f;
-            if (hasCV(kJackCoarse))
-                semis += std::round(cvAt(kJackCoarse, idx) * synth::modlaw::kSemitonesPerCv);
+            if (bs.key != nullptr) {
+                semis =
+                    synth::tuneMovementInKey(cvAt(kJackOctave, idx), cvAt(kJackCoarse, idx), voice.heldNote, *bs.key);
+            } else {
+                if (hasCV(kJackOctave))
+                    semis += std::round(cvAt(kJackOctave, idx) * synth::modlaw::kOctavesPerCv) * 12.0f;
+                if (hasCV(kJackCoarse))
+                    semis += std::round(cvAt(kJackCoarse, idx) * synth::modlaw::kSemitonesPerCv);
+            }
             if (hasCV(kJackFine))
                 semis += cvAt(kJackFine, idx);
             if (semis != 0.0f)

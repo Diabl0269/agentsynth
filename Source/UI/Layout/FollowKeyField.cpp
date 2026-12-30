@@ -1,8 +1,5 @@
 #include "UI/Layout/FollowKeyField.h"
 #include "Music/SongKey.h"
-#include "UI/Layout/KeyPicker/KeyAuditioner.h"
-#include "UI/Layout/KeyPicker/KeyPicker.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -22,19 +19,21 @@ juce::String keyText(const std::optional<MusicalScale>& key, const char* none) {
 
 } // namespace
 
-FollowKeyField::FollowKeyField()
-    : auditioner_(std::make_unique<KeyAuditioner>()) {
+FollowKeyField::FollowKeyField() {
     setTitle("Key");
     onOpen = [this] { openPicker(); };
+    picker_.onPickOwn = [this](std::optional<MusicalScale> key) {
+        if (onPickOwn)
+            onPickOwn(key);
+    };
+    picker_.onFollow = [this] {
+        if (onFollow)
+            onFollow();
+    };
     refreshLook();
 }
 
-FollowKeyField::~FollowKeyField() {
-    if (auto* picker = getOpenPicker()) {
-        picker->onPick = nullptr;
-        picker->onFollow = nullptr;
-    }
-}
+FollowKeyField::~FollowKeyField() = default;
 
 // A follower glows only when the key it plays moved under it (the song key changed, an undo put it back), never on
 // its own first look or when the user switches between following and an own key.
@@ -88,39 +87,9 @@ void FollowKeyField::lookAndFeelChanged() {
     refreshLook();
 }
 
-KeyPicker* FollowKeyField::getOpenPicker() const noexcept {
-    return dynamic_cast<KeyPicker*>(openPicker_.getComponent());
-}
-
-// One picker at a time, as on the transport bar. The follow row is ticked while following; otherwise the own key is.
 void FollowKeyField::openPicker() {
-    if (openPicker_ != nullptr)
-        return;
-    KeyPicker::Options options;
-    options.showFollowRow = true;
-    options.following = following_;
-    options.followDetail = keyText(songKey_, "No key");
-    options.current = following_ ? std::nullopt : ownKey_;
-    options.showNoKey = true;
-    options.userScales = userScales_;
-    options.what = what_;
-
-    juce::Component::SafePointer<FollowKeyField> self(this);
-    auto picker = std::make_unique<KeyPicker>(std::move(options), [self](std::optional<MusicalScale> key) {
-        if (self != nullptr && self->onPickOwn)
-            self->onPickOwn(key);
-    });
-    picker->onFollow = [self] {
-        if (self != nullptr && self->onFollow)
-            self->onFollow();
-    };
-    auditioner_->wire(*picker);
-    openPicker_ = picker.get();
-    const auto area = getScreenBounds();
-    if (pickerLauncher)
-        pickerLauncher(std::move(picker), area);
-    else
-        launchPopover(std::move(picker), area, this);
+    picker_.launcher = pickerLauncher;
+    picker_.open(*this, {following_, songKey_, ownKey_, userScales_, what_});
 }
 
 // 300 ms from full to nothing; under reduced motion (or Off) the text just changes.

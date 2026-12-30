@@ -14,6 +14,7 @@
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardBody/CardLayoutQuickEdit.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
+#include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include <algorithm>
 
@@ -228,8 +229,10 @@ TEST(CardLayoutQuickEdit, EveryCardControlMenuOffersTheLayoutItemsAndEditLayout)
         if (std::find(plan.more.begin(), plan.more.end(), index) != plan.more.end())
             continue;
         SCOPED_TRACE(item.param->paramID.toStdString());
-        const auto menu = rightClickOnCard(*card, *item.widget);
-        EXPECT_NE(menuItem(menu, "Hide from card"), nullptr);
+        auto* pill = dynamic_cast<synth::ui::PitchKeyPill*>(item.widget);
+        const auto menu = rightClickOnCard(*card, pill != nullptr ? pill->getSwitch() : *item.widget);
+        EXPECT_EQ(menuItem(menu, "Hide from card") == nullptr, item.pitchKey)
+            << "every control but the Song key switch, which goes where the pitch knob goes";
         const auto* edit = menuItem(menu, "Edit Layout...");
         ASSERT_NE(edit, nullptr);
         EXPECT_TRUE(edit->isEnabled);

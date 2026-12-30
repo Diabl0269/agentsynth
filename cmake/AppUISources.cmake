@@ -540,6 +540,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentLfoCard.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentSequencerCard.cpp
+    Source/UI/Graph/ModuleComponent/CardKeyPickers.cpp
+    Source/UI/Graph/ModuleComponent/CardKeyPickers.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitClipKnobs.h
@@ -866,6 +868,10 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardWidgets/CardStepper.cpp
     Source/UI/Graph/CardWidgets/CardStepper.h
     Source/UI/Graph/CardWidgets/CardTogglePill.h
+    Source/UI/Graph/CardWidgets/PitchKeyPill.cpp
+    Source/UI/Graph/CardWidgets/PitchKeyPill.h
+    Source/UI/Graph/CardWidgets/PitchLandingMarks.cpp
+    Source/UI/Graph/CardWidgets/PitchLandingMarks.h
     Source/UI/Graph/ModuleComponent/ModuleComponentModRings.cpp
     Source/UI/Graph/ModuleComponent/ModChipFade.h
     Source/UI/Graph/ModuleComponent/ModRingFades.cpp

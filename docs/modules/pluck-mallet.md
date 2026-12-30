@@ -12,7 +12,7 @@ A note-on starts a string at the note's pitch (12-TET, A3 = 440 Hz, shifted by `
 | Parameter (id) | Range, default | What it does |
 | :-- | :-- | :-- |
 | `level` | 0..1, 0.8 | Output level (smoothed 10 ms); takes a mod cable on its knob (input channel 0) |
-| `tune`, `fine` | -24..24 st, 0; -100..100 cents, 0 | Pitch offset, read at note-on |
+| `tune`, `fine` | -24..24 st, 0; -100..100 cents, 0 | Pitch offset, read at note-on; with the Song key switch on, a cable into `tune` lands on the key ([`pitch-in-key.md`](pitch-in-key.md)) |
 | `decay` | 0.1..20 s, 3 | T60 of the fundamental while the key is held, at C3 |
 | `decayTrack` | 0..1, 0.7 | Decay tracking: how much shorter higher notes ring. The T60 is `decay * (f0 / 130.81 Hz)^-decayTrack` (at 0.5 a C4 rings half as long as a C2), floored at 0.05 s. Added after measuring against harp recordings, whose high notes die far sooner than their low ones; the default is the harp's best measured value |
 | `brightness` | 0..1, 0.5 | Less high-frequency loss per round trip of the string |
@@ -48,7 +48,7 @@ A note-on strikes a bar at the note's pitch (12-TET, A3 = 440 Hz, shifted by `Tu
 | :-- | :-- | :-- |
 | `level` | 0..1, 0.8 | Output level (smoothed 10 ms); takes a mod cable on its knob (input channel 0) |
 | `material` | Marimba, Vibraphone, Xylophone, Glockenspiel, Bell; Marimba | Which partial ratios and gains the bar has |
-| `tune`, `fine` | -24..24 st, 0; -100..100 cents, 0 | Pitch offset, read at note-on |
+| `tune`, `fine` | -24..24 st, 0; -100..100 cents, 0 | Pitch offset, read at note-on; with the Song key switch on, a cable into `tune` lands on the key ([`pitch-in-key.md`](pitch-in-key.md)) |
 | `decay` | 0.05..10 s, 1.2 | T60 of the fundamental |
 | `damping` | 0..1, 0.5 | How much faster the upper modes die |
 | `brightness` | 0..1, 0.5 | Tilts the mode gains toward the upper modes (total loudness is kept) |

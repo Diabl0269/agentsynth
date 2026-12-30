@@ -14,6 +14,7 @@
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/ModuleViews/SampleWaveformComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -484,7 +485,9 @@ TEST(SourcesDefaultLayout, EveryControlIsReachableNamedAndHasATooltip) {
         for (const auto& item : card.body->getPlan().items) {
             ASSERT_NE(item.param, nullptr);
             SCOPED_TRACE(item.param->paramID.toStdString());
-            auto* w = item.widget;
+            // The Song key pill is a group: its switch is the Tab stop.
+            auto* pill = dynamic_cast<synth::ui::PitchKeyPill*>(item.widget);
+            juce::Component* w = pill != nullptr ? &pill->getSwitch() : item.widget;
             ASSERT_NE(w, nullptr);
             EXPECT_TRUE(w->getWantsKeyboardFocus());
             EXPECT_TRUE(w->getTitle().isNotEmpty());

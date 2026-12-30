@@ -39,6 +39,11 @@ first four partials. It is an estimate, so some recordings and settings still co
 ch19 Unison, ch20 Detune (100 cents per unit), ch21 Blend, ch22 Width, ch23 Note Glide, each read once per block. They
 are reached through their knobs; there are no jacks on the card's edge.
 
+## In key
+
+With the Song key switch on, the note is landed first and the copies are detuned around it, so Detune sounds the same
+([`pitch-in-key.md`](pitch-in-key.md)).
+
 ## Saved projects
 
 A project saved before these controls loads with Unison 1 and Note Glide 0 and plays as it did.

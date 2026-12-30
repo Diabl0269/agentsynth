@@ -4,6 +4,7 @@
 // units next to this one.
 #include "ModuleComponent.h"
 #include "AudioEngine/AudioEngine.h"
+#include "CardKeyPickers.h"
 #include "CardKnobSlider.h"
 #include "DualIOJackGlide.h"
 #include "ModuleComponentEQBandRow.h"
@@ -354,6 +355,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     if (auto* bank = dynamic_cast<ModuleBase*>(module); bank != nullptr && getType(module) == ModuleType::MacroControl)
         heightGlideForTest().jacksAt(bank->getVisibleOutputPortCount()); // the jacks fade with the count
     wireSequencerCard();
+    synth::ui::pollPitchKeyPill(*this, owner);
     applyHeaderButtonIcons();
     restoreCardView();           // after every panel exists and has had its first layout
     applyControlAccessibility(); // last: names every control the steps above built
@@ -572,6 +574,7 @@ void ModuleComponent::timerCallback() {
     // costs nothing beyond the guard check.
     updateEnvelopePlayhead();
     pollSequencerCard();
+    synth::ui::pollPitchKeyPill(*this, owner);
     if (lfoCurveEditor != nullptr)
         pollCurveMarker();
     // A Macros knob renamed or re-curved by an undo, a redo or a load this card did not make itself.

@@ -12,6 +12,7 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/VCAModule.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 
 using namespace cardbody_test;
@@ -107,7 +108,10 @@ TEST(CardBodyBinding, EveryWidgetIsLearnableUnderItsParameterAndFoundByParamId) 
                 EXPECT_EQ(card.findMidiLearnableParamForTest(item.widget), nullptr);
                 continue;
             }
-            EXPECT_EQ(card.findMidiLearnableParamForTest(item.widget), item.param) << item.param->paramID;
+            // The Song key pill is a switch and a picker arrow: its switch is the parameter's control.
+            auto* pill = dynamic_cast<synth::ui::PitchKeyPill*>(item.widget);
+            auto* control = pill != nullptr ? &pill->getSwitch() : item.widget;
+            EXPECT_EQ(card.findMidiLearnableParamForTest(control), item.param) << item.param->paramID;
             if (item.kind != CardBodyItem::Kind::Knob)
                 continue;
             auto* knob = dynamic_cast<synth::ui::CardKnobSlider*>(item.widget);

@@ -95,7 +95,9 @@ struct CardBodyItem {
     };
     mutable LaneSpot laneSpot;
     bool keyField = false; ///< The sequencers' Key: a follow-or-own key field in a wider cell (a Choice otherwise).
-    bool open = true;      ///< A view only: shown now (the layout's `open`, then the card's toggle).
+    /** The Song key switch of a sound module's pitch (PitchKeySwitch), drawn as a PitchKeyPill. */
+    bool pitchKey = false;
+    bool open = true; ///< A view only: shown now (the layout's `open`, then the card's toggle).
     /** A view only: how much of its height it takes now while it fades in or out (0 to 1), written by the live card
      *  body each time it lays out; negative = follow `open`, as in a plan that is only measured. */
     mutable float reveal = -1.0f;
@@ -144,6 +146,9 @@ struct CardBodyPlan {
             false;         ///< A lane whose knobs are small and stack in the whole band (CardSection::smallKnobs).
         bool mode = false; ///< The mode row (CardSection::kModeRowId) of a card with a lane grid.
         juce::Component* titleRule = nullptr; ///< A titled lane's hairline under its title; null until built.
+        /** The Song key switch on this lane's title (an item index, not one of `items`), or -1. It stands with the
+         * pitch control wherever a layout puts that. */
+        int titlePitchKey = -1;
         bool inBand = false;   ///< Every item stands in a face's band: the section takes no room and has no title.
         bool freeform = false; ///< An item has a free position: the section is placed by position, not in runs.
         int tabGroup = -1;     ///< Index into CardBodyPlan::tabGroups; -1 = a grid section.
