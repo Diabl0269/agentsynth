@@ -40,6 +40,8 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     headerLabel.setComponentID("planHeaderText");
     headerLabel.setAccessible(false); // the card's own group title says it
 
+    addAndMakeVisible(groups_); // first, so Tab meets its fold before Details
+    groups_.onHeightChanged = [this] { relayout(); };
     showPreview(data);
     addChildComponent(*placeRow); // after the rows and before the buttons, which is also where Tab reaches it
     placeRow->show(place.get(), false);
@@ -194,20 +196,17 @@ void AIChatComponent::EditPlanCard::showPreview(const MessageData& data) {
     const auto all = juce::StringArray::fromLines(planSummary.substring(0, kMaxDetailsChars));
     for (int i = 0; i < juce::jmin(all.size(), 40); ++i)
         detailsLines.add(all[i]);
-    rowViews.clear();
     rowIcons.clear();
 
-    // The patch phase's sentence gives way to one row per change, when the plan has them.
-    if (showsPlan && !data.planRows.empty()) {
+    // The sentences give way to one row per change, when the plan has them; the label still says them to a reader.
+    const juce::String sentences = previewLines.joinIntoString("\n");
+    const bool hasRows = showsPlan && !data.planRows.empty();
+    groups_.setRows(hasRows ? data.planRows : std::vector<PlanChangeRow>{}, hasRows ? data.planNotDone : juce::String(),
+                    data.planApplied);
+    if (hasRows) {
         for (int i = 0; i < data.planPatchLines && !previewLines.isEmpty(); ++i)
             previewLines.remove(0);
-        juce::StringArray spoken;
-        for (size_t i = 0; i < data.planRows.size(); ++i) {
-            rowViews.push_back(std::make_unique<PlanRowView>(data.planRows[i], (int)i));
-            addAndMakeVisible(*rowViews.back());
-            spoken.add(rowViews.back()->spoken());
-        }
-        setDescription(spoken.joinIntoString("; "));
+        setDescription(groups_.spoken());
     }
     const juce::String preview = previewLines.joinIntoString("\n");
     addAndMakeVisible(previewLabel);
@@ -217,19 +216,12 @@ void AIChatComponent::EditPlanCard::showPreview(const MessageData& data) {
     previewLabel.setTabStop(false);
     previewLabel.setComponentID("planPreviewText");
     previewLabel.setTitle(showsPlan ? "What this plan changes" : "Why this plan cannot apply");
-    previewLabel.setDescription(preview);
+    previewLabel.setDescription(sentences);
 
     if (showsPlan) {
-        std::vector<songsteps::StepKind> kinds;
-        for (const auto& row : data.planRows)
-            kinds.push_back(row.kind);
-        for (const auto& line : previewLines)
-            kinds.push_back(kindForPlanLine(line));
-        if (rowViews.empty())
-            kinds.erase(kinds.begin(), kinds.begin() + (long)data.planRows.size());
-        for (const auto kind : kinds) {
+        for (const auto& line : previewLines) {
             auto icon = std::make_unique<synth::ui::StepIconView>();
-            icon->setKind(kind);
+            icon->setKind(kindForPlanLine(line));
             // Still until Apply, which plays each once in order and settles it into a check.
             icon->setState(data.planApplied ? synth::ui::StepIconState::done : synth::ui::StepIconState::still);
             addAndMakeVisible(*icon);
@@ -237,12 +229,13 @@ void AIChatComponent::EditPlanCard::showPreview(const MessageData& data) {
         }
     }
 
-    planNotes = data.planNotes;
+    planNotes = plantext::capitalised(data.planNotes);
     sizeDetailsForNotes();
-    notesLine = buildNotesLine(data.planNotes, data.planSkippedCount);
+    // With rows, a note sits on its row (or on the Not done line) and Details names them all.
+    notesLine = hasRows ? juce::String() : buildNotesLine(planNotes, data.planSkippedCount);
     notesLabel.setVisible(notesLine.isNotEmpty());
     if (notesLine.isNotEmpty()) {
-        const juce::String notes = data.planNotes.joinIntoString("\n");
+        const juce::String notes = planNotes.joinIntoString("\n");
         addAndMakeVisible(notesLabel);
         notesLabel.setMessage(notesLine, juce::Font(11.0f), juce::Colours::white);
         notesLabel.setTabStop(false);
@@ -281,7 +274,7 @@ void AIChatComponent::EditPlanCard::pickPlace(planplace::Choice choice) {
 }
 
 int AIChatComponent::EditPlanCard::previewBlockHeight(int width) const {
-    return rowsHeight() + previewHeight(width) + notesHeight(width);
+    return (groups_.rowCount() > 0 ? groups_.heightFor(width) : 0) + previewHeight(width) + notesHeight(width);
 }
 
 // While one choice's rows replace another's the block glides between the two heights (at once under Reduce Motion).
@@ -294,7 +287,7 @@ int AIChatComponent::EditPlanCard::previewBlockNow(int width) const {
 
 // fillDetails() puts several notes above the summary, so the panel is sized for them too.
 void AIChatComponent::EditPlanCard::sizeDetailsForNotes() {
-    if (planNotes.size() < 2)
+    if (planNotes.isEmpty())
         return;
     juce::StringArray sized;
     for (const auto& note : planNotes)
@@ -311,7 +304,7 @@ void AIChatComponent::EditPlanCard::fillDetails() {
         return;
     detailsFilled = true;
     auto text = buildEditPlanDetailsText(planSummary);
-    if (planNotes.size() > 1) // the notes are details, so an empty summary adds no "No further details" under them
+    if (!planNotes.isEmpty()) // the notes are details, so an empty summary adds no "No further details" under them
         text = "- " + planNotes.joinIntoString("\n- ") + (planSummary.isEmpty() ? juce::String() : "\n\n" + text);
     detailsDisplay.setText(text, juce::dontSendNotification);
     planSummary = {};
@@ -358,8 +351,7 @@ void AIChatComponent::EditPlanCard::applyThemeColours() {
         statusLabel.setColour(juce::Label::textColourId, colours.textMuted);
         conflict.applyColours(*this);
     }
-    for (auto& row : rowViews)
-        row->setColours(colours);
+    groups_.setColours(colours);
     thumbsUpButton.setSelected(currentRating == AIChatComponent::PatchRatingUiState::Up);
     thumbsDownButton.setSelected(currentRating == AIChatComponent::PatchRatingUiState::Down);
     synth::detailspanel::style(detailsDisplay, colours);
@@ -419,13 +411,13 @@ void AIChatComponent::EditPlanCard::setPhase(CardPhase newPhase, bool animateIco
         restoredApplied = false;
     showPhase();
     // Each change plays its icon once, in order, and settles into a check; an undone plan's icons are still again.
-    for (size_t i = 0; i < rowIcons.size(); ++i) {
+    for (int i = 0; auto* icon = rowIcon(i); ++i) {
         if (newPhase == CardPhase::undone)
-            rowIcons[i]->setState(synth::ui::StepIconState::still);
+            icon->setState(synth::ui::StepIconState::still);
         else if (animateIcons && was != CardPhase::applied)
-            rowIcons[i]->playThenSettle((int)i * 180);
+            icon->playThenSettle(i * 180);
         else
-            rowIcons[i]->setState(synth::ui::StepIconState::done);
+            icon->setState(synth::ui::StepIconState::done);
     }
     relayout();
 }
@@ -519,7 +511,7 @@ void AIChatComponent::EditPlanCard::showPresetSaved() {
 }
 
 int AIChatComponent::EditPlanCard::previewHeight(int width) const {
-    if (previewLines.isEmpty() && !rowViews.empty())
+    if (previewLines.isEmpty() && groups_.rowCount() > 0)
         return 0;
     int height = 0;
     for (const auto& line : previewLines)
@@ -591,24 +583,19 @@ void AIChatComponent::EditPlanCard::layoutPreview(juce::Rectangle<int> area) {
         c.setAlpha(shown);
     };
     auto b = area.withHeight(previewBlockHeight(area.getWidth()));
-    auto rowsArea = b.removeFromTop(rowsHeight());
-    for (size_t i = 0; i < rowViews.size(); ++i) {
-        auto line = rowsArea.removeFromTop(PlanRowView::kHeight);
-        place(*rowIcons[i], {line.getX(), line.getY() + 1, kIconSize, kIconSize});
-        place(*rowViews[i], line.withTrimmedLeft(textInset()));
-    }
+    place(groups_, b.removeFromTop(groups_.rowCount() > 0 ? groups_.heightFor(b.getWidth()) : 0));
     auto previewArea = b.removeFromTop(previewHeight(b.getWidth()));
     // Each icon sits at the top of its sentence, which wraps at the narrower text width.
     int rowY = previewArea.getY();
     for (int i = 0; i < previewLines.size(); ++i) {
-        if (const auto at = rowViews.size() + (size_t)i; at < rowIcons.size())
+        if (const auto at = (size_t)i; at < rowIcons.size())
             place(*rowIcons[at], {previewArea.getX(), rowY, kIconSize, kIconSize});
         rowY += AIChatComponent::computeWrappedTextHeight(
             previewLabel.getFont(), previewLines[i],
             juce::jmax(40, previewArea.getWidth() - textInset() - kEditorSlack));
     }
     place(previewLabel, previewArea.withTrimmedLeft(textInset()));
-    previewLabel.setVisible(!previewLines.isEmpty() || rowViews.empty());
+    previewLabel.setVisible(!previewLines.isEmpty() || groups_.rowCount() == 0);
     if (notesLine.isNotEmpty()) {
         b.removeFromTop(kRowGap / 2);
         place(notesLabel, b.removeFromTop(notesHeight(b.getWidth()) - kRowGap / 2));

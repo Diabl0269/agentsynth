@@ -47,7 +47,18 @@ struct PlanNote {
     Kind kind = Kind::Skipped;
     juce::String error; // the rejection a model would have been given, for when the plan is refused after all
     juce::String text;  // plain words for the chat card
+    // The row the card puts the note under: the lane op it is about, or the module the app switched on.
+    int op = -1;              // index in the response's "timelineOps"
+    juce::String module = {}; // node uuid
+    bool turnedOn = false;    // the app un-bypassed `module`, which is itself a change to list
 };
+
+inline constexpr const char* kChangedWasOff = "the Filter it changes was off, so it was turned on";
+inline constexpr const char* kSweptWasOff = "the Filter it automates was off, so it was turned on";
+
+/** Adds one applied phase's sentence and effects, each effect's `op` mapped back to the response's own list. */
+void collectPhase(const TimelineOpsResult& applied, const std::vector<int>& originalIndex, juce::StringArray& preview,
+                  std::vector<TimelineEffect>& effects);
 
 /** True when `notes` hold more bad details than a plan may carry (clamps and repairs are not bad details). */
 bool exceedsBadDetailLimit(const std::vector<PlanNote>& notes);
@@ -145,6 +156,7 @@ struct RunResult {
     juce::var patchAfter;
     std::vector<PlanNote> notes;          // every skipped, ignored and clamped detail, in plan order
     std::optional<ResolvedModule> module; // the plan's custom module, resolved against the graph the patch ran on
+    std::vector<TimelineEffect> effects;  // the timeline phases' changes, in op order
 };
 
 /** Runs phases 1-3 of `plan` against `doc`/`graph`, building through `buildHost`. `root` is the patch.
@@ -152,8 +164,8 @@ struct RunResult {
 RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juce::AudioProcessorGraph& graph,
                   TimelineOpsHost& buildHost, bool checkStructure, const ConnectionRouter* router = nullptr);
 
-/** The patch phase of `run` as one row per change, worded from `scratch` (the graph the preview ran on); empty when
- *  the plan has no patch, changes nothing in it, or changes more than a card should list. */
+/** Every change of `run` as a card row (patch, custom module, then timeline), notes on the rows they explain,
+ *  worded from `scratch` (the graph the preview ran on). Past a card's limit, one row per group and kind. */
 std::vector<PlanChangeRow> buildChangeRows(const RunResult& run, const juce::AudioProcessorGraph& scratch);
 
 /** A TimelineOpsHost that builds stand-ins on a scratch doc and graph, for previewing a plan. */

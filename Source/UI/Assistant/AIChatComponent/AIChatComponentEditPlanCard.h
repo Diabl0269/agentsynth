@@ -5,7 +5,7 @@
 #include "CardUndoState.h"
 #include "PictureFadeOut.h"
 #include "PlaceState.h"
-#include "PlanRowView.h"
+#include "PlanGroupsView.h"
 #include "RecalculateNote.h"
 #include "SelectableChatText.h"
 #include "SongCardThumbs.h"
@@ -16,8 +16,8 @@ namespace synth {
 
 class PlaceRow;
 
-// The one card an answer that changes the project renders: what the plan would do (one row per change of the patch,
-// "Filter 1 | Cutoff | 2.0 kHz -> 800 Hz", then one line per timeline phase), and one Apply that hands the whole plan
+// The one card an answer that changes the project renders: what the plan would do (one row per change, grouped under
+// Added, Removed and Updated, PlanGroupsView), and one Apply that hands the whole plan
 // to AIIntegrationService::applyProjectEdit as one undo step. Once applied the card says "Applied" and offers Undo,
 // which takes the plan back as ONE new step on the project's undo stack (Cmd+Z brings it back); an Undo that would
 // overwrite a setting the user moved since asks first (CardUndoConflict). Undone, it says "Undone" and offers Apply
@@ -78,7 +78,10 @@ public:
     static songsteps::StepKind kindForPlanLine(const juce::String& line);
     // The icon of preview row `i`; null for a refused plan, which has no rows.
     synth::ui::StepIconView* rowIcon(int i) const {
-        return i < (int)rowIcons.size() ? rowIcons[(size_t)i].get() : nullptr;
+        const int line = i - groups_.rowCount();
+        if (line < 0)
+            return groups_.icon(i);
+        return line < (int)rowIcons.size() ? rowIcons[(size_t)line].get() : nullptr;
     }
 
     // `width` must be the width this card is laid out at (MessageBubble passes its content width);
@@ -139,10 +142,9 @@ private:
     bool saveRowShown =
         false; // the Save as preset button exists: enabled for a patch of its own, else off with a reason
     juce::StringArray previewLines; // the sentences below the rows (all of them when the plan has no rows)
-    std::vector<std::unique_ptr<PlanRowView>> rowViews;
-    int rowsHeight() const { return (int)rowViews.size() * PlanRowView::kHeight; }
-    juce::StringArray planNotes; // all of them, for Show details
-    juce::String notesLine;      // "1 detail skipped: ..."; empty when the plan needed no repair
+    PlanGroupsView groups_;         // the rows, when the plan has them
+    juce::StringArray planNotes;    // all of them, for Show details
+    juce::String notesLine;         // "1 detail skipped: ..."; empty when the plan needed no repair
     bool isExpanded = false;
     // What the details panel shows, held until it first opens (see fillDetails).
     juce::String planSummary;

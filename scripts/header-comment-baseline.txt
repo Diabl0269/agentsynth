@@ -7,7 +7,7 @@
 # (+1 comment, +1 code) never moves excess, so it never trips this ratchet.
 9 Source/AI/AIProvider.h
 82 Source/AI/AIStateMapper/AIStateMapper.h
-30 Source/AI/PatchDiff.h
+29 Source/AI/PatchDiff.h
 6 Source/AI/RemoteProvider.h
 49 Source/AppUndoManager.h
 21 Source/MacroSet.h
@@ -26,7 +26,6 @@
 44 Source/Timeline/AutomationBinding.h
 19 Source/Timeline/MidiClipFile.h
 22 Source/Timeline/PeaksFile.h
-1 Source/Timeline/TimelineOps.h
 47 Source/Timeline/TimelineValidator.h
 26 Source/Transport/BounceExporter.h
 108 Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h

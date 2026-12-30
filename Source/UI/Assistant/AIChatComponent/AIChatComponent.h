@@ -640,7 +640,8 @@ private:
         // line for them. planSkippedCount of them dropped something, the rest adjusted a value.
         juce::StringArray planNotes;
         int planSkippedCount = 0;
-        juce::var planPlayed; // ProjectEditResult::playedPlan: the tracks a reply to this card names
+        juce::String planNotDone = {}; // "Not done: ...", empty for none
+        juce::var planPlayed;          // ProjectEditResult::playedPlan: the tracks a reply to this card names
 
         // Elapsed wait ms for bubbles that ended an in-flight request; -1 = no marker
         // (history restore, apply-failure messages).

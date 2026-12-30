@@ -377,6 +377,7 @@ void AIChatComponent::EditWatch::fillCard(MessageData& data, const ProjectEditRe
     data.planNotes = preview.notes;
     data.planPlayed = preview.playedPlan;
     data.planSkippedCount = preview.skippedCount;
+    data.planNotDone = preview.notDone;
 
     // The details behind the card's toggle, from the same before/after snapshots the preview
     // sentence counts (PatchDiff.h): a merge as one line per change, a replace as what the new patch

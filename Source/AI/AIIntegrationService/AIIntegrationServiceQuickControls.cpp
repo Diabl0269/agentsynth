@@ -66,7 +66,8 @@ ProjectEditResult AIIntegrationService::previewQuickControls(const juce::var& ro
     result.previewText = describeQuickControls(resolved);
     result.previewLines.add(result.previewText);
     for (const auto& row : resolved.rows)
-        result.changeRows.push_back({row.control, row.source, {}, {}, songsteps::StepKind::settings});
+        result.changeRows.push_back(
+            {row.control, row.source, {}, {}, songsteps::StepKind::settings, planplace::Effect::added});
     return result;
 }
 
