@@ -3,7 +3,6 @@
 #include "Modules/Envelope/EnvelopeTempoSync.h"
 #include "SnapshotsCardRig.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
-#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Graph/ModDot/ModDotCanvasPicker.h"
 
 using namespace snapshot_test;
@@ -12,6 +11,11 @@ namespace {
 
 constexpr const char* kOutUuid = "b0510000-0000-0000-0000-000000000003";
 constexpr int kEighth = 4, kQuarterTriplet = 13; // in synth::envelopeNoteDivisions()
+
+// The S | T | D switch under the length knob: its own component beside the knob.
+synth::ui::CardSegmentedSwitch* feelOf(const juce::Slider& knob) {
+    return dynamic_cast<synth::ui::CardSegmentedSwitch*>(knob.getParentComponent()->findChildWithID("feel:timeDiv"));
+}
 
 juce::var& nodeOf(juce::var& patch, const char* uuid) {
     for (auto& n : *patch.getProperty("nodes", {}).getArray())
@@ -80,30 +84,32 @@ TEST(SnapshotsKnobs, ASyncedDelaysLengthKnobAndItsFeelFollowTheNearestSnapshot) 
     auto patch = syncedDelay();
     patch.getDynamicObject()->removeProperty("modulations");
     CardRig rig(patch);
-    auto* knob = dynamic_cast<synth::ui::NoteLengthKnob*>(&rig.knob("timeDiv"));
-    ASSERT_NE(knob, nullptr);
+    auto& knob = rig.knob("timeDiv");
+    auto* feel = feelOf(knob);
+    ASSERT_NE(feel, nullptr);
     rig.playFor(40);
-    EXPECT_EQ(juce::roundToInt(knob->getValue()), kEighth);
-    EXPECT_EQ(knob->getPicker().getSelectedIndex(), 0);
+    EXPECT_EQ(juce::roundToInt(knob.getValue()), kEighth);
+    EXPECT_EQ(feel->getSelectedIndex(), 0);
     rig.param("snapX").setValueNotifyingHost(0.9f);
     rig.playFor(400);
-    EXPECT_EQ(juce::roundToInt(knob->getValue()), kQuarterTriplet);
-    EXPECT_EQ(knob->getPicker().getSelectedIndex(), 1) << "the triplet segment";
+    EXPECT_EQ(juce::roundToInt(knob.getValue()), kQuarterTriplet);
+    EXPECT_EQ(feel->getSelectedIndex(), 1) << "the triplet segment";
 }
 
 // While an LFO carries the ring over to the triplet, the knob rests on the straight length and a turn stays straight.
 TEST(SnapshotsKnobs, ATurnOfTheLengthKnobStaysInTheFeelItShowsWhileTheSoundPlaysAnother) {
     CardRig rig(syncedDelay());
-    auto* knob = dynamic_cast<synth::ui::NoteLengthKnob*>(&rig.knob("timeDiv"));
-    ASSERT_NE(knob, nullptr);
+    auto& knob = rig.knob("timeDiv");
+    auto* feel = feelOf(knob);
+    ASSERT_NE(feel, nullptr);
     auto& length = dynamic_cast<juce::AudioParameterChoice&>(rig.param("timeDiv"));
     for (int i = 0; i < 200 && length.getIndex() != kQuarterTriplet; ++i) {
         rig.playFor(8);
-        ASSERT_EQ(juce::roundToInt(knob->getValue()), kEighth) << "the knob rests under modulation";
-        ASSERT_EQ(knob->getPicker().getSelectedIndex(), 0);
+        ASSERT_EQ(juce::roundToInt(knob.getValue()), kEighth) << "the knob rests under modulation";
+        ASSERT_EQ(feel->getSelectedIndex(), 0);
     }
     ASSERT_EQ(length.getIndex(), kQuarterTriplet) << "the LFO never reached the other snapshot";
-    rig.turnKnob(*knob, -40);
+    rig.turnKnob(knob, -40);
     const int edited = juce::roundToInt(length.convertFrom0to1(*rig.snapshots().restingValue(length)));
     EXPECT_GT(edited, kEighth);
     EXPECT_LT(edited, synth::kLegacyNoteDivisionCount) << "still one of the straight lengths";
