@@ -32,6 +32,7 @@ steps:
   - mark: {check: 1, name: groove-panel-from-the-header}
   - key: {keys: return}
   - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
+  - wait: {settleMs: 400} # a click made while the panel is still fading out only closes it
   - screenshot: {name: shuffled}
   # Check 2: Q from the track header puts the shuffled notes on the grid.
   - click: {id: timelineTrackHeader, x: 40, y: 8, instant: "the row takes the selection and focus wash at once, like any row click"}
