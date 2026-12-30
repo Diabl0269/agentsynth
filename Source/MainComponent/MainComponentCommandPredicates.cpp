@@ -8,7 +8,6 @@
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 
 // ---- Named isActive predicates shared by more than one row ----
 

@@ -64,6 +64,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAddAutomation.cpp
     Source/UI/Timeline/TimelinePanelComponent/AddTrackPicker.cpp
     Source/UI/AddList/AddList.h
+    Source/UI/AddList/AddListOrigin.h
     Source/UI/AddList/AddList.cpp
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h
     Source/UI/Timeline/TimelineSectionStrip/SectionDropPlan.h

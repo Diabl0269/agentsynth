@@ -186,6 +186,20 @@ press on the dot passes through the button or segment to the card. Start and End
 it opens the same [modulation list](#the-dot-on-a-closed-tab), where a heading hands the keys to the button or segment
 (it never switches Mode or loads a sample). Loading a sample or switching Mode glides the ends.
 
+### On the Snapshots button
+
+A cable on a module's Snap X, Y or Z ([snapshots](../modules/snapshots.md#on-the-card)) ends on that knob in the open
+snapshots panel, and on the top right corner of the card's Snapshots button while the knob is not on show. All of a
+card's ring cables share that one dot. It has a band of the surface colour round it, so it reads the same on the lit
+button as at rest, and it sits in the same place in both.
+
+The dot differs from a tab's in one way: a **drag sets the depth**, as on a knob's own dot, and Cmd+drag picks the cable
+up. With several ring cables the drag sets the newest one, and a click lists them all.
+
+A cable let go on the button, or on the open panel beside its knobs, opens a list of Snap X, Snap Y and, with 3D on,
+Snap Z. Below two snapshots the drop is [refused with the reason](#a-refused-drop-says-why). The open panel covers what
+lies under it: `SnapshotPanels::covers` keeps drops, hover targets, end dots and names off the cards behind it.
+
 **The landing dot.** `paint()` draws cables BEFORE module cards paint as children, so a cable
 re-anchored deep into a card's knob has its final stretch drawn underneath the opaque card.
 `GraphContentComponent::paintOverChildren` draws a dot (`ModuleComponent::kKnobLandingDotDiameter`,

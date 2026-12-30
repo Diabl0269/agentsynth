@@ -40,6 +40,7 @@
 // kKnownShellGaps, kKnownDialogGaps or kKnownPlotGaps; each list may only shrink (docs/development/accessibility.md,
 // "Focus ring"). AGENTSYNTH_FOCUS_RING_VERBOSE=1 prints every measured stop.
 #include "../../TestWait.h"
+#include "../Graph/Snapshots/SnapshotsCardRig.h"
 #include "../Theme/ThemeSweep/ThemeSweepSurfaces.h"
 #include "ChipSweepSupport.h"
 #include "KeyboardReachFixture.h"
@@ -660,6 +661,26 @@ TEST_F(FocusRingSweepCards, EveryPlotOfEveryModuleCardKeepsItsContentInsideTheRi
     census.print();
     EXPECT_TRUE(census.plotClasses.count("EQCurveComponent") > 0) << "the sweep is not reaching the EQ curve";
     EXPECT_TRUE(census.plotClasses.count("DrumPadGrid") > 0) << "the sweep is not reaching the drum pads";
+    findings.expectOnlyKnownGaps();
+}
+
+// The snapshots panel is a child of the canvas that a card opens beside itself, so neither sweep above walks it.
+TEST_F(FocusRingSweepCards, TheSnapshotsPanelWithABlendInEveryTheme) {
+    const std::vector<KnownGap> none;
+    SweepFindings findings("focus ring", none);
+    Census census;
+    snapshot_test::CardRig rig;
+    rig.param(synth::kSnap3DParamId).setValueNotifyingHost(1.0f);
+    rig.feature().open(false, false);
+    ASSERT_GE(rig.panel().tabStops().size(), 9u);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SweepEnvironment env(theme);
+        rig.panel().setLookAndFeel(&env.lookAndFeel());
+        checkSurface(findings, census, "Snapshots panel", rig.panel(), [](juce::Component&) { return true; }, theme);
+        rig.panel().setLookAndFeel(nullptr);
+    }
+    census.print();
+    EXPECT_GT(census.measured, 0u);
     findings.expectOnlyKnownGaps();
 }
 

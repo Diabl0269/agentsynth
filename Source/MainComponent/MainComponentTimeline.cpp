@@ -10,6 +10,7 @@
 #include "MainComponentInternal.h"
 #include "MainComponentTouchedControl.h"
 #include "MidiRemote/Surface/SurfaceController.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
@@ -731,7 +732,7 @@ void MainComponent::automateParameter(juce::AudioProcessorGraph::NodeID nodeId, 
     synth::AutomationLane::RangeSnapshot range;
     range.minValue = param->getNormalisableRange().start;
     range.maxValue = param->getNormalisableRange().end;
-    range.defaultValue = param->convertFrom0to1(param->getValue());
+    range.defaultValue = param->convertFrom0to1(synth::shownValueOf(*param));
     const synth::LaneId laneId = addLaneUndoable(uuid, paramId, -1, range, std::nullopt);
     if (!laneId.isValid())
         return;

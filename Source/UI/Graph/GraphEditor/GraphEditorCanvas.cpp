@@ -28,6 +28,7 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -305,6 +306,8 @@ void GraphEditor::updateComponents() {
     // see it until the next frame.
     applyCanvasAccessibilityClip(content.getModules(), content.getMacroCards(), getVisibleCanvasRect());
 
+    if (auto* panels = synth::ui::SnapshotPanels::of(*this))
+        panels->cardsRebuilt();
     refreshCanvasFrame(CanvasFrame::Mode::Animate);
     emptyCanvasHint.setShown(isCanvasEmpty(modules.size()));
     repaint();

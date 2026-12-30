@@ -25,6 +25,10 @@ std::vector<ModMatrixPicker::Item> hostedModTargetItems(HostedPluginModule& modu
 void showHostedModTargetPicker(GraphEditor& editor, ModuleComponent& card, juce::AudioProcessorGraph::NodeID sourceId,
                                int sourceJack, juce::Point<int> screenPos);
 
+/** Opens a list of what a cable let go on `card` at `screenPos` can move, there; `hook`, when set, gets it instead. */
+void openModTargetPicker(std::unique_ptr<ModMatrixPicker> picker, ModuleComponent& card, juce::Point<int> screenPos,
+                         const std::function<void(std::unique_ptr<ModMatrixPicker>)>& hook);
+
 /** Puts `paramId` on the card when it is not there and claims its modulation slot, the part every way of binding a
  *  plugin parameter shares. Call inside the gesture's undo record. Returns the slot's raw channel, or -1 (the person is
  *  told when every slot is taken). */

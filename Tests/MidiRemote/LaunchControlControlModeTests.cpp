@@ -3,8 +3,10 @@
 // the real router, engine and SurfaceController, with the engine's own transport for the loop.
 
 #include "LaunchControlRig.h"
+#include "Modules/FX/DelayModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/OscillatorModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Modules/VCAModule.h"
 
 #include <cmath>
@@ -153,6 +155,29 @@ TEST(MidiRemoteLaunchControlControlMode, ATurnMovesTheSettingAsOneGesture) {
     rig.rest();
     EXPECT_EQ(gestures.ended, 1);
     param->removeListener(&gestures);
+}
+
+// A blend writes the live value many times a second; the screen and the knob's light keep to the one that is set.
+TEST(MidiRemoteLaunchControlControlMode, AKnobASnapshotBlendMovesShowsItsRestingValue) {
+    ControlRig rig;
+    const NodeID delay = rig.add(std::make_unique<DelayModule>(), "delay");
+    auto* snapshots = snapshotsOf(rig.engine.getGraph().getNodeForId(delay)->getProcessor());
+    ASSERT_NE(snapshots, nullptr);
+    auto first = snapshots->capture("A"), second = snapshots->capture("B");
+    first.position[0] = 0.0f;
+    second.position[0] = 1.0f;
+    snapshots->setList({first, second});
+    auto* param = snapshots->params().front();
+    const int knob = param->getParameterIndex();
+    ASSERT_LT(knob, 16) << "on the first page";
+    const float resting = restingValueOf(*param);
+    rig.start(delay);
+    const auto text = rig.job(knob).valueText;
+    param->setValue(resting < 0.5f ? 0.9f : 0.1f); // as the blend writes: no listener hears it
+    ASSERT_NE(param->getValue(), resting);
+    rig.remote.drain();
+    EXPECT_FLOAT_EQ(rig.job(knob).value, resting);
+    EXPECT_EQ(rig.job(knob).valueText, text);
 }
 
 TEST(MidiRemoteLaunchControlControlMode, ChangingTheSelectionEndsTheGestureAndShowsTheNewModuleFromItsFirstPage) {

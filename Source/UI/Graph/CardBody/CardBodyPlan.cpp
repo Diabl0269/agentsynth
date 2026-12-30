@@ -58,8 +58,9 @@ bool isEditedElsewhere(juce::AudioProcessor& module, const juce::RangedAudioPara
     }
     if (typeOf(module) == ModuleType::DrumKit && id != "level")
         return true;
-    if (const auto* base = dynamic_cast<const ModuleBase*>(&module); base != nullptr && !base->isParameterExposed(id))
-        return true; // kept and saved, but offered on no surface
+    if (const auto* base = dynamic_cast<const ModuleBase*>(&module);
+        base != nullptr && (!base->isParameterExposed(id) || base->isSnapParam(id)))
+        return true; // kept and saved, but offered on no surface; or the snapshots panel's own (Snap X, Y, Z, 3D)
     if (typeOf(module) == ModuleType::ParametricEQ && id.startsWith("band"))
         return true; // 24 bands: the card's selected-band row binds its three knobs, toggle and type to one at a time
     if (typeOf(module) == ModuleType::Wavetable && id == "table")

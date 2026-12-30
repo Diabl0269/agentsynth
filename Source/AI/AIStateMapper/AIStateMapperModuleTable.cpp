@@ -9,6 +9,7 @@
 #include "../../Modules/FX/ParametricEQModule.h"
 #include "../../Modules/Mallet/MalletModule.h"
 #include "../../Modules/Pluck/PluckModule.h"
+#include "../../Modules/Snapshots/ModuleSnapshots.h"
 #include "AIStateMapperInternal.h"
 
 namespace synth {
@@ -26,7 +27,7 @@ juce::RangedAudioParameter* modelVisibleParam(juce::AudioProcessor& processor, j
     if (ranged != nullptr && dynamic_cast<DrumKitModule*>(&processor) != nullptr &&
         DrumKitModule::isHiddenFromModel(ranged->paramID))
         return nullptr;
-    if (ranged != nullptr && isUnexposedParam(processor, ranged->paramID))
+    if (ranged != nullptr && (isUnexposedParam(processor, ranged->paramID) || isSnapParamId(ranged->paramID)))
         return nullptr;
     return ranged;
 }

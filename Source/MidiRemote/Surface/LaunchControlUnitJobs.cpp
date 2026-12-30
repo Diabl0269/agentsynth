@@ -6,6 +6,7 @@
 #include "MidiRemote/Surface/StripActions.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/ChannelStripModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Mixer/MixerFaderTaper.h"
 
 #include <algorithm>
@@ -18,6 +19,7 @@ namespace {
 
 constexpr int kSendRows = 2;
 constexpr int kPanRow = 2;
+constexpr int kValueTextLength = 1024; // as getCurrentValueAsText asks
 
 // The device's lights are the same whatever theme the app wears: the default theme's solo, arm and mapped tones.
 const juce::Colour kSoloLight{0xffFFD23D};
@@ -286,9 +288,9 @@ void LaunchControlUnit::applyOwnAssignments(const RemoteMappingSnapshot* snapsho
 void LaunchControlUnit::refreshOwnState(LaunchControlJob& target, const RemoteMappingSnapshot::Slot& slot) {
     if (slot.orphaned || slot.param == nullptr)
         return;
-    const float value = slot.param->getValue();
+    const float value = shownValueOf(*slot.param); // not the live one: a snapshot blend moves that
     if (value != target.value || target.valueText.isEmpty())
-        target.valueText = slot.param->getCurrentValueAsText();
+        target.valueText = slot.param->getText(value, kValueTextLength);
     target.value = value;
     target.lit = value >= 0.5f;
 }
@@ -343,9 +345,9 @@ void LaunchControlUnit::refreshLiveState(int index, const RemoteMappingSnapshot*
         break;
     case Kind::setting:
         if (auto* param = parameterOf(bound.node, bound.paramId, bound.paramIndexHint)) {
-            const float value = param->getValue();
+            const float value = shownValueOf(*param);
             if (value != target.value || target.valueText.isEmpty())
-                target.valueText = param->getCurrentValueAsText();
+                target.valueText = param->getText(value, kValueTextLength);
             target.value = value;
         }
         break;

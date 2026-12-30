@@ -173,15 +173,18 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Channel Strip",
          "bypassed, dualIO, gain, muted, pan, send1Level, send1Pan, send2Level, send2Pan, send3Level, send3Pan, "
          "send4Level, send4Pan"},
-        {"Chorus", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
+        {"Chorus", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, snapX, "
+                   "snapY, snapZ"},
         {"Comparator", "bypassed, muted, trigThreshold"},
         {"Compressor", "attack, bypassed, dualIO, knee, makeupGain, mix, muted, pan, ratio, release, threshold"},
         {"Multiband Compressor",
          "bypassed, depth, downward, dualIO, highGain, highSplit, lowGain, lowSplit, midGain, muted, "
          "outputLevel, pan, threshold, time, upward"},
-        {"Delay", "bypassed, dualIO, feedback, mix, muted, outputLevel, pan, pingPong, tempoSync, time, "
-                  "timeDiv"},
-        {"Distortion", "bypassed, drive, dualIO, mix, muted, outputLevel, oversampling, pan, type"},
+        {"Delay", "bypassed, dualIO, feedback, mix, muted, outputLevel, pan, pingPong, snap3D, snapX, snapY, snapZ, "
+                  "tempoSync, time, timeDiv"},
+        {"Distortion",
+         "bypassed, drive, dualIO, mix, muted, outputLevel, oversampling, pan, snap3D, snapX, snapY, snapZ, "
+         "type"},
         {"Drum Kit",
          "bypassed, clapDecay, clapLevel, clapRecorded, clapTune, clipDensity, clipVariation, closedDecay, "
          "cowbellDecay, "
@@ -213,7 +216,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
                    "resonance, resonanceMode, shift"},
         {"Filter Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
                        "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
-        {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
+        {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, "
+                    "snapX, snapY, snapZ"},
         {"Gate", "attack, bypassed, dualIO, hold, mix, muted, outputLevel, pan, range, release, threshold"},
         // The host module has no parameters of its own beyond bypass/mute — the hosted
         // plugin's own parameters are exposed to the graph separately, as automation lanes.
@@ -244,13 +248,14 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Math", "bypassed, clip, muted"},
         {"Midi Input", ""},
         {"Mod Slot", "amount, bypassed"},
-        {"Noise", "bypassed, color, level, muted, noiseType, poly"},
+        {"Noise", "bypassed, color, level, muted, noiseType, poly, snap3D, snapX, snapY, snapZ"},
         {"Oscillator",
          "blend, bypassed, coarse, detune, dualIO, fine, fixedRate, glide, glideCurve, glideMode, legato, "
          "level, muted, octave, pan, "
          "phase, poly, pulseWidth, randomPhase, rateMode, unison, waveform, width"},
         {"Parametric EQ", parametricEqParamIds()},
-        {"Phaser", "bypassed, centreFreq, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
+        {"Phaser", "bypassed, centreFreq, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, "
+                   "snapX, snapY, snapZ"},
         {"Pitch Shifter", "bypassed, dualIO, feedback, fine, mix, muted, outputLevel, pan, pitch, shiftHz, "
                           "shiftMode, window"},
         {"Pluck",

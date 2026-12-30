@@ -49,6 +49,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/ShapeEditor/Formula/ShapeFormulaRow.cpp
     Source/UI/ModuleViews/ShapeEditor/Formula/ShapeFormulaRow.h
     Source/UI/ModuleViews/ShapeEditor/ShapeListEditorFormula.cpp
+    Source/UI/ModuleViews/ShapeEditor/ShapeListAdapter.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeSaveFlow.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeSaveFlow.h
     Source/UI/ModuleViews/ShapeEditor/ShapeSavePrompts.cpp

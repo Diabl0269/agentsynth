@@ -16,6 +16,7 @@
 #include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/ModuleViews/DrumSequencer/DrumSequencerCardView.h"
 #include "UI/ModuleViews/EQBandChip.h"
@@ -185,6 +186,8 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         setPluginTouchToAdd(false);
         return true;
     }
+    if (snapshotsCard_ != nullptr && snapshotsCard_->handleKey(key))
+        return true;
     if (key == juce::KeyPress::escapeKey) {
         focusForKeyboard(&owner);
         return true;

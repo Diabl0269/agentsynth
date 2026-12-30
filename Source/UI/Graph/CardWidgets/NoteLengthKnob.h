@@ -42,6 +42,10 @@ public:
 
     Picker& getPicker() noexcept { return picker_; }
 
+    /** Shows entry `index` of the parameter's list, in that entry's own feel, without editing the parameter: for a
+     *  value the parameter only plays. The pointer travels there where a restored value's would. */
+    void showWithoutEdit(int index);
+
     bool keyPressed(const juce::KeyPress& key) override;
     void moved() override;
     void resized() override;
@@ -53,10 +57,12 @@ public:
 private:
     void syncPicker();
     void showIndex(int index);
+    int feelFor(int index) const;
 
     Picker picker_;
     NoteLengthSteps steps_;
     juce::AudioParameterChoice* param_ = nullptr;
+    bool showing_ = false;                            // inside showWithoutEdit
     juce::ParameterAttachment* attachment_ = nullptr; ///< Owned by the caller of bindTo().
     std::shared_ptr<bool> alive_;
 

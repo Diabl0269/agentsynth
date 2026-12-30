@@ -16,7 +16,7 @@
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretch.h"
 #include "Telemetry/UsageStatsChoice.h"
-#include "UI/AddList/AddList.h"
+#include "UI/AddList/AddListOrigin.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"

@@ -17,6 +17,8 @@ std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h, whose r
 
 namespace synth::ui {
 
+std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h; not included, that header is wide
+
 namespace {
 constexpr int kControlHeight = 17;
 constexpr int kSyncGap = 2;

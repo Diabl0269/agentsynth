@@ -10,6 +10,7 @@
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/ParameterText.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "PolarityChip.h"
 #include "PolarityMarks.h"
 #include "PolarityMenuItem.h"
@@ -19,7 +20,6 @@
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -31,10 +31,13 @@ namespace synth {
 
 bool cardConditionHolds(const CardCondition& condition, juce::AudioProcessor& module) {
     auto* param = findParameterByID(&module, condition.param);
+    if (param == nullptr)
+        return true;
+    const float value = restingValueOf(*param); // a modulated snapshot ring must not relayout the card
     if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(param))
-        return condition.is.contains(choice->getCurrentChoiceName());
-    if (auto* flag = dynamic_cast<juce::AudioParameterBool*>(param))
-        return condition.is.contains(flag->get() ? "true" : "false");
+        return condition.is.contains(choice->choices[juce::roundToInt(choice->convertFrom0to1(value))]);
+    if (dynamic_cast<juce::AudioParameterBool*>(param) != nullptr)
+        return condition.is.contains(value >= 0.5f ? "true" : "false");
     return true;
 }
 

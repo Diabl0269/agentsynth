@@ -12,6 +12,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include <functional>
+#include <gtest/gtest.h>
 
 namespace morph_directions_test {
 

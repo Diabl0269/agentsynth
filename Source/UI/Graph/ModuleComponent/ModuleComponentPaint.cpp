@@ -28,6 +28,7 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
@@ -103,12 +104,10 @@ void ModuleComponent::paint(juce::Graphics& g) {
     bool isBypassed = mod && mod->isBypassed();
     const JackLayoutPass jackLayoutPass; // every drawn jack's place is worked out once for this paint
 
-    // Guarded LnF cast: headless tests construct this component WITHOUT installing our LnF.
-    // When the cast is null we fall back to a plain themed-ish fill so those tests don't crash.
+    // Null in the headless tests that install no look and feel: they get the plain fill below.
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
 
-    // Multi-select state. The theme already owns the full selected treatment
-    // (accent border + glow); this just supplies the flag it was always waiting for.
+    // Multi-select state: the theme owns the selected treatment (accent border + glow); this supplies the flag.
     const bool isSelected = owner.isNodeSelected(nodeId);
 
     if (lf != nullptr) {
@@ -116,7 +115,9 @@ void ModuleComponent::paint(juce::Graphics& g) {
         // active theme. The panel comes from a picture shared by cards of the same size and state; the title is live.
         synth::ui::CardPanelPicture::draw(g, *lf, getLocalBounds().getBottomRight(), kHeaderHeight, isSelected,
                                           isBypassed);
-        lf->drawModulePanelTitle(g, getLocalBounds().toFloat(), kHeaderHeight, cardTitle(), isSelected, isBypassed);
+        lf->drawModulePanelTitle(g,
+                                 synth::ui::SnapshotsCard::titleArea(snapshotsCard_.get(), getLocalBounds().toFloat()),
+                                 kHeaderHeight, cardTitle(), isSelected, isBypassed);
     } else {
         // Fallback path (no themed LnF): plain fill + simple header so tests render without crashing.
         g.fillAll(findColour(juce::ResizableWindow::backgroundColourId));
@@ -463,6 +464,10 @@ std::optional<ModuleComponent::Port> ModuleComponent::getModTargetPortForPoint(j
 
     if (auto padPort = padSlotPortForPoint(localPoint))
         return padPort;
+    if (snapshotsCard_ != nullptr) // the ring's knobs stand on the panel beside the card
+        if (const int channel = snapshotsCard_->channelForPoint(localPoint); channel >= 0)
+            return Port{snapshotsCard_->knobBoundsOnCard(*snapshotsCard_->knobForChannel(channel)), channel, true,
+                        false};
 
     // Every knob on a plugin card takes a cable. One already modulated answers with its slot's channel; one that is
     // not has no channel until the drop claims a slot, so it answers with a stand-in naming the knob
@@ -607,6 +612,8 @@ bool ModuleComponent::setModDropTargetChannel(int channelIndex) {
     if (modDropTargetChannel == channelIndex)
         return false;
     modDropTargetChannel = channelIndex;
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->setDropChannel(channelIndex);
     repaint();
     return true;
 }
@@ -810,6 +817,8 @@ juce::String ModuleComponent::getTooltip() {
             return dot->getTooltip();
     if (const auto shaped = shapedTooltipAtPointer(); shaped.isNotEmpty())
         return shaped;
+    if (snapshotsCard_ != nullptr && snapshotsCard_->cutsTitleAt(synth::ui::pointerIn(*this)))
+        return cardTitle();
     // A docked port widget's name fades in with zoom; while it is faded, or when it is ellipsised, the tooltip
     // carries the full name.
     if (module != nullptr && isMacroPortType(getType(module))) {
@@ -881,8 +890,9 @@ void ModuleComponent::resized() {
         return;
     syncPortAccessibility();
 
-    packHeaderButtons(
-        getWidth(), {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get()});
+    packHeaderButtons(getWidth(),
+                      {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get(),
+                       snapshotsCard_ != nullptr ? &snapshotsCard_->button() : nullptr});
 
     // Edit Layout is drawing the card at another size on its way to the laid-out one: the body stays where its glide
     // puts it (setLayoutHeld), and the full-width blocks follow the drawn size.

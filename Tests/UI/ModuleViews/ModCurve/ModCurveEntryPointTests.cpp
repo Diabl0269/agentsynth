@@ -12,14 +12,18 @@
 #include "ModCurveTestRig.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/AttenuverterModule.h"
+#include "Modules/FX/DelayModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/MacroControlModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorCableCurveChips.h"
 #include "UI/Graph/GraphEditor/GraphEditorCableMenu.h"
 #include "UI/Graph/ModMatrixCurveColumn.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
+#include "UI/Graph/Snapshots/SnapshotsPanel.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/ModCurve/ModCurveChip.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
@@ -311,7 +315,8 @@ void expectMorphMapCornersInside(synth::ui::MorphMap& map, const juce::String& w
 }
 
 std::set<juce::String> registeredMapOwners() {
-    return {"Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h", "ModuleViews/ShapeEditor/ShapeListEditor.h"};
+    return {"Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h", "Graph/Snapshots/SnapshotsPanel.h",
+            "ModuleViews/ShapeEditor/ShapeListEditor.h"};
 }
 
 } // namespace
@@ -372,6 +377,17 @@ TEST_F(ModuleComponentTest, EveryMorphMapHostKeepsItsCornerDotsInsideTheBorder) 
         card.timerCallback();
         ASSERT_NE(card.getMorphCard(), nullptr);
         expectMorphMapCornersInside(card.getMorphCard()->getMap(), "LFO card");
+    }
+    {
+        auto* delay = new DelayModule();
+        const auto node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(delay));
+        delay->getSnapshots()->setList({delay->getSnapshots()->capture("one")});
+        juce::Component canvas;
+        ModuleComponent card(delay, node->nodeID, editor, &undo);
+        canvas.addAndMakeVisible(card);
+        card.getSnapshotsCard()->open(false, false);
+        ASSERT_NE(card.getSnapshotsCard()->panel(), nullptr);
+        expectMorphMapCornersInside(card.getSnapshotsCard()->panel()->map(), "snapshots panel");
     }
 }
 

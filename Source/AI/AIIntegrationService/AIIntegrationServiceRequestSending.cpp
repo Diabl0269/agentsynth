@@ -9,6 +9,7 @@
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/MacroInletModule.h"
 #include "Modules/MacroOutletModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include <algorithm>
 #include <set>
 
@@ -126,6 +127,7 @@ juce::var AIIntegrationService::buildStrippedPatchJson(const juce::String& reque
                 nodeObj->removeProperty("cardView");   // which card panels are open: nothing a model can act on
                 nodeObj->removeProperty("cardLayout"); // trusted-only presentation, never advertised to a model
                 nodeObj->removeProperty("controlStyle");
+                nodeObj->removeProperty(kSnapshotsNodeKey); // the user's own; "params" holds what they rest at
             }
         }
     }
@@ -202,7 +204,7 @@ std::vector<AIIntegrationService::AutomationTargetInfo> AIIntegrationService::en
             // clip knobs and a
             // parameter a module keeps off every surface (ModuleBase::isParameterExposed).
             const auto* module = dynamic_cast<const ModuleBase*>(node->getProcessor());
-            if (f == nullptr ||
+            if (f == nullptr || isSnapParamId(f->paramID) ||
                 (dynamic_cast<DrumKitModule*>(node->getProcessor()) != nullptr &&
                  DrumKitModule::isHiddenFromModel(f->paramID)) ||
                 (module != nullptr && !module->isParameterExposed(f->paramID)))

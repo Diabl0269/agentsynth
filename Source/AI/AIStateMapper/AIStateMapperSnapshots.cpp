@@ -213,9 +213,8 @@ bool AIStateMapper::applySnapshotPreservingNodes(const juce::var& snapshot, juce
         if (!t.kept)
             continue;
 
-        if (auto* live = resolve(t))
-            if (auto* pObj = t.obj->getProperty("params").getDynamicObject())
-                applyParamsToProcessor(live->getProcessor(), pObj, /*trusted=*/true, /*skipUnchanged=*/true);
+        if (const juce::AudioProcessorGraph::Node::Ptr live = resolve(t)) // held: a "poly" write may rewire the graph
+            applyNodeParams(live->getProcessor(), t.obj, /*trusted=*/true, /*undoRestore=*/true);
         if (auto* live = resolve(t))
             applyExtraStateIfChanged(live->getProcessor(), t.obj, restorePluginStateOf.count(t.uuid) != 0);
         if (auto* live = resolve(t)) {

@@ -1,6 +1,6 @@
 // MainComponentSetup.cpp -- initialiseCommon()'s general/app-lifecycle setup steps: panel and
 // graph-editor preference restore, AI provider/account wiring, plugin-scan + recent-projects
-// restore, command/shortcut registration, audio-engine bring-up and the focus-region registry. See
+// restore, command/shortcut registration and audio-engine bring-up. See
 // MainComponent::initialiseCommon in MainComponent.cpp for the ordered call sequence these steps
 // implement.
 #include "AI/AIProviderRegistry.h"
@@ -26,6 +26,7 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
@@ -413,6 +414,7 @@ void MainComponent::wireGraphEditorCallbacks() {
     graphEditor.getModDot().host.revealModulator = [this](const synth::ui::ModulatorInfo& modulator) {
         revealModulatorInTimeline(modulator);
     };
+    synth::ui::SnapshotPanels::of(graphEditor)->removeLanesToo(timelineDoc, undoManager);
     // Hosted-plugin cards resolve their layout against this store; the member outlives graphEditor.
     graphEditor.setPluginCardLayoutStore(&pluginCardLayoutStore);
     // Built-in cards resolve their per-type default against this store, and a default written from the
@@ -972,29 +974,4 @@ bool MainComponent::initialiseAudioEngine() {
         bringUpEngine();
     }
     return true;
-}
-
-namespace {
-// The name a screen reader speaks when Tab lands on a focus region. Only fills a root that has no
-// title of its own, so a panel that names itself (the toolbar, the mixer) keeps its name.
-void nameFocusRegionRoot(juce::Component& root, const juce::String& title) {
-    if (root.getTitle().isEmpty())
-        root.setTitle(title);
-}
-} // namespace
-
-void MainComponent::registerFocusRegions() {
-    nameFocusRegionRoot(moduleLibrary, "Module library");
-    nameFocusRegionRoot(graphEditor, "Patch canvas");
-    nameFocusRegionRoot(timelinePanel, "Timeline");
-    nameFocusRegionRoot(aiChatComponent, "AI assistant");
-    nameFocusRegionRoot(graphEditor.getModMatrix(), "Mod matrix");
-    nameFocusRegionRoot(bottomDock.getMidiRemotePanel(), "Controllers");
-    rebuildFocusRegions();
-
-    // Repaint whichever region gains/loses focus — see FocusRegion.h's comment on
-    // paintFocusRegionOutline for why nothing repaints on its own. Removed in the destructor.
-    // ONE-TIME registration: rebuildFocusRegions() re-runs on every detach/redock, but this
-    // listener must not — see that method's own call site (bottomDock.onPanelDetachStateChanged).
-    juce::Desktop::getInstance().addFocusChangeListener(this);
 }

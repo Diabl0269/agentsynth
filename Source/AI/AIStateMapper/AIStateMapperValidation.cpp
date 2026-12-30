@@ -239,6 +239,24 @@ PatchValidationResult checkModulationDestination(const juce::DynamicObject& mObj
     return {};
 }
 
+// Internal-only types are refused here, on the validator itself, rather than being left to the schema's `type` enum.
+// The schema is a hint the backend enforces as a grammar for OUR provider; a patch can also arrive from a local model,
+// or from any future caller that never saw the schema, and "non-authorable" has to mean untrusted-unreachable, not
+// merely un-suggested. The trusted path is untouched (our own saves must round-trip a Track In node), and a caller
+// gating app-authored data it is about to apply trusted opts out via allowInternalModuleTypes (see AIStateMapper.h).
+// Snapshots are the user's own stored settings: app data only, like the reserved top-level keys.
+PatchValidationResult checkNotAppDataOnly(const juce::DynamicObject& node, const juce::String& type) {
+    if (detail::isInternalOnlyModule(type))
+        return {false, PatchValidationError::InternalModuleNotAllowed,
+                "Module type \"" + type +
+                    "\" is internal to the app and cannot be created from a patch. Use one of the module "
+                    "types listed in the schema."};
+    if (node.hasProperty(kSnapshotsNodeKey))
+        return {false, PatchValidationError::SnapshotsNotAllowed,
+                "A node cannot carry \"" + juce::String(kSnapshotsNodeKey) + "\". Set \"params\" instead."};
+    return {};
+}
+
 PatchValidationResult checkConnectionEntries(const juce::Array<juce::var>& connList,
                                              const std::set<juce::uint32>& knownIds, bool appData) {
     for (const auto& cVar : connList) {
@@ -415,6 +433,8 @@ juce::String patchValidationErrorName(PatchValidationError error) {
         return "ViewNotAllowed";
     case PatchValidationError::KnowledgeNotAllowed:
         return "KnowledgeNotAllowed";
+    case PatchValidationError::SnapshotsNotAllowed:
+        return "SnapshotsNotAllowed";
     }
     return "Unknown";
 }
@@ -444,6 +464,7 @@ PatchValidationResult AIStateMapper::validateNodeParams(juce::AudioProcessor* pr
             juce::StringArray ids;
             for (const auto& id : knownParamIds)
                 if (!detail::isUnexposedParam(*processor, id) && // known, so it loads, but never named to the model
+                    !isSnapParamId(id) &&
                     !(dynamic_cast<const DrumKitModule*>(processor) && DrumKitModule::isHiddenFromModel(id)))
                     ids.add(id);
             return {false, PatchValidationError::UnknownParameterKey,
@@ -610,18 +631,9 @@ PatchValidationResult AIStateMapper::validatePatch(const juce::var& json, const 
                             "Every id in the response must be distinct."};
             patchNodeIds.insert(nodeId);
 
-            // Internal-only types are refused here, on the validator itself, rather than being
-            // left to the schema's `type` enum. The schema is a hint the backend enforces as a
-            // grammar for OUR provider; a patch can also arrive from a local model, or from any
-            // future caller that never saw the schema — and "non-authorable" has to mean
-            // untrusted-unreachable, not merely un-suggested. The trusted path is untouched — our
-            // own saves must round-trip a Track In node — and a caller gating app-authored data it
-            // is about to apply trusted opts out via allowInternalModuleTypes (see AIStateMapper.h).
-            if (!allowInternalModuleTypes && detail::isInternalOnlyModule(type))
-                return {false, PatchValidationError::InternalModuleNotAllowed,
-                        "Module type \"" + type +
-                            "\" is internal to the app and cannot be created from a patch. Use one of the module "
-                            "types listed in the schema."};
+            if (!allowInternalModuleTypes)
+                if (auto refusal = checkNotAppDataOnly(*nObj, type); !refusal.ok)
+                    return refusal;
 
             // Resolve the type via the real factory up front, rather than discovering an
             // unknown type mid-apply after other nodes may already have been created.

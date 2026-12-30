@@ -9,10 +9,10 @@
 #include "CutoffNoteSnap.h"
 #include "Mixer/ChannelFlows/UpstreamPitchSource.h"
 #include "ModuleComponent.h"
-#include "ModuleComponentModBand.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "MorphShapesCard/MorphShapesCard.h"
+#include "MorphStripModulation.h"
 #include "SamplerChrome/InstrumentChrome.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
@@ -48,44 +48,6 @@ synth::ui::FilterShapesAdapter::PitchHooks filterPitchHooks(GraphEditor& owner, 
     };
     return hooks;
 }
-
-/** The parameter the module's modulation target on `channel` drives (the Morph X / Y knob's). */
-const juce::RangedAudioParameter* morphStripParam(ModuleBase* module, int channel) {
-    if (module == nullptr)
-        return nullptr;
-    for (const auto& target : module->getModulationTargets())
-        if (target.channelIndex == channel)
-            return module->parameterForModTarget(target);
-    return nullptr;
-}
-
-/** What the map's bar shows for each routing on `channel`: the same range and live reading a knob's ring or a
-    fader's bar is given (ModuleComponent::paintModulationRings), so the three always agree. */
-std::vector<synth::ui::MorphMap::StripModulation> morphStripModulation(GraphEditor& owner,
-                                                                       juce::AudioProcessorGraph::NodeID nodeId,
-                                                                       const juce::RangedAudioParameter* param,
-                                                                       int channel) {
-    std::vector<synth::ui::MorphMap::StripModulation> out;
-    if (param == nullptr)
-        return out;
-    const float base = param->getValue();
-    const auto& hovered = owner.getHoveredModTarget();
-    for (const auto& info : owner.getCachedModDisplayInfo()) {
-        if (info.destNodeID != nodeId || info.destChannelIndex != channel || info.isBypassed)
-            continue;
-        const auto band = synth::ui::modDepthBandRange(base, info.amount, info.sourceBipolar);
-        synth::ui::MorphMap::StripModulation m;
-        m.baseNorm = base;
-        m.modNorm = juce::jlimit(0.0f, 1.0f, base + info.modSignalValue);
-        m.bandStart = band.startNorm;
-        m.bandEnd = band.endNorm;
-        m.positive = info.modSignalValue >= 0.0f;
-        m.bandNegative = synth::ui::modDepthBandUsesNegativeColour(info.amount, info.sourceBipolar);
-        m.hovered = hovered.has_value() && hovered->nodeId == nodeId && hovered->channel == channel;
-        out.push_back(m);
-    }
-    return out;
-}
 } // namespace
 
 synth::ui::ShapeDropTarget* ModuleComponent::shapeDropTarget() { return morphCard_.get(); }
@@ -110,15 +72,14 @@ void ModuleComponent::createMorphShapesCard() {
     // A map slider's right-click (card or window) opens the usual knob menu of the Morph knob it moves.
     host.stripMenu = [this](int channel, juce::Rectangle<int> screenArea,
                             const std::function<void(juce::PopupMenu&)>& extraItems) {
-        auto* param =
-            const_cast<juce::RangedAudioParameter*>(morphStripParam(dynamic_cast<ModuleBase*>(module), channel));
-        showAutomateMenuForSlider(param, screenArea, extraItems);
+        showAutomateMenuForSlider(synth::ui::paramForModChannel(dynamic_cast<ModuleBase*>(module), channel), screenArea,
+                                  extraItems);
     };
     host.rememberView = [this](const std::function<void(synth::CardViewState&)>& edit) { rememberCardView(edit); };
     host.title = [this] { return cardTitle(); };
     host.stripModulation = [this](int channel) {
         auto* mb = dynamic_cast<ModuleBase*>(module);
-        return morphStripModulation(owner, nodeId, morphStripParam(mb, channel), channel);
+        return synth::ui::morphStripModulation(owner, nodeId, synth::ui::paramForModChannel(mb, channel), channel);
     };
     host.appProperties = [this] { return owner.getModDot().host.appProperties; };
     host.shortcuts = [this] { return owner.getCardKeyboard().getShortcutManager(); };

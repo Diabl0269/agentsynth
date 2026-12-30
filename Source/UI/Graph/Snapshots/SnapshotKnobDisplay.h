@@ -1,0 +1,80 @@
+#pragma once
+
+// SnapshotKnobDisplay.h -- what a card's controls show while snapshots drive their parameters. The blend writes the
+// live values from the audio thread without telling anyone, so one writer moves the controls: it leaves a held one
+// alone, glides a released one back after the engine's own wait, and glides them all when the ring is moved by hand.
+// Message thread only. See docs/modules/snapshots.md.
+#include <functional>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
+#include <vector>
+
+namespace synth {
+class ModuleSnapshots;
+}
+
+namespace synth::ui {
+
+class MotionFramePump;
+
+class SnapshotKnobDisplay {
+public:
+    struct Control {
+        juce::Component* component = nullptr; // a slider, a combo box, a row of segments or a toggle
+        juce::RangedAudioParameter* param = nullptr;
+    };
+    struct Host {
+        std::function<std::vector<Control>()> controls;
+        /** An automation lane is writing `param` right now: it wins over the snapshots. */
+        std::function<bool(const juce::RangedAudioParameter& param)> laneDrives;
+        /** A control with nothing between two choices changed: the card's layout may depend on it. */
+        std::function<void()> steppedChanged;
+        std::function<double()> nowMs; // unset: the system clock
+    };
+    static constexpr double kRingGlideMs = 160.0;
+
+    /** `frames` is the card: its display's frames drive a running glide. */
+    SnapshotKnobDisplay(juce::Component& frames, ModuleSnapshots& snapshots, Host host);
+    ~SnapshotKnobDisplay();
+
+    /** Brings every driven control to what it should show now; call on the card's tick and when the ring moves.
+     *  Repeating it changes nothing. Returns whether a control moved. */
+    bool step();
+    /** True while a glide or a wait after a release runs. */
+    bool isMoving() const noexcept;
+    /** The snapshots (or a lane over them) drive `param`, so nothing else may write its control. */
+    bool drives(const juce::AudioProcessorParameter& param) const;
+    MotionFramePump& getPump() noexcept { return *pump_; }
+
+private:
+    struct Item {
+        Control control;
+        double written = 0.0; // read back after the last write; another value there means someone else wrote it
+        double drawn = 0.0;
+        double from = 0.0;
+        double target = 0.0;
+        double startMs = 0.0;
+        double delayMs = 0.0;
+        double durationMs = 0.0;
+        bool moving = false;
+        bool afterHand = false; // the running glide is a hand letting go: a target that moves under it keeps its time
+        bool held = false;
+        bool live = false; // still among the controls (scratch of step())
+    };
+    Item* itemFor(const Control& control);
+    bool follow(Item& item, double now);
+    void start(Item& item, double target, double now, double delayMs, double durationMs);
+    bool advance(Item& item, double now);
+    bool write(Item& item, double norm);
+    double now() const;
+
+    ModuleSnapshots& snapshots_;
+    Host host_;
+    std::vector<Item> items_;
+    bool started_ = false;
+    bool stepped_ = false;
+    std::unique_ptr<MotionFramePump> pump_;
+};
+
+} // namespace synth::ui

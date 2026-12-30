@@ -1,8 +1,7 @@
 // ModuleComponentInteraction.cpp -- automation/parameter callback reflection, macro/poly/dual-IO
 // state application, the module and macro-port right-click context menus, mouse handling (drag,
 // connection, selection, right-click-any-knob automate), and the inline title-rename editor.
-// ModuleComponent is declared in ModuleComponent.h; the rest of its implementation lives in the
-// sibling ModuleComponent*.cpp units next to this one.
+// The rest of ModuleComponent lives in the sibling ModuleComponent*.cpp units next to this one.
 #include "AI/AIStateMapper/AIStateMapper.h" // kMaxModuleDisplayNameChars — one cap for typed and loaded titles
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
@@ -27,6 +26,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandleSync.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/LayoutUtil.h"
@@ -40,11 +40,12 @@ using namespace detail;
 
 // Automation -> UI reflection. `sliderParams`/`comboParams` are index-parallel to
 // `sliders`/`comboBoxes` (see the header), so this is a straight linear scan for pointer identity —
-// no name matching, no ambiguity between two params that happen to share a display name. A `param`
-// nobody built a control for (nullptr entries included) simply matches nothing and returns.
+// two params may share a display name. A `param` nobody built a control for matches nothing and returns.
 void ModuleComponent::reflectParameterValue(const juce::AudioProcessorParameter* param, float normalized) {
     if (param == nullptr || module == nullptr)
         return; // nothing to reflect into, or this component is mid-teardown (detachFromProcessor)
+    if (snapshotsCard_ != nullptr && snapshotsCard_->reflect(param, normalized))
+        return;
 
     // Hosted Plugin card: its widgets have null entries in sliderParams/comboParams, so they are
     // matched by the attachment that owns each one instead. Automation writes a hosted parameter with a plain setValue,
@@ -891,7 +892,7 @@ void ModuleComponent::showRealContextMenu(juce::PopupMenu& menu) {
 }
 
 void ModuleComponent::mouseUp(const juce::MouseEvent& e) {
-    if (e.eventComponent == this && releaseParkedDot())
+    if (e.eventComponent == this && releaseParkedDot(e))
         return;
     // A release heard as a control's listener is in that control's space, never a jack click.
     const auto port = e.eventComponent == this ? getPortForPoint(e.getMouseDownPosition()) : std::nullopt;
