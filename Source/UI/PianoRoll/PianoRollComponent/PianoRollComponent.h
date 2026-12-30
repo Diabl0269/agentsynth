@@ -640,11 +640,11 @@ private:
 
     void performQuantise();
     void performQuantiseLength();
-    void showGrooveMenu();
+    void showGrooveMenu(bool byKey = false); // by key: the first row is highlighted
     std::vector<std::pair<synth::NoteId, double>> grooveMoves(double sw, double dr, synth::ClipId from, double a,
                                                               bool x);
     void paintGrooveGhosts(juce::Graphics& g);
-    void showFunctionsMenu();                                    // PianoRollMidiFunctions.cpp
+    void showFunctionsMenu(bool byKey = false);                  // PianoRollMidiFunctions.cpp
     void commitGlidingEdit(const std::function<void()>& mutate); // one undo step; the notes ease to their new place
     juce::String functionsTooltipText() const;
     std::optional<synth::midifn::Request> functionRequestForKey(const juce::KeyPress& key) const;
