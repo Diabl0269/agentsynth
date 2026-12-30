@@ -7,6 +7,7 @@
 #include "UI/Layout/EditorTabWalk.h"
 
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/DrumDensity.h"
 #include <algorithm>
 #include <cmath>
 
@@ -308,6 +309,11 @@ juce::String DrumMachineComponent::describeRowSettings(int pitch) const {
     }
     if (hasRowSwing(pitch))
         text += ", swing " + juce::String(juce::roundToInt(swingToPercent(getRowSwing(pitch)))) + "%";
+    const auto row = rowSettings(pitch);
+    if (row.density != synth::kDrumDensityAsDrawn)
+        text += ", density " + juce::String(juce::roundToInt(row.density * 100.0)) + "%";
+    if (row.chance != 1.0)
+        text += ", chance " + juce::String(juce::roundToInt(row.chance * 100.0)) + "%";
     return text;
 }
 

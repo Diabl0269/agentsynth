@@ -98,13 +98,15 @@ bool sameSamples(const std::vector<float>& a, const std::vector<float>& b, size_
 TEST(DrumKitGroupCable, EveryGroupKnobIsATargetOnItsOwnChannelAfterLevel) {
     DrumKitModule kit;
     const auto targets = kit.getModulationTargets();
-    ASSERT_EQ(targets.size(), DrumKitModule::kModTargets.size());
+    const auto groups = DrumKitModule::kModTargets.size();
+    ASSERT_EQ(targets.size(), groups + DrumKitModule::kClipModTargets.size());
     EXPECT_EQ(targets[0].paramId, "level");
     EXPECT_EQ(targets[0].channelIndex, 0);
     EXPECT_EQ(targets[1].paramId, "kickLevel");
     EXPECT_EQ(targets[1].channelIndex, 1);
-    EXPECT_EQ(targets.back().paramId, "cowbellDecay");
-    EXPECT_EQ(kit.getTotalNumInputChannels(), DrumKitModule::kPadModSlotBase + DrumKitModule::kMaxPadModSlots);
+    EXPECT_EQ(targets[groups - 1].paramId, "cowbellDecay");
+    EXPECT_EQ(targets.back().paramId, DrumKitModule::kClipVariationId) << "the clip knobs come last";
+    EXPECT_EQ(kit.getTotalNumInputChannels(), DrumKitModule::kClipModBase + (int)DrumKitModule::kClipModTargets.size());
     EXPECT_EQ(kit.getInputPortLabel(DrumKitModule::kPadModSlotBase), "") << "the pad slots are not labelled yet";
     for (const auto& t : targets) {
         SCOPED_TRACE(t.paramId.toStdString());

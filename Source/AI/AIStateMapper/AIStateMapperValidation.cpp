@@ -8,6 +8,7 @@
 #include "AIStateMapper.h"
 
 #include "AIStateMapperInternal.h"
+#include "Modules/DrumKit/DrumKitModule.h"
 
 #include <array>
 #include <cmath>
@@ -462,8 +463,9 @@ PatchValidationResult AIStateMapper::validateNodeParams(juce::AudioProcessor* pr
             // describeKnownIds() above: a retry that can't see the valid options re-rolls blind.
             juce::StringArray ids;
             for (const auto& id : knownParamIds)
-                if (!detail::isUnexposedParam(*processor, id) &&
-                    !isSnapParamId(id)) // known, so it loads, but never named to the model
+                if (!detail::isUnexposedParam(*processor, id) && // known, so it loads, but never named to the model
+                    !isSnapParamId(id) &&
+                    !(dynamic_cast<const DrumKitModule*>(processor) && DrumKitModule::isHiddenFromModel(id)))
                     ids.add(id);
             return {false, PatchValidationError::UnknownParameterKey,
                     "Unknown parameter \"" + key +

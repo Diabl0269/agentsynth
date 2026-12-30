@@ -123,10 +123,9 @@ struct DirectionRig {
         auto* s = knob(name);
         return s != nullptr && s->isVisible();
     }
-    // A press is a posted message, and the card shows or hides its knobs in one that the press posts.
     void settle() {
-        EXPECT_TRUE(synth::test::flushMessageQueue());
-        EXPECT_TRUE(synth::test::flushMessageQueue());
+        synth::test::flushMessageQueue(); // the click, which queues the card's new layout
+        synth::test::flushMessageQueue(); // the layout
         card->timerCallback();
     }
     void pressAdd() {

@@ -3,6 +3,7 @@
 // repaints just the old and new column strips and the line, so a stopped transport costs nothing.
 
 #include "DrumCellBorder.h"
+#include "DrumClipExtras.h"
 #include "DrumMachineComponent.h"
 #include "DrumMachineDraft.h"
 #include "DrumPatternHost.h"
@@ -25,7 +26,6 @@ namespace {
 constexpr float kDraftOutlineWidth = 1.5f;
 constexpr float kDraftOutlineDash = 5.0f;
 constexpr float kDraftOutlineGap = 4.0f;
-constexpr const char* kAddAHitFirst = "Add a hit first";
 } // namespace
 
 namespace {
@@ -46,6 +46,7 @@ constexpr float kPlayheadLineWidth = TimelinePlayheadOverlay::kLineWidth;
 constexpr int kPlayheadStripHalfWidth = TimelinePlayheadOverlay::kStripHalfWidth;
 constexpr double kMaxLineXMagnitude = 1.0e6;
 constexpr const char* kGridCaption = "Grid";
+constexpr int kMoreSlot = kHeaderMoreWidth + kToolbarPad;
 constexpr int kCompactGridBoxPad = 6; // each side of the compact Grid box's text, inside its rounded ends
 
 using drumtoolbar::captionFont;
@@ -118,6 +119,19 @@ void DrumMachineComponent::fillMoreMenu(juce::PopupMenu& menu) {
     if (humaniseField_.getWidth() == 0)
         percents("Humanise", humaniseField_,
                  [](DrumMachineComponent& d, int percent) { d.setHumanise(percent / 100.0); });
+    if (extras_->variation.getWidth() == 0)
+        percents("Variation", extras_->variation, [](DrumMachineComponent& d, int percent) {
+            d.extras_->variation.setValue(percent);
+            d.commitClipAmount(d.extras_->variation);
+        });
+    if (extras_->moveLeft->getWidth() == 0)
+        addMoveToMenu(menu);
+    if (extras_->density.getWidth() == 0)
+        for (auto* field : {&extras_->density, &extras_->chance})
+            percents(field->getTitle(), *field, [field](DrumMachineComponent& d, int percent) {
+                field->setValue(percent);
+                d.commitClipAmount(*field);
+            });
     if (ideasButton_.getWidth() == 0)
         menu.addItem("Ideas...", ideasButton_.isEnabled(), false, [safe] {
             if (safe != nullptr)
@@ -132,7 +146,7 @@ void DrumMachineComponent::layoutToolbar() {
     }
     auto header = getLocalBounds().removeFromTop(kToolbarHeight).reduced(kToolbarPad, 1);
     const auto& theme = synth::theme::themeOf(*this);
-    const int stepsCaptionW = captionWidth(theme, kGridCaption);
+    int stepsCaptionW = captionWidth(theme, kGridCaption);
     const int swingCaptionW = captionWidth(theme, "Swing");
     const int humaniseCaptionW = captionWidth(theme, "Humanise");
     const int showAllWidth = theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
@@ -152,12 +166,12 @@ void DrumMachineComponent::layoutToolbar() {
     const int tightRest = fixedRest - (kClipsBackCompactSlotWidth - 2 * kToolbarPad);
     const int fullBoxW = stepsBoxW;
     stepsBoxW = gridBoxWidth(true);
-    const int leastDrum = tightRest + groupsNeeded();
+    const int leastDrum = tightRest + groupsNeeded() + kMoreSlot;
     stepsBoxW = gridBoxWidth(false);
     jassert(stepsBoxW == fullBoxW);
     // What narrows the Clips chip, Play clip and the Grid box is Ideas' full width: they give way before its word
     // is cut. The squeezed square is only for the header that has nothing left to give.
-    const auto comfortNeeded = [&] { return groupsNeeded() + kIdeasWidth - kLastButtonMinWidth; };
+    const auto comfortNeeded = [&] { return groupsNeeded() + kIdeasWidth - kLastButtonMinWidth + kMoreSlot; };
     const int afterBack = header.getWidth() - kClipsBackCompactSlotWidth;
     const bool compactSwitch = afterBack - kViewSwitchWidth < std::max(leastDrum, rollRest_.second);
     const int switchWidth = compactSwitch ? kViewSwitchCompactWidth : kViewSwitchWidth;
@@ -170,20 +184,30 @@ void DrumMachineComponent::layoutToolbar() {
     if (header.getWidth() - backSlot - fixedWidth + kPlayClipSlotWidth - playWidth < comfortNeeded())
         stepsBoxW = gridBoxWidth(true);
     const int beforeGroups = backSlot + switchWidth + playWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
-    const int gap = groupGap(theme, [&](int g) {
-        return header.getWidth() - beforeGroups >= stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() +
-                                                       humaniseCaptionW + humaniseFieldWidth() + 2 * g + kToolbarPad +
-                                                       kLastButtonMinWidth;
-    });
+    // Variation, then Move, come in whole while every group before them and Ideas keep their full size and spacing and
+    // a short clip name still reads in full; the More button holds what is left out.
+    const int groupsRoom = header.getWidth() - beforeGroups;
+    const auto rowNeeded = [&](int extras, int g) {
+        const bool more = extras < 2 || extras_->density.getWidth() == 0;
+        return stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
+               2 * g + kToolbarPad + headerExtrasWidth(extras, g) + (more ? kMoreSlot : 0);
+    };
+    // The last thing to give before a control goes to the menu: the word "Grid", since the box beside it reads as one.
+    if (groupsRoom < rowNeeded(0, kToolbarPad) + kLastButtonMinWidth)
+        stepsCaptionW = 0;
+    const int nameRoom =
+        juce::GlyphArrangement::getStringWidthInt(captionFont(theme), DrumMachineDraft::kName) + 3 * kToolbarPad;
+    int extras = 2;
+    while (extras > 0 && groupsRoom < rowNeeded(extras, 2 * theme.metrics.spacingUnit) + kIdeasWidth + nameRoom)
+        --extras;
+    const int lastButton = extras > 0 ? kIdeasWidth : kLastButtonMinWidth;
+    const int gap = groupGap(theme, [&](int g) { return groupsRoom >= rowNeeded(extras, g) + lastButton; });
     // The name also gives way to the piano roll's controls after the switch, which this header's width holds too.
     const int rollRoom =
         header.getWidth() - backSlot - switchWidth - kToolbarPad -
         (header.getWidth() - backSlot - switchWidth >= rollRest_.first ? rollRest_.first : rollRest_.second);
     const int nameWidth =
-        juce::jlimit(0, std::max(0, rollRoom),
-                     header.getWidth() - backSlot - switchWidth - playWidth - kDrumHearNotesWidth - showAllWidth -
-                         stepsBoxW - stepsCaptionW - swingCaptionW - swingFieldWidth() - humaniseCaptionW -
-                         humaniseFieldWidth() - kIdeasWidth - 11 * kToolbarPad - 2 * (gap - kToolbarPad));
+        juce::jlimit(0, std::max(0, rollRoom), groupsRoom - rowNeeded(extras, gap) - kIdeasWidth - 3 * kToolbarPad);
     backButton_.setBounds(clipsBackChipBounds(kToolbarHeight, backSlot));
     header.removeFromLeft(backSlot - (compactBack ? kToolbarPad : 0)); // the name starts where the piano roll's does
     nameBounds_ = header.removeFromLeft(std::min(nameWidth, 220));
@@ -231,15 +255,17 @@ void DrumMachineComponent::layoutToolbar() {
             humaniseCaptionBounds_ = row.removeFromLeft(humaniseCaptionW);
             humaniseField_.setBounds(row.removeFromLeft(humaniseFieldWidth())
                                          .withSizeKeepingCentre(humaniseFieldWidth(), kSwingFieldHeight));
-            row.removeFromLeft(kToolbarPad);
         } else {
             humaniseField_.setBounds(none);
         }
+        placeHeaderExtras(row, room ? extras : 0, gap);
+        if (room)
+            row.removeFromLeft(kToolbarPad);
         // The last button may be squeezed to a square before it gives way.
         ideasButton_.setBounds(takes(kLastButtonMinWidth) ? row.removeFromLeft(kIdeasWidth) : none);
         return room;
     };
-    const bool all = place(moreSlot);
+    const bool all = place(moreSlot) && !extras_->someInMenu();
     moreButton_->setVisible(!all);
     if (!all) {
         auto row = moreSlot;
@@ -254,7 +280,9 @@ std::vector<DrumMachineComponent::HeaderCaptionForTest> DrumMachineComponent::he
     std::vector<HeaderCaptionForTest> out;
     for (const auto& [text, rect] : {std::pair<const char*, juce::Rectangle<int>>{kGridCaption, stepsCaptionBounds_},
                                      {"Swing", swingCaptionBounds_},
-                                     {"Humanise", humaniseCaptionBounds_}}) {
+                                     {"Humanise", humaniseCaptionBounds_},
+                                     {"Variation", extras_->variationCaption},
+                                     {"Move", extras_->moveCaption}}) {
         HeaderCaptionForTest c{text, rect};
         if (!rect.isEmpty()) {
             c.textRight = rect.getRight() - theme.metrics.captionGap;
@@ -266,8 +294,8 @@ std::vector<DrumMachineComponent::HeaderCaptionForTest> DrumMachineComponent::he
 }
 
 void DrumMachineComponent::resized() {
+    layoutBottom(); // first: the header's More button holds the lane row's fields when they do not fit
     layoutToolbar();
-    layoutBottom();
     layoutRows();
     if (host_ != nullptr)
         fitViewToClip();
@@ -292,10 +320,13 @@ void DrumMachineComponent::paintToolbar(juce::Graphics& g) {
                juce::Justification::centredRight, true);
     g.drawText("Humanise", humaniseCaptionBounds_.withTrimmedRight(theme.metrics.captionGap),
                juce::Justification::centredRight, true);
+    paintClipCaptions(g, true);
 }
 
 // "for Kick" beside the lane chips: the row the lanes edit.
 void DrumMachineComponent::paintLaneCaption(juce::Graphics& g) {
+    if (host_ == nullptr)
+        paintClipCaptions(g, false);
     if (forBounds_.isEmpty())
         return;
     const auto& theme = synth::theme::themeOf(*this);
@@ -526,7 +557,7 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const CellPaint& cell
     if (present)
         marks = marksOf(cell.pitch, cell.step, shownHits(cell.hitKey));
     const float alpha = cell.rowAlpha * motionAlpha * (present && found->second.muted ? kMutedHitAlpha : 1.0f) *
-                        patternHitShare(cell.hitKey);
+                        patternHitShare(cell.key); // a repeat past the drum's end is a hit of its own
     const auto centre = cell.area.getCentre();
     const auto scaled = juce::AffineTransform::scale(scale, scale, centre.x, centre.y);
     const auto blocks = paintCellBlocks(g, cell, scaled, alpha, marks.dimmed ? kChanceFillAlpha : 1.0f);
@@ -602,6 +633,7 @@ void DrumMachineComponent::setPlayheadBeat(double absoluteBeat) {
             if (previous >= 0)
                 requestRepaintStrip(columnStrip(previous));
             if (step >= 0) {
+                refreshPassMarks(false); // a new pass shows from its first step
                 requestRepaintStrip(columnStrip(step));
                 flashSkippedSteps(previous, step);
             }
@@ -640,6 +672,7 @@ void DrumMachineComponent::syncDraftControls() {
     humaniseField_.setTooltip(draft ? juce::String(kAddAHitFirst) : look_->humaniseTooltip);
     viewSwitch_.setSegmentEnabled(1, !draft);
     clipLoop_->setUnavailable(draft ? juce::String(kAddAHitFirst) : juce::String());
+    syncClipExtras();
     if (losesFocus)
         grabKeyboardFocus();
 }

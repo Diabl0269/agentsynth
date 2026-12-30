@@ -262,11 +262,11 @@ Clip::DrumRow& drumRowFor(Clip& clip, int pitch) {
     return *it;
 }
 
-// Drops the entry for `pitch` once both of its settings are back to following the clip.
+// Drops the entry for `pitch` once all of its settings are back to following the clip.
 void pruneDrumRow(Clip& clip, int pitch) {
     const auto it = std::find_if(clip.drumRows.begin(), clip.drumRows.end(),
                                  [pitch](const Clip::DrumRow& row) { return row.pitch == pitch; });
-    if (it != clip.drumRows.end() && it->lengthSteps == 0 && it->swing < 0.0)
+    if (it != clip.drumRows.end() && it->followsClip())
         clip.drumRows.erase(it);
 }
 } // namespace
@@ -316,6 +316,50 @@ bool TimelineDoc::setClipRowSwing(ClipId id, int pitch, double swing, OwnStep st
         edited.swing = swing;
         edited.swingStep = step;
         pruneDrumRow(*clip, pitch);
+        syncLinkedClips(*clip);
+        return true;
+    });
+}
+
+// Shared by the two shares of a drum row: `field` of `pitch` becomes `share`.
+bool TimelineDoc::setClipRowShare(ClipId id, int pitch, double share, double Clip::DrumRow::* field) {
+    if (pitch < 0 || pitch > 127 || !std::isfinite(share) || !Clip::isValidShare(share))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr)
+        return false;
+    const auto it = std::find_if(clip->drumRows.begin(), clip->drumRows.end(),
+                                 [pitch](const Clip::DrumRow& row) { return row.pitch == pitch; });
+    if ((it == clip->drumRows.end() ? Clip::DrumRow{} : *it).*field == share)
+        return true;
+
+    return applyMutation([&] {
+        drumRowFor(*clip, pitch).*field = share;
+        pruneDrumRow(*clip, pitch);
+        syncLinkedClips(*clip);
+        return true;
+    });
+}
+
+bool TimelineDoc::setClipRowDensity(ClipId id, int pitch, double density) {
+    return setClipRowShare(id, pitch, density, &Clip::DrumRow::density);
+}
+
+bool TimelineDoc::setClipRowChance(ClipId id, int pitch, double chance) {
+    return setClipRowShare(id, pitch, chance, &Clip::DrumRow::chance);
+}
+
+bool TimelineDoc::setClipVariation(ClipId id, double variation) {
+    if (!std::isfinite(variation) || !Clip::isValidShare(variation))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr)
+        return false;
+    if (clip->variation == variation)
+        return true;
+
+    return applyMutation([&] {
+        clip->variation = variation;
         syncLinkedClips(*clip);
         return true;
     });
@@ -471,6 +515,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, c
         right.swing = clip->swing;
         right.swingStep = clip->swingStep;
         right.humanise = clip->humanise;
+        right.variation = clip->variation;
         right.humaniseStep = clip->humaniseStep;
         right.drumStyle = clip->drumStyle;
         right.drumRows = clip->drumRows;
@@ -584,6 +629,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.swing = clip->swing;
         dup.swingStep = clip->swingStep;
         dup.humanise = clip->humanise;
+        dup.variation = clip->variation;
         dup.humaniseStep = clip->humaniseStep;
         dup.drumStyle = clip->drumStyle;
         dup.drumRows = clip->drumRows;

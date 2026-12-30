@@ -187,6 +187,25 @@ TEST_F(TransportServiceTest, LoopWrapExactlyAtBlockBoundaryIsSeamless) {
     EXPECT_EQ(tick().blockStartSample, 0);
 }
 
+// 97 bpm: beat 1 lies between two samples, so the beat read back from the loop start's sample is not beat 1.
+TEST_F(TransportServiceTest, ALoopStartBetweenTwoSamplesIsStillTheBeatThePassStartsOn) {
+    TransportService t;
+    t.prepare(kSampleRate, 32);
+    t.setBpm(97.0);
+    t.setLoop(1.0, 1.5, true);
+    t.play();
+    int foldsAtBlockEnd = 0;
+    for (int block = 0; block < 60 * 14845 / 32; ++block) {
+        const auto info = t.tick(32);
+        if (!info.wrapsAtBlockEnd)
+            continue;
+        ++foldsAtBlockEnd;
+        EXPECT_EQ(info.nextStartPpq, 1.0);
+        EXPECT_EQ(t.tick(32).startPpq, 1.0);
+    }
+    EXPECT_GT(foldsAtBlockEnd, 0);
+}
+
 TEST_F(TransportServiceTest, WrapIsReportedExactlyOnceForEveryBlockSizeAndAlignment) {
     // 4 beats = 96000 samples: a whole number of 480 and 256 sample blocks, not of 512 or 441.
     for (const int blockSize : {512, 480, 256, 441}) {

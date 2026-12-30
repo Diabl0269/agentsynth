@@ -45,7 +45,10 @@ struct Variant {
 };
 
 /** "<Module type>/<parameter id>" -> why no variant can make moving it audible, with where to check. */
-const std::map<std::string, std::string> kSilentByDesign = {};
+const std::map<std::string, std::string> kSilentByDesign = {
+    {"Drum Kit/clipDensity", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
+    {"Drum Kit/clipVariation", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
+};
 
 /** A host that is playing, so tempo-synced modules run. */
 class TestHead : public juce::AudioPlayHead {

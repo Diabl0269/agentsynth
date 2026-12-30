@@ -5,7 +5,11 @@
 
 #include "AIStateMapper.h"
 
+#include "../../Modules/DrumKit/DrumKitModule.h"
 #include "../../Modules/FX/ParametricEQModule.h"
+#include "../../Modules/Mallet/MalletModule.h"
+#include "../../Modules/Pluck/PluckModule.h"
+#include "../../Modules/Snapshots/ModuleSnapshots.h"
 #include "AIStateMapperInternal.h"
 
 namespace synth {
@@ -13,6 +17,20 @@ namespace synth {
 namespace detail {
 
 std::unique_ptr<juce::AudioProcessor> makeParametricEq() { return std::make_unique<ParametricEQModule>(); }
+
+std::unique_ptr<juce::AudioProcessor> makeDrumKit() { return std::make_unique<DrumKitModule>(); }
+std::unique_ptr<juce::AudioProcessor> makePluck() { return std::make_unique<PluckModule>(); }
+std::unique_ptr<juce::AudioProcessor> makeMallet() { return std::make_unique<MalletModule>(); }
+
+juce::RangedAudioParameter* modelVisibleParam(juce::AudioProcessor& processor, juce::AudioProcessorParameter* param) {
+    auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
+    if (ranged != nullptr && dynamic_cast<DrumKitModule*>(&processor) != nullptr &&
+        DrumKitModule::isHiddenFromModel(ranged->paramID))
+        return nullptr;
+    if (ranged != nullptr && (isUnexposedParam(processor, ranged->paramID) || isSnapParamId(ranged->paramID)))
+        return nullptr;
+    return ranged;
+}
 
 int eqBandOf(const juce::String& paramId) {
     if (!paramId.startsWith("band"))

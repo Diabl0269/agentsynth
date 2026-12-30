@@ -55,6 +55,10 @@ bool DrumKitModule::isPadParamId(const juce::String& id) {
     return std::any_of(kPadParamSuffixes.begin(), kPadParamSuffixes.end(), [&](const char* s) { return suffix == s; });
 }
 
+bool DrumKitModule::isHiddenFromModel(const juce::String& id) {
+    return isPadParamId(id) || id == kClipDensityId || id == kClipVariationId;
+}
+
 void DrumKitModule::addGroupLink(juce::AudioParameterFloat* param, PadParam field, Group group, int hats) {
     auto& link = links_[(size_t)numLinks_++];
     link.param = param;

@@ -1,12 +1,14 @@
 #pragma once
 
-// The Drum Kit card's chrome above the body: the instrument picker (drum kits, SFZ files, the user's recordings, or
-// "Synth drums" to go back to the synth voices), a caption line, and the "Drum machine" button that opens the step
-// grid on the track playing this kit (disabled, with the reason as its tooltip, while none does). Under the body's
-// picker and button it places the pads area (DrumKitPadsSection), above the body's Out lane (the master Level).
+// The Drum Kit card's chrome above the body: the clip knobs (DrumKitClipKnobs), the instrument picker (drum kits, SFZ
+// files, the user's recordings, or "Synth drums" to go back to the synth voices), a caption line, and the "Drum
+// machine" button that opens the step grid on the track playing this kit (disabled, with the reason as its tooltip,
+// while none does). Under the body's picker and button it places the pads area (DrumKitPadsSection), above the body's
+// Out lane (the master Level).
 
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitClipKnobs.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.h"
 
@@ -30,6 +32,7 @@ public:
     void poll() override;
     void refreshLoaded() override { row_.refresh(); }
     void releaseBindings() override {
+        clipKnobs_.releaseBindings();
         pads_.controls().releaseBindings();
         pads_.keyRow().releaseBindings();
     }
@@ -40,6 +43,7 @@ public:
         return std::nullopt;
     }
 
+    DrumKitClipKnobs& getClipKnobs() noexcept { return clipKnobs_; }
     InstrumentPickerRow& getRow() noexcept { return row_; }
     juce::Button& getDrumMachineButton() noexcept { return drumMachineButton_; }
     juce::Button* editorButton() override { return &drumMachineButton_; }
@@ -55,6 +59,7 @@ private:
 
     DrumKitModule& kit_;
     InstrumentChrome::Host host_;
+    DrumKitClipKnobs clipKnobs_; // before the picker, so Tab meets it first
     InstrumentPickerRow row_;
     std::unique_ptr<juce::TextButton> drumMachineButtonOwned_; // a CardEditorKeyButton, made in the .cpp
     juce::TextButton& drumMachineButton_;

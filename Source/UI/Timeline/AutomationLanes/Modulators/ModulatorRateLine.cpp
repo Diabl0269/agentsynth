@@ -12,6 +12,10 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
+std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h, whose reach is capped
+}
+
+namespace synth::ui {
 
 std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h; not included, that header is wide
 

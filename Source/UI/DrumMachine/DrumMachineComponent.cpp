@@ -7,6 +7,7 @@
 // clip-relative in the document, so every cell maps through clip->startBeat.
 
 #include "DrumMachineComponent.h"
+#include "DrumClipExtras.h"
 #include "DrumMachineDraft.h"
 #include "DrumPatternHost.h"
 #include "DrumSelectionState.h"
@@ -157,10 +158,12 @@ DrumMachineComponent::DrumMachineComponent()
         }
         setShowAllDrums(!showAll_);
     };
+    setupClipExtras();
     setupGroove();
     setupIdeas();
     setupTabWalk();
     setupDraftLook();
+    syncClipExtras();
 }
 
 void DrumMachineComponent::setUndoManager(AppUndoManager* undoManager) {
@@ -394,7 +397,9 @@ void DrumMachineComponent::refreshFromDoc() {
         resetSelection(); // its steps were cells of the old grid
     else if (restored)
         clearSelection();
-    followsNotes_ = host_ != nullptr && (followsNotes_ || restored);
+    followsNotes_ = host_ != nullptr
+                        ? followsNotes_ || restored
+                        : sameGrid && (followsNotes_ || (restored && drumgrid::onlyMoved(seenNotes_, c->notes)));
     rebuildCells(host_ == nullptr || sameGrid);
     splitWrappedGlides();
     outlinePatternChange(c->notes);
@@ -542,6 +547,7 @@ void DrumMachineComponent::setShowAllDrums(bool showAll) {
         return;
     syncLanes(true);
     layoutRows();
+    refreshClipExtras();
     repaint();
 }
 

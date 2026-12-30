@@ -3,6 +3,7 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/DirectOutBus.h"
+#include "AudioEngine/DrumKitClipLinks.h"
 #include "AudioEngine/OscillatorSleepProof.h"
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "AudioEngine/SidechainConnections.h"
@@ -43,10 +44,11 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
     const auto& requested = transport.getDocumentState();
     const double beatsPerBar = static_cast<double>(requested.timeSigNumerator) * 4.0 /
                                static_cast<double>(std::max(1, requested.timeSigDenominator));
+    drumKitTracks_ = synth::tracksPlayingDrumKits(mainProcessorGraph);
     const auto build = [this, beatsPerBar](const synth::TimelineDoc& played) {
         return synth::TimelineSnapshot::buildFrom(
             played, beatsPerBar > 0.0 ? beatsPerBar : 4.0, [this] { return getAudioInputInfo(); },
-            &transport.getTempoMap());
+            &transport.getTempoMap(), [this](const juce::String& uuid) { return drumKitTracks_.count(uuid) != 0; });
     };
     auto snapshot = synth::snapshotWithAudition(build(doc), doc, timelineAudition_, build);
 
@@ -199,6 +201,13 @@ void AudioEngine::refreshSidechainKeys() { synth::publishSidechainConnections(ma
 // the graph's own change broadcast) because a plain canvas cable drag reaches neither of the first two. Opening a
 // project is covered earlier still: applyJSONToGraph publishes the wiring itself, under the callback lock.
 void AudioEngine::refreshMidiWiring() { synth::publishSamplerMidiWiring(mainProcessorGraph); }
+
+// A track's clips carry the hits a Drum Kit's knobs may add only when the track plays one, so a cable that changes that
+// needs a new snapshot, and only the owner of the doc can publish it.
+void AudioEngine::askForTimelineWhenDrumKitTracksChange() {
+    if (onDrumKitTracksChanged && synth::tracksPlayingDrumKits(mainProcessorGraph) != drumKitTracks_)
+        onDrumKitTracksChanged();
+}
 
 namespace {
 // True iff `nodeId`'s raw ch0 has an incoming connection and `rightChannel` does not. Shared by

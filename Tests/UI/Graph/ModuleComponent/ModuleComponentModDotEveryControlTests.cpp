@@ -214,7 +214,8 @@ TEST_F(ModuleComponentTest, APressOnTheDotOfEveryModulatedControlOnEveryDefaultC
             clicked.size() == 1 && dot.card->getModTargetKnobAnchor(clicked.front()).has_value() &&
             dot.card->getModTargetKnobAnchor(clicked.front())->getDistanceFrom(dot.anchor) < 1.0f;
         if (clicked.size() == 1 && (clicked.front() == dot.channel || sharesTheSpot))
-            ++pressedPerKind[dot.channel >= DrumKitModule::kPadModSlotBase && dot.typeName == "Drum Kit"
+            ++pressedPerKind[dot.channel >= DrumKitModule::kPadModSlotBase &&
+                                     dot.channel < DrumKitModule::kClipModBase && dot.typeName == "Drum Kit"
                                  ? "drum pad knob"
                                  : dot.kind];
         else

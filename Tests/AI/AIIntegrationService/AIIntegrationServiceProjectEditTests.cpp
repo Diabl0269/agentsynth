@@ -500,6 +500,7 @@ TEST_F(AIIntegrationServiceProjectEditTest, HostedRequestIsProjectGenerateWithTh
     EXPECT_EQ(juce::JSON::toString(service->buildProjectRequestBody("a wobbly bass")), juce::JSON::toString(body));
     EXPECT_EQ((int)arrange["promptVersion"], 2) << "the timeline.generate prompt that teaches the drum-hit note fields";
     EXPECT_EQ((int)body["promptVersion"], 16) << "the server prompt that answers a question in words";
+    EXPECT_TRUE((bool)body["midiCcMorph3d"]) << "lets the server offer MIDI CC and the 3D morph map";
 
     service->setProjectPromptVersion(3); // the eval harness measuring a newer server prompt
     EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 3);

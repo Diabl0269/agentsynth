@@ -6,8 +6,10 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
+std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h, whose reach is capped
+}
 
-std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h; not included, that header is wide
+namespace synth::ui {
 
 namespace {
 using Mode = synth::CustomFilterPerNote::Mode;
@@ -59,7 +61,7 @@ PerNoteBar::PerNoteBar(ShapeListAdapter& adapter)
     };
     addAndMakeVisible(mode_);
 
-    smoothness_ = makeFineDragSlider();
+    smoothness_ = synth::ui::makeFineDragSlider();
     smoothness_->setSliderStyle(juce::Slider::LinearHorizontal);
     smoothness_->setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
     smoothness_->setRange(0.0, 1.0, 0.01); // an arrow key steps 5 ms of glide

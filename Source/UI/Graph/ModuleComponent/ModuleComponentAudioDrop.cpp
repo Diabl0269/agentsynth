@@ -47,16 +47,16 @@ void ModuleComponent::createSamplerControls() {
         if (owner.drumKit.openSoundPacks)
             owner.drumKit.openSoundPacks();
     };
+    host.addControl = [this](juce::Slider& control, synth::ui::CardControlGestures& gestures,
+                             juce::RangedAudioParameter& param, juce::Label& caption) {
+        sliders.add(&control);
+        sliderParams.add(&param);
+        sliderLabels.add(&caption);
+        control.addMouseListener(this, false);
+        registerMidiLearnable(control, &param);
+        wireCardControlGestures(control, gestures, &param);
+    };
     if (auto* sampler = dynamic_cast<SamplerModule*>(module)) {
-        host.addControl = [this](juce::Slider& control, synth::ui::CardControlGestures& gestures,
-                                 juce::RangedAudioParameter& param, juce::Label& caption) {
-            sliders.add(&control);
-            sliderParams.add(&param);
-            sliderLabels.add(&caption);
-            control.addMouseListener(this, false);
-            registerMidiLearnable(control, &param);
-            wireCardControlGestures(control, gestures, &param);
-        };
         host.cableEndsMove = [this] {
             syncModDotButtons();
             owner.notifyModuleContentChanged();
@@ -77,6 +77,7 @@ void ModuleComponent::createSamplerControls() {
                 cardBody_->refreshConditions();
         };
         host.drumMachineAvailable = [this] { return owner.drumKit.hasTrack && owner.drumKit.hasTrack(nodeId); };
+        host.clipsPlay = [this] { return owner.drumKit.clipsPlay && owner.drumKit.clipsPlay(nodeId); };
         host.drumSequencerCabled = [this] {
             return synth::ui::drumSequencerPlaying(owner.getAudioEngine().getGraph(), nodeId) !=
                    juce::AudioProcessorGraph::NodeID{};
