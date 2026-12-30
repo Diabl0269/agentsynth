@@ -338,7 +338,9 @@ TEST(ClashScanInTheApp, APasteDuringTheScanLandsAtTheUsersPlayhead) {
     panel.getClipSelection().setSelection({clips.back().id});
     ASSERT_TRUE(panel.copySelectedClips());
     rig.startAndRenderSome();
-    ASSERT_GT(rig.transport().getPositionSnapshot().ppq, 0.0);
+    synth::test::waitUntil([&] { return rig.transport().getPositionSnapshot().ppq > 12.0; }, 60000);
+    ASSERT_EQ(rig.scan().state(), State::Scanning);
+    ASSERT_GT(rig.transport().getPositionSnapshot().ppq, 12.0) << "too near the user's own beat to tell them apart";
     ASSERT_TRUE(panel.pasteClipsAtPlayhead());
     rig.expectAsBefore();
     const auto& after = rig.doc().getTrack(rig.lead)->clips;
