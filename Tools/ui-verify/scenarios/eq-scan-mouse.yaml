@@ -9,6 +9,7 @@ record: true
 save_project: eq-scan-mouse
 skip_reopen_check: "a scan and its counts are never saved"
 pop_check: {undo: false}   # its undo and redo are clicks in the main window, which would close the popover
+click_through_windows: "the open popover's window margin lies over the count beside it; the press that closes it reaches the count"
 steps:
   - copyFixture: {name: eq-scan-song.agsproj}
   - openProject: {path: "${SCRATCH}/eq-scan-song.agsproj"}
