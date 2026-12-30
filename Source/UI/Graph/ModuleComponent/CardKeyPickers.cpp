@@ -3,7 +3,6 @@
 #include "ModuleComponent.h"
 #include "Modules/ModuleBase.h"
 #include "SoundBrowser/KeyAuditionSound.h"
-#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
@@ -14,11 +13,6 @@ namespace synth::ui {
 namespace {
 
 constexpr int kMiddleC = 60;
-
-PitchKeyPill* pillOf(const ModuleComponent& card) {
-    auto* body = card.getCardBody();
-    return body != nullptr ? dynamic_cast<PitchKeyPill*>(body->findWidget(pitch_key_ids::kSwitch)) : nullptr;
-}
 
 } // namespace
 
@@ -48,7 +42,7 @@ std::function<void(const std::function<void()>& edit)> oneUndoStep(GraphEditor& 
 
 // The card body can be rebuilt under a new layout, which makes a new pill: it is wired the first time it is seen.
 void pollPitchKeyPill(ModuleComponent& card, GraphEditor& editor) {
-    auto* pill = pillOf(card);
+    auto* pill = pitchKeyPillOf(card);
     if (pill == nullptr)
         return;
     auto& engine = editor.getAudioEngine();
@@ -70,7 +64,7 @@ float modRingTravel(const ModuleComponent& card, const juce::String& paramId) {
 
 float landedModSignal(const ModuleComponent& card, const juce::String& paramId, float signal) {
     const float travel = signal * modRingTravel(card, paramId);
-    const auto* pill = pillOf(card);
+    const auto* pill = pitchKeyPillOf(card);
     const auto* module = dynamic_cast<const ModuleBase*>(card.getModule());
     if (pill == nullptr || module == nullptr || module->getPitchKey() == nullptr)
         return travel;

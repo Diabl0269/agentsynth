@@ -13,12 +13,16 @@ class ModuleComponent;
 namespace synth::ui {
 
 class KeyAuditioner;
+class PitchKeyPill;
 
 /** A hovered key plays the default sound, held back while the transport runs; `resolveTarget` stays the caller's. */
 void wireDefaultKeyAudition(KeyAuditioner& auditioner, AudioEngine& engine, juce::ApplicationProperties* props);
 
 /** An edit runner that makes one undo step of whatever `edit` writes to the graph's parameters. */
 std::function<void(const std::function<void()>& edit)> oneUndoStep(GraphEditor& editor);
+
+/** The card's Song key switch, or null on a card without one. */
+PitchKeyPill* pitchKeyPillOf(const ModuleComponent& card);
 
 /** Shows the Song key switch against the project's song key and, the first time, wires it (nothing on other cards). */
 void pollPitchKeyPill(ModuleComponent& card, GraphEditor& editor);

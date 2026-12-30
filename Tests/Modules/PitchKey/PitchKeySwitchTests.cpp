@@ -5,7 +5,6 @@
 #include "Modules/OscillatorModule.h"
 #include "Modules/PitchKey/PitchKeySwitch.h"
 #include "Modules/SamplerModule.h"
-#include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "Music/SongKey.h"
 #include "Transport/TransportService.h"
 #include <gtest/gtest.h>
@@ -19,7 +18,8 @@ const std::vector<const char*> kIds = {ids::kSwitch, ids::kFollow, ids::kRoot, i
 std::vector<std::unique_ptr<ModuleBase>> keyedModules() {
     std::vector<std::unique_ptr<ModuleBase>> modules;
     modules.push_back(std::make_unique<OscillatorModule>());
-    modules.push_back(std::make_unique<WavetableOscillatorModule>());
+    auto wavetable = synth::AIStateMapper::createModule("Wavetable");
+    modules.emplace_back(&dynamic_cast<ModuleBase&>(*wavetable.release()));
     modules.push_back(std::make_unique<SamplerModule>());
     return modules;
 }

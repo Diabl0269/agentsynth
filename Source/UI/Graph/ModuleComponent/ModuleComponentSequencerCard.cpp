@@ -7,6 +7,7 @@
 #include "CardKeyPickers.h"
 #include "ModuleComponent.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
@@ -27,6 +28,16 @@ synth::ui::SequencerKeyField* keyFieldOf(synth::CardBody* body) {
                ? dynamic_cast<synth::ui::SequencerKeyField*>(body->findWidget(synth::sequencer_ids::kScaleRoot))
                : nullptr;
 }
+
+} // namespace
+
+// Here, in a unit that knows the card body, so CardKeyPickers.cpp need not include it.
+synth::ui::PitchKeyPill* synth::ui::pitchKeyPillOf(const ModuleComponent& card) {
+    auto* body = card.getCardBody();
+    return body != nullptr ? dynamic_cast<PitchKeyPill*>(body->findWidget(pitch_key_ids::kSwitch)) : nullptr;
+}
+
+namespace {
 
 // Whether the sequencer's notes reach anything: it is not bypassed and its MIDI output is cabled to a module.
 bool hasNoteDestination(AudioEngine& engine, const synth::SequencerModuleBase& sequencer,

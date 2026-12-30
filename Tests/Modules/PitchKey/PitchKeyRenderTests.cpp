@@ -4,11 +4,9 @@
 #include "../../TestAudioHelpers.h"
 #include "../Sampler/SamplerTestWavs.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
-#include "Modules/OscillatorModule.h"
 #include "Modules/PitchKey/PitchKeySwitch.h"
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/SamplerModule.h"
-#include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "Music/SongKey.h"
 #include "Transport/TransportService.h"
 #include <gtest/gtest.h>
@@ -94,16 +92,21 @@ float peakOf(const std::vector<float>& x) {
     return peak;
 }
 
-template <typename Module>
-std::unique_ptr<ModuleBase> steadyPhase() {
-    auto module = std::make_unique<Module>();
+std::unique_ptr<ModuleBase> made(const char* type) {
+    return std::unique_ptr<ModuleBase>(&dynamic_cast<ModuleBase&>(*synth::AIStateMapper::createModule(type).release()));
+}
+
+std::unique_ptr<ModuleBase> steadyPhase(const char* type) {
+    auto module = made(type);
     set(*module, "randomPhase", 0.0f);
     module->prepareToPlay(kRate, kBlock);
     return module;
 }
 
 using Maker = std::function<std::unique_ptr<ModuleBase>()>;
-std::vector<Maker> tunedModules() { return {steadyPhase<OscillatorModule>, steadyPhase<WavetableOscillatorModule>}; }
+std::vector<Maker> tunedModules() {
+    return {[] { return steadyPhase("Oscillator"); }, [] { return steadyPhase("Wavetable"); }};
+}
 
 std::unique_ptr<ModuleBase> sampler(int mode, float spread = 0.0f, bool chords = false) {
     auto module = std::make_unique<SamplerModule>();
@@ -356,7 +359,8 @@ TEST(PitchKeyRender, ASlideOnThePolyPitchCableIsNotTakenForHeldNotes) {
 TEST(PitchKeyRender, TheWavetableHoldsTheNoteASlideLeavesAtAnyBlockLength) {
     for (const int length : {64, 512, 2048}) {
         SCOPED_TRACE(length);
-        WavetableOscillatorModule module;
+        const auto wavetable = made("Wavetable");
+        auto& module = *wavetable;
         set(module, "poly", 1.0f);
         module.prepareToPlay(kRate, length);
         const int channels = juce::jmax(module.getTotalNumInputChannels(), module.getTotalNumOutputChannels());
@@ -382,7 +386,7 @@ TEST(PitchKeyRender, TheWavetableHoldsTheNoteASlideLeavesAtAnyBlockLength) {
 
 TEST(PitchKeyRender, FixedRateHasNoKey) {
     const auto make = [] {
-        auto osc = steadyPhase<OscillatorModule>();
+        auto osc = steadyPhase("Oscillator");
         set(*osc, "rateMode", 1.0f);
         set(*osc, "fixedRate", 300.0f);
         return osc;
