@@ -179,13 +179,6 @@ void SnapshotPanels::excludeFromClip(juce::Graphics& g) const {
 
 // The ring of surface round the dot keeps it a mark of its own on the lit button as at rest (opaque: Neon's surface is
 // translucent, and the lit button would show through it).
-bool SnapshotPanels::endsOnButton(const graph_editor_types::VisibleCable& cable) const {
-    if (!cable.parkedEnd)
-        return false;
-    const auto* snapshots = cardFor(NodeID{cable.destNodeId});
-    return snapshots != nullptr && snapshots->isSnapChannel(cable.destChannel);
-}
-
 namespace {
 void paintDisc(juce::Graphics& g, juce::Point<float> centre, float radius, juce::Colour colour) {
     g.setColour(colour);
@@ -195,7 +188,7 @@ void paintDisc(juce::Graphics& g, juce::Point<float> centre, float radius, juce:
 
 bool SnapshotPanels::paintButtonDot(juce::Graphics& g, const graph_editor_types::VisibleCable& cable,
                                     const CableRetractAnimator& motion) const {
-    if (!endsOnButton(cable))
+    if (!cable.endsOnSnapshotsButton)
         return false;
     const auto colour = SnapshotsCard::cableEndColour(editor_, cable);
     if (motion.isGrowing(cable.id)) {
@@ -211,7 +204,7 @@ bool SnapshotPanels::paintButtonDot(juce::Graphics& g, const graph_editor_types:
 
 void SnapshotPanels::paintLeavingButtonDots(juce::Graphics& g, const CableRetractAnimator& motion) const {
     for (const auto& ghost : motion.ghosts())
-        if (endsOnButton(ghost))
+        if (ghost.endsOnSnapshotsButton)
             paintDisc(g, ghost.p2, SnapshotsButton::kDotRadius,
                       SnapshotsCard::cableEndColour(editor_, ghost).withMultipliedAlpha(motion.opacity()));
 }

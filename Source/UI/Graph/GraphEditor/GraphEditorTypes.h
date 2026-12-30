@@ -105,6 +105,8 @@ struct VisibleCable {
     // p2 is the parked end of a knob-only target whose knob is out of view (on the tab button or pad tile that brings
     // it back); it draws the landing dot too, and the dot is a pickup point.
     bool parkedEnd = false;
+    // The parked end sits on a Snapshots button. Kept here because a removed cable outlives its card.
+    bool endsOnSnapshotsButton = false;
 };
 
 // ---- Macro auto-port preference ---------------------------------------------------------------

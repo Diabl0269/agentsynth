@@ -66,3 +66,8 @@ steps:
   - expect: {id: "card:Noise", contains: {cabledTargets: Snap Z}, within_ms: 3000}
   - expect: {id: "card:Noise > cardMoreRow", exists: false}  # the Snap controls stay in the panel
   - screenshot: {id: screen, name: module-back}
+  # Redoing the delete pulls the cable back first: the dot on the button rides its end.
+  - glide: {name: module-redone, frames: 24, do: {key: {keys: cmd+shift+z}}}
+  - wait: {ms: 600}
+  - mark: {check: 5, name: module-redone}
+  - expect: {id: "card:Noise", exists: false}

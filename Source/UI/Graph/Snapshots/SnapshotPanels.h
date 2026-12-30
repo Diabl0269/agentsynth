@@ -91,7 +91,6 @@ private:
 
     void showLeaving();
 
-    bool endsOnButton(const graph_editor_types::VisibleCable& cable) const;
     static juce::String uuidOf(const SnapshotsCard& card);
 
     GraphEditor& editor_;

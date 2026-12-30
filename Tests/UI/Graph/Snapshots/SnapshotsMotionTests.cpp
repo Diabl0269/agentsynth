@@ -316,3 +316,26 @@ TEST_F(SnapshotsMotion, TheDotOnTheButtonRidesACableThatGoesOrComesBack) {
     motion.finish();
     EXPECT_GT(inkAtButton(motion, false), 200);
 }
+
+// Redoing a delete pulls the module's cables back, with the card they ended on already gone.
+TEST_F(SnapshotsMotion, TheDotOnTheButtonLeavesWithItsCableWhenTheModuleGoesToo) {
+    CardRig rig(false, /*withLfo=*/true);
+    const auto cable = rig.snapCable();
+    ASSERT_TRUE(cable.has_value());
+    auto& canvas = rig.canvas();
+    rig.editor->setSelectedNodes({rig.node(kDelayUuid)->nodeID});
+    rig.editor->deleteSelection();
+    ASSERT_EQ(rig.cardOf(kDelayUuid), nullptr);
+    ASSERT_TRUE(rig.undo.undo());
+    ASSERT_NE(rig.cardOf(kDelayUuid), nullptr);
+    ASSERT_TRUE(rig.undo.redo());
+    ASSERT_EQ(rig.cardOf(kDelayUuid), nullptr);
+
+    auto& motion = rig.editor->getCableRetractForTest();
+    motion.applyTweenAt(0.0f);
+    juce::Image image(juce::Image::ARGB, canvas.getWidth(), canvas.getHeight(), true);
+    juce::Graphics g(image);
+    rig.panels().paintLeavingButtonDots(g, motion);
+    EXPECT_GT(image.getPixelAt(juce::roundToInt(cable->p2.x), juce::roundToInt(cable->p2.y)).getAlpha(), 200)
+        << "the dot went before its cable";
+}
