@@ -6,7 +6,6 @@
 #include "UI/Graph/ModuleComponent/ModRingFades.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
-#include "UI/Layout/IconButton.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
@@ -71,7 +70,7 @@ public:
     MorphMap& map() noexcept { return map_; }
     ShapeMapController& mapController() noexcept { return *controller_; }
     juce::TextButton& addButton() noexcept { return add_; }
-    juce::Button& closeButton() noexcept { return close_; }
+    juce::Button& closeButton() noexcept { return *close_; }
     juce::ToggleButton& depthToggle() noexcept { return depth_; }
     juce::String statusText() const { return statusFade_.isShown() ? status_.getText() : juce::String(); }
     bool isHintShown() const { return hintFade_.isShown(); }
@@ -106,7 +105,7 @@ private:
     SnapshotsCard& owner_;
     std::unique_ptr<SnapshotListAdapter> adapter_;
     juce::Label title_, status_, hint_;
-    IconButton close_;
+    std::unique_ptr<juce::Button> close_;
     juce::TextButton add_;
     MorphMap map_;
     std::array<std::unique_ptr<juce::Slider>, kAxes> knobs_; // CardKnobSliders, made in buildKnobs()

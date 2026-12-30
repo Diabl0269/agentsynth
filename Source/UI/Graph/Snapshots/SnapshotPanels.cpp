@@ -6,6 +6,7 @@
 #include "Modules/Snapshots/SnapshotRemoval.h"
 #include "SnapshotsCard.h"
 #include "SnapshotsPanel.h"
+#include "Transport/TransportService.h"
 #include "UI/Graph/CableRetractAnimator/CableRetractAnimator.h"
 #include "UI/Graph/CardOrder.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -60,9 +61,16 @@ SnapshotsCard* SnapshotPanels::cardFor(NodeID node) const {
     return nullptr;
 }
 
+// The engine's header is wide, so only this unit of the snapshot cards includes it.
+juce::AudioProcessorGraph& SnapshotPanels::graphOf(GraphEditor& editor) { return editor.getAudioEngine().getGraph(); }
+
+bool SnapshotPanels::isPlaying(GraphEditor& editor) {
+    return editor.getAudioEngine().getTransport().getPositionSnapshot().playing;
+}
+
 juce::String SnapshotPanels::uuidOf(const SnapshotsCard& card) {
     const auto id = card.card().getNodeId();
-    if (auto* node = card.editor().getAudioEngine().getGraph().getNodeForId(id))
+    if (auto* node = graphOf(card.editor()).getNodeForId(id))
         if (const auto uuid = node->properties["uuid"].toString(); uuid.isNotEmpty())
             return uuid;
     return "node:" + juce::String(id.uid);

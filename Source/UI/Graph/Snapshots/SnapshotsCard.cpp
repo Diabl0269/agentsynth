@@ -1,20 +1,19 @@
 // SnapshotsCard.cpp -- the Snapshots button, the life and place of its panel, and what the card's controls show. Where
 // a cable on the ring ends is in SnapshotsCardCables.cpp.
 #include "SnapshotsCard.h"
-#include "AudioEngine/AudioEngine.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "SnapshotKnobDisplay.h"
 #include "SnapshotPanels.h"
 #include "SnapshotsPanel.h"
-#include "Transport/TransportService.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ActionTexts.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -41,7 +40,7 @@ SnapshotsCard::SnapshotsCard(ModuleComponent& card, ModuleBase& module, ModuleSn
     , module_(module)
     , snapshots_(snapshots)
     , motionUpdater_(&card)
-    , glide_(card) {
+    , glide_(std::make_unique<MotionFramePump>(card)) {
     SnapshotKnobDisplay::Host host;
     host.controls = [this] {
         std::vector<SnapshotKnobDisplay::Control> controls;
@@ -51,8 +50,7 @@ SnapshotsCard::SnapshotsCard(ModuleComponent& card, ModuleBase& module, ModuleSn
         return controls;
     };
     host.laneDrives = [this](const juce::RangedAudioParameter& param) {
-        return automated_.count(param.paramID) != 0 &&
-               editor().getAudioEngine().getTransport().getPositionSnapshot().playing;
+        return automated_.count(param.paramID) != 0 && SnapshotPanels::isPlaying(editor());
     };
     host.steppedChanged = [this] {
         if (!card_.updateLayoutGliding())
@@ -75,7 +73,7 @@ SnapshotsCard::SnapshotsCard(ModuleComponent& card, ModuleBase& module, ModuleSn
     };
     card_.addAndMakeVisible(button_);
     card_.addComponentListener(this);
-    glide_.onFrame = [this] { return followGlide(); };
+    glide_->onFrame = [this] { return followGlide(); };
     syncButton();
 }
 
@@ -250,7 +248,7 @@ void SnapshotsCard::componentMovedOrResized(juce::Component&, bool, bool) {
         return;
     place(false);
     followGlide();
-    glide_.start();
+    glide_->start();
 }
 
 void SnapshotsCard::componentVisibilityChanged(juce::Component&) {
@@ -263,7 +261,7 @@ void SnapshotsCard::detach(bool processorAlive) {
     if (std::exchange(detached_, true))
         return;
     motion_.stop();
-    glide_.stop();
+    glide_->stop();
     display_->getPump().stop();
     if (panel_ == nullptr)
         return;

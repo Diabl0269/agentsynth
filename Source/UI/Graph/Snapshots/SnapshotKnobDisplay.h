@@ -4,10 +4,10 @@
 // live values from the audio thread without telling anyone, so one writer moves the controls: it leaves a held one
 // alone, glides a released one back after the engine's own wait, and glides them all when the ring is moved by hand.
 // Message thread only. See docs/modules/snapshots.md.
-#include "UI/Layout/MotionFramePump.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 #include <vector>
 
 namespace synth {
@@ -15,6 +15,8 @@ class ModuleSnapshots;
 }
 
 namespace synth::ui {
+
+class MotionFramePump;
 
 class SnapshotKnobDisplay {
 public:
@@ -34,6 +36,7 @@ public:
 
     /** `frames` is the card: its display's frames drive a running glide. */
     SnapshotKnobDisplay(juce::Component& frames, ModuleSnapshots& snapshots, Host host);
+    ~SnapshotKnobDisplay();
 
     /** Brings every driven control to what it should show now; call on the card's tick and when the ring moves.
      *  Repeating it changes nothing. Returns whether a control moved. */
@@ -42,7 +45,7 @@ public:
     bool isMoving() const noexcept;
     /** The snapshots (or a lane over them) drive `param`, so nothing else may write its control. */
     bool drives(const juce::AudioProcessorParameter& param) const;
-    MotionFramePump& getPump() noexcept { return pump_; }
+    MotionFramePump& getPump() noexcept { return *pump_; }
 
 private:
     struct Item {
@@ -71,7 +74,7 @@ private:
     std::vector<Item> items_;
     bool started_ = false;
     bool stepped_ = false;
-    MotionFramePump pump_;
+    std::unique_ptr<MotionFramePump> pump_;
 };
 
 } // namespace synth::ui

@@ -5,7 +5,6 @@
 // ModuleComponent has one only when its module holds snapshots. Message thread only. See docs/modules/snapshots.md.
 #include "AudioEngine/ModulationRoutingTypes.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
-#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -34,6 +33,7 @@ namespace synth::ui {
 
 class CardControlGestures;
 class ModDotButton;
+class MotionFramePump;
 class SnapshotKnobDisplay;
 class SnapshotsPanel;
 
@@ -184,7 +184,7 @@ private:
     std::unique_ptr<SnapshotsPanel> panel_;
     juce::VBlankAnimatorUpdater motionUpdater_;
     AnimationDriver motion_;
-    MotionFramePump glide_;
+    std::unique_ptr<MotionFramePump> glide_;
     juce::Point<float> glideOffset_;
     float alpha_ = 1.0f, scale_ = 1.0f;
     bool open_ = false;

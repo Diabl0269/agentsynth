@@ -4,6 +4,7 @@
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
 #include <algorithm>
@@ -44,9 +45,11 @@ bool canShow(const SnapshotKnobDisplay::Control& c) {
 SnapshotKnobDisplay::SnapshotKnobDisplay(juce::Component& frames, ModuleSnapshots& snapshots, Host host)
     : snapshots_(snapshots)
     , host_(std::move(host))
-    , pump_(frames) {
-    pump_.onFrame = [this] { return step() || isMoving(); };
+    , pump_(std::make_unique<MotionFramePump>(frames)) {
+    pump_->onFrame = [this] { return step() || isMoving(); };
 }
+
+SnapshotKnobDisplay::~SnapshotKnobDisplay() = default;
 
 double SnapshotKnobDisplay::now() const {
     return host_.nowMs ? host_.nowMs() : juce::Time::getMillisecondCounterHiRes();
@@ -100,7 +103,7 @@ bool SnapshotKnobDisplay::step() {
     items_.erase(std::remove_if(items_.begin(), items_.end(), [](const Item& item) { return !item.live; }),
                  items_.end());
     if (isMoving())
-        pump_.start();
+        pump_->start();
     if (stepped_ && host_.steppedChanged)
         host_.steppedChanged();
     return moved;

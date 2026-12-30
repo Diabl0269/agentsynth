@@ -1,10 +1,10 @@
 // SnapshotsCardCables.cpp -- cables on a card's snapshot ring: they end on the panel's knob while it shows and on the
 // Snapshots button otherwise; a cable let go on the button picks which of the ring's inputs it goes to. Also the rings
 // that show on the card's own knobs how far the moving ring takes them.
-#include "AudioEngine/AudioEngine.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "SnapshotKnobDisplay.h"
+#include "SnapshotPanels.h"
 #include "SnapshotsCard.h"
 #include "SnapshotsCardTestHooks.h"
 #include "SnapshotsPanel.h"
@@ -201,7 +201,7 @@ void SnapshotsCard::takeDrop(juce::AudioProcessorGraph::NodeID source, int sourc
         "input", std::move(items), 0, [safeEditor, nodeId, source, sourceJack](int id) {
             if (safeEditor == nullptr)
                 return;
-            auto* node = safeEditor->getAudioEngine().getGraph().getNodeForId(nodeId);
+            auto* node = SnapshotPanels::graphOf(*safeEditor).getNodeForId(nodeId);
             auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
             const auto* snapshots = module != nullptr ? module->getSnapshots() : nullptr;
             if (snapshots == nullptr || !snapshots->isBlending() || id < 1 || id > kAxes)

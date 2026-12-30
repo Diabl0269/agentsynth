@@ -1,5 +1,4 @@
 // SnapshotsPanelEdit.cpp -- what the snapshots panel does to the list, and how it follows the list and the ring.
-#include "AudioEngine/AudioEngine.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "SnapshotListAdapter.h"
@@ -44,7 +43,7 @@ void SnapshotsPanel::detach(bool processorAlive) {
 
 void SnapshotsPanel::wireMap() {
     adapter_ = std::make_unique<SnapshotListAdapter>(owner_.module(), owner_.snapshots(), owner_.undo(),
-                                                     owner_.editor().getAudioEngine().getGraph());
+                                                     SnapshotPanels::graphOf(owner_.editor()));
     adapter_->setApplicationProperties(owner_.appProperties());
     adapter_->cardName = [this] { return owner_.title(); };
     adapter_->removeAll = [this] {

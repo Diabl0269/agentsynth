@@ -1,7 +1,6 @@
 // SnapshotsPanel.cpp -- builds, lays out and paints the snapshots panel, and its keyboard. The edits are in
 // SnapshotsPanelEdit.cpp, the marks on the ring's knobs in SnapshotsPanelRings.cpp.
 #include "SnapshotsPanel.h"
-#include "AudioEngine/AudioEngine.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "SnapshotListAdapter.h"
@@ -13,6 +12,7 @@
 #include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/IconButton.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -39,7 +39,7 @@ void styleKnob(juce::Slider& knob) {
 
 SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     : owner_(owner)
-    , close_("Close snapshots", synth::theme::Glyph::Close, IconButton::Style::Round)
+    , close_(std::make_unique<IconButton>("Close snapshots", synth::theme::Glyph::Close, IconButton::Style::Round))
     , add_("Add snapshot") {
     setComponentID("snapshotsPanel");
     setTitle("Snapshots");
@@ -57,13 +57,13 @@ SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     hint_.setText(kHintText, juce::dontSendNotification);
     hint_.setJustificationType(juce::Justification::centred);
 
-    close_.setTitle("Close snapshots");
-    close_.setComponentID("snapshotsClose");
-    close_.setWantsKeyboardFocus(true);
-    close_.setMouseClickGrabsKeyboardFocus(false);
-    setButtonTooltip(close_, "Hide the panel; the snapshots stay");
-    close_.onClick = [this] { owner_.close(true, true); };
-    addAndMakeVisible(close_);
+    close_->setTitle("Close snapshots");
+    close_->setComponentID("snapshotsClose");
+    close_->setWantsKeyboardFocus(true);
+    close_->setMouseClickGrabsKeyboardFocus(false);
+    setButtonTooltip(*close_, "Hide the panel; the snapshots stay");
+    close_->onClick = [this] { owner_.close(true, true); };
+    addAndMakeVisible(*close_);
 
     add_.setTitle("Add snapshot");
     add_.setComponentID("snapshotsAdd");
@@ -136,7 +136,7 @@ juce::Rectangle<int> SnapshotsPanel::body() const { return getLocalBounds().redu
 void SnapshotsPanel::resized() {
     auto area = body().reduced(kPad);
     auto title = area.removeFromTop(kTitleHeight);
-    close_.setBounds(title.removeFromRight(kTitleHeight));
+    close_->setBounds(title.removeFromRight(kTitleHeight));
     title_.setBounds(title.withTrimmedRight(4));
     area.removeFromTop(6);
     auto row = area.removeFromTop(kRowHeight);
@@ -255,7 +255,7 @@ std::vector<juce::Component*> SnapshotsPanel::tabStops() {
     if (knobFade_->isShown())
         stops.push_back(&depth_);
     addKnob(2);
-    stops.push_back(&close_);
+    stops.push_back(close_.get());
     return stops;
 }
 

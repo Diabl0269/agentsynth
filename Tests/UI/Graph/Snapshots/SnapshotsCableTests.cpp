@@ -1,7 +1,6 @@
 // Cables on the snapshot ring and what the card's knobs show: where a cable ends, what a drop on the button offers, the
 // dot's depth drag, and that a knob rests under modulation and never jumps after a hand lets go.
 #include "SnapshotsCardRig.h"
-#include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/PortPanel/CableCardDrop.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
@@ -21,7 +20,10 @@ std::unique_ptr<synth::ui::ModMatrixPicker> dropOnButton(CardRig& rig) {
 }
 
 int cablesOn(CardRig& rig, int channel) {
-    return rig.editor->getModDot().knobSourceCount(rig.node(kDelayUuid)->nodeID, channel);
+    int count = 0;
+    for (const auto& routing : rig.engine.getModulationRoutings())
+        count += routing.destNodeID == rig.node(kDelayUuid)->nodeID && routing.destChannelIndex == channel;
+    return count;
 }
 
 int snapX(CardRig& rig) { return rig.snapshots().channelFor(0); }

@@ -51,6 +51,9 @@ public:
     ~SnapshotPanels();
     /** `editor`'s own; null while the editor is still being built. */
     static SnapshotPanels* of(GraphEditor& editor) noexcept;
+    /** What the cards ask `editor`'s engine: its graph, and whether the song plays. */
+    static juce::AudioProcessorGraph& graphOf(GraphEditor& editor);
+    static bool isPlaying(GraphEditor& editor);
 
     /** Takes every snapshot of a node away with the cables on its ring, as one undo step. */
     void removeSnapshots(NodeID node);

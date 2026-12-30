@@ -1,6 +1,5 @@
 // SnapshotsPanelRings.cpp -- the marks on the snapshot panel's own knobs: modulation rings, modulation dots with their
 // Tab stops, the landing dots of their cables, MIDI badges and automated markers, all drawn as on a card's knobs.
-#include "AudioEngine/AudioEngine.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "SnapshotsCard.h"

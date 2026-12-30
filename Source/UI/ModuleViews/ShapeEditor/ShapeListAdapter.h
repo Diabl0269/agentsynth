@@ -6,12 +6,15 @@
 #include "Modules/Filter/CustomFilterPerNote.h"
 #include "Modules/Lfo/LfoCustomWave.h"
 #include "Modules/Shapes/MorphShapes.h"
-#include "Music/MusicalScale.h"
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
 #include <vector>
+
+namespace synth {
+struct MusicalScale;
+}
 
 namespace synth::ui {
 
@@ -186,7 +189,7 @@ public:
         return false;
     }
     /** The song key the Notes grid follows; nullopt is No key (or no song). */
-    virtual std::optional<MusicalScale> getSongKey() const { return std::nullopt; }
+    virtual std::optional<MusicalScale> getSongKey() const;
     /** The pitch of the note played last through the module, in hertz; 0 before any. */
     virtual float getPlayedNoteHz() const { return 0.0f; }
 
