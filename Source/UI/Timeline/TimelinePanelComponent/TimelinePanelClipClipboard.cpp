@@ -85,6 +85,7 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.drumStep = clip->drumStep;
         entry.swing = clip->swing;
         entry.humanise = clip->humanise;
+        entry.variation = clip->variation;
         entry.swingStep = clip->swingStep;
         entry.humaniseStep = clip->humaniseStep;
         entry.drumStyle = clip->drumStyle;
@@ -200,11 +201,15 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 doc_->setClipSwing(newId, entry.swing, entry.swingStep);
             if (entry.humanise != 0.0)
                 doc_->setClipHumanise(newId, entry.humanise, entry.humaniseStep);
+            if (entry.variation != 0.0)
+                doc_->setClipVariation(newId, entry.variation);
             if (entry.drumStyle != synth::Clip::kNoDrumStyle)
                 doc_->setClipDrumStyle(newId, entry.drumStyle);
             for (const auto& row : entry.drumRows) {
                 doc_->setClipRowLength(newId, row.pitch, row.lengthSteps, row.lengthStep);
                 doc_->setClipRowSwing(newId, row.pitch, row.swing, row.swingStep);
+                doc_->setClipRowDensity(newId, row.pitch, row.density);
+                doc_->setClipRowChance(newId, row.pitch, row.chance);
             }
             for (const int pitch : entry.mutedPitches)
                 doc_->setClipPitchMuted(newId, pitch, true);
@@ -427,6 +432,7 @@ bool TimelinePanelComponent::copyRange() {
             entry.drumStep = fragment->drumStep;
             entry.swing = fragment->swing;
             entry.humanise = fragment->humanise;
+            entry.variation = fragment->variation;
             entry.swingStep = fragment->swingStep;
             entry.humaniseStep = fragment->humaniseStep;
             entry.drumStyle = fragment->drumStyle;

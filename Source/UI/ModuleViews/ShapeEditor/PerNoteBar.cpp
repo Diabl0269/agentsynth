@@ -1,10 +1,13 @@
 // PerNoteBar.cpp -- the per-note settings row: wiring each control to the adapter as live, undoable edits, and
 // the key row's fade.
 #include "PerNoteBar.h"
-#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+
+namespace synth::ui {
+std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h, whose reach is capped
+}
 
 namespace synth::ui {
 
@@ -58,7 +61,7 @@ PerNoteBar::PerNoteBar(ShapeListAdapter& adapter)
     };
     addAndMakeVisible(mode_);
 
-    smoothness_ = std::make_unique<synth::ui::FineDragSlider>();
+    smoothness_ = synth::ui::makeFineDragSlider();
     smoothness_->setSliderStyle(juce::Slider::LinearHorizontal);
     smoothness_->setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
     smoothness_->setRange(0.0, 1.0, 0.01); // an arrow key steps 5 ms of glide

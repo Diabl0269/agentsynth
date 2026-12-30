@@ -24,6 +24,7 @@ public:
         juce::AudioProcessorGraph* graph = nullptr;
         std::function<void()> kitChanged;           ///< Called when the loaded instrument changed (may be empty).
         std::function<bool()> drumMachineAvailable; ///< Drum Kit: does a track play it? (empty: no)
+        std::function<bool()> clipsPlay;            ///< Drum Kit: does any track's MIDI reach it? (empty: no)
         std::function<bool()> drumSequencerCabled;  ///< Drum Kit: does a Drum Sequencer play it? (empty: no)
         std::function<void()> openDrumMachine;      ///< Drum Kit: the "Drum machine" button was pressed.
         std::function<void()> relayout;             ///< The chrome's height changed: lay the card out again.
@@ -38,7 +39,7 @@ public:
         /** Drum Kit: gives a picked-pad knob the card's ring, mod dot and cable gestures, once; `knob` outlives the
          * card's use. */
         std::function<void(CardKnobSlider& knob)> wireKnob;
-        /** Sampler: registers a Start/End handle as a card control (cables, mod dot, MIDI Learn, menu, name);
+        /** Registers a slider the chrome owns as a card control (cables, mod dot, MIDI Learn, menu, name);
          * `control` and `caption` outlive the card's use. */
         std::function<void(juce::Slider& control, CardControlGestures& gestures, juce::RangedAudioParameter& param,
                            juce::Label& caption)>

@@ -101,6 +101,18 @@ struct TimelineSnapshot {
         std::uint8_t condOf = 1;
         int cycle = 0;         // which repetition of the pattern this event belongs to
         int cyclesPerPass = 1; // how many cycles one pass over the clip spans
+        int drumHit = -1;      // index into drumHits[]; -1 = always a candidate (no Density or Variation reaches it)
+    };
+
+    // One hit of a drum clip whose Density and Variation may leave it out, drawn or added. Every event of the hit
+    // points here, so whoever plays it can decide once for all of them (Source/Modules/DrumHitChooser.h).
+    struct DrumHit {
+        double threshold = 0.0; // of the hit's DrumHitRule (DrumDensity.h), as is its key
+        std::uint64_t key = 0;
+        double density = 0.5;       // the drum's own, before the kit's knob
+        double variation = 0.0;     // the clip's own, before the kit's knob
+        std::uint32_t seed = 0;     // from the clip, so two copies of a beat vary differently
+        bool severalEvents = false; // a flam or a roll: its events can fall in different blocks
     };
 
     struct LaneInfo {
@@ -173,6 +185,7 @@ struct TimelineSnapshot {
 
     static_assert(std::is_trivially_copyable_v<TrackInfo>, "audio-thread PODs only - no juce::String, no vectors");
     static_assert(std::is_trivially_copyable_v<NoteEvent>, "audio-thread PODs only - no juce::String, no vectors");
+    static_assert(std::is_trivially_copyable_v<DrumHit>, "audio-thread PODs only - no juce::String, no vectors");
     static_assert(std::is_trivially_copyable_v<LaneInfo>, "audio-thread PODs only - no juce::String, no vectors");
     static_assert(std::is_trivially_copyable_v<Point>, "audio-thread PODs only - no juce::String, no vectors");
     static_assert(std::is_trivially_copyable_v<CcLaneInfo>, "audio-thread PODs only - no juce::String, no vectors");
@@ -188,6 +201,7 @@ struct TimelineSnapshot {
 
     std::vector<TrackInfo> tracks;
     std::vector<NoteEvent> notes;    // per-track runs, absolute beats, each run sorted by startBeat
+    std::vector<DrumHit> drumHits;   // what NoteEvent::drumHit indexes, in no order
     std::vector<LaneInfo> lanes;     // per-track runs
     std::vector<Point> points;       // per-lane runs, sorted by beat
     std::vector<CcLaneInfo> ccLanes; // per-track runs, sorted by controller
@@ -234,10 +248,14 @@ struct TimelineSnapshot {
     // track's input is picked by name (so a doc without one never probes the driver): that track monitors the jacks
     // its name resolves to, or nothing when the interface has no such input. `meter` (null: one time signature) starts
     // a drum clip's steps again at each bar when the bar length changes inside the clip; it is read here, never kept.
+    // `playsDrumKit` tells which tracks (by binding uuid) play a Drum Kit: their clips also carry the hits its Density
+    // and Variation knobs may add. A clip with its own Density or Variation carries them on any track.
     using InputStatusProvider = std::function<AudioInputStatus()>;
+    using DrumKitTrackPredicate = std::function<bool(const juce::String& bindingUuid)>;
     static std::unique_ptr<TimelineSnapshot> buildFrom(const TimelineDoc& doc, double beatsPerBar = 4.0,
                                                        const InputStatusProvider& inputStatus = {},
-                                                       const TempoMapData* meter = nullptr);
+                                                       const TempoMapData* meter = nullptr,
+                                                       const DrumKitTrackPredicate& playsDrumKit = {});
 
     // Every index range in bounds and every run correctly sorted. Cheap enough for tests and the
     // stress harness to call per block; not called on the real audio path.

@@ -78,7 +78,10 @@ synth::ClipId DrumMachineDraft::createIn(synth::TimelineDoc& song) {
             song.setClipRowLength(id, row.pitch, row.lengthSteps, row.lengthStep);
         if (row.swing >= 0.0)
             song.setClipRowSwing(id, row.pitch, row.swing, row.swingStep);
+        song.setClipRowDensity(id, row.pitch, row.density);
+        song.setClipRowChance(id, row.pitch, row.chance);
     }
+    song.setClipVariation(id, draft.variation);
     for (const int pitch : draft.mutedPitches)
         song.setClipPitchMuted(id, pitch, true);
     for (const int pitch : draft.soloPitches)

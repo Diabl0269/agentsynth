@@ -79,6 +79,8 @@ juce::String DrumKitModule::modSlotParamId(int slot) const {
 
 std::vector<ModulationTarget> DrumKitModule::getModulationTargets() const {
     auto targets = mods_.targets();
+    for (auto& target : clipMods_.targets())
+        targets.push_back(std::move(target));
     for (int k = 0; k < kMaxPadModSlots; ++k) {
         const auto id = modSlotParamId(k);
         if (id.isEmpty())
@@ -93,6 +95,8 @@ std::vector<ModulationTarget> DrumKitModule::getModulationTargets() const {
 juce::String DrumKitModule::getInputPortLabel(int i) const {
     if (i < kPadModSlotBase)
         return mods_.label(i);
+    if (clipMods_.ownsChannel(i))
+        return clipMods_.label(i);
     const auto id = modSlotParamId(i - kPadModSlotBase);
     const int key = keyOfParamId(id);
     return key >= 0 ? padParameter(key >> 2, (PadParam)(key & 3))->getName(64) : juce::String();
@@ -109,13 +113,13 @@ LogicalPort DrumKitModule::mapInputChannel(int raw) const {
     return port;
 }
 
-// A pad cable is a UI-only binding: pad parameters stay out of the AI's view.
+// A pad or clip knob's cable is a UI-only binding: those parameters stay out of the AI's view.
 bool DrumKitModule::isAutoPromotableModTarget(int dstChannel) const {
     return dstChannel < kPadModSlotBase && ModuleBase::isAutoPromotableModTarget(dstChannel);
 }
 
 bool DrumKitModule::isReservedInputChannel(int rawChannel) const {
-    return rawChannel >= kPadModSlotBase &&
+    return rawChannel >= kPadModSlotBase && rawChannel < kClipModBase &&
            modSlotKeys_[(size_t)juce::jlimit(0, kMaxPadModSlots - 1, rawChannel - kPadModSlotBase)] < 0;
 }
 

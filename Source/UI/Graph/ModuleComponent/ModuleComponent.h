@@ -980,9 +980,8 @@ private:
     // then restore the selection without firing the parameter attachment. Called from lookAndFeelChanged().
     void refreshWaveformComboIcons();
 
-    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any): its ColourIds live in
-    // juce_audio_utils, which Core does not link, so AppLookAndFeel::applyTheme cannot set them.
-    // Called from createControls() and again from lookAndFeelChanged() on every theme switch.
+    // Active-theme colours for the on-screen keyboard, if any: its ColourIds live in juce_audio_utils, which Core does
+    // not link, so AppLookAndFeel::applyTheme cannot set them.
     void applyKeyboardThemeColours();
 
     // Refresh icon images whenever the LookAndFeel is changed (e.g. theme switch).
