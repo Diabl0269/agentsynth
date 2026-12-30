@@ -33,12 +33,12 @@ column boundary its own controls do not respect.
 **Resizing the column.** An `EdgeResizeHandle` (`Source/UI/Layout/EdgeResizeHandle.h`, 6 px) runs down the
 column's right edge beside the track rows, inside the column and 1 px short of the lanes so it never overlaps the
 ruler or the lanes (the Add Track button stops 1 px short of it), added last so it wins the hit test over the header rows. Dragging it sets the
-column's width, clamped to `[kMinTrackHeaderWidth, kMaxTrackHeaderWidth]` = `[168, 420]` px; a
+column's width, clamped to `[kMinTrackHeaderWidth, kMaxTrackHeaderWidth]` = `[208, 420]` px; a
 double-click goes back to the themed `Metrics::timelineTrackHeaderWidth`. The width is remembered in the
 user settings under `timelineTrackHeaderWidth` (written on release, restored in
 `setApplicationProperties()`). The handle is one Tab stop with the accent focus ring (Tab from the panel root lands on it, Tab from it goes to the focused track row, Escape returns to the root): Left/Right nudge the
 width by 16 px and Return resets it; its screen-reader name is "Track column width" and its tooltip says
-all three. At the narrowest width the M/S/R block and the fold arrow still fit; the name label shrinks.
+all three. At the narrowest width every row keeps a readable name, see [narrow columns](#narrow-columns).
 
 **Toggle sizing.** The `M`/`S`/`R` toggles are `kToggleWidth` (24 px) with an explicit
 `kToggleGap` (4 px) between adjacent buttons; laid out edge-to-edge with no gap they read as one
@@ -358,6 +358,32 @@ its clips, its lanes and the scroll all follow. A fixed override (the Patch sect
 - **Accessibility:** the edge handle is mouse-only, so a row stays one Tab stop; its name is
   "Resize <track>" and its tooltip names the double-click and the three shortcuts.
 
+## Short rows use one row
+
+A track row lower than `TimelineTrackHeaderComponent::kTwoRowMinHeight` (44 px) lays out as one row: colour swatch,
+fold arrow, kind badge, name, the Takes icon, M S R and Monitor. A row can be as low as 14 px (zoom 0.5 times a row
+height of 0.5 on 56 px) and the name keeps its font (at least 12 px) and M/S/R their letters.
+
+- **Hidden controls:** the binding chip, the channel chip, the voice toggle, Drum machine, Freeze and Show module.
+  They leave the Tab order, a focused one hands the keys to its row, and each is an item of the row's menu at every
+  height: Track Input, Show Channel in Mixer, Poly Voices (P), Open Drum Machine, Freeze Track, Show Module
+  (Ctrl+E), and Show/Hide Takes (Ctrl+L). Their keys keep working.
+- **Unbound or missing binding:** a warning mark stands beside the name, with the chip's tooltip, name and action.
+- **The change fades** (Reduce Motion lands at once) and reverses from where it is if the row is dragged back. A row
+  folding away with its folder keeps the layout it had.
+
+Taller rows keep the two rows at the top: M/S/R stop at 25 px and the bottom row at 21 px however tall the track is.
+An automation lane row lower than 28 px is one line too: its chips fold into "more" and the value gives way to the
+name.
+
+## Narrow columns
+
+The column is at least 208 px (`kMinTrackHeaderWidth`), which leaves a 48 px name on a track four folders deep. As the
+column narrows M/S/R tighten (24 to 20 px), the kind badge goes, whole, before the name drops under 48 px (it fades out and back; it never rests half shown), and a project
+with no audio track gives up the empty Monitor slot (with one, every row keeps the slot so M/S/R line up). On a track
+four folders deep that also has takes and a warning mark, the Takes icon yields (menu and Ctrl+L keep it) before the name drops under 44 px.
+Guards: `TimelineTrackHeaderNameFitTests.cpp`, `TimelineTrackHeaderShortRowTests.cpp`.
+
 ## Row layout
 
 `synth::ui::TimelineRowLayout` (`Source/UI/Timeline/TimelineRowLayout.h`) is the one place row
@@ -625,8 +651,7 @@ at once: the same plan, the same question when other tracks' modules would chang
   as outlines and the tooltip says "Some of <track>'s modules are mono and some poly right now"; a click on it sets every
   module to poly. The pictures come from `paintVoiceGlyph` (`Source/UI/Layout/ActionGlyphs.h`). The tooltip names what the
   state is and what a click does.
-- **Fits any row height.** The toggle keeps its width and takes the row's height when the row is shorter than the
-  button, like the show-module and drum buttons; every child of the header stays inside it and none overlap at any row
+- **Fits any row height.** A [short row](#short-rows-use-one-row) hides the toggle (menu and P still work); every child of the header stays inside it and none overlap at any row
   height (`TimelineTrackHeaderRowFitTests.cpp` sweeps heights, widths and control sets).
 - **Keyboard and screen reader.** A Tab stop (Return or Space presses it) that leaves focus on the row when clicked, with
   the accent focus ring. Its name is "Poly voices, <track>", reported on (poly) or off (mono or half poly). With the
@@ -635,7 +660,7 @@ at once: the same plan, the same question when other tracks' modules would chang
   Timeline's bare P (loop selection); a row with no toggle lets P bubble to loop selection.
 - **Why this icon.** Ableton Live and Bitwig have no per-track poly control (voices are a device setting), so there is
   no convention to copy; a note head against a stack of note heads reads as "one note or a chord" without a word, and
-  the old two-word Mono | Poly switch could not show "Mono" in the 168 px minimum header width.
+  the old two-word Mono | Poly switch could not show "Mono" in the narrow header column of the time.
 - **Staying current.** A pill click, the toggle and an undo all end in a header refresh
   (`PolyChainController::onVoiceGraphChanged`, `reconcileTimelineAfterGraphChange`), so the toggle and the cards never
   disagree. The toggle fades in and out with the chip row ([header chips fade](#header-chips-fade)).
