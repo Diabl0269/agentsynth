@@ -28,6 +28,9 @@ public:
     /** The largest size the content takes while it is open. The box then opens on a side of its button that has room
      * for it and stays on that side as the content resizes. Empty: the content keeps its size. */
     virtual juce::Point<int> largestSize() const { return {}; }
+    /** A popover asked to open above its button (PopoverOptions::preferAbove) says how tall the content may be there,
+     * before it picks its side: content that can scroll shortens itself to that. */
+    virtual void fitRoomAbove(int /*height*/) {}
     /** True keeps the popover open while another app is in front (something is about to be dragged in from there). */
     virtual bool staysWhileAppIsBehind() const { return false; }
 };

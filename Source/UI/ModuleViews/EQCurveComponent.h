@@ -96,6 +96,8 @@ public:
     /** The key that runs EQ action `actionId` as it reads now ("S", "Cmd+D"); empty when unbound. */
     static juce::String keyHint(const ShortcutManager* manager, const char* actionId);
     juce::String getTooltip() override;
+    /** True keeps the help tip away, for an overlay that is showing a tip of its own over the plot. */
+    void setHelpTipHidden(bool hidden) noexcept { helpTipHidden_ = hidden; }
 
     /** Called around every parameter-changing gesture so the host can bracket it in one undo step. Optional. */
     std::function<void()> onGestureStart;
@@ -431,6 +433,7 @@ private:
     bool glideMoves_ = false;                                   // the next sync eases moved dots (a keyboard step)
     juce::String announcedValueText;
     int hoveredBand = -1;
+    bool helpTipHidden_ = false;
     int chipHoveredBand_ = -1;
     std::array<double, ParametricEQModule::kMaxBands> readoutHoldUntilMs_{}; // per band: show its readout until then
     std::function<double()> readoutClock_;

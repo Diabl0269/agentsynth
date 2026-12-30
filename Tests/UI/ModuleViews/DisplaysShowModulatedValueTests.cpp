@@ -93,6 +93,8 @@ const std::map<std::string, Entry>& registeredDisplays() {
         {"Source/UI/ModuleViews/AllEqs/AllEqsTrackList.cpp", {Shows::EditorData, "the tracks and their EQs"}},
         {"Source/UI/ModuleViews/AllEqs/EqTrackListRow.cpp", {Shows::EditorData, "a track's name, marks and power"}},
         {"Source/UI/ModuleViews/EQCompare/EQClashLabel.cpp", {Shows::EditorData, "a clash's name and tip"}},
+        {"Source/UI/ModuleViews/EQCompare/EQComparedNames.cpp",
+         {Shows::EditorData, "the compared tracks' names and colours"}},
         {"Source/UI/ModuleViews/EQCompare/EQCompareLayer.cpp",
          {Shows::LiveFed, "the compared channels and their clashes, fed from ChannelListener frames"}},
         {"Source/UI/ModuleViews/EQCompare/EQCompareLook.cpp",

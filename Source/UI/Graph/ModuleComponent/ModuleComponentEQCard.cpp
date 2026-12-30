@@ -8,6 +8,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentEQBandRow.h"
+#include "ModuleComponentEQCompare.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
@@ -22,6 +23,7 @@ constexpr int kCurveHeight = 150;
 constexpr int kZoneGap = 8;     // between the picture zone (curve, strip) and the lanes
 constexpr int kChipRowTop = 36; // the icon toggles' row above the curve, clear of the header and of the plot
 constexpr int kIconGap = 4;
+constexpr int kCompareRoom = 8; // between the compared names and the icons
 constexpr int kNumVisibleInputs = 6;
 
 // getPortCenter puts input i at y = 38 (header) + 20 (MIDI-out offset) + i*20 + 20, and each
@@ -84,6 +86,9 @@ void ModuleComponent::layoutParametricEQ() {
         if (spectrumToggle)
             spectrumToggle->setBounds(
                 juce::Rectangle<int>(right - 2 * kSize - kIconGap, kChipRowTop, kSize, kSize).expanded(room));
+        if (eqCompare_) // the row's left end, up to the icons
+            eqCompare_->layOut({kPortGutter, kChipRowTop - 1, curveW - 2 * kSize - kIconGap - kCompareRoom, 22},
+                               eqCurveComponent->getBounds());
     }
 
     int y = parametricEQContentTop();
@@ -152,7 +157,8 @@ void ModuleComponent::mouseDoubleClick(const juce::MouseEvent& e) {
 void ModuleComponent::openEqWindow() {
     auto* node = owner.getAudioEngine().getGraph().getNodeForId(getNodeId());
     if (dynamic_cast<ParametricEQModule*>(module) != nullptr && node != nullptr)
-        owner.getCardKeyboard().getAllEqs().showEq(synth::AIStateMapper::ensureNodeUuid(node));
+        owner.getCardKeyboard().getAllEqs().showEq(synth::AIStateMapper::ensureNodeUuid(node),
+                                                   eqCompare_ ? eqCompare_->ticksToCopy() : std::nullopt);
 }
 
 void ModuleComponent::driveEqKnobGlideForTest(bool force, double stepMs) {

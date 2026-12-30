@@ -7,6 +7,7 @@
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/EQCompare/EQClashLabel.h"
+#include "UI/ModuleViews/EQCompare/EQCompareLayer.h"
 #include "UI/ModuleViews/EQCompare/EQComparePopover.h"
 #include "UI/ModuleViews/EQCompare/EQCompareRow.h"
 #include "UI/ModuleViews/EQWindow.h"
@@ -412,7 +413,29 @@ TEST(EQCompareWindow, RestingOnARedRangeExplainsItAndMovingToADotDoesNot) {
     EXPECT_TRUE(rig.layer().getTip().isShown());
     EXPECT_TRUE(rig.layer().getTip().getText().startsWith("Vocal and Guitar are both loud here"));
     EXPECT_TRUE(rig.layer().getLocalBounds().contains(rig.layer().getTip().getBounds()));
+    EXPECT_TRUE(curve.getTooltip().isEmpty()) << "two tips at once would cover the plot";
     rig.layer().mouseExit(mouseOn(curve, at));
     rig.layer().stepForTest(33.0);
     EXPECT_FALSE(rig.layer().getTip().isShown());
+    EXPECT_TRUE(curve.getTooltip().isNotEmpty());
+}
+
+TEST(EQCompareWindow, TheCurvesHelpTipComesBackWhenTheLayerGoes) {
+    WindowRig rig;
+    rig.model().toggle({"Vocal"});
+    rig.hear();
+    auto& curve = rig.window->getCurve();
+    const juce::Point<float> at{curve.xForFreq(1000.0f), curve.plotArea().getBottom() - 6.0f};
+    auto model = std::make_shared<EQCompareModel>(rig.source, "eq");
+    model->toggle({"Vocal"});
+    auto layer = std::make_unique<EQCompareLayer>(curve, model);
+    layer->setBounds(curve.getLocalBounds());
+    layer->mouseMove(mouseOn(*layer, at)); // outside the window, the layer's own coordinates are the curve's
+    for (int i = 0; i < 60; ++i) {
+        rig.source.play(1, {{"Vocal", 1010.0}});
+        layer->stepForTest(33.0);
+    }
+    ASSERT_TRUE(curve.getTooltip().isEmpty());
+    layer.reset();
+    EXPECT_TRUE(curve.getTooltip().isNotEmpty());
 }

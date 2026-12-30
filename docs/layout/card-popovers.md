@@ -40,6 +40,10 @@ select all) stay with the popover.
 
 Every popover hosts its own tooltip window (the call-out is its own native window, so the main window's tip would draw under it): any control in any content gets its hover tip, a greyed one's reason included, with no work in the content. See [Tooltips](animation.md#tooltips).
 
+`PopoverOptions::preferAbove` (off unless asked) opens the box above what it points at whenever the content fits there,
+first letting content that scrolls shorten itself (`PopoverContent::fitRoomAbove`); where it does not fit, the usual side
+is picked. The EQ card's Compare list uses it.
+
 ## A press outside what it draws
 
 A popover's native window is a rectangle around its bubble, so the strip on each side of the arrow and the shadow margin

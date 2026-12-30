@@ -203,7 +203,7 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTempl
     // Detach BEFORE the load frees the current graph's processors — the same ordering
     // GraphEditor::loadPreset uses, and for the same reason (a live ScopeComponent timer would
     // otherwise read a freed VisualBuffer).
-    graphEditor.getCardKeyboard().getAllEqs().close();
+    graphEditor.getCardKeyboard().closeForAnotherProject();
     graphEditor.detachAllModuleComponents();
 
     // The roots move to the new bundle BEFORE the load, not after it. ProjectBundle::load moves
@@ -312,7 +312,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     ProgrammaticApplyScope guard(*this);
     synth::HostedPluginBackend::ScopedClearSkips endPluginSkips; // see loadBundleFromFile
     auto* deferredAssets = projectLoad_->beginLoad();            // see loadBundleFromFile
-    graphEditor.getCardKeyboard().getAllEqs().close();
+    graphEditor.getCardKeyboard().closeForAnotherProject();
     graphEditor.detachAllModuleComponents();
 
     const juce::File previousBundleDir = currentBundleDir_;

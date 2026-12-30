@@ -7,6 +7,7 @@
 #include "CardKnobSlider.h"
 #include "DualIOJackGlide.h"
 #include "ModuleComponentEQBandRow.h"
+#include "ModuleComponentEQCompare.h"
 #include "ModuleComponentHostedPluginCard.h"
 #include "ModuleComponentInternal.h"
 #include "ModuleComponentJackMemo.h"
@@ -275,6 +276,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         addAndMakeVisible(eqPopOutButton.get());
         spectrumToggle->toFront(false);
         eqPopOutButton->toFront(false);
+        eqCompare_ = std::make_unique<synth::ui::EQCardCompare>(*this, owner, getNodeId(), *eqCurveComponent);
     }
 
     // Attenuverter has no header at all; a macro-port widget has no header CHROME —
@@ -416,6 +418,7 @@ void ModuleComponent::detachFromProcessor() {
     lfoToolsButton.reset();
     // The frequency-domain views: their 30 Hz timers poll the module for parameter
     // values and FFT samples, so they must go before the module pointer is dropped.
+    eqCompare_.reset(); // it draws behind the curve
     if (eqBand_ != nullptr)
         eqBand_->shutdown(processorAlive);
     eqBand_.reset(); // the strip and pill listen to the curve

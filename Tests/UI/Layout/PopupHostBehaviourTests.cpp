@@ -821,3 +821,72 @@ TEST_F(PopupHostBehaviour, ContentThatGrowsStaysOnOneSideOfItsButtonAndNeverJump
             expectGone(slot);
         }
 }
+
+namespace {
+
+struct FixedContent final : juce::Component {
+    FixedContent() { setSize(250, 200); }
+};
+
+juce::Rectangle<int> primaryScreen() {
+    return juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.getLargestIntegerWithin();
+}
+
+std::unique_ptr<juce::Component> longCompareList(synth::test::FakeEqCompareSource& source) {
+    for (int i = 0; i < 30; ++i)
+        source.add("Track " + juce::String(i));
+    return std::make_unique<EQComparePopover>(std::make_shared<EQCompareModel>(source, "eq"));
+}
+
+} // namespace
+
+TEST_F(PopupHostBehaviour, APopoverAskedToOpenAboveDoesAndTheDefaultKeepsItsSide) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen = primaryScreen();
+    if (screen.getHeight() < 700)
+        GTEST_SKIP() << "the screen is too short for a box on either side";
+    const juce::Rectangle<int> button(screen.getCentreX(), screen.getCentreY(), 80, 22);
+    for (const bool above : {true, false}) {
+        SCOPED_TRACE(above ? "above" : "default");
+        PopoverOptions options;
+        options.preferAbove = above;
+        PopoverSlot slot;
+        ASSERT_EQ(slot.open([] { return std::make_unique<FixedContent>(); }, button, &app, options),
+                  PopoverSlot::Result::Opened);
+        const auto shown = slot.content()->getScreenBounds();
+        EXPECT_EQ(shown.getBottom() <= button.getY(), above) << shown.toString();
+        slot.close();
+        expectGone(slot);
+    }
+}
+
+TEST_F(PopupHostBehaviour, TheCompareListShortensItselfToFitAboveAndGivesUpBelowSixRows) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen = primaryScreen();
+    if (screen.getHeight() < 700)
+        GTEST_SKIP() << "the screen is too short";
+    synth::test::FakeEqCompareSource source;
+    const int whole = longCompareList(source)->getHeight();
+    constexpr int kRow = EQComparePopover::kRowHeight;
+    struct Case {
+        int roomAbove;
+        bool above;
+        bool shortened;
+    };
+    for (const auto [roomAbove, above, shortened] :
+         {Case{whole + 100, true, false}, Case{whole - 3 * kRow, true, true}, Case{5 * kRow, false, false}}) {
+        SCOPED_TRACE(juce::String(roomAbove) + " px above");
+        const juce::Rectangle<int> button(screen.getCentreX(), screen.getY() + roomAbove, 80, 22);
+        PopoverOptions options;
+        options.preferAbove = true;
+        PopoverSlot slot;
+        ASSERT_EQ(slot.open([&source] { return longCompareList(source); }, button, &app, options),
+                  PopoverSlot::Result::Opened);
+        const auto shown = slot.content()->getScreenBounds();
+        EXPECT_EQ(shown.getBottom() <= button.getY(), above) << shown.toString();
+        EXPECT_EQ(shown.getHeight() < whole, shortened) << shown.getHeight() << " of " << whole;
+        EXPECT_TRUE(screen.contains(shown)) << shown.toString();
+        slot.close();
+        expectGone(slot);
+    }
+}

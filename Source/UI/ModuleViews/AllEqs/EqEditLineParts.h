@@ -21,6 +21,11 @@ public:
 
     void setIcon(Icon icon) { icon_ = icon; }
     void setChevron(bool chevron) { chevron_ = chevron; }
+    /** The EQ card's tighter cut: 11.5 px words, 8 px sides, and words that a narrowing button clips, not elides. */
+    void setCompact() { compact_ = true; }
+    /** How far a Filled button shows the accent border and fill of "something is on", 0 to 1. */
+    void setLit(float amount);
+    float lit() const noexcept { return lit_; }
     /** Off: it shows and reads, and takes neither presses nor the keyboard (the name while the list is shown). */
     void setPressable(bool pressable);
     bool isPressable() const noexcept { return pressable_; }
@@ -35,6 +40,8 @@ private:
     Icon icon_ = Icon::None;
     bool chevron_ = false;
     bool pressable_ = true;
+    bool compact_ = false;
+    float lit_ = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqLineButton)
 };

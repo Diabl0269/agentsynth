@@ -30,8 +30,11 @@ public:
     static constexpr int kWidth = 250;
     static constexpr int kRowHeight = 24;
     static constexpr int kMostRowsShown = 13;
+    static constexpr int kFewestRowsShown = 6;
 
     bool growsFromOpener() const override { return true; }
+    /** Shows fewer rows (they scroll) to fit `height`; keeps its size when not even kFewestRowsShown would fit. */
+    void fitRoomAbove(int height) override;
     void focusFirstRow();
     /** The rows top to bottom, the ones on their way out left out. */
     std::vector<EQCompareRow*> getRows() const;
@@ -51,6 +54,7 @@ private:
     void easeHeightTo(int height);
 
     std::shared_ptr<EQCompareModel> model_;
+    int mostRows_ = kMostRowsShown;
     std::unique_ptr<List> list_;
     juce::Viewport viewport_;
     ScrollIntoViewOnFocus reveal_{viewport_};

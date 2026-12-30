@@ -10,6 +10,7 @@ namespace synth::ui {
 namespace {
 constexpr float kCorner = 6.0f;
 constexpr int kPadX = 10;
+constexpr int kCompactPadX = 8;
 constexpr int kIconWidth = 14;
 constexpr int kIconGap = 6;
 constexpr int kChevronWidth = 8;
@@ -69,10 +70,21 @@ void EqLineButton::setPressable(bool pressable) {
     repaint();
 }
 
-juce::Font EqLineButton::font() const { return style_ == Style::Filled ? lineFont() : lineFont().boldened(); }
+void EqLineButton::setLit(float amount) {
+    if (amount == lit_)
+        return;
+    lit_ = amount;
+    repaint();
+}
+
+juce::Font EqLineButton::font() const {
+    if (compact_)
+        return synth::theme::AppLookAndFeel::uiFont(11.5f);
+    return style_ == Style::Filled ? lineFont() : lineFont().boldened();
+}
 
 int EqLineButton::idealWidth() const {
-    int width = 2 * kPadX + textWidth(font(), getButtonText());
+    int width = 2 * (compact_ ? kCompactPadX : kPadX) + textWidth(font(), getButtonText());
     if (icon_ != Icon::None)
         width += kIconWidth + kIconGap;
     if (chevron_)
@@ -86,15 +98,19 @@ void EqLineButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     const auto box = getLocalBounds().toFloat().reduced(0.5f);
     if (style_ != Style::Bare) {
         const bool name = style_ == Style::Name;
-        g.setColour(name ? colors.accent.withAlpha(0.16f) : colors.surfaceHi);
+        g.setColour(name ? colors.accent.withAlpha(0.16f) : colors.surfaceHi.withMultipliedAlpha(1.0f - lit_));
         g.fillRoundedRectangle(box, kCorner);
-        g.setColour(name ? colors.accent : colors.border);
+        if (lit_ > 0.0f) {
+            g.setColour(colors.accent.withAlpha(0.14f * lit_));
+            g.fillRoundedRectangle(box, kCorner);
+        }
+        g.setColour(name ? colors.accent : colors.border.interpolatedWith(colors.accent, lit_));
         g.drawRoundedRectangle(box, kCorner, 1.0f);
     }
     g.setColour(colors.textPrimary.withAlpha(0.06f * ease.hover + 0.06f * ease.press));
     g.fillRoundedRectangle(box, kCorner);
 
-    auto area = getLocalBounds().reduced(kPadX, 0);
+    auto area = getLocalBounds().reduced(compact_ ? kCompactPadX : kPadX, 0);
     g.setColour(style_ == Style::Bare ? colors.textMuted : colors.textPrimary);
     if (icon_ != Icon::None) {
         g.strokePath(iconPath(icon_, area.removeFromLeft(kIconWidth).toFloat()), juce::PathStrokeType(1.3f));
@@ -110,7 +126,17 @@ void EqLineButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
         area.removeFromRight(kIconGap);
     }
     g.setFont(font());
-    g.drawText(getButtonText(), area, juce::Justification::centredLeft, true);
+    if (compact_) {
+        // Its width eases between labels: the label is revealed or covered by the edge, never dropped a glyph at a
+        // time.
+        const juce::Graphics::ScopedSaveState clipped(g);
+        g.reduceClipRegion(area);
+        const int whole = textWidth(font(), getButtonText()) + 2;
+        g.drawText(getButtonText(), area.withWidth(juce::jmax(area.getWidth(), whole)),
+                   juce::Justification::centredLeft, false);
+    } else {
+        g.drawText(getButtonText(), area, juce::Justification::centredLeft, true);
+    }
     paintFocusRing(g, getLocalBounds().toFloat(), *this, kCorner);
 }
 
