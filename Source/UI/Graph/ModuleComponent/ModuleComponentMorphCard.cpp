@@ -100,7 +100,6 @@ void ModuleComponent::createMorphShapesCard() {
     host.relayout = [this] { updateLayout(); };
     host.makeRoom = [this] { makeRoomAtFinalSize(); };
     host.shapesChanged = [this] { refreshCardConditions(); };
-    host.directionsChanged = [this] { syncLfoCurveFromModule(true); };
     host.settling = &settlingFootprint_;
     host.showMenu = [this](juce::PopupMenu& menu) { showContextMenuHook_(menu); };
     host.showMenuAt = [this](juce::PopupMenu& menu, juce::Rectangle<int> screenArea) {
@@ -153,12 +152,14 @@ void ModuleComponent::createMorphShapesCard() {
             FilterModule::kMorphYCVChannel, FilterModule::kMorphZCVChannel, FilterModule::kMorph4CVChannel);
         freqResponseComponent->onCustomDoubleClick = [this] {
             if (morphCard_ != nullptr)
-                morphCard_->openEditor(morphCard_->nearestShapeToCursor());
+                morphCard_->openEditor(morphCard_->shownShape());
         };
         stylePill();
         return;
     }
     host.customActive = [this] { return lfoShapeIsCustom(module); };
+    host.bigCurve = lfoCurveEditor.get();
+    host.shownShapeChanged = [this] { syncLfoShapeButtons(); };
     morphCard_ = std::make_unique<synth::ui::MorphShapesCard>(
         std::move(host), *lfo,
         std::make_shared<synth::ui::LfoShapesAdapter>(*lfo, undoManager, graph, nodeId, cardTitle()),

@@ -315,8 +315,8 @@ public:
             buffer.clear(ch, 0, buffer.getNumSamples());
 
         // Once per block, not per sample -- the same convention ADSRModule's own
-        // playheadProgress uses (ADSRModule.h) -- for ModuleComponent::updateLfoWavePlayhead to
-        // poll from its existing gated 15 Hz timer.
+        // playheadProgress uses (ADSRModule.h) -- for the card's curve and the shapes window to
+        // poll from their gated timers.
         // The playhead shows where the wave is actually being read, i.e. including the Phase offset.
         const float shownPhase = phase + smoothedPhase.getCurrentValue();
         uiPhase_.store(shownPhase - std::floor(shownPhase), std::memory_order_relaxed);

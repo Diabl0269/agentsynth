@@ -235,7 +235,7 @@ it in, Animations Off lands it at once. It is the same morph undo and redo use (
 with one difference: the dots that exist both before and after an add or a delete stay fully drawn while the line eases
 (`EditMorph`, `dotMorphFade`); only an added dot fades in. Bend handles travel or fade, never pop, and the curve's chips
 and glyphs morph too ([glyph-morph](glyph-morph.md)). An undo or redo that changes the count hides every dot. Two lines with dots
-stacked at one x (a vertical step) blend by the fraction of their length along the line (`blendByLength`), others by x;
+stacked at one x (a vertical step: under half a pixel across, a pixel or more up) blend by the fraction of their length along the line (`blendByLength`), others by x;
 the math (`Layout/PointEditing/LineMorph.h`) is shared with the lanes ([automation points](../timeline/automation-points.md)). It also eases a Draw preview between cycle counts ([draw-count-glide.md](draw-count-glide.md)).
 
 ### Delete and undo animation

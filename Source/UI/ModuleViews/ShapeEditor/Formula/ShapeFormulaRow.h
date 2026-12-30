@@ -17,6 +17,8 @@ public:
     /** Shows the formula of `wave`; one that was typed here comes back as it was typed. Not while a drag changes the
      *  curve: a formula takes a moment to find. */
     void setWave(const LfoCustomWave& wave);
+    /** Empties and greys the field, its tooltip saying `why`, until the next setWave: there is no curve to write. */
+    void showNone(const juce::String& why);
     /** Room for kLines lines; the same for every formula, which scrolls when it is longer. */
     int getWantedHeight() const;
     /** Ends the typing that is under way: call it before any other edit of the curve. */

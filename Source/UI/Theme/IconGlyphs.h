@@ -63,6 +63,7 @@ enum class Glyph {
     ReplyAdd,        // a speech bubble with a plus: add this reply to the message (the AI panel)
     Edit,            // a pencil, tip down-left: edit this message (the AI panel)
     Sync,            // a note between two beat lines: the speed follows the song tempo
+    DashedLine,      // a dashed wave: show what plays behind the edited curve (the morph map cards)
     ViewDrumGrid,    // two rows of three pads: the drum machine view
     ViewNotes        // note bars at different heights: the piano roll view
 };

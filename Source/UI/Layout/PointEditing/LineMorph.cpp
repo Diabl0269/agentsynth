@@ -24,7 +24,7 @@ float lineYAt(const Line& points, float x) {
 // One x no longer names one level where the line steps straight up or down, so a blend by x would collapse the step.
 bool hasVerticalStep(const Line& points) {
     for (size_t i = 1; i < points.size(); ++i)
-        if (std::abs(points[i].x - points[i - 1].x) < 0.5f)
+        if (std::abs(points[i].x - points[i - 1].x) < 0.5f && std::abs(points[i].y - points[i - 1].y) >= 1.0f)
             return true;
     return false;
 }
