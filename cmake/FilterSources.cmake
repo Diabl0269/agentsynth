@@ -20,10 +20,10 @@ target_sources(Core PRIVATE
     Source/Modules/Filter/CustomFilterEngineVoices.cpp
     Source/Modules/Filter/CustomFilterDrive.h
     Source/Modules/Filter/CustomFilterDrive.cpp
-    Source/Modules/Filter/CustomFilterPerNote.h
-    Source/Modules/Filter/CustomFilterPerNote.cpp
-    Source/Modules/Filter/CustomFilterVoiceCursors.h
-    Source/Modules/Filter/CustomFilterVoiceCursors.cpp
+    Source/Modules/Shapes/MorphPerNote.h
+    Source/Modules/Shapes/MorphPerNote.cpp
+    Source/Modules/Shapes/MorphVoiceCursors.h
+    Source/Modules/Shapes/MorphVoiceCursors.cpp
     Source/Modules/Filter/CustomFilterBlend.h
     Source/Modules/Filter/CustomFilterBlend.cpp
     Source/Modules/Filter/CustomFilterPeakMorph.h

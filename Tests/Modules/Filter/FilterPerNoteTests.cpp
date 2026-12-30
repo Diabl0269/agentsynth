@@ -12,7 +12,7 @@
 
 using namespace synth;
 using namespace synth::test;
-using Mode = CustomFilterPerNote::Mode;
+using Mode = MorphPerNote::Mode;
 
 namespace {
 
@@ -53,7 +53,7 @@ struct Rig {
     std::array<bool, kVoices> sounding{};
     long long sample = 0;
 
-    explicit Rig(const CustomFilterPerNote& perNote, bool poly = true) {
+    explicit Rig(const MorphPerNote& perNote, bool poly = true) {
         setValue(m, "filterType", (float)FilterModule::kCustomTypeIndex);
         setValue(m, "poly", poly ? 1.0f : 0.0f);
         setValue(m, "resonance", 0.0f); // these tests read the drawn levels; the resonant bell would lift them
@@ -97,8 +97,8 @@ struct Rig {
     }
 };
 
-CustomFilterPerNote perNote(Mode mode, float smoothness = 0.0f) {
-    CustomFilterPerNote p;
+MorphPerNote perNote(Mode mode, float smoothness = 0.0f) {
+    MorphPerNote p;
     p.mode = mode;
     p.smoothness = smoothness;
     return p;
@@ -194,7 +194,7 @@ TEST(FilterPerNote, SmoothnessZeroLandsInTheNotesFirstBlockAndOneGlides) {
 TEST(FilterPerNote, OffIsTheSharedKernelExactly) {
     auto off = perNote(Mode::Off, 0.9f);
     off.keys[60] = kHighShape;
-    Rig untouched(CustomFilterPerNote{}), offRig(off), wasOn(perNote(Mode::ByPitch));
+    Rig untouched(MorphPerNote{}), offRig(off), wasOn(perNote(Mode::ByPitch));
     for (auto* r : {&untouched, &offRig, &wasOn}) {
         r->play(0, 36);
         r->play(3, 96);
@@ -254,11 +254,11 @@ TEST(FilterPerNote, MonoByHandAndRandomMoveTheCursorPerNote) {
 // Every per-note mode on a mono Filter sounds sample for sample like poly voice 0 playing the same notes, and Off is
 // the untouched filter in both: the mono leg is voice 0, on its own kernel group, through the same code.
 TEST(FilterPerNote, EveryModeInMonoMatchesPolyVoiceZero) {
-    for (int m = 0; m < CustomFilterPerNote::kNumModes; ++m) {
+    for (int m = 0; m < MorphPerNote::kNumModes; ++m) {
         auto p = perNote(static_cast<Mode>(m), 0.3f);
         p.keys[36] = kMidShape;
         p.keys[96] = kLowShape;
-        Rig mono(p, false), poly(p, true), untouchedMono(CustomFilterPerNote{}, false);
+        Rig mono(p, false), poly(p, true), untouchedMono(MorphPerNote{}, false);
         int moves = 0, last = -2;
         for (int note : {36, 96, 66, 36}) {
             for (auto* r : {&mono, &poly, &untouchedMono})
@@ -269,7 +269,7 @@ TEST(FilterPerNote, EveryModeInMonoMatchesPolyVoiceZero) {
                 for (int ch : {0, 11})
                     for (int i = 0; i < kBlock; ++i) {
                         ASSERT_NEAR(mono.buf.getSample(ch, i), poly.buf.getSample(ch, i), 1e-6f)
-                            << CustomFilterPerNote::modeLabel(p.mode) << " note " << note << " block " << b;
+                            << MorphPerNote::modeLabel(p.mode) << " note " << note << " block " << b;
                         if (p.mode == Mode::Off)
                             ASSERT_EQ(mono.buf.getSample(ch, i), untouchedMono.buf.getSample(ch, i));
                     }
@@ -279,7 +279,7 @@ TEST(FilterPerNote, EveryModeInMonoMatchesPolyVoiceZero) {
             last = shape;
         }
         if (p.mode != Mode::Off)
-            EXPECT_GE(moves, 3) << CustomFilterPerNote::modeLabel(p.mode) << ": the mono cursor follows the notes";
+            EXPECT_GE(moves, 3) << MorphPerNote::modeLabel(p.mode) << ": the mono cursor follows the notes";
     }
 }
 
@@ -367,30 +367,30 @@ TEST(FilterPerNote, ProjectsWithoutPerNoteLoadAsOffAndNewerVersionsFallBack) {
     EXPECT_TRUE(newer.getCustomPerNote().isDefault());
     EXPECT_EQ(newer.getCustomShapes(), levelShapes()) << "the shapes beside it still load";
 
-    const auto garbage = CustomFilterPerNote::fromVar(juce::JSON::parse(
+    const auto garbage = MorphPerNote::fromVar(juce::JSON::parse(
         R"({"version":1,"mode":"sideways","smoothness":9,"keys":[[200,1],[60,99],[61,1],"x",[62]]})"));
     EXPECT_EQ(garbage.mode, Mode::Off);
     EXPECT_EQ(garbage.smoothness, 1.0f);
     EXPECT_EQ(garbage.keys[61], 1);
-    EXPECT_EQ(garbage.keys[60], CustomFilterPerNote::kUnassigned);
+    EXPECT_EQ(garbage.keys[60], MorphPerNote::kUnassigned);
 }
 
 TEST(FilterPerNote, AFirstNoteRisingFromPitchZeroCountsOnceWithItsFinalPitch) {
-    CustomFilterVoiceCursors cursors;
+    MorphVoiceCursors cursors;
     cursors.prepare(kTestSampleRate);
     const float x[] = {0.9f, 0.1f, 0.5f}, y[] = {0.2f, 0.2f, 0.2f};
     const int order[] = {1, 2, 0};
-    const CustomFilterVoiceCursors::ShapeMap map{3, x, y, order};
-    CustomFilterVoiceCursors::Settings settings;
+    const MorphVoiceCursors::ShapeMap map{3, x, y, order};
+    MorphVoiceCursors::Settings settings;
     settings.mode = Mode::ByPitch;
     const float target = hzOf(96);
     int starts = 0;
     // Block 1: the note arrives mid-block, its pitch rising from 0 and its sound starting. Block 2: still gliding.
     // Then held.
-    const CustomFilterVoiceCursors::VoiceInput blocks[] = {{0.0f, target * 0.4f, true},
-                                                           {target * 0.4f, target * 0.99f, true},
-                                                           {target, target, true},
-                                                           {target, target, true}};
+    const MorphVoiceCursors::VoiceInput blocks[] = {{0.0f, target * 0.4f, true},
+                                                    {target * 0.4f, target * 0.99f, true},
+                                                    {target, target, true},
+                                                    {target, target, true}};
     for (const auto& in : blocks) {
         cursors.update(&in, 1, kBlock, settings, map, 0.5f, 0.5f);
         starts += cursors.noteStarted(0) ? 1 : 0;

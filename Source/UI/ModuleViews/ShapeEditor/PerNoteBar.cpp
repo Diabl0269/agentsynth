@@ -12,7 +12,7 @@ std::unique_ptr<juce::Slider> makeFineDragSlider(); // FineDragSlider.h, whose r
 namespace synth::ui {
 
 namespace {
-using Mode = synth::CustomFilterPerNote::Mode;
+using Mode = synth::MorphPerNote::Mode;
 
 // Names the rule in one clause: a Pitch source is any Pitch output (Poly MIDI's, say), and audio alone carries none, so
 // an Oscillator with no Pitch cable gives the Filter nothing to take.
@@ -28,8 +28,8 @@ constexpr int kKeyStripWidth = 420;
 
 juce::StringArray modeLabels() {
     juce::StringArray out;
-    for (int i = 0; i < synth::CustomFilterPerNote::kNumModes; ++i)
-        out.add(synth::CustomFilterPerNote::modeLabel(static_cast<Mode>(i)));
+    for (int i = 0; i < synth::MorphPerNote::kNumModes; ++i)
+        out.add(synth::MorphPerNote::modeLabel(static_cast<Mode>(i)));
     return out;
 }
 
@@ -37,7 +37,7 @@ juce::StringArray modeLabels() {
 juce::String smoothnessText(double value) {
     if (value <= 0.0005)
         return "Hard";
-    const double ms = value * synth::CustomFilterPerNote::kMaxGlideSeconds * 1000.0;
+    const double ms = value * synth::MorphPerNote::kMaxGlideSeconds * 1000.0;
     return juce::String(juce::roundToInt(ms)) + " ms glide";
 }
 } // namespace
@@ -82,7 +82,7 @@ PerNoteBar::PerNoteBar(ShapeListAdapter& adapter)
     };
     smoothness_->onValueChange = [this] {
         const float value = (float)smoothness_->getValue();
-        write([value](CustomFilterPerNote& p) { p.smoothness = value; }, !dragging_);
+        write([value](MorphPerNote& p) { p.smoothness = value; }, !dragging_);
     };
     smoothness_->onDragEnd = [this] {
         dragging_ = false;
@@ -98,7 +98,7 @@ PerNoteBar::PerNoteBar(ShapeListAdapter& adapter)
     octaveDown_.onClick = [this] { keys_.shiftOctave(-1); };
     keys_.setExplicitFocusOrder(4);
     keys_.onKeyChanged = [this](int note, int shape) {
-        write([note, shape](CustomFilterPerNote& p) { p.keys[(size_t)note] = (int8_t)shape; }, true);
+        write([note, shape](MorphPerNote& p) { p.keys[(size_t)note] = (int8_t)shape; }, true);
     };
     octaveUp_.setTitle("Octave up");
     octaveUp_.setTooltip("Octave up: show the keys an octave higher (Page Up on the keys)");
@@ -155,7 +155,7 @@ void PerNoteBar::lookAndFeelChanged() {
 
 /** One line saying why the mode cannot work yet: a missing Pitch cable that has no source to take (mono and Poly
     alike). A Pitch cable that can still be made is made on the next click. */
-void PerNoteBar::updateHint(const CustomFilterPerNote& perNote) {
+void PerNoteBar::updateHint(const MorphPerNote& perNote) {
     juce::String text;
     if (perNote.mode != Mode::Off) {
         const auto input = adapter_.pitchInput();
@@ -183,7 +183,7 @@ void PerNoteBar::showKeyRow(bool shown) {
 }
 
 /** `undoStep` false means a slider drag is open and will record one step when it ends. */
-void PerNoteBar::write(const std::function<void(CustomFilterPerNote&)>& change, bool undoStep) {
+void PerNoteBar::write(const std::function<void(MorphPerNote&)>& change, bool undoStep) {
     if (undoStep)
         adapter_.beginEdit();
     auto p = adapter_.getPerNote();

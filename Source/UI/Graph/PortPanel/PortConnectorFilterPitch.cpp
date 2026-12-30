@@ -22,7 +22,7 @@ bool wantsPitchCable(FilterModule& filter) {
     if (filter.getCurrentFilterType() != FilterModule::kCustomTypeIndex)
         return false;
     const auto mode = filter.getCustomPerNote().mode;
-    return mode == CustomFilterPerNote::Mode::ByHand || mode == CustomFilterPerNote::Mode::ByPitch;
+    return mode == MorphPerNote::Mode::ByHand || mode == MorphPerNote::Mode::ByPitch;
 }
 } // namespace
 

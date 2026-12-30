@@ -146,7 +146,7 @@ void CustomFilterEngine::process(float* const* channels, int numChannels, int nu
         return;
     drive_->process(channels, numChannels, numSamples, controls.driveStart, controls.driveEnd);
     const auto settings = readPerNoteSettings();
-    if (voices != nullptr && numVoices > 0 && settings.mode != CustomFilterPerNote::Mode::Off) {
+    if (voices != nullptr && numVoices > 0 && settings.mode != MorphPerNote::Mode::Off) {
         processPerVoice(channels, numChannels, numSamples, controls, voices, numVoices, settings);
         return;
     }

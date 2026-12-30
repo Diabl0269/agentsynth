@@ -467,10 +467,10 @@ public:
     int getCustomDesignCount() const { return customEngine.getDesignCount(); }
     /** Message thread only: whether (and how) each poly note gets its own place on the morph map. Setting it
         bumps getCustomShapesGeneration(). */
-    const synth::CustomFilterPerNote& getCustomPerNote() const { return customEngine.getPerNote(); }
-    void setCustomPerNote(const synth::CustomFilterPerNote& perNote) { customEngine.setPerNote(perNote); }
+    const synth::MorphPerNote& getCustomPerNote() const { return customEngine.getPerNote(); }
+    void setCustomPerNote(const synth::MorphPerNote& perNote) { customEngine.setPerNote(perNote); }
     /** Audio thread / tests: the per-voice cursors of the per-note modes. */
-    const synth::CustomFilterVoiceCursors& getCustomVoiceCursors() const { return customEngine.getVoiceCursors(); }
+    const synth::MorphVoiceCursors& getCustomVoiceCursors() const { return customEngine.getVoiceCursors(); }
 
     /** The Custom shapes plus "perNote" (when it is not the default), or nothing while both are the defaults. Model
         output uses setUntrustedExtraState. */
@@ -487,7 +487,7 @@ public:
     }
     void setExtraState(const juce::var& state) override {
         customEngine.setShapes(synth::CustomFilterShapes::fromVar(state));
-        customEngine.setPerNote(synth::CustomFilterPerNote::fromVar(state.getProperty("perNote", {})));
+        customEngine.setPerNote(synth::MorphPerNote::fromVar(state.getProperty("perNote", {})));
     }
     /** The shape list is pure bounded data (curve points, map coordinates, a short whitelisted name), so
      *  model-authored patches may set it too; anything unusable leaves the current shapes alone. Of "perNote"
@@ -497,7 +497,7 @@ public:
         if (synth::CustomFilterShapes::fromUntrustedVar(state, parsed))
             customEngine.setShapes(parsed);
         auto perNote = customEngine.getPerNote();
-        if (synth::CustomFilterPerNote::fromUntrustedVar(state.getProperty("perNote", {}), perNote))
+        if (synth::MorphPerNote::fromUntrustedVar(state.getProperty("perNote", {}), perNote))
             customEngine.setPerNote(perNote);
     }
     /** Host-state blobs written before "Custom" was appended decode over the old choice count. */
@@ -802,7 +802,7 @@ private:
 
     /** What the per-note modes need from each of the first `voices` voices before filtering: its Pitch at the
         block's first and last sample, and whether either leg carries sound (above about -80 dBFS). The Filter has no
-        gate, so these are how it spots a note (CustomFilterVoiceCursors::detectNote). Mono reads voice 0 only: its
+        gate, so these are how it spots a note (MorphVoiceCursors::detectNote). Mono reads voice 0 only: its
         ch1-7 are not voices. */
     void readVoiceInputs(const juce::AudioBuffer<float>& buffer, int numSamples, int voices) {
         for (int v = 0; v < voices; ++v) {

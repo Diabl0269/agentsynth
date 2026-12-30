@@ -1,16 +1,16 @@
-// CustomFilterVoiceCursors.h -- the per-voice morph cursors behind the Custom filter's per-note modes:
+// MorphVoiceCursors.h -- the per-voice cursors of a morph map whose notes move it (MorphPerNote):
 // spots each voice's new notes from its Pitch input and its audio, picks the note's shape (by hand, by
 // pitch or at random) and glides the voice's cursor there. Pure control-rate logic, no DSP; audio thread.
 #pragma once
 
-#include "CustomFilterPerNote.h"
-#include "Modules/Shapes/MorphShapes.h"
+#include "MorphPerNote.h"
+#include "MorphShapes.h"
 #include <array>
 #include <juce_core/juce_core.h>
 
 namespace synth {
 
-class CustomFilterVoiceCursors {
+class MorphVoiceCursors {
 public:
     static constexpr int kMaxVoices = 8;
 
@@ -33,9 +33,9 @@ public:
     using ExtraValues = std::array<float, morph::kExtraDirections>;
 
     struct Settings {
-        CustomFilterPerNote::Mode mode = CustomFilterPerNote::Mode::Off;
+        MorphPerNote::Mode mode = MorphPerNote::Mode::Off;
         float smoothness = 0.0f;      // 0..1
-        const int8_t* keys = nullptr; // CustomFilterPerNote::kNumKeys entries (By hand)
+        const int8_t* keys = nullptr; // MorphPerNote::kNumKeys entries (By hand)
     };
 
     /** Allocates nothing; call from prepareToPlay. */

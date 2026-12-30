@@ -442,8 +442,8 @@ TEST(AccessibilityCoverageTest, EQWindow) {
 TEST(AccessibilityCoverageTest, ShapeEditorWindow) {
     AudioEngine audioEngine;
     auto* filter = new FilterModule();
-    synth::CustomFilterPerNote byHand;
-    byHand.mode = synth::CustomFilterPerNote::Mode::ByHand;
+    synth::MorphPerNote byHand;
+    byHand.mode = synth::MorphPerNote::Mode::ByHand;
     filter->setCustomPerNote(byHand);
     auto node = audioEngine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(filter));
     AppUndoManager undo;

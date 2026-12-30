@@ -1,5 +1,5 @@
-// CustomFilterVoiceCursors.cpp -- note spotting, shape choice and glide for the per-note modes.
-#include "CustomFilterVoiceCursors.h"
+// MorphVoiceCursors.cpp -- note spotting, shape choice and glide for the per-note modes.
+#include "MorphVoiceCursors.h"
 #include <cmath>
 
 namespace synth {
@@ -11,26 +11,26 @@ constexpr float kNewNoteSemitones = 0.5f; // a held pitch this far from the note
 float semitonesBetween(float a, float b) noexcept { return 12.0f * std::log2(a / b); }
 } // namespace
 
-void CustomFilterVoiceCursors::prepare(double sampleRate) noexcept {
+void MorphVoiceCursors::prepare(double sampleRate) noexcept {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
     reset();
 }
 
 /** The random sequence restarts too, so two renders of the same notes pick the same shapes. */
-void CustomFilterVoiceCursors::reset() noexcept {
+void MorphVoiceCursors::reset() noexcept {
     voices_ = {};
     random_.setSeed(0x5eed);
 }
 
-int CustomFilterVoiceCursors::noteFromHz(float hz) noexcept {
-    return juce::jlimit(0, CustomFilterPerNote::kNumKeys - 1, (int)std::lround(69.0f + 12.0f * std::log2(hz / 440.0f)));
+int MorphVoiceCursors::noteFromHz(float hz) noexcept {
+    return juce::jlimit(0, MorphPerNote::kNumKeys - 1, (int)std::lround(69.0f + 12.0f * std::log2(hz / 440.0f)));
 }
 
 /** Equal bands of kByPitchLowNote..kByPitchHighNote, lowest band on the leftmost shape. */
-int CustomFilterVoiceCursors::shapeByPitch(int note, int count, const int* orderByX) noexcept {
+int MorphVoiceCursors::shapeByPitch(int note, int count, const int* orderByX) noexcept {
     if (count <= 0)
         return -1;
-    constexpr int lo = CustomFilterPerNote::kByPitchLowNote, hi = CustomFilterPerNote::kByPitchHighNote;
+    constexpr int lo = MorphPerNote::kByPitchLowNote, hi = MorphPerNote::kByPitchHighNote;
     const int clamped = juce::jlimit(lo, hi, note);
     const int band = juce::jmin(count - 1, (clamped - lo) * count / (hi - lo + 1));
     return orderByX != nullptr ? orderByX[band] : band;
@@ -42,7 +42,7 @@ int CustomFilterVoiceCursors::shapeByPitch(int note, int count, const int* order
     - the audio comes back after a silent block; this waits for the pitch to settle when there is one, so a
       Poly MIDI note (whose pitch glides for 5 ms while its sound starts) counts once, with its final pitch.
     A repeat of the same note on the same voice into a filter whose input never falls silent is not seen. */
-bool CustomFilterVoiceCursors::detectNote(Voice& v, const VoiceInput& in, int& note) noexcept {
+bool MorphVoiceCursors::detectNote(Voice& v, const VoiceInput& in, int& note) noexcept {
     if (in.audible && !v.wasAudible)
         v.pendingOnset = true;
     v.wasAudible = in.audible;
@@ -66,9 +66,8 @@ bool CustomFilterVoiceCursors::detectNote(Voice& v, const VoiceInput& in, int& n
 
 /** Random never repeats the voice's previous shape when there is another to go to, so every new note is heard
     to move. */
-int CustomFilterVoiceCursors::pickShape(const Voice& v, int note, const Settings& settings,
-                                        const ShapeMap& map) noexcept {
-    using Mode = CustomFilterPerNote::Mode;
+int MorphVoiceCursors::pickShape(const Voice& v, int note, const Settings& settings, const ShapeMap& map) noexcept {
+    using Mode = MorphPerNote::Mode;
     switch (settings.mode) {
     case Mode::ByHand: {
         if (note < 0 || settings.keys == nullptr)
@@ -96,11 +95,11 @@ int CustomFilterVoiceCursors::pickShape(const Voice& v, int note, const Settings
     started / (smoothness x kMaxGlideSeconds), counted at the block's end so smoothness 0 lands in the note's first
     block. The target is read every block, so dragging the shape (or Morph X/Y, for a note with no shape) moves a
     held note with it. A shape index that no longer exists (the shape was deleted) aims at the shared cursor. */
-void CustomFilterVoiceCursors::update(const VoiceInput* in, int numVoices, int numSamples, const Settings& settings,
-                                      const ShapeMap& map, float sharedX, float sharedY, float sharedZ,
-                                      const ExtraValues& sharedExtra) noexcept {
+void MorphVoiceCursors::update(const VoiceInput* in, int numVoices, int numSamples, const Settings& settings,
+                               const ShapeMap& map, float sharedX, float sharedY, float sharedZ,
+                               const ExtraValues& sharedExtra) noexcept {
     const double glideSamples =
-        (double)juce::jlimit(0.0f, 1.0f, settings.smoothness) * CustomFilterPerNote::kMaxGlideSeconds * sampleRate_;
+        (double)juce::jlimit(0.0f, 1.0f, settings.smoothness) * MorphPerNote::kMaxGlideSeconds * sampleRate_;
     for (int i = 0; i < juce::jmin(numVoices, kMaxVoices); ++i) {
         Voice& v = voices_[(size_t)i];
         v.noteStarted = false;

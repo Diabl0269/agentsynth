@@ -52,9 +52,9 @@ public:
     void paint(juce::Graphics& g) override;
 
 private:
-    void write(const std::function<void(CustomFilterPerNote&)>& change, bool undoStep);
+    void write(const std::function<void(MorphPerNote&)>& change, bool undoStep);
     void showKeyRow(bool shown);
-    void updateHint(const CustomFilterPerNote& perNote);
+    void updateHint(const MorphPerNote& perNote);
     void lookAndFeelChanged() override;
     void timerCallback() override;
 

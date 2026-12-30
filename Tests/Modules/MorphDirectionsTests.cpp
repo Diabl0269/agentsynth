@@ -89,7 +89,7 @@ std::vector<float> renderLfo(const Setup& s) {
     return out;
 }
 
-std::vector<float> renderFilter(const Setup& s, CustomFilterPerNote::Mode mode) {
+std::vector<float> renderFilter(const Setup& s, MorphPerNote::Mode mode) {
     FilterModule m;
     setPlain(m, "filterType", (float)FilterModule::kCustomTypeIndex);
     setPlain(m, "morphX", 0.5f);
@@ -97,7 +97,7 @@ std::vector<float> renderFilter(const Setup& s, CustomFilterPerNote::Mode mode) 
     setPlain(m, "morph4d", s.on ? 1.0f : 0.0f);
     setPlain(m, "morph4", s.morph4);
     m.setCustomShapes(filterShapes(s.shapes));
-    CustomFilterPerNote p;
+    MorphPerNote p;
     p.mode = mode;
     p.smoothness = 0.0f;
     m.setCustomPerNote(p);
@@ -182,7 +182,7 @@ TEST(MorphDirections, AnLfoDirectionMovesTheWaveByKnobAndByCable) {
 }
 
 TEST(MorphDirections, AFilterDirectionCountsOnlyWhenItCanSharedAndPerNote) {
-    for (const auto mode : {CustomFilterPerNote::Mode::Off, CustomFilterPerNote::Mode::ByHand}) {
+    for (const auto mode : {MorphPerNote::Mode::Off, MorphPerNote::Mode::ByHand}) {
         const auto four = renderFilter({4, false}, mode);
         EXPECT_EQ(renderFilter({4, true, 0.9f, 0.4f}, mode), four) << (int)mode;
         const auto rest = renderFilter({5, true, 0.0f}, mode);
@@ -192,14 +192,14 @@ TEST(MorphDirections, AFilterDirectionCountsOnlyWhenItCanSharedAndPerNote) {
 }
 
 TEST(MorphDirections, APerNoteCursorTakesItsShapesPlaceOnEveryDirection) {
-    CustomFilterVoiceCursors cursors;
+    MorphVoiceCursors cursors;
     cursors.prepare(kTestSampleRate);
     const float x[] = {0.1f, 0.9f}, y[] = {0.5f, 0.5f}, z[] = {0.0f, 1.0f}, e[] = {0.25f, 0.75f};
     const int order[] = {0, 1};
-    const CustomFilterVoiceCursors::ShapeMap map{2, x, y, order, z, {e, e, e}};
-    CustomFilterVoiceCursors::Settings settings;
-    settings.mode = CustomFilterPerNote::Mode::ByPitch;
-    const CustomFilterVoiceCursors::VoiceInput high{2000.0f, 2000.0f, true};
+    const MorphVoiceCursors::ShapeMap map{2, x, y, order, z, {e, e, e}};
+    MorphVoiceCursors::Settings settings;
+    settings.mode = MorphPerNote::Mode::ByPitch;
+    const MorphVoiceCursors::VoiceInput high{2000.0f, 2000.0f, true};
     cursors.update(&high, 1, kBlock, settings, map, 0.5f, 0.5f, 0.5f, {0.1f, 0.1f, 0.1f});
     EXPECT_FLOAT_EQ(cursors.getExtra(0)[0], 0.75f);
     EXPECT_FLOAT_EQ(cursors.getExtra(0)[2], 0.75f);

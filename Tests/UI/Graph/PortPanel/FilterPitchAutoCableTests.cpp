@@ -16,7 +16,7 @@
 namespace {
 
 using NodeID = juce::AudioProcessorGraph::NodeID;
-using Mode = synth::CustomFilterPerNote::Mode;
+using Mode = synth::MorphPerNote::Mode;
 
 // Poly MIDI, the oscillator and a Custom Filter, on a real editor, with nothing cabled yet.
 struct PitchFixture : PortFixture {
@@ -44,7 +44,7 @@ struct PitchFixture : PortFixture {
                     choice && choice->paramID == "filterType")
                     *choice = FilterModule::kCustomTypeIndex;
         }
-        synth::CustomFilterPerNote perNote;
+        synth::MorphPerNote perNote;
         perNote.mode = mode;
         f->setCustomPerNote(perNote);
     }

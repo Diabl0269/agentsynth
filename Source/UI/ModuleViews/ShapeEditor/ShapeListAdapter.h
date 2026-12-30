@@ -3,8 +3,8 @@
 // ShapeListAdapter.h -- what the shape list editor and the morph map need from whatever owns the shapes: read and
 // write the list, bracket one undoable edit, and describe the axes. The Filter's Custom shapes are the first
 // implementation (FilterShapesAdapter); another shape list (the LFO's custom wave) plugs in the same way.
-#include "Modules/Filter/CustomFilterPerNote.h"
 #include "Modules/Lfo/LfoCustomWave.h"
+#include "Modules/Shapes/MorphPerNote.h"
 #include "Modules/Shapes/MorphShapes.h"
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
@@ -175,14 +175,14 @@ public:
 
     /** Per-note settings ("Notes move the cursor"). An adapter without them shows no per-note controls. */
     virtual bool hasPerNote() const { return false; }
-    virtual CustomFilterPerNote getPerNote() const { return {}; }
+    virtual MorphPerNote getPerNote() const { return {}; }
     /** Applies the settings live. Like setShapes, not an undo step by itself: bracket with beginEdit/endEdit. */
-    virtual void setPerNote(const CustomFilterPerNote&) {}
+    virtual void setPerNote(const MorphPerNote&) {}
     /** Whether notes can be told apart: the Pitch input state. An adapter without per-note needs reports Connected. */
     virtual PitchInput pitchInput() const { return PitchInput::Connected; }
     /** Applies `perNote` as ONE undo step (no beginEdit/endEdit around it). For By hand and By pitch with the Pitch
      *  input missing, it also cables the voice chain's Pitch source to it in the same step. True when it cabled. */
-    virtual bool setPerNoteConnectingPitch(const CustomFilterPerNote& perNote) {
+    virtual bool setPerNoteConnectingPitch(const MorphPerNote& perNote) {
         beginEdit();
         setPerNote(perNote);
         endEdit();

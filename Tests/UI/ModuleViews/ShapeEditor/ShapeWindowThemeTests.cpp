@@ -170,8 +170,8 @@ TEST(ShapeWindowTheme, LaunchDialogGivesDialogsTheThemedBackground) {
 TEST(ShapeWindowButtonLayout, FilterWindowsButtonsFitTheirWordsAndDoNotOverlap) {
     synth::theme::AppLookAndFeel lookAndFeel;
     ShapeRig rig;
-    synth::CustomFilterPerNote byHand;
-    byHand.mode = synth::CustomFilterPerNote::Mode::ByHand; // the per-note bar with its octave buttons
+    synth::MorphPerNote byHand;
+    byHand.mode = synth::MorphPerNote::Mode::ByHand; // the per-note bar with its octave buttons
     rig.filter->setCustomPerNote(byHand);
     ShapeListEditor editor(rig.adapter, 0);
     editor.setLookAndFeel(&lookAndFeel);

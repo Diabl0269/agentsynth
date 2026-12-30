@@ -9,7 +9,7 @@ FIR kernel designed from user-drawn magnitude shapes. The rest of the Filter is 
 Code: `Source/Modules/Filter/` — `CustomFilterShapes` (data model), `CustomFilterKernelDesigner`
 (minimum-phase design), `PartitionedConvolver` (convolution), `CustomFilterEngine` (handoff, blend,
 redesign policy; its per-voice path in `CustomFilterEngineVoices.cpp`), `CustomFilterBlend` (the blend as
-numbers), `CustomFilterCutoff` (what Cutoff and Resonance mean, as pure functions), `CustomFilterPerNote` (per-note settings) and `CustomFilterVoiceCursors` (per-voice note spotting and
+numbers), `CustomFilterCutoff` (what Cutoff and Resonance mean, as pure functions), `MorphPerNote` (per-note settings) and `MorphVoiceCursors` (per-voice note spotting and
 glide). `FilterModule::processCustomMode` wires it in. Shapes
 reach the module through its extra state (`setCustomShapes` / `setExtraState`) and are edited in the
 [shape editor window](#shape-editor-window).
@@ -260,7 +260,7 @@ or freed on the audio thread (`CustomFilterEngine.ShapeEditsReachTheAudioThreadW
 Each note can sit at its own place on the morph map instead of sharing the Morph X/Y cursor, in mono and in poly
 alike.
 The setting is **Notes move the cursor** in the [shape editor window](#shape-editor-window)'s bottom bar
-(`CustomFilterPerNote`, saved in the extra state):
+(`MorphPerNote`, saved in the extra state):
 
 - **Off** (default): one shared cursor, exactly the single-kernel path above.
 - **By hand**: a key map gives each MIDI note a shape (or none). A note with no shape follows the shared cursor.

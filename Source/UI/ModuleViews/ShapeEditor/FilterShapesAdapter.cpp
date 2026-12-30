@@ -135,18 +135,17 @@ ShapeDrawRange FilterShapesAdapter::getDrawRange() const {
     return {CustomFilterShapes::dbToY(-18.0f), CustomFilterShapes::dbToY(6.0f), 3};
 }
 
-CustomFilterPerNote FilterShapesAdapter::getPerNote() const { return filter_.getCustomPerNote(); }
+MorphPerNote FilterShapesAdapter::getPerNote() const { return filter_.getCustomPerNote(); }
 
 /** The settings are part of the module's extra state, so beginEdit/endEdit record them like a shape edit. */
-void FilterShapesAdapter::setPerNote(const CustomFilterPerNote& perNote) { filter_.setCustomPerNote(perNote); }
+void FilterShapesAdapter::setPerNote(const MorphPerNote& perNote) { filter_.setCustomPerNote(perNote); }
 
 /** Mono and Poly alike: a mono Filter's notes come from its one Pitch input (ch19). */
 PitchInput FilterShapesAdapter::pitchInput() const { return hooks_.state ? hooks_.state() : PitchInput::Connected; }
 
 /** The mode write and the cable are one structural undo step, so one undo takes both back. */
-bool FilterShapesAdapter::setPerNoteConnectingPitch(const CustomFilterPerNote& perNote) {
-    const bool wantsPitch =
-        perNote.mode == CustomFilterPerNote::Mode::ByHand || perNote.mode == CustomFilterPerNote::Mode::ByPitch;
+bool FilterShapesAdapter::setPerNoteConnectingPitch(const MorphPerNote& perNote) {
+    const bool wantsPitch = perNote.mode == MorphPerNote::Mode::ByHand || perNote.mode == MorphPerNote::Mode::ByPitch;
     if (!wantsPitch || undo_ == nullptr || !hooks_.connect || pitchInput() != PitchInput::Missing)
         return ShapeListAdapter::setPerNoteConnectingPitch(perNote);
     undo_->recordStructuralChange(graph_, [this, &perNote] {

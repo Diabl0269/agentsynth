@@ -9,7 +9,7 @@
 
 using namespace synth::ui;
 using namespace synth::ui::test;
-using Mode = synth::CustomFilterPerNote::Mode;
+using Mode = synth::MorphPerNote::Mode;
 
 namespace {
 
@@ -60,7 +60,7 @@ TEST(PerNoteBar, DraggingSmoothnessIsHeardLiveAndIsOneUndoStep) {
     slider.mouseDown(curveLeftClick(slider, from));
     slider.mouseDrag(curveLeftDrag(slider, {from.x + (to.x - from.x) * 0.5f, y}, from));
     const float halfway = r.rig.filter->getCustomPerNote().smoothness;
-    EXPECT_GT(halfway, synth::CustomFilterPerNote::kDefaultSmoothness) << "heard while dragging";
+    EXPECT_GT(halfway, synth::MorphPerNote::kDefaultSmoothness) << "heard while dragging";
     slider.mouseDrag(curveLeftDrag(slider, to, from));
     slider.mouseUp(curveLeftDrag(slider, to, from));
     EXPECT_GT(r.rig.filter->getCustomPerNote().smoothness, halfway);
@@ -184,11 +184,11 @@ TEST(PerNoteBar, AMonoFilterTakesEveryModeWithNoPolyHint) {
     synth::setProcessorPoly(r.rig.filter, false);
     ASSERT_FALSE(synth::isProcessorPoly(r.rig.filter));
     EXPECT_FALSE(r.bar.getModeSwitch().getTooltip().contains("Poly"));
-    for (int m = 1; m < synth::CustomFilterPerNote::kNumModes; ++m) {
+    for (int m = 1; m < synth::MorphPerNote::kNumModes; ++m) {
         clickSegment(r.bar.getModeSwitch(), m);
         EXPECT_EQ(r.rig.filter->getCustomPerNote().mode, (Mode)m);
         EXPECT_NE(r.rig.adapter->pitchInput(), PitchInput::MissingNoSource) << "no hooks: treated as cabled";
-        EXPECT_FALSE(r.bar.isHintShown()) << synth::CustomFilterPerNote::modeLabel((Mode)m);
+        EXPECT_FALSE(r.bar.isHintShown()) << synth::MorphPerNote::modeLabel((Mode)m);
     }
 }
 

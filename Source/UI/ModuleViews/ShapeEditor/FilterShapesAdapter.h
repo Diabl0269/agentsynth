@@ -44,10 +44,10 @@ public:
     ShapeDrawRange getDrawRange() const override;
     juce::String getWindowTitle() const override;
     bool hasPerNote() const override { return true; }
-    CustomFilterPerNote getPerNote() const override;
-    void setPerNote(const CustomFilterPerNote& perNote) override;
+    MorphPerNote getPerNote() const override;
+    void setPerNote(const MorphPerNote& perNote) override;
     PitchInput pitchInput() const override;
-    bool setPerNoteConnectingPitch(const CustomFilterPerNote& perNote) override;
+    bool setPerNoteConnectingPitch(const MorphPerNote& perNote) override;
     float getReferenceLevel() const override;
 
     std::optional<MusicalScale> getSongKey() const override { return songKey_ ? songKey_() : std::nullopt; }
