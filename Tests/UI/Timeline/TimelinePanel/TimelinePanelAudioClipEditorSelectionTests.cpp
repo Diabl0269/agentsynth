@@ -209,7 +209,11 @@ TEST(AudioClipEditorSelection, KeepOnlyThisRemovesTheRestAndUndoesInOneStep) {
     ASSERT_TRUE(bed.undo.undo());
     EXPECT_EQ(bed.layout(), "0-8");
     EXPECT_FALSE(bed.undo.canUndo());
-    EXPECT_FALSE(bed.ed().keyPressed(kKeep)) << "nothing selected: the key is not used";
+    juce::String said;
+    bed.ed().onShowMessage = [&said](const juce::String& text) { said = text; };
+    EXPECT_TRUE(bed.ed().keyPressed(kKeep));
+    EXPECT_EQ(said, "Select a part of the audio first") << "nothing selected: the key says what it needs";
+    EXPECT_FALSE(bed.undo.canUndo());
 }
 
 TEST(AudioClipEditorSelection, SplitAtEdgesCutsBothEdgesAndMakesThePartCurrent) {

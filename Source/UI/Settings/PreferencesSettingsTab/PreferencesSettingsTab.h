@@ -243,6 +243,7 @@ public:
     bool isAgentAiEnabled() const { return agentAiToggle.getToggleState(); }
     void setAgentAiEnabled(bool enabled); // as a click on the switch: saves the choice and tells the server
     juce::ToggleButton& agentAiToggleForTest() { return agentAiToggle; }
+    const juce::Label& agentServerPlainLineForTest() const { return agentServerPlainLine; }
     const juce::Label& agentAiPlainLineForTest() const { return agentAiPlainLine; }
 
     // Privacy group (docs/development/usage-statistics.md). The toggle writes kShareUsageStatsSettingKey and, at once,
@@ -342,6 +343,7 @@ public:
     // Test-only: the hairline dividers paint() draws between preference groups, so a test can
     // assert one falls where the Dual I/O row ends without reaching into paint() itself.
     const std::vector<juce::Rectangle<int>>& getDividerBoundsForTest() const { return dividerBounds; }
+    const std::vector<float>& getDividerAlphasForTest() const { return dividerAlphas_; }
 
     // Collapsible sections of the "All" view (folds are ignored while a filter is active).
     bool isSectionCollapsed(Category category) const;
@@ -567,6 +569,9 @@ private:
     // minimum-horizontal-scale) instead of wrapping. Callers set their own text and bounds; this
     // only sets the font/colour/wrap behaviour, at one spot, for both.
     void styleMutedHintLabel(juce::Label& hint);
+    void colourMutedHint(juce::Label& hint);
+    void lookAndFeelChanged() override; // the hints carry a copy of the theme's text colour
+    juce::Array<juce::Label*> mutedHintLabels;
 
     // Re-lays the tab for the current searchQuery: hides every row whose label/tooltip text does
     // not contain it (case-insensitive), collapsing the vertical gap and any now-orphaned divider.

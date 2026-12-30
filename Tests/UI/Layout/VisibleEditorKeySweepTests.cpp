@@ -1,0 +1,504 @@
+// VisibleEditorKeySweepTests.cpp -- guard for the bug kind "a key that clashes with nothing works only while one panel
+// has focus", for the keys of the clip editors (KeyScope::visibleEditor in ShortcutScope.cpp): each one runs on the
+// open editor from every keyboard focus region of a real MainComponent while that editor is on screen, moves the
+// keyboard into it, and changes nothing while it is hidden. Keys go through the window as the operating system delivers
+// them (RealKeyDelivery.h). GlobalKeySweepTests.cpp is the same guard for the global keys.
+//
+// A region may keep a chord for itself (Shift+Up on a volume control). Such a pair is listed in kFocusedAreaWins with
+// its reason, and the list may only shrink: a pair that runs after all fails too.
+#include "../../TestWait.h"
+#include "../PianoRoll/PianoRollTestHelpers.h"
+#include "KeyboardReachFixture.h"
+#include "KeyboardSweepShell.h"
+#include "Music/MusicalScale.h"
+#include "RealKeyDelivery.h"
+#include "ShortcutManager/ShortcutScope.h"
+#include "UI/Chrome/Toast/ToastComponent.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/AppShortcutRelay.h"
+#include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/Layout/FocusStepWithin.h"
+#include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
+#include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorSelection.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
+#include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
+#include <gtest/gtest.h>
+#include <map>
+
+using namespace synth::test::keyboard_sweep;
+using namespace synth::test::real_keys;
+using Tab = synth::ui::BottomDockComponent::Tab;
+using synth::KeyOwner;
+
+namespace {
+
+struct AreaWins {
+    const char* landing; // "<region id> / <control>" as the sweep prints it
+    const char* action;
+};
+
+const std::vector<AreaWins> kFocusedAreaWins = {
+    // Shift+Up and Shift+Down extend the track selection from a focused row.
+    {"track header / TimelineTrackHeaderComponent 'Audio #'", "timelineClipGainUp"},
+    {"track header / TimelineTrackHeaderComponent 'Audio #'", "timelineClipGainDown"},
+    {"track header / TimelineTrackHeaderComponent 'Track #'", "timelineClipGainUp"},
+    {"track header / TimelineTrackHeaderComponent 'Track #'", "timelineClipGainDown"},
+    // Cmd+Up goes to the mixer's own top bar.
+    {"mixer / MixerPanelComponent 'Mixer'", "timelineClipPitchUp"},
+};
+
+synth::ui::ToastComponent* findToast(MainComponent& mc) {
+    for (auto* child : mc.getChildren())
+        if (auto* toast = dynamic_cast<synth::ui::ToastComponent*>(child))
+            return toast;
+    return nullptr;
+}
+
+juce::TextEditor* showingTextField(juce::Component& root) {
+    for (auto* child : root.getChildren()) {
+        if (auto* field = dynamic_cast<juce::TextEditor*>(child);
+            field != nullptr && field->isShowing() && field->isEnabled() && !field->isReadOnly())
+            return field;
+        if (auto* found = showingTextField(*child))
+            return found;
+    }
+    return nullptr;
+}
+
+class VisibleEditorKeySweep : public KeyboardDesktopShell {
+protected:
+    void SetUp() override {
+        KeyboardDesktopShell::SetUp();
+        if (mc_ == nullptr)
+            return;
+        auto& shortcuts = mc_->getShortcutManager();
+        int spare = 0;
+        for (const auto& action : actions()) {
+            saved_[action] = shortcuts.getBinding(action);
+            if (!saved_[action].isValid()) // the unbound verbs get chords nothing else has
+                shortcuts.setBinding(action, juce::KeyPress('1' + spare++, kSpareMods, 0));
+            const auto bound = keyOf(action);
+            if (!saved_[action].isValid())
+                EXPECT_EQ(shortcuts.getActionsForKeyPress(bound).size(), 1) << action;
+            EXPECT_EQ(synth::visibleEditorActionsForKey(shortcuts, bound), juce::StringArray(action))
+                << action << " shares its chord inside the scope";
+        }
+        EXPECT_GE(spare, 6) << "the unbound verbs";
+        auto& doc = mc_->getTimelineDoc();
+        for (const auto& track : doc.getTracks())
+            (track.kind == synth::TrackKind::Midi ? midiTrack_ : audioTrack_) = track.id;
+        auto& process = panel().getClipLaneArea().clipProcess();
+        process.onReversePart = [this](const auto&, const auto&) { ++partJobs_; };
+        process.onNormalizePart = [this](const auto&, const auto&) { ++partJobs_; };
+        mc_->showBottomDockTab(Tab::Timeline);
+        mc_->resized();
+    }
+    void TearDown() override {
+        if (mc_ != nullptr)
+            for (const auto& [action, key] : saved_)
+                mc_->getShortcutManager().setBinding(action, key);
+        KeyboardDesktopShell::TearDown();
+    }
+
+    static juce::StringArray actions(KeyOwner owner = KeyOwner::none) {
+        juce::StringArray out;
+        for (const auto& action : synth::taggedSurfaceActions())
+            if (const auto scope = synth::shortcutScopeOf(action);
+                scope->scope == synth::KeyScope::visibleEditor && (owner == KeyOwner::none || scope->owner == owner))
+                out.add(action);
+        return out;
+    }
+
+    synth::ui::TimelinePanelComponent& panel() { return mc_->getTimelinePanel(); }
+    synth::ui::PianoRollComponent& roll() { return panel().getPianoRoll(); }
+    juce::Component& editor(KeyOwner owner) {
+        return owner == KeyOwner::pianoRoll ? static_cast<juce::Component&>(roll()) : panel().getAudioClipEditor();
+    }
+    juce::KeyPress keyOf(const juce::String& action) { return asTyped(mc_->getShortcutManager().getBinding(action)); }
+
+    // A fresh clip open in its editor, with something in it for every key of that editor to change.
+    void openFresh(KeyOwner owner) {
+        auto& doc = mc_->getTimelineDoc();
+        if (clip_.isValid()) {
+            panel().closePianoRoll();
+            panel().closeAudioClipEditor();
+            for (const auto trackId : {midiTrack_, audioTrack_})
+                while (!doc.getTrack(trackId)->clips.empty())
+                    doc.removeClip(doc.getTrack(trackId)->clips.front().id);
+        }
+        const bool midi = owner == KeyOwner::pianoRoll;
+        clip_ = doc.addClip(midi ? midiTrack_ : audioTrack_, 0.0, 8.0, "Clip");
+        if (midi) {
+            // Off the grid, out of the key, doubled and overlapping.
+            for (const auto& [start, pitch, length] : {std::tuple{0.1, 61, 0.3}, std::tuple{0.1, 61, 0.3},
+                                                       std::tuple{0.2, 61, 0.3}, std::tuple{2.6, 64, 0.3}}) {
+                synth::MidiNote note;
+                note.startBeat = start;
+                note.pitch = pitch;
+                note.lengthBeats = length;
+                doc.addNote(clip_, note);
+            }
+            doc.setClipScale(clip_, synth::makeScaleFromMask(0, 0x0AB5, "Major"), true);
+            panel().openPianoRoll(clip_);
+        } else {
+            doc.setClipAsset(clip_, "Audio/tone.wav", 0.0);
+            doc.setClipFades(clip_, 2.0, 2.0);
+            panel().openAudioClipEditor(clip_);
+            panel().getAudioClipEditor().selection().extendFrom(2.0, 4.0);
+        }
+        panel().setSnapValue(synth::ui::TimelineViewState::Snap::Quarter);
+        partJobs_ = 0;
+        mc_->resized();
+        synth::test::flushMessageQueue();
+        ASSERT_TRUE(midi ? roll().isOpen() : panel().getAudioClipEditor().isOpen());
+    }
+
+    // JUCE closes a menu by itself in a process that is not in front, as on the Windows CI machine.
+    static bool menusStayOpen() {
+#if JUCE_WINDOWS
+        return juce::Process::isForegroundProcess();
+#else
+        return true;
+#endif
+    }
+
+    // Everything the keys can change, as text.
+    juce::String content() {
+        juce::String out;
+        out << "jobs " << partJobs_;
+        for (const auto& track : mc_->getTimelineDoc().getTracks())
+            for (const auto& clip : track.clips) {
+                out << " | " << clip.startBeat << "+" << clip.lengthBeats << " gain " << clip.gainDb << " fades "
+                    << clip.fadeInBeats << "," << clip.fadeOutBeats << " pitch " << clip.pitchSemitones;
+                for (const auto& n : clip.notes)
+                    out << " (" << n.startBeat << "," << n.pitch << "," << n.lengthBeats << "," << n.velocity << ")";
+            }
+        return out;
+    }
+
+    // Presses `action` from `from`: whether it changed the clip or opened a menu, leaving no menu open.
+    bool runs(juce::Component& from, const juce::String& action, Delivery& delivery) {
+        const auto before = content();
+        const DesktopWatch watch;
+        delivery = deliver(from, keyOf(action));
+        const bool opensMenu = action == "pianoRollQuantiseGroove" || action == "pianoRollMidiFunctions";
+        const bool menu = !watch.opened().empty() || (opensMenu && delivery.handled && !menusStayOpen());
+        closeMenus();
+        return menu || content() != before;
+    }
+
+    // Where the keys of each region land first, the track headers and the ruler, all outside the open editor.
+    std::vector<std::pair<std::string, juce::Component*>> landings(KeyOwner owner) {
+        std::vector<std::pair<std::string, juce::Component*>> found;
+        const auto& registry = mc_->getFocusRegionsForTest();
+        for (const auto& region : openRegions()) {
+            auto* landing = region.root->getWantsKeyboardFocus() ? region.root : nullptr;
+            for (auto* c : synth::ui::focusableDescendants(*region.root))
+                if (const auto* own = registry.regionContaining(c); landing == nullptr && own != nullptr &&
+                                                                    own->id == region.id &&
+                                                                    dynamic_cast<juce::TextEditor*>(c) == nullptr)
+                    landing = c;
+            if (landing != nullptr && landing != &editor(owner) && !editor(owner).isParentOf(landing))
+                found.emplace_back(region.id.toStdString(), landing);
+        }
+        for (int i = 0; i < panel().getTrackHeaderCount(); ++i)
+            found.emplace_back("track header", panel().getTrackHeaderAt(i));
+        found.emplace_back("timeline panel", &panel());
+        return found;
+    }
+
+    // Collapses the dock and waits for its slide to end: until then the editor is still on screen.
+    void collapseDock() {
+        mc_->toggleBottomPanelFromShortcut();
+        ASSERT_FALSE(mc_->isBottomDockConfiguredVisible());
+        ASSERT_TRUE(synth::test::waitUntil([this] { return !mc_->getBottomDock().isTimelineShowing(); }));
+    }
+
+    void sweep(Tab mainView, KeyOwner owner) {
+        mc_->setMainViewForTest(mainView);
+        if (mainView != Tab::Timeline)
+            mc_->showBottomDockTab(Tab::Timeline);
+        openFresh(owner);
+        ASSERT_TRUE(mc_->getBottomDock().isTimelineShowing());
+        size_t from = 0;
+        const auto count = landings(owner).size();
+        for (; from < count; ++from)
+            for (const auto& action : actions(owner)) {
+                openFresh(owner);
+                const auto places = landings(owner); // the regions rebuild as clips come and go
+                ASSERT_LT(from, places.size());
+                const auto& [region, control] = places[from];
+                if (mainView != Tab::Timeline) // opening every region left another dock tab in front
+                    mc_->showBottomDockTab(Tab::Timeline);
+                mc_->resized();
+                synth::test::flushMessageQueue();
+                ASSERT_TRUE(mc_->getBottomDock().isTimelineShowing());
+                if (!control->isShowing())
+                    break; // a dock tab the editor covers
+                const auto name = region + " / " + describe(*control);
+                if (!takeFocus(*control)) {
+                    unfocusable_.insert(name);
+                    break;
+                }
+                Delivery delivery;
+                const bool ran = runs(*control, action, delivery);
+                const bool areaWins =
+                    std::any_of(kFocusedAreaWins.begin(), kFocusedAreaWins.end(),
+                                [&](const AreaWins& w) { return name == w.landing && action == w.action; });
+                EXPECT_NE(ran, areaWins) << name << ": " << action << " in main view " << (int)mainView << ", taken by "
+                                         << (delivery.handledBy != nullptr ? describe(*delivery.handledBy) : "nothing");
+                if (ran) {
+                    EXPECT_TRUE(editor(owner).hasKeyboardFocus(true)) << name << ": " << action << " left focus behind";
+                    pressedFrom_.insert(name);
+                }
+            }
+    }
+
+    // A region skipped in one main view must have run its keys in another.
+    void expectEveryRegionRan() {
+        for (const std::string region : {"toolbar", "library", "canvas", "canvasToolbar", "aiPanel", "mixer",
+                                         "midiRemote", "dockTabs", "track header", "timeline panel"})
+            EXPECT_TRUE(std::any_of(pressedFrom_.begin(), pressedFrom_.end(),
+                                    [&](const auto& name) { return name.rfind(region + " / ", 0) == 0; }))
+                << "no key ran from " << region;
+    }
+
+    static constexpr int kSpareMods =
+        juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier;
+    std::map<juce::String, juce::KeyPress> saved_;
+    std::set<std::string> pressedFrom_, unfocusable_;
+    synth::TrackId midiTrack_, audioTrack_;
+    synth::ClipId clip_;
+    int partJobs_ = 0;
+};
+
+} // namespace
+
+// Regression test for FRO3428: Q, Shift+Q and the other keys of the piano roll acted only with the keyboard inside it.
+TEST_F(VisibleEditorKeySweep, EveryPianoRollKeyRunsFromEveryRegionAndMovesTheKeyboardToTheRoll) {
+    for (const Tab view : {Tab::Canvas, Tab::Timeline, Tab::Mixer})
+        sweep(view, KeyOwner::pianoRoll);
+    for (const auto& name : unfocusable_)
+        std::cout << "could not take focus: " << name << "\n";
+    expectEveryRegionRan();
+}
+
+TEST_F(VisibleEditorKeySweep, EveryAudioClipEditorKeyRunsFromEveryRegionAndMovesTheKeyboardToTheEditor) {
+    for (const Tab view : {Tab::Canvas, Tab::Timeline, Tab::Mixer})
+        sweep(view, KeyOwner::audioClipEditor);
+    expectEveryRegionRan();
+}
+
+// Closed, behind a collapsed dock, or behind another dock tab: the key is let go, silently, and nothing moves.
+TEST_F(VisibleEditorKeySweep, WithTheEditorHiddenEveryKeyIsLetGoAndChangesNothing) {
+    auto* toast = findToast(*mc_);
+    ASSERT_NE(toast, nullptr);
+    mc_->setMainViewForTest(Tab::Canvas);
+    enum Hidden { Closed, Collapsed, OtherTab };
+    for (const auto owner : {KeyOwner::pianoRoll, KeyOwner::audioClipEditor})
+        for (const auto hidden : {Closed, Collapsed, OtherTab}) {
+            mc_->showBottomDockTab(Tab::Timeline);
+            openFresh(owner);
+            // The lanes answer the audio keys too: a selected clip must not be edited from the canvas.
+            panel().getClipSelection().setSelection({clip_});
+            if (hidden == Closed) {
+                panel().closePianoRoll();
+                panel().closeAudioClipEditor();
+            } else if (hidden == Collapsed) {
+                collapseDock();
+            } else {
+                mc_->getBottomDock().setActiveTab(Tab::Mixer);
+            }
+            mc_->resized();
+            ASSERT_EQ(mc_->getBottomDock().isTimelineShowing(), hidden == Closed);
+            ASSERT_TRUE(takeFocus(mc_->getGraphEditor()));
+            for (const auto& action : actions(owner)) {
+                toast->dismissNow();
+                Delivery delivery;
+                EXPECT_FALSE(runs(mc_->getGraphEditor(), action, delivery)) << action << ", hidden way " << hidden;
+                EXPECT_FALSE(delivery.handled) << action << " was swallowed, hidden way " << hidden;
+                EXPECT_FALSE(toast->isToastShown()) << action << ", hidden way " << hidden;
+                EXPECT_TRUE(mc_->getGraphEditor().hasKeyboardFocus(true)) << action << " moved the keyboard";
+            }
+        }
+}
+
+// The dock collapses with the keyboard inside the roll: the keys that follow must not reach the hidden notes.
+TEST_F(VisibleEditorKeySweep, CollapsingTheDockWithTheKeyboardInTheRollStopsItsKeys) {
+    mc_->setMainViewForTest(Tab::Canvas);
+    mc_->showBottomDockTab(Tab::Timeline);
+    openFresh(KeyOwner::pianoRoll);
+    ASSERT_TRUE(takeFocus(roll()));
+    collapseDock();
+    for (const auto& action : actions(KeyOwner::pianoRoll)) {
+        Delivery delivery;
+        EXPECT_FALSE(runs(*mc_, action, delivery)) << action;
+    }
+}
+
+// Regression test for FRO3428: Shift+Q from a track header. The menu opens with its first row lit, so Right goes into
+// Swing and Return takes its first choice; opened by a click it has no row lit, and the same two keys do nothing.
+TEST_F(VisibleEditorKeySweep, ShiftQFromATrackHeaderOpensTheGrooveMenuWithItsFirstRowLitAndAClickDoesNot) {
+    if (!menusStayOpen())
+        GTEST_SKIP() << "menus close by themselves here";
+    openFresh(KeyOwner::pianoRoll);
+    const juce::KeyPress right(juce::KeyPress::rightKey);
+    auto* header = panel().getTrackHeaderAt(0);
+    ASSERT_NE(header, nullptr);
+    ASSERT_TRUE(takeFocus(*header));
+    const auto before = content();
+    const DesktopWatch watch;
+    deliver(*header, keyOf("pianoRollQuantiseGroove"));
+    ASSERT_EQ(watch.opened().size(), 1u);
+    deliver(*header, right);
+    EXPECT_EQ(watch.opened().size(), 2u) << "Right opens the lit row's submenu";
+    deliver(*header, kReturn);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return content() != before; })) << "the first swing choice";
+    closeMenus();
+    EXPECT_TRUE(roll().hasKeyboardFocus(true));
+
+    openFresh(KeyOwner::pianoRoll);
+    const auto untouched = content();
+    const DesktopWatch clickWatch;
+    const auto chip =
+        roll().getHeaderChipBounds(synth::ui::PianoRollComponent::HeaderButtonId::Groove).getCentre().toFloat();
+    roll().mouseDown(leftClick(roll(), chip));
+    synth::test::flushMessageQueue();
+    ASSERT_EQ(clickWatch.opened().size(), 1u);
+    deliver(roll(), right);
+    EXPECT_EQ(clickWatch.opened().size(), 1u) << "a menu opened by a click lights nothing";
+    closeMenus();
+    EXPECT_EQ(content(), untouched);
+}
+
+// Every row of the MIDI functions menu runs an edit: Return right after the key takes the first one that can run.
+TEST_F(VisibleEditorKeySweep, ShiftFFromATrackHeaderLightsTheFirstFunction) {
+    if (!menusStayOpen())
+        GTEST_SKIP() << "menus close by themselves here";
+    openFresh(KeyOwner::pianoRoll);
+    auto* header = panel().getTrackHeaderAt(0);
+    ASSERT_TRUE(takeFocus(*header));
+    const auto before = content();
+    deliver(*header, keyOf("pianoRollMidiFunctions"));
+    deliver(*header, kReturn);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return content() != before; }));
+    closeMenus();
+}
+
+TEST_F(VisibleEditorKeySweep, ATextFieldStillTypesTheLetter) {
+    openFresh(KeyOwner::pianoRoll);
+    if (!mc_->isAiPanelConfiguredVisible())
+        mc_->simulateToggleAiPanelClick();
+    mc_->resized();
+    auto* field = showingTextField(*mc_);
+    ASSERT_NE(field, nullptr);
+    ASSERT_TRUE(takeFocus(*field));
+    field->clear();
+    const auto before = content();
+    deliver(*field, keyOf("pianoRollQuantise"));
+    EXPECT_EQ(field->getText(), "q");
+    EXPECT_EQ(content(), before);
+    EXPECT_TRUE(field->hasKeyboardFocus(true));
+}
+
+// A tool window passes the key on only while the editor is on screen; hidden, it stays unhandled in that window.
+TEST_F(VisibleEditorKeySweep, AToolWindowRelaysTheKeyOnlyWhileTheEditorIsOnScreen) {
+    mc_->setMainViewForTest(Tab::Canvas);
+    mc_->showBottomDockTab(Tab::Timeline);
+    openFresh(KeyOwner::pianoRoll);
+    ASSERT_TRUE(takeFocus(mc_->getGraphEditor()));
+    auto relay = synth::ui::makeAppShortcutRelay(&mc_->getGraphEditor());
+    const auto q = keyOf("pianoRollQuantise");
+    auto before = content();
+    EXPECT_TRUE(relay(q));
+    synth::test::flushMessageQueue();
+    EXPECT_NE(content(), before);
+    EXPECT_FALSE(relay(keyOf("timelineClipPitchUp"))) << "the audio editor is not the one open";
+
+    openFresh(KeyOwner::pianoRoll);
+    collapseDock();
+    before = content();
+    EXPECT_FALSE(relay(q)) << "the window would swallow a key nobody acts on";
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(content(), before);
+}
+
+// The timeline in a window of its own counts as on screen, whatever the dock shows.
+TEST_F(VisibleEditorKeySweep, TheKeyReachesTheRollInADetachedTimelineWindow) {
+    const synth::test::PersistedKeysGuard keep(juce::StringArray{"detachedPanelBothPlaces"});
+    mc_->setMainViewForTest(Tab::Canvas);
+    mc_->showBottomDockTab(Tab::Timeline);
+    openFresh(KeyOwner::pianoRoll);
+    auto* detach = mc_->getBottomDock().getDetachIcon(Tab::Timeline);
+    ASSERT_NE(detach, nullptr);
+    detach->onClick();
+    synth::test::flushMessageQueue();
+    ASSERT_TRUE(mc_->getBottomDock().getTimelineHost().isDetached());
+    ASSERT_TRUE(roll().isOpen());
+    const auto before = content();
+    EXPECT_TRUE(mc_->keyPressed(keyOf("pianoRollQuantise")));
+    EXPECT_NE(content(), before);
+    mc_->getBottomDock().getTimelineHost().getDetachedWindowForTest()->closeButtonPressed();
+    synth::test::flushMessageQueue();
+}
+
+// The drum machine has none of these keys: with it open they are let go, never sent to the closed roll.
+TEST_F(VisibleEditorKeySweep, WithTheDrumMachineShowingTheKeysAreLetGo) {
+    openFresh(KeyOwner::pianoRoll);
+    panel().closePianoRoll();
+    panel().openDrumMachine(clip_);
+    mc_->resized();
+    ASSERT_TRUE(panel().clipEditorOpen());
+    auto* header = panel().getTrackHeaderAt(0);
+    for (const auto& action : actions(KeyOwner::pianoRoll)) {
+        ASSERT_TRUE(takeFocus(*header));
+        Delivery delivery;
+        EXPECT_FALSE(runs(*header, action, delivery)) << action;
+        EXPECT_FALSE(delivery.handled) << action;
+    }
+    panel().closeDrumMachine();
+}
+
+// A key with nothing to act on says why inside the editor, from a header as from the editor itself.
+TEST_F(VisibleEditorKeySweep, AKeyWithNothingToActOnSaysWhy) {
+    openFresh(KeyOwner::pianoRoll);
+    auto* header = panel().getTrackHeaderAt(0);
+    const auto said = [&](const juce::String& action) {
+        takeFocus(*header);
+        const auto before = content();
+        const auto delivery = deliver(*header, keyOf(action));
+        EXPECT_TRUE(delivery.handled) << action;
+        EXPECT_EQ(content(), before) << action;
+        return roll().getFixes().noteText();
+    };
+    mc_->getTimelineDoc().setClipScale(clip_, std::nullopt, false);
+    EXPECT_TRUE(said("pianoRollQuantisePitches").contains("No key set"));
+    panel().setSnapValue(synth::ui::TimelineViewState::Snap::Off);
+    for (const char* action : {"pianoRollQuantise", "pianoRollQuantiseLength", "pianoRollQuantiseGroove"})
+        EXPECT_TRUE(said(action).contains("The grid is off")) << action;
+    panel().setSnapValue(synth::ui::TimelineViewState::Snap::Quarter);
+
+    auto& doc = mc_->getTimelineDoc();
+    const auto notes = doc.getClip(clip_)->notes;
+    for (const auto& note : notes)
+        doc.removeNote(note.id);
+    for (const auto& action : actions(KeyOwner::pianoRoll))
+        EXPECT_TRUE(said(action).contains("No notes")) << action;
+
+    openFresh(KeyOwner::audioClipEditor);
+    panel().getAudioClipEditor().selection().clear();
+    auto* toast = findToast(*mc_);
+    ASSERT_NE(toast, nullptr);
+    for (const char* action : {"timelineClipReverse", "timelineClipNormalize", "timelineClipKeepSelection"}) {
+        toast->dismissNow();
+        takeFocus(*header);
+        deliver(*header, keyOf(action));
+        toast->finishMotionForTest();
+        EXPECT_TRUE(toast->isToastShown() && toast->getMessageForTest() == "Select a part of the audio first")
+            << action;
+    }
+}

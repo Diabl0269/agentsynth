@@ -36,11 +36,10 @@ steps:
   - mark: {check: 1, name: swing-60}
   - key: {keys: cmd+z}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
-  # Check 2: Timing drift 100% opened with Shift+Q.
+  # Check 2: Timing drift 100% opened with Shift+Q, which lights the first row.
   - click: {id: timelinePianoRoll, x: 800, y: 9}
   - key: {keys: "shift+q", target: timelinePianoRoll}
   - wait: {settleMs: 400}
-  - key: {keys: down}
   - key: {keys: down}
   - key: {keys: right}
   - key: {keys: down}

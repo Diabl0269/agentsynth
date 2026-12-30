@@ -274,7 +274,8 @@ the playhead's local client all include it, and opening any editor closes the ot
   - **Reverse and Normalize on the part** (`AudioClipEditorPartEdits.cpp`) cut at both edges and do the clip menu's own
     [Reverse and Normalize](#reverse-and-normalize) to the pieces inside, each piece by itself (a part over two pieces
     reverses each in place; their order stays). Their keys, Shift+Opt+R and Shift+Opt+N, act on the part while there is
-    one, from the waveform and the strip. The cut and the change are **one undo step**; the audio is read first, so a
+    one, from the waveform, the strip and any other focus while the editor is on screen
+    ([where a key acts](../control/shortcuts-key-scope.md)); with no part selected a message asks for one. The cut and the change are **one undo step**; the audio is read first, so a
     refusal (silent, missing file, over five minutes) cuts nothing and shows the lanes' message. The same part **stays
     selected** with the strip up, to hear it, undo it or apply the other. Both are greyed over a gap. The waveform
     cross-fades to its new shape as after a cut, and again on undo. A reversed part gets the short edge fades of

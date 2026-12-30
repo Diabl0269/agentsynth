@@ -446,6 +446,18 @@ void PianoRollFixes::say(const juce::String& text) {
     startTimer(kNoteMs);
 }
 
+void PianoRollFixes::sayWhyNothingHappened(Needs needs) {
+    const auto* open = clip();
+    if (open == nullptr)
+        return;
+    if (open->notes.empty())
+        say("No notes in this clip yet");
+    else if (needs == Needs::Key)
+        say("No key set: pick a song key or this clip's own");
+    else if (needs == Needs::Grid)
+        say("The grid is off: pick a grid size first");
+}
+
 void PianoRollFixes::timerCallback() {
     stopTimer();
     note_.hide();
