@@ -329,13 +329,13 @@ TEST_F(EqCardCompare, AnotherProjectWithTheListOpenIsClean) {
 TEST(EqCardCompareMotion, TheCountIsCoveredByTheEdgeRatherThanDropped) {
     juce::ScopedJuceInitialiser_GUI gui;
     const auto drawn = [](const juce::String& text, int width) {
-        EqLineButton button("compare", EqLineButton::Style::Filled);
+        synth::ui::EqLineButton button("compare", synth::ui::EqLineButton::Style::Filled);
         button.setCompact();
         button.setButtonText(text);
         button.setBounds(0, 0, width, 22);
         return button.createComponentSnapshot(button.getLocalBounds());
     };
-    EqLineButton full("compare", EqLineButton::Style::Filled);
+    synth::ui::EqLineButton full("compare", synth::ui::EqLineButton::Style::Filled);
     full.setCompact();
     full.setButtonText("Compare 2");
     const int narrow = full.idealWidth() - 3; // on its way there: the digit does not quite fit yet
@@ -349,6 +349,6 @@ TEST(EqCardCompareMotion, TheCountIsCoveredByTheEdgeRatherThanDropped) {
 }
 
 TEST(EqCardCompareMotion, AStalledTickStillLeavesMostOfTheFadeToRun) {
-    EXPECT_LT(EQCompareLayer::tickMs(900.0), 0.25 * 160.0);
-    EXPECT_DOUBLE_EQ(EQCompareLayer::tickMs(16.0), 16.0);
+    EXPECT_LT(synth::ui::EQCompareLayer::tickMs(900.0), 0.25 * 160.0);
+    EXPECT_DOUBLE_EQ(synth::ui::EQCompareLayer::tickMs(16.0), 16.0);
 }
