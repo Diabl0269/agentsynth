@@ -1,6 +1,7 @@
 // MorphVoiceCursors.cpp -- note spotting, shape choice and glide for the per-note modes.
 #include "MorphVoiceCursors.h"
 #include <cmath>
+#include <utility>
 
 namespace synth {
 
@@ -36,14 +37,45 @@ int MorphVoiceCursors::shapeByPitch(int note, int count, const int* orderByX) no
     return orderByX != nullptr ? orderByX[band] : band;
 }
 
-/** The Filter sees no gate and no MIDI, only each voice's Pitch (Hz) and audio. A note starts when:
+void MorphVoiceCursors::letGo(Voice& v) noexcept {
+    v.shape = -1;
+    v.startX = v.x;
+    v.startY = v.y;
+    v.startZ = v.z;
+    v.startExtra = v.extra;
+    v.elapsed = 0.0;
+}
+
+void MorphVoiceCursors::remapShapes(const int* movedTo, int count) noexcept {
+    for (auto& v : voices_) {
+        if (v.shape < 0)
+            continue;
+        const int now = v.shape < count ? movedTo[v.shape] : -1;
+        if (now >= 0)
+            v.shape = now;
+        else
+            letGo(v);
+    }
+}
+
+void MorphVoiceCursors::glideToShared() noexcept {
+    for (auto& v : voices_)
+        letGo(v);
+}
+
+/** No MIDI here, only each voice's Pitch (Hz) and its audio or its gate. A note starts when:
     - the pitch settles (moves less than kStableSemitones across the block) more than kNewNoteSemitones away
       from the note's pitch, or
     - the audio comes back after a silent block; this waits for the pitch to settle when there is one, so a
       Poly MIDI note (whose pitch glides for 5 ms while its sound starts) counts once, with its final pitch.
-    A repeat of the same note on the same voice into a filter whose input never falls silent is not seen. */
+    A repeat of the same note on the same voice into a module whose input never falls silent is not seen, unless there
+    is a gate: then its rise takes the place of the audio coming back. A pitch that moves while the gate is still down
+    belongs to the note that gate is about to start, so that rise does not start a second one. */
 bool MorphVoiceCursors::detectNote(Voice& v, const VoiceInput& in, int& note) noexcept {
-    if (in.audible && !v.wasAudible)
+    if (in.hasGate) {
+        if (in.gateRose && !std::exchange(v.startedByPitch, false))
+            v.pendingOnset = true;
+    } else if (in.audible && !v.wasAudible)
         v.pendingOnset = true;
     v.wasAudible = in.audible;
 
@@ -57,6 +89,8 @@ bool MorphVoiceCursors::detectNote(Voice& v, const VoiceInput& in, int& note) no
     const bool fire = moved || (v.pendingOnset && (stable || !hasPitch));
     if (!fire)
         return false;
+    if (in.hasGate && !in.gateRose && !in.gateHigh && !v.pendingOnset)
+        v.startedByPitch = true;
     v.pendingOnset = false;
     if (stable)
         v.noteHz = in.pitchEndHz;
@@ -112,6 +146,7 @@ void MorphVoiceCursors::update(const VoiceInput* in, int numVoices, int numSampl
                 v.extra = sharedExtra;
             }
             v.shape = pickShape(v, note, settings, map);
+            v.note = note;
             v.startX = v.x;
             v.startY = v.y;
             v.startZ = v.z;

@@ -294,7 +294,9 @@ Pitch cable: wire a Pitch source (like Poly MIDI) to the Filter's Pitch input. A
 By pitch, Pitch uncabled, and no source to take it from, or the cable was removed later). A mono Oscillator with no
 Pitch cable is such a case: its pitch jack is an input, it sends no pitch on, and its audio holds none. The line fades in and out and follows the cabling at 10 Hz.
 
-**How a note is spotted.** The Filter has no gate input and takes no MIDI; it sees each voice's Pitch (ch19-26; ch19 alone in mono)
+**How a note is spotted.** The spotting, the choice of shape and the glide are `MorphVoiceCursors`
+(`Source/Modules/Shapes/`), shared with [module snapshots](snapshots.md), where a module's Gate input can start a
+note too. The Filter has no gate input and takes no MIDI; it sees each voice's Pitch (ch19-26; ch19 alone in mono)
 and audio. A voice starts a new note when its pitch settles (moves less than 0.1 semitone across a block) more
 than half a semitone away from its current note's pitch, or when its audio returns after a silent block (below
 about -80 dBFS on both legs). An audio return with a pitch still moving waits for the pitch to settle, so a

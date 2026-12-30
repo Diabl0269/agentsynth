@@ -19,6 +19,9 @@ public:
         float pitchStartHz = 0.0f; // the voice's Pitch at the block's first sample (<= 0: no pitch)
         float pitchEndHz = 0.0f;   // ... and at its last
         bool audible = false;      // the voice's input carries sound this block
+        bool hasGate = false;      // the voice's notes start with a gate, not with its sound coming back
+        bool gateRose = false;     // the gate rose in this block
+        bool gateHigh = false;     // the gate is up at the block's end
     };
 
     /** The shape positions the cursors aim at; `orderByX` lists shape indices left to right. */
@@ -48,6 +51,12 @@ public:
                 float sharedX, float sharedY, float sharedZ = 0.5f,
                 const ExtraValues& sharedExtra = {0.5f, 0.5f, 0.5f}) noexcept;
 
+    /** Audio thread. The shapes were reordered or some went: shape i is now `movedTo[i]`, or gone (-1). A voice whose
+     *  shape is gone glides to the shared cursor. */
+    void remapShapes(const int* movedTo, int count) noexcept;
+    /** Audio thread. Every held note lets go of its shape and glides to the shared cursor. */
+    void glideToShared() noexcept;
+
     /** True once voice `v` has had a note since the last reset(). */
     bool isEngaged(int v) const noexcept { return voices_[(size_t)v].engaged; }
     /** True when voice `v` started a note in the last update(). */
@@ -61,6 +70,8 @@ public:
     const ExtraValues& getExtra(int v) const noexcept { return voices_[(size_t)v].extra; }
     /** The shape voice `v`'s current note aims at, or -1 for the shared cursor. */
     int getShape(int v) const noexcept { return voices_[(size_t)v].shape; }
+    /** The MIDI note voice `v` plays, or -1 without a pitch. */
+    int getNote(int v) const noexcept { return voices_[(size_t)v].note; }
 
     /** MIDI note nearest `hz` (> 0). */
     static int noteFromHz(float hz) noexcept;
@@ -73,7 +84,9 @@ private:
         bool noteStarted = false;
         bool wasAudible = false;
         bool pendingOnset = false;
-        float noteHz = 0.0f; // the pitch the current note was spotted at
+        bool startedByPitch = false; // the note was spotted by its pitch before its gate rose
+        float noteHz = 0.0f;         // the pitch the current note was spotted at
+        int note = -1;
         int shape = -1;
         float startX = 0.5f, startY = 0.5f;
         float x = 0.5f, y = 0.5f;
@@ -82,6 +95,7 @@ private:
         double elapsed = 0.0; // samples since the note started
     };
 
+    static void letGo(Voice& v) noexcept;
     bool detectNote(Voice& v, const VoiceInput& in, int& note) noexcept;
     int pickShape(const Voice& v, int note, const Settings& settings, const ShapeMap& map) noexcept;
 
