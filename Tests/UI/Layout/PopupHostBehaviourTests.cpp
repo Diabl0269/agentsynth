@@ -6,6 +6,7 @@
 // modes; the frames of the whole open-and-close sequence must rise once and fall once (isUnimodal), which is what a
 // close-and-reopen flicker breaks.
 #include "../../TestWait.h"
+#include "../ModuleViews/AllEqs/FakeEqListProject.h"
 #include "../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "AudioEngine/AudioEngine.h"
 #include "NativeWindowTestGuard.h"
@@ -156,6 +157,7 @@ std::vector<ContentEntry> contentEntries() {
         {"WordReplyBox", [] { return std::make_unique<synth::WordReplyBox>("slow filter sweep", ""); }, nullptr},
         {"EQBandTypeMenu", [] { return std::make_unique<synth::ui::EQBandTypeMenu>(synth::eq::BandType::LowCut, 24); },
          nullptr},
+        {"EqEditPopover", [] { return synth::test::makeEqEditPopover(); }, nullptr},
         {"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, nullptr},
         {"EQComparePopover", [] { return synth::test::makeComparePopover(); }, nullptr},
         {"DrumIdeasPanel", [] { return std::make_unique<DrumIdeasPanel>([] { return DrumIdeasContext{}; }); }, nullptr},

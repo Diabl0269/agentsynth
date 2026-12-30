@@ -436,4 +436,6 @@ bool BottomDockComponent::revealColumnForStrip(juce::AudioProcessorGraph::NodeID
     return mixer_->revealColumn(stripId, true);
 }
 
+void BottomDockComponent::openAllEqs() { getMixerPanel().openAllEqs(); }
+
 } // namespace synth::ui

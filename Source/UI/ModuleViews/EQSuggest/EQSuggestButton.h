@@ -1,7 +1,7 @@
 // EQSuggestButton.h -- the Suggest button of the EQ window's toolbar. docs/layout/visualizers.md#suggesting-bands.
 #pragma once
 
-#include "EQSuggestModel.h"
+#include "EQSuggestState.h"
 #include "UI/Layout/UIAnimation.h"
 
 namespace synth::ui {
@@ -13,8 +13,11 @@ class EQSuggestButton : public juce::Button {
 public:
     EQSuggestButton();
     static int idealWidth();
+    static int compactWidth();
+    /** The icon alone, its words moved into the tooltip. */
+    void setCompact(bool compact);
     /** The words cross-fade when the state changes; the seconds just count. */
-    void show(EQSuggestModel::State state, double heardSeconds);
+    void show(EQSuggestState state, double heardSeconds);
     /** Why pressing it would not work, or empty; true when that changed. */
     bool setBlocked(const juce::String& why);
     juce::String getTooltip() override;
@@ -24,9 +27,10 @@ public:
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
 
 private:
-    EQSuggestModel::State state_ = EQSuggestModel::State::Idle;
+    EQSuggestState state_ = EQSuggestState::Idle;
     juce::String leavingText_;
     juce::String blocked_;
+    bool compact_ = false;
     float words_ = 1.0f; // how far the cross-fade to the button's text has run
     float fill_ = 0.0f, fillTarget_ = 0.0f;
     float waiting_ = 0.0f, dim_ = 0.0f;

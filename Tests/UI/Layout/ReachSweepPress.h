@@ -223,6 +223,10 @@ private:
         // toolkit from a bare container to its first control, which nobody pressed.
         if (f != nullptr && pressed.isParentOf(f))
             return;
+        // The press opened a list in a window of its own (the canvas Add button's), whose search field has the keys
+        // now: no ring in this window went astray. Whether that has happened yet depends on the machine.
+        if (f != nullptr && f->getTopLevelComponent() != &mc_)
+            return;
         if (onPressed != synth::ui::focusMarksShown())
             findings_.add(where, name,
                           onPressed ? "a right press took the keys without a ring"

@@ -3,6 +3,7 @@
 #include "MixerInsertList.h"
 
 #include "AppUndoManager.h"
+#include "MixerChainAdd.h"
 #include "Modules/ModuleBase.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -65,6 +66,7 @@ void MixerInsertList::configure(juce::AudioProcessorGraph& graph, AppUndoManager
     undoManager_ = &undoManager;
     macros_ = &macros;
     graphEditor_ = &graphEditor;
+    endTarget_ = addAtEnd(graph_, chain());
 }
 
 void MixerInsertList::setEntries(const std::vector<synth::MixerInsertEntry>& entries, bool linear,
@@ -85,13 +87,7 @@ void MixerInsertList::setEntries(const std::vector<synth::MixerInsertEntry>& ent
     hasSplits_ = std::any_of(entries_.begin(), entries_.end(), [](const auto& e) { return e.kind == Kind::Split; });
     sourceNodeId_ = sourceNodeId;
     stripNodeId_ = stripNodeId;
-    endAcrossTarget_.reset();
-    for (int i = (int)entries_.size() - 1; i >= 0; --i)
-        if (entries_[(size_t)i].depth == 0) {
-            if (entries_[(size_t)i].kind == Kind::Split)
-                endAcrossTarget_ = afterSplitTarget(i);
-            break;
-        }
+    endTarget_ = addAtEnd(graph_, chain());
     refreshRows();
 }
 
@@ -487,9 +483,11 @@ void MixerInsertList::rebuildRowAccessibilityProxies() {
     }
 }
 
+MixerChain MixerInsertList::chain() const { return {entries_, sourceNodeId_, stripNodeId_, isEditable()}; }
+
 // What a screen reader says for the "+ Insert" row: after a trailing split it says the add goes behind the paths.
 juce::String MixerInsertList::addRowName() const {
-    return endTarget().isAcross() ? "Add an insert after all paths" : "Add an insert";
+    return endTarget_.has_value() && endTarget_->isAcross() ? "Add an insert after all paths" : "Add an insert";
 }
 
 std::vector<juce::String> MixerInsertList::entryKeys() const {
@@ -578,8 +576,7 @@ juce::String MixerInsertList::tooltipAt(juce::Point<int> mouse) const {
                                            "the canvas";
     const int row = rowIndexAt(mouse);
     if (isAddRow(row))
-        return endAcrossTarget_.has_value() && endTarget().isAcross() ? "Add an effect after all paths"
-                                                                      : "Add an effect at the end of this chain";
+        return endTarget_->isAcross() ? "Add an effect after all paths" : "Add an effect at the end of this chain";
     if (const auto* entry = entryForRow(row)) {
         if (entry->kind == Kind::DryPath)
             return "Path " + juce::String(entry->path + 1) + " is wired straight through: click to add an effect to it";

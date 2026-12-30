@@ -1,9 +1,10 @@
 // ModuleComponentEQCard.cpp -- the Parametric EQ card: its layout geometry (namespace eqCard): the curve with its two
 // icon toggles (Show Spectrum, Open EQ Window) in a row above it, the band strip, then the Main lane (the
-// selected band's Freq, Gain and Q) and the Out lane (Mix, Pan, Output), both in ModuleComponentEQBandRow.cpp; the
-// pop-out EQ window, and the undo-gesture wiring for its curve editor.
+// selected band's Freq, Gain and Q) and the Out lane (Mix, Pan, Output), both in ModuleComponentEQBandRow.cpp; opening
+// the All EQs window on it, and the undo-gesture wiring for its curve editor.
 // ModuleComponent is declared in ModuleComponent.h; the rest of its implementation lives in the
 // sibling ModuleComponent*.cpp units next to this one.
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentEQBandRow.h"
@@ -12,11 +13,8 @@
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Layout/AppShortcutRelay.h"
-#include "UI/Layout/OpenedFrom.h"
-#include "UI/Layout/PopupMotion.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
-#include "UI/ModuleViews/EQWindow.h"
 
 namespace eqCard {
 constexpr int kMargin = 12;
@@ -152,52 +150,9 @@ void ModuleComponent::mouseDoubleClick(const juce::MouseEvent& e) {
 }
 
 void ModuleComponent::openEqWindow() {
-    if (eqWindow != nullptr) {
-        eqWindow->toFront(true);
-        return;
-    }
-
-    auto* eqMod = dynamic_cast<ParametricEQModule*>(module);
-    if (eqMod == nullptr)
-        return;
-
-    auto content = std::make_unique<EQWindow>(*eqMod);
-    juce::Component::SafePointer<ModuleComponent> safeThis(this);
-    auto gesture = std::make_shared<AppUndoManager::Gesture>(); // let go with the window if its end never comes
-    content->setGestureCallbacks(
-        [safeThis, gesture] {
-            if (safeThis != nullptr && safeThis->undoManager != nullptr && safeThis->module != nullptr)
-                *gesture = safeThis->undoManager->beginGesture(safeThis->owner.getAudioEngine().getGraph());
-        },
-        [safeThis, gesture] {
-            if (safeThis != nullptr && safeThis->undoManager != nullptr && safeThis->module != nullptr)
-                safeThis->undoManager->endGesture(safeThis->owner.getAudioEngine().getGraph(), *gesture);
-            gesture->reset();
-        });
-
-    content->onAppShortcut = synth::ui::makeAppShortcutRelay(this);
-    synth::ui::setOpenedFrom(*content, this);
-    content->setUndoManager(undoManager);
-    content->setShortcutManager(owner.getCardKeyboard().getShortcutManager());
-    if (auto* source = owner.getCardKeyboard().getEqCompareSource())
-        if (const auto* node = owner.getAudioEngine().getGraph().getNodeForId(getNodeId()))
-            content->compareWith(*source, node->properties["uuid"].toString());
-
-    if (auto& hook = synth::ui::test_hooks::eqWindowHookForTest()) {
-        hook(std::move(content));
-        return;
-    }
-    // A host with no display (a headless runner) cannot open a native window: JUCE's X11 code ends the process there.
-    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
-        return;
-
-    juce::DialogWindow::LaunchOptions options;
-    options.content.setOwned(content.release());
-    options.dialogTitle = module->getName();
-    options.componentToCentreAround = getTopLevelComponent();
-    options.useNativeTitleBar = true;
-    options.resizable = true;
-    eqWindow = synth::ui::PopupMotion::launchDialog(options);
+    auto* node = owner.getAudioEngine().getGraph().getNodeForId(getNodeId());
+    if (dynamic_cast<ParametricEQModule*>(module) != nullptr && node != nullptr)
+        owner.getCardKeyboard().getAllEqs().showEq(synth::AIStateMapper::ensureNodeUuid(node));
 }
 
 void ModuleComponent::driveEqKnobGlideForTest(bool force, double stepMs) {

@@ -7,6 +7,7 @@
 // The registry test at the end holds every file that asks whether focus marks show: it is on a row of the table, or
 // its exemption says why it needs none. A new surface that paints a cursor fails there until it is listed.
 #include "../DrumMachine/DrumMachineGrooveFixture.h"
+#include "../ModuleViews/AllEqs/FakeEqListProject.h"
 #include "../ModuleViews/StepGrid/StepGridCardFixture.h"
 #include "../SourceScan.h"
 #include "PressFocusSweep.h"
@@ -149,6 +150,22 @@ TEST_F(PressFocusSweep, TheDrumGridItsRowNamesAndItsHitLane) {
            [&] { return itemOf(lane.getFocusedHit(), 1, 2); }});
 }
 
+TEST_F(PressFocusSweep, TheRowsOfTheEqList) {
+    using Kind = synth::ui::EqDirectoryRow::Kind;
+    synth::test::FakeEqListProject project;
+    project.add("Kick", Kind::Track, {"kick-eq"});
+    project.add("Bass", Kind::Track, {"bass-eq"});
+    synth::ui::AllEqsTrackList list(project);
+    list.setSize(synth::ui::AllEqsTrackList::kWidth, 300);
+    list.refresh();
+    show(list);
+    sweep({"all EQs row",
+           [&](int i) {
+               return synth::test::press_focus::centreOf(&list.findRow(i == 0 ? "Kick" : "Bass")->getNameButton());
+           },
+           [&] { return list.rowsHaveFocus() ? itemOf<juce::String>(list.getCursor(), "Kick", "Bass") : -1; }});
+}
+
 TEST_F(PressFocusSweep, TheLaneChips) {
     synth::ui::LaneChipRow chips;
     chips.setSize(400, 22);
@@ -277,6 +294,7 @@ const std::vector<Registered> kMarkReaders = {
     {"Mixer/MixerPanelComponent/MixerPanelKeyboard.cpp",
      {"mixer insert row", "mixer send row", "mixer EQ row", "mixer output row"}},
     {"Mixer/MixerZonesPane/MixerZonesRow.cpp", {"mixer channel row", "mixer channel eye"}},
+    {"ModuleViews/AllEqs/EqTrackListRow.cpp", {"all EQs row"}},
     {"ModuleViews/DrumSequencer/DrumPatternRow.cpp", {"drum pattern slot"}},
     {"ModuleViews/EQCompare/EQCompareRow.cpp", {kOwnFocus}},
     {"ModuleViews/ShapeEditor/Formula/HarmonicBars.cpp", {"harmonic bar"}},

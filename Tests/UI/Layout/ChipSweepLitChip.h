@@ -17,6 +17,7 @@ inline int expectLitChipWhole(juce::Component& root, synth::ui::ToolbarButton& c
     const auto box = root.getLocalArea(&chip, chip.getLocalBounds());
     int measured = 0;
     juce::Rectangle<int> unfocused;
+    juce::Colour fillColour;
     for (const auto state : {State::Lit, State::ClickFocused, State::KeyFocused}) {
         SCOPED_TRACE(name(state));
         rest(chip);
@@ -25,7 +26,10 @@ inline int expectLitChipWhole(juce::Component& root, synth::ui::ToolbarButton& c
         chip.setToggleState(true, juce::dontSendNotification);
         synth::ui::ButtonStateEase::stepAllForTest(1.0f);
         const auto image = render(root);
-        const auto fillColour = dominantColour(image, tile.reduced(2));
+        // Read without focus only: once the fill steps in from the ring, a small icon-only tile shows more of the bar
+        // than of its fill.
+        if (state == State::Lit)
+            fillColour = dominantColour(image, tile.reduced(2));
         const auto fillBox = boxOf(image, tile.expanded(1), [&](int x, int y) {
             return channelDiff(image.getPixelAt(x, y), fillColour) <= kLitTolerance;
         });

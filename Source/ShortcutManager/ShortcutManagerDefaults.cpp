@@ -654,6 +654,8 @@ void ShortcutManager::addEqDefaultBindings() {
     bindings["eqAddBand"] = juce::KeyPress('+', none, 0);
     bindings["eqRemoveBand"] = juce::KeyPress(juce::KeyPress::backspaceKey, none, 0);
     bindings["eqDuplicateBand"] = juce::KeyPress('d', juce::ModifierKeys::commandModifier, 0);
+    bindings["allEqsPrevious"] = juce::KeyPress('[', juce::ModifierKeys::commandModifier, 0);
+    bindings["allEqsNext"] = juce::KeyPress(']', juce::ModifierKeys::commandModifier, 0);
 }
 
 void ShortcutManager::addPianoRollDefaultBindings() {

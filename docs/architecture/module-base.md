@@ -162,7 +162,7 @@ translation units, none over 1,000 lines, plus a private `ModuleComponentInterna
 constants/helpers shared by two or more of them. Source layout:
 
 - `ModuleComponent.cpp` — construction/teardown, header/theme helpers, `createControls` (which hands a built-in module's parameter widgets to its `CardBody`)
-- `ModuleComponentEQCard.cpp` — the Parametric EQ card's layout geometry, knob placement, pop-out window, undo-gesture wiring
+- `ModuleComponentEQCard.cpp` — the Parametric EQ card's layout geometry, knob placement, opening the All EQs window, undo-gesture wiring
 - `ModuleComponentAudioDrop.cpp` — Sampler control creation and audio-file drag-and-drop for the Sampler and Wavetable
 - `ModuleComponentWavetable.cpp` — the Wavetable oscillator's card chrome (display, Table selector, load and folder row) and the wavetable load/browse flow; its tabbed controls are card-body layout data
 - `ModuleComponentLayout.cpp` — the generic auto-layout pass (`updateLayout`, `layoutDefaultContent`, macro-port widget sizing); the body's controls are laid out by the card's `CardBody`

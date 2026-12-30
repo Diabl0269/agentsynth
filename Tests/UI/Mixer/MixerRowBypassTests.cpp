@@ -8,12 +8,14 @@
 #include "MixerHeaderTestRig.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Mixer/MixerInsertList/MixerInsertList.h"
 #include "UI/Mixer/MixerSendList.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
@@ -522,6 +524,30 @@ TEST(MixerEqBypassTest, PressingTheButtonOpensNothing) {
     synth::ui::test_hooks::eqWindowHookForTest() = nullptr;
     EXPECT_EQ(opened, 0);
     rig.expectEverythingSays(true);
+}
+
+TEST(MixerEqBypassTest, TheAllEqsWindowOpensFromTheStripAndMovesOnWhenTheEqsRowIsDeleted) {
+    synth::ui::AllEqsHost::setCreatesNativeWindowsForTest(false);
+    {
+        HeaderRig rig;
+        auto& host = rig.mc.getGraphEditor().getCardKeyboard().getAllEqs();
+        const auto eqNode = rig.firstColumn().getEqNodeId();
+        rig.panel().onOpenEqWindow(eqNode);
+        synth::test::flushMessageQueue();
+        ASSERT_NE(host.getWindow(), nullptr);
+        const auto first = rig.mc.getAudioEngine().getGraph().getNodeForId(eqNode)->properties["uuid"].toString();
+        EXPECT_EQ(host.getEditedEq(), first);
+
+        auto& inserts = rig.firstColumn().getInsertList();
+        inserts.removeRow(inserts.rowOfNode(eqNode));
+        synth::test::flushMessageQueue();
+        ASSERT_NE(host.getWindow(), nullptr) << "the other channel's EQ is still there";
+        EXPECT_NE(host.getEditedEq(), first);
+
+        ASSERT_TRUE(rig.mc.getUndoManager().undo()); // it comes back; the window stays where it went
+        EXPECT_NE(host.getEditedEq(), first);
+    }
+    synth::ui::AllEqsHost::setCreatesNativeWindowsForTest(true);
 }
 
 TEST(MixerEqBypassTest, ShiftBTogglesFromTheColumnAndBOnTheEqRow) {

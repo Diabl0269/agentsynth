@@ -8,7 +8,6 @@
 namespace synth::ui {
 
 namespace {
-using State = EQSuggestModel::State;
 constexpr int kPadX = 10;
 constexpr int kIconWidth = 14;
 constexpr int kIconGap = 6;
@@ -48,28 +47,38 @@ EQSuggestButton::EQSuggestButton()
     setWantsKeyboardFocus(true);
     setTooltip(kTip);
     setDescription("Offers a few bands that even out this sound");
-    setButtonText(suggestButtonText(State::Idle, 0.0));
+    setButtonText(suggestButtonText(EQSuggestState::Idle, 0.0));
     setTitle("Suggest");
 }
 
 int EQSuggestButton::idealWidth() {
-    const auto widest =
-        juce::jmax(juce::GlyphArrangement::getStringWidth(buttonFont(), suggestButtonText(State::Waiting, 0.0)),
-                   juce::GlyphArrangement::getStringWidth(buttonFont(), suggestButtonText(State::Listening, 8.0)));
+    const auto widest = juce::jmax(
+        juce::GlyphArrangement::getStringWidth(buttonFont(), suggestButtonText(EQSuggestState::Waiting, 0.0)),
+        juce::GlyphArrangement::getStringWidth(buttonFont(), suggestButtonText(EQSuggestState::Listening, 8.0)));
     return 2 * kPadX + kIconWidth + kIconGap + (int)std::ceil(widest) + 1;
 }
 
-void EQSuggestButton::show(State state, double heardSeconds) {
+int EQSuggestButton::compactWidth() { return 2 * kPadX + kIconWidth; }
+
+void EQSuggestButton::setCompact(bool compact) {
+    if (compact == compact_)
+        return;
+    compact_ = compact;
+    repaint();
+}
+
+void EQSuggestButton::show(EQSuggestState state, double heardSeconds) {
     const auto text = suggestButtonText(state, heardSeconds);
     if (state != state_) {
         leavingText_ = getButtonText();
         words_ = 0.0f;
         state_ = state;
-        setToggleState(state == State::Showing, juce::dontSendNotification);
-        setTitle(state == State::Showing ? juce::String("Suggest, showing a suggestion")
-                                         : suggestButtonText(state, 0.0).upToFirstOccurrenceOf(",", false, false));
+        setToggleState(state == EQSuggestState::Showing, juce::dontSendNotification);
+        setTitle(state == EQSuggestState::Showing
+                     ? juce::String("Suggest, showing a suggestion")
+                     : suggestButtonText(state, 0.0).upToFirstOccurrenceOf(",", false, false));
     }
-    const bool counting = state == State::Listening || state == State::Waiting;
+    const bool counting = state == EQSuggestState::Listening || state == EQSuggestState::Waiting;
     fillTarget_ = counting ? (float)(heardSeconds / EQSuggestMeasure::kWantedSeconds) : 0.0f;
     if (text != getButtonText()) {
         setButtonText(text);
@@ -86,15 +95,18 @@ bool EQSuggestButton::setBlocked(const juce::String& why) {
 }
 
 // While it listens or shows its answer, the hint line says more than the tooltip could, which would cover the seconds.
+// Compact, the words are nowhere else, so it says them.
 juce::String EQSuggestButton::getTooltip() {
-    return state_ == State::Idle ? juce::Button::getTooltip() : juce::String();
+    if (state_ == EQSuggestState::Idle)
+        return juce::Button::getTooltip();
+    return compact_ ? getButtonText() : juce::String();
 }
 
 bool EQSuggestButton::step(double dtMs, bool animate) {
     const float move = animate ? (float)(dtMs / kFadeMs) : 1.0f;
     bool changed = moveTo(words_, 1.0f, move);
     changed = moveTo(fill_, fillTarget_, move) || changed;
-    changed = moveTo(waiting_, state_ == State::Waiting ? 1.0f : 0.0f, move) || changed;
+    changed = moveTo(waiting_, state_ == EQSuggestState::Waiting ? 1.0f : 0.0f, move) || changed;
     changed = moveTo(dim_, blocked_.isEmpty() ? 0.0f : 1.0f, move) || changed;
     if (changed)
         repaint();
@@ -133,11 +145,15 @@ void EQSuggestButton::paintButton(juce::Graphics& g, bool highlighted, bool down
         g.fillPath(dashes);
     }
 
-    const float ink = 1.0f - 0.55f * dim_;
+    const float ink = isEnabled() ? 1.0f - 0.55f * dim_ : 0.45f;
     auto area = getLocalBounds().reduced(kPadX, 0);
     g.setColour(colors.textPrimary.withMultipliedAlpha(ink));
     g.strokePath(suggestIcon(area.removeFromLeft(kIconWidth).toFloat()), juce::PathStrokeType(1.3f));
     area.removeFromLeft(kIconGap);
+    if (compact_) {
+        paintFocusRing(g, getLocalBounds().toFloat(), *this, corner);
+        return;
+    }
     g.setFont(buttonFont());
     const auto draw = [&](const juce::String& text, float alpha) {
         if (alpha <= 0.0f)

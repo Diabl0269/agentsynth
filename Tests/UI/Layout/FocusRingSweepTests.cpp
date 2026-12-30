@@ -42,6 +42,7 @@
 #include "../../TestWait.h"
 #include "../Graph/Snapshots/SnapshotsCardRig.h"
 #include "../Theme/ThemeSweep/ThemeSweepSurfaces.h"
+#include "ChipSweepSupport.h"
 #include "KeyboardReachFixture.h"
 #include "KeyboardSweepShell.h"
 #include "TogglePillInk.h"
@@ -610,6 +611,8 @@ TEST_F(FocusRingSweepShell, EveryFocusableControlOfEveryRegionHasTheSharedRingIn
 class FocusRingSweepDialogs : public KeyboardReachDialogFixture {};
 
 TEST_F(FocusRingSweepDialogs, EveryFocusableControlOfEveryDialogHasTheSharedRingInEveryTheme) {
+    // A dialog is on screen, where a toolbar button's ring fades in; the sweep reads it landed.
+    const chipsweep::AnimationsOff animationsOff;
     SweepFindings findings("focus ring", kKnownDialogGaps);
     Census census;
     for (const auto& surface : dialogSurfaces()) {

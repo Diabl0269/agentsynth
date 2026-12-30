@@ -3,6 +3,7 @@
 #pragma once
 
 #include "EQSuggestMeasure.h"
+#include "EQSuggestState.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "UI/ModuleViews/EQCompare/EQCompareModel.h"
 #include <functional>
@@ -15,7 +16,7 @@ namespace synth::ui {
  *  destruction included. */
 class EQSuggestModel {
 public:
-    enum class State { Idle, Waiting, Listening, Showing };
+    using State = EQSuggestState;
     /** Why nothing was suggested, or can be. */
     enum class Note { SitsWell, Full, Frozen, Muted, Bypassed, OtherWindow };
 

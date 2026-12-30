@@ -14,6 +14,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
 
 namespace {
@@ -47,7 +48,8 @@ ModuleComponent* findCard(GraphEditor& editor, juce::AudioProcessorGraph::NodeID
 
 CanvasCardKeyboard::CanvasCardKeyboard(GraphEditor& editor, AppUndoManager* undoManager)
     : editor_(editor)
-    , undo_(undoManager) {}
+    , undo_(undoManager)
+    , allEqs_(std::make_unique<synth::ui::AllEqsHost>(editor, *this, undoManager)) {}
 
 CanvasCardKeyboard::~CanvasCardKeyboard() = default;
 

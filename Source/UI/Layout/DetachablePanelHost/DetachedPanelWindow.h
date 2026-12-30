@@ -12,6 +12,9 @@ class ShortcutManager;
 
 namespace synth::ui {
 
+/** Whether a saved window place is big enough to be one a user left and is still on a connected display. */
+bool isPlausibleRestoredBounds(const juce::Rectangle<int>& rect);
+
 class EditBlockOverlay;
 
 // DetachedPanelWindow.h (docs/mixer/panel.md): a native top-level window hosting one

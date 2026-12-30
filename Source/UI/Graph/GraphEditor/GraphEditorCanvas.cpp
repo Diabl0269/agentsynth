@@ -14,6 +14,7 @@
 #include "GraphEditorPaintMemo.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/CableScope/CableScopeController.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardStack.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -31,6 +32,7 @@
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <set>
 #include <unordered_map>
@@ -72,6 +74,7 @@ void GraphEditor::fireBeforeDetachAllModuleComponents() {
     for (auto* card : content.getMacroCards())
         card->dropFaceBody();
     modDot_->endCanvasPick();
+    cardKeyboard_->getAllEqs().beforeAnyNodeRemoved();
     if (onBeforeDetachAllModuleComponents)
         onBeforeDetachAllModuleComponents();
 }
@@ -123,6 +126,7 @@ void GraphEditor::detachModuleComponentsFor(const std::vector<juce::AudioProcess
     for (auto* comp : modules) // pictured while still bound; a no-op outside a restore's glide Scope
         if (gone.count(comp->getNodeId().uid) != 0)
             cardGlide_.noteExit(comp, comp->getNodeId().uid);
+    cardKeyboard_->getAllEqs().beforeNodesRemoved(doomed);
     if (onBeforeDetachModuleComponentsFor) {
         modDot_->endCanvasPick();
         onBeforeDetachModuleComponentsFor(doomed);
@@ -278,17 +282,15 @@ void GraphEditor::updateComponents() {
     macroController_.dockMacroPortWidgets();
     reflowOutputDock(); // load, module add/remove, undo/redo: the dock always sits right of everything
 
-    // Refresh mod matrix to pick up any new/removed attenuverter routings
-    // Use callAsync to avoid re-entrancy during graph modification
-    // SafePointer guards against the GraphEditor being destroyed before the callback fires
+    // The mod matrix picks up new and removed routings a message later: not while the graph is being modified.
     juce::Component::SafePointer<GraphEditor> safeThis(this);
     juce::MessageManager::callAsync([safeThis]() {
         if (auto* self = safeThis.getComponent())
             self->modMatrix.updateRowsIfOpen();
     });
 
-    // Let owners refresh anything that depends on which modules the patch now contains. Event-driven
-    // on purpose: no timer and no per-tick repaint.
+    cardKeyboard_->getAllEqs().graphSettled();
+    // Let owners refresh anything that depends on which modules the patch now contains. Event-driven, no timer.
     if (structureNotify_.first > 0)
         structureNotify_.second = true; // fired once when the outermost hold ends
     else if (onGraphStructureChanged)

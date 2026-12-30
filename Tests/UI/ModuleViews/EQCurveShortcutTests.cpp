@@ -108,7 +108,9 @@ TEST(EQShortcuts, EveryEqActionIsInItsOwnCategoryWithItsDefaultKeyAndAName) {
                         {"eqTypeMenu", 't', 0},
                         {"eqAddBand", '+', 0},
                         {"eqRemoveBand", juce::KeyPress::backspaceKey, 0},
-                        {"eqDuplicateBand", 'd', kCmd}};
+                        {"eqDuplicateBand", 'd', kCmd},
+                        {"allEqsPrevious", '[', kCmd},
+                        {"allEqsNext", ']', kCmd}};
     for (const auto& row : rows) {
         EXPECT_EQ(ShortcutManager::getCategory(row.id), ShortcutCategory::EQ) << row.id;
         EXPECT_TRUE(manager.getBinding(row.id) == key(row.code, row.mods)) << row.id;
