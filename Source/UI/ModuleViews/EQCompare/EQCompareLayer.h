@@ -5,9 +5,11 @@
 
 #include "EQCompareLook.h"
 #include "EQCompareModel.h"
-#include "UI/ModuleViews/EQCurveComponent.h"
+#include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
+
+class EQCurveComponent;
 
 namespace synth::ui {
 
@@ -25,6 +27,9 @@ public:
     /** `curve` must outlive this. */
     EQCompareLayer(EQCurveComponent& curve, std::shared_ptr<EQCompareModel> model);
     ~EQCompareLayer() override;
+
+    /** Off: no clash is named on the plot; the red ranges and their tip stay. On until told otherwise. */
+    void setNamesClashes(bool named) { namesClashes_ = named; }
 
     void resized() override;
     void visibilityChanged() override { follow(); }
@@ -89,6 +94,7 @@ private:
     double restingMs_ = 0.0;                    // how long the pointer has been still
     double lastTickMs_ = 0.0;
     bool stepping_ = false;
+    bool namesClashes_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQCompareLayer)
 };

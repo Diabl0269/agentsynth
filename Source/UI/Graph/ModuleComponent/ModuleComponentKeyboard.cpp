@@ -8,6 +8,7 @@
 // alone bubbles up to keyPressed() here before it can reach the canvas.
 
 #include "ModuleComponent.h"
+#include "ModuleComponentEQCompare.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
@@ -120,6 +121,9 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
             y = spot->first.y;
             laneRank = 1 + spot->second;
         }
+        // The Compare button leads the row above the EQ curve, a pixel or so taller than the icons at its end.
+        if (eqCompare_ != nullptr && c == eqCompare_->button() && spectrumToggle != nullptr)
+            y = spectrumToggle->getY();
         // The mode row is one line: its pills sit a little lower than its combos, so read them all at its top.
         if (cardBody_ != nullptr)
             if (const auto band = synth::cardBodyModeRowBand(*cardBody_); band && band->contains(area.getCentreY()))

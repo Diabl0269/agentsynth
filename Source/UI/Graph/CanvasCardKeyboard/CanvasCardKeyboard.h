@@ -13,6 +13,7 @@ namespace synth {
 class PolarityChip;
 namespace ui {
 class AllEqsHost;
+class EQCardTicks;
 class EqCompareSource;
 struct MacroController;
 } // namespace ui
@@ -34,6 +35,13 @@ public:
     /** What an EQ card's window compares its channel with; null (no Compare button) until the app gives one. */
     void setEqCompareSource(std::unique_ptr<synth::ui::EqCompareSource> source);
     synth::ui::EqCompareSource* getEqCompareSource() const noexcept { return eqCompare_.get(); }
+
+    /** What each EQ card compares with. */
+    synth::ui::EQCardTicks& getEqCardTicks() const noexcept { return *eqCardTicks_; }
+    /** The graph is whole again after an edit: an EQ that is gone loses its ticks, and the All EQs window follows. */
+    void graphSettled();
+    /** Before another project replaces this one: the All EQs window closes and the cards' ticks go. */
+    void closeForAnotherProject();
 
     /** The one window every EQ opens in. */
     synth::ui::AllEqsHost& getAllEqs() const noexcept { return *allEqs_; }
@@ -95,5 +103,6 @@ private:
     AppUndoManager* undo_ = nullptr;
     const ShortcutManager* shortcuts_ = nullptr;
     std::unique_ptr<synth::ui::EqCompareSource> eqCompare_;
-    std::unique_ptr<synth::ui::AllEqsHost> allEqs_; // never null; after eqCompare_, which its window uses
+    std::unique_ptr<synth::ui::EQCardTicks> eqCardTicks_; // never null
+    std::unique_ptr<synth::ui::AllEqsHost> allEqs_;       // never null; after eqCompare_, which its window uses
 };

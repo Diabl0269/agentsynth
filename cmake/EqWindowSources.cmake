@@ -49,6 +49,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/EQCompare/EQCompare.cpp
     Source/UI/ModuleViews/EQCompare/EQCompareMenu.h
     Source/UI/ModuleViews/EQCompare/EQCompareMenu.cpp
+    Source/UI/ModuleViews/EQCompare/EQComparedNames.cpp
     Source/UI/ModuleViews/EQCompare/EQCompareLabels.h
     Source/UI/ModuleViews/EQCompare/EQCompareLabels.cpp
     Source/UI/ModuleViews/EQCompare/EQCompareLayer.h

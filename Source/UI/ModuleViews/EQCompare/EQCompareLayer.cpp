@@ -11,6 +11,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ScrolledOutOfView.h"
+#include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <algorithm>
@@ -133,7 +134,8 @@ void EQCompareLayer::step(double dtMs, bool animate) {
     silentMs_ = heard_ ? 0.0 : silentMs_ + dtMs;
     restingMs_ += dtMs;
 
-    stepLabels(dtMs, animate);
+    if (namesClashes_)
+        stepLabels(dtMs, animate);
     const auto hot = target();
     std::optional<EQCompareLook::Hot> lit;
     if (hot)
