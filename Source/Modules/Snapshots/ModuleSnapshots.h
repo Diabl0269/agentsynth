@@ -59,8 +59,8 @@ public:
         knobs are free to leave, so that a second can be made from it. Any thread. */
     bool isBlending() const noexcept { return count_.load(std::memory_order_relaxed) >= 2; }
     /** Sanitised and published. An empty list also forgets the kept-out ids and the notes' settings and centres the
-        ring; from an edit, clear
-        with removeAllSnapshots (SnapshotRemoval.h), which takes the cables and lanes on the Snap controls along. */
+        ring; from an edit, clear with removeAllSnapshots (SnapshotRemoval.h), which takes the cables and lanes on the
+        Snap controls along. */
     void setList(std::vector<ModuleSnapshot> list);
     /** The module as it is now (a held knob at its held value), at the ring's place; not added to the list. */
     ModuleSnapshot capture(const juce::String& name) const;

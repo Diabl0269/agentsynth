@@ -191,6 +191,7 @@ private:
     bool onRight_ = true;
     std::vector<ModulationDisplayInfo> ringInfos_;
     int seenGeneration_ = -1;
+    bool hasInputs_ = false; // the module had its snapshot inputs at that generation
     int flashedGeneration_ = -1;
     int topOffset_ = 0; // the panel body's top against the button's middle
     std::set<juce::String> automated_;

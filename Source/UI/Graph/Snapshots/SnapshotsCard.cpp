@@ -17,6 +17,7 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <utility>
 
 namespace synth::ui {
 
@@ -320,11 +321,14 @@ void SnapshotsCard::poll() {
     if (const int generation = snapshots_.generation(); generation != seenGeneration_) {
         const bool first = seenGeneration_ < 0;
         seenGeneration_ = generation;
-        if (!first) { // the first snapshot gives the module its snapshot inputs, and the last takes them away
+        const bool hadInputs = std::exchange(hasInputs_, !snapshots_.isEmpty());
+        if (!first) // the first snapshot gives the module its snapshot inputs, and the last takes them away
             editor().notifyModuleContentChanged();
+        // The Pitch jack is a row of its own. Knob edits come here too, and they move no jack.
+        if (!first && hadInputs != hasInputs_ && snapshots_.addedPitchChannel() >= 0) {
             const int height = card_.getHeight();
-            if (snapshots_.addedPitchChannel() >= 0 && !card_.updateLayoutGliding() && card_.getHeight() != height)
-                editor().handleModuleResized(&card_); // the Pitch jack is a row of its own
+            if (!card_.updateLayoutGliding() && card_.getHeight() != height)
+                editor().handleModuleResized(&card_);
         }
     }
     syncButton();
