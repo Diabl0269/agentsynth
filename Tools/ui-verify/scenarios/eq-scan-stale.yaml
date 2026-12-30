@@ -1,0 +1,52 @@
+# The counts of Scan song after an edit, on the song of eq-scan-mouse.
+#
+# What a user does: scans, opens the Kick's places, then switches the Keys' EQ off: the counts turn grey and dashed,
+# the button says Scan again and the line under the list says why. The places still open, and say so too. Undoes the
+# edit (still out of date), then scans again: the counts are red once more. Another EQ of the same song has its own
+# counts without a scan.
+motion: true
+record: true
+save_project: eq-scan-stale
+skip_reopen_check: "a scan and its counts are never saved"
+pop_check: {undo: false}   # its undo and redo are clicks in the main window, which would close the popover
+steps:
+  - copyFixture: {name: eq-scan-song.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-scan-song.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqScan}
+  - expect: {id: eqScan, scan: done, within_ms: 60000}
+  - wait: {settleMs: 500}
+  - glide: {name: goes-stale, frames: 14, do: {click: {id: "allEqsRow:Keys > Switch off Keys EQ for the whole song"}}}
+  - expect: {id: eqScan, scan: stale, text: "Scan again", toggleState: true, within_ms: 3000}
+  - expect: {id: "eqClashCount:Kick", text: "11", stale: true}
+  - expect: {id: allEqsScanResult, text: "The song changed since the scan"}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: out-of-date}
+  - click: {id: "eqClashCount:Kick"}
+  - expect: {id: eqClashPlaces, stale: true, places: 11, within_ms: 2000}
+  - expect: {id: eqClashPlaces, contains: {note: "may be out of date"}}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: old-places-say-so}
+  - key: {keys: escape, target: eqClashPlaces}
+  - expect: {id: eqClashPlaces, exists: false, within_ms: 1500}
+  - click: {id: undoButton}
+  - expect: {id: "allEqsRow:Keys > Switch off Keys EQ for the whole song", exists: true, within_ms: 3000}
+  - expect: {id: eqScan, scan: stale}
+  - click: {id: eqScan}
+  - expect: {id: eqScan, scan: scanning, within_ms: 2000}
+  - expect: {id: "eqClashCount:Kick", text: "11", stale: true}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: scanning-again}
+  - expect: {id: eqScan, scan: done, text: "Scan song", within_ms: 60000}
+  - expect: {id: "eqClashCount:Kick", text: "11", stale: false, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: up-to-date-again}
+  - glide: {name: another-eq, frames: 14, do: {click: {id: "allEqsRow:Keys > Edit Keys"}}}
+  - expect: {id: "eqClashCount:Bass", text: "3", stale: false, within_ms: 3000}
+  - expect: {id: "eqClashCount:Kick", showing: false, within_ms: 1500}
+  - expect: {id: allEqsScanResult, text: "1 track clashes with Keys"}
+  - wait: {settleMs: 500}
+  - mark: {check: 5, name: counts-of-another-eq}

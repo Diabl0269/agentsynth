@@ -11,7 +11,7 @@
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/OpenedFrom.h"
 #include "UI/Layout/PopupMotion.h"
-#include "UI/ModuleViews/EQScan/EqClashScan.h"
+#include "UI/ModuleViews/EQScan/EqClashPlacesMenu.h"
 #include "UI/ModuleViews/EQSuggest/EQSuggestControls.h"
 #include "UI/ModuleViews/EQWindow.h"
 
@@ -163,6 +163,7 @@ void AllEqsHost::close() {
         cancelScan();
     cancelPendingUpdate();
     userSwitch_ = false;
+    closePlaces();
     followProject(false);
     delete window_.getComponent();
     gesture_.reset();
@@ -222,6 +223,7 @@ void AllEqsHost::replaceBody(Node* node, const EqBodyState& state) {
     auto& toolbar = shell.getToolbar();
     // These are disabled when no EQ is left, so the keys have to be somewhere else by then.
     const bool hadFocus = bodyFocus || toolbar.getSpectrumToggle().hasKeyboardFocus(true) ||
+                          toolbar.getScanButton().hasKeyboardFocus(true) ||
                           toolbar.getSuggestControls().button.hasKeyboardFocus(true) ||
                           toolbar.getSuggestControls().bar.hasKeyboardFocus(true);
     shell.detachBody(); // the old one goes first: it ends its solo and lets go of its listeners
@@ -279,8 +281,17 @@ void AllEqsHost::open(Node* node, juce::Component* opener) {
         return weak != nullptr && weak->relayKey(key);
     };
     window_->onClosing = [weak = juce::WeakReference<AllEqsHost>(this)] {
-        if (weak != nullptr)
+        if (weak != nullptr) {
+            weak->closePlaces();
             weak->cancelScan();
+        }
+    };
+    auto& shell = window_->getShell();
+    shell.getToolbar().getScanButton().onClick = [this] { pressScan(); };
+    shell.getList().onShowPlaces = [this](const juce::String& strip) { showPlaces(strip); };
+    shell.onListMoved = [this] {
+        if (window_ != nullptr && !window_->getShell().getListPane().isShown())
+            closePlaces();
     };
     // The filter would type the bracket of a step key before the window ever saw it.
     window_->getShell().onFilterKey = [weak = juce::WeakReference<AllEqsHost>(this)](const juce::KeyPress& key) {
@@ -298,13 +309,20 @@ void AllEqsHost::open(Node* node, juce::Component* opener) {
         window_->getShell().getList().focusRows();
 }
 
-// Names, colours and tracks change without a change of the graph.
+// Names, colours and tracks change without a change of the graph, and a scan runs on its own.
 void AllEqsHost::followProject(bool follow) {
     if (project_ != nullptr)
         project_->removeChangeListener(this);
     project_ = follow ? keys_.getEqCompareSource() : nullptr;
     if (project_ != nullptr)
         project_->addChangeListener(this);
+    if (scan_ != nullptr)
+        scan_->removeChangeListener(this);
+    scan_ = follow ? keys_.getEqClashScan() : nullptr;
+    if (scan_ != nullptr)
+        scan_->addChangeListener(this);
+    scanning_ = scanStale_ = scanStopped_ = false;
+    scanRefusal_.clear();
 }
 
 // The menu of a control in the window names the EQ's card.

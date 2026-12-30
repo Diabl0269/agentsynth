@@ -44,6 +44,15 @@ bool anyTrackSoloed(const synth::TimelineDoc& doc) {
     });
 }
 
+// A track with a mixer channel is soloed there, not in the document.
+bool anyStripSoloed(const juce::AudioProcessorGraph& graph) {
+    const auto& nodes = graph.getNodes();
+    return std::any_of(nodes.begin(), nodes.end(), [](const auto* node) {
+        const auto* strip = dynamic_cast<const ChannelStripModule*>(node->getProcessor());
+        return strip != nullptr && strip->isSoloed();
+    });
+}
+
 class MainComponentClashScan : public synth::ui::EqClashScan {
 public:
     explicit MainComponentClashScan(ClashScanHost host)
@@ -166,6 +175,7 @@ private:
 std::vector<std::shared_ptr<synth::ListenTap>> MainComponentClashScan::pointsOf(synth::ClashScanResult& scan) const {
     auto& graph = host_.engine.getGraph();
     const synth::ConnectionIndex cables(graph);
+    const bool soloed = anyStripSoloed(graph);
     std::vector<std::shared_ptr<synth::ListenTap>> taps;
     const auto add = [&taps](std::map<juce::String, std::size_t>& points, const juce::AudioProcessorGraph::Node& node,
                              const std::shared_ptr<synth::ListenTap>& tap) {
@@ -180,8 +190,13 @@ std::vector<std::shared_ptr<synth::ListenTap>> MainComponentClashScan::pointsOf(
         const auto* module = dynamic_cast<const ModuleBase*>(node->getProcessor());
         if (module != nullptr && module->getModuleType() == ModuleType::ParametricEQ)
             add(scan.eqPoints, *node, synth::findEditedListenPoint(graph, cables, node->nodeID).tap);
-        else if (dynamic_cast<const ChannelStripModule*>(node->getProcessor()) != nullptr)
-            add(scan.stripPoints, *node, synth::listenTapOf(graph, node->nodeID));
+        else if (const auto* strip = dynamic_cast<const ChannelStripModule*>(node->getProcessor())) {
+            const auto tap = synth::listenTapOf(graph, node->nodeID);
+            add(scan.stripPoints, *node, tap);
+            // The tap is ahead of the solo gate, so it hears a channel the mix does not.
+            if (tap != nullptr && soloed && !strip->isSoloed() && (strip->getSoloAudibleMask() & 1u) == 0)
+                scan.silencedPoints.insert(scan.stripPoints[node->properties["uuid"].toString()]);
+        }
     }
     return taps;
 }
@@ -194,7 +209,7 @@ void MainComponentClashScan::start() {
     host_.settle();
 
     auto next = std::make_shared<Result>();
-    next->soloed = anyTrackSoloed(host_.doc);
+    next->soloed = anyTrackSoloed(host_.doc) || anyStripSoloed(host_.engine.getGraph());
     next->soundSerial = host_.undo.getSoundSerial();
     next->transport = songTransport();
     const auto taps = pointsOf(next->scan);

@@ -9,7 +9,8 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kSuggestHeight = 24;
+constexpr int kButtonHeight = 24;
+constexpr int kButtonGap = 6;
 constexpr int kSeparatorHeight = 18;
 constexpr int kSeparatorRoom = 13; // the line and the space on each side of it
 } // namespace
@@ -27,10 +28,20 @@ AllEqsToolbar::AllEqsToolbar(SidePane& list)
     spectrum_.setComponentID("eqSpectrum");
     spectrum_.setToggleState(true, juce::dontSendNotification);
     addAndMakeVisible(spectrum_);
+    addChildComponent(scan_);
     addAndMakeVisible(suggest_->button);
 }
 
 AllEqsToolbar::~AllEqsToolbar() = default;
+
+void AllEqsToolbar::showScan(const EqScanButtonLook& look) {
+    scan_.show(look);
+    if (look.available == scan_.isVisible())
+        return;
+    scan_.setVisible(look.available);
+    resized();
+    repaint();
+}
 
 void AllEqsToolbar::resized() {
     const bool compact = getWidth() < kCaptionFrom;
@@ -38,8 +49,15 @@ void AllEqsToolbar::resized() {
     listButton_.setBounds(kPad, 0, listButton_.getEasedWidth(), getHeight() - 1);
     suggest_->button.setCompact(compact);
     auto right = getLocalBounds().withTrimmedBottom(1).reduced(kPad, 0);
-    const int suggestWidth = compact ? EQSuggestButton::compactWidth() : EQSuggestButton::idealWidth();
-    suggest_->button.setBounds(right.removeFromRight(suggestWidth).withSizeKeepingCentre(suggestWidth, kSuggestHeight));
+    const auto place = [&right](juce::Component& button, int width) {
+        button.setBounds(right.removeFromRight(width).withSizeKeepingCentre(width, kButtonHeight));
+    };
+    place(suggest_->button, compact ? EQSuggestButton::compactWidth() : EQSuggestButton::idealWidth());
+    scan_.setCompact(compact);
+    if (scan_.isVisible()) {
+        right.removeFromRight(kButtonGap);
+        place(scan_, compact ? EqScanButton::compactWidth() : EqScanButton::idealWidth());
+    }
     separator_ = right.removeFromRight(kSeparatorRoom).withSizeKeepingCentre(1, kSeparatorHeight);
     const int chip = CardIconToggle::kSize + 2 * kCardChipRoom;
     spectrum_.setBounds(right.removeFromRight(chip).withSizeKeepingCentre(chip, chip));

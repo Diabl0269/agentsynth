@@ -64,6 +64,7 @@ void CanvasCardKeyboard::setEqCompareSource(std::unique_ptr<synth::ui::EqCompare
 }
 
 void CanvasCardKeyboard::setEqClashScan(std::unique_ptr<synth::ui::EqClashScan> scan) {
+    allEqs_->close(); // it listens to the old one
     eqClashScan_ = std::move(scan);
 }
 

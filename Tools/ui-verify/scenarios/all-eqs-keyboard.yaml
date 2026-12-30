@@ -42,11 +42,14 @@ steps:
   - wait: {settleMs: 400}
   - mark: {check: 3, name: suggest-focused}
   - key: {keys: shift+tab}
+  - expect: {id: eqScan, hasFocus: true}
+  - key: {keys: shift+tab}
   - expect: {id: eqSpectrum, hasFocus: true}
   - key: {keys: shift+tab}
   - expect: {id: allEqsListButton, hasFocus: true}
   - wait: {settleMs: 400}
   - mark: {check: 4, name: track-list-button-focused}
+  - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}

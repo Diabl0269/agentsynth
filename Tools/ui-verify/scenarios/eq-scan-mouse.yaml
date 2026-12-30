@@ -1,0 +1,55 @@
+# Scan song in the EQ window with the mouse, on the Bass of a 64-bar song.
+#
+# What a user does: opens the Bass EQ and presses Scan song. The button fills up, then the rows get their counts.
+# Presses the Kick's count, reads the bars and presses the fourth row: those bars are looped and the playhead is
+# there. Wheels down to the last places and presses one, closes the popover with a second press on the count, then
+# closes the window and sees the loop in the timeline.
+motion: true
+record: true
+save_project: eq-scan-mouse
+skip_reopen_check: "a scan and its counts are never saved"
+pop_check: {undo: false}   # its undo and redo are clicks in the main window, which would close the popover
+steps:
+  - copyFixture: {name: eq-scan-song.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-scan-song.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - expect: {id: eqScan, text: "Scan song", scan: idle, toggleState: false}
+  - mark: {check: 1, name: before-a-scan}
+  - click: {id: eqScan}
+  - expect: {id: eqScan, scan: scanning, within_ms: 2000}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: scanning}
+  - expect: {id: eqScan, scan: done, text: "Scan song", toggleState: true, within_ms: 60000}
+  - expect: {id: "eqClashCount:Kick", text: "11", stale: false, tooltip: "11 places in the song where Kick clashes with Bass"}
+  - expect: {id: "eqClashCount:Keys", text: "3"}
+  - expect: {id: "eqClashCount:Hats", exists: false}
+  - expect: {id: allEqsScanResult, text: "2 tracks clash with Bass", note: ""}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: counts}
+  - glide: {name: popover-opens, frames: 14, do: {click: {id: "eqClashCount:Kick"}}}
+  - expect: {id: eqClashPlaces, title: "Kick and Bass", places: 11, bars: "Bars 5–8", current: 0, scrolls: true, playheadX: 0, within_ms: 2000}
+  - expect: {id: "eqClashCount:Kick", open: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: places}
+  - glide: {name: goes-there, frames: 12, do: {click: {id: "eqClashPlace:4"}}}
+  - expect: {id: eqClashPlaces, current: 4, playheadX: 86, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - mark: {check: 5, name: playing-here}
+  - wheel: {id: "eqClashPlace:6", x: 100, y: 13, dy: -4}
+  - wait: {settleMs: 500}
+  - click: {id: "eqClashPlace:11"}
+  - expect: {id: eqClashPlaces, current: 11, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - mark: {check: 6, name: the-last-place}
+  - click: {id: "eqClashCount:Kick"}
+  - expect: {id: eqClashPlaces, exists: false, within_ms: 1500}
+  - expect: {id: "eqClashCount:Kick", open: false, text: "11", stale: false}
+  - key: {keys: escape, target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - mark: {check: 7, name: the-loop-in-the-timeline}

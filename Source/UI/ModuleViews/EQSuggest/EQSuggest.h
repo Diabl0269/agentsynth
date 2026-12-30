@@ -25,6 +25,9 @@ public:
 
     void setUndoManager(const AppUndoManager* manager) { model_.setUndoManager(manager); }
 
+    /** While the song is scanned it stops listening and offers nothing new. */
+    void setScanning(bool scanning);
+
     /** Escape stops listening or drops the suggestion; false when there is neither. */
     bool escape();
     void apply();

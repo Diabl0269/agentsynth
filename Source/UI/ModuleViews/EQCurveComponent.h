@@ -116,6 +116,8 @@ public:
         repaint();
     }
     bool getShowSpectrum() const { return showSpectrum; }
+    /** True holds the drawn spectrum still: what the EQ plays now is not what the user hears. */
+    void setSpectrumPaused(bool paused) { spectrumPaused = paused; }
 
     /** Lets an undo or redo glide the dots and the curve to the restored bands (EqBandGlide.h). Must outlive this. */
     void setUndoManager(AppUndoManager* manager);
@@ -446,6 +448,7 @@ private:
     // The spectrum is the curve's backdrop by design, so it defaults on; once silence has let it fall to the floor,
     // updateSpectrum() stops asking for repaints, so it costs nothing when nothing is playing.
     bool showSpectrum = true;
+    bool spectrumPaused = false;
     bool spectrumWasActive = false;
     juce::dsp::FFT fft{fftOrder};
     juce::dsp::WindowingFunction<float> window{fftSize, juce::dsp::WindowingFunction<float>::hann};

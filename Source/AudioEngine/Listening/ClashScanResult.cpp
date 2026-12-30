@@ -6,7 +6,7 @@ namespace synth {
 
 bool ClashScanResult::sounded(const std::map<juce::String, std::size_t>& points, const juce::String& uuid) const {
     const auto found = points.find(uuid);
-    if (found == points.end())
+    if (found == points.end() || silencedPoints.count(found->second) != 0)
         return false;
     // Below the detector's own floor nothing can clash, so that is what silent means here.
     const float floorDb = ClashSettings{}.floorDb;
@@ -19,7 +19,8 @@ bool ClashScanResult::sounded(const std::map<juce::String, std::size_t>& points,
 std::vector<ClashPlace> ClashScanResult::placesFor(const juce::String& eqUuid, const juce::String& stripUuid) const {
     const auto eq = eqPoints.find(eqUuid);
     const auto strip = stripPoints.find(stripUuid);
-    if (eq == eqPoints.end() || strip == stripPoints.end() || eq->second == strip->second)
+    if (eq == eqPoints.end() || strip == stripPoints.end() || eq->second == strip->second ||
+        silencedPoints.count(eq->second) != 0 || silencedPoints.count(strip->second) != 0)
         return {};
     return findClashPlaces(readings.levels[eq->second], readings.levels[strip->second], readings.hops, *readings.map);
 }

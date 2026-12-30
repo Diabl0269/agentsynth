@@ -4,6 +4,7 @@
 #include <juce_core/juce_core.h>
 #include <map>
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace synth {
@@ -22,6 +23,8 @@ struct ClashScanResult {
     ScanReadings readings;
     std::map<juce::String, std::size_t> eqPoints;    // EQ uuid -> the point its Compare hears for this EQ's own channel
     std::map<juce::String, std::size_t> stripPoints; // channel strip uuid -> its point
+    /** The points of channels another channel's solo kept out of the mix: they count as silent. */
+    std::set<std::size_t> silencedPoints;
 
     bool hasEq(const juce::String& eqUuid) const { return eqPoints.count(eqUuid) != 0; }
     /** False when the point was never heard, or stayed silent for the whole song. */

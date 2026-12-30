@@ -118,7 +118,7 @@ void EQCompareLayer::timerCallback() {
     const double now = juce::Time::getMillisecondCounterHiRes();
     const double dt = tickMs(now - lastTickMs_);
     lastTickMs_ = now;
-    const bool seen = canBeSeen();
+    const bool seen = canBeSeen() && !paused_;
     model_->setActive(seen);
     if (seen)
         step(dt, motionMs(EQCompareLook::kEaseMs, 0.0) > 0.0);

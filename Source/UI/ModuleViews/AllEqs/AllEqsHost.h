@@ -5,6 +5,7 @@
 #include "AppUndoManager.h"
 #include "EqBodyState.h"
 #include "EqTrackListHost.h"
+#include "UI/ModuleViews/EQScan/EqScanView.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -19,6 +20,9 @@ class GraphEditor;
 namespace synth::ui {
 
 class AllEqsWindow;
+class EqClashPlacesMenu;
+class EqClashPlacesPopover;
+class EqClashScan;
 class EqCompareSource;
 
 /** The strips compared with the edited EQ, in the order they were ticked. */
@@ -77,12 +81,16 @@ public:
 
     /** Tests: false makes windows with no native peer, which open on a headless runner. */
     static void setCreatesNativeWindowsForTest(bool native);
+    /** What a scan last had a screen reader say; asking forgets it. */
+    static juce::String takeLastAnnouncementForTest();
+    /** The popover with a track's clash places; null when there is none. */
+    EqClashPlacesPopover* getPlacesForTest() const;
 
 private:
     using Node = juce::AudioProcessorGraph::Node;
 
     void handleAsyncUpdate() override;
-    void changeListenerCallback(juce::ChangeBroadcaster*) override;
+    void changeListenerCallback(juce::ChangeBroadcaster* source) override;
 
     // ---- AllEqsHostList.cpp ----
     EqDirectory directory() override;
@@ -93,6 +101,15 @@ private:
     void toggleEq(const juce::String& eq) override;
     void refreshList();
     void carryTicksAcross(const juce::String& from, const juce::String& to);
+
+    // ---- AllEqsHostScan.cpp ----
+    void followScan();
+    void pressScan();
+    void showPlaces(const juce::String& strip);
+    std::unique_ptr<EqClashPlacesMenu> makePlacesMenu();
+    void closePlaces();
+    void followPlaces(const EqScanListLook& scan);
+    EqScanListLook scanLook(const EqClashScan& scan);
 
     Node* findEq(const juce::String& uuid) const;
     Node* neighbourOf(const juce::String& uuid);
@@ -115,6 +132,12 @@ private:
     bool userSwitch_ = false; // pending_ was picked in this window, so the ticks follow it (carryTicksAcross)
     juce::String lastEdited_; // an undo that brings it back into an empty window shows it again
     juce::WeakReference<EqCompareSource> project_;                 // the one listened to
+    EqClashScan* scan_ = nullptr;                                  // the one listened to; the canvas keeps it
+    bool scanning_ = false, scanStale_ = false;                    // as last seen; a running scan does not tell
+    bool scanStopped_ = false;                                     // by a press on the button: no result to announce
+    juce::String scanRefusal_;                                     // what the last press was told, while it holds
+    std::unique_ptr<EqClashPlacesMenu> places_;                    // where a track clashes
+    juce::String placesEq_;                                        // with which EQ
     std::shared_ptr<EqTicks> ticks_ = std::make_shared<EqTicks>(); // the list popover can outlive a body by its fade
     AppUndoManager::Gesture gesture_;
 

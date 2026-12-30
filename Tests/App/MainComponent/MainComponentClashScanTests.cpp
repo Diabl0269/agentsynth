@@ -501,6 +501,29 @@ TEST(ClashScanInTheApp, SaysThatOnlySoloedTracksWereScanned) {
     EXPECT_EQ(rig.scan().note(), juce::String());
 }
 
+// A track with a mixer channel is soloed on its strip, and the strips listen ahead of the solo gate.
+TEST(ClashScanInTheApp, AChannelsSoloLeavesTheOthersOut) {
+    SongRig rig;
+    auto& engine = rig.app->getAudioEngine();
+    const auto soloBass = [&](bool on) {
+        juce::AudioProcessorGraph::NodeID strip;
+        for (const auto* node : engine.getGraph().getNodes())
+            if (node->properties["uuid"].toString() == rig.bassStrip)
+                strip = node->nodeID;
+        ASSERT_TRUE(engine.setChannelStripSoloed(strip, on));
+    };
+    soloBass(true);
+    rig.scanToTheEnd();
+    EXPECT_EQ(rig.scan().note(), "Solo is on: only soloed tracks were scanned");
+    EXPECT_TRUE(rig.scan().placesFor(rig.bassEq, rig.leadStrip).empty());
+    EXPECT_FALSE(rig.scan().wasSilent(rig.bassEq));
+    EXPECT_TRUE(rig.scan().wasSilent(rig.leadEq));
+    soloBass(false);
+    rig.scanToTheEnd();
+    EXPECT_EQ(rig.scan().note(), juce::String());
+    EXPECT_EQ(rig.scan().placesFor(rig.bassEq, rig.leadStrip).size(), 1u);
+}
+
 TEST(ClashScanInTheApp, AWriteLaneIsNotWrittenByTheScan) {
     SongRig rig;
     const auto parameters = rig.app->getAutomatableParametersForTest(rig.bass);

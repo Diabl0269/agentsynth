@@ -1,0 +1,45 @@
+# Scan song in a narrow EQ window and with the list hidden, on the song of eq-scan-mouse.
+#
+# What a user does: hides the list and presses Scan song: the list opens, since the counts are there. Opens the Kick's
+# places and hides the list: they close with it. Makes the window as small as it goes: the button is an icon. Presses
+# it: the window makes room for the list and scans again.
+motion: true
+record: true
+save_project: eq-scan-narrow
+skip_reopen_check: "a scan and its counts are never saved"
+pop_check: {undo: false}   # its undo and redo are clicks in the main window, which would close the popover
+steps:
+  - copyFixture: {name: eq-scan-song.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-scan-song.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: allEqsListButton}
+  - expect: {id: allEqsTrackList, showing: false, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: list-hidden}
+  - glide: {name: scan-opens-the-list, frames: 14, do: {click: {id: eqScan}}, instant: "the card behind the window draws the render's spectrum"}
+  - expect: {id: allEqsTrackList, showing: true, within_ms: 3000}
+  - expect: {id: eqScan, scan: done, within_ms: 60000}
+  - expect: {id: "eqClashCount:Kick", text: "11"}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: list-open-with-counts}
+  - click: {id: "eqClashCount:Kick"}
+  - expect: {id: eqClashPlaces, exists: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - glide: {name: hiding-the-list-closes-them, frames: 14, do: {click: {id: allEqsListButton}}}
+  - expect: {id: eqClashPlaces, exists: false, within_ms: 2000}
+  - expect: {id: allEqsTrackList, showing: false, within_ms: 3000}
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 352}
+  - wait: {settleMs: 800}
+  - expect: {id: eqScan, compact: true, scan: done, toggleState: true}
+  - hover: {id: eqScan}
+  - wait: {settleMs: 1200}
+  - mark: {check: 3, name: smallest-window}
+  - click: {id: eqScan}
+  - expect: {id: eqScan, scan: scanning, within_ms: 2000}
+  - wait: {settleMs: 700}
+  - mark: {check: 4, name: scanning-with-the-list-back}
+  - expect: {id: eqScan, scan: done, within_ms: 60000}
+  - expect: {id: allEqsTrackList, showing: true}
