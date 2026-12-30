@@ -7,6 +7,7 @@
 #include "../AllEqs/AllEqsAppRig.h"
 #include "AutomationLaunch.h"
 #include "FakeEqClashScan.h"
+#include "Mixer/MixerSends/MixerSends.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/SearchPillField.h"
@@ -116,6 +117,43 @@ TEST(AllEqsScan, AFinishedScanCountsOnTheTracksThatClashAndNowhereElse) {
     EXPECT_FALSE(rig.list().getPlayingRow().showsCount());
     const auto name = rig.list().findRow(rig.strips[1])->getLook().row.channel;
     EXPECT_EQ(rig.count(1)->getTooltip(), "1 place in the song where " + name + " clashes with " + rig.editedName());
+}
+
+// Even when the scan has places for them: the count speaks for one track.
+TEST(AllEqsScan, AFolderAndABusGetNoCount) {
+    using Kind = EqDirectoryRow::Kind;
+    ScanRig rig;
+    auto& doc = rig.app->getTimelineDoc();
+    const auto& tracks = doc.getTracks();
+    ASSERT_TRUE(doc.groupTracks({tracks[1].id, tracks[2].id}, "Drums", 0xff808080).isValid());
+    auto& graph = rig.app->getAudioEngine().getGraph();
+    juce::AudioProcessorGraph::NodeID strip;
+    for (const auto* node : graph.getNodes())
+        if (node->properties["uuid"].toString() == rig.strips[0])
+            strip = node->nodeID;
+    const auto bus = graph.addNode(synth::AIStateMapper::createModule("Channel Strip"));
+    synth::AIStateMapper::ensureNodeUuid(bus.get());
+    ASSERT_GE(synth::addSend(graph, strip, bus->nodeID), 0);
+    synth::test::flushMessageQueue();
+    rig.list().refresh();
+    for (const auto& row : rig.list().getDirectory().rows)
+        for (const auto& id : {row.key, row.strip})
+            if (id.isNotEmpty())
+                rig.scan->add(rig.edited(), id, {rig.scan->place(5, 8)});
+    rig.finish();
+
+    std::map<Kind, int> listed, counted;
+    for (const auto& key : rig.list().listedKeys()) {
+        const auto* row = rig.list().findRow(key);
+        ++listed[row->getLook().row.kind];
+        counted[row->getLook().row.kind] += row->showsCount() ? 1 : 0;
+    }
+    EXPECT_GE(listed[Kind::Folder], 1);
+    EXPECT_GE(listed[Kind::Bus], 1);
+    EXPECT_EQ(counted[Kind::Folder], 0);
+    EXPECT_EQ(counted[Kind::Bus], 0);
+    EXPECT_EQ(counted[Kind::Track], 2) << "the two tracks in the folder";
+    EXPECT_EQ(rig.result(), "2 tracks clash with " + rig.editedName());
 }
 
 TEST(AllEqsScan, ATrackThatNoLongerClashesLosesItsCount) {

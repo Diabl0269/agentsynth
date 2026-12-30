@@ -47,6 +47,11 @@ steps:
   - expect: {id: eqClashPlaces, current: 11, within_ms: 1500}
   - wait: {settleMs: 400}
   - mark: {check: 6, name: the-last-place}
+  - wheel: {id: "eqClashPlace:9", x: 100, y: 13, dy: 8}
+  - wait: {settleMs: 500}
+  - click: {id: "eqClashPlace:3"}
+  - expect: {id: eqClashPlaces, current: 3, within_ms: 1500}
+  - wait: {settleMs: 400}
   - click: {id: "eqClashCount:Kick"}
   - expect: {id: eqClashPlaces, exists: false, within_ms: 1500}
   - expect: {id: "eqClashCount:Kick", open: false, text: "11", stale: false}
