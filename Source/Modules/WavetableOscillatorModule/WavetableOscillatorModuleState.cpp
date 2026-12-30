@@ -2,6 +2,7 @@
 // file (now, or deferred while a project opens), a formula, and the folder browser.
 #include "Modules/ModuleFileStateKeys.h"
 #include "Modules/Shapes/ShapeFormula.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Project/DeferredAssetLoads.h"
 #include "WavetableFormulaTable.h"
 #include "WavetableOscillatorModule.h"
@@ -10,7 +11,10 @@ void WavetableOscillatorModule::getStateInformation(juce::MemoryBlock& destData)
     juce::ValueTree state("ModuleState");
     for (auto* param : getParameters())
         if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
-            state.setProperty(p->paramID, p->getValue(), nullptr);
+            if (hasSnapshots() || !isSnapParam(p->paramID))
+                state.setProperty(p->paramID, synth::restingValueOf(*p), nullptr);
+    if (hasSnapshots())
+        state.setProperty(synth::kSnapshotsNodeKey, juce::JSON::toString(getSnapshots()->toVar(), true), nullptr);
 
     state.setProperty(synth::module_file_keys::kWavetableFile,
                       getExtraState().getProperty(synth::module_file_keys::kWavetableFile, {}).toString(), nullptr);
@@ -81,6 +85,8 @@ void WavetableOscillatorModule::setStateInformation(const void* data, int sizeIn
     // the loop below has not restored yet — so re-import once the parameters are in.
     const juce::String path = state.getProperty(synth::module_file_keys::kWavetableFile, juce::String()).toString();
 
+    const synth::ModuleSnapshots::ScopedRestore restore(getSnapshots());
+    getSnapshots()->fromVar(juce::JSON::parse(state.getProperty(synth::kSnapshotsNodeKey).toString()));
     for (auto* param : getParameters())
         if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
             if (state.hasProperty(p->paramID))

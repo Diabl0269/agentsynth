@@ -69,7 +69,7 @@ public:
         // shared CV buffers, so the end-of-block CV clear can only ever zero our own copy.
         // StereoAudio::Declared: 39 outputs, so the Auto shape test cannot see this module's stereo
         // pair — its right leg is the kRightBase block, and it ships SPLIT.
-        : ModuleBase("Filter", kNumChannels, kNumChannels, StereoAudio::Declared) {
+        : ModuleBase("Filter", kNumChannels, kNumChannels, synth::WithSnapshots{.splitStereo = true}) {
         // Equal knob travel moves equal octaves. Projects, automation and the Cutoff CV all work in hertz, so
         // this curve changes how the knob feels and never what a saved cutoff sounds like.
         addParameter(cutoffParam =
@@ -123,6 +123,7 @@ public:
         addParameter(morph3dParam = new juce::AudioParameterBool("morph3d", "3D", false));
         directions_.addTo(*this, synth::fractionPercentAttributes());
         enableVisualBuffer(true);
+        addSnapshotParameters();
     }
 
     /** A stored node saved before Resonance Mode existed has no key for it and keeps Peak, the only behaviour it
@@ -145,6 +146,7 @@ public:
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         lastSampleRate = sampleRate;
         juce::dsp::ProcessSpec monoSpec = {sampleRate, static_cast<juce::uint32>(samplesPerBlock), 1};
         // Both legs are prepared up front — a module's channel count is fixed for its lifetime, so
@@ -192,7 +194,7 @@ public:
         }
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             pushVisuals(buffer, buffer.getNumSamples());
             return;
         }
@@ -250,36 +252,36 @@ public:
     /** The Custom type's targets are knob-only: no gutter row, a cable lands on the knob's ring. */
     std::vector<ModulationTarget> getModulationTargets() const override {
         if (polyParam->get())
-            return {{"Cutoff", 8, "cutoff"},
-                    {"Resonance", 9, "resonance"},
-                    {"Drive", 10, "drive"},
-                    {"Key Track", kKeyTrackCVChannel, "keyTrack"},
-                    {"Morph X", kMorphXCVChannel, "morphX", true},
-                    {"Morph Y", kMorphYCVChannel, "morphY", true},
-                    {"Shift", kShiftCVChannel, "shift", true},
-                    {"Depth", kDepthCVChannel, "depth", true},
-                    {"Level", kLevelCVChannel, "outputLevel", true},
-                    {"Mix", kMixCVChannel, "mix", true},
-                    {"Pan", kPanCVChannel, "pan", true},
-                    {"Morph Z", kMorphZCVChannel, "morphZ", true},
-                    {"Morph 4", kMorph4CVChannel, "morph4", true},
-                    {"Morph 5", kMorph4CVChannel + 1, "morph5", true},
-                    {"Morph 6", kMorph4CVChannel + 2, "morph6", true}};
-        return {{"Cutoff", 1, "cutoff"},
-                {"Resonance", 2, "resonance"},
-                {"Drive", 3, "drive"},
-                {"Key Track", kKeyTrackCVChannel, "keyTrack"},
-                {"Morph X", kMorphXCVChannel, "morphX", true},
-                {"Morph Y", kMorphYCVChannel, "morphY", true},
-                {"Shift", kShiftCVChannel, "shift", true},
-                {"Depth", kDepthCVChannel, "depth", true},
-                {"Level", kLevelCVChannel, "outputLevel", true},
-                {"Mix", kMixCVChannel, "mix", true},
-                {"Pan", kPanCVChannel, "pan", true},
-                {"Morph Z", kMorphZCVChannel, "morphZ", true},
-                {"Morph 4", kMorph4CVChannel, "morph4", true},
-                {"Morph 5", kMorph4CVChannel + 1, "morph5", true},
-                {"Morph 6", kMorph4CVChannel + 2, "morph6", true}};
+            return withSnapTargets({{"Cutoff", 8, "cutoff"},
+                                    {"Resonance", 9, "resonance"},
+                                    {"Drive", 10, "drive"},
+                                    {"Key Track", kKeyTrackCVChannel, "keyTrack"},
+                                    {"Morph X", kMorphXCVChannel, "morphX", true},
+                                    {"Morph Y", kMorphYCVChannel, "morphY", true},
+                                    {"Shift", kShiftCVChannel, "shift", true},
+                                    {"Depth", kDepthCVChannel, "depth", true},
+                                    {"Level", kLevelCVChannel, "outputLevel", true},
+                                    {"Mix", kMixCVChannel, "mix", true},
+                                    {"Pan", kPanCVChannel, "pan", true},
+                                    {"Morph Z", kMorphZCVChannel, "morphZ", true},
+                                    {"Morph 4", kMorph4CVChannel, "morph4", true},
+                                    {"Morph 5", kMorph4CVChannel + 1, "morph5", true},
+                                    {"Morph 6", kMorph4CVChannel + 2, "morph6", true}});
+        return withSnapTargets({{"Cutoff", 1, "cutoff"},
+                                {"Resonance", 2, "resonance"},
+                                {"Drive", 3, "drive"},
+                                {"Key Track", kKeyTrackCVChannel, "keyTrack"},
+                                {"Morph X", kMorphXCVChannel, "morphX", true},
+                                {"Morph Y", kMorphYCVChannel, "morphY", true},
+                                {"Shift", kShiftCVChannel, "shift", true},
+                                {"Depth", kDepthCVChannel, "depth", true},
+                                {"Level", kLevelCVChannel, "outputLevel", true},
+                                {"Mix", kMixCVChannel, "mix", true},
+                                {"Pan", kPanCVChannel, "pan", true},
+                                {"Morph Z", kMorphZCVChannel, "morphZ", true},
+                                {"Morph 4", kMorph4CVChannel, "morph4", true},
+                                {"Morph 5", kMorph4CVChannel + 1, "morph5", true},
+                                {"Morph 6", kMorph4CVChannel + 2, "morph6", true}});
     }
     /** Audio R sits next to Audio L rather than after Drive, so the two legs read as a pair. Visible
         jack order is presentation only — connections persist by raw channel index, so the CV jacks
@@ -292,10 +294,14 @@ public:
                                          "Morph Y", "Shift",     "Depth",   "Level",  "Mix",       "Pan",
                                          "Morph Z", "Morph 4",   "Morph 5", "Morph 6"};
         const int cv = i - audioJacks;
+        if (auto snap = snapInputLabel(cv, kNumCVInputs + kExtraJacks))
+            return *snap;
         return (cv >= 0 && cv < kNumCVInputs + kExtraJacks) ? cvLabels[cv] : ModuleBase::getInputPortLabel(i);
     }
     juce::String getOutputPortLabel(int i) const override { return splitAudioLabel(i); }
-    int getVisibleInputPortCount() const override { return splitAudioJackCount() + kNumCVInputs + kExtraJacks; }
+    int getVisibleInputPortCount() const override {
+        return splitAudioJackCount() + kNumCVInputs + kExtraJacks + snapJackCount();
+    }
     int getVisibleOutputPortCount() const override { return splitAudioJackCount(); }
     int rightAudioLegChannel() const override { return kRightBase; }
     // Audio L/R are read in place at ch0(-7)/kRightBase(+) above -- a genuine stereo
@@ -312,6 +318,8 @@ public:
         and the shared CV inputs between them keeping the raw channels they have always had. Both
         legs are input AND output channels — this module filters what it is handed in place. */
     LogicalPort mapInputChannel(int raw) const override {
+        if (auto snap = snapInputPort(raw, splitAudioJackCount() + kNumCVInputs + kExtraJacks))
+            return *snap;
         if (auto audio = mapAudioLeg(raw))
             return *audio;
 
@@ -397,7 +405,7 @@ public:
     }
 
     bool isAutoPromotableModTarget(int dstChannel) const override {
-        if (polyParam->get())
+        if (polyParam->get() && !snapInputPort(dstChannel, 0))
             return false;
         return ModuleBase::isAutoPromotableModTarget(dstChannel);
     }

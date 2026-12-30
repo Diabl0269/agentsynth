@@ -6,6 +6,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaField.h"
 #include "WavetableTable/WavetableTableBox.h"
@@ -109,8 +110,7 @@ void ModuleComponent::wireWavetableFormula(synth::ui::WavetableTableBox& box, ju
             if (wtMod == nullptr)
                 return;
             const auto before = wtMod->getExtraState();
-            const juce::RangedAudioParameter& choice = table; // its getValue() is public, the choice's is not
-            const float oldChoice = choice.getValue();
+            const float oldChoice = synth::restingValueOf(table);
             if (const auto formula = sketch.wholeFormula())
                 wtMod->setFormula(*formula);
             else
@@ -119,7 +119,7 @@ void ModuleComponent::wireWavetableFormula(synth::ui::WavetableTableBox& box, ju
             if (auto* undo = safeThis->undoManager)
                 undo->recordNodeExtraStateAndParameterChange(safeThis->owner.getAudioEngine().getGraph(),
                                                              safeThis->nodeId, before, wtMod->getExtraState(),
-                                                             table.paramID, oldChoice, choice.getValue());
+                                                             table.paramID, oldChoice, synth::restingValueOf(table));
             safeThis->refreshWavetableLabel();
             safeThis->repaint();
         };

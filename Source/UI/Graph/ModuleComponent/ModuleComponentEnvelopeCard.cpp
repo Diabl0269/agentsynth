@@ -12,6 +12,7 @@
 #include "Modules/Envelope/EnvelopeGenerator.h"
 #include "Modules/Envelope/EnvelopeTempoSync.h"
 #include "Modules/LFOModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
@@ -32,6 +33,9 @@ using synth::ui::CurveModel;
 using synth::ui::CurveNode;
 
 namespace {
+
+// A parameter as its knob shows it, in its own range: the live one moves with a snapshot blend.
+float shownOf(const juce::RangedAudioParameter& param) { return param.convertFrom0to1(synth::shownValueOf(param)); }
 
 // BPM-mode tick-label formatter: the model's x axis stays in seconds either way (see
 // buildEnvelopeCurveModel), so this only changes how a time is WORDED — in beats at `bpm`, not
@@ -71,10 +75,10 @@ constexpr int kRestPollsToLetGo = 8;  // about half a second of the 15 Hz follow
 EnvelopeStages readEnvelopeStages(juce::AudioProcessor& processor) {
     auto floatParam = [&processor](const char* paramID) -> float {
         auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&processor, paramID));
-        return p != nullptr ? p->get() : 0.0f;
+        return p != nullptr ? shownOf(*p) : 0.0f;
     };
     auto* tempoSyncParam = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(&processor, "tempoSync"));
-    const bool bpmMode = tempoSyncParam != nullptr && tempoSyncParam->get();
+    const bool bpmMode = tempoSyncParam != nullptr && shownOf(*tempoSyncParam) > 0.5f;
     auto* adsr = dynamic_cast<ADSRModule*>(&processor);
 
     EnvelopeStages stages;
@@ -89,7 +93,7 @@ EnvelopeStages readEnvelopeStages(juce::AudioProcessor& processor) {
         for (const char* paramID : {"attackDiv", "holdDiv", "decayDiv", "releaseDiv"}) {
             auto* p = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&processor, paramID));
             stages.knob[(size_t)i++] =
-                p != nullptr ? (double)synth::envelopeNoteDivisionSeconds(p->getIndex(), bpm) : 0.0;
+                p != nullptr ? (double)synth::envelopeNoteDivisionSeconds(juce::roundToInt(shownOf(*p)), bpm) : 0.0;
         }
         stages.played = stages.knob;
         stages.maxStageSeconds = (double)synth::envelopeLongestDivisionBeats() * 60.0 / juce::jmax(1.0, bpm);
@@ -141,7 +145,7 @@ bool stagesRestOnTheirKnobs(const EnvelopeStages& stages) {
 CurveModel buildEnvelopeCurveModel(juce::AudioProcessor& processor, const EnvelopeStages& stages, double knobAxis) {
     auto floatParam = [&processor](const char* paramID) -> float {
         auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&processor, paramID));
-        return p != nullptr ? p->get() : 0.0f;
+        return p != nullptr ? shownOf(*p) : 0.0f;
     };
     std::array<double, 4> drawn{};
     for (size_t i = 0; i < drawn.size(); ++i)
@@ -267,8 +271,9 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
         auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(module, paramID));
         if (p == nullptr)
             return;
-        const float shifted = p->get() + (modelValue - (float)shownValue);
-        if (std::abs(p->get() - shifted) <= 1.0e-5f)
+        const float knob = shownOf(*p);
+        const float shifted = knob + (modelValue - (float)shownValue);
+        if (std::abs(knob - shifted) <= 1.0e-5f)
             return;
         p->setValueNotifyingHost(p->convertTo0to1(shifted));
     };
@@ -278,13 +283,13 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
             return;
         // Epsilon-gated: a drag that only moved one node/handle must not re-emit every other
         // unchanged value as a fresh host-automation write on every mouse-move.
-        if (std::abs(p->get() - newValue) <= 1.0e-5f)
+        if (std::abs(shownOf(*p) - newValue) <= 1.0e-5f)
             return;
         p->setValueNotifyingHost(p->convertTo0to1(newValue));
     };
 
     auto* tempoSyncParam = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(module, "tempoSync"));
-    const bool bpmMode = tempoSyncParam != nullptr && tempoSyncParam->get();
+    const bool bpmMode = tempoSyncParam != nullptr && shownOf(*tempoSyncParam) > 0.5f;
 
     if (bpmMode) {
         // An x-drag in BPM mode snaps to the nearest division rather than writing a raw
@@ -296,8 +301,8 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
             auto* p = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, paramID));
             if (p == nullptr)
                 return;
-            const int newIndex = synth::nearestEnvelopeDivisionIndex(seconds, bpm, p->getIndex());
-            if (p->getIndex() == newIndex)
+            const int newIndex = synth::nearestEnvelopeDivisionIndex(seconds, bpm, juce::roundToInt(shownOf(*p)));
+            if (juce::roundToInt(shownOf(*p)) == newIndex)
                 return;
             p->setValueNotifyingHost(p->getNormalisableRange().convertTo0to1((float)newIndex));
         };
@@ -363,7 +368,7 @@ bool ModuleComponent::syncEnvelopeCurveFromParams(bool followModulation, bool co
     envelopeCurveEditor->setModel(std::move(model));
 
     auto* tempoSyncParam = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(module, "tempoSync"));
-    if (tempoSyncParam != nullptr && tempoSyncParam->get()) {
+    if (tempoSyncParam != nullptr && shownOf(*tempoSyncParam) > 0.5f) {
         double bpm = 120.0;
         if (auto* adsr = dynamic_cast<ADSRModule*>(module))
             bpm = adsr->getLastSeenBpm();

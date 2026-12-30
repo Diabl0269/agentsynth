@@ -20,6 +20,8 @@ target_sources(Core PRIVATE
     Source/Modules/Filter/CustomFilterEngineVoices.cpp
     Source/Modules/Filter/CustomFilterDrive.h
     Source/Modules/Filter/CustomFilterDrive.cpp
+    Source/Modules/Shapes/MorphNoteDots.h
+    Source/Modules/Shapes/MorphNoteDots.cpp
     Source/Modules/Shapes/MorphPerNote.h
     Source/Modules/Shapes/MorphPerNote.cpp
     Source/Modules/Shapes/MorphVoiceCursors.h

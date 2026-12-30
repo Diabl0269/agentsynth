@@ -12,6 +12,8 @@ namespace synth {
 
 template <class Table>
 class LockFreeHandoff; // Modules/Shapes/LockFreeHandoff.h; not included, this header is wide
+class SnapshotVoices;  // SnapshotVoices.h
+struct MorphPerNote;   // Modules/Shapes/MorphPerNote.h
 
 /** What the audio thread reads of a module's snapshots. Immutable once published. */
 struct SnapshotTable {
@@ -20,6 +22,9 @@ struct SnapshotTable {
     std::vector<float> values; // [snapshot * parameters + parameter], normalised
     std::vector<char> stepped; // per parameter: 1 takes the nearest snapshot's value instead of a blend
     std::vector<char> keptOut; // per parameter: 1 leaves it to its own knob
+    std::vector<int> ids;      // per snapshot: ModuleSnapshot::id, so a held note finds its own again
+    std::vector<int> orderByX; // snapshot indices, left to right
+    std::shared_ptr<const MorphPerNote> perNote; // null as Off
     int count() const noexcept { return (int)xs.size(); }
 };
 
@@ -28,6 +33,15 @@ int nearestSnapshot(const SnapshotTable& table, const std::array<float, 3>& ring
 
 /** Every parameter's value with the ring at `ring`, into `out` (one per parameter). Needs one snapshot or more. */
 void blendSnapshots(const SnapshotTable& table, const std::array<float, 3>& ring, bool threeD, float* out) noexcept;
+
+/** Where a module type's eight voices show their notes: the first of eight input channels each, -1 for none. */
+struct SnapshotVoicePorts {
+    int pitch = -1;
+    int gate = -1;
+    int audio = -1;
+    int audioRight = -1;
+    bool addsPitchInput = false; // that Pitch input exists only for snapshots: hidden and reserved as the Snap ones are
+};
 
 class SnapshotBlend {
 public:
@@ -44,6 +58,10 @@ public:
 
     SnapshotBlend(std::vector<juce::RangedAudioParameter*> params, const Controls& controls);
     ~SnapshotBlend();
+    /** Once, before the module plays: its notes can move the ring while `poly` is on. */
+    void addVoices(const SnapshotVoicePorts& ports, const juce::AudioParameterBool& poly);
+    /** Null for a module without voices. */
+    const SnapshotVoices* voices() const noexcept { return voices_.get(); }
 
     // -- message thread ------------------------------------------------------------------------------------
     /** An empty table hands the parameters back to their knobs. */
@@ -71,7 +89,13 @@ public:
     // -- audio thread --------------------------------------------------------------------------------------
     /** One relaxed load while the module has no snapshots. */
     bool isActive() const noexcept { return generation_.load(std::memory_order_relaxed) != 0; }
-    void process(const std::array<float, 3>& cv, int numSamples) noexcept;
+    /** `in` is the module's input, where its voices' notes are read; null leaves every voice on the shared ring. */
+    void process(const std::array<float, 3>& cv, int numSamples, const juce::AudioBuffer<float>* in = nullptr) noexcept;
+
+    /** A parameter's way back to the blend after a hand or a lane let go: at `eased` (0..1) from `from` to `target`. */
+    static float glided(float from, float target, double eased) noexcept {
+        return static_cast<float>(from + (target - from) * eased);
+    }
 
 private:
     struct Slot {
@@ -91,10 +115,11 @@ private:
     };
 
     void retire(const SnapshotTable& table) noexcept;
-    void play(Slot& slot, float target, double blockSec) noexcept;
+    void play(int index, double blockSec, SnapshotVoices* voices) noexcept;
 
     std::vector<Slot> slots_;
     std::vector<float> targets_; // one per slot, audio thread only
+    std::unique_ptr<SnapshotVoices> voices_;
     Controls controls_;
     const std::unique_ptr<LockFreeHandoff<SnapshotTable>> handoff_;
     std::atomic<int> generation_{0}; // of the newest table; 0 once the audio thread has let go of the parameters

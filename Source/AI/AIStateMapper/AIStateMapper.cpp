@@ -363,7 +363,7 @@ juce::var AIStateMapper::nodeToJSON(juce::AudioProcessorGraph::Node& node, bool 
     for (auto* param : processor->getParameters()) {
         if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
             if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(param);
-                r != nullptr && r->getValue() == r->getDefaultValue() &&
+                r != nullptr && restingValueOf(*r) == r->getDefaultValue() &&
                 detail::isUnexposedParam(*processor, r->paramID))
                 continue;
             if (forModel && isSnapParamId(p->paramID))

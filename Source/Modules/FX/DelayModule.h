@@ -74,7 +74,7 @@ public:
             return;
         }
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             lineStale_ = true;
             return;
         }

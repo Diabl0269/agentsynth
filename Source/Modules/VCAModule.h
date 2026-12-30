@@ -45,7 +45,8 @@ public:
         // buffers, so the end-of-block clear can only ever zero its own copy.
         // StereoAudio::Declared: 24 outputs, so the Auto shape test cannot see the stereo pair — the
         // right leg is the kRightBase block, and it ships SPLIT.
-        : ModuleBase("VCA", kNumChannels, kNumChannels, StereoAudio::Declared) {
+        : ModuleBase("VCA", kNumChannels, kNumChannels,
+                     synth::WithSnapshots{.splitStereo = true, .addsPitchInput = true}) {
         addParameter(gainParam =
                          new juce::AudioParameterFloat("gain", "Level", juce::NormalisableRange<float>(0.0f, 1.0f),
                                                        0.5f, synth::fractionPercentAttributes()));
@@ -54,9 +55,11 @@ public:
         // gates in stereo). Collapsed, its jack layout is the plain mono one — Audio, CV.
         addMuteParameter();
         enableVisualBuffer(true);
+        addSnapshotParameters();
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         prepareOutputStage(sampleRate, samplesPerBlock);
         smoothedGain.reset(sampleRate, 0.01);
         smoothedGain.setCurrentAndTargetValue(*gainParam);
@@ -76,7 +79,7 @@ public:
             return;
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             return;
         }
 
@@ -193,7 +196,7 @@ public:
     // The CV jack is the gate and binds no knob (it multiplies, a ring would draw an add). A cable dropped on the
     // Level knob lands on the knob-only Level channel, which adds like every other knob's modulation.
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"CV", 1}, {"Level", kLevelCVChannel, "gain", /*knobOnly*/ true}};
+        return withSnapTargets({{"CV", 1}, {"Level", kLevelCVChannel, "gain", /*knobOnly*/ true}});
     }
 
     /** True for a raw input channel of the CV (gate) jack, every voice of it in poly. */
@@ -208,10 +211,12 @@ public:
             return splitAudioLabel(i);
         if (i == audioJacks)
             return "CV";
-        return (i == audioJacks + 1) ? "Level" : ModuleBase::getInputPortLabel(i);
+        if (auto snap = snapInputLabel(i, audioJacks + 1))
+            return *snap;
+        return (i == levelSlot()) ? "Level" : ModuleBase::getInputPortLabel(i);
     }
     juce::String getOutputPortLabel(int i) const override { return splitAudioLabel(i); }
-    int getVisibleInputPortCount() const override { return splitAudioJackCount() + 1; }
+    int getVisibleInputPortCount() const override { return splitAudioJackCount() + 1 + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return splitAudioJackCount(); }
     int rightAudioLegChannel() const override { return kRightBase; }
     // Audio L/R are read in place at ch0(-7)/kRightBase(+) above -- a genuine stereo
@@ -228,12 +233,14 @@ public:
     ModuleType getModuleType() const override { return ModuleType::VCA; }
 
     LogicalPort mapInputChannel(int raw) const override {
+        if (auto snap = snapInputPort(raw, splitAudioJackCount() + 1))
+            return *snap;
         if (auto audio = mapAudioLeg(raw))
             return *audio;
 
         LogicalPort p;
         if (raw == kLevelCVChannel) { // knob-only: a slot past the drawn jacks, as the Filter's knob-only targets
-            p.visibleJackIndex = splitAudioJackCount() + 1;
+            p.visibleJackIndex = levelSlot();
             p.role = PortRole::ModCV;
             p.isPolyGroupHead = true;
             p.polyVoiceSpan = 1;
@@ -296,6 +303,8 @@ public:
         return p;
     }
 
+    int levelSlot() const { return getVisibleInputPortCount(); }
+
     /** Shared by the input map and the audio half of the output map. */
     std::optional<LogicalPort> mapAudioLeg(int raw) const {
         const int span = polyParam->get() ? kNumVoices : 1;
@@ -328,7 +337,7 @@ public:
     }
 
     bool isAutoPromotableModTarget(int dstChannel) const override {
-        if (polyParam->get())
+        if (polyParam->get() && !snapInputPort(dstChannel, 0))
             return false;
         return ModuleBase::isAutoPromotableModTarget(dstChannel);
     }

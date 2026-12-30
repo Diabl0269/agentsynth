@@ -30,8 +30,9 @@ ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, 
         addParameter(dualIOParam = new juce::AudioParameterBool("dualIO", "Dual I/O", declared));
 }
 
-ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, synth::WithSnapshots)
-    : ModuleBase(name, numInputs + synth::kSnapAxes, numOutputs) {}
+ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, synth::WithSnapshots with)
+    : ModuleBase(name, numInputs + synth::kSnapAxes + (with.addsPitchInput ? synth::MorphNoteDots::kVoices : 0),
+                 numOutputs, with.splitStereo ? StereoAudio::Declared : StereoAudio::Auto) {}
 
 ModuleBase::~ModuleBase() = default;
 
@@ -114,7 +115,7 @@ void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     if (outputStage_.frozen()) {
         // A frozen track's chain: no render, no output, nothing left over for the next module (a rendered copy plays
         // into the channel strip instead).
-        buffer.clear();
+        clearOutputs(buffer);
         midiMessages.clear();
         return;
     }

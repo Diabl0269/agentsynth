@@ -14,9 +14,10 @@ void removeSnapCables(juce::AudioProcessorGraph& graph, juce::AudioProcessorGrap
                       const ModuleSnapshots& snapshots) {
     const ConnectionIndex cables(graph);
     for (const auto& cable : cables.into(nodeId)) {
-        bool intoSnap = false;
+        const int channel = cable.destination.channelIndex, pitch = snapshots.addedPitchChannel();
+        bool intoSnap = pitch >= 0 && channel >= pitch && channel < pitch + MorphNoteDots::kVoices;
         for (int axis = 0; axis < kSnapAxes; ++axis)
-            intoSnap = intoSnap || cable.destination.channelIndex == snapshots.channelFor(axis);
+            intoSnap = intoSnap || channel == snapshots.channelFor(axis);
         if (!intoSnap)
             continue;
         const auto* source = graph.getNodeForId(cable.source.nodeID);

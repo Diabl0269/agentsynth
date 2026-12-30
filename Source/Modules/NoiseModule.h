@@ -10,7 +10,8 @@ class NoiseModule : public ModuleBase {
 public:
     NoiseModule()
         : ModuleBase("Noise", 10, 10,
-                     synth::WithSnapshots{}) // 10 inputs (0-7 voice audio/CV, 8=Color CV, 9=Level CV), 10 outputs
+                     synth::WithSnapshots{
+                         .addsPitchInput = true}) // 10 inputs (0-7 voice audio/CV, 8=Color CV, 9=Level CV), 10 outputs
     {
         addParameter(typeParam = new juce::AudioParameterChoice("noiseType", "Type", {"White", "Pink", "Brown"}, 0));
         addParameter(colorParam =
@@ -46,14 +47,14 @@ public:
 
         // A pure source has no dry path, so bypass clears too; two branches per the bypass/mute contract.
         if (isBypassed()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
         }
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
@@ -134,6 +135,9 @@ public:
             return false;
         return ModuleBase::isAutoPromotableModTarget(dstChannel);
     }
+
+    /** For tests: two modules with the same seed render the same noise. */
+    void seedNoise(juce::int64 seed) { random.setSeed(seed); }
 
 private:
     static constexpr int MAX_VOICES = 8;

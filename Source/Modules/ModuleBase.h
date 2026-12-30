@@ -22,8 +22,12 @@
 
 namespace synth {
 class ModuleSnapshots;
-/** Constructor tag: the module opts in to snapshots, so its input bus gets the three Snap channels on top. */
-struct WithSnapshots {};
+/** Constructor tag: the module opts in to snapshots, so its input bus gets the three Snap channels on top, and after
+    them an eight-voice Pitch input when it has none of its own. `splitStereo` is ModuleBase::StereoAudio::Declared. */
+struct WithSnapshots {
+    bool splitStereo = false;
+    bool addsPitchInput = false;
+};
 struct PitchKey;      // Music/PitchMovementSnap.h
 class PitchKeySwitch; // Modules/PitchKey/PitchKeySwitch.h
 struct PitchKeySwitchDelete {
@@ -859,7 +863,8 @@ public:
     bool hasSnapshots() const noexcept;
     /** One of this module's own Snap parameters. */
     bool isSnapParam(const juce::String& id) const;
-    /** A Snap channel while the module has no snapshots: nothing may be cabled to it. */
+    /** A Snap channel (or the Pitch input that comes with them) while the module has no snapshots: nothing may be
+        cabled to it. */
     bool isHiddenSnapChannel(int rawChannel) const noexcept;
 
     /** The Song key switch of a module whose pitch has one, else null. docs/modules/pitch-in-key.md. */
@@ -882,6 +887,8 @@ public:
     }
 
 protected:
+    /** Clears the output channels only: a Snap channel above them may be another module's buffer. */
+    void clearOutputs(juce::AudioBuffer<float>& buffer) const noexcept;
     /** The last step of an opted-in module's constructor: adds Snap X/Y/Z and 3D after every other parameter. */
     void addSnapshotParameters();
     /** The first line of an opted-in module's prepareToPlay, before it reads any parameter. */

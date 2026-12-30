@@ -6,7 +6,18 @@ bool ModuleBase::hasSnapshots() const noexcept { return snapshots_ != nullptr &&
 
 bool ModuleBase::isSnapParam(const juce::String& id) const { return snapshots_ != nullptr && synth::isSnapParamId(id); }
 
-int ModuleBase::snapJackCount() const noexcept { return hasSnapshots() ? synth::kSnapAxes : 0; }
+int ModuleBase::snapJackCount() const noexcept {
+    if (!hasSnapshots())
+        return 0;
+    return synth::kSnapAxes + (snapshots_->addedPitchChannel() >= 0 ? 1 : 0);
+}
+
+// The graph gives a module a private copy of an input channel only below its output count. The Snap channels and the
+// Pitch input after them lie above it, so writing there would write into the source every other listener reads.
+void ModuleBase::clearOutputs(juce::AudioBuffer<float>& buffer) const noexcept {
+    for (int ch = 0; ch < juce::jmin(getTotalNumOutputChannels(), buffer.getNumChannels()); ++ch)
+        buffer.clear(ch, 0, buffer.getNumSamples());
+}
 
 // Added by the module's own constructor, not the base one, so every parameter it already had keeps its index.
 void ModuleBase::addSnapshotParameters() {
@@ -22,7 +33,8 @@ void ModuleBase::addSnapshotParameters() {
                                                               juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f,
                                                               synth::fractionPercentAttributes()));
     addParameter(controls.threeD = new juce::AudioParameterBool(synth::kSnap3DParamId, "Snap 3D", false));
-    snapshots_ = std::make_unique<synth::ModuleSnapshots>(*this, controls, *channels);
+    snapshots_ = std::make_unique<synth::ModuleSnapshots>(*this, controls, *channels,
+                                                          synth::snapshotVoicePortsFor(getModuleType()));
 }
 
 void ModuleBase::prepareSnapshots(double sampleRate) {
@@ -37,7 +49,7 @@ void ModuleBase::playSnapshots(const juce::AudioBuffer<float>& buffer) noexcept 
     std::array<float, synth::kSnapAxes> cv{};
     for (int a = 0; a < synth::kSnapAxes; ++a)
         cv[(size_t)a] = blockCV(buffer, snapshots_->channelFor(a));
-    snapshots_->blend().process(cv, buffer.getNumSamples());
+    snapshots_->blend().process(cv, buffer.getNumSamples(), &buffer);
 }
 
 bool ModuleBase::isHiddenSnapChannel(int rawChannel) const noexcept {
@@ -46,7 +58,8 @@ bool ModuleBase::isHiddenSnapChannel(int rawChannel) const noexcept {
     for (int a = 0; a < synth::kSnapAxes; ++a)
         if (snapshots_->channelFor(a) == rawChannel)
             return true;
-    return false;
+    const int pitch = snapshots_->addedPitchChannel();
+    return pitch >= 0 && rawChannel >= pitch && rawChannel < pitch + synth::MorphNoteDots::kVoices;
 }
 
 std::optional<LogicalPort> ModuleBase::snapInputPort(int raw, int firstJack) const {
@@ -60,6 +73,15 @@ std::optional<LogicalPort> ModuleBase::snapInputPort(int raw, int firstJack) con
             p.isPolyGroupHead = true;
             return p;
         }
+    const int pitch = snapshots_->addedPitchChannel();
+    if (pitch >= 0 && raw >= pitch && raw < pitch + synth::MorphNoteDots::kVoices) {
+        LogicalPort p;
+        p.visibleJackIndex = firstJack + synth::kSnapAxes;
+        p.role = PortRole::Pitch;
+        p.isPolyGroupHead = raw == pitch;
+        p.polyVoiceSpan = raw == pitch ? synth::MorphNoteDots::kVoices : 1;
+        return p;
+    }
     return {};
 }
 
@@ -67,12 +89,12 @@ std::optional<juce::String> ModuleBase::snapInputLabel(int visibleJack, int firs
     const int axis = visibleJack - firstJack;
     if (axis < 0 || axis >= snapJackCount())
         return {};
-    const char* labels[synth::kSnapAxes] = {"Snap X", "Snap Y", "Snap Z"};
+    const char* labels[] = {"Snap X", "Snap Y", "Snap Z", "Pitch"};
     return juce::String(labels[axis]);
 }
 
 std::vector<ModulationTarget> ModuleBase::withSnapTargets(std::vector<ModulationTarget> targets) const {
-    for (int a = 0; a < snapJackCount(); ++a)
+    for (int a = 0; hasSnapshots() && a < synth::kSnapAxes; ++a)
         targets.push_back({*snapInputLabel(a, 0), snapshots_->channelFor(a), synth::kSnapParamIds[a], true});
     return targets;
 }

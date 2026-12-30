@@ -184,10 +184,12 @@ public:
     juce::String getInputPortLabel(int i) const override {
         if (mods_.ownsChannel(i))
             return mods_.label(i);
+        if (auto snap = snapInputLabel(i, kNumJacks))
+            return *snap;
         return (i >= 0 && i < kNumJacks) ? jackLabels()[i] : ModuleBase::getInputPortLabel(i);
     }
     juce::String getOutputPortLabel(int i) const override { return splitAudioLabel(i); }
-    int getVisibleInputPortCount() const override { return kNumJacks; }
+    int getVisibleInputPortCount() const override { return kNumJacks + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return splitAudioJackCount(); }
     int rightAudioLegChannel() const override { return kRightBase; }
     int polyGateInputChannel() const override { return kGateBase; }
@@ -866,6 +868,7 @@ private:
     void fillFrequencyRamp(VoiceState& voice, float targetHz, int numSamples);
 
     // Mono mode (voice 0, MIDI driven)
+    void renderNothing(juce::AudioBuffer<float>& buffer);
     void processMonoMode(juce::AudioBuffer<float>& buffer);
 
     // Poly mode (voices 0-7, pitch CV in Hz on channels 0-7)

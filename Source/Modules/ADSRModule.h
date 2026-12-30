@@ -21,11 +21,10 @@ class ADSRModule
     , public ThresholdMeterSource {
 public:
     ADSRModule(const juce::String& name = "ADSR")
-        : ModuleBase(name, 15, 15) // 8 gate CV per voice + shared Threshold/Attack/Hold/Decay/Sustain/Release/
-                                   // Velocity CV (ch8-14); 8 env + silent ch8-14. Outputs match inputs so the
-                                   // highest CV channel read (14) never aliases a live graph buffer -- see
-                                   // docs/modules/poly-channel-layout.md.
-    {
+        // 8 gate CV per voice + shared Threshold/Attack/Hold/Decay/Sustain/Release/Velocity CV (ch8-14) and a spare
+        // ch15; 8 env + silent ch8-15. Outputs match inputs so the highest CV channel read never aliases a live graph
+        // buffer -- see docs/modules/poly-channel-layout.md. The snapshot inputs start at 16.
+        : ModuleBase(name, 16, 16, synth::WithSnapshots{.addsPitchInput = true}) {
         // Times move to a LINEAR [0, 5] range; the retired minimum-time clamps (2 ms attack /
         // 5 ms release) are gone from the PARAMETER on purpose -- 0 ms is a real, reachable,
         // displayable value, not a bug, and nothing here silently raises it. `EnvelopeGenerator`
@@ -109,6 +108,7 @@ public:
         // messages only; a Gate CV drives the envelope exactly as it always did.
         addParameter(legatoParam = new juce::AudioParameterBool("legato", "Legato", false));
         enableVisualBuffer(true);
+        addSnapshotParameters();
     }
 
     /** A stored node saved before the Velocity default rose has no key for it: it keeps the 0 it had, so an old
@@ -130,6 +130,7 @@ public:
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
         juce::ignoreUnused(samplesPerBlock);
+        prepareSnapshots(sampleRate);
         preparedSampleRate_ = sampleRate;
         for (int v = 0; v < MAX_VOICES; ++v) {
             envelopes[v].setSampleRate(sampleRate);
@@ -300,7 +301,7 @@ public:
                     heldNotes.reset();
             }
 
-            for (int ch = 1; ch < numChannels; ++ch)
+            for (int ch = 1; ch < std::min(numChannels, getTotalNumOutputChannels()); ++ch)
                 buffer.clear(ch, 0, numSamples);
 
             if (auto* vb = getVisualBuffer())
@@ -345,7 +346,7 @@ public:
                 }
             }
 
-            for (int ch = voices; ch < numChannels; ++ch)
+            for (int ch = voices; ch < std::min(numChannels, getTotalNumOutputChannels()); ++ch)
                 buffer.clear(ch, 0, numSamples);
 
             if (auto* vb = getVisualBuffer())
@@ -380,6 +381,8 @@ public:
     // An envelope rises from 0, it never swings negative -- the depth band is [base, base+amount].
     bool isModSourceBipolar() const override { return false; }
     juce::String getInputPortLabel(int i) const override {
+        if (auto snap = snapInputLabel(i, kNumJacks))
+            return *snap;
         switch (i) {
         case 0:
             return "Gate";
@@ -402,23 +405,24 @@ public:
         }
     }
     juce::String getOutputPortLabel(int) const override { return "Env"; }
-    int getVisibleInputPortCount() const override {
-        return 8;
-    } // Gate, Threshold, Attack, Hold, Decay, Sustain, Release, Velocity
+    static constexpr int kNumJacks = 8; // Gate, Threshold, Attack, Hold, Decay, Sustain, Release, Velocity
+    int getVisibleInputPortCount() const override { return kNumJacks + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return 1; }
     ModuleType getModuleType() const override { return ModuleType::ADSR; }
 
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Threshold", kThresholdChannel},
-                {"Attack", kAttackChannel, "attack"},
-                {"Hold", kHoldChannel, "hold"},
-                {"Decay", kDecayChannel, "decay"},
-                {"Sustain", kSustainChannel, "sustain"},
-                {"Release", kReleaseChannel, "release"},
-                {"Velocity", kVelocityChannel, "velocity"}};
+        return withSnapTargets({{"Threshold", kThresholdChannel},
+                                {"Attack", kAttackChannel, "attack"},
+                                {"Hold", kHoldChannel, "hold"},
+                                {"Decay", kDecayChannel, "decay"},
+                                {"Sustain", kSustainChannel, "sustain"},
+                                {"Release", kReleaseChannel, "release"},
+                                {"Velocity", kVelocityChannel, "velocity"}});
     }
 
     LogicalPort mapInputChannel(int raw) const override {
+        if (auto snap = snapInputPort(raw, kNumJacks))
+            return *snap;
         LogicalPort p;
         if (polyParam->get()) {
             if (raw >= 0 && raw <= 7) {
@@ -573,7 +577,7 @@ private:
 
     // The bypassed and muted output: silence, resting meters and a flat visual trace, with no stage values published.
     void renderSilence(juce::AudioBuffer<float>& buffer) {
-        buffer.clear();
+        clearOutputs(buffer);
         resetMeters();
         clearModulatedStages();
         if (auto* vb = getVisualBuffer())
@@ -731,7 +735,7 @@ private:
             lastThreshold = juce::jlimit(0.0f, 1.0f, lastThreshold + thresholdCV[numSamples - 1]);
         lastThreshold = std::max(lastThreshold, kMinGateThreshold);
 
-        buffer.clear();
+        clearOutputs(buffer);
         if (auto* vb = getVisualBuffer())
             vb->pushBlock(buffer.getReadPointer(0), numSamples);
         meterLevel.store(0.0f, std::memory_order_relaxed);

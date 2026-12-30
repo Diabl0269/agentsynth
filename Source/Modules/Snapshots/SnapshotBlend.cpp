@@ -2,6 +2,7 @@
 
 #include "Modules/Shapes/LockFreeHandoff.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include "SnapshotVoices.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -64,6 +65,13 @@ SnapshotBlend::SnapshotBlend(std::vector<juce::RangedAudioParameter*> params, co
 
 SnapshotBlend::~SnapshotBlend() = default;
 
+void SnapshotBlend::addVoices(const SnapshotVoicePorts& ports, const juce::AudioParameterBool& poly) {
+    std::vector<juce::RangedAudioParameter*> params;
+    for (const auto& slot : slots_)
+        params.push_back(slot.param);
+    voices_ = std::make_unique<SnapshotVoices>(std::move(params), ports, poly);
+}
+
 // The generation goes first: the audio thread may then see it without its table (it plays on with the one it has), but
 // never a table it would ignore because it still reads 0.
 void SnapshotBlend::publish(std::unique_ptr<SnapshotTable> table) {
@@ -119,9 +127,12 @@ void SnapshotBlend::prepare(double sampleRate) noexcept {
         slot.glideLeftSec = slot.waitLeftSec = 0.0;
         slot.yielded = false;
     }
+    if (voices_ != nullptr)
+        voices_->prepare(sampleRate_);
 }
 
-void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples) noexcept {
+void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples,
+                            const juce::AudioBuffer<float>* in) noexcept {
     if (!isActive())
         return;
     const bool adopted = handoff_->adopt();
@@ -153,10 +164,16 @@ void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples) noex
             slot.yielded = false;
         }
 
+    const bool perNote =
+        voices_ != nullptr && in != nullptr && voices_->update({*table, adopted, ring, threeD, targets_.data(), *in});
+    auto* voices = perNote ? voices_.get() : nullptr;
     const double blockSec = numSamples / sampleRate_;
-    for (size_t p = 0; p < slots_.size(); ++p)
+    for (size_t p = 0; p < slots_.size(); ++p) {
         if (table->keptOut[p] == 0)
-            play(slots_[p], targets_[p], blockSec);
+            play((int)p, blockSec, voices);
+        else if (voices != nullptr)
+            voices->yield((int)p);
+    }
 }
 
 // The last snapshot went: this thread may have written one more blend after the message thread put the resting values
@@ -171,14 +188,21 @@ void SnapshotBlend::retire(const SnapshotTable& table) noexcept {
         slot.glideLeftSec = slot.waitLeftSec = 0.0;
         slot.yielded = false;
     }
+    if (voices_ != nullptr)
+        voices_->stop();
     int expected = table.generation;
     generation_.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
 }
 
 // Who owns a parameter this block, first match wins: a hand on it (and the wait after), an automation lane, the blend.
 // Coming back to the blend is a glide from where the value was left, as AutomationApplier does for a lane; a stepped
-// parameter has nothing between its values and switches.
-void SnapshotBlend::play(Slot& slot, float target, double blockSec) noexcept {
+// parameter has nothing between its values and switches. The owner is the same for every voice; only the blend gives
+// each its own value, and after a glide back each arrives at its own.
+void SnapshotBlend::play(int index, double blockSec, SnapshotVoices* voices) noexcept {
+    auto& slot = slots_[(size_t)index];
+    const float target = targets_[(size_t)index];
+    if (voices != nullptr)
+        voices->yield(index);
     const bool lane =
         slot.laneWrote.load(std::memory_order_relaxed) && slot.laneWrote.exchange(false, std::memory_order_relaxed);
     const bool down = slot.handDown.load(std::memory_order_acquire);
@@ -210,14 +234,17 @@ void SnapshotBlend::play(Slot& slot, float target, double blockSec) noexcept {
         slot.glideLeftSec = slot.stepped ? 0.0 : kReleaseGlideSec;
     }
     float value = target;
+    double eased = 1.0;
     if (slot.glideLeftSec > 0.0) {
         slot.glideLeftSec = std::max(0.0, slot.glideLeftSec - blockSec);
         const double t = 1.0 - slot.glideLeftSec / kReleaseGlideSec;
-        const double eased = t * t * (3.0 - 2.0 * t);
-        value = static_cast<float>(slot.glideFrom + (target - slot.glideFrom) * eased);
+        eased = t * t * (3.0 - 2.0 * t);
+        value = glided(slot.glideFrom, target, eased);
     }
     slot.param->setValue(value);
     slot.lastWritten = slot.param->getValue();
+    if (voices != nullptr)
+        voices->drive(index, slot.glideFrom, eased);
 }
 
 } // namespace synth

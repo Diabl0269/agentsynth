@@ -1,9 +1,13 @@
 #include "ModuleSnapshots.h"
 
 #include "Modules/ModuleBase.h"
+#include "Modules/Shapes/MorphPerNote.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include "SnapshotVoices.h"
+#include <algorithm>
 #include <cmath>
 #include <map>
+#include <numeric>
 #include <set>
 
 namespace synth {
@@ -12,7 +16,8 @@ namespace {
 
 // Never blended: switches and levels of the module as a whole, and parameters whose change alters the latency or the
 // channel layout, which the audio thread may not do.
-constexpr const char* kNeverBlended[] = {"bypassed", "muted", "level", "outputLevel", "poly", "dualIO", "oversampling"};
+constexpr const char* kNeverBlended[] = {"bypassed", "muted",  "level",        "outputLevel",
+                                         "poly",     "dualIO", "oversampling", "importMode"};
 
 bool neverBlends(const juce::String& id) {
     if (isSnapParamId(id))
@@ -59,6 +64,18 @@ std::vector<juce::RangedAudioParameter*> storedParams(juce::AudioProcessor& modu
     return out;
 }
 
+// By hand's keys after the list changed: each stays on its snapshot, by id, and one whose snapshot went is unassigned.
+void followSnapshots(std::array<int8_t, MorphPerNote::kNumKeys>& keys, const std::vector<ModuleSnapshot>& before,
+                     const std::vector<ModuleSnapshot>& now) {
+    for (auto& key : keys) {
+        if (key < 0)
+            continue;
+        const int id = key < (int)before.size() ? before[(size_t)key].id : 0;
+        const auto found = std::find_if(now.begin(), now.end(), [id](const auto& s) { return s.id == id; });
+        key = id != 0 && found != now.end() ? (int8_t)(found - now.begin()) : MorphPerNote::kUnassigned;
+    }
+}
+
 } // namespace
 
 // Pinned: a saved cable names its channel by number. Each is the first free one above the module's widest side at the
@@ -77,6 +94,36 @@ std::optional<std::array<int, kSnapAxes>> snapshotChannelsFor(ModuleType type) {
         return std::array<int, kSnapAxes>{9, 10, 11};
     case ModuleType::Flanger:
         return std::array<int, kSnapAxes>{9, 10, 11};
+    case ModuleType::Filter:
+        return std::array<int, kSnapAxes>{39, 40, 41};
+    case ModuleType::Oscillator:
+        return std::array<int, kSnapAxes>{31, 32, 33};
+    case ModuleType::Wavetable:
+        return std::array<int, kSnapAxes>{33, 34, 35};
+    case ModuleType::VCA:
+        return std::array<int, kSnapAxes>{25, 26, 27};
+    case ModuleType::ADSR:
+        return std::array<int, kSnapAxes>{16, 17, 18};
+    default:
+        return {};
+    }
+}
+
+// Pinned like the Snap channels. A Pitch input these modules have only for snapshots follows their Snap channels.
+std::optional<SnapshotVoicePorts> snapshotVoicePortsFor(ModuleType type) {
+    switch (type) {
+    case ModuleType::Noise:
+        return SnapshotVoicePorts{.pitch = 13, .addsPitchInput = true};
+    case ModuleType::Filter:
+        return SnapshotVoicePorts{.pitch = 19, .audio = 0, .audioRight = 11};
+    case ModuleType::Oscillator:
+        return SnapshotVoicePorts{.pitch = 0, .gate = 20};
+    case ModuleType::Wavetable:
+        return SnapshotVoicePorts{.pitch = 0, .gate = 23};
+    case ModuleType::VCA:
+        return SnapshotVoicePorts{.pitch = 28, .gate = 8, .audio = 0, .audioRight = 16, .addsPitchInput = true};
+    case ModuleType::ADSR:
+        return SnapshotVoicePorts{.pitch = 19, .gate = 0, .addsPitchInput = true};
     default:
         return {};
     }
@@ -92,17 +139,29 @@ bool isSnapParamId(const juce::String& paramId) {
 }
 
 ModuleSnapshots::ModuleSnapshots(juce::AudioProcessor& module, const SnapshotBlend::Controls& controls,
-                                 const std::array<int, kSnapAxes>& channels)
+                                 const std::array<int, kSnapAxes>& channels,
+                                 const std::optional<SnapshotVoicePorts>& voices)
     : params_(storedParams(module))
     , slotOfParameter_((size_t)module.getParameters().size(), -1)
     , controls_(controls)
     , channels_(channels)
     , keptOut_(params_.size(), 0)
+    , perNote_(std::make_shared<const MorphPerNote>())
     , blend_(params_, controls) {
     for (size_t i = 0; i < params_.size(); ++i) {
         slotOfParameter_[(size_t)params_[i]->getParameterIndex()] = (int)i;
         params_[i]->addListener(this);
     }
+    if (!voices.has_value())
+        return;
+    for (const auto* param : module.getParameters())
+        if (const auto* poly = dynamic_cast<const juce::AudioParameterBool*>(param);
+            poly != nullptr && poly->paramID == "poly")
+            poly_ = poly;
+    if (poly_ != nullptr)
+        blend_.addVoices(*voices, *poly_);
+    if (voices->addsPitchInput)
+        addedPitch_ = voices->pitch;
 }
 
 ModuleSnapshots::~ModuleSnapshots() {
@@ -111,7 +170,7 @@ ModuleSnapshots::~ModuleSnapshots() {
         param->removeListener(this);
 }
 
-int ModuleSnapshots::indexOf(const juce::AudioProcessorParameter& param) const noexcept {
+int ModuleSnapshots::slotOf(const juce::AudioProcessorParameter& param) const noexcept {
     const int index = param.getParameterIndex();
     if (index < 0 || index >= (int)slotOfParameter_.size())
         return -1;
@@ -132,7 +191,7 @@ void ModuleSnapshots::markActive(bool active) {
 }
 
 // A list read back from storage has no ids: a snapshot with the name of one it replaces is that one again, so an undo
-// keeps the selection.
+// keeps the selection. In a list of the same length one whose name is new is the one it stands in for, renamed.
 void ModuleSnapshots::sanitise(std::vector<ModuleSnapshot>& list) {
     if ((int)list.size() > morph::kMaxShapes)
         list.resize((size_t)morph::kMaxShapes);
@@ -150,18 +209,20 @@ void ModuleSnapshots::sanitise(std::vector<ModuleSnapshot>& list) {
     for (auto& s : list)
         if (s.id != 0 && !taken.insert(s.id).second)
             s.id = 0;
-    for (auto& s : list) {
-        if (s.id != 0)
-            continue;
-        for (const auto& old : list_)
-            if (old.name == s.name && taken.count(old.id) == 0) {
-                s.id = old.id;
-                break;
-            }
+    for (auto& s : list)
+        if (s.id == 0)
+            for (const auto& old : list_)
+                if (old.name == s.name && taken.insert(old.id).second) {
+                    s.id = old.id;
+                    break;
+                }
+    if (list.size() == list_.size())
+        for (size_t i = 0; i < list.size(); ++i)
+            if (list[i].id == 0 && taken.insert(list_[i].id).second)
+                list[i].id = list_[i].id;
+    for (auto& s : list)
         if (s.id == 0)
             s.id = nextId_++;
-        taken.insert(s.id);
-    }
 }
 
 void ModuleSnapshots::setList(std::vector<ModuleSnapshot> list) {
@@ -171,6 +232,10 @@ void ModuleSnapshots::setList(std::vector<ModuleSnapshot> list) {
     const bool wasBlending = isBlending();
     const auto resting = wasBlending ? restingValues() : std::vector<float>();
     const int selectedId = selected_ >= 0 ? list_[(size_t)selected_].id : 0;
+    auto notes = *perNote_;
+    followSnapshots(notes.keys, list_, list);
+    if (!(notes == *perNote_))
+        perNote_ = std::make_shared<const MorphPerNote>(notes);
     list_ = std::move(list);
     selected_ = -1;
     for (int i = 0; i < (int)list_.size(); ++i)
@@ -185,6 +250,7 @@ void ModuleSnapshots::setList(std::vector<ModuleSnapshot> list) {
     }
     if (list_.empty()) {
         keptOut_.assign(params_.size(), 0);
+        perNote_ = std::make_shared<const MorphPerNote>();
         // Through the base class: juce::AudioParameterFloat hides getDefaultValue().
         for (juce::RangedAudioParameter* control : std::initializer_list<juce::RangedAudioParameter*>{
                  controls_.x, controls_.y, controls_.z, controls_.threeD})
@@ -247,6 +313,33 @@ void ModuleSnapshots::setKeptOut(const juce::StringArray& paramIds) {
             params_[p]->setValueNotifyingHost(resting[p]);
 }
 
+void ModuleSnapshots::setPerNote(const MorphPerNote& perNote) {
+    if (list_.empty())
+        return;
+    auto next = perNote;
+    next.smoothness =
+        std::isfinite(next.smoothness) ? juce::jlimit(0.0f, 1.0f, next.smoothness) : MorphPerNote::kDefaultSmoothness;
+    for (auto& key : next.keys)
+        if (key < 0 || key >= (int)list_.size())
+            key = MorphPerNote::kUnassigned;
+    if (next == *perNote_)
+        return;
+    perNote_ = std::make_shared<const MorphPerNote>(next);
+    publish();
+}
+
+bool ModuleSnapshots::canPlayPerNote() const noexcept { return poly_ != nullptr && poly_->get(); }
+
+MorphNoteDots::Dots ModuleSnapshots::noteDots() const noexcept {
+    const auto* voices = blend_.voices();
+    return voices != nullptr ? voices->dots().read() : MorphNoteDots::Dots{};
+}
+
+const SnapshotVoices* ModuleSnapshots::playingVoices() const noexcept {
+    const auto* voices = blend_.voices();
+    return voices != nullptr && voices->isPlaying() ? voices : nullptr;
+}
+
 std::array<float, kSnapAxes> ModuleSnapshots::restingRing() const {
     return {controls_.x->get(), controls_.y->get(), controls_.z->get()};
 }
@@ -268,24 +361,24 @@ std::vector<float> ModuleSnapshots::restingValues() const {
 }
 
 std::optional<float> ModuleSnapshots::restingValue(const juce::AudioProcessorParameter& param) const {
-    const int p = indexOf(param);
+    const int p = slotOf(param);
     if (p < 0 || !isBlending() || keptOut_[(size_t)p] != 0)
         return {};
     return restingValues()[(size_t)p];
 }
 
 bool ModuleSnapshots::isHandOn(const juce::AudioProcessorParameter& param) const {
-    const int p = indexOf(param);
+    const int p = slotOf(param);
     return p >= 0 && blend_.isHandDown(p);
 }
 
 float ModuleSnapshots::heldValue(const juce::AudioProcessorParameter& param) const {
-    const int p = indexOf(param);
+    const int p = slotOf(param);
     return p >= 0 ? blend_.notedValue(p) : param.getValue();
 }
 
 std::atomic<bool>* ModuleSnapshots::laneStampFor(const juce::AudioProcessorParameter& param) noexcept {
-    const int p = indexOf(param);
+    const int p = slotOf(param);
     return p >= 0 ? blend_.laneStamp(p) : nullptr;
 }
 
@@ -305,8 +398,14 @@ void ModuleSnapshots::publish() {
         table.xs.push_back(s.position[0]);
         table.ys.push_back(s.position[1]);
         table.zs.push_back(s.position[2]);
+        table.ids.push_back(s.id);
         table.values.insert(table.values.end(), s.values.begin(), s.values.end());
     }
+    table.perNote = perNote_;
+    table.orderByX.resize(table.xs.size());
+    std::iota(table.orderByX.begin(), table.orderByX.end(), 0);
+    std::stable_sort(table.orderByX.begin(), table.orderByX.end(),
+                     [&](int a, int b) { return table.xs[(size_t)a] < table.xs[(size_t)b]; });
     table_ = table;
     blend_.publish(std::make_unique<SnapshotTable>(std::move(table)));
 }
@@ -377,6 +476,8 @@ juce::var ModuleSnapshots::toVar() const {
         kept.add(id);
     root->setProperty("keptOut", kept);
     root->setProperty("items", items);
+    if (!perNote_->isDefault())
+        root->setProperty("perNote", perNote_->toVar());
     return juce::var(root);
 }
 
@@ -409,6 +510,7 @@ void ModuleSnapshots::fromVar(const juce::var& v) {
     const ScopedRestore restore(this);
     setList(std::move(list));
     setKeptOut(kept);
+    setPerNote(MorphPerNote::fromVar(v.getProperty("perNote", {})));
 }
 
 const ModuleSnapshots* snapshotsOf(const juce::AudioProcessor* processor) noexcept {
