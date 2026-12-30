@@ -141,6 +141,18 @@ TEST(EQCompareModel, ADeletedTrackComesBackTickedAndOnItsNewTap) {
     EXPECT_EQ(source.feeds["Vocal"].tap->listenerCount(), 1);
 }
 
+TEST(EQCompareModel, TheTickOrderIsKeptBesideTheMixerOrder) {
+    FakeEqCompareSource source;
+    source.add("Kick");
+    source.add("Bass");
+    synth::ui::EQCompareModel model(source, "eq");
+    model.toggle({"Bass"});
+    model.toggle({"Kick"});
+    model.toggle({"Gone"}); // ticked but not in the project
+    EXPECT_EQ(model.compared(), (std::vector<juce::String>{"Kick", "Bass"}));
+    EXPECT_EQ(model.comparedInTickOrder(), (std::vector<juce::String>{"Bass", "Kick"}));
+}
+
 TEST(EQCompareModel, AClosedTapIsLookedUpAgain) {
     FakeEqCompareSource source;
     source.add("Vocal");
@@ -271,43 +283,17 @@ TEST(EQComparePopover, ALongListScrollsAndAnEmptyOneSaysSo) {
 
 // ---- The window --------------------------------------------------------------------------------------------------
 
-TEST(EQCompareWindow, TheButtonFitsTheSmallestWindowAndNeverMoves) {
+TEST(EQCompareWindow, TheLayerLiesOnTheCurveAtTheSmallestWindow) {
     WindowRig rig;
     rig.window->setSize(EQWindow::kMinWidth, EQWindow::kMinHeight);
-    auto& button = rig.window->getCompare()->getButton();
-    const auto at = button.getBounds();
-    EXPECT_GE(at.getX(), rig.window->getSpectrumToggle().getRight());
-    EXPECT_LE(at.getRight(), rig.window->getWidth());
-    EXPECT_EQ(at.getWidth(), EQCompareButton::idealWidth());
-    EXPECT_GT(rig.window->getSuggest()->getButton().getX(), at.getRight()) << "Suggest sits beside it";
     rig.model().toggle({"Vocal", "Bass"});
-    EXPECT_EQ(button.getButtonText(), "Compare 2");
-    EXPECT_TRUE(button.getToggleState()) << "lit";
-    EXPECT_EQ(button.getBounds(), at);
     EXPECT_EQ(rig.layer().getBounds(), rig.window->getCurve().getBounds());
 }
 
-TEST(EQCompareWindow, WithNoProjectThereIsNoButton) {
+TEST(EQCompareWindow, WithNoProjectThereIsNoCompare) {
     juce::ScopedJuceInitialiser_GUI gui;
     ParametricEQModule eq;
     EXPECT_EQ(EQWindow(eq).getCompare(), nullptr);
-}
-
-TEST(EQCompareWindow, ReturnOpensTheListAndSpaceIsLeftToTheApp) {
-    WindowRig rig;
-    std::unique_ptr<juce::Component> opened;
-    test_hooks::popoverLauncherForTest() = [&opened](std::unique_ptr<juce::Component> content,
-                                                     juce::Rectangle<int>) -> juce::CallOutBox* {
-        opened = std::move(content);
-        return nullptr;
-    };
-    auto& button = static_cast<juce::Component&>(rig.window->getCompare()->getButton());
-    EXPECT_TRUE(button.getWantsKeyboardFocus());
-    EXPECT_FALSE(button.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
-    EXPECT_TRUE(button.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
-    synth::test::waitUntil([&opened] { return opened != nullptr; });
-    test_hooks::popoverLauncherForTest() = {};
-    EXPECT_NE(dynamic_cast<EQComparePopover*>(opened.get()), nullptr);
 }
 
 TEST(EQCompareWindow, AnEqWithNoSingleChannelSaysSoOnlyWhileComparing) {

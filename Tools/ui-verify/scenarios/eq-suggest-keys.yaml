@@ -4,6 +4,7 @@
 # again. Tab goes through Amount, Before and After, Dismiss and Apply; the arrows move Amount, Return turns Before and
 # After over. Escape drops the suggestion; the next one is applied with Return and moved with the arrows.
 motion: true
+pop_check: {undo: false} # the check presses Undo in the main window, which takes the keyboard from this one
 record: true
 save_project: eq-suggest-keys
 steps:

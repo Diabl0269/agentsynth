@@ -1,7 +1,9 @@
 #include "PluginEditor.h"
 #include "MainComponent/MainComponent.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 
 namespace synth {
 
@@ -64,6 +66,7 @@ void AgentSynthPluginEditor::resized() {
 }
 
 void AgentSynthPluginEditor::prepareForGraphReplacement() {
+    mainComponent.getGraphEditor().getCardKeyboard().getAllEqs().close();
     mainComponent.getGraphEditor().detachAllModuleComponents();
 }
 

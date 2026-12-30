@@ -19,9 +19,9 @@ inline constexpr const char* kRows[] = {
     "piano roll note",      "mixer insert row",
     "mixer send row",       "mixer EQ row",
     "mixer output row",     "mixer loudness cell",
-    "mixer channel row",    "mixer channel eye",
-    "library row",          "app toolbar",
-    "canvas toolbar",
+    "all EQs row",          "mixer channel row",
+    "mixer channel eye",    "library row",
+    "app toolbar",          "canvas toolbar",
 };
 
 } // namespace synth::test::press_focus

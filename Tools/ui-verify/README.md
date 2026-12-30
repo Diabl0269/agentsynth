@@ -143,6 +143,9 @@ every track) whose tracks overlap in frequency, and `eq-compare-alone.agsproj` i
 `fixtures/eq-suggest-held.agsproj` (two held notes: nothing to suggest) and `eq-suggest-full.agsproj` (all 24 EQ bands in
 use) are written by `fixtures/make_eq_suggest.py`.
 
+`fixtures/all-eqs-states.agsproj` (a Drums folder, a bypassed EQ, a track with two EQs, a track with none, a long name,
+a bus and twenty more tracks) is written by `fixtures/make_all_eqs_states.py`; `scenarios/all-eqs-states.yaml` uses it.
+
 `fixtures/macro-card-drops.agsproj` holds an open track macro (a Channel Strip) beside folded macros, and
 `scenarios/macro-card-drops.yaml` drops the strip's Left and Right cables on a folded card and on its input jack;
 `fixtures/macro-input-drop.agsproj` is a saved project (a folded macro inside the open track macro Oscillator 1, a Reverb

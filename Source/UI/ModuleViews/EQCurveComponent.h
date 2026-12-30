@@ -14,6 +14,7 @@
 class AppUndoManager;
 class ShortcutManager;
 namespace synth::ui {
+struct EQDrawnResponse;
 template <typename T>
 class KeyedTween;
 class KeyHold;
@@ -116,6 +117,12 @@ public:
 
     /** Lets an undo or redo glide the dots and the curve to the restored bands (EqBandGlide.h). Must outlive this. */
     void setUndoManager(AppUndoManager* manager);
+    /** The curve and its dots as drawn now, as plain data. */
+    std::shared_ptr<const synth::ui::EQDrawnResponse> drawnResponse() const;
+    /** Draws `from` and glides to this EQ's own curve over KeyedTween::kMs: dots in both move, the others fade. Reduce
+     *  Motion, Animations Off and a hidden curve land at once. Clicks always go to the real bands. */
+    void glideFrom(std::shared_ptr<const synth::ui::EQDrawnResponse> from);
+    synth::ui::KeyedTween<juce::Point<float>>& getSwitchGlideForTest() noexcept;
 
     /** Where band `band`'s dot is drawn now (it trails the real band while a glide runs), and how opaque. */
     juce::Point<float> getDrawnBandPosition(int band) const { return bandPosition(dotBands_[(size_t)band]); }
@@ -382,6 +389,8 @@ private:
     void refreshFromModule();
     static bool bandsDiffer(const ParametricEQModule::BandSnapshots& a, const ParametricEQModule::BandSnapshots& b);
     void recomputeMagnitudes();
+    void drawSwitch(); // glideFrom()'s share of the drawn curve and dots
+    juce::Colour switchedColour(int band, juce::Colour own) const;
 
     bool updateSpectrum();
     void paintSpectrum(juce::Graphics& g, float w, float h, juce::Colour colour);

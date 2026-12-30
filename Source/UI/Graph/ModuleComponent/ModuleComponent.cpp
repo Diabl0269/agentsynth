@@ -414,12 +414,7 @@ void ModuleComponent::detachFromProcessor() {
     lfoGridCombo.reset();
     lfoShapesButton.reset();
     lfoToolsButton.reset();
-    // The pop-out EQ editor holds the module by reference and runs its own timer, so it must be
-    // torn down before the processor goes away. The dialog is self-owning; deleting it closes it.
-    if (eqWindow != nullptr)
-        delete eqWindow.getComponent();
-
-    // Same for the frequency-domain views: their 30 Hz timers poll the module for parameter
+    // The frequency-domain views: their 30 Hz timers poll the module for parameter
     // values and FFT samples, so they must go before the module pointer is dropped.
     if (eqBand_ != nullptr)
         eqBand_->shutdown(processorAlive);

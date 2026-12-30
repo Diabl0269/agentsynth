@@ -35,6 +35,9 @@ public:
     /** juce's tip for `c`, or empty when it is an info tooltip and the preference is off. */
     juce::String getTipFor(juce::Component& c) override;
 
+    /** Hears every mouse move in the app; one over another window of the app hides the tip. */
+    void mouseMove(const juce::MouseEvent& e) override;
+
     /** Component property (the control's name): its name is drawn beside it, so the hover tip leaves the name out and
      *  keeps only what follows it (a MIDI mapping, "Automated: ..."); a tip that is only the name shows nothing. */
     static inline const juce::Identifier kNameDrawnBeside{"nameDrawnBeside"};

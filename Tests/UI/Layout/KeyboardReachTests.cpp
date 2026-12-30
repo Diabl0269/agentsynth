@@ -26,6 +26,7 @@
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
@@ -132,6 +133,26 @@ bool mixerKeysReach(juce::Component& control, juce::Component& root) {
     return reached;
 }
 
+// The EQ window's track list is one stop: Home, then Down until the cursor is on the control's row. There Return
+// presses its name or Add EQ, P its power button, Right and Left its box.
+bool eqListKeysReach(juce::Component& control, juce::Component&) {
+    auto* row = dynamic_cast<synth::ui::EqTrackListRow*>(control.getParentComponent());
+    auto* list = control.findParentComponentOfClass<synth::ui::AllEqsTrackList>();
+    if (row == nullptr || list == nullptr || !list->getRowsArea().getWantsKeyboardFocus())
+        return false;
+    if (&control != &row->getNameButton() && &control != &row->getPowerButton() && &control != &row->getAddButton() &&
+        &control != &row->getTickBox())
+        return false;
+    const auto press = [list](int code) { return list->getRowsArea().keyPressed(juce::KeyPress(code)); };
+    press(juce::KeyPress::homeKey);
+    for (size_t guard = 0; guard <= list->listedKeys().size(); ++guard) {
+        if (list->findRow(list->getCursor()) == row)
+            return true;
+        press(juce::KeyPress::downKey);
+    }
+    return false;
+}
+
 const std::vector<Adapter> kAdapters = {
     {"toolbar", "buttons are siblings of the root; Left/Right/Home/End move a ring over them", false,
      siblingButtonsOver, ringReaches<ToolbarComponent>},
@@ -147,6 +168,10 @@ const std::vector<Adapter> kAdapters = {
     {"modMatrix", "a painted grid: the arrow keys move its cell cursor", false, nullptr, nullptr},
     {"dockTabs", "the tabs are painted: Left/Right/Home/End select one; Shift/Option+Return press its icons", false,
      nullptr, nullptr},
+    {"EQ window",
+     "the track list is one stop: Up/Down/Home/End pick a row, Return edits or adds its EQ, P is its power, "
+     "Right/Left tick its box",
+     false, nullptr, eqListKeysReach},
     {"Settings", "the tab strip is one stop; Left/Right/Home/End switch tabs", false, nullptr,
      [](juce::Component& control, juce::Component&) { return dynamic_cast<juce::TabBarButton*>(&control) != nullptr; }},
 };

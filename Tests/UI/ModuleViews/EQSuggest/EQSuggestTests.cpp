@@ -411,38 +411,14 @@ TEST(EQSuggestWindow, TheKeysOfTheRow) {
     }
 }
 
-TEST(EQSuggestWindow, TabGoesFromCompareThroughTheRowInOrder) {
+TEST(EQSuggestWindow, TabGoesFromTheButtonThroughTheRowInOrder) {
     SuggestRig rig;
     ASSERT_TRUE(rig.suggestNow());
     juce::StringArray order;
     for (auto* component : juce::KeyboardFocusTraverser().getAllComponents(rig.window.get()))
-        if (component->getComponentID().startsWith("eqSuggest") || component->getComponentID() == "eqCompare")
+        if (component->getComponentID().startsWith("eqSuggest"))
             order.add(component->getComponentID());
-    EXPECT_EQ(order.joinIntoString(" "),
-              "eqCompare eqSuggest eqSuggestAmount eqSuggestHear eqSuggestDismiss eqSuggestApply");
-}
-
-TEST(EQSuggestWindow, EverythingFitsTheSmallestWindow) {
-    SuggestRig rig;
-    rig.window->setSize(EQWindow::kMinWidth, EQWindow::kMinHeight);
-    const auto toolbar = rig.suggest().getButton().getBounds();
-    EXPECT_EQ(toolbar.getWidth(), EQSuggestButton::idealWidth());
-    const int curveBefore = rig.window->getCurve().getHeight();
-    ASSERT_TRUE(rig.suggestNow());
-    auto& bar = rig.suggest().getBar();
-    EXPECT_TRUE(bar.isVisible());
-    EXPECT_TRUE(rig.window->getLocalBounds().contains(bar.getBounds()));
-    EXPECT_GE(bar.getY(), rig.suggest().getButton().getBottom());
-    EXPECT_EQ(rig.window->getCurve().getHeight(), curveBefore - EQSuggest::kBarRoom) << "the curve gives the room";
-    EXPECT_GE(rig.window->getCurve().getHeight(), 100);
-    juce::Rectangle<int> last;
-    for (juce::Component* control : std::initializer_list<juce::Component*>{&bar.getAmount(), &bar.getSwitch(),
-                                                                            &bar.getDismiss(), &bar.getApply()}) {
-        EXPECT_GE(control->getX(), last.getRight());
-        EXPECT_GE(control->getWidth(), 50);
-        EXPECT_LE(control->getRight(), bar.getWidth());
-        last = control->getBounds();
-    }
+    EXPECT_EQ(order.joinIntoString(" "), "eqSuggest eqSuggestAmount eqSuggestHear eqSuggestDismiss eqSuggestApply");
 }
 
 TEST(EQSuggestGhostMotion, ItGrowsStepsAndShrinksWithoutAJump) {

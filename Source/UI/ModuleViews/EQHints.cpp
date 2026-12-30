@@ -115,7 +115,8 @@ std::vector<EqKeySection> makeEqKeyList(const ShortcutManager* shortcuts) {
                        keyRow(shortcuts, "Duplicate", {"eqDuplicateBand"}),
                        keyRow(shortcuts, "Remove", {"eqRemoveBand"}),
                        {"Switch on or off", {cap(juce::KeyPress::returnKey)}},
-                       {"End a solo", {cap(juce::KeyPress::escapeKey)}}}};
+                       {"End a solo", {cap(juce::KeyPress::escapeKey)}},
+                       keyRow(shortcuts, "Previous or next EQ", {"allEqsPrevious", "allEqsNext"})}};
     EqKeySection compare{"Clash labels",
                          {{"Add a band there", {cap(juce::KeyPress::returnKey)}},
                           {"Next or previous", {cap(juce::KeyPress::leftKey), cap(juce::KeyPress::rightKey)}}}};

@@ -921,7 +921,7 @@ Its rows paint under these rules:
 ## Quit and Hide inside a dialog
 
 Cmd+Q and Cmd+H belong to the macOS menu. While any modal component is up, JUCE's macOS peer reports every key-down no
-component used as used, so a dialog opened through `PopupMotion::launchDialog` (Settings, Export Audio, the EQ window ...)
+component used as used, so a dialog opened through `PopupMotion::launchDialog` (Settings, Export Audio ...)
 kept the menu from ever seeing them: Quit did nothing. The dialog's key listener (`DialogMenuKeys.{h,cpp}`, run from
 `DialogCloseKeys`) now does the menu's job for the keys that bubble up unused: Cmd+Q is the app's own quit request
 (`systemRequestedQuit`, so unsaved changes are asked about first, on top of the dialog) and Cmd+H hides the application.

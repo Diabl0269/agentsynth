@@ -1,8 +1,10 @@
 #pragma once
 
-#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include <juce_graphics/juce_graphics.h>
 
+namespace synth::eq {
+enum class BandType; // ParametricEQBandTypes.h
+}
 namespace synth::theme {
 struct Colors;
 }
