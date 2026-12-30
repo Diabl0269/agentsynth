@@ -732,12 +732,21 @@ void MainComponent::automateParameter(juce::AudioProcessorGraph::NodeID nodeId, 
     range.minValue = param->getNormalisableRange().start;
     range.maxValue = param->getNormalisableRange().end;
     range.defaultValue = param->convertFrom0to1(param->getValue());
-    const synth::LaneId laneId = addLaneUndoable(uuid, paramId, -1, range, std::nullopt);
+    const bool isNewLane = timelineDoc.getLaneForParam(uuid, paramId) == nullptr;
+    const auto trackCount = timelineDoc.getTracks().size();
+    synth::LaneId laneId;
+    {
+        const TrackGrowInScope growIn(*this); // a track made for the lane opens its row like any added track
+        laneId = addLaneUndoable(uuid, paramId, -1, range, std::nullopt);
+    }
     if (!laneId.isValid())
         return;
+    const bool rowGrowsIn = timelineDoc.getTracks().size() != trackCount && timelinePanel.isShowing();
+    if (isNewLane && !rowGrowsIn && detail::canHoldNewLane(*this))
+        timelinePanel.getAutomationLanes().holdLane(laneId);
 
     // Switch the dock to the Timeline tab (a Timeline in its own window is brought forward
     // instead) so a mixer-column or canvas-knob Automate visibly lands on the new lane.
     showBottomDockTab(synth::ui::BottomDockComponent::Tab::Timeline);
-    detail::showLaneWhenSettled(timelineSlide_, timelinePanel, isBottomDockVisible, laneId, *this);
+    detail::showLaneWhenSettled(timelineSlide_, bottomDock, timelinePanel, isBottomDockVisible, laneId, *this);
 }

@@ -47,6 +47,7 @@ struct RowScene {
         bass = h.f.doc.addTrack(TrackKind::Midi, "Bass");
         cutoff = h.f.addLane(bass, "cutoff");
         h.f.panel.setTrackAutomationExpanded(bass, true);
+        h.f.panel.getAutomationLanes().stepBlockMotionForTest(1.0f); // land the opening
     }
     synth::ui::TimelineAutomationLanes& lanes() { return h.f.panel.getAutomationLanes(); }
     synth::ui::ModulatorRow* row(int i) { return lanes().modulatorRowFor(cutoff, i); }
@@ -66,6 +67,7 @@ struct LaneScene : automation_lanes_test::LanesPanel {
         detune = addLane(bass, "detune");
         panel.setTrackHeaderHost(&host);
         panel.setTrackAutomationExpanded(bass, true);
+        panel.getAutomationLanes().stepBlockMotionForTest(1.0f); // land the opening
         lanes().setLaneGlideClockForTest([this] { return nowMs; });
     }
     ~LaneScene() {
@@ -182,6 +184,7 @@ TEST(AutomationLanesUndoGlideTest, UndoOfAMovedPointRepaintsTheSegmentsToItsFarN
     const auto bass = p.doc.addTrack(TrackKind::Midi, "Bass");
     const auto lane = p.addLane(bass, "cutoff");
     p.panel.setTrackAutomationExpanded(bass, true);
+    p.panel.getAutomationLanes().stepBlockMotionForTest(1.0f); // land the opening
     auto* editor = p.panel.laneEditorForTest(lane);
     editor->setTool(synth::ui::AutomationLaneEditor::Tool::Pointer);
     for (const auto& [beat, value] : {std::pair{0.5, 20.0}, {2.0, 60.0}, {3.5, 40.0}})
@@ -436,6 +439,7 @@ TEST(UndoKeepsSelection, AnUndoThatEndsInViewDoesNotScroll) {
     const auto bass = f.doc.addTrack(synth::TrackKind::Midi, "Bass");
     const auto lane = f.addLane(bass, "cutoff");
     f.panel.setTrackAutomationExpanded(bass, true);
+    f.panel.getAutomationLanes().stepBlockMotionForTest(1.0f); // land the opening
     auto* editor = f.panel.laneEditorForTest(lane);
     editor->setTool(AutomationLaneEditor::Tool::Pointer);
     f.doc.addBreakpoint(lane, 4.0, 50.0);
@@ -466,6 +470,7 @@ TEST(UndoKeepsSelection, UndoOfADeleteSelectsTheReturnedDotsAndRedoPicksTheNeigh
         const auto bass = f.doc.addTrack(synth::TrackKind::Midi, "Bass");
         const auto lane = f.addLane(bass, "cutoff");
         f.panel.setTrackAutomationExpanded(bass, true);
+        f.panel.getAutomationLanes().stepBlockMotionForTest(1.0f); // land the opening
         auto* editor = f.panel.laneEditorForTest(lane);
         editor->setTool(AutomationLaneEditor::Tool::Pointer);
         editor->forceGlideAnimateForTest(motion == Motion::full);
@@ -500,6 +505,7 @@ TEST(UndoKeepsSelection, UndoOfAMultiPointDeleteSelectsEveryReturnedDot) {
     const auto bass = f.doc.addTrack(synth::TrackKind::Midi, "Bass");
     const auto lane = f.addLane(bass, "cutoff");
     f.panel.setTrackAutomationExpanded(bass, true);
+    f.panel.getAutomationLanes().stepBlockMotionForTest(1.0f); // land the opening
     auto* editor = f.panel.laneEditorForTest(lane);
     editor->setTool(AutomationLaneEditor::Tool::Pointer);
     for (const double beat : {1.0, 2.0, 3.0, 4.0})
@@ -524,6 +530,7 @@ TEST(UndoKeepsSelection, UndoOfADeleteScrollsTheViewToTheReturnedDot) {
     const auto bass = f.doc.addTrack(synth::TrackKind::Midi, "Bass");
     const auto lane = f.addLane(bass, "cutoff");
     f.panel.setTrackAutomationExpanded(bass, true);
+    f.panel.getAutomationLanes().stepBlockMotionForTest(1.0f); // land the opening
     auto* editor = f.panel.laneEditorForTest(lane);
     editor->setTool(AutomationLaneEditor::Tool::Pointer);
     const double visible = (double)editor->getWidth() / f.panel.getViewState().pixelsPerBeat;

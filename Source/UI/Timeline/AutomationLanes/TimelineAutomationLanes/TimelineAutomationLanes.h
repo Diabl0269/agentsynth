@@ -19,6 +19,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -35,6 +36,34 @@ namespace synth::ui {
 struct TrackHeaderHost;
 struct PatchSection;
 class PatchHeadingRow;
+
+// The scroll that brings a lane being revealed into view, shared out over the frames of the lanes' own tween so it
+// never runs ahead of content that is still growing. Message thread only.
+class LaneRevealScroll {
+public:
+    void start(double target) { motion_ = Motion{target, 0.0f}; }
+    void cancel() { motion_.reset(); }
+    /** The px to scroll now, from `current`, at the tween's `progress` (1 lands). A tween retargeted by another change
+     *  starts again from 0, and the distance left is shared over what is left of it. */
+    double step(float progress, double current) {
+        if (!motion_)
+            return 0.0;
+        const float from = progress > motion_->progress ? motion_->progress : 0.0f;
+        const double share = progress >= 1.0f ? 1.0 : (double)(progress - from) / (double)(1.0f - from);
+        const double delta = (motion_->target - current) * share;
+        motion_->progress = progress;
+        if (progress >= 1.0f)
+            motion_.reset();
+        return delta;
+    }
+
+private:
+    struct Motion {
+        double target = 0.0;
+        float progress = 0.0f;
+    };
+    std::optional<Motion> motion_;
+};
 
 // The automation lanes that fold out under their tracks in the timeline panel: which tracks are
 // open, the row geometry that adds to the track layout, and one lane header (header column) plus
@@ -84,6 +113,18 @@ public:
     void setExpanded(synth::TrackId track, bool expanded);
     /** Several tracks at once: one sync and one layout change, so their lanes animate together. */
     void setExpanded(const std::vector<synth::TrackId>& tracks, bool expanded);
+
+    // ---- Opening, folding and held lanes (TimelineAutomationLanesFold.cpp) ----
+    /** Keeps the lane's block at no height until revealLane(); for a lane made while the panel cannot be seen. */
+    void holdLane(synth::LaneId lane);
+    /** Lets a held lane grow in (at once when it cannot animate); no-op for a lane that is not held. */
+    void revealLane(synth::LaneId lane);
+    /** While true, every height and row reads as it will be once the motion ends. Set it back before painting. */
+    void setMeasuringAtRest(bool atRest);
+    /** Called after each block frame's layout with the eased progress, 1 on landing. */
+    std::function<void(float)> onBlockFrame;
+    /** The panel's scroll to a lane being revealed, stepped from onBlockFrame. */
+    LaneRevealScroll& getRevealScroll() noexcept { return revealScroll_; }
 
     // ---- The Patch section's headings (TimelineAutomationLanesPatch.cpp) ----
     /** Where the headings come from; unset (or empty) lists the Automation track's lanes flat. */
@@ -451,6 +492,15 @@ private:
     std::vector<BlockRef> blocksOf(const synth::Track& track) const;
     bool canAnimateBlocks() const;
     float arrivingPresence(const juce::String& key) const;
+    bool isHeld(const juce::String& key) const;
+    bool isGrowing(const juce::String& key) const { return arriving_.count(key) > 0 || isHeld(key); }
+    float openness(synth::TrackId track) const;
+    bool isClosing(synth::TrackId track) const;
+    void animateFold(const std::vector<synth::TrackId>& tracks, bool expanded);
+    int fullFoldoutHeight(const synth::Track& track) const;
+    int foldoutHeight(const synth::Track& track) const;
+    void clipFoldout(const synth::Track& track, int bottom);
+    void landFolds();
     static juce::String laneMotionKey(synth::LaneId lane);
     static juce::String rowMotionKey(synth::LaneId lane, const juce::String& routingKey);
     void growIn(const juce::String& key);
@@ -472,6 +522,10 @@ private:
     void placeLeavingBands(const TimelineRowLayout& layout, int scroll);
     std::map<juce::String, FoldTween> arriving_; // lane blocks (laneMotionKey) and rows (rowMotionKey) growing in
     std::vector<LeavingLane> leavingLanes_;
+    std::map<synth::TrackId, FoldTween> openTweens_; // tracks opening or folding: the share of their fold-out shown
+    std::set<juce::String> heldLanes_;               // lane blocks (laneMotionKey) waiting for revealLane
+    bool measuringAtRest_ = false;
+    LaneRevealScroll revealScroll_;
     std::map<synth::TrackId, std::vector<synth::LaneId>> shownBlocks_; // each open track's lane blocks, last synced
     std::map<synth::LaneId, int> placedBlockHeights_;                  // each lane block's height as last placed
     void glideLanesReorderedByRestore(const std::map<synth::TrackId, std::vector<synth::LaneId>>& before);

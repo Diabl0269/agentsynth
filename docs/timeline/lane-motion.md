@@ -36,11 +36,29 @@ runs one shared grow / shrink tween for them (`TimelineAutomationLanesBlockMotio
   takes it back as the last one leaves, so the rows below never step.
 - Every height feeds `extraHeights()`, so the track headers and lanes below glide through the usual `onLayoutChanged`
   layout, frame by frame.
-- Opening or folding a track, loading a project, a lane turning into a modulator's amount band, or a lane that comes and
-  goes within one change (never drawn) lands at once. So does everything under Reduce Motion, Animations Off or with
+- Loading a project, a lane turning into a modulator's amount band, or a lane that comes and
+  goes within one change (never drawn) lands at once. (A track opening or folding has [its own motion](#opening-and-folding-a-track).) So does everything under Reduce Motion, Animations Off or with
   the timeline not showing (`canAnimateBlocks`).
 - Tests force the path with `FadeAnimateGuard` and step it with `stepBlockMotionForTest`
   (`AutomationLanesBlockMotionTests.cpp`).
+
+## Opening and folding a track
+
+A track's fold arrow, the A key and anything that opens a track to show a lane (`setExpanded`) grow its fold-out open
+and fold it shut (`TimelineAutomationLanesFold.cpp`, the block clock). The track's extra height is its full height
+times the share shown, and everything in it (lane and modulator headers, headings, the add row, curves and bands) is cut
+at that bottom edge, so the rows below glide. The small "+" fades instead of being cut. A folding track keeps its rows
+until it has closed; a second press mid-motion turns round from where it is. The signal is the asked-for fold itself,
+never a track missing from the last sync, so a project load lands at once and a folder's tracks keep the folder's own
+fold.
+
+**A lane made where it cannot be seen yet.** Automate with the dock closed, or on the Mixer tab, adds the lane before
+the Timeline shows. A new lane on a track that is already open is held at no height (`holdLane`) and released by
+`showAutomationLane` once the dock has settled and the Timeline tab has faded in, so it grows in view; a dock closed again first releases it too.
+
+**Scroll.** `showAutomationLane` measures where the lane will end up (`setMeasuringAtRest`) and, while rows are still
+growing, steps the scroll on the same tween (`onBlockFrame`), so it never outruns the content; with nothing growing it
+glides like the wheel. A hand on the wheel cancels it.
 
 ## Undo and redo glide
 

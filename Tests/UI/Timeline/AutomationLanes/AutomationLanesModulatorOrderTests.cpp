@@ -26,6 +26,7 @@ struct ModScene {
         cutoff = h.f.addLane(bass, "cutoff");
         res = h.f.addLane(bass, "resonance");
         h.f.panel.setTrackAutomationExpanded(bass, true);
+        h.f.panel.getAutomationLanes().stepBlockMotionForTest(1.0f); // land the opening
     }
 
     LanesPanel& f() { return h.f; }

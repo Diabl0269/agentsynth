@@ -18,6 +18,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 class ShortcutManager;
@@ -448,6 +449,9 @@ public:
     /** Test seam: puts a running tab-strip motion at `elapsedMs` after it began (landing it when that is past its
      *  end), since no VBlank reaches an off-screen strip. */
     void stepTabMotionForTest(double elapsedMs);
+
+    /** Runs `fn` now, or once the running fade of the Timeline tab has finished. */
+    void whenTimelineShown(std::function<void()> fn);
     bool isTabMotionRunningForTest() const noexcept { return tabMotion_.isRunning(); }
     /** Test seam: lets an off-screen strip run the drag's glides on `clock` (ms), stepped by hand with
      *  stepReorderFrameForTest(), since no VBlank reaches it. */
@@ -666,6 +670,8 @@ private:
     synth::ui::DetachablePanelHost midiRemoteHost_;
     // A tab switch cross-fades the hosts (animation.md, "Fading things in and out").
     synth::ui::FadeVisibility timelineFade_{&timelineHost_};
+    std::vector<std::function<void()>> timelineShownWaiters_;
+    void runTimelineShownWaiters();
     synth::ui::FadeVisibility mixerFade_{&mixerHost_};
     synth::ui::FadeVisibility midiRemoteFade_{&midiRemoteHost_};
     // The Mixer's optional second live view -- see MixerMirrorController.h's own class

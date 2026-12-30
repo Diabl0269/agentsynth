@@ -38,6 +38,7 @@ struct IdentityScene {
         bass = h.f.doc.addTrack(TrackKind::Midi, "Bass");
         cutoff = h.f.addLane(bass, "cutoff");
         h.f.panel.setTrackAutomationExpanded(bass, true);
+        h.f.panel.getAutomationLanes().stepBlockMotionForTest(1.0f); // land the opening
     }
 
     synth::ui::TimelinePanelComponent& panel() { return h.f.panel; }

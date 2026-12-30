@@ -206,6 +206,7 @@ void BottomDockComponent::placeMainViewHost() {
     hostInMain_ = wanted;
     mainAreaHolder_->addAndMakeVisible(*wanted);
     fadeForHost(*wanted).snapTo(true);
+    runTimelineShownWaiters();
     // Catches up on whatever changed while it was a hidden tab, as a switch to its tab does (applyTabVisibility).
     if (wanted == &midiRemoteHost_)
         midiRemotePanel_.rebuildFromProfiles();

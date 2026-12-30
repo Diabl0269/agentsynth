@@ -196,16 +196,6 @@ TEST(AutomationLanesBlockMotionTest, UnderReduceMotionALaneArrivesAndLeavesAtOnc
     EXPECT_EQ(f.extra(f.track), one);
 }
 
-TEST(AutomationLanesBlockMotionTest, OpeningOrFoldingATrackIsNotAnArrivalOrALeaving) {
-    BlockScene f;
-    FadeAnimateGuard animate;
-    f.panel.setTrackAutomationExpanded(f.track, false);
-    EXPECT_FALSE(f.lanes().isBlockMotionAnimating());
-    EXPECT_EQ(f.lanes().leavingLaneCountForTest(), 0);
-    f.panel.setTrackAutomationExpanded(f.track, true);
-    EXPECT_FALSE(f.lanes().isBlockMotionAnimating());
-}
-
 TEST(AutomationLanesBlockMotionTest, AProjectLoadReplacingTheDocLandsAtOnce) {
     BlockScene f;
     FadeAnimateGuard animate;

@@ -269,12 +269,15 @@ std::vector<synth::ui::TrackHeaderHost::PluginLaneOption> MainComponent::getAvai
 }
 
 synth::LaneId MainComponent::addPluginAutomationLane(const synth::ui::TrackHeaderHost::PluginLaneOption& option) {
+    const bool isNewLane = timelineDoc.getLaneForParam(option.nodeUuid, option.paramId) == nullptr;
     const synth::LaneId laneId = addLaneForOption(option, std::nullopt);
     if (!laneId.isValid())
         return {};
+    if (isNewLane && detail::canHoldNewLane(*this))
+        timelinePanel.getAutomationLanes().holdLane(laneId);
 
     ensureDockOpenFor(synth::ui::BottomDockComponent::Tab::Timeline);
-    detail::showLaneWhenSettled(timelineSlide_, timelinePanel, isBottomDockVisible, laneId, *this);
+    detail::showLaneWhenSettled(timelineSlide_, bottomDock, timelinePanel, isBottomDockVisible, laneId, *this);
     return laneId;
 }
 
