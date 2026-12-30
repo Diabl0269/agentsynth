@@ -8,6 +8,10 @@
 
 namespace synth::ui {
 
+namespace {
+const juce::KeyPress kKeepFallback('k', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+}
+
 void AudioClipEditorComponent::processSelectedPart(SelectionEdit edit) {
     auto* d = doc();
     const auto part = selectedPart();
@@ -24,6 +28,17 @@ void AudioClipEditorComponent::processSelectedPart(SelectionEdit edit) {
     });
     if (isOpen() && !inside.empty())
         selectPiece(inside.front());
+}
+
+// The part keys with nothing selected: says what they need, so they never do nothing in silence.
+bool AudioClipEditorComponent::sayPartNeeded(const juce::KeyPress& key) {
+    if (!keyMatches(key, "timelineClipKeepSelection", kKeepFallback) &&
+        !keyMatches(key, clipprocess::kReverseActionId, clipprocess::kReverseFallback) &&
+        !keyMatches(key, clipprocess::kNormalizeActionId, clipprocess::kNormalizeFallback))
+        return false;
+    if (onShowMessage)
+        onShowMessage("Select a part of the audio first");
+    return true;
 }
 
 bool AudioClipEditorComponent::handlePartProcessKey(const juce::KeyPress& key) {

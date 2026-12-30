@@ -70,8 +70,8 @@ shows no folder rows, so however deep they nest its strips stay one flat row in 
 
 **The indent.** A row inside a folder starts further in from the left, one step per folder around it, and its lane rows
 start where it does; the column's right edge stays straight. A thin line per folder runs down the space that leaves. The
-step is 5 px in the narrowest column and 10 where there is room, and rows deeper than four folders line up with the
-fourth (`TrackFolderIndent.h`). In a narrow column an indented row gives up its kind badge, by degrees, before its name.
+step is 5 px in the narrowest column and grows to 10 where there is room (7 at the default width), and rows deeper than four folders line up with the
+fourth (`TrackFolderIndent.h`). In a narrow column an indented row gives up its kind badge before its name: whole or not at all, fading between.
 A screen reader hears the same as the row's description, "In folder Drums".
 
 A folder row is one short line (32 px): swatch, chevron, folder glyph, name, S and M. It has no binding, channel, arm

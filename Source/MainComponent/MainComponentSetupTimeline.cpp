@@ -33,6 +33,7 @@
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
+#include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSwitches.h"
@@ -180,6 +181,9 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     bottomDock.getMidiRemoteHost().setHostedPanelFocusRegion("midiRemote", bottomDock.getMidiRemotePanel());
     bottomDock.getTimelineHost().setHostedPanelFocusRegion("timeline", timelinePanel);
     bottomDock.getMixerHost().setHostedPanelFocusRegion("mixer", bottomDock.getMixerPanel());
+    shortcutManager.visibleEditorTakesKey = [this](const juce::KeyPress& key) {
+        return bottomDock.isTimelineShowing() && synth::ui::openClipEditorTakesKey(timelinePanel, shortcutManager, key);
+    };
     // App-wide shortcuts (Cmd+J, Cmd+1..9) still fire while a detached tab's own window has
     // focus -- see DetachedPanelWindow::onAppShortcut's own comment on why it can't just reach
     // MainComponent::keyPressed directly.

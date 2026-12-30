@@ -46,6 +46,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentFolder.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentHeightHandle.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentTakes.cpp
+    Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentCompact.cpp
+    Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentLayout.cpp
+    Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderCompact.h
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentMenu.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentActivity.cpp
     Source/UI/Timeline/TrackActivityDot.cpp

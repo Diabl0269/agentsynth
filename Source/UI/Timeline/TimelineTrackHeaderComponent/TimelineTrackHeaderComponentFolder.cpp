@@ -1,8 +1,9 @@
 // Concern: the Folder variant of a track header row (docs/timeline/track-folders.md): what it shows, how it is named
 // for a screen reader, and the tooltips that carry its keys. Layout and painting of the row live in
-// TimelineTrackHeaderComponentPaint.cpp; the menu items and keys in TimelineTrackHeaderComponent.cpp.
+// TimelineTrackHeaderComponentLayout.cpp; the menu items and keys in TimelineTrackHeaderComponent.cpp.
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/TrackFolders.h"
+#include "TimelineTrackHeaderCompact.h"
 #include "TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/FolderMuteLook.h"
 #include "UI/Timeline/TrackActivityDot.h"
@@ -36,6 +37,8 @@ void TimelineTrackHeaderComponent::refreshFolderRow(const synth::Track& folder) 
           static_cast<juce::Component*>(&bindingChip_), static_cast<juce::Component*>(&channelChip_)})
         hidden->setVisible(false);
     hidePluginOffBadge();
+    compact_->binding = compact_->channel = compact_->voice = compact_->drum = compact_->freeze = compact_->show =
+        false;
     bindingChipFade_.snapTo(false);
     channelChipFade_.snapTo(false);
     voiceToggleFade_.snapTo(false);

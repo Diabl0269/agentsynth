@@ -122,6 +122,10 @@ public:
 
     std::function<void()> onBindingsChanged;
 
+    /** Set by the main window: whether the clip editor on screen would run `key` (KeyScope::visibleEditor). Unset means
+     *  none is on screen. A tool window asks it before it hands the key over. */
+    std::function<bool(const juce::KeyPress& key)> visibleEditorTakesKey;
+
 private:
     // The one-shot binding migrations (ShortcutManagerMigrations.cpp).
     struct Migrations;
