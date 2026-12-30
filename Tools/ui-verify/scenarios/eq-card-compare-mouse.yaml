@@ -1,0 +1,76 @@
+# Compare on the Parametric EQ card with the mouse, on the ten-track song of eq-compare-mouse.
+#
+# What a user does: plays the song, presses Compare on the Guitar's EQ card and ticks Vocal and Keys: their lines and the
+# red clash areas show on the card's own curve, and their names beside the button. Ticks everything playing at the same
+# time (three names and "+N"), closes the list by clicking away and by Escape, opens the All EQs window from the card
+# (same ticks, a copy), changes them there (the card keeps its own), and unticks everything.
+motion: true
+pop_check: {undo: false}   # the walk drives undo itself; the card ticks make no undo step
+record: true
+save_project: eq-card-compare-mouse
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+t}
+  - click: {id: timelineTransportPlayStop}
+  - key: {keys: cmd+t}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", text: "Compare", compared: 0, open: false, showing: true}
+  - mark: {check: 1, name: button-at-rest}
+  - hover: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: tooltip}
+  - glide: {name: list-opens, frames: 12, do: {click: {id: "card:Parametric EQ 5 > eqCardCompare"}}}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - expect: {id: "eqCompareRow:Guitar", exists: false}
+  - mark: {check: 3, name: list-open}
+  - glide: {name: first-tick, frames: 16, do: {click: {id: "eqCompareRow:Vocal"}}}
+  - click: {id: "eqCompareRow:Keys"}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", text: "Compare 2", compared: 2, names: "Vocal | Keys", within_ms: 1500}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", compared: 2, listening: true, within_ms: 1500}
+  - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - wait: {settleMs: 2000}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", sounding: true, within_ms: 4000}
+  - mark: {check: 4, name: two-tracks-on-the-card}
+  - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - click: {id: "eqCompareRow:Playing at the same time"}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", compared: 8, within_ms: 1500}
+  - click: {id: "card:Parametric EQ 5", x: 6, y: 100, instant: "the list leaves by click-away"}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - wait: {settleMs: 1500}
+  - mark: {check: 5, name: eight-tracks-three-names-and-the-rest}
+  - hover: {id: "card:Parametric EQ 5 > eqCardCompared", x: 129, y: 11}
+  - wait: {settleMs: 1200}
+  - mark: {check: 6, name: rest-named-in-a-tip}
+  - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - key: {keys: escape, target: eqCompareList}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - expect: {id: eqCompareLayer, compared: 8, within_ms: 3000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 7, name: window-took-the-ticks}
+  - click: {id: allEqsListButton}
+  - expect: {id: eqLinePick, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - click: {id: eqLinePick}
+  - click: {id: "eqCompareRow:Playing at the same time"}
+  - expect: {id: eqCompareLayer, compared: 0, within_ms: 1500}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", compared: 8}
+  - click: {id: eqLinePick}
+  - key: {keys: cmd+w, target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - click: {id: "eqCompareRow:Playing at the same time"}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", text: "Compare", compared: 0, within_ms: 1500}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", compared: 0, listening: false, within_ms: 3000}
+  - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - wait: {settleMs: 800}
+  - mark: {check: 8, name: compare-off-leaves-the-plain-card}
