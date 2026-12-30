@@ -1,5 +1,6 @@
 #include "PianoRollFixes.h"
 
+#include "PianoRollGrooveState.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -12,6 +13,8 @@
 #include "UI/Layout/Suggested.h"
 #include "UI/PianoRoll/Fixes/FittingKeysList.h"
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
+#include "UI/PianoRoll/PreviewSoundRow.h"
+#include "UI/PianoRoll/SoundPreview.h"
 #include <algorithm>
 #include <cmath>
 
@@ -50,6 +53,10 @@ juce::String withHint(juce::String text, const juce::String& hint) {
     return hint.isEmpty() ? text : text + " (" + hint + ")";
 }
 
+SoundPreview::Edit tryPlan(synth::ClipId clip, const fix::Plan& plan) {
+    return [clip, plan](synth::TimelineDoc& doc) { fix::apply(doc, clip, plan); };
+}
+
 juce::String notes(int count) { return juce::String(count) + (count == 1 ? " note" : " notes"); }
 } // namespace
 
@@ -63,7 +70,10 @@ PianoRollFixes::PianoRollFixes(PianoRollComponent& roll)
           },
           [this] { roll_.repaint(); })
     , note_(roll)
-    , amountPopover_(std::make_unique<PopoverSlot>()) {}
+    , amountPopover_(std::make_unique<PopoverSlot>())
+    , sound_(std::make_unique<SoundPreview>(roll, *roll.clipLoop_, [&roll] {
+        return roll.transport_ != nullptr && roll.transport_->getPositionSnapshot().playing;
+    })) {}
 
 PianoRollFixes::~PianoRollFixes() { stopTimer(); }
 
@@ -113,14 +123,29 @@ void PianoRollFixes::stop() {
     roll_.moreButton_->setSuggested(0.0f);
     note_.hide();
     stopTimer();
-    amountPopover_->close();
+    closePanels();
     roll_.scalePanel_.showFittingKeys({}, false);
     for (const auto id : kLightButtons)
         if (auto* chip = roll_.getHeaderChipButtonForTest(id))
             chip->setDescription({});
 }
 
+void PianoRollFixes::closeAmountPanel() { amountPopover_->close(); }
+
+// Both panels show and play the clip they opened on, so they go with it.
+void PianoRollFixes::closePanels() {
+    sound_->end();
+    amountPopover_->close();
+    if (roll_.groove_ == nullptr)
+        return;
+    roll_.groove_->popover->close();
+    roll_.groove_->ghosts.clear();
+}
+
 void PianoRollFixes::refresh() {
+    // An undo, a redo or another project replaced the document under an open panel: its moves are of the old notes.
+    if (sound_->isOpen() && roll_.doc_ != nullptr && roll_.doc_->getReplaceCount() != soundOnDoc_)
+        closePanels();
     const auto* open = clip();
     if (!offering_ || open == nullptr)
         return;
@@ -411,29 +436,71 @@ bool PianoRollFixes::showAmountPanel() {
     const double grid = onGrid ? take->settings.gridBeats : fix::suitedGrid(*open);
     const int percent = onGrid ? (int)std::lround(take->settings.gridAmount * 100.0) : 100;
     juce::Component::SafePointer<PianoRollComponent> safe(&roll_);
+    if (roll_.groove_ != nullptr)
+        roll_.groove_->popover->close(); // one panel plays at a time
+    PopoverOptions options;
+    options.escapeFocus = &roll_;
     const auto result = amountPopover_->open(
         [&] {
-            auto panel = std::make_unique<QuantiseAmountPanel>(synth::groove::divisionName(grid), percent);
+            auto panel = std::make_unique<QuantiseAmountPanel>(synth::groove::divisionName(grid), percent,
+                                                               isPreviewSoundOn(), whySilent());
             panel->onChanged = [safe](int amount) {
+                if (safe == nullptr)
+                    return;
+                auto& fixes = safe->getFixes();
+                const auto plan = fixes.planFor(fix::kGrid, amount / 100.0);
+                fixes.preview(plan);
+                fixes.sound().change(tryPlan(safe->clipId_, plan));
+            };
+            panel->onSoundChanged = [safe](bool on) {
                 if (safe != nullptr)
-                    safe->getFixes().preview(safe->getFixes().planFor(fix::kGrid, amount / 100.0));
+                    safe->getFixes().setPreviewSoundOn(on);
             };
             panel->onApply = [safe](int amount) {
                 if (safe != nullptr)
                     safe->getFixes().perform(safe->getFixes().planFor(fix::kGrid, amount / 100.0));
             };
-            panel->onClosed = [safe] {
+            panel->onClose = [safe] {
                 if (safe != nullptr)
-                    safe->getFixes().preview({});
+                    safe->getFixes().amountPopover_->closeReturningFocus();
+                return safe != nullptr;
+            };
+            panel->onLeaving = [safe] {
+                if (safe == nullptr)
+                    return;
+                safe->getFixes().sound().end();
+                safe->getFixes().preview({});
             };
             return panel;
         },
-        roll_.localAreaToGlobal(roll_.menuAnchor(roll_.functionsButtonBounds_)), &roll_);
+        roll_.localAreaToGlobal(roll_.menuAnchor(roll_.functionsButtonBounds_)), &roll_, options);
     if (result != PopoverSlot::Result::Opened)
         return result == PopoverSlot::Result::ClosedIt;
-    preview(planFor(fix::kGrid, percent / 100.0));
+    const auto plan = planFor(fix::kGrid, percent / 100.0);
+    preview(plan);
+    beginSound(tryPlan(roll_.clipId_, plan));
     return true;
 }
+
+//==============================================================================
+// ---- Hearing a change before it is made ----
+
+void PianoRollFixes::beginSound(std::function<void(synth::TimelineDoc&)> edit) {
+    soundOnDoc_ = roll_.doc_->getReplaceCount();
+    sound_->begin(std::move(edit), isPreviewSoundOn());
+}
+
+bool PianoRollFixes::isPreviewSoundOn() const {
+    return roll_.propertiesFile_ != nullptr ? previewSoundEnabledIn(roll_.propertiesFile_) : soundOnWithoutFile_;
+}
+
+void PianoRollFixes::setPreviewSoundOn(bool on) {
+    soundOnWithoutFile_ = on;
+    setPreviewSoundEnabledIn(roll_.propertiesFile_, on);
+    sound_->setOn(on);
+}
+
+juce::String PianoRollFixes::whySilent() const { return roll_.whySilent ? roll_.whySilent() : juce::String(); }
 
 //==============================================================================
 // ---- The small note under Functions ----
@@ -444,6 +511,18 @@ void PianoRollFixes::say(const juce::String& text) {
     const auto button = roll_.menuAnchor(roll_.functionsButtonBounds_).toFloat();
     note_.show({button.getCentreX(), (float)roll_.canvasTop() + 30.0f}, text);
     startTimer(kNoteMs);
+}
+
+void PianoRollFixes::sayWhyNothingHappened(Needs needs) {
+    const auto* open = clip();
+    if (open == nullptr)
+        return;
+    if (open->notes.empty())
+        say("No notes in this clip yet");
+    else if (needs == Needs::Key)
+        say("No key set: pick a song key or this clip's own");
+    else if (needs == Needs::Grid)
+        say("The grid is off: pick a grid size first");
 }
 
 void PianoRollFixes::timerCallback() {

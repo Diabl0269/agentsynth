@@ -12,6 +12,7 @@ Usage: compile-changed.py --build <dir> <changed-file>...
 import argparse
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -42,6 +43,13 @@ def target_was_built(directory: str, output: str) -> bool:
                for _, _, names in os.walk(os.path.join(directory, head + ".dir")) for name in names)
 
 
+def only_misses_embedded_assets(output: str) -> bool:
+    """Whether every error is a name missing from BinaryData: the build regenerates that header, so an asset added
+    since this folder last built (a merge of main brings them) is not in it yet."""
+    errors = [line for line in output.splitlines() if re.search(r"\berror:", line)]
+    return bool(errors) and all("in namespace 'BinaryData'" in line for line in errors)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", required=True)
@@ -66,6 +74,9 @@ def main() -> int:
             continue
         cmd = entry.get("command") or shlex.join(entry["arguments"])
         r = subprocess.run(syntax_only(cmd), cwd=entry["directory"], capture_output=True, text=True)
+        if r.returncode != 0 and only_misses_embedded_assets(r.stdout + r.stderr):
+            print(f"compile-changed: skip {path} (uses an asset this folder has not embedded yet; the full build covers it)")
+            continue
         if r.returncode != 0:
             sys.stdout.write(r.stdout + r.stderr)
             print(f"compile-changed: {path} does not compile (stopping before the full build).")

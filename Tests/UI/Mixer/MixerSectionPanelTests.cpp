@@ -755,6 +755,7 @@ TEST(ThemeSweepToolbarIcons, MixerToolbarButtonsTakeTheRootsThemeColourFromTheFi
     const auto themes = tsweep::sweepThemes();
     for (size_t i = 0; i < themes.size(); ++i) {
         tsweep::ThemedRoot env(themes[i], tsweep::otherTheme(themes, i));
+        env.root.setSize(800, env.root.getHeight()); // wide enough for every captioned button
         auto* toolbar = new synth::ui::MixerPanelToolbar();
         env.root.addAndMakeVisible(toolbar);
         toolbar->setBounds(env.root.getLocalBounds());
@@ -771,6 +772,6 @@ TEST(ThemeSweepToolbarIcons, MixerToolbarButtonsTakeTheRootsThemeColourFromTheFi
                 << themes[i].id << ": " << button->getName() << " does not show the theme's colour";
             ++checked;
         }
-        EXPECT_EQ(checked, 5) << themes[i].id;
+        EXPECT_EQ(checked, 6) << themes[i].id;
     }
 }

@@ -1,0 +1,29 @@
+# The All EQs window on a project that has a channel but not one EQ: the empty state points at the channel, and its Add EQ
+# makes the first curve.
+#
+# What a user does: in a new project adds a bus in the Mixer, takes its EQ off, presses All EQs, then Add EQ on the bus.
+motion: true
+record: true
+pop_check: {undo: false}   # the auto undo/redo would take the just-added EQ away again
+steps:
+  - click: {id: New empty project}
+  - wait: {settleMs: 800}
+  - click: {id: "Show Panel"}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 600}
+  - click: {id: Add Bus}
+  - wait: {settleMs: 900}
+  - click: {id: "Bus 1 > mixerRowRemove"}                  # the Gate
+  - wait: {settleMs: 900}
+  - click: {id: "Bus 1 > mixerRowRemove"}                  # the EQ, first now
+  - wait: {settleMs: 900}
+  - click: {id: mixerAllEqs}
+  - expect: {id: "allEqsEmpty", contains: {text: "Press Add EQ"}, within_ms: 3000}
+  - expect: {id: "allEqsRow:Bus 1 > Add EQ to Bus 1", exists: true}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: channel-and-no-eq}
+  - glide: {name: first-eq, frames: 14, do: {click: {id: "allEqsRow:Bus 1 > Add EQ to Bus 1"}}}
+  - expect: {id: eqLineName, contains: {title: "Editing Bus 1"}, within_ms: 3000}
+  - expect: {id: eqWindowCurve, exists: true}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: first-curve}

@@ -346,6 +346,8 @@ std::vector<PatchChange> computeDiff(const juce::var& before, const juce::var& a
         c.kind = PatchChange::Kind::ConnectionRemoved;
         c.srcType = rec.srcType;
         c.dstType = rec.dstType;
+        c.srcUuid = std::get<0>(key);
+        c.dstUuid = std::get<2>(key);
         c.srcPort = std::get<1>(key);
         c.dstPort = std::get<3>(key);
         c.isMidi = std::get<4>(key);
@@ -358,6 +360,8 @@ std::vector<PatchChange> computeDiff(const juce::var& before, const juce::var& a
         c.kind = PatchChange::Kind::ConnectionAdded;
         c.srcType = rec.srcType;
         c.dstType = rec.dstType;
+        c.srcUuid = std::get<0>(key);
+        c.dstUuid = std::get<2>(key);
         c.srcPort = std::get<1>(key);
         c.dstPort = std::get<3>(key);
         c.isMidi = std::get<4>(key);
@@ -377,6 +381,8 @@ std::vector<PatchChange> computeDiff(const juce::var& before, const juce::var& a
         c.kind = kind;
         c.srcType = rec.srcType;
         c.dstType = rec.dstType;
+        c.srcUuid = std::get<0>(key);
+        c.dstUuid = std::get<2>(key);
         c.srcPort = std::get<1>(key);
         c.dstPort = std::get<3>(key);
         c.amount = rec.amount;

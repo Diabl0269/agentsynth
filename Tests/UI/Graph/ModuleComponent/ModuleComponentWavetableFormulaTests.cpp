@@ -6,6 +6,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/WavetableDisplayComponent.h"

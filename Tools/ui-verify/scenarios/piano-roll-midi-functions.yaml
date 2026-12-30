@@ -23,7 +23,6 @@ steps:
   - key: {keys: "shift+f", target: timelinePianoRoll}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: menu-open}
-  - key: {keys: down}
   - key: {keys: return}
   - expect: {id: pianoRollZoomState, noteLengths: "0.500,0.500,0.500,0.500,0.500,0.500,0.500,0.250", within_ms: 2000}
   - mark: {check: 1, name: legato}
@@ -32,7 +31,6 @@ steps:
   # Check 2: Transpose > Up 1 semitone.
   - key: {keys: "shift+f", target: timelinePianoRoll}
   - wait: {settleMs: 400}
-  - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: right}
@@ -46,7 +44,6 @@ steps:
   # Check 3: Set velocity > 32.
   - key: {keys: "shift+f", target: timelinePianoRoll}
   - wait: {settleMs: 400}
-  - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}

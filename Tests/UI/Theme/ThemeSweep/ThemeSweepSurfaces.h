@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+class GraphEditor;
+
 namespace synth::test::theme_sweep {
 
 struct AppHost;
@@ -35,6 +37,8 @@ public:
      *  app shortcuts to that window. `appKeys()` lists the keys the stand-in received, in order. */
     juce::Component& appAnchor();
     std::vector<juce::KeyPress>& appKeys();
+    /** The canvas that card stands on. */
+    GraphEditor& appCanvas();
 
     /** Keeps `object` alive until the environment goes (after its dialogs are gone). */
     void keepAlive(std::shared_ptr<void> object) { kept_.push_back(std::move(object)); }

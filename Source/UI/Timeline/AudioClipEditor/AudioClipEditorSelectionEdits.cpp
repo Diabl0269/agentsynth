@@ -144,7 +144,7 @@ bool AudioClipEditorComponent::handleSelectionKey(const juce::KeyPress& key) {
         }
     }
     if (!selection_->part().has_value())
-        return false;
+        return sayPartNeeded(key);
     if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) {
         applySelectionEdit(SelectionEdit::Delete);
         return true;
@@ -184,8 +184,15 @@ bool AudioClipEditorComponent::canApplySelectionEdit(SelectionEdit edit) const {
 void AudioClipEditorComponent::applySelectionEdit(SelectionEdit edit) {
     auto* d = doc();
     const auto part = selectedPart();
-    if (d == nullptr || !part.has_value() || !canApplySelectionEdit(edit) ||
-        TrackFreezeUi::refuseEdit(lane_.getFreezeUi(), *d, span_.track))
+    if (d == nullptr || !part.has_value())
+        return;
+    if (!canApplySelectionEdit(edit)) {
+        if (onShowMessage)
+            onShowMessage(audiospan::contentsOf(*d, span_, *part).audio ? "Nothing to change in the selected part"
+                                                                        : "The selected part has no audio");
+        return;
+    }
+    if (TrackFreezeUi::refuseEdit(lane_.getFreezeUi(), *d, span_.track))
         return;
     if (!audiospan::hasRoomToCut(*d, span_, *part)) { // before anything is cut or rendered
         if (onShowMessage)

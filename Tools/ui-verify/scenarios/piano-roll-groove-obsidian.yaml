@@ -1,0 +1,34 @@
+# The Groove panel in the "obsidian" theme: tabs with dividers, a centred arrow in From, the switch and the warning line.
+#
+# What a user does: mutes the track of an open clip, presses Shift+Q and goes to Clip feel.
+record: true
+settings:
+  timelineSnap: 5 # Snap::Eighth
+  themeId: obsidian
+  themeMode: Dark
+save_project: "piano roll groove obsidian"
+steps:
+  - openProject: {path: "${FIXTURES}/groove-keys.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 3000}
+  - click: {id: timelineTrackHeader, x: 40, y: 8}
+  - wait: {settleMs: 300}
+  - key: {keys: m, target: timelineTrackHeader}
+  - wait: {settleMs: 400}
+  - key: {keys: "shift+q", target: timelinePianoRoll}
+  - wait: {settleMs: 600}
+  - key: {keys: right, target: grooveMode}
+  - key: {keys: right, target: grooveMode}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: groove-obsidian}
+  - mark: {check: 1, name: groove-obsidian}
+  - click: {id: grooveCancel}
+  - wait: {settleMs: 400}

@@ -1,6 +1,6 @@
 # Compare in the EQ window of a project with one track.
 #
-# What a user does: opens the Guitar's EQ window and presses Compare; the list says there is nothing to compare with.
+# What a user does: opens the Guitar's EQ window and presses Pick tracks; the list says there is nothing to compare with.
 record: true
 save_project: eq-compare-alone
 steps:
@@ -9,8 +9,10 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "card:Parametric EQ > Open EQ Window"}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - click: {id: allEqsListButton}
+  - expect: {id: eqLinePick, showing: true, within_ms: 1500}
   - wait: {settleMs: 500}
-  - click: {id: eqCompare}
+  - click: {id: eqLinePick}
   - expect: {id: eqCompareList, showing: true, within_ms: 1500}
   - expect: {id: "eqCompareRow:Playing at the same time", exists: false}
   - wait: {settleMs: 400}

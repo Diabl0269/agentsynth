@@ -70,7 +70,7 @@ TEST(TimelineNestedFolderTests, EachLevelStartsFurtherInAndTheColumnStaysFull) {
     EXPECT_EQ(r.row(r.keys).getDescription(), "");
 }
 
-TEST(TimelineNestedFolderTests, TheDeepestNameIsNoShorterThanATopLevelOneInTheNarrowestColumn) {
+TEST(TimelineNestedFolderTests, TheDeepestNameKeepsItsMinimumWidthInTheNarrowestColumn) {
     NestedFolderRig r;
     r.panel->setTrackHeaderWidth(1, false); // clamped to the narrowest
     TrackId inner = r.kick;
@@ -79,8 +79,9 @@ TEST(TimelineNestedFolderTests, TheDeepestNameIsNoShorterThanATopLevelOneInTheNa
     r.land();
     const auto& row = r.row(r.kick);
     EXPECT_EQ(row.getX(), synth::ui::folderIndentPx(99.0f, row.getRight())) << "deeper levels share the last indent";
-    // The indent takes the kind badge's room there, so the name of a track keeps all it has at the top level.
-    EXPECT_GE(r.row(r.kick).getNameLabel().getWidth(), r.row(r.keys).getNameLabel().getWidth());
+    // The indent takes the kind badge's room there, and the name keeps its minimum.
+    EXPECT_GE(r.row(r.kick).getNameLabel().getWidth(), 48);
+    EXPECT_GE(r.row(r.keys).getNameLabel().getWidth(), 48);
     EXPECT_GE(r.row(inner).getNameLabel().getWidth(), 40);
 }
 

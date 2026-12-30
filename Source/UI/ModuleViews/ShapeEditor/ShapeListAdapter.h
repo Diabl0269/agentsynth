@@ -5,6 +5,7 @@
 // implementation (FilterShapesAdapter); another shape list (the LFO's custom wave) plugs in the same way.
 #include "Modules/Filter/CustomFilterPerNote.h"
 #include "Modules/Lfo/LfoCustomWave.h"
+#include "Modules/Shapes/MorphShapes.h"
 #include "Music/MusicalScale.h"
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
@@ -69,6 +70,15 @@ struct ShapeGridOffer {
     std::function<std::optional<curvegrid::CurveGrid>(const juce::String& name)> gridFor;
 };
 
+/** The morph cursor on every direction the sound reads it on: the depth is empty while 3D is off, and `extra` names
+ *  the Morph 4..6 that are switched on. */
+struct ShapeCursor {
+    juce::Point<float> at{0.5f, 0.5f};
+    std::optional<float> depth;
+    synth::morph::ExtraCursor extra;
+    bool operator==(const ShapeCursor&) const = default;
+};
+
 class ShapeListAdapter {
 public:
     virtual ~ShapeListAdapter() = default;
@@ -85,6 +95,24 @@ public:
     virtual int getMaxShapes() const = 0;
     /** A new shape for map position (x, y), e.g. a copy of the blend there. */
     virtual ShapeItem makeShapeAt(float x, float y) const = 0;
+    /** What plays with the cursor at `cursor`, at every point of the table the module plays it from. To draw, not to
+     * store: it has far more points than a shape may keep, always at the same places, so a moving blend never jumps. */
+    virtual LfoCustomWave blendCurveAt(const ShapeCursor& cursor) const = 0;
+    /** The blend that plays now. */
+    LfoCustomWave blendCurve() const { return blendCurveAt(readCursor()); }
+    /** The cursor as it plays: every direction, modulation included. */
+    ShapeCursor readCursor() const {
+        ShapeCursor cursor;
+        if (!hasCursor())
+            return cursor;
+        cursor.at = getCursor();
+        if (is3D())
+            cursor.depth = getCursorDepth();
+        cursor.extra.mask = directionsOn();
+        for (int i = 0; i < synth::morph::kExtraDirections; ++i)
+            cursor.extra.value[(size_t)i] = getCursorDepth(i + 1);
+        return cursor;
+    }
 
     /** True while an undo or redo is applying; restoreSerial() advances once per finished step. Both are 0/false
      *  for an adapter with no undo. */

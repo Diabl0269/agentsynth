@@ -21,6 +21,9 @@ public:
 
     /** `pane` (nullable) must outlive this button or be unbound first. */
     void bind(SidePane* pane);
+    /** Names what the pane shows, for a button that is not a tab's "Side pane". No caption: setCaption() adds one. */
+    void setWords(const juce::String& label, const juce::String& hideTooltip, const juce::String& showTooltip,
+                  const juce::String& description);
     /** The key text appended to the tooltip, e.g. "Cmd+Shift+B"; empty for none. */
     void setShortcutText(const juce::String& text);
 
@@ -36,6 +39,8 @@ private:
 
     SidePane* pane_ = nullptr;
     juce::String shortcutText_;
+    juce::String hideTooltip_ = "Hide side pane";
+    juce::String showTooltip_ = "Show side pane";
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SidePaneToggleButton)
 };

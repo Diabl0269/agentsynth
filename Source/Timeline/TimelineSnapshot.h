@@ -238,6 +238,10 @@ struct TimelineSnapshot {
     // content" without diffing.
     std::int64_t revision = 0;
 
+    // Set only while an edit is being tried out (AudioEngine/TimelineAudition.h): the document as it is, which renders
+    // to a file read in place of this.
+    std::unique_ptr<TimelineSnapshot> withoutAudition;
+
     // Message thread only: allocates, walks juce::Strings, and reads the doc. `beatsPerBar` (the transport's time
     // signature, 4 when unknown) sizes a drum clip's steps for its swing; a time-signature change reaches the audio
     // thread with the next publish. `inputStatus` answers what the open interface offers, asked only when an audio

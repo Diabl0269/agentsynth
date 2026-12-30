@@ -19,6 +19,7 @@ public:
     int getGeneration() const override;
     int getMaxShapes() const override;
     ShapeItem makeShapeAt(float x, float y) const override;
+    LfoCustomWave blendCurveAt(const ShapeCursor& cursor) const override;
 
     std::vector<ShapeStartFrom> getStartFrom() const override;
     std::vector<ShapeStartFrom> getCornerFills() const override;

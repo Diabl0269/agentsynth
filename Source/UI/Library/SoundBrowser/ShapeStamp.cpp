@@ -15,7 +15,8 @@ juce::String stampShapeOnSelectedCard(GraphEditor& editor, const synth::shapes::
         auto* target = card->shapeDropTarget();
         if (target == nullptr || !target->acceptsShapeDrop(shape.kind))
             return {};
-        target->shapeDropped(shape);
+        if (!target->shapeDropped(shape))
+            return {};
         return shape.kind == synth::shapes::ShapeKind::Filter ? "Filter" : "LFO";
     }
     return {};

@@ -135,7 +135,7 @@ TEST_F(ModuleComponentTest, ADirectionWithTooFewShapesLeftIsGreyedWithTheReason)
     EXPECT_TRUE(rig.stop("morphStrip4")->getTitle().contains("needs 5 shapes"));
 }
 
-TEST_F(ModuleComponentTest, InThreeDTheSelectionHaloSitsOnWhatTheBarsSet) {
+TEST_F(ModuleComponentTest, TheSelectionHaloSitsOnTheSelectedDotElseOnTheRing) {
     DirectionRig rig(5);
     auto& map = rig.map();
     // 9 px right of a centre is on the selection halo and off the dot or ring inside it.
@@ -152,13 +152,16 @@ TEST_F(ModuleComponentTest, InThreeDTheSelectionHaloSitsOnWhatTheBarsSet) {
     EXPECT_NE(haloPixel(map.getDotCentre(1)), dotWithHalo);
     EXPECT_NE(haloPixel(map.getCursorCentre()), ringWithout);
 
-    // Flat, there are no bars for a place: the dot keeps its halo as it always has.
+    // Flat, the selection still decides what the curve shows, so the halo marks it there too.
     *dynamic_cast<juce::AudioParameterBool*>(findParameterByID(rig.module, "morph3d")) = false;
     rig.settle();
     click(map, map.getDotCentre(1));
-    const auto flatHalo = haloPixel(map.getDotCentre(1));
+    const auto flatDotWithHalo = haloPixel(map.getDotCentre(1));
+    const auto flatRingWithout = haloPixel(map.getCursorCentre());
     click(map, map.getCursorCentre());
-    EXPECT_EQ(haloPixel(map.getDotCentre(1)), flatHalo);
+    ASSERT_TRUE(map.isCursorSelected());
+    EXPECT_NE(haloPixel(map.getDotCentre(1)), flatDotWithHalo);
+    EXPECT_NE(haloPixel(map.getCursorCentre()), flatRingWithout);
 }
 
 // The Filter card gains a knob column with Morph 6. Its edge travels with the neighbour it pushes, never over it.
@@ -340,6 +343,14 @@ TEST_F(ModuleComponentTest, FocusOnADotFollowsTheSelectionToADotAnUndoBringsBack
     map.setDots(all, true);
     EXPECT_EQ(map.getSelected(), 2);
     EXPECT_TRUE(map.getDotStop(2)->hasKeyboardFocus(false)) << "the ring is on the dot that has the halo";
+
+    // Deleting the selected dot leaves the ring selected with the keys on it; the undo takes both back to the dot.
+    map.setDots({all[0], all[1]});
+    ASSERT_TRUE(map.isCursorSelected());
+    map.getCursorStop()->grabKeyboardFocus();
+    map.setDots(all, true);
+    EXPECT_EQ(map.getSelected(), 2);
+    EXPECT_TRUE(map.getDotStop(2)->hasKeyboardFocus(false)) << "an arrow key now moves the dot that is selected";
 
     // Focus that is not on a dot is not taken.
     map.setDots({all[0], all[1]});

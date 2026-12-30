@@ -7,7 +7,8 @@ A second kind of line has a header as fileB: a source's anonymous-namespace name
 source of the group #includes (directly, one level) declares at named-namespace scope, a using-declaration
 (`using synth::cardbody::kRowHeight;`) included: it brings the name into that namespace.
 A third kind has a .cpp as fileB: a source's anonymous-namespace name that another source of the group
-declares at named-namespace scope, with a namespace-scope `using namespace <that namespace>;` in some source.
+declares at named-namespace scope, with a namespace-scope `using namespace <that namespace>;` in some source. The
+same namespace as the anonymous one, or two differing using-aliases/declarations of one named key, needs no directive.
 
 Grouping mirrors synth_enable_unity in cmake/Pch.cmake: per target (Core, AppUI, Tests), the .cpp
 files not in SYNTH_UNITY_SKIP are counted per folder; a folder splits into count/SIZE+1 groups and a
@@ -191,9 +192,9 @@ def top_level_assign(stmt):
     return None
 
 
-def declared_name(stmt, ended_by, named=False):
+def declared_name(stmt, ended_by):
     """Classifies one namespace-scope statement. Returns (kind, name, params) or None.
-    With named=True (a header) a using-declaration `using a::b::name;` declares `name` too."""
+    A using-declaration `using a::b::name;` declares `name` too."""
     stmt = strip_template_prefix(re.sub(r"\[\[[^\]]*\]\]", " ", stmt))
     stmt = re.sub(r"\s+", " ", stmt).strip()
     if not stmt:
@@ -203,7 +204,7 @@ def declared_name(stmt, ended_by, named=False):
         if first == "using" and re.match(r"using\s+namespace\b", stmt):
             return None
         m = re.match(r"using\s+(?:typename\s+)?(?:::)?\w+(?:::\w+)*::(\w+)$", stmt)
-        if m and named and ended_by == ";":
+        if m and ended_by == ";":
             return ("alias", m.group(1), re.sub(r"\s+", "", stmt[len("using"):]))
         m = re.match(r"using\s+(\w+)\s*=\s*(.*)$", stmt)
         if m:
@@ -340,7 +341,7 @@ def declarations(text, named=False):
         if top_level and stack and in_anon_scope():
             if c == ";":
                 if stmt != "struct_tail":
-                    decl = declared_name(stmt, ";", named)
+                    decl = declared_name(stmt, ";")
                     if decl:
                         key = prefix() + decl[1] + ("(" + decl[2] + ")" if decl[0] == "func" else "")
                         found[key] = decl[2] if decl[0] == "alias" else None
@@ -381,6 +382,23 @@ def split_key(key):
     return [seg for seg in ns.split("::") if seg and seg != "@A@"], k[cut + 2:] if cut >= 0 else k
 
 
+def names_entity(alias, ns, name):
+    """True when a using-alias or using-declaration target and the entity `ns::name` are spellings of one thing:
+    `using synth::theme::Theme;` beside theme::Theme is no ambiguity."""
+    if alias is None or alias.split("::")[-1] != name:
+        return False
+    entity = "::".join(ns + [name])
+    target = alias.lstrip(":")
+    return entity == target or entity.endswith("::" + target) or target.endswith("::" + entity)
+
+
+def same_target(a, b):
+    """Two using-aliases or using-declarations of one name that denote the same thing: legal C++."""
+    if a is None or b is None:
+        return False
+    return a == b or a.lstrip(":").endswith("::" + b.lstrip(":")) or b.lstrip(":").endswith("::" + a.lstrip(":"))
+
+
 def header_clashes(root, paths, anon_decls, header_cache):
     """Yields (anonymous key, source, header) where a source of the group declares, in an anonymous
     namespace, a name a header included by another source of the group declares at named-namespace scope
@@ -408,34 +426,40 @@ def header_clashes(root, paths, anon_decls, header_cache):
                 for ns_h, name_h, alias_h in header_cache[header]:
                     if name_a != name_h or ns_h[:len(ns_a)] != ns_a:
                         continue
-                    if alias_a is not None and alias_a == alias_h:
-                        continue  # the same alias twice denotes one type: legal
+                    if same_target(alias_a, alias_h) or names_entity(alias_a, ns_h, name_h):
+                        continue  # both spell one thing: legal
                     joined = "::".join(ns_h)
                     if ns_h == ns_a or any(joined == t or joined.endswith("::" + t) for t in directives):
                         yield key, rel, header
 
 
 def source_clashes(root, paths, anon_decls, directives):
-    """Yields (anonymous key, source A, source B) where source B declares the same name at named-namespace
-    scope in a namespace below the anonymous one's and some source of the group opens that namespace with a
-    namespace-scope `using namespace` (the directive puts B's name beside A's anonymous one, ambiguous)."""
+    """Yields (key, source A, source B) for names source B declares at named-namespace scope that clash with
+    source A: A's anonymous-namespace name in the same namespace, or in a parent of B's that some source of the
+    group opens with a namespace-scope `using namespace` (the directive puts B's name beside A's); and A's
+    using-alias or using-declaration under the very same named key with another target (a redefinition)."""
     named = {}
     for rel in paths:
         source = read(os.path.join(root, rel))
-        named[rel] = [split_key(k) + (alias,) for k, alias in declarations(source, named=True).items()] \
-            if re.search(r"namespace\s+[\w:]+\s*\{", source) else []
-    for rel_a in paths:
+        named[rel] = declarations(source, named=True) if re.search(r"namespace\s+[\w:]+\s*\{", source) else {}
+    split = {rel: [split_key(k) + (alias,) for k, alias in named[rel].items()] for rel in paths}
+    for i, rel_a in enumerate(paths):
         for key, alias_a in anon_decls[rel_a].items():
             ns_a, name_a = split_key(key)
             for rel_b in paths:
-                for ns_b, name_b, alias_b in named[rel_b]:
+                for ns_b, name_b, alias_b in split[rel_b]:
                     if rel_b == rel_a or name_a != name_b or ns_b[:len(ns_a)] != ns_a or not ns_b:
                         continue
-                    if alias_a is not None and alias_a == alias_b:
+                    if same_target(alias_a, alias_b) or names_entity(alias_a, ns_b, name_b):
                         continue
                     joined = "::".join(ns_b)
-                    if any(joined == t or joined.endswith("::" + t) for t in directives):
+                    if ns_b == ns_a or any(joined == t or joined.endswith("::" + t) for t in directives):
                         yield key, rel_a, rel_b
+        for key, alias_a in named[rel_a].items():
+            for rel_b in paths[i + 1:]:
+                alias_b = named[rel_b].get(key)
+                if alias_a is not None and alias_b is not None and not same_target(alias_a, alias_b):
+                    yield key, rel_a, rel_b
 
 
 def scope_directives(text):
@@ -477,15 +501,14 @@ def main():
             for a in range(len(owners)):
                 for b in range(a + 1, len(owners)):
                     # Two identical using-aliases are legal C++; anything else is a redefinition.
-                    if entries[a][1] is not None and entries[a][1] == entries[b][1]:
+                    if same_target(entries[a][1], entries[b][1]):
                         continue
                     print("%s\t%s\t%s\t%s" % (key, owners[a], owners[b], group))
         for key, rel, header in sorted(set(header_clashes(root, sorted(paths), cache, header_cache))):
             print("%s\t%s\t%s\t%s" % (key, rel, header, group))
         directives = group_directives(root, paths)
-        if directives:
-            for key, rel_a, rel_b in sorted(set(source_clashes(root, sorted(paths), cache, directives))):
-                print("%s\t%s\t%s\t%s" % (key, rel_a, rel_b, group))
+        for key, rel_a, rel_b in sorted(set(source_clashes(root, sorted(paths), cache, directives))):
+            print("%s\t%s\t%s\t%s" % (key, rel_a, rel_b, group))
 
 
 if __name__ == "__main__":

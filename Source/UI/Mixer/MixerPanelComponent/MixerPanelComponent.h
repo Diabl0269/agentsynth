@@ -143,6 +143,9 @@ public:
     bool unlinkChannel(const juce::String& channelId);
     /** The ids of the shown strips whose track is selected in the mixer, in column order. */
     std::vector<juce::String> selectedStripIds() const;
+    /** Opens the All EQs window on the selected channel's EQ, else the channel that last held the keys, else the first
+     *  EQ of the list. `opener` is the control it grows from, when one was pressed. */
+    void openAllEqs(juce::Component* opener = nullptr);
     void showAllChannels();
     /** Shows only this channel, or restores the previous hidden set when it already is the only one. */
     void soloShowChannel(const juce::String& channelId);
@@ -812,6 +815,7 @@ private:
 
     std::vector<ColumnEntry> columnEntries_;
     int focusedColumnIndex_ = -1;
+    juce::String lastFocusedStrip_;       // outlives the column focus (openAllEqs)
     std::optional<MixerRowSpan> rowSpan_; // several rows selected; rowFocus_ is one of them
     bool rowsMoved_ = false;              // a one-step row move is committing: the next rebuild glides its rows
     std::optional<MixerRowRef> rowFocus_; // set only while the focused column's rows hold the keys

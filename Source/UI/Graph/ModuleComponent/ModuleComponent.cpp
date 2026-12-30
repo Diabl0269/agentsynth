@@ -7,6 +7,7 @@
 #include "CardKnobSlider.h"
 #include "DualIOJackGlide.h"
 #include "ModuleComponentEQBandRow.h"
+#include "ModuleComponentEQCompare.h"
 #include "ModuleComponentHostedPluginCard.h"
 #include "ModuleComponentInternal.h"
 #include "ModuleComponentJackMemo.h"
@@ -51,6 +52,7 @@
 #include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>
@@ -274,6 +276,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         addAndMakeVisible(eqPopOutButton.get());
         spectrumToggle->toFront(false);
         eqPopOutButton->toFront(false);
+        eqCompare_ = std::make_unique<synth::ui::EQCardCompare>(*this, owner, getNodeId(), *eqCurveComponent);
     }
 
     // Attenuverter has no header at all; a macro-port widget has no header CHROME —
@@ -408,20 +411,14 @@ void ModuleComponent::detachFromProcessor() {
     // Destroy scope component first — it has its own timer reading from the module's VisualBuffer
     scopeComponent.reset();
     scopeToggle.reset();
-    // The LFO wave graph holds no module reference of its own, but its onGestureStart/
-    // onGestureEnd lambdas capture a SafePointer<ModuleComponent> and reach back into `module` --
-    // reset alongside every other module-referencing child.
+    // After the morph card, which edits through it.
     lfoCurveEditor.reset();
     lfoGridCombo.reset();
     lfoShapesButton.reset();
     lfoToolsButton.reset();
-    // The pop-out EQ editor holds the module by reference and runs its own timer, so it must be
-    // torn down before the processor goes away. The dialog is self-owning; deleting it closes it.
-    if (eqWindow != nullptr)
-        delete eqWindow.getComponent();
-
-    // Same for the frequency-domain views: their 30 Hz timers poll the module for parameter
+    // The frequency-domain views: their 30 Hz timers poll the module for parameter
     // values and FFT samples, so they must go before the module pointer is dropped.
+    eqCompare_.reset(); // it draws behind the curve
     if (eqBand_ != nullptr)
         eqBand_->shutdown(processorAlive);
     eqBand_.reset(); // the strip and pill listen to the curve
@@ -568,15 +565,8 @@ void ModuleComponent::timerCallback() {
     // costs nothing beyond the guard check.
     updateEnvelopePlayhead();
     pollSequencerCard();
-    // Reverse-sync the LFO wave graph from an undo/redo or preset load this card didn't
-    // itself just write (writeLfoWaveFromCurve/applyLfoWavePreset/applyLfoWaveTool already keep
-    // lfoLastSeenWaveGeneration current for their OWN writes), then poll the playhead -- same
-    // gated 15 Hz tick as everything else here.
-    if (auto* lfo = dynamic_cast<LFOModule*>(module)) {
-        if (!lfoCurveGestureActive && lfo->getCustomWaveGeneration() != lfoLastSeenWaveGeneration)
-            syncLfoCurveFromModule();
-    }
-    updateLfoWavePlayhead();
+    if (lfoCurveEditor != nullptr)
+        pollCurveMarker();
     // A Macros knob renamed or re-curved by an undo, a redo or a load this card did not make itself.
     if (cardBody_ != nullptr && cardBody_->pollMacros())
         repaint();

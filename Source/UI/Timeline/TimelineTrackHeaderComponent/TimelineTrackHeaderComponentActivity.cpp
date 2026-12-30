@@ -33,8 +33,12 @@ void TimelineTrackHeaderComponent::layoutActivityDot() {
         activityDot_ = std::make_unique<TrackActivityDot>();
         addChildComponent(*activityDot_);
     }
-    activityDot_->setBounds(kindBadgeBounds_.getRight() - kDotSize + 1, kindBadgeBounds_.getY() + 1, kDotSize,
-                            kDotSize);
+    // On the kind badge; on the colour swatch when a narrow row has closed the badge.
+    if (kindBadgeBounds_.getWidth() >= kDotSize)
+        activityDot_->setBounds(kindBadgeBounds_.getRight() - kDotSize + 1, kindBadgeBounds_.getY() + 1, kDotSize,
+                                kDotSize);
+    else
+        activityDot_->setBounds(colourSwatch_.getX(), colourSwatch_.getY() + 1, kDotSize, kDotSize);
 }
 
 juce::String TimelineTrackHeaderComponent::getTooltip() {

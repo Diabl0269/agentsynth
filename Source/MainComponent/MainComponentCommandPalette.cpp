@@ -387,6 +387,7 @@ void MainComponentCommandPalette::addActionEntries() {
     addAudioClipProcessEntries();
     addZoomFitEntries();
     addMidiFunctionEntries();
+    addAllEqsEntry();
 }
 
 // The timeline's zoom-to-fit verbs: not commands (they act on the timeline's own view), so their own rows with the
@@ -411,6 +412,17 @@ void MainComponentCommandPalette::addZoomFitEntries() {
                 mc_.timelinePanel.viewFit().run(kind);
         });
     }
+}
+
+// Not a command: the row does what the Mixer's "All EQs" button does, from the same channel.
+void MainComponentCommandPalette::addAllEqsEntry() {
+    PaletteEntry entry;
+    entry.kind = PaletteKind::Action;
+    entry.key = "action:allEqs";
+    entry.text = "All EQs";
+    entry.keywords = "eq equalizer equaliser parametric window mixer tracks compare spectrum";
+    entries_.push_back(entry);
+    runners_.push_back([this] { mc_.bottomDock.openAllEqs(); });
 }
 
 // The piano roll's note fixes (legato, fixed length, velocity, delete overlapping or duplicate notes): not commands

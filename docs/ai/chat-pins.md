@@ -7,17 +7,29 @@ and a drop. The live selection and the touched-last control follow the user inst
 eight, in the order added. A ninth is refused with a toast and an announcement ("8 things is the most a
 message can carry. Remove one first."); a held pin whose target is deleted gives up its place instead.
 
-- **One chip per thing**, accent-tinted with a filled pin glyph: "Clip: Bass, bars 1-4", "Track: Lead", "Card: Filter",
-  "About: Cutoff on Filter". A multi-selection asked about pins one chip each.
+- **One chip per kind.** One pin reads as itself, accent-tinted with its kind's glyph: "Clip: Bass, bars 1-4",
+  "Track: Lead", "Card: Filter", "About: Cutoff on Filter". Two or more of a kind are one chip with a chevron, "2 cards:
+  LFO 1, LFO 2" (a control asked about and a control used last are one kind). So asking about a selection leaves as
+  many chips as before. Grouping is display only (`chipgroups::group`, `ChatChipGroups.h`, used for pins and the live
+  selection alike): each thing is still its own pin, with the same cap, block and saved chat. A group's x removes all of
+  it; its hover or focus lights all of it.
+- **The list.** Pressing a group, or "+n", opens a popover (`ChatChipList`) of everything added under its kind's
+  heading, each row with its own x, plus "Remove all". A row lights its thing. Removing the last one closes the list and
+  puts the keys in the request field.
 - **Kept by id, never by name** (`selectionctx::Part::id`: the clip's or track's id, the card's node uuid, a control's
   `ControlRef::id()`, a bar range's and a note pin's ids). The app words each pin as of now
   (`MainComponentAISelection.cpp`, `resolvePin`), so a rename shows on the chip. A deleted target hides its chip and
   keeps the pin, so undo brings it back, and a message never names it. A mixer control
   goes by what its column is called now.
-- **Order.** Numbered areas, then pins in the order added, then the dashed selection chips, so a pin never moves when
-  the selection chip comes and goes. The sent "With:" line and the message's block follow the same order.
+- **Order.** Pin chips by kind, then numbered areas, then the dashed selection chips. The sent "With:" line, the chat
+  export and the message's block are unchanged: numbered areas, then pins in the order added, then the selection, one
+  piece per thing.
+- **Narrow panel.** Pin chips give way first, from the last kind, into "+n", which counts things and sits where they
+  were; the selection goes next and a numbered area never does.
 - **Keys.** Shift+Tab from the request field goes to the first chip while there is one (Up steps back to the chips too);
-  Left and Right walk them, Backspace or Delete takes one off and the keys move to the next.
+  Left and Right walk them and "+n", Return opens a group's list, Backspace or Delete takes a chip off and the keys
+  move to the next. In the list Up and Down walk the rows, Backspace or Delete removes one, Escape closes and returns to
+  the chip.
 - **Pinned and selected** shows the pinned chip alone; a live part naming several things keeps the rest
   (`withoutKeys`). A thing unpinned while selected shows no selection chip until it is selected afresh.
 - **Lifetime.** A pin stays through sends until its x, Backspace, a new or restored chat, or another project. Settings >
@@ -41,5 +53,5 @@ message can carry. Remove one first."); a held pin whose target is deleted gives
 - **Pointer and keys** on a clip's, track's or card's pin light it in the project, as a [name in a reply](chat-component.md#names-in-replies)
   does.
 
-Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentPinTests.cpp`; scenarios `ai-pinned-context.yaml`,
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentPinTests.cpp`, `AIChatComponentChipGroupTests.cpp`; scenarios `ai-pinned-context.yaml`,
 `ai-pinned-context-leave.yaml`.

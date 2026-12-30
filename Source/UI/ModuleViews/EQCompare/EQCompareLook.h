@@ -51,6 +51,10 @@ public:
     static std::vector<float> outlineOf(const std::vector<float>& measuredDb);
     /** The line's opacity with this many channels drawn: many lines step back, never below a readable floor. */
     static float lineAlphaFor(int channels) noexcept;
+    /** The line's thickness with `channels` drawn: thin from the third on. */
+    static float lineWidthFor(float channels) noexcept;
+    /** The opacity of the fill under a line, 0 from the third channel on. */
+    static float fillAlphaFor(float channels) noexcept;
 
 private:
     struct Trace {

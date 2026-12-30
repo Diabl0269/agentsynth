@@ -44,7 +44,8 @@ comes last) calls `listenPoint().captureInsideRender()` in its constructor and c
 `findCompareChannels` answers it from the graph and the project, for one edited module; ask again after any change.
 
 - **Every mixer channel but its own**, in mixer order. Left out too: any channel the edited sound flows on into (a bus,
-  or a track it sends to). That channel holds the edited sound, so it would clash with itself.
+  or a track it sends to). That channel holds the edited sound, so it would clash with itself;
+  `playsInto` names these.
 - **A folder or a bus is a shortcut for the tracks in it**, a bus inside a bus included. The bus itself is never
   listened to. A key send is not sound, so a kick that keys the bass is still an ordinary track to the bass.
 - **An EQ on a bus or the master** lists the tracks that feed it, but they never count as playing together with it.
