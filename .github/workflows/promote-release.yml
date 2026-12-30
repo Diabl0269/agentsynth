@@ -70,4 +70,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag }}
-        run: gh release edit "$TAG" --repo "${{ github.repository }}" --prerelease=false
+        # --latest is required: clearing the prerelease flag alone does not move /releases/latest.
+        run: gh release edit "$TAG" --repo "${{ github.repository }}" --prerelease=false --latest
