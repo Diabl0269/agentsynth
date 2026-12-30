@@ -17,16 +17,20 @@ touch "$WORK/build/CMakeFiles/Built.dir/other.cpp.o"
 echo 'int fine() { return 1; }' > "$WORK/good.cpp"
 echo 'int broken() { return missing; }' > "$WORK/bad.cpp"
 echo 'int broken() { return missing; }' > "$WORK/unbuilt.cpp"
+echo 'namespace BinaryData {} int icon() { return BinaryData::new_svg; }' > "$WORK/asset.cpp"
+echo 'namespace BinaryData {} int icon() { return BinaryData::new_svg + missing; }' > "$WORK/assetbad.cpp"
 python3 - "$WORK" <<'PY'
 import json, sys
 work = sys.argv[1]
 entries = [{"directory": work + "/build", "file": f"{work}/{name}.cpp", "output": f"CMakeFiles/{target}.dir/{name}.cpp.o",
             "command": f"c++ -c {work}/{name}.cpp -o CMakeFiles/{target}.dir/{name}.cpp.o"}
-           for name, target in (("good", "Built"), ("bad", "Built"), ("unbuilt", "NeverBuilt"))]
+           for name, target in (("good", "Built"), ("bad", "Built"), ("asset", "Built"), ("assetbad", "Built"), ("unbuilt", "NeverBuilt"))]
 json.dump(entries, open(work + "/build/compile_commands.json", "w"))
 PY
 
 check "a file that compiles is ok" 0 "ok good.cpp" good.cpp
 check "a broken file with no object of its own still fails" 1 "bad.cpp does not compile" bad.cpp
 check "a target never built here is skipped" 0 "skip unbuilt.cpp" unbuilt.cpp
+check "an asset not embedded yet is left to the full build" 0 "skip asset.cpp" asset.cpp
+check "a missing asset does not hide another error" 1 "assetbad.cpp does not compile" assetbad.cpp
 exit "$fails"
