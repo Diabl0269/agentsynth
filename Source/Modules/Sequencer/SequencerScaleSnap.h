@@ -16,6 +16,14 @@ int sequencerCustomScaleIndex();
 /** The scale a sequencer plays through. `scaleIndex` 0 is identity, "Custom" uses `customMask`; out-of-range clamps. */
 MusicalScale sequencerScale(int rootPitchClass, int scaleIndex, std::uint16_t customMask);
 
+/** The Key and Scale values (and custom mask, for a scale that is not a preset) that store `key` as an own key. */
+struct SequencerOwnKeyValues {
+    int root = 0;
+    int scaleIndex = 0;
+    std::optional<std::uint16_t> customMask;
+};
+SequencerOwnKeyValues sequencerOwnKeyValues(const std::optional<MusicalScale>& key);
+
 /** Audio-thread snap table, rebuilt only when the root, scale or custom mask changed since the last update(). */
 class SequencerScaleSnap {
 public:

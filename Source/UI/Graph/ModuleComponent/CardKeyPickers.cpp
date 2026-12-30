@@ -5,7 +5,7 @@
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Graph/ModDot/ModDotController.h"
+#include "UI/Layout/KeyPicker/FollowKeyPicker.h"
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
 
 namespace synth::ui {
@@ -48,7 +48,7 @@ void pollPitchKeyPill(ModuleComponent& card, GraphEditor& editor) {
     auto& engine = editor.getAudioEngine();
     if (!pill->recordEdit) {
         pill->recordEdit = oneUndoStep(editor);
-        wireDefaultKeyAudition(pill->getPicker().getAuditioner(), engine, editor.getModDot().host.appProperties);
+        wireCardKeyAudition(pill->getPicker().getAuditioner(), editor);
     }
     pill->refresh(engine.getTransport().getDocumentState().songKey);
 }

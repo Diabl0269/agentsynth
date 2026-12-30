@@ -4,6 +4,7 @@
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/KeyPicker/FollowKeyPicker.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -66,10 +67,17 @@ public:
     }
 };
 
+// The picker and the song key last shown; kept here so the many files that include the header need neither.
+struct PitchKeyPill::Key {
+    FollowKeyPicker picker;
+    std::optional<MusicalScale> song;
+};
+
 PitchKeyPill::PitchKeyPill(PitchKeySwitch& pitchKey)
     : pitchKey_(pitchKey)
     , switch_(std::make_unique<Switch>())
-    , arrow_(std::make_unique<Arrow>()) {
+    , arrow_(std::make_unique<Arrow>())
+    , key_(std::make_unique<Key>()) {
     setComponentID("pitchKeyPill");
     switch_->setButtonText("Song key");
     switch_->setTitle("Song key");
@@ -77,17 +85,20 @@ PitchKeyPill::PitchKeyPill(PitchKeySwitch& pitchKey)
     addAndMakeVisible(*switch_);
     addChildComponent(*arrow_);
     arrow_->onClick = [this] {
-        picker_.open(*arrow_, {pitchKey_.followsSongKey(), songKey_, pitchKey_.getOwnKey(), {}, "Key"});
+        key_->picker.open(*arrow_, {pitchKey_.followsSongKey(), key_->song, pitchKey_.getOwnKey(), {}, "Key"});
     };
-    switch_->onClick = [this] { refresh(songKey_); }; // after the attachment has written the parameter
-    picker_.onPickOwn = [this](std::optional<MusicalScale> key) { edit([this, key] { pitchKey_.setOwnKey(key); }); };
-    picker_.onFollow = [this] { edit([this] { pitchKey_.followSongKey(); }); };
+    switch_->onClick = [this] { refresh(key_->song); }; // after the attachment has written the parameter
+    key_->picker.onPickOwn = [this](std::optional<MusicalScale> key) {
+        edit([this, key] { pitchKey_.setOwnKey(key); });
+    };
+    key_->picker.onFollow = [this] { edit([this] { pitchKey_.followSongKey(); }); };
 }
 
 PitchKeyPill::~PitchKeyPill() = default;
 
 juce::ToggleButton& PitchKeyPill::getSwitch() noexcept { return *switch_; }
 juce::Button& PitchKeyPill::getArrow() noexcept { return *arrow_; }
+FollowKeyPicker& PitchKeyPill::getPicker() noexcept { return key_->picker; }
 
 void PitchKeyPill::setAnchor(float anchor) {
     anchor_ = anchor;
@@ -98,7 +109,7 @@ void PitchKeyPill::markLandingsOn(juce::Slider& knob) { marks_ = std::make_uniqu
 
 PitchKey PitchKeyPill::landingKey() const {
     const bool lands = pitchKey_.isOn() && *pitchKey_.idleReason() == 0;
-    const auto key = lands ? pitchKey_.resolvedKey(songKey_) : std::nullopt;
+    const auto key = lands ? pitchKey_.resolvedKey(key_->song) : std::nullopt;
     return key.has_value() ? PitchKey{true, key->rootPitchClass, key->mask} : PitchKey{};
 }
 
@@ -107,13 +118,13 @@ void PitchKeyPill::edit(const std::function<void()>& change) {
         recordEdit(change);
     else
         change();
-    refresh(songKey_);
+    refresh(key_->song);
 }
 
 // Off, the word still says which key the switch would turn on. The arrow stays while there is no key: it is the way
 // out of "No key".
 void PitchKeyPill::refresh(const std::optional<MusicalScale>& songKey) {
-    songKey_ = songKey;
+    key_->song = songKey;
     const bool on = pitchKey_.isOn();
     const bool follows = pitchKey_.followsSongKey();
     const juce::String idle = pitchKey_.idleReason();

@@ -11,6 +11,7 @@
 #include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Graph/CardWidgets/PitchLandingMarks.h"
 #include "UI/Graph/ModuleComponent/CardKeyPickers.h"
+#include "UI/Layout/KeyPicker/FollowKeyPicker.h"
 #include "UI/Layout/KeyPicker/KeyPicker.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <algorithm>

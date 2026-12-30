@@ -31,7 +31,11 @@ synth::ui::SequencerKeyField* keyFieldOf(synth::CardBody* body) {
 
 } // namespace
 
-// Here, in a unit that knows the card body, so CardKeyPickers.cpp need not include it.
+// These two are here, in a unit that knows the card body and the mod dots, so CardKeyPickers.cpp needs neither.
+void synth::ui::wireCardKeyAudition(KeyAuditioner& auditioner, GraphEditor& editor) {
+    wireDefaultKeyAudition(auditioner, editor.getAudioEngine(), editor.getModDot().host.appProperties);
+}
+
 synth::ui::PitchKeyPill* synth::ui::pitchKeyPillOf(const ModuleComponent& card) {
     auto* body = card.getCardBody();
     return body != nullptr ? dynamic_cast<PitchKeyPill*>(body->findWidget(pitch_key_ids::kSwitch)) : nullptr;
@@ -54,9 +58,10 @@ bool hasNoteDestination(AudioEngine& engine, const synth::SequencerModuleBase& s
 // A hovered key plays through the module's own note output, the path its step grid auditions with, and falls back to
 // the default sound when nothing is cabled to hear it.
 void wireSequencerKeyAudition(synth::ui::SequencerKeyField& key, juce::Component::SafePointer<ModuleComponent> card,
-                              AudioEngine& engine, juce::ApplicationProperties* props) {
+                              GraphEditor& editor) {
+    auto& engine = editor.getAudioEngine();
     auto& auditioner = key.getAuditioner();
-    synth::ui::wireDefaultKeyAudition(auditioner, engine, props);
+    synth::ui::wireCardKeyAudition(auditioner, editor);
     auditioner.resolveTarget = [card, &engine]() -> synth::ui::KeyAuditioner::Target {
         auto* sequencer = card != nullptr ? dynamic_cast<synth::SequencerModuleBase*>(card->getModule()) : nullptr;
         if (sequencer == nullptr || !hasNoteDestination(engine, *sequencer, card->getNodeId()))
@@ -141,7 +146,7 @@ void ModuleComponent::pollSequencerCard() {
         if (!key->hasRecordEdit()) {
             juce::Component::SafePointer<ModuleComponent> safeThis(this);
             key->setTransport(&transport);
-            wireSequencerKeyAudition(*key, safeThis, owner.getAudioEngine(), owner.getModDot().host.appProperties);
+            wireSequencerKeyAudition(*key, safeThis, owner);
             key->setRecordEdit(synth::ui::oneUndoStep(owner));
         }
         key->refresh();

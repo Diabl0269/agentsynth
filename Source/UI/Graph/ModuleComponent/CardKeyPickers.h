@@ -18,6 +18,9 @@ class PitchKeyPill;
 /** A hovered key plays the default sound, held back while the transport runs; `resolveTarget` stays the caller's. */
 void wireDefaultKeyAudition(KeyAuditioner& auditioner, AudioEngine& engine, juce::ApplicationProperties* props);
 
+/** The same for a card in `editor`, with the app's own settings. */
+void wireCardKeyAudition(KeyAuditioner& auditioner, GraphEditor& editor);
+
 /** An edit runner that makes one undo step of whatever `edit` writes to the graph's parameters. */
 std::function<void(const std::function<void()>& edit)> oneUndoStep(GraphEditor& editor);
 

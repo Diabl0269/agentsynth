@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Modules/PitchKey/PitchKeySwitch.h"
-#include "UI/Layout/KeyPicker/FollowKeyPicker.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <memory>
@@ -9,6 +8,7 @@
 
 namespace synth::ui {
 
+class FollowKeyPicker;   // UI/Layout/KeyPicker/FollowKeyPicker.h
 class PitchLandingMarks; // PitchLandingMarks.h
 
 /** The Song key switch beside a pitch control's name: a small pill that turns it on, and, while it is on, an arrow in
@@ -27,7 +27,7 @@ public:
 
     juce::ToggleButton& getSwitch() noexcept;
     juce::Button& getArrow() noexcept;
-    FollowKeyPicker& getPicker() noexcept { return picker_; }
+    FollowKeyPicker& getPicker() noexcept;
 
     /** Where the pill stands in a wider box: 0 its left end, 1 its right end. */
     void setAnchor(float anchor);
@@ -60,6 +60,7 @@ public:
 private:
     class Switch;
     class Arrow;
+    struct Key;
     struct Look {
         float reveal = 0.0f;
         float fill = 0.0f;
@@ -73,8 +74,7 @@ private:
     std::unique_ptr<Switch> switch_;
     std::unique_ptr<Arrow> arrow_;
     std::unique_ptr<PitchLandingMarks> marks_;
-    FollowKeyPicker picker_;
-    std::optional<MusicalScale> songKey_;
+    std::unique_ptr<Key> key_;
     juce::String word_{"Song key"};
     float anchor_ = 0.0f;
     bool seeded_ = false;

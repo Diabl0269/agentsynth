@@ -1,6 +1,5 @@
 #include "Modules/PitchKey/PitchKeySwitch.h"
 #include "Modules/ModuleBase.h"
-#include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Modules/Sequencer/SequencerScaleSnap.h"
 #include "Transport/TransportService.h"
 
@@ -57,7 +56,7 @@ std::optional<MusicalScale> PitchKeySwitch::resolvedKey(const std::optional<Musi
 }
 
 void PitchKeySwitch::setOwnKey(const std::optional<MusicalScale>& key) {
-    const auto values = SequencerModuleBase::ownKeyValuesFor(key);
+    const auto values = sequencerOwnKeyValues(key);
     const auto set = [](juce::RangedAudioParameter& param, float value) {
         param.setValueNotifyingHost(param.convertTo0to1(value));
     };
