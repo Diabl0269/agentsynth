@@ -2,11 +2,13 @@
 // lane's own point editor into the song (one undo step on the real AppUndoManager), and Cmd+Z and Cmd+Shift+Z bring
 // the song back, which the lane reloads as the panel's tempo poll does. drawn() is the curve's height halfway through
 // the ramp, so a curve that lands on the restored shape at once fails the registry's glide checks.
+#include "../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
 #include "AppUndoManager.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/AutomationLaneEditor.h"
+#include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UndoGlideSurfaces.h"
 #include <algorithm>
@@ -20,10 +22,11 @@ using synth::ui::TempoLane;
 
 /** The ramp's middle (beat 8) goes from 120 to 90 bpm. Curve: 120 with a jump to 60 at bar 5, which the lane's own
  *  curve menu makes a ramp (the point count stays). Added: 120 all through, and the ruler's editor adds a ramp to 60
- *  at bar 5 (the undo takes that point away again). */
+ *  at bar 5 (the undo takes that point away again). Moved: a ramp to 60 ending on beat 3 of bar 5 has its end dragged
+ *  earlier with Snap off, to a place between grid lines. */
 class TempoLaneRampSurface : public Surface {
 public:
-    enum class Edit { Curve, Added };
+    enum class Edit { Curve, Added, Moved };
 
     explicit TempoLaneRampSurface(Edit edit)
         : edit_(edit) {
@@ -31,8 +34,11 @@ public:
         synth::TempoChangeList changes;
         if (edit_ == Edit::Curve)
             changes.put({4, 60.0, 0, 0});
+        if (edit_ == Edit::Moved)
+            changes.put({4, 60.0, 0, 0, true, 2.0});
         transport_.setTempoChanges(changes);
         view_.pixelsPerBeat = 24.0;
+        view_.snapEnabled = edit_ != Edit::Moved;
         lane_.setTransport(&transport_);
         lane_.setRestoreSource(&undo_);
         lane_.setHeaderWidth(100);
@@ -58,6 +64,10 @@ public:
             ramp.ramp = true;
             doc.changes.put(ramp);
             lane_.onEdit(doc); // the editor's Apply, recorded as one step the way the app records it
+        } else if (edit_ == Edit::Moved) {
+            auto& editor = lane_.curveEditor();
+            const juce::Point<float> from((float)view_.beatToX(18.0), (float)editor.valueToY(60.0));
+            automation_lanes_test::dragAcross(editor, from, from - juce::Point<float>(173.0f, 0.0f));
         } else {
             lane_.curveEditor().applySegmentCurveChoice(0.0, static_cast<int>(synth::BreakpointCurve::Linear));
         }
@@ -81,8 +91,12 @@ public:
         editor.getTensionTweenForTest().stepForTest(elapsedMs);
         editor.getShapeTweenForTest().stepForTest(elapsedMs);
     }
-    // Under Reduce Motion a restored shape melts in.
+    // Under Reduce Motion a restored shape melts in, and a moved point fades in at its place.
     float alpha() const override {
+        if (edit_ == Edit::Moved) {
+            return const_cast<TempoLane&>(lane_).curveEditor().getPointTweenForTest().alphaFor(
+                synth::ui::lane_key::tweenKey(18.0));
+        }
         const auto& glide = lane_.curveEditor().getPointGlideForTest();
         return glide.isMelting() || glide.fadesOnly() ? glide.amount() : 1.0f;
     }
@@ -134,6 +148,10 @@ std::unique_ptr<Surface> makeTempoLaneRamp() {
 }
 std::unique_ptr<Surface> makeTempoLaneRampAdded() {
     return std::make_unique<TempoLaneRampSurface>(TempoLaneRampSurface::Edit::Added);
+}
+
+std::unique_ptr<Surface> makeTempoLanePointMoved() {
+    return std::make_unique<TempoLaneRampSurface>(TempoLaneRampSurface::Edit::Moved);
 }
 
 } // namespace undo_glide_test

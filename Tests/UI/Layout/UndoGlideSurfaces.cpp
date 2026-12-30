@@ -327,6 +327,7 @@ const std::vector<Entry>& surfaces() {
         {"Automation lane drag release", true, [] { return makeLaneDragRelease(); }},
         {"Tempo lane jump to ramp", true, [] { return makeTempoLaneRamp(); }},
         {"Tempo lane ramp added", true, [] { return makeTempoLaneRampAdded(); }},
+        {"Tempo lane point moved off the grid", true, [] { return makeTempoLanePointMoved(); }},
         {"Timeline clip edge", true, [] { return std::make_unique<ClipTrimSurface>(); }},
         {"Section move: clips", true, [] { return makeSectionMoveClips(); }},
         {"Section strip block", false, [] { return makeSectionStripBlock(); }},

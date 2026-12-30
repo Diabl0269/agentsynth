@@ -20,6 +20,7 @@ constexpr const char* kSongKey = "songKey";
 constexpr const char* kChanges = "tempoChanges";
 constexpr const char* kBar = "bar";
 constexpr const char* kRamp = "ramp";
+constexpr const char* kOffset = "offsetBeats";
 
 bool readNumber(const juce::DynamicObject& obj, const char* key, double& out) {
     const auto v = obj.getProperty(key);
@@ -53,6 +54,9 @@ juce::var changesToVar(const TempoChangeList& changes) {
         }
         if (change.ramp)
             item->setProperty(kRamp, true);
+        // Written only off the bar line, so a song without such a change saves byte-for-byte as before.
+        if (!change.position().onBarLine())
+            item->setProperty(kOffset, change.position().offsetBeats());
         out.add(juce::var(item));
     }
     return out;
@@ -81,26 +85,78 @@ TempoChangeList changesFromVar(const juce::var& v) {
                 return {};
             change.ramp = static_cast<bool>(ramp);
         }
+        if (obj->hasProperty(kOffset) && !readNumber(*obj, kOffset, change.offset))
+            return {};
         out.items[(std::size_t)out.count++] = change;
     }
-    return isValidTempoChangeList(out) ? out : TempoChangeList{};
+    if (!isValidTempoChangeList(out))
+        return {};
+    out.quantise(); // a tick is rarely exact in decimal text
+    return out;
 }
 } // namespace
+
+// Not a number and anything negative read as the bar line; a stray tick cannot make a second position.
+TempoPosition::TempoPosition(int barToUse, double offsetBeats) noexcept
+    : bar(barToUse)
+    , tick(offsetBeats > 0.0 ? (int)std::lround(std::min(offsetBeats, kMaxTempoOffsetBeats) * kTempoTicksPerBeat) : 0) {
+}
+
+const TempoChange* TempoChangeList::at(TempoPosition position) const noexcept {
+    for (int i = 0; i < count; ++i)
+        if (items[(std::size_t)i].position() == position)
+            return &items[(std::size_t)i];
+    return nullptr;
+}
+
+void TempoChangeList::remove(TempoPosition position) noexcept {
+    int out = 0;
+    for (int i = 0; i < count; ++i)
+        if (items[(std::size_t)i].position() != position)
+            items[(std::size_t)out++] = items[(std::size_t)i];
+    count = out;
+}
+
+bool TempoChangeList::put(const TempoChange& change) noexcept {
+    const auto position = change.position();
+    remove(position);
+    if (count >= kMaxTempoChanges)
+        return false;
+    int at = count;
+    while (at > 0 && position < items[(std::size_t)at - 1].position()) {
+        items[(std::size_t)at] = items[(std::size_t)at - 1];
+        --at;
+    }
+    items[(std::size_t)at] = change;
+    items[(std::size_t)at].offset = position.offsetBeats();
+    ++count;
+    return true;
+}
+
+void TempoChangeList::quantise() noexcept {
+    for (int i = 0; i < count; ++i)
+        items[(std::size_t)i].offset = items[(std::size_t)i].position().offsetBeats();
+}
 
 bool isValidTempoChangeList(const TempoChangeList& changes) noexcept {
     if (changes.count < 0 || changes.count > kMaxTempoChanges)
         return false;
-    int previousBar = 0;
+    TempoPosition previous;
     for (int i = 0; i < changes.count; ++i) {
         const auto& c = changes.items[(std::size_t)i];
-        if (c.bar <= previousBar || c.bar > kMaxTempoChangeBar)
+        if (c.bar < 0 || c.bar > kMaxTempoChangeBar || !(c.offset >= 0.0 && c.offset < kMaxTempoOffsetBeats))
             return false;
-        previousBar = c.bar;
+        const auto position = c.position();
+        if (!(previous < position))
+            return false;
+        previous = position;
         const bool tempo = c.bpm != 0.0;
         const bool meter = c.numerator != 0 || c.denominator != 0;
         if (tempo && !(c.bpm >= TransportService::kMinBpm && c.bpm <= TransportService::kMaxBpm))
             return false;
         if (meter && (c.numerator < 1 || c.numerator > 64 || !isNoteValueDenominator(c.denominator)))
+            return false;
+        if (meter && !position.onBarLine())
             return false;
         if (!tempo && !meter)
             return false;

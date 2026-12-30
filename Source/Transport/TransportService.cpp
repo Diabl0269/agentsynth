@@ -122,9 +122,11 @@ bool TransportService::setTimeSignature(int numerator, int denominator) {
     return true;
 }
 
-bool TransportService::setTempoChanges(const TempoChangeList& changes) {
-    if (!isValidTempoChangeList(changes))
+bool TransportService::setTempoChanges(const TempoChangeList& wanted) {
+    if (!isValidTempoChangeList(wanted))
         return false;
+    auto changes = wanted;
+    changes.quantise();
     if (changes == documentState_.changes)
         return true;
     if (!changeRing->push(changes))
@@ -138,12 +140,12 @@ bool TransportService::setTempoChanges(const TempoChangeList& changes) {
 }
 
 bool TransportService::setBpmAt(double beat, double newBpm) {
-    const int bar = documentMap_.segmentAtBeat(beat).startBar;
+    const double from = documentMap_.segmentAtBeat(beat).startBeat;
     auto changes = documentState_.changes;
     // The segment may only change the meter: the tempo it plays then comes from an earlier change.
     for (int i = changes.count - 1; i >= 0; --i) {
         auto& change = changes.items[(std::size_t)i];
-        if (change.bar <= bar && change.bpm > 0.0) {
+        if (documentMap_.beatOf(change.position()) <= from && change.bpm > 0.0) {
             change.bpm = std::clamp(newBpm, kMinBpm, kMaxBpm);
             return setTempoChanges(changes);
         }
