@@ -133,7 +133,7 @@ TimelineTransportBar::TimelineTransportBar()
     returnToStartButton_.setDescription("Move the playhead to the start of the timeline");
     returnToStartButton_.setTooltip("Return to Start");
     returnToStartButton_.onClick = [this] {
-        if (transport_ != nullptr && transport_->isDisplayHeld())
+        if (transport_ != nullptr && transport_->refusesUser())
             return;
         if (onReturnToStart)
             onReturnToStart();
@@ -147,7 +147,7 @@ TimelineTransportBar::TimelineTransportBar()
     playStopButton_.setClickingTogglesState(false); // the transport is the truth
     playStopButton_.setTooltip("Play / Stop");
     playStopButton_.onClick = [this] {
-        if (transport_ == nullptr || transport_->isDisplayHeld())
+        if (transport_ == nullptr || transport_->refusesUser())
             return;
         if (transport_->getDisplaySnapshot().playing) {
             transport_->stop();
@@ -174,7 +174,7 @@ TimelineTransportBar::TimelineTransportBar()
     loopButton_.setClickingTogglesState(false); // the transport is the truth
     loopButton_.setTooltip("Loop");
     loopButton_.onClick = [this] {
-        if (transport_ == nullptr || transport_->isDisplayHeld())
+        if (transport_ == nullptr || transport_->refusesUser())
             return;
         const auto snap = transport_->getDisplaySnapshot();
         transport_->setLoop(snap.loopStartPpq, snap.loopEndPpq, !snap.looping);

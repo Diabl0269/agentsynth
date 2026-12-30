@@ -24,6 +24,7 @@
 #include "UI/Chrome/SaveTemplateDialog.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 #include "UserSettings.h"
 
 namespace {
@@ -588,6 +589,7 @@ void MainComponent::performAutosave() {
 void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::function<void()> proceed) {
     if (!proceed)
         return;
+    graphEditor.getCardKeyboard().getEqClashScan()->cancel();
     if (isBounceInProgress_) {
         // New Patch/Open/Load preset/Quit all fund through here - none of them may mutate or
         // replace the graph while BounceRunner's offline driver owns it. Refuse rather than queue:

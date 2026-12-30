@@ -66,6 +66,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/EQCompare/EQCompareText.cpp
     Source/UI/ModuleViews/EQCompare/EqCompareSource.h
     Source/UI/ModuleViews/EQCompare/EqCompareSource.cpp
+    Source/UI/ModuleViews/EQScan/EqClashScan.h
+    Source/MainComponent/MainComponentClashScan.h
+    Source/MainComponent/MainComponentClashScan.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggest.h
     Source/UI/ModuleViews/EQSuggest/EQSuggest.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggestBar.h

@@ -54,6 +54,7 @@ public:
 
     /** Deletes the window now, with no fade. Before a project load, a graph replacement and a shutdown. */
     void close();
+    void cancelScan();
 
     /** Before nodes are taken out of the graph. The body keeps its own hold on the module until graphSettled(). */
     void beforeNodesRemoved(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes);

@@ -24,6 +24,7 @@
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 #include "UI/Theme/ControlStyleOverride.h"
 #include <cmath>
 
@@ -270,7 +271,10 @@ void MainComponent::timerCallback() {
     // Armed is derived here and nowhere else. Never from a doc listener: switching off commits open takes, which would
     // record an undo step inside the one that changed the mode.
     automationRecorder.setGlobalRecordEnable(synth::AutomationRecorder::anyLaneRecords(timelineDoc));
-    automationRecorder.update();
+    // Not while a render plays the song: it would open the Write lanes and drop them to Touch when it ends.
+    if (!isBounceInProgress_)
+        automationRecorder.update();
+    graphEditor.getCardKeyboard().getEqClashScan()->refresh();
 
     // Mirrors AutomationRecorder's own playing->stopped edge detection (see its update()) —
     // a MIDI take still open when the transport stops (the user hit Space/Stop rather than the

@@ -273,6 +273,18 @@ public:
     }
     void releaseDisplaySnapshot() noexcept { displayHold.reset(); }
     bool isDisplayHeld() const noexcept { return displayHold.has_value(); }
+    /** Message thread, for a render the app stays usable during: `hook` ends it before any setter above acts. The
+     * render installs it after its own transport calls and takes it away before the next ones. */
+    void setGiveWay(std::function<void()> hook) { giveWay_ = std::move(hook); }
+    void giveWay();
+    /** Message thread, first in every transport action of the user's: a render that can give way ends here; true when
+     *  one that cannot (a flatten, a freeze) still steers the transport, so the action must do nothing. */
+    bool refusesUser() {
+        giveWay();
+        return isDisplayHeld();
+    }
+    bool disableLoopForRender();
+    bool restoreLoopAfterRender();
     PositionSnapshot getDisplaySnapshot() const noexcept { return displayHold ? *displayHold : getPositionSnapshot(); }
 
     // juce::AudioPlayHead — modules call getPlayHead()->getPosition() in
@@ -310,6 +322,7 @@ private:
 
     // Message thread only; see getDocumentState.
     TransportDoc documentState_;
+    std::function<void()> giveWay_; // see setGiveWay()
     std::atomic<std::uint32_t> songKeyPacked_{0};
     TempoMapData documentMap_; // message thread only
     std::uint32_t tempoMapRevision_ = 0;

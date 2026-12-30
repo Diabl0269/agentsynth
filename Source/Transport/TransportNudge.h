@@ -70,6 +70,8 @@ inline double computeNudgeTarget(TransportNudgeState& state, const TransportServ
 
 /** Moves the transport cursor by `deltaBeats` (playing or stopped). Always returns true. */
 inline bool nudgeTransportCursor(TransportService& transport, TransportNudgeState& state, double deltaBeats) {
+    if (transport.refusesUser())
+        return true;
     transport.locateBeat(
         computeNudgeTarget(state, transport.getPositionSnapshot(), deltaBeats, juce::Time::getMillisecondCounter()));
     return true;
@@ -77,6 +79,8 @@ inline bool nudgeTransportCursor(TransportService& transport, TransportNudgeStat
 
 /** As above, but `bars` (negative = back) whole bars in the snapshot's current time signature. */
 inline bool nudgeTransportCursorBars(TransportService& transport, TransportNudgeState& state, double bars) {
+    if (transport.refusesUser())
+        return true;
     const auto snap = transport.getPositionSnapshot();
     transport.locateBeat(
         computeNudgeTarget(state, snap, bars * beatsPerBarOf(snap), juce::Time::getMillisecondCounter()));
@@ -87,6 +91,8 @@ inline bool nudgeTransportCursorBars(TransportService& transport, TransportNudge
  *  returns true. The jump is recorded so a nudge fired before the audio thread applies it builds
  *  on the jump target. */
 inline bool jumpToLoopLocator(TransportService& transport, TransportNudgeState& state, bool toEnd) {
+    if (transport.refusesUser())
+        return true;
     const auto snap = transport.getPositionSnapshot();
     if (!(snap.loopEndPpq > snap.loopStartPpq))
         return true;
@@ -99,6 +105,8 @@ inline bool jumpToLoopLocator(TransportService& transport, TransportNudgeState& 
 /** Locates to an absolute beat (clamped at 0) and records it, so a nudge fired before the audio
  *  thread applies it builds on this target. Always returns true. */
 inline bool locateTransportTracked(TransportService& transport, TransportNudgeState& state, double beat) {
+    if (transport.refusesUser())
+        return true;
     const auto snap = transport.getPositionSnapshot();
     const double target = std::max(0.0, beat);
     transport.locateBeat(target);

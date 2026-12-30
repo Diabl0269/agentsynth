@@ -177,7 +177,7 @@ bool MainComponent::performPasteSelection(bool growSection) {
         // same source pasteClipsAtPlayhead reads for the clip surface -- so a paste with the
         // transport parked lands under the playhead the user can actually see, rather than at
         // whatever beat the last playback happened to stop pushing at.
-        timelinePanel.getPianoRoll().setPlayheadBeat(audioEngine.getTransport().getPositionSnapshot().ppq);
+        timelinePanel.getPianoRoll().setPlayheadBeat(audioEngine.getTransport().getDisplaySnapshot().ppq);
         if (timelinePanel.getPianoRoll().pasteNotesAtPlayhead())
             statusBar.showMessage("Pasted notes at the playhead");
         else

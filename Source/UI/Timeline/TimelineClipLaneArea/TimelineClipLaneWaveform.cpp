@@ -96,7 +96,7 @@ void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& c
     double bpm = kFallbackBpm;
     double sampleRate = kFallbackSampleRate;
     if (transport_ != nullptr) {
-        const auto snap = transport_->getPositionSnapshot();
+        const auto snap = transport_->getDisplaySnapshot();
         if (snap.bpm > 0.0)
             bpm = snap.bpm;
         if (snap.sampleRate > 0.0)

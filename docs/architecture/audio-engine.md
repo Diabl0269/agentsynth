@@ -140,6 +140,22 @@ The timeline's transport spine: play state, sample position, BPM, time signature
 - **The two design decisions that make "the stems sum back to the pre-Master mix" true in every case** (muted/soloed strips still write a file — the tap sits after the strip's own gating, so a silenced strip's stem is silence, never an absent file; `Master`'s Direct input is not a stem, since Direct is not a channel), plus the caveat that both assume every enumerated strip is actually routed into Master's Mix bus (an orphaned or differently-wired strip still gets a stem, and that stem is outside the sum identity), are recorded in [`docs/mixer/stem-export.md`](../mixer/stem-export.md), not repeated here.
 - **`StemRunner` (`Source/Transport/StemRunner.h/.cpp`)** is `StemSession`'s chunked, timer-driven twin — `BounceRunner`'s counterpart, same shape, same reason (see the next subsection). `MainComponent::promptExportStems` opens `ExportAudioDialog` in its stems mode (destination is a folder, not a file) and drives a `StemRunner` from it exactly the way `promptExportAudio` drives a `BounceRunner`, sharing `isBounceInProgress_` with Export Audio (the offline render path is exclusive regardless of which of the two is running) and the same `exportDialog_` progress polling in `timerCallback()`.
 
+### Whole-song scan
+
+`ClashScanSession` and `ClashScanRunner` (`Source/Transport/`) are a third user of the same choreography, and write no
+file: they read every channel's listen tap while the song renders
+([what the scan is for](channel-listening.md#scanning-the-whole-song)). They differ from an export where the app stays
+usable meanwhile:
+
+- **It gives way instead of refusing.** `isBounceInProgress_` is set, so autosave, the transport's undo poll and another
+  render behave as during an export, and automation is not recorded. But `guardUnsavedChanges()`, any edit and any
+  transport command end the scan first and then go ahead.
+- **The user's loop stays in the document.** `TransportService::disableLoopForRender()` sends only the command, so a save
+  or the Loop button during the scan never sees the loop switched off. `restoreLoopAfterRender()` sends the document's.
+- **A tick is a time, not a number of blocks**: about 12 ms, and at least one block. A wait for a clip's file is given
+  back to the message thread every 4 ms, for up to two seconds in all.
+- The transport's own commands inside a tick, and those of the restore, are not the user's (`isRendering()`).
+
 ### Export MIDI
 
 **File > Export MIDI...** sits after Export Stems in the File menu and shares its `Exports/` default folder, but has no render path: `MainComponent::promptExportMidi` reads bpm, time signature and the loop range from the transport snapshot and hands them to `MidiClipFile::exportArrangement`, which writes the timeline document directly. It is therefore not gated on `isBounceInProgress_`. Layout, muting and range-trim rules are in [`docs/timeline/clips.md`](../timeline/clips.md#exporting-the-arrangement).

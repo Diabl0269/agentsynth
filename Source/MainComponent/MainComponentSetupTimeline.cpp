@@ -532,7 +532,7 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
         bool arm = true;
         if (auto* settings = appProperties.getUserSettings())
             arm = settings->getBoolValue("timelineLoopSelectionArms", true);
-        transport.setLoop(startBeat, endBeat, arm || transport.getPositionSnapshot().looping);
+        transport.setLoop(startBeat, endBeat, arm || transport.getDocumentState().loopEnabled);
     };
     // BEFORE the first publish below — publishTimeline() syncs the clip streamer, and it can
     // only resolve an asset ref once it knows the roots.
@@ -576,6 +576,8 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
         return;
     }
 
+    audioEngine.getTransport().giveWay(); // a scan ends here, before anything below reads where the transport is
+
     // Raised before anything can start the transport, so an Auto-monitored track never drops its input for the
     // first blocks of the take; the 10 Hz poll lowers it again if nothing ends up recording.
     audioEngine.setRecordingEngaged(true);
@@ -610,7 +612,7 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
     // while the transport is stopped; an audio take's tap would record the stopped input, so it waits (the 10 Hz poll
     // re-enters here once the transport rolls).
     auto& transport = audioEngine.getTransport();
-    const auto snap = transport.getPositionSnapshot();
+    const auto snap = transport.getDisplaySnapshot();
     const auto* userSettings = appProperties.getUserSettings();
     const bool waitForPlay = !snap.playing && userSettings != nullptr &&
                              !userSettings->getBoolValue(synth::ui::kRecordStartsPlaybackKey, true);
@@ -682,7 +684,7 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
     } else {
         if (!snap.playing)
             transport.play();
-        punchInBeat = transport.getPositionSnapshot().ppq;
+        punchInBeat = transport.getDisplaySnapshot().ppq;
     }
 
     // The range this take records into: from the later of its start and where the take begins (the count-in's end

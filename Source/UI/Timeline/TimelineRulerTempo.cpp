@@ -319,7 +319,7 @@ void TimelineRulerComponent::openTempoEditor(synth::TempoPosition position) {
 
 void TimelineRulerComponent::openTempoEditorAtPlayhead() {
     if (transport_ != nullptr)
-        openTempoEditor((int)transport_->getTempoMap().barAtBeat(transport_->getPositionSnapshot().ppq));
+        openTempoEditor((int)transport_->getTempoMap().barAtBeat(transport_->getDisplaySnapshot().ppq));
 }
 
 } // namespace synth::ui

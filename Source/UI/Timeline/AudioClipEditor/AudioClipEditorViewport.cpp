@@ -35,7 +35,7 @@ std::optional<BeatSpan> AudioClipEditorViewport::spanFor(ViewFitKind kind) const
     auto* transport = host_.transport();
     if (kind != ViewFitKind::Loop || transport == nullptr)
         return std::nullopt;
-    const auto s = transport->getPositionSnapshot();
+    const auto s = transport->getDisplaySnapshot();
     return BeatSpan{s.loopStartPpq, s.loopEndPpq};
 }
 
@@ -52,7 +52,7 @@ void AudioClipEditorViewport::refreshLimits(double beat) {
     const double fitted = span.second > span.first ? fittedView(span).pixelsPerBeat : view_.pixelsPerBeat;
     synth::ConstantTempoMap tempo;
     if (auto* transport = host_.transport()) {
-        const auto snap = transport->getPositionSnapshot();
+        const auto snap = transport->getDisplaySnapshot();
         if (snap.sampleRate > 0.0)
             tempo = {transport->getTempoMap().bpmAtBeat(beat), snap.sampleRate};
     }
@@ -97,7 +97,7 @@ void AudioClipEditorViewport::resized() {
 void AudioClipEditorViewport::byHand() {
     fitted_ = false;
     auto* transport = host_.transport();
-    if (transport != nullptr && transport->getPositionSnapshot().playing)
+    if (transport != nullptr && transport->getDisplaySnapshot().playing)
         followSuspended_ = true; // until play starts again or follow is switched back on
 }
 
@@ -201,7 +201,7 @@ void AudioClipEditorViewport::setFollow(bool enabled, FollowMode mode, int point
 
 void AudioClipEditorViewport::playheadMoved(double beat) {
     auto* transport = host_.transport();
-    const bool playing = transport != nullptr && transport->getPositionSnapshot().playing;
+    const bool playing = transport != nullptr && transport->getDisplaySnapshot().playing;
     if (playing && !wasPlaying_)
         followSuspended_ = false;
     wasPlaying_ = playing;

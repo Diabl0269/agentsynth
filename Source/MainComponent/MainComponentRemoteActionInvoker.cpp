@@ -56,7 +56,7 @@ void MainComponentRemoteActionInvoker::invokeNodeCommand(juce::AudioProcessorGra
 // current value in native units
 // (see docs/control/midi-remote.md#continuous-targets).
 double MainComponentRemoteActionInvoker::getContinuousValue(synth::ContinuousTargetKind kind) {
-    const auto snap = audioEngine_.getTransport().getPositionSnapshot();
+    const auto snap = audioEngine_.getTransport().getDisplaySnapshot();
     if (kind == synth::ContinuousTargetKind::bpm) {
         // setBpm only POSTS a command; several detents drained in one tick would each read the same
         // stale snapshot and collapse into one step. Same unconsumed-request rule as the playhead
@@ -90,12 +90,12 @@ void MainComponentRemoteActionInvoker::setContinuousValue(synth::ContinuousTarge
     if (audioEngine_.isHosted())
         return;
     auto& transport = audioEngine_.getTransport();
-    if (transport.isDisplayHeld())
+    if (transport.refusesUser())
         return; // an offline render is driving the transport
     if (kind == synth::ContinuousTargetKind::bpm) {
         const double clamped = juce::jlimit(synth::TransportService::kMinBpm, synth::TransportService::kMaxBpm, native);
-        const double snapBpm = transport.getPositionSnapshot().bpm;
-        if (transport.setBpmAt(transport.getPositionSnapshot().ppq, clamped) && clamped != snapBpm)
+        const double snapBpm = transport.getDisplaySnapshot().bpm;
+        if (transport.setBpmAt(transport.getDisplaySnapshot().ppq, clamped) && clamped != snapBpm)
             pendingBpm_ = {true, snapBpm, clamped, juce::Time::getMillisecondCounter()};
         return;
     }
@@ -113,7 +113,7 @@ bool MainComponentRemoteActionInvoker::getContinuousWindow(synth::ContinuousTarg
     if (kind != synth::ContinuousTargetKind::playhead || audioEngine_.isHosted())
         return false;
 
-    const auto snap = audioEngine_.getTransport().getPositionSnapshot();
+    const auto snap = audioEngine_.getTransport().getDisplaySnapshot();
     if (snap.looping && snap.loopEndPpq > snap.loopStartPpq) {
         lo = snap.loopStartPpq;
         hi = snap.loopEndPpq;

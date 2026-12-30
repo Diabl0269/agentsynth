@@ -11,6 +11,7 @@
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/OpenedFrom.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 #include "UI/ModuleViews/EQSuggest/EQSuggestControls.h"
 #include "UI/ModuleViews/EQWindow.h"
 
@@ -151,7 +152,15 @@ void AllEqsHost::handleAsyncUpdate() {
         state.focusIn(*getBody());
 }
 
+// A scan is started from the window and answers in it, so it does not go on without one.
+void AllEqsHost::cancelScan() {
+    if (auto* scan = keys_.getEqClashScan())
+        scan->cancel();
+}
+
 void AllEqsHost::close() {
+    if (window_ != nullptr)
+        cancelScan();
     cancelPendingUpdate();
     userSwitch_ = false;
     followProject(false);
@@ -268,6 +277,10 @@ void AllEqsHost::open(Node* node, juce::Component* opener) {
     window_ = new AllEqsWindow(*this, settings_, *owner, createsNativeWindows());
     window_->onAppShortcut = [weak = juce::WeakReference<AllEqsHost>(this)](const juce::KeyPress& key) {
         return weak != nullptr && weak->relayKey(key);
+    };
+    window_->onClosing = [weak = juce::WeakReference<AllEqsHost>(this)] {
+        if (weak != nullptr)
+            weak->cancelScan();
     };
     // The filter would type the bracket of a step key before the window ever saw it.
     window_->getShell().onFilterKey = [weak = juce::WeakReference<AllEqsHost>(this)](const juce::KeyPress& key) {

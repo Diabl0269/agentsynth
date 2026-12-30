@@ -56,6 +56,8 @@ bool AllEqsWindow::isClosing() const { return closing_ || PopupMotion::isDismiss
 // The title bar's button fades the window out first; a close that already faded it (closeHostingWindow calls this from
 // its fade's end) hides it at once.
 void AllEqsWindow::closeButtonPressed() {
+    if (onClosing)
+        onClosing();
     if (PopupMotion::isDismissing(*this)) {
         finishClose();
         return;
