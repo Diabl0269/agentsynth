@@ -240,7 +240,8 @@ field hands them on instead of typing the bracket.
 
 - `AllEqsHost` lives as long as the canvas (`CanvasCardKeyboard::getAllEqs()`). It remembers the edited EQ by uuid and
   holds the Compare ticks (`EqTicks`), so a tick the current EQ cannot use is hidden, not lost.
-  Ticks belong to the open window: a new one starts with none.
+  Ticks belong to the open window: a new one starts with none, unless [the card](#compare-on-the-card) that opens it has
+  its own.
 - `AllEqsShell` is the window's content and holds one body, an `EQWindow`. A switch **destroys** the old body before it
   makes the new one, which ends a solo its curve started. The spectrum choice carries over, the band selection does not.
 - `AllEqsToolbar` holds the list button, the spectrum toggle (the card's glyph) and Suggest. They outlive every body:
@@ -350,6 +351,29 @@ The code is in `Source/UI/ModuleViews/EQCompare/`. `EQCompare` owns the parts an
 - **In the plugin** only this project's tracks can be heard, and the list says so.
 
 Guards: `EQCompare*` in `Tests/UI/ModuleViews/EQCompare/` and `CompareChannels.*`.
+
+### Compare on the card
+
+The Parametric EQ card has the same Compare in the row above its curve, left of the two icon toggles:
+`EQCardCompare` (`Source/UI/Graph/ModuleComponent/ModuleComponentEQCompare.*`), the parts above and no copy of them.
+
+- **Compare** (**Compare N** with N tracks ticked, accent border and fill then) opens the same list; Escape, a click
+  away and the button close it. It is the card's first keyboard stop: Return or Space opens it with focus in the list,
+  and Escape gives focus back.
+- Beside it, the compared tracks' names with their colour dots: up to three, then "+N", whose tip names the rest. Long
+  names are cut to the room before the icons (`EQComparedNames`). The card never changes size.
+  The button's width and fill and the names ease over 160 ms; Reduce Motion lands at once.
+- The lines and red areas are drawn behind the card's curve. The card names **no clash on the plot**
+  (`EQCompareLayer::setNamesClashes`); the tip over a red area stays.
+- **Ticks** belong to the EQ, by uuid, for as long as the canvas lives (`EQCardTicks`, beside `AllEqsHost` in
+  `CanvasCardKeyboard`). They survive a card built again (undo, a graph rebuild), are not saved, make no undo step, and
+  are dropped when the EQ is deleted or another project loads.
+- Opening the window from the card **copies** its ticks into the window's; with none ticked, an open window keeps its
+  own. Changes on either side do not come back.
+- A card with nothing ticked asks nothing of the project and listens to nothing. A hidden card (a folded macro) stops
+  listening. With no project to compare with there is no button.
+
+Guards: `EqCardCompare*` in `Tests/UI/Graph/ModuleComponent/`; the `eq-card-compare-*` scenarios.
 
 ### Suggesting bands
 
