@@ -1,0 +1,104 @@
+# FRO3241: the All EQs window with the keyboard alone, on the ten-track song of eq-compare-mouse.
+#
+# What a user does: opens the window with Cmd+K, steps through the EQs with Cmd+] and Cmd+[, walks to the track list
+# with Tab, moves with the arrows, ticks with Right and unticks with Left, plays the song with Space, switches an EQ
+# off with P, opens one with Return, types in the filter and steps from there, then leaves with Escape one layer at a
+# time: the filter's text first, then the window.
+motion: true
+record: true
+save_project: all-eqs-keyboard
+pop_check: {undo: false}   # its undo and redo are clicks in the main window, which would take the keys away
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: Show Panel}                                   # setup: the transport shows that Space played
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: All EQs, target: commandPalette}
+  - glide: {name: opens, frames: 12, do: {key: {keys: return}}}
+  - expect: {id: eqWindowCurve, hasFocus: true, within_ms: 3000}
+  - expect: {id: eqLineName, contains: {title: "Editing Kick"}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: opened-by-cmd-k}
+  - glide: {name: next-eq, frames: 12, do: {key: {keys: "cmd+]"}}}
+  - expect: {id: eqLineName, contains: {title: "Editing Snare"}, within_ms: 3000}
+  - key: {keys: "cmd+["}
+  - expect: {id: eqLineName, contains: {title: "Editing Kick"}, within_ms: 3000}
+  - key: {keys: "cmd+[", instant: "the first EQ: nothing to step to"}
+  - wait: {settleMs: 500}
+  - expect: {id: eqLineName, contains: {title: "Editing Kick"}}
+  - expect: {id: eqWindowCurve, hasFocus: true}
+  # Tab: the toolbar, then the list's filter and its rows, then back to the curve.
+  - key: {keys: shift+tab}
+  - expect: {id: allEqsRows, hasFocus: true, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: rows-focused}
+  - key: {keys: shift+tab}
+  - expect: {id: "allEqsFilter > ", hasFocus: true, within_ms: 1500}
+  - key: {keys: shift+tab}
+  - expect: {id: eqSuggest, hasFocus: true, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: suggest-focused}
+  - key: {keys: shift+tab}
+  - expect: {id: eqSpectrum, hasFocus: true}
+  - key: {keys: shift+tab}
+  - expect: {id: allEqsListButton, hasFocus: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: track-list-button-focused}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - expect: {id: allEqsRows, hasFocus: true, within_ms: 1500}
+  # Arrows walk the rows; Right ticks, Left unticks; Space stays the transport.
+  - key: {keys: home}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - glide: {name: tick-with-right, frames: 12, do: {key: {keys: right}}}
+  - expect: {id: eqCompareLayer, compared: 1, within_ms: 1500}
+  - key: {keys: right, instant: "ticked already"}
+  - expect: {id: eqCompareLayer, compared: 1}
+  - wait: {settleMs: 500}
+  - mark: {check: 5, name: ticked-with-right}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 2000}
+  - expect: {id: eqCompareLayer, compared: 1}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 2000}
+  - key: {keys: left}
+  - expect: {id: eqCompareLayer, compared: 0, within_ms: 1500}
+  # P switches the row's EQ off and on; Return edits it.
+  - key: {keys: p}
+  - expect: {id: "allEqsRow:Snare > Switch on Snare EQ for the whole song", showing: true, within_ms: 2000}
+  - wait: {settleMs: 500}
+  - mark: {check: 6, name: switched-off-with-p}
+  - key: {keys: p}
+  - expect: {id: "allEqsRow:Snare > Switch off Snare EQ for the whole song", showing: true, within_ms: 2000}
+  - glide: {name: edit-with-return, frames: 12, do: {key: {keys: return}}}
+  - expect: {id: eqLineName, contains: {title: "Editing Snare"}, within_ms: 3000}
+  - expect: {id: allEqsRows, hasFocus: true}
+  - key: {keys: end}
+  - wait: {settleMs: 500}
+  - mark: {check: 7, name: end-of-the-list}
+  - key: {keys: home}
+  # The filter: typing narrows the list, the step keys still work from it, Escape clears the text first.
+  - key: {keys: shift+tab}
+  - type: {text: p, target: "allEqsFilter > "}
+  - expect: {id: "allEqsRow:Kick", showing: false, within_ms: 2000}
+  - expect: {id: "allEqsRow:Pad", exists: true}
+  - key: {keys: "cmd+]"}
+  - expect: {id: eqLineName, contains: {title: "Editing Hats"}, within_ms: 3000}
+  - expect: {id: "allEqsFilter > ", hasFocus: true}
+  - wait: {settleMs: 500}
+  - mark: {check: 8, name: step-while-typing-in-the-filter}
+  - key: {keys: escape}
+  - expect: {id: "allEqsRow:Kick", exists: true, within_ms: 2000}
+  - expect: {id: eqWindowCurve, exists: true}
+  - wait: {settleMs: 500}
+  - mark: {check: 9, name: escape-clears-the-filter-only}
+  - glide: {name: escape-closes, frames: 12, do: {key: {keys: escape}}}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - mark: {check: 10, name: escape-closes-the-window}

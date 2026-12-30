@@ -372,6 +372,12 @@ public:
     // apply, preset load, a module delete). Re-calling it with an unchanged doc is cheap and always
     // correct. See the .cpp definition for the publish-ordering argument.
     void publishTimeline(const synth::TimelineDoc& doc);
+    /** MESSAGE THREAD: while `edit` lives, every publishTimeline() plays the doc as `edit` leaves a copy of it. The doc
+     *  is untouched and no render to a file contains it. The caller publishes after setting it, and after letting go.
+     */
+    void setTimelineAudition(std::weak_ptr<const std::function<void(synth::TimelineDoc&)>> edit) {
+        timelineAudition_ = std::move(edit);
+    }
 
     // Runs the per-block sequence once per 64-sample slice instead of once per callback, so
     // block-rate automation becomes control-rate automation. Default OFF and not audio-neutral —
@@ -660,6 +666,7 @@ private:
     // the exchange from the engine, and reverse-order destruction must take the graph's nodes down
     // first. Its own destructor reclaims everything published.
     synth::TimelineSnapshotExchange timelineSnapshots;
+    std::weak_ptr<const std::function<void(synth::TimelineDoc&)>> timelineAudition_;
     // Declared before the graph for the same reverse-destruction-order reason, and with one
     // extra consequence worth naming: a published binding table holds refcounted Node::Ptrs, so a
     // table outliving the graph would keep those nodes' processors alive until it is freed. That is

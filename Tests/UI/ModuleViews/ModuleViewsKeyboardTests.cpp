@@ -19,6 +19,7 @@
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
@@ -541,14 +542,6 @@ struct RecordingTarget
     bool perform(const InvocationInfo&) override { return false; }
 };
 
-EQWindow* findEqWindow() {
-    for (int i = 0; i < juce::TopLevelWindow::getNumTopLevelWindows(); ++i)
-        if (auto* dialog = dynamic_cast<juce::DialogWindow*>(juce::TopLevelWindow::getTopLevelWindow(i)))
-            if (auto* eq = dynamic_cast<EQWindow*>(dialog->getContentComponent()))
-                return eq;
-    return nullptr;
-}
-
 } // namespace
 
 TEST(EQWindowAppShortcut, TheCardsEqWindowHandsUndoRedoAndSpaceToTheAppAndKeepsEditingKeys) {
@@ -570,7 +563,7 @@ TEST(EQWindowAppShortcut, TheCardsEqWindowHandsUndoRedoAndSpaceToTheAppAndKeepsE
     ASSERT_NE(card, nullptr);
 
     card->openEqWindow();
-    auto* window = findEqWindow();
+    auto* window = editor.getCardKeyboard().getAllEqs().getBody();
     ASSERT_NE(window, nullptr);
     const auto cmd = juce::ModifierKeys::commandModifier;
     EXPECT_TRUE(window->keyPressed(juce::KeyPress(' ', juce::ModifierKeys(), ' ')));
@@ -579,6 +572,4 @@ TEST(EQWindowAppShortcut, TheCardsEqWindowHandsUndoRedoAndSpaceToTheAppAndKeepsE
         << "select all stays with the canvas";
     synth::test::waitUntil([&] { return target.received.size() == 2u; });
     EXPECT_EQ(target.received.size(), 2u);
-
-    delete window->getParentComponent();
 }

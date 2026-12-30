@@ -11,6 +11,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ScrolledOutOfView.h"
+#include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <algorithm>
@@ -79,6 +80,7 @@ EQCompareLayer::~EQCompareLayer() {
     model_->removeListener(this);
     curve_.removeMouseListener(this);
     curve_.paintBehindCurve = nullptr;
+    curve_.setHelpTipHidden(false);
     // A label that holds the focus would hand it to a sibling while they are being destroyed.
     for (auto& [key, shown] : shown_)
         shown->label.setWantsKeyboardFocus(false);
@@ -103,6 +105,7 @@ void EQCompareLayer::follow() {
     if (!isShowing()) {
         stopTimer();
         model_->setActive(false);
+        curve_.setHelpTipHidden(false);
         return;
     }
     if (!isTimerRunning() && (!model_->compared().empty() || !look_.isEmpty() || !shown_.empty())) {
@@ -113,7 +116,7 @@ void EQCompareLayer::follow() {
 
 void EQCompareLayer::timerCallback() {
     const double now = juce::Time::getMillisecondCounterHiRes();
-    const double dt = juce::jlimit(0.0, 100.0, now - lastTickMs_);
+    const double dt = tickMs(now - lastTickMs_);
     lastTickMs_ = now;
     const bool seen = canBeSeen();
     model_->setActive(seen);
@@ -133,7 +136,8 @@ void EQCompareLayer::step(double dtMs, bool animate) {
     silentMs_ = heard_ ? 0.0 : silentMs_ + dtMs;
     restingMs_ += dtMs;
 
-    stepLabels(dtMs, animate);
+    if (namesClashes_)
+        stepLabels(dtMs, animate);
     const auto hot = target();
     std::optional<EQCompareLook::Hot> lit;
     if (hot)
@@ -343,6 +347,7 @@ std::optional<EQCompareLayer::Target> EQCompareLayer::target() const {
 }
 
 void EQCompareLayer::updateTip(const std::optional<Target>& hot) {
+    curve_.setHelpTipHidden(hot.has_value()); // one tip at a time on the plot
     if (!hot) {
         tip_->say({}, {});
         return;

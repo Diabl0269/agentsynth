@@ -7,6 +7,7 @@
 #include "../../TestWait.h"
 #include "../Layout/NativeWindowTestGuard.h"
 #include "PianoRollKeyPickerHelpers.h"
+#include "PianoRollPanelSoundFixture.h"
 #include "PianoRollTestHelpers.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -372,7 +373,7 @@ TEST(PianoRollGrooveTest, DoesNothingOnAnEmptyClipOrWithoutAGrid) {
     EXPECT_FALSE(f.undo.canUndo());
 }
 
-TEST(PianoRollGrooveTest, TheChipHasAnAccessibleNameATooltipAndShiftQOpensItsMenu) {
+TEST(PianoRollGrooveTest, TheChipHasAnAccessibleNameAndATooltip) {
     GrooveFixture f;
     auto* button = f.roll.getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::Groove);
     ASSERT_NE(button, nullptr);
@@ -387,27 +388,14 @@ TEST(PianoRollGrooveTest, TheChipHasAnAccessibleNameATooltipAndShiftQOpensItsMen
                      .intersects(f.roll.getQuantisePitchButtonBounds()));
 }
 
-// The real mouse path: a click on the chip (not a direct call) opens the menu.
-TEST(PianoRollGrooveTest, AClickOnTheChipOpensTheMenuAndShiftQDoesToo) {
+// The real mouse path: a click on the chip (not a direct call) opens the panel, and Shift+Q the same one.
+TEST(PianoRollGrooveTest, AClickOnTheChipOpensThePanelAndShiftQDoesToo) {
     GrooveFixture f;
-    const auto chip = f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove);
-    ASSERT_FALSE(chip.isEmpty());
-    // A real PopupMenu segfaults on a display-less Linux runner while it looks for a screen to place itself on (the
-    // velocity chip's test avoids a click for the same reason), and aborts under the ASAN job's Xvfb.
-    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr || nativeWindowsAbortHere()) {
-        EXPECT_NE(f.roll.getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::Groove), nullptr);
-        return;
-    }
-    const auto modal = [] { return juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0; };
-    f.roll.mouseDown(leftClick(f.roll, centreOf(chip)));
-    // A menu closes itself where this process is not the foreground one (Windows CI): only a menu that opened is
-    // judged.
-    if (synth::test::waitUntil(modal, 500)) {
-        juce::PopupMenu::dismissAllActiveMenus();
-        synth::test::waitUntil([&] { return !modal(); }, 500);
-        EXPECT_TRUE(f.roll.keyPressed(juce::KeyPress('q', juce::ModifierKeys::shiftModifier, 0)));
-        EXPECT_TRUE(synth::test::waitUntil(modal, 500));
-        juce::PopupMenu::dismissAllActiveMenus();
-    }
-    SUCCEED();
+    KeepPopover popover;
+    f.roll.mouseDown(
+        leftClick(f.roll, centreOf(f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove))));
+    EXPECT_NE(dynamic_cast<synth::ui::GroovePanel*>(popover.content.get()), nullptr);
+    popover.content.reset();
+    EXPECT_TRUE(f.roll.keyPressed(juce::KeyPress('q', juce::ModifierKeys::shiftModifier, 0)));
+    EXPECT_NE(dynamic_cast<synth::ui::GroovePanel*>(popover.content.get()), nullptr);
 }

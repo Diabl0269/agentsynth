@@ -90,6 +90,7 @@ MixerPanelComponent::MixerPanelComponent()
         rebuild(); // the new bus's own column, without waiting for the owner's reconcile
     };
     toolbar_.onResetMeters = [this] { resetAllMeterReadouts(); };
+    toolbar_.onAllEqs = [this](juce::Component& button) { openAllEqs(&button); };
     onOpenEqWindow = [this](juce::AudioProcessorGraph::NodeID nodeId) { openEqWindowOnCanvas(nodeId); };
     wireSectionLayout();
     wireSectionFades();

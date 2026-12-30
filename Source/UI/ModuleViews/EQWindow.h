@@ -6,7 +6,7 @@
 #include "EQCurveComponent.h"
 #include "EQHintLine.h"
 #include "EQSuggest/EQSuggest.h"
-#include "UI/Layout/ActionTexts.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -21,27 +21,24 @@ inline std::function<void(std::unique_ptr<EQWindow>)>& eqWindowHookForTest() {
 }
 } // namespace synth::ui::test_hooks
 
-/** Dialog content for the pop-out Parametric EQ editor.
+/** The body of the "All EQs" window (AllEqs/AllEqsHost.h) for one Parametric EQ; another EQ gets another body.
  *
  *  The module card's inline curve is necessarily small; this hosts a second EQCurveComponent on
  *  the same module so the same points can be edited at a comfortable size. Both views read the
  *  module's parameters and write through the same setters, so they stay in sync automatically —
  *  each one's 30 Hz timer picks the other's edits up on the next tick.
  *
- *  Follows the SettingsWindow pattern: this is just the content Component; the caller wraps it in
- *  a juce::DialogWindow via PopupMotion::launchDialog().
+ *  It holds the module by reference: whoever shows it destroys it before the module goes.
  *
- *  Layout: the curve, the hint line (EQHintLine), the band strip (EQBandStrip, whose selected chip holds the band's
- *  power and headphones buttons and opens its type menu), then the toolbar: the spectrum toggle, the Compare button
- *  and the Suggest button beside it (EQCompare, EQSuggest; only once compareWith() gave the window a project). While a
- *  suggestion shows, a second row slides in under the toolbar and the curve gives it the height.
+ *  Layout: the curve, the hint line (EQHintLine) and the band strip (EQBandStrip, whose selected chip holds the band's
+ *  power and headphones buttons and opens its type menu). The spectrum toggle and Suggest are the window's toolbar's
+ *  (bindControls); Compare's list opens from the edit line above the body.
  *
  *  Keyboard: Tab visits the curve (which edits with the keys listed on EQCurveComponent, S solos and Escape ends a
- *  solo first), the clash labels of a comparison, the All keys link, the band chips (the selected one's power and
- *  headphones), the spectrum toggle, Compare, Suggest and the row of a suggestion; Escape stops a Suggest or drops its
- *  suggestion, else it closes the window. A
- *  solo the window's curve started ends when the window closes. A press on the window's empty area (not on the curve,
- *  a chip, a button or a knob) ends a group selection (one band stays picked).
+ *  solo first), the clash labels of a comparison, the All keys link and the band chips (the selected one's power and
+ *  headphones); Escape stops a Suggest or drops its suggestion, else it closes the window. A solo the window's curve
+ *  started ends when the window closes. A press on the window's empty area (not on the curve, a chip, a button or a
+ *  knob) ends a group selection (one band stays picked).
  */
 class EQWindow : public juce::Component {
 public:
@@ -57,42 +54,16 @@ public:
         strip->onPreferredHeightChanged = [this] { resized(); };
         addAndMakeVisible(*strip);
 
-        spectrumToggle.setButtonText(synth::ui::actiontext::kShowSpectrum);
-        spectrumToggle.setTooltip(synth::ui::actiontext::kShowSpectrumEqTip);
-        spectrumToggle.setToggleState(curve->getShowSpectrum(), juce::dontSendNotification);
-        spectrumToggle.onClick = [this] { curve->setShowSpectrum(spectrumToggle.getToggleState()); };
-        addAndMakeVisible(spectrumToggle);
-
         hint = std::make_unique<synth::ui::EQHintLine>(*curve);
         addAndMakeVisible(*hint);
 
-        setSize(820, 494); // the curve keeps its 820x470-window size; the hint line adds the rest
+        setSize(kDefaultWidth, kDefaultHeight);
     }
 
-    ~EQWindow() override = default;
-
-    /** Keeps the hosting window no smaller than the footer needs: the toggle and the reserved slot. The
-     *  limits go on after the window has been sized to this content: set while the window is being built, they clamped
-     *  it to the smallest size and the window opened at 480 x 320 instead of its own size. */
-    void parentHierarchyChanged() override {
-        if (auto* window = findParentComponentOfClass<juce::ResizableWindow>())
-            juce::MessageManager::callAsync([safe = juce::Component::SafePointer<juce::ResizableWindow>(window)] {
-                if (safe != nullptr)
-                    safe->setResizeLimits(kMinWidth, kMinHeight, 4000, 4000);
-            });
-    }
+    ~EQWindow() override { unbindControls(); }
 
     void resized() override {
-        auto area = getLocalBounds().reduced(10);
-        const int barRoom = suggest != nullptr ? suggest->barRoom() : 0;
-        const auto barRow = area.removeFromBottom(barRoom);
-        auto footer = area.removeFromBottom(26);
-        spectrumToggle.setBounds(footer.removeFromLeft(130));
-        footer.removeFromLeft(kFooterGap);
-        // The reserved slot gives way when the window is narrow.
-        reservedToolbarSlot = footer.removeFromLeft(std::clamp(footer.getWidth(), 0, kReservedToolbarSlotWidth));
-        const auto toolbar = reservedToolbarSlot;
-        area.removeFromBottom(6);
+        auto area = getLocalBounds().reduced(kPad, 0).withTrimmedTop(kTopPad).withTrimmedBottom(kPad);
         const int stripHeight = std::min(strip->heightForWidth(area.getWidth()), area.getHeight() / 3);
         strip->setRowsBounds(area.removeFromBottom(stripHeight));
         area.removeFromBottom(kHintGap);
@@ -100,23 +71,41 @@ public:
         area.removeFromBottom(kHintGap);
         curve->setBounds(area);
         if (compare != nullptr)
-            reservedToolbarSlot = compare->layOut(toolbar);
-        if (suggest != nullptr) {
-            reservedToolbarSlot = suggest->layOut(reservedToolbarSlot);
-            // It rises from the window's bottom edge as the toolbar makes room.
-            suggest->layOutBar(
-                barRow.withY(footer.getBottom() + kFooterGap).withHeight(synth::ui::EQSuggestBar::kHeight));
-        }
+            compare->layOut();
     }
 
-    /** Adds the Compare and Suggest buttons: they listen to the tracks of `source`'s project and to the EQ whose node
-     *  uuid is `eqUuid`. */
-    void compareWith(synth::ui::EqCompareSource& source, const juce::String& eqUuid) {
+    /** Compares with the tracks of `source`'s project and lets Suggest listen to the EQ whose node uuid is `eqUuid`.
+     *  `ticks`, when given, holds the ticked tracks, so they outlive this. */
+    void compareWith(synth::ui::EqCompareSource& source, const juce::String& eqUuid,
+                     std::shared_ptr<std::vector<juce::String>> ticks = nullptr) {
         compare = std::make_unique<synth::ui::EQCompare>(*this, *curve, *hint, source, eqUuid);
-        suggest = std::make_unique<synth::ui::EQSuggest>(*this, *curve, *hint, source, eqUuid, *compare);
-        suggest->setUndoManager(undoManager);
-        suggest->onBarRoomChanged = [this] { resized(); };
+        if (ticks != nullptr)
+            compare->getModel().shareTicks(std::move(ticks));
+        compareSource = &source;
+        compareEq = eqUuid;
         resized();
+    }
+
+    /** Works the window's toolbar controls for this EQ until unbindControls() or the end of this, which must come
+     * first: `spectrum` shows and hides the curve's spectrum (the curve follows its state now), and `suggest` runs
+     * Suggest when compareWith() gave the body a project. */
+    void bindControls(synth::ui::CardIconToggle& spectrum, synth::ui::EQSuggestControls& suggestControls) {
+        unbindControls();
+        boundSpectrum = &spectrum;
+        curve->setShowSpectrum(spectrum.getToggleState());
+        spectrum.onClick = [this] { curve->setShowSpectrum(boundSpectrum->getToggleState()); };
+        if (compare == nullptr || compareSource == nullptr)
+            return;
+        suggest =
+            std::make_unique<synth::ui::EQSuggest>(suggestControls, *curve, *hint, *compareSource, compareEq, *compare);
+        suggest->setUndoManager(undoManager);
+    }
+
+    void unbindControls() {
+        suggest.reset();
+        if (boundSpectrum != nullptr)
+            boundSpectrum->onClick = nullptr;
+        boundSpectrum = nullptr;
     }
 
     /** Fires when Escape is pressed. Left unset, Escape closes the dialog window hosting this
@@ -158,20 +147,18 @@ public:
         curve->onGestureEnd = std::move(onEnd);
     }
 
-    /** Width of the toolbar area right of the spectrum toggle: the Compare button, then the Suggest button. */
-    static constexpr int kReservedToolbarSlotWidth = 324;
-    static constexpr int kFooterGap = 6;
+    static constexpr int kDefaultWidth = 820;
+    static constexpr int kDefaultHeight = 460;
     static constexpr int kMinWidth = 480;
-    static constexpr int kMinHeight = 352; // with a suggestion's row in it
+    static constexpr int kMinHeight = 286; // the smallest window keeps a 212 px curve with a suggestion's row above
+    static constexpr int kPad = 10;
+    static constexpr int kTopPad = 8;
     static constexpr int kHintGap = 4;
-    /** What is still empty of that area. */
-    juce::Rectangle<int> getReservedToolbarSlot() const { return reservedToolbarSlot; }
 
     // Testing hooks
     EQCurveComponent& getCurve() { return *curve; }
     synth::ui::EQBandStrip& getStrip() { return *strip; }
     synth::ui::EQHintLine& getHintForTest() { return *hint; }
-    juce::ToggleButton& getSpectrumToggle() { return spectrumToggle; }
     synth::ui::EQCompare* getCompare() { return compare.get(); }
     synth::ui::EQSuggest* getSuggest() { return suggest.get(); }
 
@@ -179,11 +166,12 @@ private:
     std::unique_ptr<EQCurveComponent> curve;
     std::unique_ptr<synth::ui::EQBandStrip> strip;
     std::unique_ptr<synth::ui::EQHintLine> hint; // after curve, which it listens to
-    juce::Rectangle<int> reservedToolbarSlot;
-    juce::ToggleButton spectrumToggle;
+    synth::ui::CardIconToggle* boundSpectrum = nullptr;
+    juce::WeakReference<synth::ui::EqCompareSource> compareSource;
+    juce::String compareEq;
     AppUndoManager* undoManager = nullptr;
     std::unique_ptr<synth::ui::EQCompare> compare; // after the curve and the hint line, which it holds on to
-    std::unique_ptr<synth::ui::EQSuggest> suggest; // last: it holds on to all three
+    std::unique_ptr<synth::ui::EQSuggest> suggest; // last: it holds on to the three above
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQWindow)
 };

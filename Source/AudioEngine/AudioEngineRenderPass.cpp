@@ -295,7 +295,10 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // one. Deliberately NOT gated on transportEnabled_: freezing the transport is a musical
     // decision, and stalling reclamation with it would let retired snapshots pile up for as long as
     // the setting is off.
-    transport.setCurrentTimelineSnapshot(&timelineSnapshots.beginAudioBlock());
+    const auto& opened = timelineSnapshots.beginAudioBlock();
+    // An edit being tried out is for the ears only: a render to a file reads the document's own notes.
+    const bool ownNotesOnly = opened.withoutAudition != nullptr && transport.areAuditionsSuspended();
+    transport.setCurrentTimelineSnapshot(ownNotesOnly ? opened.withoutAudition.get() : &opened);
 
     // The second passenger on the same carrier. Unlike the snapshot this pointer is not
     // per-block — the streamer lives as long as the engine does — but it is installed here, beside

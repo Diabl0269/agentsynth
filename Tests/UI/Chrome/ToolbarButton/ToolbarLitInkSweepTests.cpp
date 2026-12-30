@@ -313,7 +313,7 @@ std::vector<Icon> chipGlyphs() {
         icons.push_back(spec.icon);
     for (const auto icon : {Icon::ToolbarSnap, Icon::ToolbarAddTrack, Icon::ToolbarSearch, Icon::SnapModeBoth,
                             Icon::SnapModeTime, Icon::SnapModeLevel, Icon::MixerInserts, Icon::MixerSends,
-                            Icon::MixerEq, Icon::MixerResetMeters, Icon::MixerAddBus})
+                            Icon::MixerEq, Icon::MixerResetMeters, Icon::MixerAddBus, Icon::MixerAllEqs})
         icons.push_back(icon);
     return icons;
 }

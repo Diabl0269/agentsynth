@@ -1,6 +1,7 @@
 #include "QuantiseAmountPanel.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/PianoRoll/AmountSlider.h"
+#include "UI/PianoRoll/PreviewSoundRow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/PopoverTheme.h"
 
@@ -10,10 +11,13 @@ namespace {
 constexpr int kPad = 10;
 constexpr int kRow = 22;
 constexpr int kGridW = 36;
+constexpr int kHeightWithoutSound = 98;
 } // namespace
 
-QuantiseAmountPanel::QuantiseAmountPanel(const juce::String& grid, int amountPercent)
-    : amountSlider_(makeAmountSlider(kRow)) {
+QuantiseAmountPanel::QuantiseAmountPanel(const juce::String& grid, int amountPercent, bool sound,
+                                         const juce::String& silentReason)
+    : amountSlider_(makeAmountSlider(kRow))
+    , soundRow_(std::make_unique<PreviewSoundRow>("quantiseAmount", sound, silentReason)) {
     setTitle("Quantise amount");
     setComponentID("quantiseAmountPanel");
 
@@ -31,10 +35,16 @@ QuantiseAmountPanel::QuantiseAmountPanel(const juce::String& grid, int amountPer
                               " grid, the one that suits this clip. 100% is right on it");
     amountSlider_->setValue(juce::jlimit(0, 100, amountPercent), juce::dontSendNotification);
     amountSlider_->onValueChange = [this] {
-        if (onChanged)
+        if (!left_ && onChanged)
             onChanged(this->amountPercent());
     };
     addAndMakeVisible(*amountSlider_);
+
+    soundRow_->onChange = [this](bool on) {
+        if (!left_ && onSoundChanged)
+            onSoundChanged(on);
+    };
+    addAndMakeVisible(*soundRow_);
 
     cancelButton_.setTitle("Cancel");
     cancelButton_.setComponentID("quantiseAmountCancel");
@@ -47,13 +57,14 @@ QuantiseAmountPanel::QuantiseAmountPanel(const juce::String& grid, int amountPer
     applyButton_.onClick = [this] { apply(); };
     addAndMakeVisible(applyButton_);
 
-    setWantsKeyboardFocus(true);
-    setSize(kWidth, kHeight);
+    setSize(kWidth, kHeightWithoutSound + soundRow_->preferredHeight());
 }
 
-QuantiseAmountPanel::~QuantiseAmountPanel() {
-    if (onClosed)
-        onClosed();
+QuantiseAmountPanel::~QuantiseAmountPanel() { leave(); }
+
+void QuantiseAmountPanel::leave() {
+    if (!std::exchange(left_, true) && onLeaving)
+        onLeaving();
 }
 
 int QuantiseAmountPanel::amountPercent() const { return (int)std::lround(amountSlider_->getValue()); }
@@ -63,12 +74,18 @@ void QuantiseAmountPanel::setAmountPercent(int percent) {
 }
 
 void QuantiseAmountPanel::apply() {
+    if (left_)
+        return;
     if (onApply)
         onApply(amountPercent());
-    closeHostingWindow(*this);
+    cancel();
 }
 
-void QuantiseAmountPanel::cancel() { closeHostingWindow(*this); }
+void QuantiseAmountPanel::cancel() {
+    leave();
+    if (!onClose || !onClose())
+        closeHostingWindow(*this);
+}
 
 bool QuantiseAmountPanel::keyPressed(const juce::KeyPress& key) {
     if (key.isKeyCode(juce::KeyPress::returnKey) && !key.getModifiers().isAnyModifierKeyDown()) {
@@ -92,6 +109,8 @@ void QuantiseAmountPanel::resized() {
     auto amount = area.removeFromTop(kRow);
     gridLabel_.setBounds(amount.removeFromLeft(kGridW));
     amountSlider_->setBounds(amount);
+    area.removeFromTop(4);
+    soundRow_->setBounds(area.removeFromTop(soundRow_->preferredHeight()));
     area.removeFromTop(4);
     auto buttons = area.removeFromTop(24);
     applyButton_.setBounds(buttons.removeFromRight(72));

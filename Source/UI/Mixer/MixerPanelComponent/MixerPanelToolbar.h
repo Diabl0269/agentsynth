@@ -28,6 +28,8 @@ public:
     /** Re-reads the hidden flags into the toggles' on-state and names. */
     void refresh();
 
+    /** Fired by the "All EQs" button, with that button. */
+    std::function<void(juce::Component&)> onAllEqs;
     /** Fired by the "Add Bus" button and the "Reset Meters" button. */
     std::function<void()> onAddBus;
     std::function<void()> onResetMeters;
@@ -45,14 +47,16 @@ public:
     }
 
     /** Every button in reading order (side pane, Inserts, Sends, EQ, Reset Meters, Add Bus, dock back); the last is
-     *  null when the panel is docked. */
+     *  null when the panel is docked. "All EQs" stands just before Reset Meters. */
     std::vector<juce::Component*> getKeyStops() noexcept {
-        return {&paneButton_, &toggles_[0], &toggles_[1], &toggles_[2], &resetMetersButton_, &addBusButton_, dockBack_};
+        return {&paneButton_,   &toggles_[0],        &toggles_[1],   &toggles_[2],
+                &allEqsButton_, &resetMetersButton_, &addBusButton_, dockBack_};
     }
     juce::Button& getSectionToggle(MixerSection section) noexcept { return toggles_[(size_t)section]; }
     juce::Button& getSectionToggleForTest(MixerSection section) noexcept { return getSectionToggle(section); }
     ToolbarButton& getAddBusButtonForTest() noexcept { return addBusButton_; }
     ToolbarButton& getResetMetersButtonForTest() noexcept { return resetMetersButton_; }
+    ToolbarButton& getAllEqsButtonForTest() noexcept { return allEqsButton_; }
 
     /** Shows each button's name beside its icon (true) or only the icon, the name in its tooltip (false). */
     void setLabelsShown(bool shown);
@@ -69,6 +73,7 @@ private:
     std::array<SpaceClaimingButton<ToolbarButton>, MixerSectionLayout::kSectionCount> toggles_{
         SpaceClaimingButton<ToolbarButton>("Inserts"), SpaceClaimingButton<ToolbarButton>("Sends"),
         SpaceClaimingButton<ToolbarButton>("EQ")};
+    SpaceClaimingButton<ToolbarButton> allEqsButton_{"All EQs"};
     SpaceClaimingButton<ToolbarButton> resetMetersButton_{"Reset Meters"};
     SpaceClaimingButton<ToolbarButton> addBusButton_{"Add Bus"};
 

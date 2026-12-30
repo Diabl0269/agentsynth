@@ -225,6 +225,8 @@ public:
     /** The mixer's view as a new project starts: Master pinned right, nothing hidden. The next rebuild shows it. */
     void resetMixerView();
     MixerPanelComponent& getMixerPanel() noexcept;
+    /** MixerPanelComponent::openAllEqs() on the docked mixer. */
+    void openAllEqs();
     // Const overload for resolveEditSurface(), a const member function.
     const MixerPanelComponent& getMixerPanel() const noexcept;
 
