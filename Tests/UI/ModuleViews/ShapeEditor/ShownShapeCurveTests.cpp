@@ -81,11 +81,13 @@ TEST_F(ModuleComponentTest, EveryMorphMapHostIsInTheShownShapeSweep) {
     std::set<juce::String> listed;
     for (const auto& entry : morphHosts())
         listed.insert(entry.source);
+    // Maps of something that has no curve to show.
+    const std::set<juce::String> withoutACurve{"Graph/Snapshots/SnapshotsPanel.h"};
     std::set<juce::String> found;
     for (const auto& file : source.findChildFiles(juce::File::findFiles, true, "*.h;*.cpp")) {
         const auto path = file.getRelativePathFrom(source).replaceCharacter('\\', '/');
         const auto text = file.loadFileAsString();
-        if (!path.startsWith("ModuleViews/MorphMap/") &&
+        if (!path.startsWith("ModuleViews/MorphMap/") && withoutACurve.count(path) == 0 &&
             (text.contains("ShapeWindowMap map") || text.contains(" MorphMap map") ||
              text.contains("make_unique<MorphMap>") || text.contains("make_unique<synth::ui::MorphMap>")))
             found.insert(path);

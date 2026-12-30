@@ -12,7 +12,6 @@
 #include "ProjectBundle.h"
 #include "SnippetManager.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 
 // patchDocument holds the top-level JSON keys this build doesn't understand (e.g. a future

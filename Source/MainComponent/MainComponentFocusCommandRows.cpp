@@ -4,7 +4,7 @@
 #include "MainComponent.h"
 #include "MainComponentCommandPalette.h"
 #include "ShortcutManager/AppCommands.h"
-#include "UI/AddList/AddList.h"
+#include "UI/AddList/AddListOrigin.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Library/LibrarySidebarViews.h"

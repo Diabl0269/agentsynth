@@ -151,7 +151,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         // also safe against the same broadcast a DetachedPanelWindow's own bounds-persist
         // (moved()/resized()) fires on every drag frame. applyPlacementPreference() only moves the
         // Mixer between its three homes; it does NOT re-evaluate the "mixer"/"timeline" focus-
-        // region guards in rebuildFocusRegions() (MainComponentSetup.cpp), so without this call a
+        // region guards in rebuildFocusRegions() (MainComponentFocusRegions.cpp), so without this call a
         // placement switch away from Tab would leave the "mixer" region pointing at a component
         // that's no longer showing there -- rebuild every time, same as a detach/redock.
         mixerPlacement_.applyPlacementPreference();

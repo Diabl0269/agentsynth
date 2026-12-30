@@ -27,6 +27,11 @@ bool CardIconToggle::hitTest(int x, int y) {
     return getLocalBounds().withSizeKeepingCentre(kCardChipHitSide, kCardChipHitSide).contains(x, y);
 }
 
+void CardIconToggle::setGlyphFilled(bool filled) {
+    if (std::exchange(glyphFilled_, filled) != filled)
+        repaint();
+}
+
 void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     const auto& theme = synth::theme::themeOf(*this);
     // The fill, edge and ink ease between unlit and lit (and hover) rather than snapping. While the
@@ -53,6 +58,8 @@ void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down)
         paintEnvelopeGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::edit)
         paintPencilGlyph(g, glyphArea, ink);
+    else if (glyph_ == Glyph::snapshots)
+        paintSnapshotsGlyph(g, glyphArea, ink, glyphFilled_);
     else if (glyph_ == Glyph::fold)
         synth::theme::paintDisclosureChevron(
             g, chip.withSizeKeepingCentre(kCardFoldArrowSide, kCardFoldArrowSide).getIntersection(glyphArea), 0.0f,

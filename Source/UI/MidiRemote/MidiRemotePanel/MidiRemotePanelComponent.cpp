@@ -3,6 +3,7 @@
 // regions themselves (ControllersListComponent, ControllerSurfaceComponent, ControlInspectorComponent)
 // know nothing about RemoteEngine/MidiLearnController -- this is the one place that does.
 #include "MidiRemotePanelComponent.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/MidiRemote/Detect/DetectTypeRow.h"
 
@@ -489,7 +490,7 @@ void MidiRemotePanelComponent::refreshSurfaceForSelectedProfile() {
                                                                   projectIt->target.parameter.paramIndexHint);
                     if (resolution.resolved()) {
                         paramName = resolution.liveParameter()->getName(64);
-                        const float paramValue = resolution.liveParameter()->getValue();
+                        const float paramValue = synth::shownValueOf(*resolution.liveParameter());
                         if (projectIt->specEncoding == synth::Encoding::abs7 ||
                             synth::isPairedEncoding(projectIt->specEncoding)) {
                             // Surface widgets show hardware position, not parameter position --

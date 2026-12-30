@@ -21,7 +21,6 @@
 // docs/modules/modulation.md#drag-to-knob-modulation.
 
 #include "AudioEngine/ModulationRoutingTypes.h"
-#include "KnobModSources.h"
 #include "ModDotTooltip.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorInfo.h"
 #include <functional>
@@ -37,6 +36,7 @@ namespace synth::ui {
 
 class FineDrag; // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
 
+struct KnobModTarget; // KnobModSources.h, included by the .cpp for the same reason
 class ModDotPopover;
 class ModDotTabPanel;
 class ModDotPanelFrame;
@@ -80,7 +80,8 @@ public:
 
     /** `slotKnob` names a slot knob's parameter; with it `destChannel` may be -1 (no slot claimed yet). */
     void openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor,
-                     const KnobModTarget& slotKnob = {});
+                     const KnobModTarget& slotKnob);
+    void openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor);
     /** The open panel, or null. */
     ModDotPopover* getPopover() const;
     /** A click on the dot of a closed tab or pad tile (`slot`: ModuleComponent::parkedCableSlot): opens its panel

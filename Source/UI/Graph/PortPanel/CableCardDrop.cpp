@@ -10,6 +10,8 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 
 namespace synth::ui {
 
@@ -20,8 +22,11 @@ bool contains(const juce::Component& c, juce::Point<int> screenPos) {
 }
 
 // The top card under the point, when a cable of this kind is over its body: not on a jack or knob, which take the
-// cable themselves, and not a plugin's body, which opens the plugin's own parameter list for an output.
+// cable themselves, and not a plugin's body, which opens the plugin's own parameter list for an output. Not on a
+// Snapshots button or the open panel either: they offer the ring's inputs.
 ModuleComponent* bodyUnder(GraphEditor& editor, const PortRef& from, juce::Point<int> screenPos) {
+    if (const auto* panels = SnapshotPanels::of(editor); panels != nullptr && panels->covers(screenPos))
+        return nullptr;
     for (auto* card : cardsTopDown(editor.getModuleComponents())) {
         if (!contains(*card, screenPos))
             continue;
@@ -30,6 +35,9 @@ ModuleComponent* bodyUnder(GraphEditor& editor, const PortRef& from, juce::Point
             return nullptr;
         if (!from.isInput && !from.isMidi) {
             auto* hosted = dynamic_cast<HostedPluginModule*>(card->getModule());
+            if (const auto* snapshots = card->getSnapshotsCard();
+                snapshots != nullptr && snapshots->isOverButton(local))
+                return nullptr;
             if ((hosted != nullptr && hosted->hasInstance()) || card->getModTargetPortForPoint(local).has_value())
                 return nullptr;
         }

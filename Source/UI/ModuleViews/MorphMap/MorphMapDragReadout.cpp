@@ -79,7 +79,8 @@ juce::String MorphMap::readoutTextFor() const {
         const auto value = number(hiddenValue(target, readoutAxis_));
         if (target < 0)
             return value;
-        const juce::String what = readoutAxis_ == 0 ? "depth " : "Morph " + juce::String(readoutAxis_ + 3) + " ";
+        const juce::String what =
+            readoutAxis_ == 0 ? "depth " : words_.axis + " " + juce::String(readoutAxis_ + 3) + " ";
         return targetName() + ": " + what + value;
     }
     case ReadoutFor::Cursor:

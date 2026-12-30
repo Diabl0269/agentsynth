@@ -5,6 +5,7 @@
 // share one.
 #include "ModuleShapesAdapter.h"
 #include "Modules/FilterModule.h"
+#include "Music/MusicalScale.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
 #include <functional>
 

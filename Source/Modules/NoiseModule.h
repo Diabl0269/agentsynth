@@ -9,7 +9,8 @@
 class NoiseModule : public ModuleBase {
 public:
     NoiseModule()
-        : ModuleBase("Noise", 10, 10) // 10 inputs (0-7 voice audio/CV, 8=Color CV, 9=Level CV), 10 outputs
+        : ModuleBase("Noise", 10, 10,
+                     synth::WithSnapshots{}) // 10 inputs (0-7 voice audio/CV, 8=Color CV, 9=Level CV), 10 outputs
     {
         addParameter(typeParam = new juce::AudioParameterChoice("noiseType", "Type", {"White", "Pink", "Brown"}, 0));
         addParameter(colorParam =
@@ -21,9 +22,11 @@ public:
         addParameter(polyParam = new juce::AudioParameterBool("poly", "Poly", false));
         addMuteParameter();
         enableVisualBuffer(true);
+        addSnapshotParameters();
     }
 
     void prepareToPlay(double sampleRate, int /*samplesPerBlock*/) override {
+        prepareSnapshots(sampleRate);
         currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
         for (int v = 0; v < MAX_VOICES; ++v) {
             voices[v].reset();
@@ -67,17 +70,19 @@ public:
     float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
 
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Color", 8, "color"}, {"Level", 9, "level"}};
+        return withSnapTargets({{"Color", 8, "color"}, {"Level", 9, "level"}});
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, 2))
+            return *snap;
         const juce::String labels[] = {"Color", "Level"};
         return (i >= 0 && i < 2) ? labels[i] : ModuleBase::getInputPortLabel(i);
     }
 
     juce::String getOutputPortLabel(int) const override { return "Audio"; }
 
-    int getVisibleInputPortCount() const override { return 2; }
+    int getVisibleInputPortCount() const override { return 2 + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return 1; }
     // Pure audio/CV generator — processBlock's midiMessages parameter is unused.
     bool acceptsMidi() const override { return false; }
@@ -90,6 +95,8 @@ public:
     // mono path still reads: they sit on the same jacks but are never a head, or getJackTargets would hand a
     // jack drop the alias first and a Level drop would land on a channel that is no modulation target.
     LogicalPort mapInputChannel(int raw) const override {
+        if (const auto snap = snapInputPort(raw, 2))
+            return *snap;
         LogicalPort p;
         if (raw == 8 || raw == 0 || raw == 9 || raw == 1) {
             p.visibleJackIndex = (raw == 8 || raw == 0) ? 0 : 1;
@@ -123,7 +130,7 @@ public:
     }
 
     bool isAutoPromotableModTarget(int dstChannel) const override {
-        if (polyParam->get())
+        if (polyParam->get() && !snapInputPort(dstChannel, 2))
             return false;
         return ModuleBase::isAutoPromotableModTarget(dstChannel);
     }

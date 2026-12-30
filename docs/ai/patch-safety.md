@@ -64,6 +64,11 @@ name cut to 24 characters of letters, digits, space and `-`; of its per-note set
 names, and a smoothness clamped to 0..1, never the key map), so it cannot name a file or resource. A new module may opt in the same way only when
 its state is pure, clamped data; see [patch format](patch-format.md#per-node-state).
 
+**A node's `"snapshots"` is refused, not ignored** (`SnapshotsNotAllowed`), like the reserved root keys: they are the
+settings the user stored. A model changes `"params"`, which edits the nearest snapshot;
+a value it repeats as shown changes nothing. See
+[patch format](patch-format.md#per-node-snapshots).
+
 **The deny set is enforced by the validator, not just by the schema.**
 `validatePatch(..., trusted=false)` rejects any node whose type is in `kNonAuthorableModuleTypes`
 with `PatchValidationError::InternalModuleNotAllowed`. Leaving it to the schema enum alone would

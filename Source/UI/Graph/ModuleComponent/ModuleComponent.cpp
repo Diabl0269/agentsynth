@@ -39,6 +39,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ParameterHand.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
@@ -315,6 +316,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         detail::insetHeaderIcons({bypassButton.get(), muteButton.get(), deleteButton.get(), dualIOButton.get()});
     }
 
+    snapshotsCard_ = synth::ui::SnapshotsCard::createFor(*this); // with the header's chips: the first layout places it
     createSamplerControls();
     createWavetableControls();
 
@@ -364,6 +366,8 @@ ModuleComponent::~ModuleComponent() { detachFromProcessor(); }
 
 void ModuleComponent::detachFromProcessor() {
     stopTimer();
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->cardGoing();
     synth::ui::detachDrumSequencerView(*this); // before the keyboard leaves the card, which ends an open drag
     setVisible(false);
 
@@ -401,6 +405,9 @@ void ModuleComponent::detachFromProcessor() {
     // while the instance is still alive (the module frees it once its node goes).
     releaseHostedPluginCard();
 
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->detach(processorAlive);
+    snapshotsCard_.reset();
     // The panels' fades hold a VBlank updater on their first panel, so they go before the panels do.
     scopeFade_.reset();
     if (morphCard_ != nullptr)
@@ -572,6 +579,8 @@ void ModuleComponent::timerCallback() {
         repaint();
     if (morphCard_ != nullptr)
         morphCard_->poll();
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->poll();
     if (instrumentChrome_ != nullptr)
         instrumentChrome_->poll();
 

@@ -16,7 +16,8 @@ public:
     static constexpr int kPanCvChannel = 8;
 
     ChorusModule()
-        : ModuleBase("Chorus", 9, 2) { // 2 audio + 7 CV (Rate, Depth, Centre Delay, Feedback, Mix, Level, Pan)
+        : ModuleBase("Chorus", 9, 2,
+                     synth::WithSnapshots{}) { // 2 audio + 7 CV (Rate, Depth, Centre Delay, Feedback, Mix, Level, Pan)
         addParameter(rateParam =
                          new juce::AudioParameterFloat("rate", "Rate", juce::NormalisableRange<float>(0.1f, 10.0f),
                                                        0.5f, synth::frequencyAttributes()));
@@ -34,9 +35,11 @@ public:
         addOutputLevelParameter(1.0f, kLevelCvChannel);
         addMuteParameter();
         addPanParameter(kPanCvChannel); // shared output stage: this module keeps its own Mix
+        addSnapshotParameters();
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         juce::dsp::ProcessSpec spec;
         spec.sampleRate = sampleRate;
         spec.maximumBlockSize = (juce::uint32)samplesPerBlock;
@@ -148,13 +151,17 @@ public:
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, stereoVisibleInputCount(7)))
+            return *snap;
         const juce::String cv[] = {"Rate", "Depth", "Centre Delay", "Feedback", "Mix", "Level", "Pan"};
         return stereoInputLabel(i, 7, cv);
     }
     juce::String getOutputPortLabel(int i) const override { return stereoOutputLabel(i); }
-    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(7); }
+    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(7) + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
-    LogicalPort mapInputChannel(int raw) const override { return mapStereoPairInput(raw, 7); }
+    LogicalPort mapInputChannel(int raw) const override {
+        return snapInputPort(raw, stereoVisibleInputCount(7)).value_or(mapStereoPairInput(raw, 7));
+    }
     // This module reads its audio input through mapStereoPairInput/mapStereoKeyInput
     // above -- a genuine stereo pair, eligible for render-time L->R normalling.
     bool hasStereoAudioInputPair() const override { return true; }
@@ -165,13 +172,13 @@ public:
     float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
 
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Rate", 2, "rate"},
-                {"Depth", 3, "depth"},
-                {"Centre Delay", 4, "centreDelay"},
-                {"Feedback", 5, "feedback"},
-                {"Mix", 6, "mix"},
-                {"Level", kLevelCvChannel, "outputLevel", true},
-                {"Pan", kPanCvChannel, "pan", true}};
+        return withSnapTargets({{"Rate", 2, "rate"},
+                                {"Depth", 3, "depth"},
+                                {"Centre Delay", 4, "centreDelay"},
+                                {"Feedback", 5, "feedback"},
+                                {"Mix", 6, "mix"},
+                                {"Level", kLevelCvChannel, "outputLevel", true},
+                                {"Pan", kPanCvChannel, "pan", true}});
     }
     // Pure audio FX — processBlock never touches the MIDI buffer.
     bool acceptsMidi() const override { return false; }

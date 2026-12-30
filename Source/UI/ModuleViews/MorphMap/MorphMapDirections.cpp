@@ -17,8 +17,6 @@ constexpr float kGreyedAlpha = 0.3f;     // a bar whose direction has too few sh
 constexpr float kBarLabelHeight = 11.0f; // "Z", "4", "5", "6" under the bars
 constexpr float kCaptionSwatch = 7.0f;
 
-juce::String directionName(int axis) { return axis == 0 ? "Morph Z" : "Morph " + juce::String(axis + 3); }
-
 /** The fewest shapes that let Morph `axis` + 3 count. */
 int shapesNeeded(int axis) { return axis + 4; }
 } // namespace
@@ -137,8 +135,7 @@ juce::String MorphMap::targetName() const {
     const int target = depthTarget();
     if (target < 0)
         return "Position";
-    const auto& name = dots_[(size_t)target].name;
-    return name.isEmpty() ? "Shape " + juce::String(target + 1) : name;
+    return dotName(target);
 }
 
 juce::String MorphMap::getBarsCaption() const {
@@ -150,31 +147,37 @@ juce::String MorphMap::getBarsCaption() const {
 void MorphMap::refreshHiddenStopNames() {
     const int target = depthTarget();
     const bool onDot = target >= 0;
+    const auto kind = words_.dot.toLowerCase();
     for (int axis = 0; axis < kHiddenAxes; ++axis) {
         auto& stop = *stripStops_[2 + axis];
         const juce::String value(isAxisShown(axis) ? hiddenValue(target, axis) : 0.5f, 2);
         if (axis == 0) {
             stop.setComponentID("morphStripZ");
-            stop.setTitle(onDot ? targetName() + " depth, " + value : "Morph Z, " + value);
-            stop.setDescription(onDot ? "Slider for the selected shape's depth" : "Slider for the cursor's depth");
-            stop.setTooltip(onDot ? "Depth of the selected shape - drag up and down. Click the ring to set the position"
-                                  : "Morph Z - drag to move the cursor in depth. Click a dot to set its shape's place");
+            const auto name = words_.axis + " Z";
+            stop.setTitle(onDot ? targetName() + " depth, " + value : name + ", " + value);
+            stop.setDescription(onDot ? "Slider for the selected " + kind + "'s depth"
+                                      : "Slider for the " + words_.ring + "'s depth");
+            stop.setTooltip(onDot ? "Depth of the selected " + kind +
+                                        " - drag up and down. Click the ring to set the position"
+                                  : name + " - drag to move the " + words_.ring + " in depth. Click a dot to set its " +
+                                        kind + "'s place");
             continue;
         }
-        const auto name = directionName(axis);
+        const auto name = words_.axis + " " + juce::String(axis + 3);
         stop.setComponentID("morphStrip" + juce::String(axis + 3));
         if (!isAxisActive(axis)) {
-            const auto reason = name + " needs " + juce::String(shapesNeeded(axis)) + " shapes";
+            const auto reason = name + " needs " + juce::String(shapesNeeded(axis)) + " " + kind + "s";
             stop.setTitle(reason);
-            stop.setDescription("No effect until the map has enough shapes. Its menu can remove it");
+            stop.setDescription("No effect until the map has enough " + kind + "s. Its menu can remove it");
             stop.setTooltip(reason + ". It has no effect until then; right-click to remove it");
             continue;
         }
         stop.setTitle(onDot ? targetName() + " " + name + ", " + value : name + ", " + value);
-        stop.setDescription(onDot ? "Slider for the selected shape's place on " + name
+        stop.setDescription(onDot ? "Slider for the selected " + kind + "'s place on " + name
                                   : "Slider for the position's place on " + name);
-        stop.setTooltip(onDot ? name + " of the selected shape - drag up and down. Click the ring to set the position"
-                              : name + " of the position - drag up and down. Click a dot to set its shape's place");
+        stop.setTooltip(
+            onDot ? name + " of the selected " + kind + " - drag up and down. Click the ring to set the position"
+                  : name + " of the position - drag up and down. Click a dot to set its " + kind + "'s place");
     }
 }
 
@@ -185,7 +188,7 @@ void MorphMap::paintCaption(juce::Graphics& g) const {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const float alpha = revealAlpha_ * reveal_;
     const juce::Font font{juce::FontOptions(11.0f)};
-    const auto text = getBarsCaption();
+    const auto text = "Bars: " + targetName(); // not getBarsCaption(): it is empty while the flat map fades this out
     const float width = juce::GlyphArrangement::getStringWidth(font, text);
     const float right = (float)getWidth() - 4.0f;
     const auto area = juce::Rectangle<float>(width + 2.0f, (float)kCaptionHeight).withRightX(right).withY(2.0f);

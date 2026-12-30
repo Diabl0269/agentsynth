@@ -5,3 +5,4 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Project/UndoRedo/UndoRedoStepLabelTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Chrome/UndoHistoryPanelTests.cpp
 )
+include(${CMAKE_CURRENT_LIST_DIR}/ModuleSnapshotsTests.cmake)

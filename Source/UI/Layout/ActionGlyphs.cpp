@@ -423,4 +423,27 @@ void paintScopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colou
     g.strokePath(wave, juce::PathStrokeType(1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+// Drawn in an 11 px box, smaller only in a smaller `area`, so the three dots keep their places at any size. A hollow
+// dot is stroked inside its own radius: filled or not, it reaches equally far.
+void paintSnapshotsGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, bool filled) {
+    constexpr float kBox = 11.0f;
+    constexpr float kStroke = 1.4f;
+    constexpr float kDotRadius = 1.35f;
+    constexpr float kHollowStroke = 0.8f;
+    constexpr juce::Point<float> kDots[] = {{3.1f, 3.1f}, {7.9f, 3.1f}, {5.5f, 7.9f}};
+    const float scale = juce::jmin(area.getWidth(), area.getHeight(), kBox) / kBox;
+    const auto box = area.withSizeKeepingCentre(kBox * scale, kBox * scale);
+    g.setColour(ink);
+    g.drawRoundedRectangle(box.reduced(kStroke * scale * 0.5f), 2.5f * scale, kStroke * scale);
+    for (const auto& dot : kDots) {
+        const auto centre = box.getPosition() + dot * scale;
+        const float radius = kDotRadius * scale;
+        const auto circle = juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(centre);
+        if (filled)
+            g.fillEllipse(circle);
+        else
+            g.drawEllipse(circle.reduced(kHollowStroke * scale * 0.5f), kHollowStroke * scale);
+    }
+}
+
 } // namespace synth::ui

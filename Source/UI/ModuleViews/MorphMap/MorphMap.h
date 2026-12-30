@@ -101,8 +101,19 @@ public:
         bool operator==(const StripModulation&) const = default;
     };
 
+    /** What the map calls its parts in names, tooltips and notices. */
+    struct Words {
+        juce::String map = "Morph map";
+        juce::String dot = "Shape";
+        juce::String cursor = "Morph cursor"; ///< the thing the X, Y and Z sliders move, as a name
+        juce::String ring = "cursor";         ///< ... and inside a sentence
+        juce::String axis = "Morph";          ///< "Morph X"
+        juce::String addTip = "double-click empty space to add a shape that copies the current blend";
+    };
+
     MorphMap();
     ~MorphMap() override;
+    void setWords(Words words);
 
     // ---------- content (message thread) ----------
     /** Replaces the dots; the same shape stays selected, or the cursor when that shape is gone. With `glideMoved` (an
@@ -376,6 +387,7 @@ private:
     void rebuildStops();
     void layoutStops();
     void refreshStopNames();
+    juce::String dotName(int index) const;
     bool handleStopKey(Stop& stop, const juce::KeyPress& key);
     bool walkFrom(Stop& stop, bool forward);
     bool stepStop(Stop& stop, float dx, float dy);
@@ -449,6 +461,7 @@ private:
     };
     const DotMotion* growingMotion(int index) const;
 
+    Words words_;
     std::vector<Dot> dots_;
     juce::Point<float> cursor_{0.5f, 0.5f};
     juce::Point<float> grabOffset_; ///< pixels from the pointer to the centre of the dot or cursor being dragged

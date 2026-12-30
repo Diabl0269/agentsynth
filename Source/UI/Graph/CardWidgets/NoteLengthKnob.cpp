@@ -1,6 +1,9 @@
 // NoteLengthKnob.cpp -- the note-division knob: its travel is the list's lengths, in the parameter's current feel (the
 // slider's value is still the parameter's own index), and the S | T | D picker under it writes the feel.
 #include "NoteLengthKnob.h"
+#include "UI/Layout/KeyGlide/SliderGlideCalls.h"
+#include "UI/Layout/KeyGlide/SliderValueGlide.h"
+#include <cmath>
 
 namespace synth::ui {
 
@@ -25,8 +28,13 @@ NoteLengthKnob::NoteLengthKnob()
 
 NoteLengthKnob::~NoteLengthKnob() = default;
 
-// The feel is read from the parameter at the moment of every conversion, so the one source of truth stays the
-// parameter: a drag, the wheel and a key move within the feel it has, and a snap never leaves it.
+// The feel an index asked for ends up in. The parameter's own index, and one shown without an edit, keep the feel they
+// have; anything else is a drag, the wheel or a key, which moves within the feel on show. Not the parameter's feel: a
+// snapshot blend moves that under a knob that rests.
+int NoteLengthKnob::feelFor(int index) const {
+    return steps_.feelOf(showing_ || index == param_->getIndex() ? index : juce::roundToInt(getValue()));
+}
+
 std::unique_ptr<juce::ParameterAttachment>
 NoteLengthKnob::bindTo(juce::AudioParameterChoice& param, const juce::String& name, std::shared_ptr<bool> alive) {
     const auto split = NoteLengthSteps::of(param.choices);
@@ -36,16 +44,16 @@ NoteLengthKnob::bindTo(juce::AudioParameterChoice& param, const juce::String& na
     steps_ = *split;
     param_ = &param;
     alive_ = alive;
-    const auto snap = [steps = steps_, p = &param](double value) {
-        const int feel = steps.feelOf(p->getIndex());
+    const auto snap = [this, steps = steps_](double value) {
+        const int feel = feelFor(juce::jlimit(0, param_->choices.size() - 1, juce::roundToInt(value)));
         return double(
             juce::jlimit(steps.start[feel], steps.start[feel] + steps.count[feel] - 1, juce::roundToInt(value)));
     };
     juce::NormalisableRange<double> range(
         0.0, double(param.choices.size() - 1),
-        [steps = steps_, p = &param](double, double, double proportion) {
+        [this, steps = steps_](double, double, double proportion) {
             const int length = juce::roundToInt(juce::jlimit(0.0, 1.0, proportion) * (steps.travel() - 1));
-            return double(steps.indexOf(steps.feelOf(p->getIndex()), length));
+            return double(steps.indexOf(steps.feelOf(juce::roundToInt(getValue())), length));
         },
         [steps = steps_](double, double, double value) {
             return double(steps.lengthOf(juce::roundToInt(value))) / (steps.travel() - 1);
@@ -60,7 +68,8 @@ NoteLengthKnob::bindTo(juce::AudioParameterChoice& param, const juce::String& na
     picker_.setTitle(name + " feel");
     picker_.onChange = [this](int feel) {
         if (alive_ != nullptr && *alive_ && attachment_ != nullptr && param_ != nullptr)
-            attachment_->setValueAsCompleteGesture(float(steps_.indexOf(feel, steps_.lengthOf(param_->getIndex()))));
+            attachment_->setValueAsCompleteGesture(
+                float(steps_.indexOf(feel, steps_.lengthOf(juce::roundToInt(getValue())))));
     };
     auto attachment = std::make_unique<juce::ParameterAttachment>(param, [this, alive](float index) {
         if (*alive)
@@ -83,6 +92,20 @@ void NoteLengthKnob::showIndex(int index) {
     const int fallback =
         juce::roundToInt(param_->convertFrom0to1(static_cast<juce::RangedAudioParameter*>(param_)->getDefaultValue()));
     setDoubleClickReturnValue(true, double(steps_.indexOf(feel, steps_.lengthOf(fallback))));
+}
+
+void NoteLengthKnob::showWithoutEdit(int index) {
+    if (param_ == nullptr || index == juce::roundToInt(getValue()))
+        return;
+    const double from = drawnProportionOf(*this);
+    {
+        const juce::ScopedValueSetter<bool> showing(showing_, true);
+        setValue(double(index), juce::dontSendNotification);
+    }
+    showIndex(index);
+    if (auto* glide = valueGlideOf(*this);
+        glide != nullptr && isShowing() && std::abs(from - valueToProportionOfLength(getValue())) > 1.0e-4)
+        glide->glideFrom(from);
 }
 
 bool NoteLengthKnob::keyPressed(const juce::KeyPress& key) {

@@ -78,6 +78,10 @@ void ModDotController::toggleTabPanel(juce::AudioProcessorGraph::NodeID card, in
 
 ModDotTabPanel* ModDotController::getTabPanel() const { return static_cast<ModDotTabPanel*>(tabPanel_.getComponent()); }
 
+void ModDotController::openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor) {
+    openPopover(card, destChannel, anchor, KnobModTarget{});
+}
+
 void ModDotController::openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor,
                                    const KnobModTarget& slotKnob) {
     // A dot clicked again while its panel is still fading out: the fade is cut short, the new panel takes the spot.

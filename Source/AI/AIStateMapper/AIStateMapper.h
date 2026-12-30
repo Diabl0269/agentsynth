@@ -60,6 +60,7 @@ enum class PatchValidationError {
     MixerViewNotAllowed,
     ViewNotAllowed,
     KnowledgeNotAllowed,
+    SnapshotsNotAllowed,
 };
 
 /**
@@ -349,6 +350,10 @@ private:
     // changes), so re-applying a whole snapshot's worth of no-op writes is not free.
     static void applyParamsToProcessor(juce::AudioProcessor* processor, const juce::DynamicObject* paramsObj,
                                        bool trusted = false, bool skipUnchanged = false);
+
+    // A node's snapshots and "params"; `undoRestore`: a missing "snapshots" clears them and equal params are skipped.
+    static void applyNodeParams(juce::AudioProcessor* processor, const juce::DynamicObject* nodeObj, bool trusted,
+                                bool undoRestore = false);
 
     // A node's "params" onto the module just created for it (none: the module keeps its defaults), then
     // ModuleBase::applyStoredParamDefaults: a stored node keeps its saved defaults, a model-authored one the current.

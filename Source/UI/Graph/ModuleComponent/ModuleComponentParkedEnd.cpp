@@ -1,11 +1,10 @@
 // ModuleComponentParkedEnd.cpp -- where a cable ends while its knob-only target is out of view, and the pickup of that
 // end. A knob-only target has no jack to fall back on, so its cable ends on the control that brings the knob back, as
 // a knob folded into the Oscillator's More row ends at the More button: the tab button of a knob on another tab, the
-// tile of a Drum Kit pad that is not picked; for the Sampler's Start and End (no jack either) the Sample segment of
-// the Mode row, or Load Sample while there is no sample. A tab, pad or mode pick glides the ends (CableEndGlide).
-// Every end on one tab, tile or control shares one dot: a click opens the list of what modulates the knobs there, a
-// drag picks up the newest cable.
-// docs/layout/cables.md.
+// tile of a Drum Kit pad that is not picked, the Snapshots button while the ring's knob is not on a panel; for the
+// Sampler's Start and End (no jack either) the Sample segment of the Mode row, or Load Sample while there is no sample.
+// A tab, pad or mode pick glides the ends (CableEndGlide). Every end on one tab, tile or control shares one dot: a
+// click opens the list of what modulates the knobs there, a drag picks up the newest cable. docs/layout/cables.md.
 
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
@@ -20,6 +19,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 
 using namespace detail;
@@ -62,6 +62,9 @@ parkedHandlePlace(const juce::Component& card, synth::ui::SamplerChrome* chrome,
 // the button is not on the card (a hidden pad).
 std::optional<std::pair<juce::Rectangle<int>, int>>
 ModuleComponent::parkedPlaceFor(const ModulationTarget& target) const {
+    if (synth::ui::SnapshotsCard::isSnapTarget(target))
+        return snapshotsCard_ != nullptr ? std::optional(std::pair{snapshotsCard_->button().getBounds(), 0})
+                                         : std::nullopt;
     if (const auto* handle = dynamic_cast<const synth::ui::SampleRegionHandle*>(handleFor(target)))
         return handle->isOnWave()
                    ? std::nullopt
@@ -125,6 +128,8 @@ std::optional<juce::Point<float>> ModuleComponent::parkedCableEnd(int destChanne
                                       juce::jmin(y + step, juce::jmax(y, (float)getHeight() - kParkedEndStep))};
         }
         const auto& b = place->first;
+        if (synth::ui::SnapshotsCard::isSnapTarget(target)) // its corner, clear of the glyph
+            return snapshotsCard_->button().dotCentre() + b.getPosition().toFloat();
         return juce::Point<float>{(float)b.getRight() - parkedInsetFor(), (float)b.getCentreY()};
     }
     return std::nullopt;
@@ -148,17 +153,26 @@ std::optional<juce::Point<float>> ModuleComponent::offWaveHandleJack(int index) 
 std::optional<int> ModuleComponent::parkedDotChannelAt(juce::Point<int> local) const {
     const float scale = hitToleranceScale();
     const float reach = kKnobLandingDotDiameter * 0.5f * scale + 4.0f * scale;
+    const auto reachOf = [&](int target) { // the Snapshots button keeps the rest of its chip
+        return snapshotsCard_ != nullptr && snapshotsCard_->isSnapChannel(target)
+                   ? synth::ui::SnapshotsButton::kDotReach
+                   : reach;
+    };
     const auto origin = getPosition().toFloat();
     std::optional<int> channel;
     juce::uint32 newest = 0;
     for (const auto& cable : owner.buildVisibleCables())
         if (cable.parkedEnd && cable.destNodeId == nodeId.uid &&
-            (cable.p2 - origin).getDistanceFrom(local.toFloat()) <= reach &&
+            (cable.p2 - origin).getDistanceFrom(local.toFloat()) <= reachOf(cable.destChannel) &&
             (!channel.has_value() || cable.id.attenUid > newest)) {
             channel = cable.destChannel;
             newest = cable.id.attenUid;
         }
     return channel;
+}
+
+int ModuleComponent::snapshotsSlot() const {
+    return snapshotsCard_ != nullptr ? slotFor(snapshotsCard_->button().getBounds()) : -1;
 }
 
 std::vector<int> ModuleComponent::parkedChannels(int slot) const {
@@ -200,9 +214,11 @@ void ModuleComponent::syncParkedDotButtons() {
         int modulations = 0;
     };
     std::map<int, Dot> dots;
-    // Only a tabbed card, a Drum Kit or a Sampler ever parks on a control: every other card asks its module nothing.
+    // Only a tabbed card, a Drum Kit, a Sampler or a card with snapshots ever parks on a control: every other card asks
+    // its module nothing.
     const bool canPark = dynamic_cast<DrumKitModule*>(module) != nullptr ||
-                         dynamic_cast<SamplerModule*>(module) != nullptr || hasTabbedBody();
+                         dynamic_cast<SamplerModule*>(module) != nullptr || hasTabbedBody() ||
+                         snapshotsCard_ != nullptr;
     const JackLayoutPass pass; // one read of the targets for the whole sync
     if (canPark && owner.getModDot().cardHasKnobSources(nodeId)) {
         std::vector<ModulationTarget> fresh;
@@ -228,6 +244,11 @@ void ModuleComponent::syncParkedDotButtons() {
                 if (auto* b = getParkedDotButton(slot))
                     owner.getModDot().toggleTabPanel(nodeId, slot, *b);
             };
+            button->onStep = [this, slot = slot](float delta) {
+                if (auto* b = getParkedDotButton(slot); b != nullptr && snapshotsCard_ != nullptr)
+                    if (const int channel = snapshotsCard_->newestSnapChannel(); channel >= 0)
+                        owner.getModDot().step(nodeId, channel, *b, delta);
+            };
             addAndMakeVisible(button);
         }
         const auto name = parkedName(slot);
@@ -235,7 +256,9 @@ void ModuleComponent::syncParkedDotButtons() {
         const auto title = name + ", " + count;
         if (button->getTitle() != title) {
             button->setTitle(title);
-            button->setTooltip(count + " under " + name + ". Click to see them, drag to connect another source.");
+            button->setTooltip(count + " under " + name + ". " +
+                               (slot == snapshotsSlot() ? "Click to see them, drag to set the depth."
+                                                        : "Click to see them, drag to connect another source."));
         }
         const auto centre = dot.centre.roundToInt();
         const auto bounds =
@@ -252,12 +275,22 @@ bool ModuleComponent::pressParkedDot(const juce::MouseEvent& e) {
     if (!channel.has_value() || dynamic_cast<ModuleBase*>(module) == nullptr)
         return false;
     parkedPress_ = ParkedPress{parkedCableSlot(*channel), *channel, e.getScreenPosition(), false};
+    // On the Snapshots button a drag sets the depth, as on a knob's dot; Cmd-drag picks the cable up.
+    if (snapshotsCard_ != nullptr && snapshotsCard_->isSnapChannel(*channel) && !e.mods.isCommandDown()) {
+        parkedPress_->depth = true;
+        owner.getModDot().routeGesture(nodeId, *channel, snapshotsCard_->button(),
+                                       getParkedDotButton(parkedPress_->slot), e, 0);
+    }
     return true;
 }
 
 // Past the click threshold the cable comes off, by its input jack, as the dot on a knob does.
 void ModuleComponent::dragParkedDot(const juce::MouseEvent& e) {
     auto* mb = dynamic_cast<ModuleBase*>(module);
+    if (parkedPress_.has_value() && parkedPress_->depth) {
+        owner.getModDot().dragged(e);
+        return;
+    }
     if (!parkedPress_.has_value() || parkedPress_->dragging || mb == nullptr ||
         e.getScreenPosition().getDistanceFrom(parkedPress_->downAt) < synth::ui::ModDotController::kClickThresholdPx)
         return;
@@ -268,10 +301,19 @@ void ModuleComponent::dragParkedDot(const juce::MouseEvent& e) {
 }
 
 // True when the release was a click on a dot (it opens or closes the panel); a drag ends as any cable drag does.
-bool ModuleComponent::releaseParkedDot() {
+bool ModuleComponent::releaseParkedDot(const juce::MouseEvent& e) {
     const auto press = std::exchange(parkedPress_, std::nullopt);
     if (!press.has_value() || press->dragging)
         return false;
+    if (press->depth) {
+        auto& dot = owner.getModDot();
+        const bool click = !dot.hasCrossedThreshold() && e.getNumberOfClicks() < 2;
+        if (click)
+            dot.cancel(); // its own click lists one input's sources; the button's dot stands for all of them
+        dot.released(e);
+        if (!click)
+            return true;
+    }
     if (auto* button = getParkedDotButton(press->slot))
         owner.getModDot().toggleTabPanel(nodeId, press->slot, *button);
     return true;
