@@ -1,6 +1,6 @@
 // CurveEditorSurfaces.h -- the one list of surfaces that own a curve editor (mod curve box and window, LFO card, Filter
-// card curve, Filter and LFO shape windows), walked by every guard that must hold on all of them: snap lands on lines,
-// a delete eases, J flips Snap. A new surface that owns a `CurveEditorComponent` fails
+// card curve, Filter and LFO shape windows, the "Draw or type" box), walked by every guard that must hold on all of
+// them: snap lands on lines, a delete eases, J flips Snap. A new surface that owns a `CurveEditorComponent` fails
 // `EveryCurveEditorOwnerIsInTheSurfaceList` until it is added here. Header-only.
 #pragma once
 
@@ -16,6 +16,7 @@
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
+#include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include <functional>
@@ -75,21 +76,31 @@ inline void forEachCurveEditorSurface(const std::function<void(CurveEditorCompon
         *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(filter, "filterType")) =
             FilterModule::kCustomTypeIndex;
         ModuleComponent card(filter, node->nodeID, editor);
-        // The card's view edits the shape under the morph cursor; between dots it is a read-only blend.
-        const auto first = CustomFilterShapes::defaultShapes().shapes.front();
-        *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(filter, "morphX")) = first.position[0];
-        *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(filter, "morphY")) = first.position[1];
         card.timerCallback();
         ASSERT_NE(card.getMorphCard(), nullptr);
+        // The card's view edits the shape whose dot is selected; with the cursor selected it is a read-only blend.
+        auto& map = card.getMorphCard()->getMap();
+        map.mouseDown(curveLeftClick(map, map.getDotCentre(0)));
+        map.mouseUp(curveLeftClick(map, map.getDotCentre(0)));
+        ASSERT_FALSE(card.getMorphCard()->getCurveView().isReadOnly());
         check(card.getMorphCard()->getCurveView(), "Filter card curve");
+    }
+    {
+        // It opens with a pen in hand, which draws; its points are edited with the Select tool, as in the shape window.
+        FormulaPanel box({.sketch = typedSketch("2*abs(x)-1")});
+        box.getPens().getButton(std::nullopt).onClick();
+        check(box.getPicture(), "Draw or type box");
     }
 }
 
 /** The source files that own a curve editor and where each is driven (the envelope card's is a fixed-shape plateau
  *  curve with no grid, no snap and no point edits). */
 inline std::set<juce::String> curveEditorOwners() {
-    return {"Graph/CardBody/CardBodyViews.cpp", "Graph/ModuleComponent/ModuleComponentLfoCard.cpp",
-            "Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h", "ModuleViews/ModCurve/ModCurveEditorView.cpp",
+    return {"Graph/CardBody/CardBodyViews.cpp",
+            "Graph/ModuleComponent/ModuleComponentLfoCard.cpp",
+            "Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h",
+            "ModuleViews/ModCurve/ModCurveEditorView.cpp",
+            "ModuleViews/ShapeEditor/Formula/FormulaPanel.cpp",
             "ModuleViews/ShapeEditor/ShapeListEditor.h"};
 }
 

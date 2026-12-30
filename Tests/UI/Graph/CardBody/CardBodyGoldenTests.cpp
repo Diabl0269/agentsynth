@@ -67,8 +67,8 @@ juce::File goldenFileFor(const juce::String& type) {
 juce::StringArray goldenTypes() {
     ModuleLibraryComponent library;
     auto types = library.getDraggableModuleNames();
-    for (const char* extra :
-         {"Track In", "Rec Tap", "Track Audio", "Channel Strip", "Master", "Hosted Plugin", "Amp Env", "Filter Env"})
+    for (const char* extra : {"Track In", "Rec Tap", "Track Audio", "Channel Strip", "Master", "Hosted Plugin",
+                              "Amp Env", "Filter Env", "Drum Sequencer"})
         types.addIfNotAlreadyThere(extra);
     return types;
 }

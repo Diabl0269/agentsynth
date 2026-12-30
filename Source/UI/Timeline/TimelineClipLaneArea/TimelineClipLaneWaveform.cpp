@@ -8,6 +8,7 @@
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "WaveformSampleCache.h"
+#include "WaveformTime.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TrackColour.h"
@@ -27,6 +28,41 @@ constexpr float kSampleLineWidth = 1.2f;
 constexpr float kDotFadeInFrom = 3.0f;
 constexpr float kDotFullAt = 6.0f;
 constexpr float kSampleDotRadius = 1.8f;
+
+// The file samples at the edges of `count` pixel columns of a bent clip, from column `first` of `width`.
+std::vector<double> bentSampleEdges(const WaveformTime& time, double fileRate, int width, int first, int count) {
+    std::vector<double> edges((std::size_t)count + 1);
+    for (std::size_t i = 0; i < edges.size(); ++i)
+        edges[i] = time.fileSecondsAt((double)(first + (int)i) / (double)width) * fileRate;
+    return edges;
+}
+
+double widestColumn(const std::vector<double>& edges) {
+    double widest = 0.0;
+    for (std::size_t i = 1; i < edges.size(); ++i)
+        widest = std::max(widest, edges[i] - edges[i - 1]);
+    return widest;
+}
+
+// The peak columns of a bent clip: each pixel reads the buckets heard during it.
+void paintBentPeaks(juce::Graphics& g, juce::Rectangle<int> rect, const synth::PeaksFile::Data& data,
+                    const WaveformTime& time, double transportRate, const WaveformInk& ink) {
+    const auto bounds = rect.reduced(1);
+    const double fileRate = data.sampleRate > 0.0 ? data.sampleRate : transportRate;
+    if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0 || data.bucketSize <= 0 || !(fileRate > 0.0))
+        return;
+    const auto visible = paintableRect(bounds, g.getClipBounds());
+    if (visible.getWidth() <= 0)
+        return;
+    const int first = visible.getX() - bounds.getX();
+    const auto edges =
+        bentSampleEdges(time, fileRate / (double)data.bucketSize, bounds.getWidth(), first, visible.getWidth());
+    const auto columns = synth::PeaksFile::columnsBetween(data.buckets, data.numChannels, edges);
+    const auto bodies = data.rms.size() == data.buckets.size()
+                            ? synth::PeaksFile::rmsBetween(data.rms, data.numChannels, edges)
+                            : std::vector<float>{};
+    fillWaveformColumns(g, bounds, first, columns, bodies, ink);
+}
 } // namespace
 
 using namespace detail;
@@ -109,7 +145,7 @@ juce::RectangleList<int> overLevelBands(juce::Rectangle<int> rect, const Wavefor
 // is drawn again in the warning tint. At 0 dB and below the caller's transform scales the picture
 // (ClipFadeGainHandles::applyWaveformGain). An `inkOverride` (a folder row's preview) draws the plain shape.
 void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                         juce::Colour onLane, const WaveformInk* inkOverride) {
+                                         juce::Colour onLane, const WaveformInk* inkOverride, double playRate) {
     lastWaveformSource_ = WaveformSource::None;
     const auto* data = findPeaksData(clip.assetRef);
     if (data == nullptr)
@@ -131,34 +167,40 @@ void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& c
     // A warped clip's beat is its own source tempo's beat, whatever the song tempo is.
     if (clip.sourceBpm > 0.0)
         bpm = clip.sourceBpm;
+    // A clip drawn while its stretch is previewed reads its old part of the file into the new span.
+    const WaveformTime time{clip, songTempo(), bpm / playRate, playRate};
 
     WaveformInk ink = inkOverride != nullptr ? *inkOverride : waveformInkFor(onLane);
     if (inkOverride == nullptr)
         ink.level = WaveformLevel::of(clip.gainDb, data->loudest);
-    drawWaveformShape(g, clip, rect, *data, bpm, sampleRate, ink);
+    drawWaveformShape(g, clip, rect, *data, time, sampleRate, ink);
     if (inkOverride != nullptr || !ink.level.goesOver())
         return;
     const auto tint = overLevelInkFor(synth::theme::themeOf(*this).colors.warning, onLane, ink.outline);
     juce::Graphics::ScopedSaveState state(g);
     if (g.reduceClipRegion(overLevelBands(rect, ink.level)))
-        drawWaveformShape(g, clip, rect, *data, bpm, sampleRate, {tint, tint, tint, ink.level});
+        drawWaveformShape(g, clip, rect, *data, time, sampleRate, {tint, tint, tint, ink.level});
 }
 
 // One summary bar, the real samples or the peak columns, by how far the clip is zoomed.
 void TimelineClipLaneArea::drawWaveformShape(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                             const synth::PeaksFile::Data& data, double bpm, double sampleRate,
-                                             const WaveformInk& ink) {
+                                             const synth::PeaksFile::Data& data, const WaveformTime& time,
+                                             double sampleRate, const WaveformInk& ink) {
     g.setColour(ink.flat);
     if (rect.getWidth() <= kMinWidthForWaveform) {
         lastWaveformSource_ = WaveformSource::Peaks;
-        const auto range = bucketRangeForClip(data, clip.lengthBeats, clip.sourceStartSeconds, bpm, sampleRate);
+        const auto range = bucketRangeForClip(data, clip.lengthBeats, clip.sourceStartSeconds, time.bpm, sampleRate);
         paintWaveformSummary(g, rect, data, range.firstBucket, range.bucketCount, ink.level);
         return;
     }
-    if (paintWaveformFromSamples(g, clip, rect, data, bpm, sampleRate, ink))
+    if (paintWaveformFromSamples(g, clip, rect, data, time, sampleRate, ink))
         return;
     lastWaveformSource_ = WaveformSource::Peaks;
-    const auto range = bucketRangeForClip(data, clip.lengthBeats, clip.sourceStartSeconds, bpm, sampleRate);
+    if (time.bends()) {
+        paintBentPeaks(g, rect, data, time, sampleRate, ink);
+        return;
+    }
+    const auto range = bucketRangeForClip(data, clip.lengthBeats, clip.sourceStartSeconds, time.bpm, sampleRate);
     paintWaveformColumns(g, rect, data.buckets, data.rms, data.numChannels, range.firstBucket, range.bucketCount, ink);
 }
 
@@ -277,16 +319,19 @@ void fillWaveformColumns(juce::Graphics& g, juce::Rectangle<int> bounds, int fir
 // interpolated peaks instead. Only the columns inside the painter's clip rectangle are derived, from a cached block.
 bool TimelineClipLaneArea::paintWaveformFromSamples(juce::Graphics& g, const synth::Clip& clip,
                                                     juce::Rectangle<int> rect, const synth::PeaksFile::Data& data,
-                                                    double bpm, double transportRate, const WaveformInk& ink) {
+                                                    const WaveformTime& time, double transportRate,
+                                                    const WaveformInk& ink) {
     const auto bounds = rect.reduced(1);
     if (!sampleCache_->hasResolver() || bounds.getWidth() <= 0 || bounds.getHeight() <= 0 ||
         !sampleCache_->canRead(clip.assetRef) || !assetExists(clip.assetRef))
         return false;
 
     const double fileRate = data.sampleRate > 0.0 ? data.sampleRate : transportRate;
-    const auto span = synth::ui::sampleSpanForClip(fileRate, clip.sourceStartSeconds, clip.lengthBeats, bpm);
-    const double samplesPerPixel = span.numSamples / (double)bounds.getWidth();
-    if (samplesPerPixel <= 0.0 || samplesPerPixel >= (double)data.bucketSize)
+    const auto span = synth::ui::sampleSpanForClip(fileRate, clip.sourceStartSeconds, clip.lengthBeats, time.bpm);
+    const bool bent = time.bends();
+    double samplesPerPixel = span.numSamples / (double)bounds.getWidth();
+    // The even reading is refused here; a bent one once its visible columns are known.
+    if (!bent && (samplesPerPixel <= 0.0 || samplesPerPixel >= (double)data.bucketSize))
         return false;
 
     const auto clipBounds = g.getClipBounds();
@@ -298,8 +343,15 @@ bool TimelineClipLaneArea::paintWaveformFromSamples(juce::Graphics& g, const syn
     }
     const int firstColumn = xLo - bounds.getX();
     const int numColumns = xHi - xLo;
-    const double visibleStart = span.startSample + (double)firstColumn * samplesPerPixel;
-    const double visibleEnd = visibleStart + (double)numColumns * samplesPerPixel;
+    std::vector<double> edges;
+    if (bent) { // the widest column on screen picks the data, so no column skips samples
+        edges = bentSampleEdges(time, fileRate, bounds.getWidth(), firstColumn, numColumns);
+        samplesPerPixel = widestColumn(edges);
+    }
+    if (samplesPerPixel <= 0.0 || samplesPerPixel >= (double)data.bucketSize)
+        return false;
+    const double visibleStart = bent ? edges.front() : span.startSample + (double)firstColumn * samplesPerPixel;
+    const double visibleEnd = bent ? edges.back() : visibleStart + (double)numColumns * samplesPerPixel;
     const std::int64_t needStart = std::max<std::int64_t>(0, (std::int64_t)std::floor(visibleStart) - 1);
     const std::int64_t needEnd = (std::int64_t)std::ceil(visibleEnd) + 2;
     if (needEnd - needStart > WaveformSampleCache::kMaxBlockFrames)
@@ -312,7 +364,8 @@ bool TimelineClipLaneArea::paintWaveformFromSamples(juce::Graphics& g, const syn
 
     if (samplesPerPixel >= kSampleLineSamplesPerPixel) {
         const auto columns =
-            synth::PeaksFile::sampleColumns(*block, blockStart, visibleStart, samplesPerPixel, numColumns);
+            bent ? synth::PeaksFile::sampleColumnsBetween(*block, blockStart, edges)
+                 : synth::PeaksFile::sampleColumns(*block, blockStart, visibleStart, samplesPerPixel, numColumns);
         fillWaveformColumns(g, bounds, firstColumn, columns.minMax, columns.rms, ink);
         lastWaveformSource_ = WaveformSource::SampleColumns;
         return true;
@@ -332,7 +385,9 @@ bool TimelineClipLaneArea::paintWaveformFromSamples(juce::Graphics& g, const syn
                 v = sample;
         }
         // Summed in double: far into a clip the two terms are millions of pixels and nearly cancel.
-        const auto x = (float)((double)bounds.getX() + ((double)i - span.startSample) / samplesPerPixel);
+        const double along = bent ? time.shareAt((double)i / fileRate) * (double)bounds.getWidth()
+                                  : ((double)i - span.startSample) / samplesPerPixel;
+        const auto x = (float)((double)bounds.getX() + along);
         const float y = midY - juce::jlimit(-1.0f, 1.0f, ink.level(v)) * halfHeight;
         if (i == needStart)
             line.startNewSubPath(x, y);

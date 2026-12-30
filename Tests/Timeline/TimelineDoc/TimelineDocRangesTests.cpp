@@ -398,16 +398,16 @@ TEST_F(TimelineDocTest, AnAudioStretchWindowIsTheAudioTheClipPlaysNow) {
     const auto audio = doc.addClip(track, 2.0, 4.0, "take");
     ASSERT_TRUE(doc.setClipAsset(audio, "Audio/take.wav", 1.5));
 
-    const auto window = synth::audioStretchWindow(*doc.getClip(audio), 8.0, kSecondsPerBeat);
+    const auto window = synth::audioStretchWindow(*doc.getClip(audio), 0.0, 8.0, kSecondsPerBeat);
     ASSERT_TRUE(window.has_value());
     EXPECT_DOUBLE_EQ(window->startSeconds, 1.5);
     EXPECT_DOUBLE_EQ(window->lengthSeconds, 2.0); // 4 beats at 0.5 s
     EXPECT_DOUBLE_EQ(window->tempoRatio, 0.5) << "twice as long plays half as fast";
 
-    EXPECT_FALSE(synth::audioStretchWindow(*doc.getClip(audio), 0.0, kSecondsPerBeat).has_value());
-    EXPECT_FALSE(synth::audioStretchWindow(*doc.getClip(audio), 8.0, 0.0).has_value());
+    EXPECT_FALSE(synth::audioStretchWindow(*doc.getClip(audio), 0.0, 0.0, kSecondsPerBeat).has_value());
+    EXPECT_FALSE(synth::audioStretchWindow(*doc.getClip(audio), 0.0, 8.0, 0.0).has_value());
     const auto midi = doc.addClip(doc.addTrack(TrackKind::Midi, "M"), 0.0, 4.0, "m");
-    EXPECT_FALSE(synth::audioStretchWindow(*doc.getClip(midi), 8.0, kSecondsPerBeat).has_value());
+    EXPECT_FALSE(synth::audioStretchWindow(*doc.getClip(midi), 0.0, 8.0, kSecondsPerBeat).has_value());
 }
 
 TEST_F(TimelineDocTest, ApplyingAnAudioStretchPointsTheClipAtItsCopyAndScalesItsFades) {

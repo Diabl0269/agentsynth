@@ -432,7 +432,7 @@ Position (Warp) cable at the end of the last audio block while a note sounds, th
 with the sound, and a released note or a removed cable settles it on the knob. What counts as
 "sounding" is in [wavetable](../modules/wavetable.md#the-display). Between the audio thread's values
 the drawn position glides toward the live one (a one-pole of `kGlideMs`, 60 ms, under full
-Animations; a jump under Reduce Motion or Off, `motionMs`). The 15 Hz tick notices a moving position or warp
+Animations; a jump under Reduce Motion or Off, `motionMs`). Another table's wave eases in over 160 ms the same way. The 15 Hz tick notices a moving position or warp
 and starts a `MotionFramePump`, which draws it on display-rate frames until it rests (the tick never speeds
 up; test mode: `positionFramesPerSecond`). Getter, glide and frames:
 `WavetableLiveDisplayTests.cpp`. The guard over every display that does the same is
@@ -636,6 +636,19 @@ Five display and interaction rules:
   undo record) always sees the change already applied. The envelope card never reads state inside
   its own `onGestureEnd`, so this is invisible to it.
 
+**One curve of several** (`CurveEditorShown.cpp`), for an owner
+that swaps curves through one editor ([what the curve shows](../modules/custom-filter.md#what-the-curve-shows)):
+
+- **`show(Shown, ShowHow)`** takes a curve with its colour and whether it is read only. `switchShape` glides the line and
+  the colour from the old curve over 160 ms while the old points shrink out and the new ones grow in, all on the drawn
+  line; Reduce Motion cross-fades the two curves. `follow` is the same read-only curve a moment later and leaves a
+  running glide alone; `restore` is an undo or redo of the same curve. The playhead keeps its place in time.
+- **Read only**: no points and a paler fill; it stays focusable. A press or an editing key is used up and shows the
+  owner's hint over the plot for 2.6 s (and announces it), so Delete never reaches the canvas behind.
+- **`setReferenceLine(model)`** draws a dashed line behind the curve, faded in and out; the playhead's dot rides it.
+- **`setMarkerDotAllowed(false)`** when the shown curve is not what plays: the marker is its vertical line alone,
+  whatever the marker style.
+
 **No `juce::Timer` of its own.** It repaints only when the model, hover/selection, or playhead
 actually change. `setPlayhead(std::optional<Playhead>)`, where
 `Playhead { int segment; float progress; }`, is a plain setter drawing a marker dot on the curve
@@ -691,4 +704,6 @@ cursor's callbacks. The plot runs to the right edge, less a 6 px margin (`kPlotM
 lands on a slider (it lands on the Morph X / Y knob), and a right-click opens that knob's menu (`stripAt`,
 `stripAnchor`). Tab order: the map, each
 dot, the cursor, the X slider, the Y slider. With the module's 3D switch on, a third slider (Morph Z) takes the right
-edge and is the last Tab stop: see [3D](../modules/custom-filter.md#3d) (`MorphMapDepth.cpp`).
+edge: see [3D](../modules/custom-filter.md#3d) (`MorphMapDepth.cpp`). Directions 4 to 6 add a bar each to its right
+(`MorphMapDirections.cpp`, `setDirections`), every bar 20 px apart, and a caption above the plot names what they set; the
+bars are the last Tab stops, in order: see [Morph 4, 5 and 6](../modules/custom-filter.md#morph-4-5-and-6).

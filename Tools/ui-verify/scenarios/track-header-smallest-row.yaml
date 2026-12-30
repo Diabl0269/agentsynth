@@ -1,32 +1,69 @@
-# Bug kind layout-overlap: a track header's controls ran out of its row when the row was dragged to its smallest height.
+# Bug kinds layout-overlap and motion-over-time: a track header keeps its name, M/S/R and Monitor whole at every row
+# height. A short row is one line, a tall one does not stretch its buttons, and the change between the layouts fades.
 #
 # What a user does:
-#   1. Starts a new project, opens the bottom panel and adds an Oscillator track (voice toggle, channel chip and
-#      show-on-canvas button in the bottom row).
-#   2. Drags the track's bottom strip up as far as it goes.
-#   3. At the smallest row the voice toggle, channel chip and show button stay inside the header (they shrink to
-#      the 7 px the bottom row has left) instead of running out of it.
+#   1. Starts a new project, opens the bottom panel and adds an Oscillator track.
+#   2. Drags the track's bottom strip up and down across the one-row height, then far down (a very tall track).
+#   3. Zooms the rows out and drags the strip up as far as it goes: the name still reads, and the hidden controls are
+#      in the row's menu.
 record: true
+motion: true
 save_project: track-header-smallest-row
+settings:
+  timelinePanelHeight: 460
 steps:
   - click: {id: New empty project}
   - wait: {}
   - key: {keys: cmd+j}
   - wait: {}
-  - click: {id: timelineAddTrackButton}
+  - click: {id: timelineAddTrackButton, instant: "setup: the add menu is not what this scenario checks"}
   - wait: {}
   - click: {id: "modMatrixPicker > Oscillator, Track"}
-  - wait: {}
-  - expect: {id: trackVoiceToggle, bounds: {x: 80, y: 812, w: 20, h: 20}}
+  - wait: {settleMs: 600}
+  - expect: {id: trackVoiceToggle, visible: true}
   - screenshot: {name: row-default}
-  - click: {id: trackVoiceToggle}                            # poly: three small heads under one tall stem
-  - wait: {}
-  - mark: {check: 1, name: poly-glyph-normal-row}
+  - slow_motion: {factor: 3}
+  - glide:
+      name: glide-to-one-row
+      frames: 24
+      do: {drag: {from: trackHeightHandle, fromX: 100, fromY: 2, to: trackHeightHandle, toX: 100, toY: -16}}
+  - glide:
+      name: glide-back-to-two-rows
+      frames: 24
+      do: {drag: {from: trackHeightHandle, fromX: 100, fromY: 2, to: trackHeightHandle, toX: 100, toY: 8}}
+  - mark: {check: 1, name: threshold-glide, before_s: 8}
+  - slow_motion: {factor: 1}
+  - drag: {from: trackHeightHandle, fromX: 100, fromY: 2, to: trackHeightHandle, toX: 100, toY: 260, instant: "the row follows the pointer; an undone row height lands at once"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: tallest-row}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift], instant: "a zoom follows the wheel"}
+  - wait: {settleMs: 600}
   - drag: {from: trackHeightHandle, fromX: 100, fromY: 2, to: trackHeightHandle, toX: 100, toY: -60}
-  - wait: {}
-  - screenshot: {name: row-smallest}
-  - mark: {check: 2, name: poly-glyph-smallest-row}
-  - expect: {id: trackVoiceToggle, bounds: {x: 80, y: 798, w: 20, h: 7}}
-  - expect: {id: trackChannelChip, bounds: {x: 103, y: 798, w: 88, h: 7}}
-  - expect: {id: trackShowModuleButton, bounds: {x: 217, y: 798, w: 20, h: 7}}
-  - expect: {id: trackHeightHandle, bounds: {x: 0, y: 806, w: 240, h: 5}}   # the strip is a deliberate overlay on the row's last 5 px
+  - wait: {settleMs: 600}
+  - expect: {id: trackVoiceToggle, visible: false}
+  - expect: {id: trackChannelChip, visible: false}
+  - expect: {id: trackShowModuleButton, visible: false}
+  - mark: {check: 3, name: smallest-row}
+  - click: {id: trackNameLabel, button: right}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: smallest-row-menu}
+  - key: {keys: escape}
+  - hover: {id: window, x: 900, y: 150}
+  - look: {theme: neon, instant: "the theme is swapped between cases"}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: smallest-row-neon}
+  - look: {theme: warm, instant: "the theme is swapped between cases"}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: smallest-row-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between cases"}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: smallest-row-daylight}

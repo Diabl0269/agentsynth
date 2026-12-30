@@ -1,6 +1,6 @@
 # Zoomed far into the timeline, the ruler repeated the whole "1.3 +19040 smp" on every tick.
 # What a user does: opens a project with an audio clip and Cmd+scrolls into it. Each tick shows only its offset
-# ("+200", then samples); the bar.beat and unit stay pinned at the ruler's left edge. Scrolling sideways across a
+# (in ticks, "+60" down to "+1"); the bar.beat and "ticks" stay pinned at the ruler's left edge. Scrolling sideways across a
 # beat, the incoming beat pushes the pinned label out. Zooming back out returns to bar and beat numbers.
 record: true
 motion: true
@@ -21,7 +21,7 @@ steps:
       crop: {x: 440, y: 100, w: 1160, h: 72}
       do: {wheel: {id: timelineClipLaneArea, x: 46, y: 28, dy: 0.12, mods: [cmd], count: 20, everyMs: 90}}
   - wait: {}
-  - screenshot: {id: screen, name: 1-offsets-in-ms}
+  - screenshot: {id: screen, name: 1-offsets-in-ticks}
   - glide:
       name: scroll-across-a-beat
       frames: 24
@@ -36,7 +36,7 @@ steps:
       do: {wheel: {id: timelineClipLaneArea, x: 46, y: 28, dy: 0.12, mods: [cmd], count: 20, everyMs: 90}}
   - wait: {}
   - expect: {id: timelineClipPitches, waveformSource: line, within_ms: 5000}
-  - screenshot: {id: screen, name: 3-offsets-in-samples}
+  - screenshot: {id: screen, name: 3-offsets-in-single-ticks}
   - mark: {check: 1, name: deep-zoom-labels}
   - look: {theme: neon}
   - wait: {}

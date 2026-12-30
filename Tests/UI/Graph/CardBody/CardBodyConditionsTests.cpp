@@ -11,6 +11,7 @@
 #include "CardBodyTestHelpers.h"
 #include "Modules/LFOModule.h"
 #include "Modules/OscillatorModule.h"
+#include "Modules/Shapes/MorphShapes.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutResolver.h"
@@ -166,10 +167,19 @@ TEST(CardBodyConditions, ASwappedOutControlIsNeverInTheMoreRow) {
         const int index = plan.findParam(paramId);
         EXPECT_EQ(std::count(plan.more.begin(), plan.more.end(), index), 0) << paramId;
     }
-    EXPECT_EQ(body->getMoreButton()->getTitle(), "More controls (" + juce::String((int)plan.more.size()) + ")");
+    // The LFO's own rules take Morph Z out while the map's 3D switch is off, and Morph 4 to 6 until each is added.
+    EXPECT_EQ(body->shownMoreCount(), (int)plan.more.size() - 1 - synth::morph::kExtraDirections);
+    EXPECT_EQ(body->getMoreButton()->getTitle(), "More controls (" + juce::String(body->shownMoreCount()) + ")");
 
     body->setMoreUnfolded(true);
     EXPECT_FALSE(widget(canvas, id, "rateHz")->isVisible()) << "unfolding More never shows a swapped-out control";
+    EXPECT_FALSE(widget(canvas, id, "morphZ")->isVisible()) << "nor one a rule has taken out";
+    flip(canvas, id, "morph3d", 1.0f);
+    EXPECT_TRUE(widget(canvas, id, "morphZ")->isVisible());
+    for (const auto* extra : synth::morph::kExtraValueIds)
+        EXPECT_FALSE(widget(canvas, id, extra)->isVisible()) << extra << " waits for its own switch";
+    EXPECT_EQ(body->shownMoreCount(), (int)plan.more.size() - synth::morph::kExtraDirections);
+    EXPECT_EQ(body->getMoreButton()->getTitle(), "More controls (" + juce::String(body->shownMoreCount()) + ")");
 }
 
 TEST(CardBodyConditions, AConditionalSectionGrowsTheCardPushesANeighbourAndGivesItBack) {

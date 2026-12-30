@@ -60,6 +60,12 @@ public:
     bool showAmountPanel();
     juce::Component* amountPanel() const;
 
+    /** What a key or chip had to have and did not: notes in the clip; notes and a chosen grid; notes and a key. */
+    enum class Needs { Notes, Grid, Key };
+    /** Shows a short note in the roll; `sayWhyNothingHappened` picks the words and is silent with no clip open. */
+    void say(const juce::String& text);
+    void sayWhyNothingHappened(Needs needs);
+
     void paintGhosts(juce::Graphics& g);
     void paintNote(juce::Graphics& g) { note_.paint(g); }
     juce::String noteText() const { return note_.isShown() ? note_.getText() : juce::String(); }
@@ -78,7 +84,6 @@ private:
     synth::clipfix::Plan planForButton(ButtonId id) const;
     void refreshKeys(const synth::Clip& open);
     void focusFirstLit();
-    void say(const juce::String& text);
     void timerCallback() override; // one shot: the note fades
 
     PianoRollComponent& roll_;

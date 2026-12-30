@@ -3,13 +3,14 @@
 #include "Modules/Filter/CustomFilterShapes.h"
 #include "Music/NoteNames.h"
 #include "Music/SongKey.h"
+#include "UI/ModuleViews/CurveEditor/CurveGrid.h"
 #include <cmath>
 
 namespace synth::ui::pitchgrid {
 
 namespace {
 using synth::CustomFilterShapes;
-using Line = CurveEditorComponent::GridLine;
+using Line = curvegrid::GridLine;
 
 // The board's harmonic labels stop here; above it the lines are too close for a label each.
 constexpr int kLabelledHarmonics = 16;
@@ -144,10 +145,10 @@ juce::String formatDb(float level) {
 }
 
 // The level lines split -48..+12 dB into equal steps, so 0 dB is always a line, and it is the landmark among them.
-std::optional<CurveEditorComponent::CurveGrid> gridFor(const Choice& choice, const Context& context) {
+std::optional<curvegrid::CurveGrid> gridFor(const Choice& choice, const Context& context) {
     if (choice.kind == Kind::off && choice.levelDb <= 0.0f)
         return std::nullopt;
-    CurveEditorComponent::CurveGrid grid;
+    curvegrid::CurveGrid grid;
     grid.xDivisions = 0;
     grid.yDivisions = 0;
     if (choice.levelDb > 0.0f)

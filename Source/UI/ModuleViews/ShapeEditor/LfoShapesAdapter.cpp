@@ -60,15 +60,25 @@ int LfoShapesAdapter::getMaxShapes() const { return LfoCustomShapes::kMaxShapes;
 
 /** A copy of the blend the cursor is on, kept to the points it needs, so the new shape plays as the LFO does now. */
 ShapeItem LfoShapesAdapter::makeShapeAt(float x, float y) const {
-    const std::optional<float> z = lfo_.isMorph3D() ? std::optional(lfo_.getCurrentMorphZ()) : std::nullopt;
-    const auto table =
-        LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getCurrentMorphX(), lfo_.getCurrentMorphY(), z);
+    const std::optional<float> z = lfo_.getDisplayMorphZ();
+    const auto table = LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getModulatedMorphX(),
+                                                     lfo_.getModulatedMorphY(), z, lfo_.getModulatedExtra());
     ShapeItem item;
     item.curve = curveFromTable(table);
     item.position = {x, y};
     if (z)
         item.position.push_back(*z); // it sits where its sound was heard
     return item;
+}
+
+LfoCustomWave LfoShapesAdapter::blendCurveAt(const ShapeCursor& cursor) const {
+    const auto table =
+        LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), cursor.at.x, cursor.at.y, cursor.depth, cursor.extra);
+    LfoCustomWave wave;
+    wave.points.reserve(table.size());
+    for (size_t k = 0; k < table.size(); ++k)
+        wave.points.push_back({(float)k / (float)LfoCustomWave::kTableSize, juce::jlimit(0.0f, 1.0f, table[k]), 0.0f});
+    return wave;
 }
 
 std::vector<ShapeStartFrom> LfoShapesAdapter::getStartFrom() const {
@@ -88,13 +98,15 @@ std::vector<ShapeStartFrom> LfoShapesAdapter::getCornerFills() const {
 }
 
 /** The time axis is one cycle, so the grid is the LFO card's: the shared note lengths, triplets included. */
+std::optional<curvegrid::AxisGuides> LfoShapesAdapter::getAxisGuides() const { return std::nullopt; }
+
 std::optional<ShapeGridOffer> LfoShapesAdapter::getGridOffer() const {
     ShapeGridOffer offer;
     offer.control = ShapeGridOffer::Control::noteLengthBox;
     offer.names = curvegrid::noteLengthNames();
     offer.title = "Shape grid";
     offer.tooltip = "Grid: snap points to a note length across the cycle (Off: free)";
-    offer.gridFor = [](const juce::String& name) -> std::optional<CurveEditorComponent::CurveGrid> {
+    offer.gridFor = [](const juce::String& name) -> std::optional<curvegrid::CurveGrid> {
         const int divisions = curvegrid::noteLengthDivisions(name);
         if (divisions <= 0)
             return std::nullopt;

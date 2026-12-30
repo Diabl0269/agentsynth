@@ -21,11 +21,14 @@ public:
     void addTestModeState(juce::DynamicObject& into) const override {
         const auto& model = editor_.getModel();
         juce::StringArray xs, ys;
+        int smooth = 0;
         for (int i = 0; i < model.getNumNodes(); ++i) {
             xs.add(juce::String(model.getNode(i).x, 2));
             ys.add(juce::String(model.getNode(i).y, 2));
+            smooth += model.getNode(i).smooth ? 1 : 0;
         }
         into.setProperty("points", model.getNumNodes());
+        into.setProperty("smoothPoints", smooth);
         into.setProperty("selected", (int)editor_.getSelectedIndices().size());
         into.setProperty("cursor", editor_.getSelectedIndex());
         const auto order = editor_.stackOrder();
@@ -44,6 +47,11 @@ public:
             alphas.add(juce::String(handle.alpha, 2));
         into.setProperty("bendHandles", alphas.size());
         into.setProperty("handleAlphas", alphas.joinIntoString(" "));
+        into.setProperty("readOnly", editor_.isReadOnly());
+        into.setProperty("hintAlpha", juce::String(editor_.getReadOnlyHintAlpha(), 2));
+        into.setProperty("blendLineAlpha", juce::String(editor_.getReferenceLineAlpha(), 2));
+        into.setProperty("curveColour", editor_.getDrawnCurveColour().toDisplayString(false));
+        into.setProperty("markerDotAlpha", juce::String(editor_.getMarkerDotAlpha(), 2));
     }
 
 private:

@@ -80,6 +80,7 @@ void PreferencesSettingsTab::setupAgentServerControls() {
 
     contentHost.addAndMakeVisible(agentServerStatusLabel);
     agentServerStatusLabel.setFont(juce::Font(juce::FontOptions(12.0f)));
+    agentServerStatusLabel.setMinimumHorizontalScale(1.0f); // wrap the address line, never squeeze it
 
     setupAgentKeyControls();
     setupAgentAiControls();
@@ -102,7 +103,12 @@ void PreferencesSettingsTab::layoutAgentServerGroup(int& y, int contentWidth, co
         fadeGroup({&agentAiToggle, &agentAiPlainLine}, groupShown && agentServerToggle->getToggleState());
     if (!visible)
         return;
-    y += 12;
+    // Indented under the chat switches; the full-width category line when those are filtered away but rows from
+    // another category sit above; none when the server rows are the first on the page.
+    if (y > sectionStartY[static_cast<int>(Category::AI)])
+        addAiGroupLine(dividerBounds, y, contentWidth, synth::ui::kSwitchToggleTextX);
+    else if (y > 0)
+        addAiGroupLine(dividerBounds, y, contentWidth, 0);
     agentServerToggle->setBounds(0, y, contentWidth, 24);
     y += 24;
     const int lineWidth = contentWidth - synth::ui::kSwitchToggleTextX;

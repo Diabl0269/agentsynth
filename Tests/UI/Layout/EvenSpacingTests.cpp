@@ -56,6 +56,7 @@ const std::map<std::string, std::string> kOddAllowed = {
     {"Timeline/FrozenTrackLook.h:kHatchGap", "hatch line spacing"},
     {"Timeline/TimelineClipLaneArea/TimelineClipLaneFileDrop.cpp:kInset", "drop highlight outline inset"},
     {"Timeline/TimelineClipLaneArea/TimelineClipLaneLinkedClips.cpp:kLinkMarkInset", "glyph inset inside a clip"},
+    {"Timeline/TimelineClockLabels.cpp:kClockLabelPadPx", "in line with the bar numbers it takes the place of"},
     {"Timeline/TimelineRulerTempo.cpp:kRampGlyphInset", "glyph inset"},
 };
 

@@ -62,6 +62,7 @@ juce::StringArray panelActionIds() {
         "shapeEditorToolTriangle",
         "shapeEditorToolSaw",
         "shapeEditorToolSquare",
+        "shapeEditorToolSteps",
         // DrumMachineComponent::keyPressed
         "drumMachineToggleHit",
         "drumMachineToggleAccent",

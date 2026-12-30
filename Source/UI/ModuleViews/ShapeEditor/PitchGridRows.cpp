@@ -2,7 +2,9 @@
 // and the played note.
 #include "PitchGridRows.h"
 #include "Music/SongKey.h"
+#include "PitchGrid.h"
 #include "ShapeWindowPrefs.h"
+#include "UI/ModuleViews/CurveEditor/CurveGrid.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
@@ -243,7 +245,7 @@ double PitchGridRows::rootHz() const {
     return pitchgrid::noteHz(juce::jmax(kFirstRootNote, id - kRootNoteBase));
 }
 
-std::optional<CurveEditorComponent::CurveGrid> PitchGridRows::grid() const {
+std::optional<curvegrid::CurveGrid> PitchGridRows::grid() const {
     return pitchgrid::gridFor(choice_, {activeKey(), shownRootHz()});
 }
 

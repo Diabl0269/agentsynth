@@ -1,7 +1,11 @@
 # Added things stay pinned in the AI chat (docs/ai/chat-pins.md), "Keep added context after sending" on.
 # Check 1: Ask Synthy about this on two clips gives two pinned chips. Check 2: a click on a card keeps both and adds a
 # dashed "Selected" chip. Check 3: after Send the pins stay and the message says what it was sent with. Check 4: delete a
-# pinned clip and undo: its chip leaves and comes back. Check 5: Shift+Tab to a chip and Backspace takes only that one.
+# pinned clip and undo: its chip leaves and comes back. Check 5: Shift+Tab to a chip and Backspace takes the whole group.
+#
+# Then, on a second project, added things of one kind stay one chip. Check 6: two selected cards are one chip before and
+# after "Ask Synthy about this". Check 7: six added things, the list open. Check 8: the keys remove a row, Esc closes and
+# returns to the chip, Enter opens again, and removing the last row puts the keys in the field. Check 9: all four themes.
 #
 # `aiServer` stands in for the hosted service (no network).
 record: true
@@ -9,6 +13,7 @@ motion: true
 test_account: true
 pop_check: {off: "the proofs are the chips; the chat redraws whole on a reply"}
 save_project: fro3015 pinned context
+save_project_chat: true
 skip_reopen_check: "chips are chat state, not project state"
 settings:
   themeId: obsidian
@@ -32,7 +37,7 @@ steps:
   - click: {id: timelineClipLaneArea, x: 60, y: 90, button: right}
   - wait: {settleMs: 400}
   - key: {keys: up}
-  - glide: {name: second-pin, do: {key: {keys: return}}}
+  - glide: {name: second-pin, frames: 36, do: {key: {keys: return}}}
   - expect: {id: aiSelectionChips, contains: {pins: "Clip: Lead"}, within_ms: 3000}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: two-pinned-chips}
@@ -64,5 +69,146 @@ steps:
   - screenshot: {id: window, name: keys-on-a-chip}
   - glide: {name: backspace-one-chip, do: {key: {keys: backspace}}}
   - wait: {settleMs: 800}
-  - mark: {check: 5, name: backspace-removes-one}
+  - expect: {id: aiSelectionChips, contains: {chips: "0"}, within_ms: 3000}
+  - mark: {check: 5, name: backspace-removes-the-group}
   - screenshot: {id: window, name: after-backspace}
+
+  # -- one chip per kind --
+  - saveProject: {path: "${SCRATCH}/first-project.agsproj", chat: false} # the clip edit leaves it unsaved
+  - openProject: {path: "${FIXTURES}/mod-dot-two-lfos.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+j} # the timeline would cover the second card
+  - wait: {settleMs: 800}
+  - click: {id: "card:LFO 1", x: 60, y: 12}
+  - click: {id: "card:LFO 2", x: 60, y: 12, mods: cmd}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Selected: LFO 1, LFO 2", chipCount: "1"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - screenshot: {id: window, name: selected-before-asking}
+  - click: {id: "card:LFO 1", x: 60, y: 12, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - glide: {name: asking-keeps-the-group, do: {key: {keys: return}}}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "2 cards: LFO 1, LFO 2", chipCount: "1"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 1450, y: 600}
+  - mark: {check: 6, name: grouped-after-asking}
+  - screenshot: {id: window, name: grouped-after-asking}
+  - click: {id: "card:Filter", x: 60, y: 12, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: return}
+  - wait: {settleMs: 900} # the last menu is still fading out
+  - click: {id: "card:Filter > Cutoff", button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down} # Modulate, Automate, MIDI Learn, then Ask Synthy
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 900} # the last menu is still fading out
+  - click: {id: "card:Filter > Resonance", button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down} # Modulate, Automate, MIDI Learn, then Ask Synthy
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 900} # the last menu is still fading out
+  - click: {id: "card:Filter > Drive", button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down} # Modulate, Automate, MIDI Learn, then Ask Synthy
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {chips: "6", chipCount: "2"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - screenshot: {id: window, name: six-items-two-chips}
+  - glide: {name: list-opens, do: {click: {id: aiSelectionChip}}}
+  - expect: {id: aiSelectionChips, contains: {listOpen: "true"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 7, name: six-items-list-open}
+  - screenshot: {id: screen, name: list-open}
+  - glide: {name: keyboard-removes-a-row, do: {key: {keys: backspace}}}
+  - expect: {id: aiSelectionChips, contains: {chips: "5"}, within_ms: 3000}
+  - key: {keys: down}
+  - wait: {settleMs: 600}
+  - mark: {check: 8, name: keyboard-removal}
+  - screenshot: {id: screen, name: keyboard-removal}
+  - glide: {name: escape-closes, do: {key: {keys: escape}}}
+  - expect: {id: aiSelectionChips, contains: {listOpen: "false"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: escape-back-on-the-chip}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - screenshot: {id: window, name: keys-on-second-group}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {listOpen: "true"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: enter-opens-the-list}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  # -- the four themes, chips and list --
+  - hover: {id: window, x: 1450, y: 600} # no tooltip over the still
+  - wait: {settleMs: 600}
+  - mark: {check: 9, name: chips-obsidian}
+  - click: {id: aiSelectionChip}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: list-obsidian}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1450, y: 600} # no tooltip over the still
+  - wait: {settleMs: 600}
+  - mark: {check: 9, name: chips-neon}
+  - click: {id: aiSelectionChip}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: list-neon}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1450, y: 600} # no tooltip over the still
+  - wait: {settleMs: 600}
+  - mark: {check: 9, name: chips-warm}
+  - click: {id: aiSelectionChip}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: list-warm}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1450, y: 600} # no tooltip over the still
+  - wait: {settleMs: 600}
+  - mark: {check: 9, name: chips-daylight}
+  - click: {id: aiSelectionChip}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: list-daylight}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - click: {id: aiSelectionChip}
+  - expect: {id: aiSelectionChips, contains: {listOpen: "true"}, within_ms: 3000}
+  - click: {id: aiChipListRemoveAll}
+  - expect: {id: aiSelectionChips, contains: {chips: "0", listOpen: "false"}, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 8, name: remove-all-back-to-the-field}
+  - screenshot: {id: window, name: empty}
+  - click: {id: "card:LFO 1", x: 60, y: 12}
+  - click: {id: "card:LFO 2", x: 60, y: 12, mods: cmd}
+  - click: {id: "card:LFO 1", x: 60, y: 12, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "2 cards: LFO 1, LFO 2"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "what do these two do?"}
+  - glide: {name: send-keeps-the-group, do: {key: {keys: return}}}
+  - expect: {id: aiSelectionSentLine, showing: true, within_ms: 8000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "2 cards: LFO 1, LFO 2", chipCount: "1"}, within_ms: 3000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 6, name: group-stays-after-send, before_s: 4}
+  - screenshot: {id: window, name: group-after-send}

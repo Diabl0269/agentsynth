@@ -83,6 +83,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineRulerComponent.h
     Source/UI/Timeline/TimelineRulerComponent.cpp
     Source/UI/Timeline/TimelineZoomDepth.cpp
+    Source/UI/Timeline/TimelineClockLabels.cpp
     Source/UI/Timeline/TimelineViewFit.cpp
     Source/UI/Timeline/TimelinePlayheadOverlay.h
     Source/UI/Timeline/TimelinePlayheadOverlay.cpp
@@ -347,6 +348,7 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentMessageList.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.cpp Source/UI/Assistant/AIChatComponent/AIChatComponentPresetSave.cpp
+    Source/UI/Assistant/AIChatComponent/PlanGroupsView.cpp Source/UI/Assistant/AIChatComponent/PlanGroupsView.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentSong.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSongReapply.cpp
     Source/UI/Assistant/AIChatComponent/SongCardBase.h
@@ -768,6 +770,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/DefaultLayouts/SamplerRegionUpgrade.h
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsEffects.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsMacros.cpp
+    Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsMorph.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsSequencers.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsEnvelopes.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h
@@ -846,6 +849,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyMoreRow.cpp
     Source/UI/Graph/CardBody/CardBodyPlan.cpp
     Source/UI/Graph/CardBody/CardBodyPlan.h
+    Source/UI/Graph/CardBody/CardBodyRide.cpp
     Source/UI/Graph/CardBody/CardBodySwapMotion.cpp
     Source/UI/Graph/CardBody/CardBodyTabs.cpp
     Source/UI/Graph/CardBody/CardBodyViews.cpp

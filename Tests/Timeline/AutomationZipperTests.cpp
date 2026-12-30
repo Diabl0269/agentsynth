@@ -243,6 +243,7 @@ const std::vector<ModuleConfig>& moduleConfigs() {
          "declares zero audio channels; BPM / Gate / Velocity / Chance only time or fill discrete MIDI events"},
         {/*factoryName*/ "Poly Sequencer", true,
          "declares zero audio channels; BPM / Gate / Velocity / Chance only time discrete MIDI events"},
+        {/*factoryName*/ "Drum Sequencer", true, "makes no audio; its knobs only choose and time discrete MIDI events"},
         {/*factoryName*/ "Sampler", true,
          "renders silence until a sample file is loaded; covered by SamplerModuleTests"},
         {/*factoryName*/ "Drum Kit", true,

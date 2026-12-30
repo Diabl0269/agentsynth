@@ -33,6 +33,7 @@ public:
         float press = 0.0f;
         float on = 0.0f;
         float mixed = 0.0f; ///< A switch over several things that disagree (the button's kMixedProperty).
+        float off = 0.0f;   ///< Disabled. Only the text button's drawing eases it.
         float ring = 0.0f;  ///< A state held for the button by something else (the button's kRingProperty).
     };
 
@@ -47,14 +48,14 @@ public:
     static Amounts update(const juce::Button& button, bool hot, bool down) {
         auto& b = const_cast<juce::Button&>(button); // paint-time cache; the button's own state is untouched
         return ease(b).retarget({hot || down ? 1.0f : 0.0f, down ? 1.0f : 0.0f, button.getToggleState() ? 1.0f : 0.0f,
-                                 mixedOf(button), ringOf(button)});
+                                 mixedOf(button), offOf(button), ringOf(button)});
     }
 
     /** The amounts without moving them: the button's toggle state at rest when it has never been drawn. */
     static Amounts current(const juce::Button& button) {
         if (auto* e = find(button))
             return e->now_;
-        return {0.0f, 0.0f, button.getToggleState() ? 1.0f : 0.0f, mixedOf(button), ringOf(button)};
+        return {0.0f, 0.0f, button.getToggleState() ? 1.0f : 0.0f, mixedOf(button), offOf(button), ringOf(button)};
     }
 
     /** A colour at `t` between `a` and `b`; a fully transparent end takes the other end's colour so a wash fades in
@@ -121,6 +122,7 @@ private:
     static float mixedOf(const juce::Button& button) {
         return (bool)button.getProperties()[kMixedProperty] ? 1.0f : 0.0f;
     }
+    static float offOf(const juce::Button& button) { return button.isEnabled() ? 0.0f : 1.0f; }
     static float ringOf(const juce::Button& button) {
         return (bool)button.getProperties()[kRingProperty] ? 1.0f : 0.0f;
     }
@@ -154,7 +156,7 @@ private:
             return now_;
         }
         if (target.hover == to_.hover && target.press == to_.press && target.on == to_.on &&
-            target.mixed == to_.mixed && target.ring == to_.ring)
+            target.mixed == to_.mixed && target.off == to_.off && target.ring == to_.ring)
             return now_;
         to_ = target;
         if (button_ == nullptr || !FadeVisibility::canAnimateIn(button_)) {
@@ -162,8 +164,8 @@ private:
             return now_;
         }
         from_ = now_;
-        const bool leaving =
-            to_.hover < from_.hover && to_.on <= from_.on && to_.mixed <= from_.mixed && to_.ring <= from_.ring;
+        const bool leaving = to_.hover < from_.hover && to_.on <= from_.on && to_.mixed <= from_.mixed &&
+                             to_.off == from_.off && to_.ring <= from_.ring;
         if (updater_ == nullptr)
             updater_ = std::make_unique<juce::VBlankAnimatorUpdater>(button_);
         driver_.start(
@@ -176,7 +178,7 @@ private:
     void frame(float t) {
         const auto lerp = [t](float a, float b) { return a + (b - a) * t; };
         now_ = {lerp(from_.hover, to_.hover), lerp(from_.press, to_.press), lerp(from_.on, to_.on),
-                lerp(from_.mixed, to_.mixed), lerp(from_.ring, to_.ring)};
+                lerp(from_.mixed, to_.mixed), lerp(from_.off, to_.off),     lerp(from_.ring, to_.ring)};
         if (button_ != nullptr)
             button_->repaint();
     }

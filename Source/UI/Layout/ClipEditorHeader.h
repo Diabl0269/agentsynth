@@ -36,6 +36,9 @@ inline int clipEditorNameLeft(juce::Rectangle<int> backChip) noexcept {
 /** Chip, back triangle and "Clips" (drawn, never a glyph from a themed font). */
 void paintClipsBackChip(juce::Graphics& g, const synth::theme::Theme& theme, juce::Rectangle<int> bounds, bool hovered);
 
+/** Less room than this and paintClipEditorName draws nothing: a sliver would hold only a piece of an ellipsis. */
+inline constexpr int kClipNameMinWidth = 24;
+
 void paintClipEditorName(juce::Graphics& g, const synth::theme::Theme& theme, juce::Rectangle<int> bounds,
                          const juce::String& name);
 

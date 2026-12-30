@@ -25,6 +25,7 @@ DrumHitLane::DrumHitLane(DrumLaneKind kind)
     setComponentID(spec_.componentId);
     setTitle(spec_.name + " lane");
     setTooltip(spec_.tooltip);
+    setDescription("Left and Right pick a hit, Up and Down change its " + spec_.word + ", with Shift by more");
     setWantsKeyboardFocus(true);
 }
 

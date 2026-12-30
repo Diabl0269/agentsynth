@@ -64,6 +64,17 @@ public:
             });
     }
 
+    /** The grain picture draws its own read lines over the wave while it listens, so the playhead here steps aside. */
+    void setPlayheadHidden(bool hidden) {
+        if (playheadHidden_ == hidden)
+            return;
+        playheadHidden_ = hidden;
+        lastPlayheadX = currentPlayheadX();
+        repaint();
+    }
+
+    bool isPlayheadHidden() const noexcept { return playheadHidden_; }
+
     /** 0 while the new picture is not drawn yet, 1 when it is fully drawn. */
     float getReveal() const noexcept { return reveal_; }
     bool isRevealRunning() const noexcept { return revealAnim_.isRunning(); }
@@ -171,7 +182,7 @@ public:
             g.drawHorizontalLine(juce::roundToInt(midY), bounds.getX(), bounds.getRight());
         }
 
-        if (sampler.isPlaying()) {
+        if (sampler.isPlaying() && !playheadHidden_) {
             g.setColour(playheadColour.withAlpha(0.8f));
             g.fillRect((float)currentPlayheadX(), bounds.getY(), 1.0f, bounds.getHeight());
         }
@@ -205,7 +216,7 @@ private:
 
     int currentPlayheadX() const {
         const int width = getWidth();
-        if (width <= 1)
+        if (width <= 1 || playheadHidden_)
             return 0;
         return juce::jlimit(0, width - 1, juce::roundToInt(sampler.getPlayheadPosition() * (float)(width - 1)));
     }
@@ -233,6 +244,7 @@ private:
     std::vector<juce::Range<float>> outgoing_; // the picture being replaced, while it fades out
     float reveal_ = 1.0f;
     bool animateOffscreen_ = false;
+    bool playheadHidden_ = false;
     juce::VBlankAnimatorUpdater vblank_{this};
     synth::ui::AnimationDriver revealAnim_;
 

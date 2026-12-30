@@ -20,6 +20,8 @@ constexpr int kMinNoteWidth = 40; // px of the module note kept when the chips w
 constexpr float kStripeAlpha = 0.45f;
 constexpr int kMarkerGap = 2; // between the marker and the name button, whose own padding makes the rest
 constexpr int kNameButtonHeight = 20;
+constexpr int kTwoLineMinHeight = 28; // a lower row is one line, so the name is never squeezed
+constexpr int kMinNameButtonWidth = 60;
 constexpr int kSharedMarkWidth = 14;
 constexpr float kModuleFontSize = 9.5f;
 
@@ -130,14 +132,24 @@ void AutomationLaneHeaderComponent::resized() {
     auto bounds = getLocalBounds();
     bounds.removeFromLeft(kIndent + kStripeWidth + kPadding);
     bounds.removeFromRight(kPadding);
-    auto top = bounds.removeFromTop(bounds.getHeight() / 2);
+    const bool oneLine = getHeight() < kTwoLineMinHeight;
+    auto top = bounds.removeFromTop(oneLine ? bounds.getHeight() : bounds.getHeight() / 2);
     auto bottom = bounds;
-    readout_.setBounds(top.removeFromRight(kReadoutWidth));
-    // The chips take the bottom line's right end, as wide as the set wants but leaving the module note some room.
-    const int chipSize = juce::jmin(LaneControlChip::kSize, bottom.getHeight());
-    strip_.setChipSize(chipSize);
-    const int stripWidth = juce::jmin(strip_.preferredWidth(), juce::jmax(chipSize, bottom.getWidth() - kMinNoteWidth));
-    strip_.setBounds(bottom.removeFromRight(stripWidth));
+    if (oneLine) { // the chips fold into "more" at the line's end; the value gives way before the name does
+        const int chipSize = juce::jmin(LaneControlChip::kSize, top.getHeight());
+        strip_.setChipSize(chipSize);
+        strip_.setBounds(top.removeFromRight(chipSize));
+        const bool fits = top.getWidth() - kReadoutWidth - LaneMarkerIcon::kSize - kMarkerGap >= kMinNameButtonWidth;
+        readout_.setBounds(fits ? top.removeFromRight(kReadoutWidth) : juce::Rectangle<int>());
+    } else {
+        readout_.setBounds(top.removeFromRight(kReadoutWidth));
+        // The chips take the bottom line's right end, as wide as the set wants but leaving the module note some room.
+        const int chipSize = juce::jmin(LaneControlChip::kSize, bottom.getHeight());
+        strip_.setChipSize(chipSize);
+        const int stripWidth =
+            juce::jmin(strip_.preferredWidth(), juce::jmax(chipSize, bottom.getWidth() - kMinNoteWidth));
+        strip_.setBounds(bottom.removeFromRight(stripWidth));
+    }
     const int markerSize = juce::jmin(LaneMarkerIcon::kSize, top.getHeight()); // a short row keeps it inside
     marker_.setBounds(top.removeFromLeft(LaneMarkerIcon::kSize).withSizeKeepingCentre(markerSize, markerSize));
     top.removeFromLeft(kMarkerGap);

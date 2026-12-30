@@ -5,8 +5,8 @@
 // implementation (FilterShapesAdapter); another shape list (the LFO's custom wave) plugs in the same way.
 #include "Modules/Filter/CustomFilterPerNote.h"
 #include "Modules/Lfo/LfoCustomWave.h"
+#include "Modules/Shapes/MorphShapes.h"
 #include "Music/MusicalScale.h"
-#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -14,6 +14,11 @@
 #include <vector>
 
 namespace synth::ui {
+
+namespace curvegrid {
+struct CurveGrid;
+struct AxisGuides;
+} // namespace curvegrid
 
 /** One shape: a name, a curve in LfoCustomWave's point model (x across, y in 0..1) and a position on the morph map. */
 struct ShapeItem {
@@ -62,7 +67,16 @@ struct ShapeGridOffer {
     juce::String title;
     juce::String tooltip;
     /** The curve editor's grid for a choice; nullopt means free (no grid, no snapping). */
-    std::function<std::optional<CurveEditorComponent::CurveGrid>(const juce::String& name)> gridFor;
+    std::function<std::optional<curvegrid::CurveGrid>(const juce::String& name)> gridFor;
+};
+
+/** The morph cursor on every direction the sound reads it on: the depth is empty while 3D is off, and `extra` names
+ *  the Morph 4..6 that are switched on. */
+struct ShapeCursor {
+    juce::Point<float> at{0.5f, 0.5f};
+    std::optional<float> depth;
+    synth::morph::ExtraCursor extra;
+    bool operator==(const ShapeCursor&) const = default;
 };
 
 class ShapeListAdapter {
@@ -81,6 +95,24 @@ public:
     virtual int getMaxShapes() const = 0;
     /** A new shape for map position (x, y), e.g. a copy of the blend there. */
     virtual ShapeItem makeShapeAt(float x, float y) const = 0;
+    /** What plays with the cursor at `cursor`, at every point of the table the module plays it from. To draw, not to
+     * store: it has far more points than a shape may keep, always at the same places, so a moving blend never jumps. */
+    virtual LfoCustomWave blendCurveAt(const ShapeCursor& cursor) const = 0;
+    /** The blend that plays now. */
+    LfoCustomWave blendCurve() const { return blendCurveAt(readCursor()); }
+    /** The cursor as it plays: every direction, modulation included. */
+    ShapeCursor readCursor() const {
+        ShapeCursor cursor;
+        if (!hasCursor())
+            return cursor;
+        cursor.at = getCursor();
+        if (is3D())
+            cursor.depth = getCursorDepth();
+        cursor.extra.mask = directionsOn();
+        for (int i = 0; i < synth::morph::kExtraDirections; ++i)
+            cursor.extra.value[(size_t)i] = getCursorDepth(i + 1);
+        return cursor;
+    }
 
     /** True while an undo or redo is applying; restoreSerial() advances once per finished step. Both are 0/false
      *  for an adapter with no undo. */
@@ -98,14 +130,18 @@ public:
 
     /** The map's third direction: on only for a module that has it switched on. Depth values are 0..1. */
     virtual bool is3D() const { return false; }
-    /** The cursor's depth as the sound plays it. */
-    virtual float getCursorDepth() const { return 0.5f; }
-    /** Writes the depth knob; inside a depth gesture, or one gesture of its own. */
-    virtual void setCursorDepth(float) {}
-    virtual void beginDepthGesture() {}
+    /** Hidden axis 0 is depth (Morph Z), 1..3 are Morph 4..6. The cursor's place on it as the sound plays it. */
+    virtual float getCursorDepth(int /*axis*/ = 0) const { return 0.5f; }
+    /** Writes that knob; inside a depth gesture, or one gesture of its own. */
+    virtual void setCursorDepth(float, int /*axis*/ = 0) {}
+    virtual void beginDepthGesture(int /*axis*/ = 0) {}
     virtual void endDepthGesture() {}
+    /** The switched-on Morph 4..6 (bit 0 is Morph 4), whatever the shape count; 0 while 3D is off. */
+    virtual unsigned directionsOn() const { return 0; }
+    /** Switches Morph 4 + `direction` on or off as one undo step. */
+    virtual void setDirectionOn(int /*direction*/, bool /*on*/) {}
 
-    virtual std::optional<CurveEditorComponent::AxisGuides> getAxisGuides() const { return std::nullopt; }
+    virtual std::optional<curvegrid::AxisGuides> getAxisGuides() const = 0;
     /** The grid the curve can snap to; none means the window shows no grid control. */
     virtual std::optional<ShapeGridOffer> getGridOffer() const { return std::nullopt; }
     /** Names the kind of list in the settings the window remembers its choices under ("lfo", "filter"). */

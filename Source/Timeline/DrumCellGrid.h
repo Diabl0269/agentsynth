@@ -7,6 +7,9 @@ namespace synth {
 
 class TempoMapData;
 
+/** A hit this loud is an accent: the grid marks it, and thinning drops it last. */
+inline constexpr int kDrumAccentVelocity = 120;
+
 /**
  * Where the cells of a drum clip start and how long they are, in beats from the clip's start: the one list the grid on
  * screen, the ideas and playback share. Cells are one step long. When the bar length changes inside the clip they start

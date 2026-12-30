@@ -1,4 +1,5 @@
 #include "FormulaField.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
 
@@ -7,6 +8,8 @@ namespace {
 // The editor lays out a whole paragraph again on every key: 36,000 characters in one take 40 ms, in paragraphs of this
 // size half a millisecond.
 constexpr int kParagraph = 500;
+
+constexpr int kPrefixWidth = 26;
 
 bool mayBreakAfter(juce::juce_wchar c) { return c == '+' || c == '-' || c == '*' || c == '/' || c == ',' || c == '('; }
 
@@ -58,10 +61,32 @@ void FormulaField::setTextFont(const juce::Font& font) {
     if (font == getFont())
         return; // it lays the whole text out again
     applyFontToAllText(font);
-    // The room above and below is border, not indent: text that scrolls keeps it at both ends.
-    const int room = juce::jmax(1, (kOneLineHeight - (int)std::ceil(font.getHeight())) / 2);
-    setBorder({room, 1, room, 3});
+    applyBorder();
     setIndents(7, 0);
+}
+
+// The room above and below is border, not indent: text that scrolls keeps it at both ends.
+void FormulaField::applyBorder() {
+    const int room = juce::jmax(1, (kOneLineHeight - (int)std::ceil(getFont().getHeight())) / 2);
+    setBorder({room, 1 + juce::roundToInt(prefix_ * (float)kPrefixWidth), room, 3});
+}
+
+void FormulaField::setPrefix(float shown) {
+    if (shown == prefix_)
+        return;
+    prefix_ = shown;
+    applyBorder();
+    repaint();
+}
+
+void FormulaField::paint(juce::Graphics& g) {
+    juce::TextEditor::paint(g);
+    if (prefix_ <= 0.0f)
+        return;
+    g.setColour(theme::themeOf(*this).colors.textMuted.withMultipliedAlpha(prefix_));
+    g.setFont(theme::AppLookAndFeel::uiFont(12.0f).italicised());
+    g.drawText(juce::String::fromUTF8("\xc6\x92(x)"), 7, 0, kPrefixWidth, kOneLineHeight,
+               juce::Justification::centredLeft, false);
 }
 
 // Not findColour(): that already answers with a new theme's colour while the text still has the old one.
@@ -100,11 +125,15 @@ void FormulaField::keepCaretInView() {
 // scroll, and the height cannot flip between two values.
 int FormulaField::idealHeight() {
     const int lines = textLines();
-    if (const bool bar = lines > kMaxLines; bar != areScrollbarsShown()) {
+    if (const bool bar = lines > maxLines_; bar != areScrollbarsShown()) {
         setScrollbarsShown(bar);
         keepCaretInView();
     }
-    return kOneLineHeight + (juce::jlimit(1, kMaxLines, lines) - 1) * getCaretRectangleForCharIndex(0).getHeight();
+    return heightOf(juce::jlimit(1, maxLines_, lines));
+}
+
+int FormulaField::heightOf(int lines) const {
+    return kOneLineHeight + (lines - 1) * getCaretRectangleForCharIndex(0).getHeight();
 }
 
 juce::String shortFormula(const juce::String& formula, int maxLength) {

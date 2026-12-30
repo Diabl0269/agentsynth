@@ -92,6 +92,11 @@ void shortenFormulaForModel(const juce::var& extraState) {
     if (formula.length() > kShown)
         extraState.getDynamicObject()->setProperty(module_file_keys::kWavetableFormula,
                                                    formula.substring(0, kShown) + "...");
+    // The frames of a table made by hand are far longer still, and mean nothing to it.
+    if (const auto drawn = extraState.getProperty(module_file_keys::kWavetableDrawn, {}); drawn.isObject())
+        extraState.getDynamicObject()->setProperty(
+            module_file_keys::kWavetableDrawn,
+            "drawn by hand, " + juce::String(drawn.getProperty("frames", {}).size()) + " frames");
 }
 
 } // namespace
@@ -247,6 +252,8 @@ juce::String AIStateMapper::getFactoryTypeName(juce::AudioProcessor* processor) 
             return "Comparator";
         case ModuleType::MidiCc:
             return "MIDI CC";
+        case ModuleType::DrumSequencer:
+            return "Drum Sequencer";
         case ModuleType::ExternalMidi:
             return "External MIDI";
         case ModuleType::TimelineMidiSource:

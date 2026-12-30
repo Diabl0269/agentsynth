@@ -14,6 +14,7 @@
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/ModuleViews/SampleWaveformComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -206,7 +207,7 @@ TEST(SourcesDefaultLayout, SamplerHasItsWaveformThenTheModeRowAndTheLanes) {
     for (const auto* paramId : {"start", "end"})
         EXPECT_EQ(widget(sampler, paramId), nullptr) << paramId << " is a handle on the waveform, not a body widget";
     expectInSection(sampler, "out", {"level"});
-    EXPECT_TRUE(sampler.body->hasMoreRow()) << "Grain Shape and Stereo Spread";
+    EXPECT_TRUE(sampler.body->hasMoreRow()) << "Grain Shape, Stereo Spread and the unison knobs";
     EXPECT_FALSE(sampler.body->hasFooter());
 
     // The waveform and its load row are card chrome above the body: one panel, not two.
@@ -272,6 +273,69 @@ TEST(SourcesDefaultLayout, SamplerGranularControlsDimUnlessGranularAndNeverResiz
                 if (&first != &second && first.widget->isVisible() && second.widget->isVisible())
                     EXPECT_FALSE(first.widget->getBounds().intersects(second.widget->getBounds()))
                         << first.param->paramID << " over " << second.param->paramID << " in mode " << mode;
+    }
+}
+
+// The More row holds the unison knobs and, in Sample and Granular, the Glide that Instrument mode has on its card.
+TEST(SourcesDefaultLayout, SamplerMoreRowHoldsUnisonAndGlide) {
+    CardCanvas canvas;
+    const auto sampler = build(canvas, "Sampler");
+    for (const auto* paramId : {"unison", "detune", "blend", "width", "sampleGlide"})
+        EXPECT_FALSE(widget(sampler, paramId)->isVisible()) << paramId << " waits in the folded More row";
+    auto* more = sampler.body->getMoreButton();
+    EXPECT_EQ(more->getTitle(), "More controls (7)");
+    sampler.body->setMoreUnfolded(true);
+    const auto size = sampler.card->getBounds();
+
+    for (const auto* paramId : {"detune", "blend", "width"})
+        expectDimmedAndOperable(sampler, paramId, true);
+    flip(canvas, sampler, "unison", 4.0f);
+    for (const auto* paramId : {"detune", "blend", "width"})
+        expectDimmedAndOperable(sampler, paramId, false);
+
+    // Tab walks them in the order they were added, after the older More controls.
+    const auto tabbable = sampler.card->createKeyboardFocusTraverser()->getAllComponents(sampler.card);
+    std::vector<std::ptrdiff_t> at;
+    for (const auto* paramId : {"stereoSpread", "unison", "detune", "blend", "width", "sampleGlide"}) {
+        const auto found = std::find(tabbable.begin(), tabbable.end(), widget(sampler, paramId));
+        ASSERT_NE(found, tabbable.end()) << paramId;
+        at.push_back(found - tabbable.begin());
+    }
+    EXPECT_TRUE(std::is_sorted(at.begin(), at.end()));
+
+    for (const float mode : {1.0f, 2.0f, 0.0f}) { // Granular, Instrument, Sample
+        flip(canvas, sampler, "playMode", mode);
+        EXPECT_EQ(widget(sampler, "sampleGlide")->isVisible(), mode != 2.0f) << mode;
+        EXPECT_TRUE(widget(sampler, "unison")->isVisible()) << mode;
+        EXPECT_EQ(more->getTitle(), mode == 2.0f ? "More controls (6)" : "More controls (7)");
+        EXPECT_EQ(sampler.card->getBounds(), size) << "a mode switch never resizes the card";
+    }
+    flip(canvas, sampler, "playMode", 1.0f);
+    flip(canvas, sampler, "chords", 1.0f);
+    expectDimmedAndOperable(sampler, "sampleGlide", true);
+    flip(canvas, sampler, "chords", 0.0f);
+    expectDimmedAndOperable(sampler, "sampleGlide", false);
+}
+
+// A mode switch while the row is still opening: its Glide must end up as the new mode wants it, not as the fade
+// found it.
+TEST(SourcesDefaultLayout, SamplerModeSwitchWhileTheMoreRowOpensKeepsGlideRight) {
+    struct AnimateOffScreen {
+        AnimateOffScreen() { synth::ui::FadeVisibility::setAnimateOffScreenForTest(true); }
+        ~AnimateOffScreen() { synth::ui::FadeVisibility::setAnimateOffScreenForTest(false); }
+    } const animate;
+    for (const bool startsInInstrument : {false, true}) {
+        SCOPED_TRACE(startsInInstrument);
+        CardCanvas canvas;
+        const auto sampler = build(canvas, "Sampler");
+        flip(canvas, sampler, "playMode", startsInInstrument ? 2.0f : 0.0f);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        sampler.body->setMoreUnfolded(true);
+        synth::ui::FadeVisibility::stepAllForTest(0.5f);
+        flip(canvas, sampler, "playMode", startsInInstrument ? 0.0f : 2.0f);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        EXPECT_EQ(widget(sampler, "sampleGlide")->isVisible(), startsInInstrument);
+        EXPECT_TRUE(widget(sampler, "unison")->isVisible());
     }
 }
 
@@ -471,7 +535,7 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         else if (type == "Sampler")
             revision = 6; // Start and End left the card body for the waveform
         else if (type == "LFO")
-            revision = 5; // Morph Z joined the Morph lane, then the synced Rate became the large knob
+            revision = 6; // Morph Z, then the large synced Rate knob, then Morph 4 to 6 joined
         else if (type == "Wavetable")
             revision = 4; // FM and its Ratio joined the Shape lane
         EXPECT_EQ(entry->defaultRevision, revision);

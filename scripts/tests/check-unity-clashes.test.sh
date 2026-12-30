@@ -6,7 +6,8 @@
 # ratchets (never adds, stale entries fail, --update drops them). Also: an anonymous-namespace name
 # that a header included by another source of the group declares in a named namespace (FRO1043 kGap), a
 # using-declaration there included; and one declared in a named namespace of another source that a
-# using-directive opens (the Windows C2872 'kRight' miss).
+# using-directive opens (the Windows C2872 'kRight' miss). And two sources' using-aliases or
+# using-declarations of one name with different targets (FRO3376 'Kind').
 
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -49,6 +50,9 @@ add_library(Core STATIC
     Source/UI/Dir/DirNamed.cpp
     Source/UI/Plain/PlainAnon.cpp
     Source/UI/Plain/PlainNamed.cpp
+    Source/UI/Alias/AliasAnon.cpp
+    Source/UI/Alias/AliasNamed.cpp
+    Source/UI/Alias/AliasTwin.cpp
 )
 include(cmake/Extra.cmake)
 synth_enable_unity(Core)
@@ -97,6 +101,13 @@ printf 'namespace dir_test {\nconstexpr int kRight = 2;\n}\nusing namespace dir_
 printf 'namespace {\nconstexpr int kLeft = 1;\n}\n' >"$ROOT/Source/UI/Plain/PlainAnon.cpp"
 printf 'namespace plain_test {\nconstexpr int kLeft = 2;\n}\n' >"$ROOT/Source/UI/Plain/PlainNamed.cpp"
 
+# A using-declaration or using-alias against another source's alias of the same name (the Windows C2872 'Kind' miss);
+# the same target twice, or a using-declaration of the very entity another source declares, is legal.
+mkdir -p "$ROOT/Source/UI/Alias"
+printf 'namespace al {\nnamespace {\nusing other::Kind;\nusing other::Same;\nusing al::Own;\n}\n}\n' >"$ROOT/Source/UI/Alias/AliasAnon.cpp"
+printf 'namespace al {\nusing Kind = Outer::Kind;\nusing Mode = a::Outer::Mode;\nstruct Own { int x; };\n}\n' >"$ROOT/Source/UI/Alias/AliasNamed.cpp"
+printf 'namespace al {\nusing other::Mode;\nnamespace {\nusing other::Same;\n}\n}\n' >"$ROOT/Source/UI/Alias/AliasTwin.cpp"
+
 out="$(guard 2>&1)"
 check "a clash fails" test $? -ne 0
 check "an anonymous name against a header name under a using-directive is found (FRO1043 kGap)" grep -q "'synth::ui::(anon)::kGap' in an anonymous namespace in Source/UI/Grid/GridPolyHint.cpp is also declared in the header Source/UI/Grid/GridModel.h" <<<"$out"
@@ -104,6 +115,9 @@ check "the same namespace needs no using-directive" grep -q "synth::ui::grid::(a
 check "an anonymous name against a header's using-declaration under a using-directive is found" grep -q "synth::ui::(anon)::kRowH' in an anonymous namespace in Source/UI/Grid/UseDeclAnon.cpp is also declared in the header Source/UI/Grid/UseDecl.h" <<<"$out"
 check "an anonymous name against a source's named-namespace name under a using-directive is found" grep -q "'(anon)::kRight' is declared in both Source/UI/Dir/DirAnon.cpp and Source/UI/Dir/DirNamed.cpp" <<<"$out"
 check "the same names without a using-directive are not a clash" lacks 'kLeft' "$out"
+check "an anonymous using-declaration against another source's alias is found (FRO3376 Kind)" grep -q "'al::(anon)::Kind' is declared in both Source/UI/Alias/AliasAnon.cpp and Source/UI/Alias/AliasNamed.cpp" <<<"$out"
+check "two named-namespace usings with different targets are found" grep -q "'al::Mode' is declared in both Source/UI/Alias/AliasNamed.cpp and Source/UI/Alias/AliasTwin.cpp" <<<"$out"
+check "a repeated using-declaration and one of the declared entity itself pass" lacks '::Same\|::Own' "$out"
 check "a header name in an unrelated namespace is not a clash" lacks kUnrelated "$out"
 check "an identical alias against the header alias is not a clash" lacks "::Id" "$out"
 check "the failure names the constant" grep -q "synth::ui::(anon)::kGlyphSize" <<<"$out"
@@ -115,7 +129,7 @@ check "identical aliases, overloads and named-namespace names pass" lacks 'Ok.cp
 check "a nested namespace a::b { namespace { k } } clash is found" grep -q "a::b::(anon)::k" <<<"$out"
 check "sources from an included cmake file resolve against --root, not the cwd" grep -q "(anon)::kViaInclude" <<<"$out"
 check "sources reached through list variables join their groups" grep -q "(anon)::kViaVariable" <<<"$out"
-check "--list prints the clashes" test "$(guard --list | wc -l | tr -d ' ')" = 9
+check "--list prints the clashes" test "$(guard --list | wc -l | tr -d ' ')" = 11
 
 printf '%s\n' \
     'synth::ui::(anon)::kGlyphSize | Source/UI/A.cpp | Source/UI/B.cpp | old' \
@@ -126,7 +140,9 @@ printf '%s\n' \
     'synth::ui::(anon)::kGap | Source/UI/Grid/GridPolyHint.cpp | Source/UI/Grid/GridModel.h | old' \
     'synth::ui::grid::(anon)::kSame | Source/UI/Grid/GridSame.cpp | Source/UI/Grid/GridModel.h | old' \
     'synth::ui::(anon)::kRowH | Source/UI/Grid/UseDeclAnon.cpp | Source/UI/Grid/UseDecl.h | old' \
-    '(anon)::kRight | Source/UI/Dir/DirAnon.cpp | Source/UI/Dir/DirNamed.cpp | old' >"$TMP/baseline.txt"
+    '(anon)::kRight | Source/UI/Dir/DirAnon.cpp | Source/UI/Dir/DirNamed.cpp | old' \
+    'al::(anon)::Kind | Source/UI/Alias/AliasAnon.cpp | Source/UI/Alias/AliasNamed.cpp | old' \
+    'al::Mode | Source/UI/Alias/AliasNamed.cpp | Source/UI/Alias/AliasTwin.cpp | old' >"$TMP/baseline.txt"
 guard >/dev/null 2>&1
 check "baselined clashes pass" test $? -eq 0
 

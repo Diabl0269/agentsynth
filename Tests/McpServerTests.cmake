@@ -11,3 +11,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpServerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServerTests.cpp
 )
+# The command line client (docs/ai/command-line.md): its units, and it against the real server over loopback.
+target_sources(Tests PRIVATE
+    ${SYNTH_CLI_TEST_SOURCES}
+    ${CMAKE_CURRENT_SOURCE_DIR}/Cli/CliTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Cli/CliServerTests.cpp
+)

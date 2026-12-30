@@ -57,6 +57,7 @@ public:
     juce::Component& surface() override { return map(); }
     int points() const override { return map().getNumDots(); }
     int selected() const override { return map().getSelected() >= 0 ? 1 : 0; }
+    bool deleteSelectsNext() const override { return false; }
     int selectedIndex() const override { return map().getSelected(); }
     bool selectedDot(int point) const override { return map().getSelected() == point; }
     double position(int point) const override { return map().getDots()[(size_t)point].x; }

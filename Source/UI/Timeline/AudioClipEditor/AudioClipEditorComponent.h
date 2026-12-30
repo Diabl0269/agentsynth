@@ -148,6 +148,7 @@ private:
     void revealBeat(double beat);
     void processSelectedPart(SelectionEdit edit); // AudioClipEditorPartEdits.cpp
     bool handlePartProcessKey(const juce::KeyPress& key);
+    bool sayPartNeeded(const juce::KeyPress& key);
     // Where a selection's edge goes (AudioClipEditorZeroSnap.cpp): the snapped beat, else a zero crossing.
     bool snapIsOff() const;
     double atZeroCrossing(double beat) const;

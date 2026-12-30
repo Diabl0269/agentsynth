@@ -29,6 +29,16 @@ inline const juce::KeyPress kReturn(juce::KeyPress::returnKey, juce::ModifierKey
 inline const juce::KeyPress kEscape(juce::KeyPress::escapeKey, juce::ModifierKeys(), 0);
 inline const juce::KeyPress kUndo('z', juce::ModifierKeys(juce::ModifierKeys::commandModifier), 0);
 
+/** `binding` as the keyboard sends it: a printable key carries its character, as a real one does. */
+inline juce::KeyPress asTyped(const juce::KeyPress& binding) {
+    const auto mods = binding.getModifiers();
+    juce::juce_wchar text = 0;
+    const int code = binding.getKeyCode();
+    if (!mods.isCommandDown() && !mods.isCtrlDown() && !mods.isAltDown() && code >= 32 && code <= 126)
+        text = mods.isShiftDown() ? 0 : (juce::juce_wchar)juce::CharacterFunctions::toLowerCase((juce::juce_wchar)code);
+    return juce::KeyPress(code, mods, text);
+}
+
 struct Delivery {
     bool handled = false;
     // Null when nothing handled the key, or when the handler is gone again (a window the key closed).

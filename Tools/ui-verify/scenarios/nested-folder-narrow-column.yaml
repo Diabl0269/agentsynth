@@ -4,6 +4,7 @@
 #   1. Groups Kick and Snare, then groups that folder twice more: Kick sits three folders deep.
 #   2. Drags the header column to its narrowest. Kick's name reads as well as Sweep's, which is in no folder.
 #   3. Mutes the outermost folder and looks at it in each theme.
+#   4. Zooms the rows out to one line each: Snare, whose input is unbound, shows a warning mark beside its name.
 record: true
 motion: true
 save_project: nested folder narrow column
@@ -11,8 +12,8 @@ settings:
   timelinePanelHeight: 420
 steps:
   - look: {theme: obsidian}
-  - copyFixture: {name: nested-folders.agsproj}
-  - openProject: {path: "${SCRATCH}/nested-folders.agsproj"}
+  - copyFixture: {name: nested-folders-unbound.agsproj}
+  - openProject: {path: "${SCRATCH}/nested-folders-unbound.agsproj"}
   - wait: {}
   - key: {keys: cmd+j}
   - wait: {}
@@ -45,3 +46,27 @@ steps:
   - look: {theme: daylight, instant: "the theme is swapped between cases"}
   - wait: {settleMs: 600}
   - mark: {check: 2, name: outer-mute-daylight}
+  - look: {theme: obsidian, instant: "the theme is swapped between cases"}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - wheel: {id: window, x: 700, y: 700, dy: -0.5, mods: [cmd, shift]}
+  - hover: {id: timelineRuler}
+  - wait: {settleMs: 600}
+  - expect: {id: trackUnboundMark, visible: true}
+  - mark: {check: 3, name: unbound-warning-short-rows}
+  - look: {theme: neon, instant: "the theme is swapped between cases"}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: unbound-warning-neon}
+  - look: {theme: warm, instant: "the theme is swapped between cases"}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: unbound-warning-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between cases"}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: unbound-warning-daylight}

@@ -4,6 +4,7 @@
 # registries: every drag surface and every popup user is named with its guard (docs/layout/undo-glide.md).
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/CurveEditor/CurveEditorMultiSelectTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/CurveEditor/CurveEditorCornersTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/ChannelFlow/UpstreamPitchSourceTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/PerNotePitchCableTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/ShapeWindowGridTests.cpp
@@ -23,6 +24,10 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/MorphMapTabWalkTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/StackOrderSurfacesTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/ShapeColourSlotTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/MorphHostRigs.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/ShownShapeCurveTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/ShownShapeDirectionsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/LfoShownShapeCardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/ModalCloseKeysTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/KeyboardReachTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/LayoutGapSweepTests.cpp
@@ -33,6 +38,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PressFocusAppSweepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/KeyStandardsSweepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/GlobalKeySweepTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/VisibleEditorKeySweepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/ReachSweepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/ReachSweepStopsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/FocusRegionOutlineFadeTests.cpp

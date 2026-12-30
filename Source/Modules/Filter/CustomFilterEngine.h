@@ -9,6 +9,7 @@
 #include "CustomFilterShapes.h"
 #include "CustomFilterVoiceCursors.h"
 #include "Modules/Shapes/LockFreeHandoff.h"
+#include "Modules/Shapes/MorphShapes.h"
 #include "PartitionedConvolver.h"
 #include <array>
 #include <atomic>
@@ -28,6 +29,7 @@ public:
         float morphY = 0.5f; // [0, 1]
         float morphZ = 0.5f; // [0, 1]; counts only while morph3d
         bool morph3d = false;
+        morph::ExtraCursor extra; // Morph 4..6; mask 0 while morph3d is off
         float shiftSemitones = 0.0f;
         float depth = 1.0f;      // multiplier on every shape's dB
         float cutoffHz = 440.0f; // moves the response by 12 * log2(cutoffHz / 440) semitones, on top of shift
@@ -47,6 +49,7 @@ public:
         std::vector<int> peakCount; // per shape, at most kMaxPeaks
         std::vector<float> peaks;   // count * kMaxPeaks grid positions, ascending within a shape
         std::vector<float> x, y, z;
+        std::array<std::vector<float>, morph::kExtraDirections> extra;
         std::vector<int> orderByX; // shape indices, left to right on the map (ties by index)
     };
 
@@ -104,10 +107,10 @@ public:
     /** Audio thread / tests only: the blended dB grid (kGridSize) the last kernel was designed from. */
     const std::vector<float>& getBlendedDb() const noexcept { return blendedDb_; }
 
-    /** Blend weights at (x, y), and at depth `z` when given, for `table`, written to `out` (table.count values
-     *  summing to 1). */
-    static void blendWeights(const ShapeTable& table, float x, float y, float* out,
-                             std::optional<float> z = {}) noexcept;
+    /** Blend weights at (x, y), at depth `z` when given and `extra` on Morph 4..6, for `table`, written to `out`
+     * (table.count values summing to 1). */
+    static void blendWeights(const ShapeTable& table, float x, float y, float* out, std::optional<float> z = {},
+                             const morph::ExtraCursor& extra = {}) noexcept;
     /** Renders one shape list into a table. Allocates; message thread. */
     static std::unique_ptr<ShapeTable> renderTable(const CustomFilterShapes& shapes);
 

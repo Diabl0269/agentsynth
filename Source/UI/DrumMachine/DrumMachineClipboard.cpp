@@ -39,7 +39,7 @@ juce::String copiedText(const juce::String& verb, int hits) {
 
 // A header control with the focus keeps the clipboard keys away from the cells behind it.
 bool DrumMachineComponent::clipboardKeysActive() const {
-    return clipId_.isValid() && clip() != nullptr && tabWalk_->focusedStop() == nullptr;
+    return isOpen() && clip() != nullptr && tabWalk_->focusedStop() == nullptr;
 }
 
 bool DrumMachineComponent::canCopySelection() const { return clipboardKeysActive() && hitCellsIn(actionCells()) > 0; }
@@ -151,11 +151,10 @@ int DrumMachineComponent::applyCopies(const DrumCopyPlan& plan, bool fromDrag) {
             removed.insert(removed.end(), found->second.ids.begin(), found->second.ids.end());
             replaced.insert(key);
         }
-    const auto id = clipId_;
     const auto notes = plan.notes;
     if (fromDrag)
         settledKeys_ = plan.hitCells; // set before the write: record() refreshes the grid from inside
-    record([this, id, removed, notes] {
+    record([this, removed, notes](synth::ClipId id) {
         for (const auto noteId : removed)
             doc_->removeNote(noteId);
         for (const auto& note : notes)

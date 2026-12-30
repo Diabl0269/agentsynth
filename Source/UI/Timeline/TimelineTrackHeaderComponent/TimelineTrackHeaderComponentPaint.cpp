@@ -1,9 +1,8 @@
 // TimelineTrackHeaderComponentPaint.cpp
 //
-// Layout and painting for TimelineTrackHeaderComponent: theme-derived colours, resized() and the
-// fold-arrow/badge layout, paint(), the reorder-drag lift and paintOverChildren(). The class is
-// declared in TimelineTrackHeaderComponent.h; sibling TimelineTrackHeaderComponent*.cpp files in
-// this directory hold the rest of it.
+// Painting for TimelineTrackHeaderComponent: theme-derived colours, paint(), the reorder-drag lift and
+// paintOverChildren(). The class is declared in TimelineTrackHeaderComponent.h; sibling
+// TimelineTrackHeaderComponent*.cpp files in this directory hold the rest of it.
 
 #include "TimelineTrackHeaderComponent.h"
 #include "TimelineTrackHeaderInternal.h"
@@ -12,44 +11,13 @@
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/FolderMuteLook.h"
-#include "UI/Timeline/TrackFreezeButton.h"
 
 namespace synth::ui {
 
 namespace {
 
-constexpr int kSwatchWidth = 8;
-constexpr int kHeightHandleThickness = 5; // the strip along the row's bottom edge
-// Widened from 20 (laid out edge-to-edge, no gap): the M/S/R toggles read as one fused
-// block at that width, and this row was the worst offender in the timeline-panel button-size
-// sweep. Paired with kToggleGap below rather than just grown, so the buttons are also visually
-// separable now.
-constexpr int kToggleWidth = 24;
-// Inter-toggle gap, applied only BETWEEN adjacent M/S/R buttons (never before the first or after
-// the last) — see TimelineTrackHeaderComponent::resized(). Growing kToggleWidth alone would have
-// left them still touching.
-constexpr int kToggleGap = 4;
-constexpr int kRowPadding = 4;
-// The name keeps the design system's space unit (6 px) off the mute button it sits beside.
-constexpr int kNameGap = 6;
-constexpr int kNameTopInset = 2; // evens out what the gap under the name takes
-// What the row's content leaves at the bottom so one pixel stays free above the resize strip.
-constexpr int kHeightHandleClearance = kHeightHandleThickness + 1 - kRowPadding;
-// Narrowed from 34 now that the badge draws a themed icon rather than "MIDI"/"AUD"/"AUTO" text —
-// the icon needs far less width than the longest label did, and the freed space goes to the name.
-constexpr int kKindBadgeWidth = 20;
+using detail::kKindBadgeWidth;
 constexpr float kKindBadgeIconSize = 14.0f;
-constexpr int kLaneBadgeHeight = 14;
-
-// The width a row inside a folder keeps for its name before its kind badge may take any: indenting a row in a narrow
-// column gives up the badge, not the name.
-constexpr int kIndentedNameWidth = 44;
-
-// The badge's slot in what is left of the name row; it closes and opens by degrees, so nothing jumps as the row slides
-// in or the column is resized. A row at the top level always has it.
-int badgeWidthIn(int rowWidth, bool indented) {
-    return indented ? juce::jlimit(0, kKindBadgeWidth, rowWidth - kIndentedNameWidth) : kKindBadgeWidth;
-}
 
 // How much of the badge shows in a slot `width` px wide: gone by the time it is half closed.
 float badgeAlphaIn(int width) {
@@ -91,7 +59,7 @@ void paintFolderGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colo
 
 void paintKindBadge(juce::Graphics& g, const juce::Component& header, juce::Rectangle<int> slot, synth::TrackKind kind,
                     juce::Colour ink) {
-    const auto badge = slot.reduced(1, 3).toFloat();
+    const auto badge = slot.reduced(1, juce::jlimit(0, 3, (slot.getHeight() - 14) / 2)).toFloat();
     g.setColour(ink.withAlpha(0.15f));
     g.fillRoundedRectangle(badge, 3.0f);
     g.setColour(ink.withAlpha(0.6f));
@@ -99,7 +67,8 @@ void paintKindBadge(juce::Graphics& g, const juce::Component& header, juce::Rect
 
     const auto* laf = dynamic_cast<const synth::theme::AppLookAndFeel*>(&header.getLookAndFeel());
     if (const auto* icon = laf != nullptr ? laf->peekIcon(detail::kindBadgeIcon(kind)) : nullptr) {
-        const auto area = juce::Rectangle<float>(kKindBadgeIconSize, kKindBadgeIconSize).withCentre(badge.getCentre());
+        const float side = juce::jmin(kKindBadgeIconSize, badge.getHeight());
+        const auto area = juce::Rectangle<float>(side, side).withCentre(badge.getCentre());
         icon->drawWithin(g, area, juce::RectanglePlacement::centred, 1.0f);
         return;
     }
@@ -155,118 +124,6 @@ void TimelineTrackHeaderComponent::applyThemeDerivedColours() {
 void TimelineTrackHeaderComponent::lookAndFeelChanged() { applyThemeDerivedColours(); }
 
 //==============================================================================
-void TimelineTrackHeaderComponent::resized() {
-    if (isFolderHeader()) {
-        layoutFolderRow();
-        return;
-    }
-    if (isSectionHeader()) { // one short row: arrow, "Patch", count badge
-        auto row = getLocalBounds().reduced(kRowPadding, 0).withTrimmedLeft(kRowPadding);
-        layoutFoldArrowAndBadges(row);
-        nameLabel_.setBounds(row);
-        heightHandle_.setVisible(false); // a fixed section row, not a clip row to resize
-        return;
-    }
-    heightHandle_.setVisible(true);
-    heightHandle_.setBounds(getLocalBounds().removeFromBottom(kHeightHandleThickness));
-    heightHandle_.toFront(false);
-    auto bounds = getLocalBounds().reduced(kRowPadding);
-
-    colourSwatch_.setBounds(bounds.removeFromLeft(kSwatchWidth).withTrimmedBottom(kHeightHandleClearance));
-    bounds.removeFromLeft(kRowPadding);
-
-    // Top row: (fold arrow) + kind badge + (folded lane badge) + name, then Monitor/R/S/M right to left.
-    // Bottom row: the binding chip, full width.
-    auto topRow = bounds.removeFromTop(bounds.getHeight() / 2);
-    // The Monitor slot is kept on every row (empty off an audio track) so M/S/R line up down the column.
-    monitorButton_.setBounds(topRow.removeFromRight(kToggleWidth));
-    topRow.removeFromRight(kToggleGap);
-    armButton_.setBounds(topRow.removeFromRight(kToggleWidth));
-    topRow.removeFromRight(kToggleGap);
-    soloButton_.setBounds(topRow.removeFromRight(kToggleWidth));
-    topRow.removeFromRight(kToggleGap);
-    muteButton_.setBounds(topRow.removeFromRight(kToggleWidth));
-    topRow.removeFromRight(kNameGap);
-    if (pluginOffBadge_ != nullptr)
-        detail::layoutPluginOffBadge(*pluginOffBadge_, topRow, kNameGap);
-
-    layoutFoldArrowAndBadges(topRow);
-    // The name ends the design system's space unit above the binding chip under it (the chip's row starts 1 px below
-    // this one), which is the gap its caption pairing measures.
-    nameLabel_.setBounds(topRow.withTrimmedTop(kNameTopInset).withTrimmedBottom(kNameGap - 1));
-
-    // Bottom row: the binding chip, sharing with the channel chip when one is showing.
-    auto bottomRow = bounds.withTrimmedTop(1).withTrimmedBottom(kHeightHandleClearance);
-    const auto showSlot = bottomRow.removeFromRight(TrackShowModuleButton::kSize);
-    showModuleButton_.setBounds(showSlot.withSizeKeepingCentre(
-        TrackShowModuleButton::kSize, juce::jmin(TrackShowModuleButton::kSize, showSlot.getHeight())));
-    bottomRow.removeFromRight(kRowPadding);
-    if (freezeButton_->isVisible()) { // Midi and Audio tracks: the Freeze chip sits beside Show module
-        freezeButton_->setBounds(
-            bottomRow.removeFromRight(TrackShowModuleButton::kSize)
-                .withSizeKeepingCentre(TrackShowModuleButton::kSize,
-                                       juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
-        bottomRow.removeFromRight(kRowPadding);
-    }
-    detail::layoutTakesButton(takesButton_.get(), bottomRow, kRowPadding); // an audio track with takes: left of Freeze
-    if (const float p = drumButtonFade_.progress(); p > 0.0f) {            // the Drum Kit track's Drum machine button
-        const int width = juce::roundToInt(static_cast<float>(TrackShowModuleButton::kSize) * p);
-        drumButton_.setBounds(bottomRow.removeFromRight(width).withSizeKeepingCentre(
-            width, juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
-        bottomRow.removeFromRight(juce::roundToInt(static_cast<float>(kRowPadding) * p));
-    }
-    if (const float p = channelChipFade_.progress(); p > 0.0f) { // the chip's share grows and shrinks with its fade
-        channelChip_.setBounds(
-            bottomRow.removeFromRight(juce::roundToInt(static_cast<float>(bottomRow.getWidth() / 2) * p)));
-        bottomRow.removeFromRight(juce::roundToInt(static_cast<float>(kRowPadding) * p));
-    }
-    if (const float p = voiceToggleFade_.progress(); p > 0.0f) { // the voice toggle sits left of the channel chip
-        const int width = juce::roundToInt(static_cast<float>(TrackShowModuleButton::kSize) * p);
-        voiceToggle_.setBounds(bottomRow.removeFromRight(width).withSizeKeepingCentre(
-            width, juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
-        bottomRow.removeFromRight(juce::roundToInt(static_cast<float>(kRowPadding) * p));
-    }
-    bindingChip_.setBounds(bottomRow);
-    layoutActivityDot();
-}
-
-// A folder row is one short line: swatch, chevron, folder glyph, name, then S and M at the right edge.
-void TimelineTrackHeaderComponent::layoutFolderRow() {
-    heightHandle_.setVisible(false); // a fixed row, not a clip row to resize
-    auto bounds = getLocalBounds().reduced(kRowPadding);
-    colourSwatch_.setBounds(bounds.removeFromLeft(kSwatchWidth));
-    bounds.removeFromLeft(kRowPadding);
-    muteButton_.setBounds(bounds.removeFromRight(kToggleWidth));
-    bounds.removeFromRight(kToggleGap);
-    soloButton_.setBounds(bounds.removeFromRight(kToggleWidth));
-    bounds.removeFromRight(kNameGap);
-    foldArrow_.setBounds(
-        bounds.removeFromLeft(TrackFoldArrow::kSize)
-            .withSizeKeepingCentre(TrackFoldArrow::kSize, juce::jmin(TrackFoldArrow::kSize, bounds.getHeight())));
-    kindBadgeBounds_ = bounds.removeFromLeft(badgeWidthIn(bounds.getWidth(), getX() > 0));
-    laneBadgeBounds_ = {};
-    nameLabel_.setBounds(bounds);
-}
-
-// The arrow leads the name row so it lines up with the lane rows indented beneath it. Only the
-// section header draws a lane-count badge: a track row's header column is too narrow to fit one
-// beside the name, so a folded track's arrow says the count in its name and tooltip instead.
-void TimelineTrackHeaderComponent::layoutFoldArrowAndBadges(juce::Rectangle<int>& row) {
-    const auto* t = track();
-    const int laneCount = t != nullptr ? shownLaneCount() : 0;
-    if (const float p = foldArrowFade_.progress(); p > 0.0f) // the arrow's slot opens and closes with its fade
-        foldArrow_.setBounds(
-            row.removeFromLeft(juce::roundToInt(static_cast<float>(TrackFoldArrow::kSize) * p))
-                .withSizeKeepingCentre(TrackFoldArrow::kSize, juce::jmin(TrackFoldArrow::kSize, row.getHeight())));
-    kindBadgeBounds_ =
-        isSectionHeader() ? juce::Rectangle<int>() : row.removeFromLeft(badgeWidthIn(row.getWidth(), getX() > 0));
-    laneBadgeBounds_ = {};
-    if (laneCount > 0 && isSectionHeader()) {
-        const int width = countBadgeWidth(patchCountText(patchVoiceCount_, laneCount));
-        laneBadgeBounds_ = row.removeFromRight(width).withSizeKeepingCentre(width, kLaneBadgeHeight);
-    }
-}
-
 void TimelineTrackHeaderComponent::paint(juce::Graphics& g) {
     const auto colours = coloursFor(*this);
 

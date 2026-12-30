@@ -24,8 +24,11 @@ struct ShapeDrawStroke {
     /** Periodic, when not empty: one peak on each of these x (ascending) inside the stretch, in place of cycles of
      *  `cycleWidth` (a pitch grid's lines). */
     std::vector<double> peaks;
-    /** Free: every mouse sample (x, y). The stretch is the samples' own extent. */
+    /** Free and Steps: every mouse sample (x, y). Free's stretch is the samples' own extent, Steps' the cells of
+     *  `cycleWidth` they touch. */
     std::vector<LfoCustomWave::Point> freehand;
+    /** Free: the release writes corners and smooth points instead of bends. */
+    bool roundsPoints = false;
 };
 
 /** The most cycles the count gesture asks for in one stretch (maxDrawableCycles lowers it to what fits). */

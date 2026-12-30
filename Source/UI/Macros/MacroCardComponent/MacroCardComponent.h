@@ -364,6 +364,7 @@ private:
         bool cableStarted = false;
     };
     bool armPortPress(const juce::MouseEvent& e);
+    void startBodyDrag(const juce::MouseEvent& e);
     void dragPortPress(const juce::MouseEvent& e);
     std::optional<PortPress> portPress_;
     // Folds away this card's own port panel (and a deferred open) before the card expands or hides.
@@ -385,6 +386,7 @@ private:
     juce::ComponentDragger dragger;
     juce::Point<int> dragStartPosition;
     bool bodyDragActive = false;
+    bool heldCmdPress_ = false; // a Cmd press, neither a click nor a drag yet
 
     std::unique_ptr<juce::TextEditor> nameEditor;
 

@@ -211,6 +211,8 @@ float CurveEditorComponent::dotMorphFade(int node) const {
 }
 
 float CurveEditorComponent::dotMorphScale(int node) const {
+    if (editMorph_.switched)
+        return 1.0f - morphWeight();
     if (!editMorph_.dotsStay || node != editMorph_.newNode)
         return 1.0f;
     return juce::jlimit(0.0f, 1.0f, 1.0f - morphWeight());
@@ -228,6 +230,13 @@ float CurveEditorComponent::dotMorphScale(int node) const {
 std::vector<CurveEditorComponent::DrawnHandle>
 CurveEditorComponent::drawnBendHandles(const CurveEditorGeometry& geometry) const {
     std::vector<DrawnHandle> handles;
+    if (readOnly_) { // none of its own; those of the curve it replaced fade out where they were
+        const float leaving = handleTween_.isFading() ? 1.0f - handleTween_.alphaFor(0) : handleWeight();
+        if (handleTween_.isAnimating())
+            for (const auto& h : handlesBefore_)
+                handles.push_back({h.at, h.alpha * leaving, -1});
+        return handles;
+    }
     const CurveModel shown = drawnModel();
     for (int seg = 0; seg < model_.getNumSegments(); ++seg) {
         auto handle = geometry.bendHandlePosition(seg);
@@ -290,10 +299,14 @@ CurveEditorComponent::drawnBendHandles(const CurveEditorGeometry& geometry) cons
 
 std::vector<CurveEditorComponent::DrawnDot> CurveEditorComponent::getDrawnDotsForTest() const {
     std::vector<DrawnDot> dots;
+    if (readOnly_)
+        return dots;
     const auto geometry = currentGeometry();
+    const auto ride = dotRideOffsets(geometry);
     for (int i = 0; i < model_.getNumNodes(); ++i)
-        dots.push_back(
-            {geometry.nodePosition(i) + pointTween_.offsetFor(i), pointTween_.alphaFor(i) * dotMorphFade(i)});
+        dots.push_back({geometry.nodePosition(i) + pointTween_.offsetFor(i) +
+                            (ride.empty() ? juce::Point<float>() : ride[(size_t)i]),
+                        pointTween_.alphaFor(i) * dotMorphFade(i)});
     return dots;
 }
 

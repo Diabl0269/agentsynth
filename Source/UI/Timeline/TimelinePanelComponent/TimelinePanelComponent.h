@@ -332,7 +332,7 @@ public:
     juce::Rectangle<int> getTrackHeaderBounds() const noexcept { return trackHeaderBounds_; }
 
     // ---- Track-header column width (drag the seam; remembered in the user settings) ----
-    static constexpr int kMinTrackHeaderWidth = 168; // room for M/S/R, the Monitor slot and the fold arrow
+    static constexpr int kMinTrackHeaderWidth = 208; // a 48 px name four folders deep, beside M/S/R and Monitor
     static constexpr int kMaxTrackHeaderWidth = 420;
     static constexpr int kTrackHeaderWidthKeyStep = 16;
     /** Clamps, re-lays out; `persist` writes the user setting. */
@@ -838,14 +838,15 @@ private:
     void followViewToBeat(double beat);
     void wireFollowPlayheadModes();
     FollowPlayheadButton followPlayheadButton_{"Follow Playhead"};
-    void persistFollowPlayheadChoice();
-    void wirePianoRollLoopRequest();
+    void persistFollowPlayheadChoice(), wirePianoRollLoopRequest();
     void wireDrumMachine();
     void wireAudioClipEditor();
     void wireClipPreview();
     void placeRollViewSwitch();
     bool isDrumKitClip(synth::ClipId id) const;
     void auditionClipNote(synth::ClipId clip, int pitch, float velocity01, bool on);
+    void auditionNoteOnTrack(synth::TrackId track, int pitch, float velocity01, bool on);
+    void showDrumMachine(const std::function<void(synth::ui::DrumMachineComponent&)>& open);
 
     // The slice of transport state the RULER paints, diffed by updateFromTransport. `hasRulerState_`
     // keeps the very first poll from counting as a change (the default-constructed struct below is

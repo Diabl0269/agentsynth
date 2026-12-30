@@ -51,8 +51,21 @@ void ClipLoopPreview::refreshTexts() {
     const juce::String label = playing_ ? actiontext::kStopClip : actiontext::kPlayClip;
     button_.setTitle(label);
     button_.setButtonText(label);
-    button_.setTooltip(formatShortcutHint(playing_ ? actiontext::kStopClipTip : actiontext::kPlayClipTip,
-                                          shortcutHintFor(shortcuts_, "drumMachinePlayClip", kPlayClipDefaultKey)));
+    button_.setTooltip(
+        unavailable_.isNotEmpty()
+            ? unavailable_
+            : formatShortcutHint(playing_ ? actiontext::kStopClipTip : actiontext::kPlayClipTip,
+                                 shortcutHintFor(shortcuts_, "drumMachinePlayClip", kPlayClipDefaultKey)));
+}
+
+void ClipLoopPreview::setUnavailable(const juce::String& reason) {
+    if (reason == unavailable_)
+        return;
+    unavailable_ = reason;
+    if (reason.isNotEmpty())
+        stop();
+    button_.setEnabled(reason.isEmpty());
+    refreshTexts();
 }
 
 bool ClipLoopPreview::handleKey(const juce::KeyPress& key) {
@@ -61,8 +74,10 @@ bool ClipLoopPreview::handleKey(const juce::KeyPress& key) {
         const auto binding = shortcuts_->getBinding("drumMachinePlayClip"); // invalid: the user cleared it
         matches = binding.isValid() && ShortcutManager::keyPressMatches(binding, key);
     }
-    if (matches)
+    if (matches && unavailable_.isEmpty())
         toggle();
+    else if (matches && onRefused)
+        onRefused();
     return matches;
 }
 

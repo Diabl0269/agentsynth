@@ -29,8 +29,9 @@ public:
     int getGeneration() const override;
     int getMaxShapes() const override;
     ShapeItem makeShapeAt(float x, float y) const override;
+    LfoCustomWave blendCurveAt(const ShapeCursor& cursor) const override;
 
-    std::optional<CurveEditorComponent::AxisGuides> getAxisGuides() const override;
+    std::optional<curvegrid::AxisGuides> getAxisGuides() const override;
     std::optional<ShapeGridOffer> getGridOffer() const override;
     juce::String getPreferenceKind() const override { return "filter"; }
     bool hasSpectrum() const override { return true; }

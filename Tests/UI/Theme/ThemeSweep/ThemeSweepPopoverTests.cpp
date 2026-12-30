@@ -8,6 +8,7 @@
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
 #include "Transport/TransportService.h"
+#include "UI/Assistant/AIChatComponent/ChatChipList.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
@@ -75,6 +76,14 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
         list.push_back({"MakeASoundPanel",
                         [] { return std::make_unique<synth::ui::MakeASoundPanel>("Create adds a new track."); },
                         {}});
+        list.push_back({"ChatChipList",
+                        [] {
+                            auto content = std::make_unique<synth::ChatChipList>();
+                            content->setItems({{"a", synth::selectionctx::Kind::cards, "LFO 1"},
+                                               {"b", synth::selectionctx::Kind::clips, "Intro"}});
+                            return content;
+                        },
+                        {}});
         list.push_back({"UsageCard",
                         [] {
                             auto summary = synth::UsageSummary::of(true, 7, 30);
@@ -141,15 +150,19 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             return panel;
                         },
                         {}});
-        list.push_back(
-            {"FormulaPanel",
-             [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x)*x"}); },
-             {}});
+        list.push_back({"FormulaPanel",
+                        [] {
+                            return std::make_unique<synth::ui::FormulaPanel>(
+                                synth::ui::FormulaSetup{.sketch = synth::ui::typedSketch("sin(3*pi*x)*x")});
+                        },
+                        {}});
         // The same box with a mistake in the text.
-        list.push_back(
-            {"FormulaPanel",
-             [] { return std::make_unique<synth::ui::FormulaPanel>(synth::ui::FormulaSetup{.text = "sin(3*pi*x"}); },
-             {}});
+        list.push_back({"FormulaPanel",
+                        [] {
+                            return std::make_unique<synth::ui::FormulaPanel>(
+                                synth::ui::FormulaSetup{.sketch = synth::ui::typedSketch("sin(3*pi*x")});
+                        },
+                        {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
         // by one; this list only shrinks (an entry that gains a maker moves up).
         for (const char* name :

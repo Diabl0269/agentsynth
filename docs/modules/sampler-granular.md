@@ -10,7 +10,8 @@ Code: `Source/Modules/Sampler/SamplerGrainCloud.{h,cpp}` (one cloud: the pool, t
 ## The cloud
 
 - **Pool**: 24 grains per cloud, preallocated. A grain spawns every `sampleRate / density` samples while the gate is
-  open or a release is still fading; when the pool is full the new grain is dropped.
+  open or a release is still fading; when the pool is full the new grain is dropped. With Unison up each grain is a
+  set of copies that counts toward the 24, and a set that does not fit is dropped whole ([unison](sampler-unison.md)).
 - **Where a grain reads**: around the `start` point of the file (plus Start CV), whatever `end` is, scattered by `spray`
   over the `[0, end]` span, never from or past `end`; positions wrap rather than clamp, so spray near either end keeps
   scattering. `reverse` reads each grain backwards.
@@ -42,8 +43,27 @@ The pitch and pan draws come from a second random generator drawn only while the
 0 the spray positions, and so a saved project's render, are exactly what they were before these controls existed
 (`SamplerGranularGoldenTests` pins it).
 
-The waveform's playhead shows where grains read now: Start moved on by the scan (the newest held note's scan while
-chords play).
+## The grain picture
+
+While Granular plays, the card's wave shows every grain as a soft lens: its place is where it reads in the file, its
+length how much of the file it reads (at least 3 px), its height its pitch (an octave up or down reaches the edge,
+further stays there), its brightness how loud it is now, its colour its side (violet left, text colour centre, amber
+right). The wave dims behind the grains, a shade shows Spray's reach, and each held note has a read line in place of
+the playhead. Under Unison one set of copies is one lens with a faint shadow above and below: apart by the detune,
+tinted by how wide the copies sit. Brightness follows the grain's window and its note's envelope, not the Level knob.
+
+- **Feed** (`SamplerGrainFeed.h`): the audio thread queues one birth per spawn (512 entries, dropped when full) while a
+  view is attached, and publishes each voice's level and read centre, the region's end, Spray (both after CV) and a
+  sample clock once per block. No allocation or lock, no extra random draw: the sound is the same watched or not.
+- **Clock**: the picture runs one block behind the engine, so a large audio buffer's grains appear one after another.
+- **Motion**: grains fade and grow in and out, and stay at least 160 ms; a note's read line and its Spray stretch ease
+  in and out with it. 30 frames a second only while something
+  sounds; none when silent, off screen or in another mode, and none after the engine stops publishing for 0.3 s. At
+  most 96 lenses are drawn, the loudest. Under Reduce Motion (or Animations off) a grain appears at one size and
+  brightness and leaves without a fade, for at least 250 ms; its reading dot still moves.
+- **Painting**: the card's live layer, under the modulation rings, so a frame re-renders nothing
+  ([`rendering.md`](../layout/rendering.md#modulation-rings-draw-over-the-cards-picture)). The Start and End handles
+  and the Start-past-End notice are drawn again on top. The picture is display only and adds no Tab stop.
 
 ## Chords
 

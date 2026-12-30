@@ -3,6 +3,7 @@
 #include "../../../TestSettingsHelpers.h"
 #include "../../../TestWait.h"
 #include "UI/Chrome/ToolbarButton/SnapModeButton.h"
+#include "UI/ModuleViews/CurveEditor/CurveGrid.h"
 #include "UI/ModuleViews/ShapeEditor/PitchGrid.h"
 #include <gtest/gtest.h>
 

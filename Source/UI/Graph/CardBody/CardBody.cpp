@@ -909,4 +909,6 @@ bool cardBodyIsStaleFor(const CardBody& body, const juce::AudioProcessorGraph::N
     return body.isStaleFor(node);
 }
 
+juce::Component* cardBodyViewOf(const CardBody& body, CardView view) { return body.findView(view); }
+
 } // namespace synth

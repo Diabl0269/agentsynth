@@ -27,9 +27,9 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
-#include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
+#include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
@@ -51,6 +51,7 @@
 #include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>
@@ -322,11 +323,19 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     {
         auto cache = std::make_unique<synth::ui::ZoomFrozenCachedImage>(*this);
         // The rings move with the sound, so they draw over the picture (docs/layout/rendering.md, live layer).
+        // The Sampler's grains move with the sound too: under the rings, then what they covered back on top.
         cache->setLivePainter(
-            [this] { return modDropTargetChannel != -1 || !ringFades_.drawsNothing() || hasJackMarks(); },
+            [this] {
+                return modDropTargetChannel != -1 || !ringFades_.drawsNothing() || hasJackMarks() ||
+                       (instrumentChrome_ != nullptr && instrumentChrome_->hasLivePicture());
+            },
             [this](juce::Graphics& g) {
+                if (instrumentChrome_ != nullptr)
+                    instrumentChrome_->paintLivePicture(g);
                 paintModulationRings(g, dynamic_cast<ModuleBase*>(module), synth::theme::themeOf(*this).colors.accent,
                                      true);
+                if (instrumentChrome_ != nullptr)
+                    instrumentChrome_->paintOverLivePicture(g);
             });
         rasterCache = cache.get();
         setCachedComponentImage(cache.release()); // Component takes ownership
@@ -353,6 +362,7 @@ ModuleComponent::~ModuleComponent() { detachFromProcessor(); }
 
 void ModuleComponent::detachFromProcessor() {
     stopTimer();
+    synth::ui::detachDrumSequencerView(*this); // before the keyboard leaves the card, which ends an open drag
     setVisible(false);
 
     // Destroy attachments and remove our own parameter listener ONLY if the processor is still
@@ -399,9 +409,7 @@ void ModuleComponent::detachFromProcessor() {
     // Destroy scope component first — it has its own timer reading from the module's VisualBuffer
     scopeComponent.reset();
     scopeToggle.reset();
-    // The LFO wave graph holds no module reference of its own, but its onGestureStart/
-    // onGestureEnd lambdas capture a SafePointer<ModuleComponent> and reach back into `module` --
-    // reset alongside every other module-referencing child.
+    // After the morph card, which edits through it.
     lfoCurveEditor.reset();
     lfoGridCombo.reset();
     lfoShapesButton.reset();
@@ -559,15 +567,8 @@ void ModuleComponent::timerCallback() {
     // costs nothing beyond the guard check.
     updateEnvelopePlayhead();
     pollSequencerCard();
-    // Reverse-sync the LFO wave graph from an undo/redo or preset load this card didn't
-    // itself just write (writeLfoWaveFromCurve/applyLfoWavePreset/applyLfoWaveTool already keep
-    // lfoLastSeenWaveGeneration current for their OWN writes), then poll the playhead -- same
-    // gated 15 Hz tick as everything else here.
-    if (auto* lfo = dynamic_cast<LFOModule*>(module)) {
-        if (!lfoCurveGestureActive && lfo->getCustomWaveGeneration() != lfoLastSeenWaveGeneration)
-            syncLfoCurveFromModule();
-    }
-    updateLfoWavePlayhead();
+    if (lfoCurveEditor != nullptr)
+        pollCurveMarker();
     // A Macros knob renamed or re-curved by an undo, a redo or a load this card did not make itself.
     if (cardBody_ != nullptr && cardBody_->pollMacros())
         repaint();
@@ -917,4 +918,9 @@ juce::Slider* ModuleComponent::EqBandRow::newKnob() {
 void ModuleComponent::EqBandRow::wireKnobGestures(juce::Slider& knob, juce::RangedAudioParameter* param) {
     if (auto* gestures = dynamic_cast<synth::ui::CardControlGestures*>(&knob))
         card_.wireCardControlGestures(knob, *gestures, param);
+}
+
+void ModuleComponent::refreshCardConditions() {
+    if (cardBody_ != nullptr)
+        cardBody_->refreshConditions();
 }

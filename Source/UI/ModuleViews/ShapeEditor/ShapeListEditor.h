@@ -31,12 +31,14 @@ namespace synth::ui {
 
 class DrawShapeFlyout;
 class PitchGridRows;
-class FormulaPopover;
+class ShapeFormulaRow;
 class PopoverSlot;
+class ShownShapeCurve;
 
 /** The content of the shape editor window: a large morph map on the left; on the right a row of shape chips, the
- *  curve editor for the selected shape and the buttons that act on it (Add shape, Duplicate, Delete, Rename,
- *  Pick shape, Draw); the bottom bar holds the per-note settings (when the adapter has them) and Done.
+ *  curve editor for the selected shape (or, while the map's cursor is the selection, the read-only blend) and the
+ *  buttons that act on it (Add shape, Duplicate, Delete, Rename, Pick shape, Draw); the bottom bar holds the per-note
+ *  settings (when the adapter has them), the curve's formula to read or type (the LFO) and Done.
  *
  *  It edits whatever the `ShapeListAdapter` holds, so it is not tied to the Filter. Edits are heard live (every
  *  change goes to the adapter at once) and each gesture or button is one undo step.
@@ -45,11 +47,11 @@ class PopoverSlot;
  *  LFO, octaves for the Filter) and, for the Filter, a "Show spectrum" toggle that draws the live spectrum behind
  *  the curve. Both choices are remembered per kind of list in the adapter's settings.
  *
- *  Keyboard: 1 picks the plain cursor and 2..7 the six Draw pens from anywhere in the window but a text field.
+ *  Keyboard: 1 picks the plain cursor and 2..8 the seven Draw pens from anywhere in the window but a text field.
  *  Tab visits the map and its dots and cursor, the chips, the grid choice, the spectrum toggle, the curve
- *  editor, the buttons, the per-note controls and Done, in that order. Escape closes the window (`onDone`, else the
- *  hosting window) from any of them. Ctrl+T inserts a point on the curve or a dot on the map; when it cannot, a line
- *  under the map says why for a few seconds and is announced to screen readers.
+ *  editor, the buttons, the per-note controls or the formula and Done, in that order. Escape closes the window
+ * (`onDone`, else the hosting window) from any of them. Ctrl+T inserts a point on the curve or a dot on the map; when
+ * it cannot, a line under the map says why for a few seconds and is announced to screen readers.
  */
 class ShapeListEditor
     : public juce::Component
@@ -60,11 +62,13 @@ public:
     static constexpr int kHeight = 560; // without per-note settings
     static constexpr int kPerNoteHeight = kHeight + PerNoteBar::kHeight - PerNoteBar::kRowHeight; // with them
 
-    /** `selected` is clamped into the list. */
+    /** `selected` is a shape, or -1 for the map's cursor. */
     ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int selected);
     ~ShapeListEditor() override;
 
+    /** Picks a shape, or with -1 the map's cursor. */
     void setSelected(int index);
+    /** The shape the curve shows and the buttons act on; -1 while it shows the blend. */
     int getSelected() const noexcept { return selected_; }
     int getNumShapes() const noexcept { return (int)shapes_.size(); }
     /** Re-reads the adapter (the polling timer does this when its generation moves). */
@@ -109,7 +113,7 @@ public:
     /** Save shape: asks for a name (refusing an empty one), asks before replacing a saved shape, then writes the
      *  selected shape's curve to the library. */
     void saveSelectedShape();
-    /** Applies a draw shape to the whole of the selected shape's curve (Free draws nothing here). */
+    /** Applies a draw shape to the whole of the selected shape's curve (Free and Steps draw nothing here). */
     void applyDrawShape(DrawShape shape);
     /** The Draw pen: while one is chosen a drag on the curve draws that stretch (CurveDrawGesture) instead of moving
      *  points. Remembered per kind of list in the window's settings. None leaves draw mode. */
@@ -147,6 +151,8 @@ public:
     void stepChipColourGlideForTest(double ms);
     /** The per-note settings in the bottom bar; null when the adapter has none. */
     PerNoteBar* getPerNoteBar() noexcept { return perNote_.get(); }
+    /** The selected curve's formula in the bottom bar; null unless the shapes are the LFO's. */
+    ShapeFormulaRow* getFormulaRow() noexcept { return formula_.get(); }
     /** The grid choice the adapter offers as the note-length box or as segments; null when it offers the other (or
      *  no grid). */
     NoteLengthBox* getGridBox() noexcept { return gridBox_.get(); }
@@ -181,6 +187,7 @@ public:
     /** Tests: how strongly the status line is drawn now (0 to 1), and the end of its time on screen. */
     float getStatusAlphaForTest() const { return statusLabel_.getAlpha(); }
     void expireStatusForTest() { clearStatus(); }
+    void pollForTest() { timerCallback(); }
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -196,14 +203,18 @@ private:
     class SpectrumStateProbe;
 
     void timerCallback() override;
-    void loadSelectedCurve();
-    void writeCurve();
+    void followSelection();
+    bool refuseWithoutShape();
     void edit(const std::function<void(std::vector<ShapeItem>&)>& mutate);
     void stampCurveOnSelected(const LfoCustomWave& curve);
     void noteStartFromUsed(const juce::String& name, const LfoCustomWave& curve, bool saved);
     void openPickShapeMenu();
     void openDrawFlyout();
-    void openFormulaBox();
+    // ShapeListEditorFormula.cpp
+    void buildFormulaRow(int focusOrder);
+    void showFormula();
+    void finishTyping();
+    int bottomBarHeight() const;
     std::unique_ptr<DrawShapeFlyout> makeDrawFlyout();
     bool pickToolFromKey(const juce::KeyPress& key);
     void restorePen();
@@ -237,21 +248,20 @@ private:
     std::vector<ShapeItem> shapes_;
     int selected_ = 0;
     bool laidOut3D_ = false;
+    unsigned laidOutDirections_ = 0;
     int lastGeneration_ = -1;
-    RestoreWatch curveWatch_;
     RestoreWatch chipsWatch_;
-    bool curveGestureOpen_ = false;
     std::optional<DrawShape> pen_;
     DrawShape lastPen_ = DrawShape::Free;
     ShapeToolKeys toolKeys_;
     juce::Component::SafePointer<juce::Component> drawFlyout_;
     std::unique_ptr<PopoverSlot> drawFlyoutSlot_;
-    std::unique_ptr<FormulaPopover> formulaPopover_; // made on first use
 
     ShapeWindowMap map_;
     ShapeMapController controller_;
     std::unique_ptr<ChipStrip> chips_;
     ShapeDropCurveEditor curve_;
+    std::unique_ptr<ShownShapeCurve> shownCurve_;
     juce::TextButton addButton_{"Add shape"};
     juce::TextButton duplicateButton_{"Duplicate"};
     juce::TextButton deleteButton_{"Delete"};
@@ -267,6 +277,7 @@ private:
     WindowSnapKey snapKey_;
     juce::uint32 statusClearsAtMs_ = 0;
     std::unique_ptr<PerNoteBar> perNote_;
+    std::unique_ptr<ShapeFormulaRow> formula_;
     std::optional<ShapeGridOffer> gridOffer_;
     std::unique_ptr<NoteLengthBox> gridBox_;
     std::unique_ptr<CardSegmentedSwitch> gridSwitch_;

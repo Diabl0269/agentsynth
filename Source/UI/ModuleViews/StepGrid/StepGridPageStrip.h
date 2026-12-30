@@ -19,6 +19,8 @@ public:
 
     /** `playing` is the page holding the playhead, or -1. Shows or hides the strip with `count > 1`. */
     void setPages(int count, int viewed, int playing, int steps);
+    /** The steps a page holds, 16 until set. */
+    void setStepsPerPage(int steps);
     int getPageCount() const noexcept { return count_; }
     int getViewedPage() const noexcept { return viewed_; }
     int getFocusedPage() const noexcept { return focused_; }
@@ -49,6 +51,7 @@ private:
     int viewed_ = 0;
     int playing_ = -1;
     int steps_ = 8;
+    int perPage_ = 16;
     int focused_ = 0;
     int pulsePage_ = -1;
     float pulseAmount_ = 0.0f;

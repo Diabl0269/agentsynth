@@ -70,6 +70,16 @@ juce::Path drawShapeIconPath(DrawShape shape) {
                      {18.75f, 8.5f},
                      {21.0f, 12.0f}});
         break;
+    case DrawShape::Steps:
+        polyline(p, {{3.0f, 19.0f},
+                     {8.0f, 19.0f},
+                     {8.0f, 14.0f},
+                     {13.0f, 14.0f},
+                     {13.0f, 9.0f},
+                     {18.0f, 9.0f},
+                     {18.0f, 4.0f},
+                     {22.0f, 4.0f}});
+        break;
     case DrawShape::Formula:
         // f(x), slanted like a printed formula.
         p.startNewSubPath(9.5f, 5.5f);
@@ -99,6 +109,18 @@ void paintDrawShapeIcon(juce::Graphics& g, DrawShape shape, juce::Rectangle<floa
     g.setColour(colour.withMultipliedAlpha(alpha));
     g.strokePath(path,
                  juce::PathStrokeType(kStroke * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+juce::PopupMenu::Item drawYourOwnItem(int itemId, juce::Colour ink) {
+    auto icon = std::make_unique<juce::DrawablePath>();
+    icon->setPath(drawShapeIconPath(DrawShape::Free));
+    icon->setFill(juce::Colours::transparentBlack);
+    icon->setStrokeFill(ink);
+    icon->setStrokeType(juce::PathStrokeType(kStroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    juce::PopupMenu::Item item(kDrawYourOwn);
+    item.itemID = itemId;
+    item.image = std::move(icon);
+    return item;
 }
 
 } // namespace synth::ui

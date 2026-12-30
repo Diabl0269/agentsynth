@@ -86,9 +86,9 @@ class ClipFixMenu;
 struct TrackChannelLinkSurface;
 struct ClipLaneChange;
 struct WaveformInk;
+struct WaveformTime;
 class WaveformSampleCache;
 enum class WaveformSource : int;
-
 //==============================================================================
 // ---- The vertical time grid's THREE-LEVEL colour policy (shared, pure) ----
 //
@@ -796,20 +796,20 @@ private:
 
     // Paints a committed audio clip's waveform in `rect`, inked for `onLane` (or in `ink`); no-op if unresolved.
     void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane,
-                       const WaveformInk* ink = nullptr);
+                       const WaveformInk* ink = nullptr, double playRate = 1.0);
     static void paintWaveformColumns(juce::Graphics& g, juce::Rectangle<int> rect,
                                      const std::vector<std::pair<float, float>>& buckets, const std::vector<float>& rms,
                                      int numChannels, int firstBucket, int bucketCount, const WaveformInk& ink);
     bool paintWaveformFromSamples(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                  const synth::PeaksFile::Data& data, double bpm, double transportRate,
+                                  const synth::PeaksFile::Data& data, const WaveformTime& time, double transportRate,
                                   const WaveformInk& ink);
     // What paintWaveform draws for a clip `width` px wide (see waveformShapeFor / getWaveformShapeForTest).
     enum class WaveformShape { None, Summary, Columns };
     WaveformShape waveformShapeFor(const synth::Clip& clip, int width);
     void drawWaveformShape(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                           const synth::PeaksFile::Data& data, double bpm, double sampleRate, const WaveformInk& ink);
-    // Cache lookup/lazy-load for one assetRef; nullptr if empty, unresolvable or unreadable (misses are cached too;
-    // only invalidatePeaksCache()/refreshFromDoc() forget).
+                           const synth::PeaksFile::Data& data, const WaveformTime& time, double sampleRate,
+                           const WaveformInk& ink);
+    // Lazy-loads one assetRef's peaks, else nullptr (misses cached until invalidatePeaksCache()/refreshFromDoc()).
     const synth::PeaksFile::Data* findPeaksData(const juce::String& assetRef);
     // Cache lookup/lazy-resolve for one assetRef's existence; no resolver -> true (see setAssetExistsResolver).
     bool assetExists(const juce::String& assetRef);

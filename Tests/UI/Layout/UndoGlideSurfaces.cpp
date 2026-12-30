@@ -1,5 +1,6 @@
 // UndoGlideSurfaces.cpp -- the registry of undoable move surfaces and the fixtures of the ones that need little setup.
 #include "UndoGlideSurfaces.h"
+#include "../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
 #include "../Timeline/TimelineClipLane/TimelineClipLaneTestFixture.h"
@@ -330,6 +331,7 @@ const std::vector<Entry>& surfaces() {
         {"Section move: clips", true, [] { return makeSectionMoveClips(); }},
         {"Section strip block", false, [] { return makeSectionStripBlock(); }},
         {"LFO card curve point", true, [] { return makeLfoCardPoint(); }},
+        {"LFO card curve point of a chosen shape", true, [] { return makeLfoCardChosenShapePoint(); }},
         {"EQ card curve band", true, [] { return makeEqCardCurve(); }},
         {"EQ window curve band", true, [] { return makeEqWindowCurve(); }},
         {"EQ mixer thumbnail curve", true, [] { return makeEqMixerThumbnail(); }},

@@ -55,6 +55,7 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, const SongTempo&
         return false;
 
     return applyMutation([&] {
+        noteSyncTempo(song.map);
         const double trimmed = newStartBeat - clip->startBeat;
         const double cutSeconds = clipSecondsBetween(*clip, clip->startBeat, newStartBeat, song);
         std::vector<MidiNote> dropped;
@@ -110,6 +111,7 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
         return true;
 
     return applyMutation([&] {
+        noteSyncTempo(tempo);
         // Lift and re-insert, as moveClip does: the start participates in the clip ordering.
         const auto index = clip - owner->data();
         Clip moved = std::move(*clip);

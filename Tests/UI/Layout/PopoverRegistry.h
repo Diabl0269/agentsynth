@@ -18,6 +18,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/MainComponent/MainComponentAudioTakes.cpp", {"MakeASoundPanel"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponent.h", {"ModMatrixPicker"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp", {"ModMatrixPicker"}},
+        {"Source/UI/Assistant/AIChatComponent/AIChatComponentKnowledge.cpp", {"KnowledgeCard"}},
+        {"Source/UI/Assistant/AIChatComponent/AIChatComponentSelectionGroups.cpp", {"ChatChipList"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentUsage.cpp", {"UsageCard"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentWordReply.cpp", {"WordReplyBox"}},
         {"Source/UI/Assistant/AIChatComponent/AIChatComponentKnowledgeParts.h", {"KnowledgeCard"}},

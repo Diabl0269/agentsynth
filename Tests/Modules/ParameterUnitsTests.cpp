@@ -26,6 +26,7 @@ const std::vector<UnitException>& unitExceptions() {
         {"Bitcrusher", "depth", " bit", "a bit count: its unit is the bit"},
         {"Sequencer", "bpm", "", "the card caption BPM is the unit and the value box is too narrow for it"},
         {"Poly Sequencer", "bpm", "", "the card caption BPM is the unit and the value box is too narrow for it"},
+        {"Drum Sequencer", "bpm", "", "the card caption BPM is the unit and the value box is too narrow for it"},
         {"Parametric EQ", "Q", "", "a filter's quality factor has no unit"},
     };
     return list;

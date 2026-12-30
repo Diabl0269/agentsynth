@@ -166,8 +166,8 @@ re-hardcoded copy (FRO58 replaced seven byte-identical private copies with that 
   PNG-snapshot test's Mixer-tab switch cannot leak into a later test's "Timeline is the default"
   assumption.
 
-The Mixer's section hide flags have a leak check in `Tests/TestMain.cpp`
-(`MixerSectionSettingsLeakCheck`): a test that changes one without restoring it fails the run.
+The Mixer's section hide flags and `bottomDockVisible` have a leak check in `Tests/TestMain.cpp`
+(`SharedSettingsLeakCheck`): a test that changes one without restoring it fails the run.
 
 Fonts do not leak between tests: when a test made another look and feel the default, the listener in
 `Tests/SilentLookAndFeel.h` restores the plain one and clears JUCE's typeface cache before the next test.

@@ -289,6 +289,7 @@ public:
     bool unfoldMoreRowForCableDrag(juce::Point<int> localPoint);
     /** Null for a card whose widgets are not built by a card body. */
     synth::CardBody* getCardBody() const noexcept { return cardBody_.get(); }
+    static void showModuleOnCanvas(GraphEditor& editor, juce::AudioProcessorGraph::NodeID id);
     int getModDropTargetChannel() const noexcept { return modDropTargetChannel; }
     synth::ui::ModRingFades& getModRingFades() noexcept { return ringFades_; }
     /** The ring round an output jack with a bent curve (ModuleComponentShapedRing.cpp). */
@@ -304,9 +305,8 @@ public:
     /** A SamplerChrome or DrumKitChrome; null unless the module is a Sampler or a Drum Kit. */
     synth::ui::InstrumentChrome* getInstrumentChrome() const noexcept { return instrumentChrome_.get(); }
 
-    // --- Audio-file drag and drop (Sampler only) ---
-    // Returns false for every other module type so the drop falls through to GraphEditor, which
-    // creates a new Sampler for it. Dropping onto an existing Sampler replaces its sample.
+    // --- Audio-file drag and drop (Sampler only): replaces its sample. False for every other type, so the drop
+    // falls through to GraphEditor, which creates a new Sampler for it.
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void fileDragEnter(const juce::StringArray& files, int x, int y) override;
     void fileDragExit(const juce::StringArray& files) override;
@@ -411,8 +411,7 @@ public:
 
     // ---- MIDI Learn (ModuleComponentMidiLearn.cpp -- see its file comment for the design) ----
 
-    /** Arms/clears (empty id) the breathing outline for the control bound to `paramId`. Message
-     *  thread only. */
+    /** Arms/clears (empty id) the breathing outline for the control bound to `paramId`. Message thread only. */
     void setMidiLearnArmedParam(const juce::String& paramId);
 
 public:
@@ -559,6 +558,7 @@ private:
     juce::Array<juce::ComboBox*> comboBoxes;
     juce::Array<juce::Label*> comboLabels;
     juce::Array<juce::ToggleButton*> toggles;
+    void refreshCardConditions();               // the body re-reads which knobs show and why one is greyed
     std::unique_ptr<synth::CardBody> cardBody_; // null for MIDI Keyboard, External MIDI, Hosted Plugin
     juce::OwnedArray<juce::Component> ownedBespokeWidgets_;
     template <typename Widget>
@@ -635,12 +635,7 @@ private:
     std::unique_ptr<synth::ui::NoteLengthBox> lfoGridCombo;          // the snap grid of the custom wave editor
     std::unique_ptr<juce::TextButton> lfoShapesButton;
     std::unique_ptr<juce::TextButton> lfoToolsButton;
-    synth::CardBlockFade lfoFade_;      // editor + toolbar, fading with their height
-    bool lfoCurveGestureActive = false; // mirrors envelopeCurveGestureActive, for the wave graph
-    juce::var lfoWaveBefore;            // getExtraState() at onGestureStart, for the undo bracket
-    int lfoLastSeenWaveGeneration = 0;  // last generation this card wrote or resynced from
-    synth::ui::RestoreWatch lfoRestoreWatch_;
-    int lfoEditedShape_ = 0; // the shape the curve editor shows: the one nearest the morph cursor
+    synth::CardBlockFade lfoFade_; // editor + toolbar, fading with their height
 
     std::unique_ptr<WavetableDisplayComponent> wavetableDisplay;
     std::unique_ptr<juce::TextButton> loadWavetableButton;
@@ -801,9 +796,9 @@ private:
     bool openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused);
     void appendModulateItem(juce::PopupMenu& menu, const ModControl& target, const juce::String& name);
     void appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
-    // A slider's right-click menu (Modulate, Automate, MIDI Learn); `screenAnchor` replaces the mouse.
-    void showAutomateMenuForSlider(juce::RangedAudioParameter* param,
-                                   std::optional<juce::Rectangle<int>> screenAnchor = std::nullopt);
+    // A slider's menu (Modulate, Automate, MIDI Learn) at the mouse or `anchor`; `extraItems` adds items at the end.
+    void showAutomateMenuForSlider(juce::RangedAudioParameter* param, std::optional<juce::Rectangle<int>> anchor = {},
+                                   const std::function<void(juce::PopupMenu&)>& extraItems = {});
 
     // ---- MIDI Learn (ModuleComponentMidiLearn.cpp) ----
     /** A control whose right-click offers MIDI Learn, registered once; a null `param` is ignored. */
@@ -872,8 +867,9 @@ private:
     void updateDualIOTooltip();
 
     void applyMacroCountChange(); // Macro bank only: re-lays out for the new "Controllers" count, the height gliding
-    /** updateLayout() with a Macros bank's height gliding; true when a glide began or runs (room is made). */
+    /** updateLayout() with a height (Macros) or width change gliding; true when one began or runs (room is made). */
     bool updateLayoutGliding();
+    void makeRoomAtFinalSize(); // neighbours move for the size a running glide ends at
 
     // First y below header, MIDI row and every visible jack (from getPortCenter()): content never lands on a label.
     int getContentTopY();
@@ -893,7 +889,6 @@ private:
 
     // Builds the Sampler's or Drum Kit's instrument chrome. No-op for other modules.
     void createSamplerControls();
-    static void showModuleOnCanvas(GraphEditor& editor, juce::AudioProcessorGraph::NodeID id);
 
     // Repoints the file-name label at whatever the module currently holds.
     void refreshSampleLabel(const juce::String& fallbackMessage = {});
@@ -903,8 +898,7 @@ private:
     void createWavetableTableSelector(juce::AudioParameterChoice& table);
     void wireWavetableFormula(synth::ui::WavetableTableBox& box, juce::AudioParameterChoice& table);
 
-    // Opens an async file chooser and, on success, loads the chosen file into the
-    // Wavetable module and switches its Table parameter to "Loaded File".
+    // Opens an async file chooser; the chosen file loads into the Wavetable and turns its Table to "Loaded File".
     void openWavetableChooser();
 
     // Opens an async directory chooser and points the module's browser at the result.
@@ -928,6 +922,7 @@ private:
     void wireSequencerCard();
     // The 15 Hz tick: lets the step grid read the module (playhead, pattern generation, parameters).
     void pollSequencerCard();
+    void pollDrumSequencerCard(); // ModuleComponentDrumSequencerCard.cpp; wires the view on its first call
 
     // --- Parametric EQ card ---
     // Curve, strip, the selected band's controls (EqBandRow), trim, buttons; height from parametricEQHeight().
@@ -970,12 +965,10 @@ private:
 
     // --- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ---
     void createLfoCardControls();          // toolbar + Free-mode curve editor; LFO only
-    void wireLfoGestureCallbacks();        // undo bracket, mirrors wireEnvelopeGestureCallbacks
-    void writeLfoWaveFromCurve();          // forward sync: graph -> module
-    void syncLfoCurveFromModule();         // reverse sync: module -> graph (no-op mid-gesture)
+    bool lfoShowsBlend() const;            // the curve is the read-only blend, not one shape
+    void syncLfoShapeButtons();            // greys Shapes and Tools on the blend
     void syncLfoCustomSectionVisibility(); // show/hide + fill baseline + relayout; message thread only
     void showLfoWaveContextMenu(synth::ui::CurveHitResult hit);
-    void updateLfoWavePlayhead(); // gated 15 Hz tick: follows the edited shape, then the marker
     int layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply); // no-op if hidden
 
     // Apply SVG icons to bypass/mute/delete DrawableButtons from the active LnF.
@@ -986,9 +979,8 @@ private:
     // then restore the selection without firing the parameter attachment. Called from lookAndFeelChanged().
     void refreshWaveformComboIcons();
 
-    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any).
-    // MidiKeyboard ColourIds live in juce_audio_utils, which Core does not link, so they
-    // cannot be set from AppLookAndFeel::applyTheme — this is the only theming seam.
+    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any): its ColourIds live in
+    // juce_audio_utils, which Core does not link, so AppLookAndFeel::applyTheme cannot set them.
     // Called from createControls() and again from lookAndFeelChanged() on every theme switch.
     void applyKeyboardThemeColours();
 

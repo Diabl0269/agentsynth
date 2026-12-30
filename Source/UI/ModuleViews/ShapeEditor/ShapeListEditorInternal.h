@@ -10,6 +10,9 @@
 
 namespace synth::ui {
 
+/** Why what acts on one shape is refused while the curve shows the blend. */
+inline constexpr const char* kPickADotFirst = "This is the blend: pick a dot first";
+
 /** The 30 Hz tick that reads the live spectrum. It exists apart from the editor's own poll so that it can stop: it
     runs only while the Show spectrum toggle is on and the editor is visible. */
 class ShapeListEditor::SpectrumTicker : private juce::Timer {
@@ -120,9 +123,11 @@ private:
         setTooltip(over ? "Drop to stamp " + name + " onto " + getButtonText() : "Select " + getButtonText());
         repaint();
     }
-    void shapeDropped(const synth::shapes::LibraryShape& shape) override {
-        if (hooks_.dropped)
-            hooks_.dropped(shape);
+    bool shapeDropped(const synth::shapes::LibraryShape& shape) override {
+        if (!hooks_.dropped)
+            return false;
+        hooks_.dropped(shape);
+        return true;
     }
 
     int index_;

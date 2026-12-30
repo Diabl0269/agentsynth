@@ -7,6 +7,7 @@
 #include <functional>
 #include <juce_core/juce_core.h>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <type_traits>
@@ -834,6 +835,11 @@ private:
                              std::vector<Section>& sectionsOut, std::vector<SectionPlacement>& placementsOut,
                              std::int64_t& nextIdOut);
     bool sectionsNeedSync() const;
+    /** Keeps a copy of a varying tempo for the sync of the edit being made; call it inside the mutation. */
+    void noteSyncTempo(const TempoMapData* map);
+    // `wanted`, the source placement's content, with `track`'s audio offsets made right for `target`.
+    PlacementContent contentForSibling(const PlacementContent& wanted, TrackId track, PlacementId source,
+                                       PlacementId target) const;
     PlacementContent contentOf(double startBeat, double lengthBeats) const;
     double sectionLength(SectionId id) const;
     // Clip and note ids in the doc; a stamp given one keeps a source clip's ids that are free and claims them.
@@ -890,6 +896,7 @@ private:
     std::vector<SectionPlacement> placements;                     // sorted by (startBeat, id)
     std::map<std::int64_t, PlacementContent> sectionContentCache; // runtime only, by placement id
     int sectionSyncSuspended = 0;
+    std::shared_ptr<const TempoMapData> pendingSyncTempo; // runtime only: cleared by the sync
     std::int64_t sectionStampCount = 0;
     std::vector<PlacementId> lastStampedPlacements;
     juce::String pendingRefusal; // runtime only
