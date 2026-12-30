@@ -90,6 +90,10 @@ protected:
             // default: dock closed. Any earlier test that opens the bottom dock persists "1", which
             // would steal canvas height from every layout-sensitive test that follows.
             s->setValue("bottomDockVisible", "0");
+            // default: a quarter-note grid, on. A test that picks another grid persists it, and every later drop or
+            // drag on the timeline would then snap to that one.
+            s->removeValue("timelineSnap");
+            s->removeValue("timelineSnapEnabled");
             s->removeValue("aiRequestTimeoutMs"); // default: AIChatComponent::kDefaultRequestTimeoutMs
             // Autosave defaults ON in the app, but every test that dirties a doc and drives
             // timerCallback()/runAutosaveTickForTest() shares this SAME real settings file — leaving
