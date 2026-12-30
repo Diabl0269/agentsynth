@@ -2,6 +2,8 @@
 # Tests/CMakeLists.txt is at the file-size cap.
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackWorkerSnapshotTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotNotesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotNotesStorageTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotPlaybackTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotPortTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotRestingValueTests.cpp
