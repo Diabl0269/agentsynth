@@ -92,6 +92,7 @@ void EQCardCompare::create() {
 
     menu_ = std::make_unique<EQCompareMenu>();
     menu_->onKey = makeAppShortcutRelay(&editor_);
+    menu_->opensAbove = true; // beside the button it would cover the curve the ticks draw on
     menu_->fallbackFocus = [safe = juce::Component::SafePointer<juce::Component>(&editor_)] {
         return safe.getComponent();
     };

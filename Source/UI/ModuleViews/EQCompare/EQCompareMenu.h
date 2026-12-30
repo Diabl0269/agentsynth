@@ -22,6 +22,9 @@ public:
     std::function<bool(const juce::KeyPress&)> onKey;
     /** Where the keys go when Escape closes the list and its button has gone; null leaves them alone. */
     std::function<juce::Component*()> fallbackFocus;
+    /** Opens the list above its button where it fits (shortened if it must), so what lies beside the button stays
+     *  readable. */
+    bool opensAbove = false;
 
     /** Opens the list under `trigger`, or closes the one that is open. */
     void toggle(juce::Component& trigger, std::shared_ptr<EQCompareModel> model);

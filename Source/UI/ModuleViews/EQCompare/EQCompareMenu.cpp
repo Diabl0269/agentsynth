@@ -22,6 +22,7 @@ bool EQCompareMenu::isOpen() const { return slot_->isOpen(); }
 void EQCompareMenu::toggle(juce::Component& trigger, std::shared_ptr<EQCompareModel> model) {
     PopoverOptions options;
     options.trigger = &trigger;
+    options.preferAbove = opensAbove;
     // The box can outlive this by its fade, so it holds copies.
     options.findEscapeFocus = [safe = juce::Component::SafePointer<juce::Component>(&trigger),
                                fallback = fallbackFocus]() -> juce::Component* {

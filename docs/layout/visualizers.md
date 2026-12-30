@@ -360,6 +360,8 @@ The Parametric EQ card has the same Compare in the row above its curve, left of 
 - **Compare** (**Compare N** with N tracks ticked, accent border and fill then) opens the same list; Escape, a click
   away and the button close it. It is the card's first keyboard stop: Return or Space opens it with focus in the list,
   and Escape gives focus back.
+  Here the list opens **above** the button, so the curve and the names stay in view while ticking; with little room above
+  it shows fewer rows (never under six), and with less than that it opens beside the button.
 - Beside it, the compared tracks' names with their colour dots: up to three, then "+N", whose tip names the rest. Long
   names are cut to the room before the icons (`EQComparedNames`). The card never changes size.
   The button's width and fill and the names ease over 160 ms; Reduce Motion lands at once.

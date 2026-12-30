@@ -29,6 +29,9 @@ steps:
   - click: {id: "eqCompareRow:Keys"}
   - expect: {id: "card:Parametric EQ 5 > eqCardCompare", text: "Compare 2", compared: 2, names: "Vocal | Keys", within_ms: 1500}
   - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", compared: 2, listening: true, within_ms: 1500}
+  - wait: {settleMs: 2000}
+  - expect: {id: eqCompareList, showing: true}
+  - mark: {check: 10, name: list-open-curve-visible}
   - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
   - expect: {id: eqCompareList, exists: false, within_ms: 1500}
   - wait: {settleMs: 2000}
