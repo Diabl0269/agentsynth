@@ -285,6 +285,8 @@ private:
     void visibilityChanged() override {
         if (isVisible())
             letEscapeReachBoxFrom(content_);
+        else
+            PopupMotion::tellContentItLeaves(*this); // a press elsewhere hides the box with no fade of its own
     }
 
     // Editors made later (a label's editor) take focus when they appear.

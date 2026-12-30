@@ -1,8 +1,8 @@
 # New: the piano roll's own keys work from any focus while the roll is on screen, not only with the keyboard inside it.
 #
 # What a user does: opens a clip in the piano roll, clicks its track's header (the keyboard is on the header now) and
-# presses Shift+Q: the Groove menu opens by its chip with the first row lit, so Right, two Downs and Return shuffle
-# the notes (check 1); clicks the header again and presses Q, and the notes snap back to the grid (check 2); shuffles
+# presses Shift+Q: the Groove panel opens by its chip with the keyboard on its tabs, so Return shuffles the notes
+# (check 1); clicks the header again and presses Q, and the notes snap back to the grid (check 2); shuffles
 # them again, closes the roll, and the same keys on the header leave the shuffled notes alone (check 3).
 motion: true
 pop_check: {off: "the stills and clips are the proof; the focus ring moves to the roll at once, with the keyboard"}
@@ -27,15 +27,9 @@ steps:
   - expect: {id: timelineTrackHeader, hasFocus: true}
   - key: {keys: "shift+q"}
   - wait: {settleMs: 400}
-  - screenshot: {id: screen, name: groove-menu-first-row-lit}
-  - mark: {check: 1, name: groove-menu-from-the-header}
-  - key: {keys: right}
-  - wait: {settleMs: 300}
-  - screenshot: {id: screen, name: swing-first-choice-lit}
-  - key: {keys: down}
-  - key: {keys: down}
-  - wait: {settleMs: 200}
-  - screenshot: {id: screen, name: swing-third-choice-lit}
+  - expect: {id: grooveMode, hasFocus: true, within_ms: 2000}
+  - screenshot: {id: screen, name: groove-panel-tabs-focused}
+  - mark: {check: 1, name: groove-panel-from-the-header}
   - key: {keys: return}
   - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
   - screenshot: {name: shuffled}
@@ -57,7 +51,7 @@ steps:
   - key: {keys: q}
   - key: {keys: "shift+q"}
   - wait: {settleMs: 600}
-  - screenshot: {id: screen, name: closed-editor-no-menu}
+  - screenshot: {id: screen, name: closed-editor-no-panel}
   - mark: {check: 3, name: closed-editor-keys-do-nothing}
   - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
   - wait: {settleMs: 600}

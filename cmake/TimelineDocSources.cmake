@@ -1,5 +1,7 @@
 # The timeline document's units (Core), split out of CMakeLists.txt for the 1,000-line file-size cap.
 target_sources(Core PRIVATE
+    Source/AudioEngine/TimelineAudition.cpp
+    Source/AudioEngine/TimelineAudition.h
     Source/Timeline/DrumCellGrid.cpp
     Source/Timeline/DrumCellGrid.h
     Source/Timeline/TimelineDoc/TimelineDoc.h

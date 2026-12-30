@@ -1,16 +1,17 @@
-# New: the piano roll's Groove chip quantises with swing, with a little random timing drift, or to the feel of another
-# clip, each pick one undo step.
+# New: the piano roll's Groove panel. Swing, timing drift and another clip's feel are seen as dashed outlines and heard in
+# the looping clip before Apply writes them.
 #
-# What a user does: opens a clip of straight eighths in the piano roll on the 1/8 grid, presses Shift+Q (the Groove
-# menu opens at the chip), picks Swing 60% and the off-beats shuffle later (check 1); undoes; picks Timing drift 100%
-# and every note moves a hair (check 2); undoes; opens Feel of another clip, whose panel sits under the chip, and Apply gives the
-# notes that clip's off-beat lateness (check 3); Cmd+Z puts them back; a lower Amount shuffles less (check 4); Cancel changes nothing.
+# What a user does: opens a clip of straight eighths, presses Shift+Q (the panel opens under the Groove chip, the clip
+# starts to loop with a light swing) and moves Swing: the outlines move and the notes stay (check 1); looks at the Timing
+# drift and Clip feel tabs (check 2); switches Preview sound off: the loop stops, the outlines stay (check 3); Esc puts
+# everything back; Return applies a swing as one undo step (check 4); mutes the track and the panel says why it is
+# silent (check 5).
 record: true
 settings:
   timelineSnap: 5 # Snap::Eighth
 save_project: "piano roll groove"
 steps:
-  - openProject: {path: "${FIXTURES}/quantize-groove.agsproj"}
+  - openProject: {path: "${FIXTURES}/groove-keys.agsproj"}
   - wait: {}
   - key: {keys: cmd+j}
   - wait: {}
@@ -19,78 +20,59 @@ steps:
   - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 3000}
-  - screenshot: {name: straight}
-  - remember: {id: pianoRollZoomState, field: noteStarts, as: straight}
-  # Check 1: Swing 60% from the chip's menu (the menu is opened with the chip here; the key is below).
-  - click: {id: timelinePianoRoll, x: 396, y: 9}
-  - wait: {settleMs: 400}
-  - screenshot: {name: menu-open}
-  - key: {keys: down}
-  - key: {keys: right}
-  - key: {keys: down}
-  - key: {keys: down}
-  - wait: {settleMs: 300}
-  - screenshot: {name: swing-60-highlighted}
-  - key: {keys: return}
-  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.650,1.000,1.650,2.000,2.650,3.000,3.650", within_ms: 2000}
-  - mark: {check: 1, name: swing-60}
-  - key: {keys: cmd+z}
-  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
-  # Check 2: Timing drift 100% opened with Shift+Q, which lights the first row.
-  - click: {id: timelinePianoRoll, x: 800, y: 9}
+  - expect: {id: pianoRollZoomState, trying: false, clipLoop: false}
+  # Check 1: Shift+Q, then Swing.
   - key: {keys: "shift+q", target: timelinePianoRoll}
-  - wait: {settleMs: 400}
-  - key: {keys: down}
-  - key: {keys: right}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
-  - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - expect: {id: grooveMode, hasFocus: true, within_ms: 2000}
+  - expect: {id: pianoRollZoomState, trying: true, clipLoop: true, ghostStarts: "0.600,1.600,2.600,3.600", within_ms: 2000}
+  - screenshot: {id: screen, name: opens-on-swing}
+  - click: {id: grooveAmount, x: 100}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, trying: true, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500"}
+  - screenshot: {id: screen, name: swing-moved}
+  - mark: {check: 1, name: swing-moved}
+  # Check 2: the other two tabs, by keyboard.
+  - key: {keys: "shift+tab", target: grooveAmount}
+  - key: {keys: right, target: grooveMode}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: timing-drift}
   - mark: {check: 2, name: timing-drift}
+  - key: {keys: right, target: grooveMode}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, trying: true, ghostStarts: "0.670,1.670,2.670,3.670", within_ms: 2000}
+  - screenshot: {id: screen, name: clip-feel}
+  - mark: {check: 2, name: clip-feel}
+  # Check 3: Preview sound off.
+  - click: {id: groovePreviewSound}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, trying: false, clipLoop: false, ghostStarts: "0.670,1.670,2.670,3.670", within_ms: 2000}
+  - screenshot: {id: screen, name: preview-sound-off}
+  - mark: {check: 3, name: preview-sound-off}
+  - click: {id: groovePreviewSound}
+  - expect: {id: pianoRollZoomState, trying: true, clipLoop: true, within_ms: 2000}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, trying: false, clipLoop: false, ghostStarts: "", noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
+  # Check 4: the chip opens it on the mode used last; Return applies.
+  - click: {id: timelinePianoRoll, x: 396, y: 9}
+  - wait: {settleMs: 600}
+  - key: {keys: return, target: grooveMode}
+  - expect: {id: pianoRollZoomState, trying: false, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: applied}
+  - mark: {check: 4, name: applied}
   - key: {keys: cmd+z}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
-  # Check 3: Feel of another clip opens a small panel under the chip; Apply copies the shuffle.
-  - click: {id: timelinePianoRoll, x: 396, y: 9}
-  - wait: {settleMs: 400}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
+  # Check 5: a muted track.
+  - click: {id: timelineTrackHeader, x: 40, y: 8}
   - wait: {settleMs: 300}
-  - screenshot: {name: feel-item-highlighted}
-  - key: {keys: return}
+  - key: {keys: m, target: timelineTrackHeader}
   - wait: {settleMs: 600}
-  - screenshot: {name: feel-panel-open}
-  - screenshot: {id: screen, name: feel-panel-under-chip}
-  - mark: {check: 5, name: feel-panel-open}
-  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 1000}
-  - click: {id: grooveFeelApply}
-  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
-  - mark: {check: 3, name: feel-of-shuffle}
-  - key: {keys: cmd+z}
-  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
-  # Check 4: a lower Amount gives a lighter shuffle (halfway along the slider), and Cancel leaves the notes alone.
   - click: {id: timelinePianoRoll, x: 396, y: 9}
-  - wait: {settleMs: 400}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
   - wait: {settleMs: 600}
-  - click: {id: grooveFeelAmount, x: 64}
-  - wait: {settleMs: 300}
-  - screenshot: {name: feel-panel-half}
-  - click: {id: grooveFeelApply}
-  - expect: {id: pianoRollZoomState, noteStarts: {differsFrom: straight}, within_ms: 2000}
-  - mark: {check: 4, name: feel-half-amount}
-  - key: {keys: cmd+z}
-  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
-  - click: {id: timelinePianoRoll, x: 396, y: 9}
-  - wait: {settleMs: 400}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
-  - wait: {settleMs: 600}
-  - click: {id: grooveFeelCancel}
+  - screenshot: {id: screen, name: muted-track}
+  - mark: {check: 5, name: muted-track}
+  - click: {id: grooveCancel}
   - wait: {settleMs: 400}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 1000}

@@ -18,7 +18,7 @@
 #include "UI/ModuleViews/EQKeyList.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
-#include "UI/PianoRoll/GrooveFeelPanel.h"
+#include "UI/PianoRoll/Groove/GroovePanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/PopoverTheme.h"
@@ -111,17 +111,24 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                         {}});
         list.push_back({"EQComparePopover", [] { return synth::test::makeComparePopover(); }, {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
-        list.push_back({"GrooveFeelPanel",
+        list.push_back(
+            {"GroovePanel",
+             [] {
+                 return std::make_unique<synth::ui::GroovePanel>(
+                     synth::ui::GrooveOffer{"1/8",
+                                            {{"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
+                                             {"Bass", "Notes snap to its 1/4 grid"}},
+                                            true,
+                                            "Track is muted, so you won't hear it."},
+                     synth::ui::GrooveChoice{synth::ui::GrooveMode::Feel});
+             },
+             {}});
+        list.push_back({"QuantiseAmountPanel",
                         [] {
-                            return std::make_unique<synth::ui::GrooveFeelPanel>(
-                                std::vector<synth::ui::GrooveFeelPanel::Source>{
-                                    {"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
-                                    {"Bass", "Notes snap to its 1/4 grid"}},
-                                0, 100);
+                            return std::make_unique<synth::ui::QuantiseAmountPanel>(
+                                "1/8", 100, false, "Track is muted, so you won't hear it.");
                         },
                         {}});
-        list.push_back(
-            {"QuantiseAmountPanel", [] { return std::make_unique<synth::ui::QuantiseAmountPanel>("1/8", 100); }, {}});
         list.push_back({"MetronomeOptionsPanel",
                         [] { return std::make_unique<synth::ui::MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
                         {}});

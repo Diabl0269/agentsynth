@@ -8,6 +8,7 @@
 // its reason, and the list may only shrink: a pair that runs after all fails too.
 #include "../../TestWait.h"
 #include "../PianoRoll/PianoRollTestHelpers.h"
+#include "AudioEngine/AudioEngine.h"
 #include "KeyboardReachFixture.h"
 #include "KeyboardSweepShell.h"
 #include "Music/MusicalScale.h"
@@ -20,6 +21,9 @@
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
+#include "UI/PianoRoll/PianoRollComponent/PianoRollGrooveState.h"
+#include "UI/PianoRoll/PreviewSoundRow.h"
+#include "UI/PianoRoll/SoundPreview.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorSelection.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
@@ -180,14 +184,33 @@ protected:
         return out;
     }
 
+    synth::ui::GroovePanel* groovePanel() {
+        const auto* state = roll().getGrooveStateForTest();
+        return state != nullptr ? state->panel() : nullptr;
+    }
+    void closeGroovePanel() {
+        auto* panel = groovePanel();
+        if (panel == nullptr)
+            return;
+        panel->cancel();
+        synth::test::waitUntil([this] { return groovePanel() == nullptr && roll().hasKeyboardFocus(true); });
+    }
+    std::vector<double> publishedStarts() {
+        std::vector<double> starts;
+        for (const auto& note : mc_->getAudioEngine().getTimelineSnapshots().beginAudioBlock().notes)
+            starts.push_back(note.startBeat);
+        return starts;
+    }
+
     // Presses `action` from `from`: whether it changed the clip or opened a menu, leaving no menu open.
     bool runs(juce::Component& from, const juce::String& action, Delivery& delivery) {
         const auto before = content();
         const DesktopWatch watch;
         delivery = deliver(from, keyOf(action));
-        const bool opensMenu = action == "pianoRollQuantiseGroove" || action == "pianoRollMidiFunctions";
+        const bool opensMenu = action == "pianoRollMidiFunctions";
         const bool menu = !watch.opened().empty() || (opensMenu && delivery.handled && !menusStayOpen());
         closeMenus();
+        closeGroovePanel();
         return menu || content() != before;
     }
 
@@ -340,39 +363,91 @@ TEST_F(VisibleEditorKeySweep, CollapsingTheDockWithTheKeyboardInTheRollStopsItsK
     }
 }
 
-// Regression test for FRO3428: Shift+Q from a track header. The menu opens with its first row lit, so Right goes into
-// Swing and Return takes its first choice; opened by a click it has no row lit, and the same two keys do nothing.
-TEST_F(VisibleEditorKeySweep, ShiftQFromATrackHeaderOpensTheGrooveMenuWithItsFirstRowLitAndAClickDoesNot) {
-    if (!menusStayOpen())
-        GTEST_SKIP() << "menus close by themselves here";
+// Regression test for FRO3428: Shift+Q from a track header. The Groove panel opens with the keyboard on its mode, and
+// every control is reached and worked from there.
+TEST_F(VisibleEditorKeySweep, ShiftQFromATrackHeaderOpensTheGroovePanelAndTheKeyboardWorksAllOfIt) {
     openFresh(KeyOwner::pianoRoll);
-    const juce::KeyPress right(juce::KeyPress::rightKey);
     auto* header = panel().getTrackHeaderAt(0);
     ASSERT_NE(header, nullptr);
     ASSERT_TRUE(takeFocus(*header));
     const auto before = content();
-    const DesktopWatch watch;
+    const auto starts = publishedStarts();
     deliver(*header, keyOf("pianoRollQuantiseGroove"));
-    ASSERT_EQ(watch.opened().size(), 1u);
-    deliver(*header, right);
-    EXPECT_EQ(watch.opened().size(), 2u) << "Right opens the lit row's submenu";
-    deliver(*header, kReturn);
-    EXPECT_TRUE(synth::test::waitUntil([&] { return content() != before; })) << "the first swing choice";
-    closeMenus();
-    EXPECT_TRUE(roll().hasKeyboardFocus(true));
+    auto* groove = groovePanel();
+    ASSERT_NE(groove, nullptr);
+    ASSERT_TRUE(synth::test::waitUntil([&] { return groove->modeSwitchForTest().hasKeyboardFocus(true); }));
+    EXPECT_NE(publishedStarts(), starts) << "heard from the moment it opens";
+    EXPECT_EQ(content(), before) << "and only heard";
 
-    openFresh(KeyOwner::pianoRoll);
-    const auto untouched = content();
-    const DesktopWatch clickWatch;
-    const auto chip =
-        roll().getHeaderChipBounds(synth::ui::PianoRollComponent::HeaderButtonId::Groove).getCentre().toFloat();
-    roll().mouseDown(leftClick(roll(), chip));
-    synth::test::flushMessageQueue();
-    ASSERT_EQ(clickWatch.opened().size(), 1u);
-    deliver(roll(), right);
-    EXPECT_EQ(clickWatch.opened().size(), 1u) << "a menu opened by a click lights nothing";
-    closeMenus();
-    EXPECT_EQ(content(), untouched);
+    using synth::ui::GrooveMode;
+    const auto focused = [] { return juce::Component::getCurrentlyFocusedComponent(); };
+    const auto press = [&](int code) {
+        ASSERT_NE(focused(), nullptr);
+        deliver(*focused(), juce::KeyPress(code));
+    };
+    press(juce::KeyPress::rightKey);
+    EXPECT_EQ(groove->choice().mode, GrooveMode::Drift);
+    press(juce::KeyPress::rightKey);
+    EXPECT_EQ(groove->choice().mode, GrooveMode::Drift) << "Clip feel has no other clip to copy";
+    press(juce::KeyPress::leftKey);
+    EXPECT_EQ(groove->choice().mode, GrooveMode::Swing);
+
+    press(juce::KeyPress::tabKey);
+    EXPECT_TRUE(groove->amountSliderForTest().hasKeyboardFocus(true));
+    const int amount = groove->choice().amount();
+    press(juce::KeyPress::upKey);
+    EXPECT_GT(groove->choice().amount(), amount);
+    press(juce::KeyPress::tabKey);
+    EXPECT_TRUE(groove->soundRowForTest().switchButton().hasKeyboardFocus(true));
+    press(juce::KeyPress::tabKey);
+    EXPECT_TRUE(groove->cancelButtonForTest().hasKeyboardFocus(true));
+    press(juce::KeyPress::tabKey);
+    EXPECT_TRUE(groove->applyButtonForTest().hasKeyboardFocus(true));
+
+    ASSERT_TRUE(takeFocus(groove->amountSliderForTest()));
+    press(juce::KeyPress::escapeKey);
+    EXPECT_EQ(publishedStarts(), starts) << "Escape puts the sound back at once, not when the panel has faded";
+    ASSERT_TRUE(synth::test::waitUntil([&] { return groovePanel() == nullptr; }));
+    EXPECT_EQ(content(), before);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return roll().hasKeyboardFocus(true); }));
+
+    deliver(roll(), keyOf("pianoRollQuantiseGroove"));
+    groove = groovePanel();
+    ASSERT_NE(groove, nullptr);
+    ASSERT_TRUE(takeFocus(groove->amountSliderForTest()));
+    press(juce::KeyPress::returnKey);
+    EXPECT_NE(content(), before) << "Return applies";
+    EXPECT_FALSE(roll().getFixes().sound().isOpen());
+}
+
+// Whatever takes the clip away takes the change being tried out with it: closing the clip, a new project, an undo.
+TEST_F(VisibleEditorKeySweep, TheGroovePanelsSoundEndsWithItsClip) {
+    const auto trying = [&] { return roll().getFixes().sound().isHeard(); };
+    const auto openPanel = [&] {
+        openFresh(KeyOwner::pianoRoll);
+        const auto starts = publishedStarts();
+        EXPECT_TRUE(roll().showGroovePanel());
+        EXPECT_TRUE(trying());
+        EXPECT_NE(publishedStarts(), starts);
+        return starts;
+    };
+    auto starts = openPanel();
+    panel().closePianoRoll();
+    EXPECT_FALSE(trying());
+    EXPECT_EQ(publishedStarts(), starts);
+
+    starts = openPanel();
+    const auto other = mc_->getTimelineDoc().addClip(midiTrack_, 16.0, 4.0, "Other");
+    panel().openPianoRoll(other);
+    EXPECT_FALSE(trying());
+    EXPECT_EQ(publishedStarts(), starts);
+
+    openPanel();
+    mc_->getTimelineDoc().fromVar(synth::TimelineDoc().toVar()); // another project's timeline
+    roll().refreshFromDoc();
+    EXPECT_FALSE(trying());
+    mc_->getAudioEngine().publishTimeline(mc_->getTimelineDoc());
+    EXPECT_TRUE(publishedStarts().empty());
 }
 
 // Every row of the MIDI functions menu runs an edit: Return right after the key takes the first one that can run.

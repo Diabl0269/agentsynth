@@ -260,7 +260,7 @@ void PianoRollComponent::activateHeaderButton(HeaderButtonId which) {
         quantisePitchesToActiveScale(); // silently a no-op with no scale chosen, like the chip's dim
         break;
     case HeaderButtonId::Groove:
-        showGrooveMenu();
+        showGroovePanel();
         break;
     case HeaderButtonId::Functions:
         showFunctionsMenu();
