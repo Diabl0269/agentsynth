@@ -7,6 +7,7 @@
 #include "PianoRollKeyPickerHelpers.h"
 #include "PianoRollTestHelpers.h"
 
+#include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
 #include "UI/Timeline/EditTool.h"
 #include <set>
 
@@ -578,9 +579,8 @@ TEST(PianoRollPitchQuantiseTest, QAndOptionShiftQDispatchTheTwoQuantiseVerbs) {
     EXPECT_EQ(toggles, 1);
 }
 
-// With no scale chosen the pitch key falls THROUGH (returns false) rather than being swallowed —
-// the same "the key wasn't applicable" contract the arrow keys follow with an empty selection.
-TEST(PianoRollPitchQuantiseTest, OptionShiftQFallsThroughWithNoScaleChosen) {
+// With no scale chosen the pitch key changes nothing and says what it needs.
+TEST(PianoRollPitchQuantiseTest, OptionShiftQWithNoScaleChosenSaysItNeedsAKey) {
     PianoRollFixture f;
     const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
     const auto clipId = f.doc.addClip(trackId, 0.0, 16.0, "Clip");
@@ -589,7 +589,8 @@ TEST(PianoRollPitchQuantiseTest, OptionShiftQFallsThroughWithNoScaleChosen) {
 
     const juce::KeyPress optionShiftQ(
         'q', juce::ModifierKeys(juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier), 0);
-    EXPECT_FALSE(f.roll.keyPressed(optionShiftQ));
+    EXPECT_TRUE(f.roll.keyPressed(optionShiftQ));
+    EXPECT_TRUE(f.roll.getFixes().noteText().contains("No key set")) << f.roll.getFixes().noteText();
     EXPECT_FALSE(f.undo.canUndo());
 }
 

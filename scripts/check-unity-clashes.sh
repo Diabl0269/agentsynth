@@ -19,6 +19,10 @@
 # named-namespace scope (`namespace t { constexpr int kRight = 1; }` plus a file-scope `using namespace t;`
 # anywhere in the group against an anonymous `kRight`): reported as `<anon name> | <source A> | <source B>`.
 #
+# Using-aliases and using-declarations too (FRO3376 'Kind'): an anonymous-namespace one against another source's
+# name in the parent namespace needs no using-directive, and two sources' aliases of one named-namespace name
+# with different targets are reported. A using-declaration of the very entity declared elsewhere passes.
+#
 # The groups are the ones cmake/Pch.cmake (synth_enable_unity) builds: per target (Core, AppUI,
 # Tests), a source's folder plus md5 of its path, with AGENTSYNTH_UNITY_GROUP_SIZE sources per group.
 # The source lists are read from the CMake files, only those added before the target's
@@ -111,7 +115,7 @@ while IFS= read -r line; do
     name="${line%% | *}"
     rest="${line#* | }"
     if [[ "${rest##* | }" == *.cpp ]]; then
-        echo "::error::unity clash: '$name' is declared in both ${rest%% | *} and ${rest##* | } (one Windows unity group; an anonymous namespace in the first, an anonymous or a using-directive-opened named namespace in the second) -- rename it in one file, or drop the using-directive and keep the names in their namespace"
+        echo "::error::unity clash: '$name' is declared in both ${rest%% | *} and ${rest##* | } (one Windows unity group, where both mean that name) -- rename it in one file, or drop the using-directive that opens its namespace"
     else
         echo "::error::unity clash: '$name' in an anonymous namespace in ${rest%% | *} is also declared in the header ${rest##* | }, which another source of its Windows unity group includes (ambiguous symbol, C2872) -- rename the anonymous one"
     fi

@@ -1,0 +1,49 @@
+# New: how the Groove panel moves. Every change is filmed frame by frame with animations on.
+#
+# What a user does: presses Shift+Q and the panel grows out of the Groove chip (check 1); moves Swing and the outlines
+# travel (check 2); presses Right twice and the rows of the tabs cross-fade (check 3); switches Preview sound off;
+# Return applies and the notes glide while the panel shrinks away (check 4); Cmd+Z glides them back; Esc closes the panel.
+motion: true
+record: true
+settings:
+  timelineSnap: 5 # Snap::Eighth
+save_project: "piano roll groove motion"
+steps:
+  - openProject: {path: "${FIXTURES}/groove-keys.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - wait: {settleMs: 900}
+  - slow_motion: {factor: 2}
+  - glide: {name: panel-opens, frames: 48, crop: {x: 440, y: 70, w: 1160, h: 330}, do: {key: {keys: "shift+q", target: timelinePianoRoll}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: opened}
+  # 64 frames where the pointer clicks: the control's hover tip starts to fade in part way through the glide.
+  - glide: {name: swing-moves, frames: 64, crop: {x: 440, y: 70, w: 1160, h: 330}, do: {click: {id: grooveAmount, x: 100}}}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 900}
+  - mark: {check: 2, name: swing}
+  - glide: {name: to-drift, frames: 48, crop: {x: 440, y: 70, w: 1160, h: 330}, do: {key: {keys: right, target: grooveMode}}}
+  - wait: {settleMs: 600}
+  - glide: {name: to-feel, frames: 48, crop: {x: 440, y: 70, w: 1160, h: 330}, do: {key: {keys: right, target: grooveMode}}}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 900}
+  - mark: {check: 3, name: tabs}
+  - glide: {name: sound-off, frames: 64, crop: {x: 440, y: 70, w: 1160, h: 330}, do: {click: {id: groovePreviewSound}}}
+  - wait: {settleMs: 600}
+  - glide: {name: applies, frames: 48, crop: {x: 440, y: 70, w: 1160, h: 330}, do: {key: {keys: return, target: grooveMode}}}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
+  - mark: {check: 4, name: applied}
+  - glide: {name: undo, frames: 48, crop: {x: 440, y: 70, w: 1160, h: 330}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - key: {keys: "shift+q", target: timelinePianoRoll}
+  - wait: {settleMs: 900}
+  - glide: {name: escape-closes, frames: 48, crop: {x: 440, y: 70, w: 1160, h: 330}, do: {key: {keys: escape}}}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, trying: false, clipLoop: false, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}

@@ -74,6 +74,8 @@ juce::KeyPress plain(juce::juce_wchar c) { return juce::KeyPress(c, juce::Modifi
 TEST(TimelineTrackHeaderMonitorTest, OnlyAudioTracksShowTheButtonAndMsrLineUpOnEveryRow) {
     MonitorHeader audio;
     MonitorHeader midi(TrackKind::Midi);
+    midi.doc.addTrack(TrackKind::Audio, "Other"); // one project: every row keeps the Monitor slot
+    midi.header->refreshFromDoc();
     EXPECT_TRUE(audio.header->getMonitorButton().isVisible());
     EXPECT_FALSE(midi.header->getMonitorButton().isVisible());
     EXPECT_EQ(audio.header->getArmButton().getX(), midi.header->getArmButton().getX())

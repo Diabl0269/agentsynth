@@ -2,6 +2,7 @@
 #include "AIChatTitleBar.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
+#include "UI/Layout/PopupHost.h"
 
 namespace synth {
 
@@ -44,7 +45,9 @@ void AIChatComponent::showKnowledgeCard() {
     synth::ui::PopoverOptions options;
     options.trigger = &titleBar->knowledgeButton();
     synth::ui::KnowledgeCard* raw = nullptr;
-    knowledge_->slot.open(
+    if (knowledge_->slot == nullptr)
+        knowledge_->slot = std::make_shared<synth::ui::PopoverSlot>();
+    knowledge_->slot->open(
         [this, &raw] {
             auto card = std::make_unique<synth::ui::KnowledgeCard>(knowledge_->store);
             raw = card.get();
@@ -69,8 +72,14 @@ void AIChatComponent::showKnowledgeCard() {
     }
 }
 
+void AIChatComponent::KnowledgeParts::closeCard() {
+    if (slot != nullptr)
+        slot->close();
+}
+
 synth::ui::KnowledgeCard* AIChatComponent::getKnowledgeCardForTesting() const {
-    return dynamic_cast<synth::ui::KnowledgeCard*>(knowledge_->slot.content());
+    auto* content = knowledge_->slot != nullptr ? knowledge_->slot->content() : nullptr;
+    return dynamic_cast<synth::ui::KnowledgeCard*>(content);
 }
 
 synth::ui::IconButton& AIChatComponent::getKnowledgeButtonForTesting() { return titleBar->knowledgeButton(); }

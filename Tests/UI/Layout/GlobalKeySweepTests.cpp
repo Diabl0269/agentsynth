@@ -99,16 +99,8 @@ protected:
         synth::test::flushMessageQueue();
     }
 
-    // The key of `actionId` as the keyboard sends it: a printable key carries its character, as a real one does.
     juce::KeyPress keyOf(const juce::String& actionId) {
-        const auto binding = mc_->getShortcutManager().getBinding(actionId);
-        const auto mods = binding.getModifiers();
-        juce::juce_wchar text = 0;
-        const int code = binding.getKeyCode();
-        if (!mods.isCommandDown() && !mods.isCtrlDown() && !mods.isAltDown() && code >= 32 && code <= 126)
-            text = mods.isShiftDown() ? 0
-                                      : (juce::juce_wchar)juce::CharacterFunctions::toLowerCase((juce::juce_wchar)code);
-        return juce::KeyPress(code, mods, text);
+        return asTyped(mc_->getShortcutManager().getBinding(actionId));
     }
 
     Probe toolProbe(EditTool tool) {

@@ -75,6 +75,14 @@ public:
     void setEqModule(ParametricEQModule* eq, juce::AudioProcessorGraph* graph = nullptr,
                      juce::AudioProcessorGraph::NodeID nodeId = {});
 
+    /** Draws the curve as a thin line over a middle line, 6 dB to either edge, with no band count: a picture for a
+     *  list row. */
+    void setLineStyle(bool on) { lineStyle_ = on; }
+    /** setEqModule() with no graph, for a caller that keeps the module alive itself; null unbinds. */
+    void setEqProcessor(juce::AudioProcessor* eq);
+    /** Line style only: the accent marks the EQ being edited. */
+    void setCurrent(bool current, bool animate);
+
     // Undo/redo glide (EqBandGlide.h; docs/layout/undo-glide.md).
     void setUndoManager(AppUndoManager* manager) noexcept { undo_ = manager; }
     KeyedTween<juce::Point<float>>& getBandGlideForTest() noexcept;
@@ -136,6 +144,7 @@ private:
     void refreshSolo();
 
     void paintBadge(juce::Graphics& g) const;
+    void paintLine(juce::Graphics& g) const;
     void detachListeners();
     void recompute();
     void syncFromModule(bool restored);
@@ -155,6 +164,8 @@ private:
     std::vector<float> cachedMagnitudesDb_;
     bool cachedBypassed_ = false;
     FadeAmount dim_{*this};
+    bool lineStyle_ = false;
+    FadeAmount current_{*this};
     int bandCount_ = 0;
     bool curveFlat_ = true;
     int soloBand_ = -1;

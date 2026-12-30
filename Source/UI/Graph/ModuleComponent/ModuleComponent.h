@@ -45,6 +45,7 @@ class ZoomFrozenCachedImage; // Forward declaration — see ZoomFrozenCachedImag
 class CardControlGestures;   // Forward declaration — see UI/Graph/CardWidgets/CardControlGestures.h
 struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorGeometry.h
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
+class EQCardCompare;         // Forward declaration — see ModuleComponentEQCompare.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
 class MotionFramePump;       // Forward declaration — see UI/Layout/MotionFramePump.h
 class PlayheadFollower;      // Forward declaration — see UI/ModuleViews/CurveEditor/PlayheadFollower.h
@@ -111,6 +112,7 @@ public:
     synth::cardbody::BodyGeometry bodyGeometry() const;
     juce::Rectangle<int> freePlaceArea(); ///< Below title and jacks: where a lane control may be placed freely.
     juce::AudioProcessorGraph::NodeID getNodeId() const { return nodeId; }
+    synth::ui::EQCardCompare* getEqCompareForTest() const { return eqCompare_.get(); }
 
     // Detach from the processor before a graph rebuild: drops listeners and attachments, stops the timer.
     void detachFromProcessor();
@@ -585,6 +587,7 @@ private:
     std::unique_ptr<juce::ToggleButton> freqResponseToggle;
     std::unique_ptr<EQCurveComponent> eqCurveComponent;
     class EqBandRow;
+    std::unique_ptr<synth::ui::EQCardCompare> eqCompare_; // Parametric EQ only; holds on to the curve
     std::unique_ptr<EqBandRow> eqBand_;
     std::unique_ptr<juce::ToggleButton> spectrumToggle;
     // The Show Scope / Show Response panels fade with their height (ModuleComponentCardView.cpp); declared after them.
@@ -596,9 +599,7 @@ private:
     std::unique_ptr<synth::CardHeightGlide> heightGlide_; // the Macros bank's height, drawn gliding to its count
     std::unique_ptr<DualIOJackGlide> dualIOGlide_;        // the jacks a Dual I/O change moves, drawn gliding
     friend class DualIOJackGlide;
-    // Pop-out EQ editor: it self-deletes, so a SafePointer, closed in detachFromProcessor() (it references the module).
     std::unique_ptr<juce::ToggleButton> eqPopOutButton; // a synth::ui::CardIconToggle (Open EQ Window)
-    juce::Component::SafePointer<juce::DialogWindow> eqWindow;
     // Hosted Plugin only: fires owner.onOpenPluginEditorRequested, routed to MainComponent's
     // HostedPluginWindowManager. Enabled only while the module reports hasInstance() — refreshed
     // each timerCallback() tick, since an async load can flip that at any moment.
@@ -635,12 +636,7 @@ private:
     std::unique_ptr<synth::ui::NoteLengthBox> lfoGridCombo;          // the snap grid of the custom wave editor
     std::unique_ptr<juce::TextButton> lfoShapesButton;
     std::unique_ptr<juce::TextButton> lfoToolsButton;
-    synth::CardBlockFade lfoFade_;      // editor + toolbar, fading with their height
-    bool lfoCurveGestureActive = false; // mirrors envelopeCurveGestureActive, for the wave graph
-    juce::var lfoWaveBefore;            // getExtraState() at onGestureStart, for the undo bracket
-    int lfoLastSeenWaveGeneration = 0;  // last generation this card wrote or resynced from
-    synth::ui::RestoreWatch lfoRestoreWatch_;
-    int lfoEditedShape_ = 0; // the shape the curve editor shows: the one nearest the morph cursor
+    synth::CardBlockFade lfoFade_; // editor + toolbar, fading with their height
 
     std::unique_ptr<WavetableDisplayComponent> wavetableDisplay;
     std::unique_ptr<juce::TextButton> loadWavetableButton;
@@ -851,7 +847,7 @@ public:
     juce::DialogWindow* openShapesWindow(int shapeIndex = 0);
 
     // ---- Parametric EQ card ----
-    /** Opens the pop-out EQ editor, or raises it when it is already open (the mixer's EQ key calls it too). */
+    /** Shows this EQ in the All EQs window (synth::ui::AllEqsHost). */
     void openEqWindow();
     /** The button that opens this card's editor window now; null when the card offers none. */
     juce::Button* cardEditorButton() const;
@@ -969,13 +965,11 @@ private:
     bool showCurveMenuFor(juce::Component& focused); // Shift+F10 on the LFO or envelope curve
 
     // --- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ---
-    void createLfoCardControls();                    // toolbar + Free-mode curve editor; LFO only
-    void wireLfoGestureCallbacks();                  // undo bracket, mirrors wireEnvelopeGestureCallbacks
-    void writeLfoWaveFromCurve();                    // forward sync: graph -> module
-    void syncLfoCurveFromModule(bool glide = false); // reverse sync: module -> graph (no-op mid-gesture)
-    void syncLfoCustomSectionVisibility();           // show/hide + fill baseline + relayout; message thread only
+    void createLfoCardControls();          // toolbar + Free-mode curve editor; LFO only
+    bool lfoShowsBlend() const;            // the curve is the read-only blend, not one shape
+    void syncLfoShapeButtons();            // greys Shapes and Tools on the blend
+    void syncLfoCustomSectionVisibility(); // show/hide + fill baseline + relayout; message thread only
     void showLfoWaveContextMenu(synth::ui::CurveHitResult hit);
-    void updateLfoWavePlayhead(); // gated 15 Hz tick: follows the edited shape, then the marker
     int layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply); // no-op if hidden
 
     // Apply SVG icons to bypass/mute/delete DrawableButtons from the active LnF.

@@ -3,10 +3,6 @@
 
 namespace synth::ui {
 
-juce::String compareButtonText(int ticked) {
-    return ticked > 0 ? "Compare " + juce::String(ticked) : juce::String("Compare");
-}
-
 juce::String compareLabelText(const juce::StringArray& names, float frequencyHz) {
     auto who = names[0];
     if (names.size() > 1)

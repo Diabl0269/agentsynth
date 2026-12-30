@@ -8,6 +8,7 @@
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "AudioEngine/SidechainConnections.h"
 #include "AudioEngine/StereoDownMix.h"
+#include "AudioEngine/TimelineAudition.h"
 #include "Mixer/SoloAudibleSet.h"
 #include "Modules/ChannelStripModule.h"
 #include "Timeline/AutomationBinding.h"
@@ -43,9 +44,12 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
     const double beatsPerBar = static_cast<double>(requested.timeSigNumerator) * 4.0 /
                                static_cast<double>(std::max(1, requested.timeSigDenominator));
     drumKitTracks_ = synth::tracksPlayingDrumKits(mainProcessorGraph);
-    auto snapshot = synth::TimelineSnapshot::buildFrom(
-        doc, beatsPerBar > 0.0 ? beatsPerBar : 4.0, [this] { return getAudioInputInfo(); }, &transport.getTempoMap(),
-        [this](const juce::String& uuid) { return drumKitTracks_.count(uuid) != 0; });
+    const auto build = [this, beatsPerBar](const synth::TimelineDoc& played) {
+        return synth::TimelineSnapshot::buildFrom(
+            played, beatsPerBar > 0.0 ? beatsPerBar : 4.0, [this] { return getAudioInputInfo(); },
+            &transport.getTempoMap(), [this](const juce::String& uuid) { return drumKitTracks_.count(uuid) != 0; });
+    };
+    auto snapshot = synth::snapshotWithAudition(build(doc), doc, timelineAudition_, build);
 
     // The snapshot's address is stable across the move into publish() (unique_ptr moves the
     // pointer, not the object), so the binding table can point at it before it is handed over.

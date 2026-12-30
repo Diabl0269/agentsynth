@@ -7,6 +7,7 @@
 #include "../../Timeline/TakeFileTestHelpers.h"
 #include "AI/AIProvider.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/TimelineAudition.h"
 #include "MainComponent/MainComponent.h"
 #include "MainComponent/MainComponentRenderToAudio.h"
 #include "Mixer/FreezeChain.h"
@@ -814,4 +815,26 @@ TEST_F(RenderToAudioTest, TheFirstSaveTakesAFrozenTracksAudioIntoTheProject) {
     const auto adopted = doc.getTrack(lead)->freeze.assetRef;
     EXPECT_TRUE(adopted.startsWith("Audio/")) << adopted;
     EXPECT_TRUE(bundleDir.getChildFile(adopted).existsAsFile()) << adopted;
+}
+
+// A change being tried out in a clip editor's panel (docs/architecture/timeline.md#trying-an-edit-out) is never
+// printed.
+TEST_F(RenderToAudioTest, AFreezeHoldsTheClipsOwnNotesWhileAChangeIsTriedOut) {
+    const auto track = addLead();
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    const auto second = mc->getTimelineDoc().getTrack(track)->clips.front().notes.back().id;
+    const auto later = std::make_shared<const synth::TimelineEdit>(
+        [second](synth::TimelineDoc& doc) { doc.moveNote(second, 6.0, 67); });
+    mc->getTimelinePanel().getPianoRoll().onTryEdit(later);
+    ASSERT_DOUBLE_EQ(mc->getAudioEngine().getTimelineSnapshots().beginAudioBlock().notes.back().startBeat, 6.0);
+    ASSERT_TRUE(freeze(track));
+    const auto& frozen = mc->getTimelineDoc().getTrack(track)->freeze;
+    ASSERT_TRUE(frozen.active());
+    const auto wav = readTakeWav(bundleDir.getChildFile(frozen.assetRef));
+    const auto loudestAt = [&](double beat) {
+        const double samplesPerBeat = wav.sampleRate * 60.0 / frozen.bpm;
+        return wav.audio.getMagnitude(0, (int)((beat - frozen.startBeat) * samplesPerBeat), (int)samplesPerBeat);
+    };
+    EXPECT_GT(loudestAt(4.5), 0.01f) << "the second note is where the clip has it";
+    EXPECT_LT(loudestAt(7.0), 0.1f * loudestAt(4.5)) << "and not where it was tried out";
 }

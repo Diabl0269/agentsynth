@@ -347,6 +347,7 @@ private:
         double endBeat = 0.0;
         double startBeat = 0.0;
         int velocity = 100;
+        std::uint32_t noteSeed = 0; // NoteEvent::rollSeed: the document note it came from
     };
 
     // The snapshot track bound to THIS node: a MIDI track whose bindingUuid equals our node uuid.
@@ -464,7 +465,8 @@ private:
             const int pitch = juce::jlimit(0, 127, note.pitch);
             const int velocity = juce::jlimit(1, 127, note.velocity);
 
-            if (!pushActive({pitch, channel, note.endBeat, note.startBeat, velocity}))
+            releaseEarlierStart(note, pitch, channel, offset, midiMessages);
+            if (!pushActive({pitch, channel, note.endBeat, note.startBeat, velocity, note.rollSeed}))
                 continue; // overflow: drop the note-on so we never owe an off we can't track
 
             midiMessages.addEvent(juce::MidiMessage::noteOn(channel, pitch, (juce::uint8)velocity), offset);
@@ -477,6 +479,20 @@ private:
                 midiMessages.addEvent(juce::MidiMessage::noteOff(channel, pitch), offOffset);
                 removeActiveAt(numActive_ - 1);
             }
+        }
+    }
+
+    // A note already sounding whose start has moved later (an edit, or one being tried out) starts again: the first
+    // start is let go here, or its old note-off would cut the second short.
+    void releaseEarlierStart(const synth::TimelineSnapshot::NoteEvent& note, int pitch, int channel, int offset,
+                             juce::MidiBuffer& midiMessages) {
+        for (int i = numActive_ - 1; i >= 0; --i) {
+            const ActiveNote& held = active_[i];
+            if (isAuditionNote(held) || held.noteSeed != note.rollSeed || held.pitch != pitch ||
+                held.channel != channel || !(held.endBeat > note.startBeat))
+                continue;
+            midiMessages.addEvent(juce::MidiMessage::noteOff(channel, pitch), offset);
+            removeActiveAt(i);
         }
     }
 

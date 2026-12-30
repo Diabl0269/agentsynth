@@ -161,8 +161,9 @@ PreferencesSettingsTab::AgentKeyRowFades PreferencesSettingsTab::fadeAgentKeyRow
 }
 
 void PreferencesSettingsTab::layoutAgentKeyRows(int& y, int contentWidth, int left, const AgentKeyRowFades& rows) {
+    if (rows.lifetime || rows.buttons)
+        addAiGroupLine(dividerBounds, y, contentWidth, left);
     if (rows.lifetime) {
-        y += 6;
         juce::Rectangle<int> row(left, y, contentWidth - left, 24);
         agentKeyLabel.setBounds(row.removeFromLeft(64));
         agentKeyLifetimeCombo.setBounds(row.removeFromLeft(130));
@@ -175,7 +176,7 @@ void PreferencesSettingsTab::layoutAgentKeyRows(int& y, int contentWidth, int le
         y += 24;
     }
     if (rows.buttons) {
-        y += 6;
+        y += rows.lifetime ? 6 : 0;
         juce::Rectangle<int> row(left, y, contentWidth - left, 24);
         agentSetupCombo.setBounds(row.removeFromLeft(juce::jmin(260, row.getWidth() - 200)));
         row.removeFromLeft(8);

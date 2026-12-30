@@ -6,6 +6,7 @@
 #include "AIChatTitleBar.h"
 #include "AddContextButton.h"
 #include "ChatAtNames.h"
+#include "ChatChipList.h"
 #include "ChatFieldDrop.h"
 #include "ChatNameLinks.h"
 #include "TestMode/TestModeStateProvider.h"
@@ -37,10 +38,6 @@ void replaceKind(std::vector<selectionctx::Part>& parts, const selectionctx::Par
                 parts.end());
     parts.push_back(part);
 }
-// A pinned card goes by its own name: "Selected:" is the live selection's word.
-juce::String pinText(const selectionctx::Part& part) {
-    return part.kind == selectionctx::Kind::cards ? "Card: " + part.full : selectionctx::chipText(part);
-}
 } // namespace
 
 AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
@@ -51,6 +48,8 @@ AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
     chat.addChildComponent(*chipRow);
     chipRow->onLayoutChanged = [this] { chat.resized(); };
     chipRow->onRemove = [this](int index) { remove(index); };
+    chipRow->onOpen = [this](int index) { openList(index); };
+    chipRow->onMore = [this] { openList(-1); };
     chipRow->onLit = [this](int index) { relight(index); };
     addContext = std::make_unique<AddContextButton>();
     chat.addAndMakeVisible(*addContext);
@@ -58,6 +57,9 @@ AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
     installFieldContext();
     synth::testmode::setStateProvider(*chipRow, [this](juce::DynamicObject& into) {
         into.setProperty("chips", (int)shown_.parts.size());
+        into.setProperty("chipCount", chipRow->count());
+        into.setProperty("listOpen", list() != nullptr);
+        into.setProperty("listTexts", list() != nullptr ? list()->texts() : juce::String());
         into.setProperty("chipTexts", chipTexts());
         into.setProperty("live", selectionctx::sentLine(live_));
         into.setProperty("hidden", shown_.empty() && !live_.empty());
@@ -72,7 +74,15 @@ AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
     });
 }
 
-AIChatComponent::SelectionChips::~SelectionChips() { stopTimer(); }
+AIChatComponent::SelectionChips::~SelectionChips() {
+    stopTimer();
+    if (auto* open = list()) {
+        open->onRemove = nullptr;
+        open->onRemoveAll = nullptr;
+        open->onLit = nullptr;
+        closeList();
+    }
+}
 
 void AIChatComponent::SelectionChips::refreshTooltips() {
     sync();
@@ -101,6 +111,7 @@ void AIChatComponent::SelectionChips::syncTimer() {
         }
     } else {
         stopTimer();
+        closeList();
     }
 }
 
@@ -162,61 +173,18 @@ void AIChatComponent::SelectionChips::sync() {
     }
     // Same kinds with other names change the chips' words in place: a chip never blinks empty while the selection
     // moves, and one holding the keys keeps them.
+    groups_ = chipgroups::group(shown_.parts, from_);
     chipRow->setEntries(entries());
     // A lit pin whose chip left unlights: nothing else will say so.
-    if (litPin_ && std::none_of(pinsShown_.begin(), pinsShown_.end(), [this](const auto& pin) {
-            return selectionctx::keyOf(pin) == selectionctx::keyOf(*litPin_);
-        }))
-        relight(-1);
+    auto still = litPins_;
+    std::erase_if(still, [this](const auto& lit) {
+        return std::none_of(pinsShown_.begin(), pinsShown_.end(),
+                            [&](const auto& pin) { return selectionctx::keyOf(pin) == selectionctx::keyOf(lit); });
+    });
+    if (still.size() != litPins_.size())
+        lightPins(std::move(still));
     chat.resized();
-}
-
-std::vector<ChatChipRow::Entry> AIChatComponent::SelectionChips::entries() const {
-    using Kind = selectionctx::Kind;
-    const auto key = chat.titleBar != nullptr ? chat.titleBar->askSelectionKeyText() : juce::String();
-    const juce::String back = key.isNotEmpty() ? " (" + key + " takes it off or back)" : juce::String();
-    const bool keep = keepsPins();
-    std::vector<ChatChipRow::Entry> out;
-    for (size_t i = 0; i < shown_.parts.size(); ++i) {
-        const auto& part = shown_.parts[i];
-        if (from_[i] == Source::point) {
-            ChatChipRow::Entry entry{part.full,
-                                     "Point " + juce::String(part.number) + ": " + part.full,
-                                     selectionctx::fullText(part) +
-                                         ". Goes with your next message; Backspace removes it. Hover to light it in "
-                                         "the project",
-                                     part.number,
-                                     {},
-                                     /*always=*/true};
-            entry.key = "point:" + juce::String(part.number);
-            out.push_back(std::move(entry));
-            continue;
-        }
-        if (from_[i] == Source::pin) {
-            const auto text = pinText(part);
-            const auto about = selectionctx::isAdded(part.kind) ? selectionctx::fullText(part) : text;
-            ChatChipRow::Entry entry{text, "Pinned: " + text,
-                                     about + (keep ? ". Stays in the chat until you remove it; Backspace removes it"
-                                                   : ". Goes with your next message; Backspace removes it"),
-                                     0, selectionctx::chipShortText(part)};
-            entry.key = selectionctx::keyOf(part);
-            entry.style = ChatChipRow::Style::pinned;
-            out.push_back(std::move(entry));
-            continue;
-        }
-        const auto words = part.kind == Kind::bars     ? "bars " + part.full.upToFirstOccurrenceOf(" on ", false, false)
-                           : part.kind == Kind::marker ? "marker " + part.full
-                                                       : part.full;
-        const auto text = "Selected: " + words;
-        ChatChipRow::Entry entry{
-            text, text, selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it" + back, 0,
-            selectionctx::chipShortText(part)};
-        entry.key = "live:" + juce::String((int)part.kind);
-        entry.pinKey = part.items.size() == 1 ? selectionctx::keyOf(part.items.front()) : selectionctx::keyOf(part);
-        entry.style = ChatChipRow::Style::selected;
-        out.push_back(std::move(entry));
-    }
-    return out;
+    refreshList();
 }
 
 // Taken off a pin, a thing that is still selected does not come back as a dashed chip in its place.
@@ -227,31 +195,6 @@ void AIChatComponent::SelectionChips::unpin(const selectionctx::Part& pin) {
     keyAdded_.removeString(key);
     if (keyPin_ && selectionctx::keyOf(*keyPin_) == key)
         keyPin_.reset();
-}
-
-void AIChatComponent::SelectionChips::remove(int index) {
-    if (index < 0 || index >= (int)shown_.parts.size())
-        return;
-    const bool hadKeys = chipRow->hasKeyboardFocus(true);
-    const auto removed = shown_.parts[(size_t)index];
-    const auto source = from_[(size_t)index];
-    if (source == Source::point) {
-        removePoint(removed.number);
-        if (points.removed)
-            points.removed(removed.number);
-        if (hadKeys)
-            focusAfterRemoval(ChipGroup::selection, index);
-        return;
-    }
-    if (source == Source::pin)
-        unpin(removed);
-    else
-        for (const auto& part : live_.parts) // the raw part: the chip may show only the unpinned rest of it
-            if (part.kind == removed.kind)
-                replaceKind(hidden_, part);
-    sync();
-    if (hadKeys)
-        focusAfterRemoval(ChipGroup::selection, index);
 }
 
 void AIChatComponent::SelectionChips::askAbout(const std::vector<selectionctx::Part>& add) {
@@ -445,34 +388,6 @@ juce::String AIChatComponent::SelectionChips::pointTexts() const {
     return all.joinIntoString("|");
 }
 
-// The chip under the pointer or holding the keys lights its part in the project: a point's box, or what a pin names.
-void AIChatComponent::SelectionChips::relight(int index) {
-    const bool valid = index >= 0 && index < (int)shown_.parts.size();
-    const int number = valid && from_[(size_t)index] == Source::point ? shown_.parts[(size_t)index].number : 0;
-    if (number != litPoint_) {
-        const int before = litPoint_;
-        litPoint_ = number;
-        if (points.lit) {
-            if (before > 0)
-                points.lit(before, false);
-            if (number > 0)
-                points.lit(number, true);
-        }
-    }
-    const auto pin = valid && from_[(size_t)index] == Source::pin
-                         ? std::optional<selectionctx::Part>(shown_.parts[(size_t)index])
-                         : std::nullopt;
-    if (pin == litPin_)
-        return;
-    const auto before = std::exchange(litPin_, pin);
-    if (pins.hooks.light) {
-        if (before)
-            pins.hooks.light(*before, false);
-        if (pin)
-            pins.hooks.light(*pin, true);
-    }
-}
-
 void AIChatComponent::SelectionChips::placeAddContext(juce::Rectangle<int>& row) {
     constexpr int kSendRowHeight = 40; // the row's resting height: the button sits centred on its bottom line
     constexpr int kGap = 4;
@@ -565,13 +480,6 @@ juce::String AIChatComponent::SelectionChips::addedTexts() const {
     for (const auto& part : pinsShown_)
         if (selectionctx::isAdded(part.kind))
             all.add(selectionctx::chipText(part));
-    return all.joinIntoString("|");
-}
-
-juce::String AIChatComponent::SelectionChips::pinTexts() const {
-    juce::StringArray all;
-    for (const auto& part : pinsShown_)
-        all.add(pinText(part));
     return all.joinIntoString("|");
 }
 

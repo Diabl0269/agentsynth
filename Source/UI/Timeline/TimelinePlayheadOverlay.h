@@ -44,6 +44,10 @@
 //
 // Headless-safe: paint() dynamic_cast<AppLookAndFeel*>s and falls back to a literal colour, and no
 // path here needs a peer, a device or a message loop.
+namespace synth {
+class TimelineDoc;
+}
+
 namespace synth::ui {
 
 struct TimelineViewState;
@@ -57,6 +61,11 @@ struct ClipLoopHooks {
     std::function<double()> clipPreviewBeat;
     /** Stops a playing song for Play clip; false when the song is not playing or no stop was asked. */
     std::function<bool()> onStopSongForClipPreview;
+    /** Plays the timeline with this change in it while the pointer lives, the document untouched; null plays the
+     * document as it is (AudioEngine/TimelineAudition.h). Heard from the call on. */
+    std::function<void(std::shared_ptr<const std::function<void(synth::TimelineDoc&)>> edit)> onTryEdit;
+    /** Why the open clip makes no sound now ("Track is muted, ..."); empty when it does. */
+    std::function<juce::String()> whySilent;
     /** The loop started or stopped; the owner keeps the playhead's frames running while it plays. */
     std::function<void(bool playing)> onClipPreviewChanged;
 };

@@ -38,7 +38,7 @@ class ReorderFramePump;
  *  Keyboard: the map, then each dot, then the cursor are Tab stops. On a dot or the cursor an arrow moves it one
  *  step (Shift for a bigger one); held, it glides on, slowly at first and faster the longer it is held (two arrows
  *  move diagonally, Shift is faster). Return on a dot opens its menu (Edit first), Delete removes it and focuses the
- * next dot, F2 renames it, Shift+F10 opens its menu; Escape returns focus to the map. A key step or a whole hold is one
+ * cursor, F2 renames it, Shift+F10 opens its menu; Escape returns focus to the map. A key step or a whole hold is one
  * gesture bracket, like a drag.
  *
  *  Sliders: a thin Morph X slider hugs the bottom edge and a Morph Y slider the left edge, each with its thumb at
@@ -105,9 +105,9 @@ public:
     ~MorphMap() override;
 
     // ---------- content (message thread) ----------
-    /** Replaces the dots; the selection is clamped into the new list. With `glideMoved` (an undo or redo), a dot that
-     *  moved with the count unchanged is drawn gliding from where it was. A dot such a change brings back is selected
-     *  unless `keepSelection`. */
+    /** Replaces the dots; the same shape stays selected, or the cursor when that shape is gone. With `glideMoved` (an
+     *  undo or redo), a dot that moved with the count unchanged is drawn gliding from where it was, and a dot such a
+     *  change brings back is selected unless `keepSelection`. */
     void setDots(std::vector<Dot> dots, bool glideMoved = false, bool keepSelection = false);
     const std::vector<Dot>& getDots() const noexcept { return dots_; }
     void setCursor(float x, float y, bool glide = false);
@@ -175,12 +175,16 @@ public:
     void stepDepthMotionForTest(double ms);
     /** A map with no cursor (a shape list that is not morphed) hides the cursor and its Tab stop. */
     void setCursorVisible(bool visible);
-    /** -1 for none. Moving it only repaints; it reports nothing. */
+    /** -1 for none; a dot stops the cursor being the selection. Moving it only repaints; it reports nothing. */
     void setSelected(int index);
     int getSelected() const noexcept { return selected_; }
     /** The cursor (the dark main dot) is the thing the user is on: it was pressed, dragged or focused, and no dot has
-     *  been chosen since. Choosing a dot clears it. Reports through onCursorSelected. */
+     *  been chosen since. Choosing a dot clears it, and no dot is selected while it holds. Reports through
+     *  onCursorSelected. */
     bool isCursorSelected() const noexcept { return cursorSelected_; }
+    void selectCursor();
+    /** Chooses dot `index` as a click on it does, reporting it. */
+    void select(int index);
     /** Draws each dot's name beside it (the large map). */
     void setShowLabels(bool show);
 
@@ -408,7 +412,6 @@ private:
     float stripReach() const;
     juce::Rectangle<int> menuAreaAt(juce::Point<float> localCentre, float reach) const;
     void endRename(bool commit);
-    void select(int index);
     void takeFocus(juce::Component& target);
     void deleteDotAndRefocus(int index);
     bool insertAfterDot(int index);
@@ -459,7 +462,8 @@ private:
     void keepStack(const std::vector<Dot>& before);
     bool menuFromKeyboard_ = false;
     bool cursorSelected_ = false;
-    void setCursorSelected(bool on);
+    bool followSelectedShape(const std::vector<Dot>& before, bool restored);
+    juce::Component& selectionStop();
     std::vector<StripModulation> stripModulation_[6]; // X, Y, Z, Morph 4..6
 
     bool depthOn_ = false;

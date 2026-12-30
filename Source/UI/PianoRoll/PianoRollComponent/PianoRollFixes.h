@@ -14,6 +14,7 @@
 namespace synth::ui {
 
 class PopoverSlot;
+class SoundPreview;
 
 class PianoRollFixes final : private juce::Timer {
 public:
@@ -60,6 +61,21 @@ public:
     bool showAmountPanel();
     juce::Component* amountPanel() const;
 
+    /** Hearing a change before it is made, for the panel that is open (this one's or the Groove panel). */
+    SoundPreview& sound() const noexcept { return *sound_; }
+    void closeAmountPanel();
+    void beginSound(std::function<void(synth::TimelineDoc&)> edit);
+    /** The saved Preview sound switch; setting it changes what an open panel plays at once. */
+    bool isPreviewSoundOn() const;
+    void setPreviewSoundOn(bool on);
+    juce::String whySilent() const;
+
+    /** What a key or chip had to have and did not: notes in the clip; notes and a chosen grid; notes and a key. */
+    enum class Needs { Notes, Grid, Key };
+    /** Shows a short note in the roll; `sayWhyNothingHappened` picks the words and is silent with no clip open. */
+    void say(const juce::String& text);
+    void sayWhyNothingHappened(Needs needs);
+
     void paintGhosts(juce::Graphics& g);
     void paintNote(juce::Graphics& g) { note_.paint(g); }
     juce::String noteText() const { return note_.isShown() ? note_.getText() : juce::String(); }
@@ -78,13 +94,16 @@ private:
     synth::clipfix::Plan planForButton(ButtonId id) const;
     void refreshKeys(const synth::Clip& open);
     void focusFirstLit();
-    void say(const juce::String& text);
+    void closePanels();
     void timerCallback() override; // one shot: the note fades
 
     PianoRollComponent& roll_;
     FixLights lights_;
     PointValueBubble note_;
     std::unique_ptr<PopoverSlot> amountPopover_;
+    std::unique_ptr<SoundPreview> sound_;
+    std::int64_t soundOnDoc_ = 0;    // TimelineDoc::getReplaceCount() when the open panel's preview began
+    bool soundOnWithoutFile_ = true; // the switch while there is no settings file
     bool offering_ = false;
     bool functionsOnly_ = false;
     bool keysWanted_ = false; // the clip had no key at some point of this offer

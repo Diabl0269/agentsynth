@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AI/SongSteps/SongSteps.h"
 #include "Transport/TempoMap.h"
 #include <array>
 
@@ -50,9 +51,6 @@ struct Request {
     bool song = false;            // the plan builds a whole song
     double songBeats = 0.0;       // the song's length; 0 = read from the plan's clips
 };
-
-/** What one line under the row says happens to the person's project. */
-enum class Effect { added, removed, changed };
 
 struct Line {
     Effect effect = Effect::changed;

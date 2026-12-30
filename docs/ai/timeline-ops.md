@@ -354,9 +354,10 @@ Tests: `PlanPlacementTests.cpp`, `AIIntegrationServicePlacementTests.cpp`.
 ### One bad detail does not sink the plan
 
 A plan whose tracks and notes are fine loses only the detail that is wrong, and says so
-(`ProjectEditResult::notes`, plain words; the chat's plan card shows one line, e.g. "1 detail skipped: an
-automation lane on a setting the Filter doesn't have", with every note in its tooltip). In `readPlan` and phase 3
-of `runPlan`:
+(`ProjectEditResult::notes`, plain words; the chat's plan card puts each on the row it affects or, for a dropped
+curve, on its "Not done" line, and Show details names every one: see [chat-component](chat-component.md)). Each
+timeline op also reports one effect for the card (`TimelineOpsResult::effects`, `TimelineOpsEffects.cpp`: added,
+removed or changed, a kind, a part and a detail). In `readPlan` and phase 3 of `runPlan`:
 
 - **Skipped:** a `writeLane` that names its node wrongly (neither or both of `nodeUuid` / `nodeId`, a `nodeId`
   the response never creates or that clashed, a node the patch removed again, a `nodeUuid` no module has) or

@@ -203,6 +203,7 @@ TEST(PerNoteBar, AnAdapterWithoutPerNoteShowsNoBar) {
         int getMaxShapes() const override { return 8; }
         std::optional<curvegrid::AxisGuides> getAxisGuides() const override { return std::nullopt; }
         ShapeItem makeShapeAt(float x, float y) const override { return {"new", {}, {x, y}}; }
+        synth::LfoCustomWave blendCurveAt(const ShapeCursor&) const override { return {}; }
         juce::String getWindowTitle() const override { return "Shapes"; }
     };
     ShapeListEditor editor(std::make_shared<Plain>(), 0);

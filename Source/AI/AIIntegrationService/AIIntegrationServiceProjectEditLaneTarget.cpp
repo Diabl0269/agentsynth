@@ -336,8 +336,10 @@ void repairOrphanLanes(juce::DynamicObject& root, const std::set<juce::uint32>& 
     if (ops == nullptr)
         return;
     const Declared declared = readDeclared(root);
-    for (const auto& opVar : *ops) {
+    for (int i = 0; i < ops->size(); ++i) {
+        const auto& opVar = ops->getReference(i);
         auto* lane = opVar.getDynamicObject();
+        const size_t noted = out.notes.size();
         juce::uint32 id = 0;
         if (lane == nullptr || !isFilterSweepById(opVar) || !readPlanId(lane->getProperty("nodeId"), id) ||
             declared.ids.count(id) > 0 || liveIds.count(id) > 0)
@@ -345,6 +347,8 @@ void repairOrphanLanes(juce::DynamicObject& root, const std::set<juce::uint32>& 
         // No target leaves the lane as it was: readPlan then skips it with its own note.
         if (!aimAtDeclaredFilter(*lane, id, declared, out) && declared.filters.empty())
             aimAtDefaultFilter(*lane, id, declared, *ops, localSong, out);
+        if (out.notes.size() > noted)
+            out.notes.back().op = i;
     }
 }
 

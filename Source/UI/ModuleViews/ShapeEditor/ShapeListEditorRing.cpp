@@ -18,7 +18,7 @@ void ShapeListEditor::openRingMenu() {
     juce::PopupMenu menu;
     juce::Component::SafePointer<ShapeListEditor> safe(this);
     for (const auto helper : ringhelpers::kHelpers)
-        menu.addItem(ringhelpers::helperName(helper), !shapes_.empty(), false, [safe, helper] {
+        menu.addItem(ringhelpers::helperName(helper), selected_ >= 0, false, [safe, helper] {
             if (safe == nullptr)
                 return;
             if (helper == ringhelpers::Helper::stackHarmonics)
@@ -32,7 +32,7 @@ void ShapeListEditor::openRingMenu() {
 // Stack harmonics asks for its options in a small popover (root, how many, how much quieter, how wide) that starts on
 // the grid's root and the options last used, and applies them as one undo step.
 void ShapeListEditor::openStackPanel() {
-    if (pitchRows_ == nullptr || shapes_.empty())
+    if (pitchRows_ == nullptr || refuseWithoutShape())
         return;
     auto options = stackOptions_;
     options.rootHz = pitchRows_->rootHz();
@@ -46,7 +46,7 @@ void ShapeListEditor::openStackPanel() {
 }
 
 void ShapeListEditor::applyStackHarmonics(const ringhelpers::StackOptions& options) {
-    if (shapes_.empty())
+    if (refuseWithoutShape())
         return;
     stackOptions_ = options;
     const auto curve = ringhelpers::stackCurve(options);
@@ -57,7 +57,7 @@ void ShapeListEditor::applyStackHarmonics(const ringhelpers::StackOptions& optio
 // The root and key come from the grid rows even when the grid is set to another kind, so the peaks always land on
 // what the rows would show for Harmonics (root) and Notes (key).
 void ShapeListEditor::applyRingHelper(ringhelpers::Helper helper) {
-    if (pitchRows_ == nullptr || shapes_.empty())
+    if (pitchRows_ == nullptr || refuseWithoutShape())
         return;
     using ringhelpers::Helper;
     const auto key = pitchRows_->activeKey();

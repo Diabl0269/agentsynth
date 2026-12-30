@@ -1,22 +1,23 @@
-// PianoRollComponent — the Groove chip: quantise with swing, timing drift or another clip's feel. The class itself is
+// PianoRollComponent: the Groove chip: quantise with swing, timing drift or another clip's feel. The class itself is
 // declared in PianoRollComponent.h; the maths is Timeline/GrooveMath.h.
 //
-// A pick snaps the selected notes (every note when none is selected) and then applies the groove, as ONE undo step. The
-// maths is the same swing and humanise scale the drum machine's fields use; unlike those fields the result is written
-// into the notes, because the user asked for it here (the clip's own swing and humanise are never touched).
-// "Feel of another clip" opens a small panel under the chip (UI/PianoRoll/GrooveFeelPanel.h): which clip, what copying
-// it will do, an Amount, and dashed ghosts in the roll of where the notes will land. The preview and the edit call the
-// same grooveMoves(), so they cannot disagree.
+// The chip and Shift+Q open one panel under the chip (UI/PianoRoll/Groove/GroovePanel.h). While it is open the notes'
+// new places are drawn as dashed ghosts and played (UI/PianoRoll/SoundPreview.h), and nothing in the document changes.
+// Apply writes them as ONE undo step. All three use the one list GrooveState::moves, worked out once per change, so
+// what is seen, heard and applied cannot disagree; for drift that takes one random draw per note, made when the panel
+// opens. Unlike the drum machine's swing and humanise fields the result is written into the notes, because the user
+// asked for it here (the clip's own swing and humanise are never touched).
 
 #include "AppUndoManager.h"
 #include "PianoRollComponent.h"
+#include "PianoRollFixes.h"
 #include "PianoRollGrooveState.h"
 #include "PianoRollInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/GrooveMath.h"
 #include "UI/Layout/PopupHost.h"
-#include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/PianoRoll/NoteGlide.h"
+#include "UI/PianoRoll/SoundPreview.h"
 #include <algorithm>
 #include <cmath>
 
@@ -24,18 +25,13 @@ namespace synth::ui {
 
 using namespace synth::ui::detail;
 
-GrooveState::GrooveState()
-    : popover(std::make_unique<PopoverSlot>()) {}
+GrooveState::GrooveState(juce::Component& roll)
+    : popover(std::make_unique<PopoverSlot>())
+    , ghosts(roll) {}
 GrooveState::~GrooveState() = default;
-juce::Component* GrooveState::panel() const { return popover->content(); }
+GroovePanel* GrooveState::panel() const { return dynamic_cast<GroovePanel*>(popover->content()); }
 
 namespace {
-constexpr int kSwingBase = 1000; // menu ids: swing percent, drift percent, then the Feel panel
-constexpr int kDriftBase = 2000;
-constexpr int kFeelPanelId = 3000;
-constexpr int kSwingChoices[] = {20, 40, 60, 80, 100};
-constexpr int kDriftChoices[] = {25, 50, 100};
-
 struct FeelSource {
     synth::ClipId id;
     juce::String label;
@@ -80,11 +76,25 @@ juce::String describeFeel(const synth::Clip& clip) {
             (late >= 0.02 ? " and " : ", up to ") + percentText(early) + (late >= 0.02 ? " early" : " of a step early");
     return text;
 }
+
+void moveNotes(synth::TimelineDoc& doc, const NoteMoves& moves) {
+    for (const auto& [id, start] : moves)
+        if (const auto* note = doc.getNote(id))
+            doc.moveNote(id, start, note->pitch);
+}
 } // namespace
 
-std::vector<std::pair<synth::NoteId, double>> PianoRollComponent::grooveMoves(double swingPercent, double driftPercent,
-                                                                              synth::ClipId feelFrom,
-                                                                              double amountPercent, bool draw) {
+std::map<synth::NoteId, double> PianoRollComponent::drawDriftUnits() {
+    std::map<synth::NoteId, double> units;
+    if (const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr)
+        for (const auto& note : clip->notes)
+            units[note.id] = humanizeRandom_.nextDouble() * 2.0 - 1.0;
+    return units;
+}
+
+NoteMoves PianoRollComponent::grooveMoves(double swingPercent, double driftPercent, synth::ClipId feelFrom,
+                                          double amountPercent,
+                                          const std::map<synth::NoteId, double>& noteUnits) const {
     std::vector<std::pair<synth::NoteId, double>> moves;
     const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr;
     if (clip == nullptr)
@@ -110,7 +120,8 @@ std::vector<std::pair<synth::NoteId, double>> PianoRollComponent::grooveMoves(do
             continue;
         ids.push_back(id);
         starts.push_back(note->startBeat);
-        units.push_back(draw ? humanizeRandom_.nextDouble() * 2.0 - 1.0 : 0.0);
+        const auto unit = noteUnits.find(id);
+        units.push_back(unit != noteUnits.end() ? unit->second : 0.0);
     }
     // Every new start is worked out before the first note moves: a move can sync a linked clip.
     const auto grooved = synth::groove::groovedStarts(starts, clip->lengthBeats, settings, units);
@@ -124,136 +135,118 @@ bool PianoRollComponent::performGroove(double swingPercent, double driftPercent,
                                        double amountPercent) {
     if (!isQuantiseEnabled())
         return false;
-    const auto moves = grooveMoves(swingPercent, driftPercent, feelFrom, amountPercent, true);
-    auto mutate = [this, moves] {
-        for (const auto& [id, start] : moves)
-            if (const auto* note = doc_->getNote(id))
-                doc_->moveNote(id, start, note->pitch);
-    };
-    noteGlide_->arm();
-    if (undoManager_ != nullptr)
-        undoManager_->recordTimelineChange(*doc_, mutate);
-    else
-        mutate();
-    noteGlide_->settle(doc_->getClip(clipId_));
-    repaint();
+    const auto moves = grooveMoves(swingPercent, driftPercent, feelFrom, amountPercent, drawDriftUnits());
+    commitGlidingEdit([this, moves] { moveNotes(*doc_, moves); });
     return !moves.empty();
 }
 
-// Async (a mouse-down is still unwinding) and guarded by a SafePointer, since the roll can go away while it is open.
-void PianoRollComponent::showGrooveMenu() {
-    if (!isQuantiseEnabled())
-        return;
-    juce::PopupMenu menu;
-    juce::PopupMenu swing, drift;
-    // Swing and drift snap to the roll's grid first, so the menu says which grid that is (it used to hide it).
-    const auto gridName = synth::groove::divisionName(viewState_.divisionBeatsRaw(currentBeatsPerBar()));
-    if (!gridName.empty()) {
-        swing.addSectionHeader("On the " + gridName + " grid");
-        drift.addSectionHeader("On the " + gridName + " grid");
+namespace {
+// What the panel says about the clip and offers for it. `sources` are the clips behind GrooveOffer::sources.
+GrooveOffer offerFor(const synth::TimelineDoc& doc, const std::vector<FeelSource>& sources, const juce::String& grid,
+                     const PianoRollFixes& fixes) {
+    GrooveOffer offer;
+    offer.grid = grid;
+    for (const auto& source : sources) {
+        const auto* clip = doc.getClip(source.id);
+        offer.sources.push_back({source.label, clip != nullptr ? describeFeel(*clip) : juce::String()});
     }
-    for (const int percent : kSwingChoices)
-        swing.addItem(kSwingBase + percent, juce::String(percent) + "%");
-    for (const int percent : kDriftChoices)
-        drift.addItem(kDriftBase + percent, juce::String(percent) + "%");
-    const bool anyFeel = !feelSources(*doc_, clipId_).empty();
-    menu.addSubMenu("Swing", swing);
-    menu.addSubMenu("Timing drift", drift);
-    menu.addItem(kFeelPanelId, juce::String::fromUTF8("Feel of another clip\xE2\x80\xA6"), anyFeel);
-
-    juce::Component::SafePointer<PianoRollComponent> safe(this);
-    // Directly under the chip (it opens below the area it points at), as wide as the chip's group of rows needs.
-    menu.showMenuAsync(juce::PopupMenu::Options()
-                           .withTargetScreenArea(localAreaToGlobal(menuAnchor(grooveButtonBounds_)))
-                           .withPreferredPopupDirection(juce::PopupMenu::Options::PopupDirection::downwards)
-                           .withMinimumWidth(menuAnchor(grooveButtonBounds_).getWidth() + 120),
-                       [safe](int result) {
-                           if (safe == nullptr || result <= 0)
-                               return;
-                           if (result == kFeelPanelId)
-                               safe->showFeelPanel();
-                           else if (result >= kDriftBase)
-                               safe->performGroove(0.0, result - kDriftBase);
-                           else
-                               safe->performGroove(result - kSwingBase, 0.0);
-                       });
+    offer.sound = fixes.isPreviewSoundOn();
+    offer.silentReason = fixes.whySilent();
+    return offer;
 }
+} // namespace
 
-bool PianoRollComponent::showFeelPanel() {
-    if (!isQuantiseEnabled())
+bool PianoRollComponent::showGroovePanel() {
+    if (!isQuantiseEnabled()) {
+        fixes_->sayWhyNothingHappened(PianoRollFixes::Needs::Grid);
         return false;
-    if (groove_ == nullptr)
-        groove_ = std::make_unique<GrooveState>();
-    const auto sources = feelSources(*doc_, clipId_);
-    if (sources.empty())
-        return false;
-    std::vector<GrooveFeelPanel::Source> shown;
-    std::vector<synth::ClipId> ids;
-    int selected = 0;
-    for (std::size_t i = 0; i < sources.size(); ++i) {
-        const auto* clip = doc_->getClip(sources[i].id);
-        shown.push_back({sources[i].label, clip != nullptr ? describeFeel(*clip) : juce::String()});
-        ids.push_back(sources[i].id);
-        if (sources[i].id == groove_->source)
-            selected = (int)i;
     }
-
+    if (groove_ == nullptr)
+        groove_ = std::make_unique<GrooveState>(*this);
+    fixes_->closeAmountPanel(); // one panel plays at a time
+    const auto sources = feelSources(*doc_, clipId_);
+    std::vector<synth::ClipId> ids;
+    for (const auto& source : sources)
+        ids.push_back(source.id);
     juce::Component::SafePointer<PianoRollComponent> safe(this);
-    const auto area = localAreaToGlobal(menuAnchor(grooveButtonBounds_));
+    const auto offerMoves = [safe, ids](const GrooveChoice& choice) {
+        auto& state = *safe->groove_;
+        state.choice = choice;
+        state.source = choice.source < (int)ids.size() ? ids[(std::size_t)choice.source] : synth::ClipId{};
+        const double amount = choice.amount();
+        switch (choice.mode) {
+        case GrooveMode::Swing:
+            state.moves = safe->grooveMoves(amount, 0.0, {}, 100.0, {});
+            break;
+        case GrooveMode::Drift:
+            state.moves = safe->grooveMoves(0.0, amount, {}, 100.0, state.units);
+            break;
+        case GrooveMode::Feel:
+            state.moves = safe->grooveMoves(0.0, 0.0, state.source, amount, {});
+            break;
+        }
+        state.ghosts.show(state.moves);
+        return [moves = state.moves](synth::TimelineDoc& doc) { moveNotes(doc, moves); };
+    };
+    PopoverOptions options;
+    options.escapeFocus = this;
     const auto result = groove_->popover->open(
         [&] {
-            auto panel = std::make_unique<GrooveFeelPanel>(shown, selected, groove_->amountPercent);
-            panel->onChanged = [safe, ids](int source, int amount) {
-                if (safe == nullptr)
-                    return;
-                safe->groove_->source = ids[(std::size_t)source];
-                safe->groove_->amountPercent = amount;
-                safe->groove_->ghosts = safe->grooveMoves(0.0, 0.0, ids[(std::size_t)source], amount, false);
-                safe->repaint();
+            auto choice = groove_->choice;
+            const auto last = std::find(ids.begin(), ids.end(), groove_->source);
+            choice.source = last != ids.end() ? (int)(last - ids.begin()) : 0;
+            const auto grid = synth::groove::divisionName(viewState_.divisionBeatsRaw(currentBeatsPerBar()));
+            auto panel = std::make_unique<GroovePanel>(offerFor(*doc_, sources, grid, *fixes_), choice);
+            panel->onChanged = [safe, offerMoves](const GrooveChoice& now) {
+                if (safe != nullptr)
+                    safe->fixes_->sound().change(offerMoves(now));
             };
-            panel->onApply = [safe, ids](int source, int amount) {
-                if (safe == nullptr)
-                    return;
-                safe->groove_->source = ids[(std::size_t)source];
-                safe->groove_->amountPercent = amount;
-                safe->performGroove(0.0, 0.0, ids[(std::size_t)source], amount);
+            panel->onSoundChanged = [safe](bool on) {
+                if (safe != nullptr)
+                    safe->fixes_->setPreviewSoundOn(on);
             };
-            panel->onClosed = [safe] {
+            panel->onApply = [safe] {
+                if (safe != nullptr)
+                    safe->commitGlidingEdit([safe, moves = safe->groove_->moves] { moveNotes(*safe->doc_, moves); });
+            };
+            panel->onClose = [safe] {
+                if (safe != nullptr)
+                    safe->groove_->popover->closeReturningFocus();
+                return safe != nullptr;
+            };
+            panel->onLeaving = [safe] {
                 if (safe == nullptr)
                     return;
-                safe->groove_->ghosts.clear();
-                safe->repaint();
+                safe->fixes_->sound().end();
+                safe->groove_->moves.clear();
+                safe->groove_->ghosts.show({});
             };
             return panel;
         },
-        area, this);
-    if (result != synth::ui::PopoverSlot::Result::Opened)
-        return result == synth::ui::PopoverSlot::Result::ClosedIt;
-    // The first ghosts show as the panel opens.
-    groove_->ghosts = grooveMoves(0.0, 0.0, ids[(std::size_t)selected], groove_->amountPercent, false);
-    groove_->source = ids[(std::size_t)selected];
-    repaint();
+        localAreaToGlobal(menuAnchor(grooveButtonBounds_)), this, options);
+    if (result != PopoverSlot::Result::Opened)
+        return false;
+    groove_->units = drawDriftUnits();
+    fixes_->beginSound(offerMoves(groove_->panel()->choice()));
     return true;
 }
 
 // The ghosts: a dashed outline where each moving note will land (the note itself stays until Apply).
 void PianoRollComponent::paintGrooveGhosts(juce::Graphics& g) {
-    if (groove_ == nullptr || groove_->ghosts.empty() || doc_ == nullptr)
-        return;
-    const auto* clip = doc_->getClip(clipId_);
+    const auto* clip = groove_ != nullptr && doc_ != nullptr ? doc_->getClip(clipId_) : nullptr;
     if (clip == nullptr)
         return;
-    const auto colour = synth::theme::themeOf(*this).colors.textPrimary.withAlpha(0.85f);
-    for (const auto& [id, start] : groove_->ghosts) {
+    const auto colour = synth::theme::themeOf(*this).colors.textPrimary;
+    groove_->ghosts.forEach([&](synth::NoteId id, double start, float opacity) {
         const auto* note = doc_->getNote(id);
         if (note == nullptr)
-            continue;
+            return;
         const auto rect = computeNoteRect(clip->startBeat + start, note->lengthBeats, note->pitch);
         if (rect.getRight() < 0 || rect.getX() > getWidth())
-            continue;
-        g.setColour(colour);
+            return;
+        g.setColour(colour.withAlpha(0.85f * opacity));
         paintDashedNote(g, rect.toFloat());
-    }
+    });
 }
 
 juce::String PianoRollComponent::grooveTooltipText() const {

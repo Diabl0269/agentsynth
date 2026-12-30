@@ -47,6 +47,7 @@ public:
         return synth::listenTapOf(engine_.getGraph(), nodeFor(eq));
     }
 
+    const synth::TimelineDoc* document() const override { return &doc_; }
     bool isPlugin() const override { return engine_.isHosted(); }
     std::shared_ptr<synth::ListenHub> hub() const override { return synth::ListenHub::shared(); }
 

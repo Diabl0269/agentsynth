@@ -2,7 +2,7 @@
 # the selected band's Freq, Gain and Q knobs, which re-bind when another chip is pressed; the Mixer's EQ thumbnail shows
 # how many bands are on in a badge, and its tooltip says it.
 #
-# What a user does: opens the Parametric EQ window, adds eight bands and types four of them, then adds a ninth and closes the window; presses
+# What a user does: opens the Parametric EQ window, adds eight bands and types four of them, then adds a ninth; with the window still open it presses
 # chip 9 on the card (the knobs now edit band 9), then chip 2 (they go back to band 2); the card keeps its own selection.
 motion: true
 pop_check: {undo: false}   # the runner's undo click would close the type menu a step leaves open for its slope
@@ -56,13 +56,12 @@ steps:
   - click: {id: eqWindowCurve, x: 770, y: 280, clicks: 2}
   - wait: {settleMs: 800}
   - expect: {id: eqWindowStrip, selectedBand: 9}
-  - key: {keys: escape, target: eqWindowCurve}                # the window is modal to the canvas: close it to reach the card and the Mixer
-  - wait: {settleMs: 1000}
   - expect: {id: "Oscillator 2 EQ curve, bypassed", contains: {tooltip: "EQ: 9 bands. Click to open."}}
   - mark: {check: 1, name: mixer-badge-nine}
   - glide: {name: card-select-nine, frames: 14, do: {click: {id: "eqCardStrip > eqChip9"}}}
   - wait: {settleMs: 800}
   - expect: {id: "card:Parametric EQ 2 > B9 Gain", exists: true, within_ms: 2000}
+  - expect: {id: eqWindowCurve, exists: true}                 # the window is not modal: it stays while the card is used
   - mark: {check: 2, name: card-band-nine}
   - screenshot: {id: "card:Parametric EQ 2", name: card-band-nine}
   - click: {id: "eqCardStrip > eqChip2"}

@@ -1,16 +1,19 @@
 // ShortcutScope.cpp -- the scope of every rebindable surface action: global (forwarded to its owner from any focus that
-// passed the key on) or panel (acts only where its own area holds the keyboard, with the reason).
+// passed the key on), visibleEditor (the same, but only while the open clip editor it edits is on screen) or panel
+// (acts only where its own area holds the keyboard, with the reason).
 //
 // The rule (docs/control/shortcuts-key-scope.md): a key works from anywhere unless something clashes with it.
 // The focused area always gets a key first (JUCE bubbles an unhandled key up the parents), so a text field, a knob's
 // type-in or a track row that uses a key keeps it. What reaches MainComponent::keyPressed unconsumed is a key the
-// focused area did not want; a command runs, else a global surface action runs on its owner. A surface action stays
-// panel-scoped only for a reason written here: it acts on the focused item of its own area, it is an edit that follows
-// the area holding the keyboard (as Copy and Delete do), its key is every area's own navigation key, it belongs to a
-// tool window, or its chord is also a command's or another global action's on one of the two platforms
-// (ShortcutScopeTests checks that last one over both platforms' default tables). A global key never refuses because
-// its owner is closed: it acts on the hidden owner and a toast says what it did, except the AI panel's keys, which open
-// the panel first (a history menu or a new chat is pointless where nobody sees it).
+// focused area did not want; a command runs, else a global surface action runs on its owner, else a visible-editor one
+// on the open clip editor. A surface action stays panel-scoped only for a reason written here: it acts on the focused
+// item of its own area, it is an edit that follows the area holding the keyboard (as Copy and Delete do), its key is
+// every area's own navigation key, it belongs to a tool window, or its chord is also a command's or another global
+// action's on one of the two platforms (ShortcutScopeTests checks that last one over both platforms' default tables). A
+// global key never refuses because its owner is closed: it acts on the hidden owner and a toast says what it did,
+// except the AI panel's keys, which open the panel first (a history menu or a new chat is pointless where nobody sees
+// it). A visible-editor key edits notes or audio, so with its editor off screen it is let go: nothing changes out of
+// view.
 #include "ShortcutScope.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -26,6 +29,9 @@ constexpr const char* kFocusedItem =
 constexpr const char* kEditVerb = "an edit of its own area's selection: like Copy, Delete and Duplicate it follows the "
                                   "area that holds the keyboard, so a press elsewhere never edits something out of "
                                   "view";
+constexpr const char* kVisibleEditor =
+    "edits the clip open in the editor, which shows what it did: it runs from anywhere "
+    "while that editor is on screen, and never changes a clip nobody sees";
 constexpr const char* kNavigation =
     "an arrow, Return or Space walk or open things in every area, and each area keeps its own";
 constexpr const char* kToolWindow = "a key of its own tool window, which takes it before the app does";
@@ -40,6 +46,7 @@ ShortcutScope global(KeyOwner owner) { return {KeyScope::global, owner, nullptr,
 ShortcutScope globalOpeningOwner(KeyOwner owner) {
     return {KeyScope::global, owner, nullptr, WhenOwnerClosed::opensOwner};
 }
+ShortcutScope visibleEditor(KeyOwner owner) { return {KeyScope::visibleEditor, owner, kVisibleEditor}; }
 ShortcutScope panel(const char* reason) { return {KeyScope::panel, KeyOwner::none, reason}; }
 
 const std::vector<Row>& rows() {
@@ -97,20 +104,14 @@ const std::vector<Row>& rows() {
              "timelineClipDuplicateLinked",
              "timelineSplitAtPlayhead",
              "timelineRenderToAudioTrack",
-             "timelineClipReverse",
-             "timelineClipNormalize",
-             "timelineClipKeepSelection",
              "timelineClipMoveEarlier",
-             "timelineClipMoveLater",
-             "timelineClipFadeInShorter",
-             "timelineClipFadeInLonger",
-             "timelineClipFadeOutLonger",
-             "timelineClipFadeOutShorter",
-             "timelineClipGainUp",
-             "timelineClipGainDown",
-             "timelineClipPitchUp",
-             "timelineClipPitchDown"},
+             "timelineClipMoveLater"},
             panel(kEditVerb));
+        // The clip lanes answer these too, for their own selected clips, but only while they hold the keyboard.
+        add({"timelineClipReverse", "timelineClipNormalize", "timelineClipKeepSelection", "timelineClipFadeInShorter",
+             "timelineClipFadeInLonger", "timelineClipFadeOutLonger", "timelineClipFadeOutShorter",
+             "timelineClipGainUp", "timelineClipGainDown", "timelineClipPitchUp", "timelineClipPitchDown"},
+            visibleEditor(KeyOwner::audioClipEditor));
         add({"timelineClipPrevious", "timelineClipNext", "timelineClipAbove", "timelineClipBelow", "timelineClipOpen"},
             panel(kNavigation));
 
@@ -122,11 +123,12 @@ const std::vector<Row>& rows() {
 
         // ---- Panel: the piano roll and the drum machine.
         add({"pianoRollNudgeLeft", "pianoRollNudgeRight", "pianoRollTransposeUp", "pianoRollTransposeDown",
-             "pianoRollTransposeOctaveUp", "pianoRollTransposeOctaveDown", "pianoRollQuantise",
-             "pianoRollQuantiseLength", "pianoRollQuantisePitches", "pianoRollQuantiseGroove", "pianoRollMidiFunctions",
-             "pianoRollLegato", "pianoRollFixedLength", "pianoRollDeleteOverlaps", "pianoRollDeleteDuplicates",
-             "pianoRollVelocityUp", "pianoRollVelocityDown"},
+             "pianoRollTransposeOctaveUp", "pianoRollTransposeOctaveDown"},
             panel(kEditVerb));
+        add({"pianoRollQuantise", "pianoRollQuantiseLength", "pianoRollQuantisePitches", "pianoRollQuantiseGroove",
+             "pianoRollMidiFunctions", "pianoRollLegato", "pianoRollFixedLength", "pianoRollDeleteOverlaps",
+             "pianoRollDeleteDuplicates", "pianoRollVelocityUp", "pianoRollVelocityDown"},
+            visibleEditor(KeyOwner::pianoRoll));
         add({"pianoRollNavPrevNote", "pianoRollNavNextNote"}, panel(kNavigation));
         add({"pianoRollToggleScalePanel"},
             panel("Ctrl+S is also the Mixer's Sends toggle on the Mac and Save Project elsewhere"));
@@ -159,7 +161,7 @@ const std::vector<Row>& rows() {
             panel(kFocusedItem));
         add({"samplerMapPlaySelected", "shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine",
              "shapeEditorToolSine", "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare",
-             "shapeEditorToolSteps"},
+             "shapeEditorToolSteps", "allEqsPrevious", "allEqsNext"},
             panel(kToolWindow));
         return r;
     }();
@@ -203,12 +205,22 @@ WhenOwnerClosed whenOwnerClosed(const juce::String& actionId) {
     return scope ? scope->whenClosed : WhenOwnerClosed::acts;
 }
 
-juce::StringArray globalActionsForKey(const ShortcutManager& shortcuts, const juce::KeyPress& key) {
+namespace {
+juce::StringArray actionsOfScope(const ShortcutManager& shortcuts, const juce::KeyPress& key, KeyScope wanted) {
     juce::StringArray out;
     for (const auto& action : shortcuts.getActionsForKeyPress(key))
-        if (const auto scope = shortcutScopeOf(action); scope && scope->scope == KeyScope::global)
+        if (const auto scope = shortcutScopeOf(action); scope && scope->scope == wanted)
             out.add(action);
     return out;
+}
+} // namespace
+
+juce::StringArray globalActionsForKey(const ShortcutManager& shortcuts, const juce::KeyPress& key) {
+    return actionsOfScope(shortcuts, key, KeyScope::global);
+}
+
+juce::StringArray visibleEditorActionsForKey(const ShortcutManager& shortcuts, const juce::KeyPress& key) {
+    return actionsOfScope(shortcuts, key, KeyScope::visibleEditor);
 }
 
 juce::String keyOwnerName(KeyOwner owner) {
@@ -217,6 +229,8 @@ juce::String keyOwnerName(KeyOwner owner) {
         return "timeline";
     case KeyOwner::pianoRoll:
         return "piano roll";
+    case KeyOwner::audioClipEditor:
+        return "audio clip editor";
     case KeyOwner::mixer:
         return "mixer";
     case KeyOwner::aiPanel:

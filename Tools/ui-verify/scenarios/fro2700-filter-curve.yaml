@@ -1,0 +1,104 @@
+# The Filter card's curve under its morph map: a clicked dot's own shape wherever the ring stands, the read-only blend
+# while the ring is chosen, and the dashed line of what plays.
+record: true
+save_project: fro2700 filter curve
+steps:
+  - look: {motion: full}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: filter}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Filter > Filter Type"}
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+-}
+  - key: {keys: cmd+-}
+  - wait: {}
+  - drag: {from: Patch canvas, to: Patch canvas, fromX: 300, fromY: 750, toX: 300, toY: 380}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter > morphCursor", showing: true, within_ms: 3000}
+  - screenshot: {id: "card:Filter", name: at-load}
+  # 4. The same rule as the LFO: the ring stays put, each click brings that dot's shape.
+  - glide: {name: to-dot-1, frames: 14, do: {click: {id: "card:Filter > morphDot1"}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Filter", name: dot-1}
+  - glide: {name: to-dot-2, frames: 14, do: {click: {id: "card:Filter > morphDot2"}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Filter", name: dot-2}
+  - glide: {name: blend-line-on, frames: 14, do: {click: {id: "card:Filter > Show Blend Line"}}}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Filter > Show Blend Line", toggleState: true}
+  - screenshot: {id: "card:Filter", name: blend-line}
+  - mark: {check: 4, name: blend-line}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: blend-line-daylight}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: blend-line-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: blend-line-warm}
+  - look: {theme: obsidian, instant: "back to the default"}
+  - glide: {name: to-blend, frames: 14, do: {click: {id: "card:Filter > morphCursor"}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Filter", name: blend}
+  - drag: {from: "card:Filter > morphCursor", to: "card:Filter > morphDot2", toX: -30, toY: -20}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Filter", name: blend-on-the-way}
+  - drag: {from: "card:Filter > morphCursor", to: "card:Filter > morphDot0"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Filter", name: blend-moved}
+  # Morph 4 on, with five shapes: dot 1 goes to its far end, so moving the ring's bar there turns the blend into that
+  # dot's shape, while a chosen dot still shows its own, with what plays dashed behind it.
+  - click: {id: "card:Filter > morphMap", x: 125, y: 30, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > morphMap", x: 45, y: 35, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > 3D"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > Add Morph 4"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Filter > morphDot1"}
+  - wait: {settleMs: 600}
+  - drag: {from: "card:Filter > morphStrip4", to: "card:Filter > morphStrip4", fromX: 5, fromY: 52, toX: 5, toY: 8}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: morph4-dot}
+  - click: {id: "card:Filter > morphCursor"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: morph4-blend-centred}
+  - drag: {from: "card:Filter > morphStrip4", to: "card:Filter > morphStrip4", fromX: 5, fromY: 52, toX: 5, toY: 30}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: morph4-blend-halfway}
+  - drag: {from: "card:Filter > morphStrip4", to: "card:Filter > morphStrip4", fromX: 5, fromY: 30, toX: 5, toY: 8}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: morph4-blend-far}
+  - glide: {name: morph4-to-dot, frames: 14, do: {click: {id: "card:Filter > morphDot2"}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: morph4-other-dot}
+  - mark: {check: 5, name: morph4-other-dot}
+  - glide: {name: morph4-to-blend, frames: 14, do: {click: {id: "card:Filter > morphCursor"}}}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > morphStrip4", button: right}
+  - wait: {settleMs: 600}
+  - key: {keys: up}
+  - glide: {name: morph4-removed, frames: 14, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: morph4-removed}
+  - glide: {name: morph4-undone, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: morph4-undone}

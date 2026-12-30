@@ -14,6 +14,8 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/EQCompare/EQCardTicks.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
 
 namespace {
@@ -47,12 +49,30 @@ ModuleComponent* findCard(GraphEditor& editor, juce::AudioProcessorGraph::NodeID
 
 CanvasCardKeyboard::CanvasCardKeyboard(GraphEditor& editor, AppUndoManager* undoManager)
     : editor_(editor)
-    , undo_(undoManager) {}
+    , undo_(undoManager)
+    , eqCardTicks_(std::make_unique<synth::ui::EQCardTicks>())
+    , allEqs_(std::make_unique<synth::ui::AllEqsHost>(editor, *this, undoManager)) {}
 
 CanvasCardKeyboard::~CanvasCardKeyboard() = default;
 
 void CanvasCardKeyboard::setEqCompareSource(std::unique_ptr<synth::ui::EqCompareSource> source) {
     eqCompare_ = std::move(source);
+    for (auto* card : editor_.getModuleComponents()) // an EQ card that was built first gets its Compare button now
+        if (card != nullptr)
+            card->resized();
+}
+
+void CanvasCardKeyboard::graphSettled() {
+    std::vector<juce::String> alive;
+    for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
+        alive.push_back(node->properties["uuid"].toString());
+    eqCardTicks_->retainOnly(alive);
+    allEqs_->graphSettled();
+}
+
+void CanvasCardKeyboard::closeForAnotherProject() {
+    allEqs_->close();
+    eqCardTicks_->clear();
 }
 
 // Strict once a manager is installed (a cleared binding means no key), the default key without

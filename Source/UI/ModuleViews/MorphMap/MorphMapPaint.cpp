@@ -17,8 +17,8 @@ void MorphMap::paint(juce::Graphics& g) {
     morphplot::paintPlot(g, bounds, getTravelArea(), colors);
 
     g.setFont(juce::Font(10.0f));
-    // In 3D the selection halo marks what the bars edit: the ring takes it over from the dot.
-    const bool ringIsTarget = depthOn_ && cursorSelected_;
+    // The halo marks the selection, which is what the curve shows and, in 3D, what the bars edit: a dot or the ring.
+    const bool ringIsTarget = cursorSelected_;
     for (const int i : getStackOrder()) {
         const auto c = toPixels(getDrawnDot(i).x, getDrawnDot(i).y);
         const auto colour = getDrawnDotColour(i);

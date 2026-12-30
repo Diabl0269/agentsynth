@@ -3,9 +3,12 @@
 
 #include "PianoRollFixesFixture.h"
 
-#include "UI/Layout/PopupHost.h"
+#include "../../TestWait.h"
+#include "PianoRollPanelSoundFixture.h"
 #include "UI/PianoRoll/Fixes/FittingKeysList.h"
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
+#include "UI/PianoRoll/PreviewSoundRow.h"
+#include "UI/PianoRoll/SoundPreview.h"
 
 namespace {
 juce::PopupMenu::Item rowOf(OfferFixture& t, int id) {
@@ -17,19 +20,9 @@ juce::PopupMenu::Item rowOf(OfferFixture& t, int id) {
     return {};
 }
 
-// Takes the place of the popover window: keeps the content a launch opened.
-struct KeepPopover {
-    KeepPopover() {
-        synth::ui::test_hooks::popoverLauncherForTest() = [this](std::unique_ptr<juce::Component> c,
-                                                                 juce::Rectangle<int>) {
-            content = std::move(c);
-            return nullptr;
-        };
-    }
-    ~KeepPopover() { synth::ui::test_hooks::popoverLauncherForTest() = nullptr; }
-    synth::ui::QuantiseAmountPanel& panel() { return dynamic_cast<synth::ui::QuantiseAmountPanel&>(*content); }
-    std::unique_ptr<juce::Component> content;
-};
+synth::ui::QuantiseAmountPanel& panelIn(KeepPopover& keep) {
+    return dynamic_cast<synth::ui::QuantiseAmountPanel&>(*keep.content);
+}
 
 int pitchAt(const OfferFixture& t, double beat) {
     for (const auto& note : t.clipNow().notes)
@@ -95,12 +88,12 @@ TEST(PianoRollFixPanels, QuantiseAmountPreviewsAndAppliesTheSameNotes) {
     const auto before = t.notes();
     ASSERT_TRUE(t.fixes().pickMenuRow(PianoRollFixes::kAmountRow));
     ASSERT_NE(keep.content, nullptr);
-    EXPECT_EQ(keep.panel().gridTextForTest(), "1/8");
-    EXPECT_EQ(keep.panel().amountPercent(), 100);
+    EXPECT_EQ(panelIn(keep).gridTextForTest(), "1/8");
+    EXPECT_EQ(panelIn(keep).amountPercent(), 100);
     EXPECT_FALSE(t.fixes().lights().ghosts().empty()) << "the first dashes show as it opens";
-    keep.panel().setAmountPercent(60);
+    panelIn(keep).setAmountPercent(60);
     const auto ghosts = t.fixes().lights().ghosts();
-    keep.panel().apply();
+    panelIn(keep).apply();
     const auto after = t.notes();
     ASSERT_EQ(after.size(), before.size());
     for (std::size_t i = 0; i < after.size(); ++i)
@@ -113,7 +106,40 @@ TEST(PianoRollFixPanels, QuantiseAmountPreviewsAndAppliesTheSameNotes) {
     keep.content.reset();
     EXPECT_TRUE(t.fixes().lights().ghosts().empty());
     t.fixes().pickMenuRow(PianoRollFixes::kAmountRow);
-    EXPECT_EQ(keep.panel().amountPercent(), 60) << "a take remembers its amount";
+    EXPECT_EQ(panelIn(keep).amountPercent(), 60) << "a take remembers its amount";
+}
+
+TEST(PianoRollFixPanels, QuantiseAmountIsHeardBeforeItIsMadeAndSharesTheGroovePanelsSwitch) {
+    KeepPopover keep;
+    OfferFixture t;
+    PublishedTimeline engine{t.f.roll, t.f.doc};
+    const auto own = engine.starts();
+    ASSERT_TRUE(t.fixes().pickMenuRow(PianoRollFixes::kAmountRow));
+    EXPECT_NE(engine.starts(), own);
+    EXPECT_TRUE(engine.looping);
+    panelIn(keep).setAmountPercent(0);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return engine.starts() == own; })) << "0% is the clip as it is";
+    panelIn(keep).setAmountPercent(60);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return engine.starts() != own; }));
+    const auto heard = engine.starts();
+    EXPECT_FALSE(t.f.undo.canUndo());
+    panelIn(keep).apply();
+    EXPECT_TRUE(engine.trying.expired());
+    EXPECT_FALSE(engine.looping);
+    engine.publish();
+    EXPECT_EQ(engine.starts(), heard);
+    t.undo();
+    engine.publish();
+    EXPECT_EQ(engine.starts(), own);
+    keep.content.reset();
+
+    ASSERT_TRUE(t.fixes().pickMenuRow(PianoRollFixes::kAmountRow));
+    panelIn(keep).soundRowForTest().switchButton().setToggleState(false, juce::sendNotificationSync);
+    EXPECT_EQ(engine.starts(), own);
+    EXPECT_FALSE(t.fixes().lights().ghosts().empty()) << "the dashes stay";
+    keep.content.reset();
+    ASSERT_TRUE(t.f.roll.showGroovePanel());
+    EXPECT_FALSE(dynamic_cast<synth::ui::GroovePanel&>(*keep.content).soundRowForTest().isOn());
 }
 
 TEST(PianoRollFixPanels, AClipWithNoKeyIsOfferedTheKeysThatFitAndAPickLightsFit) {

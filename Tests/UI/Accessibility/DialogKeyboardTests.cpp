@@ -259,7 +259,7 @@ TEST(DialogKeyboard, MacroAutoPortPromptTabOrderAndEscape) {
 TEST(DialogKeyboard, EQWindowTabOrderAndEscape) {
     ParametricEQModule eq;
     EQWindow window(eq);
-    expectTabOrder(window, names({"EQ curve", "All keys", "Add band", "Show Spectrum"}));
+    expectTabOrder(window, names({"EQ curve", "All keys", "Add band"}));
 
     bool closed = false;
     window.onRequestClose = [&] { closed = true; };
@@ -279,7 +279,7 @@ TEST(DialogKeyboard, EQWindowWithCompareTabOrder) {
     ParametricEQModule eq;
     EQWindow window(eq);
     window.compareWith(source, "eq");
-    expectTabOrder(window, names({"EQ curve", "All keys", "Add band", "Show Spectrum", "Compare", "Suggest"}));
+    expectTabOrder(window, names({"EQ curve", "All keys", "Add band"}));
 
     window.getCompare()->getModel().toggle({"Vocal"});
     for (int i = 0; i < 60; ++i) {
@@ -289,7 +289,7 @@ TEST(DialogKeyboard, EQWindowWithCompareTabOrder) {
     ASSERT_EQ(window.getCompare()->getLayer().getLabels().size(), 1u);
     const auto label = window.getCompare()->getLayer().getLabels()[0]->getTitle();
     EXPECT_TRUE(label.startsWith("Clash, Vocal")) << label;
-    juce::StringArray stops{"EQ curve", label, "All keys", "Add band", "Show Spectrum", "Compare, 1 track", "Suggest"};
+    juce::StringArray stops{"EQ curve", label, "All keys", "Add band"};
     expectTabOrder(window, stops);
 }
 

@@ -33,6 +33,7 @@
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
+#include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSwitches.h"
@@ -133,6 +134,14 @@ void MainComponent::wireTimelinePanel() {
         appProperties.getUserSettings()->getValue(synth::ui::kCurveMarkerStyleKey)));
 }
 
+// An edit a piano roll panel tries out is played at once (AudioEngine/TimelineAudition.h).
+static void playTriedEdits(synth::ui::PianoRollComponent& roll, AudioEngine& engine, const synth::TimelineDoc& doc) {
+    roll.onTryEdit = [&engine, &doc](const auto& edit) {
+        engine.setTimelineAudition(edit);
+        engine.publishTimeline(doc);
+    };
+}
+
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     addAndMakeVisible(toggleAiPanelButton);
     toggleAiPanelButton.setComponentID("toggleAiPanel");
@@ -159,6 +168,7 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     // The cursor glide accumulates with the cursor nudge actions through one shared state.
     timelinePanel.setTransportNudgeState(&transportNudge_);
     timelinePanel.setMetronome(&audioEngine.getMetronome());
+    playTriedEdits(timelinePanel.getPianoRoll(), audioEngine, timelineDoc);
     timelinePanel.setApplicationProperties(&appProperties);
     wireKeyAuditionDefaultSound(audioEngine, timelinePanel);
     // Preferences > Animations: the saved choice applies from the first frame (the Preferences tab applies changes).
@@ -180,6 +190,9 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     bottomDock.getMidiRemoteHost().setHostedPanelFocusRegion("midiRemote", bottomDock.getMidiRemotePanel());
     bottomDock.getTimelineHost().setHostedPanelFocusRegion("timeline", timelinePanel);
     bottomDock.getMixerHost().setHostedPanelFocusRegion("mixer", bottomDock.getMixerPanel());
+    shortcutManager.visibleEditorTakesKey = [this](const juce::KeyPress& key) {
+        return bottomDock.isTimelineShowing() && synth::ui::openClipEditorTakesKey(timelinePanel, shortcutManager, key);
+    };
     // App-wide shortcuts (Cmd+J, Cmd+1..9) still fire while a detached tab's own window has
     // focus -- see DetachedPanelWindow::onAppShortcut's own comment on why it can't just reach
     // MainComponent::keyPressed directly.

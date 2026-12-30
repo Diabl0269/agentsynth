@@ -305,6 +305,14 @@ juce::String AppTooltipWindow::getTipFor(juce::Component& c) {
     return tip;
 }
 
+// juce's timer skips a pointer that is over another window of the app, so a tip that was up when the pointer went
+// straight there would stay for good.
+void AppTooltipWindow::mouseMove(const juce::MouseEvent& e) {
+    if (isVisible() && getParentComponent() != nullptr &&
+        e.eventComponent->getTopLevelComponent() != getTopLevelComponent())
+        hideTip();
+}
+
 void AppTooltipWindow::paintOverChildren(juce::Graphics&) {
     shownTip_ = lastTip_;
     shownBounds_ = getBounds();

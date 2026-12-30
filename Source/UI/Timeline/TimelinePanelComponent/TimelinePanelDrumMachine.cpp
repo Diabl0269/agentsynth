@@ -12,8 +12,10 @@
 #include "UI/Layout/FocusVisible.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
+#include "UI/Timeline/TrackChannelLinkSurface.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <limits>
 
@@ -131,6 +133,28 @@ bool TimelinePanelComponent::stopClipLoopIfRunning() {
     return stopped;
 }
 
+// What keeps an open clip from being heard, in the words of the panels that play it.
+static juce::String whyClipIsSilent(const synth::TimelineDoc* doc, TrackHeaderHost* host, synth::ClipId id) {
+    const auto* track = doc != nullptr ? doc->getTrackForClip(id) : nullptr;
+    if (track == nullptr)
+        return {};
+    const auto silence =
+        DrawnMuteStates::read(*doc, host != nullptr ? host->getChannelLinkSurface() : nullptr).of(track->id);
+    if (silence.own)
+        return "Track is muted, so you won't hear it.";
+    if (silence.folder)
+        return "Its folder is muted, so you won't hear it.";
+    if (silence.soloElsewhere)
+        return "Another track is soloed, so it's silent.";
+    if (const auto* clip = doc->getClip(id); clip != nullptr && clip->muted)
+        return "Clip is muted, so you won't hear it.";
+    if (track->freeze.active())
+        return "Track is frozen, so you hear the original.";
+    if (track->bindingUuid.isEmpty() || track->orphaned)
+        return "Track plays no instrument, so it's silent.";
+    return {};
+}
+
 // Play clip, for both clip editors: the editor asks, the app's host starts the loop on the clip's Track In. The track
 // is latched at the start because the clip may already be gone when the loop stops (a delete, an undo). Only one editor
 // shows at a time, so they share the latched track.
@@ -167,6 +191,7 @@ void TimelinePanelComponent::wireClipPreview() {
     };
     wire(drum_->grid, [this] { return drum_->grid.getClipId(); });
     wire(pianoRoll_, [this] { return pianoRoll_.getClipId(); });
+    pianoRoll_.whySilent = [this] { return whyClipIsSilent(doc_, trackHeaderHost_, pianoRoll_.getClipId()); };
 }
 
 // The clip under the playhead on `trackId`, else the empty grid on the bar the playhead is in, which adds nothing to

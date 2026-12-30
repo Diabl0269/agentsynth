@@ -791,13 +791,15 @@ TEST_F(AIChatComponentTest, PresetsSamplesAndTheProjectAreAddedInOrderNoneTwiceA
     EXPECT_FALSE(chips.addPreset("  ")) << "no name, no chip";
     EXPECT_EQ(chips.addedTexts(), "Whole project|Sample: kick_09.wav|Preset: Night Bass|Preset: Poly Pad")
         << "in the order added";
-    EXPECT_EQ(chips.chipTexts(), "Whole project | Sample: kick_09.wav | Preset: Night Bass | Preset: Poly Pad");
-    EXPECT_TRUE(chips.chipRow->chip(2).getTooltip().contains("Added preset: Night Bass (modules: Saw, Filter)"));
+    EXPECT_EQ(chips.chipTexts(), "2 presets: Night Bass, Poly Pad | Sample: kick_09.wav | Whole project")
+        << "one chip per kind";
+    EXPECT_TRUE(chips.chipRow->chip(0).getTooltip().contains("Added preset: Night Bass (modules: Saw, Filter)"));
     for (int i = 0; i < 4; ++i)
         chips.addSample("s" + juce::String(i) + ".wav");
-    EXPECT_EQ(chips.chipRow->count(), 8);
+    EXPECT_EQ(chips.chipRow->count(), 3) << "presets, samples, the project";
+    EXPECT_EQ(chips.chipRow->itemsOf(1), 5);
     EXPECT_FALSE(chips.addSample("one-too-many.wav")) << "eight added parts at most";
-    EXPECT_EQ(chips.chipRow->count(), 8);
+    EXPECT_EQ(chips.chipRow->itemsOf(1), 5);
 }
 
 TEST_F(AIChatComponentTest, TheXRemovesAnAddedChipWhateverElseTheRowHoldsAndThePollKeepsTheRest) {
@@ -814,12 +816,12 @@ TEST_F(AIChatComponentTest, TheXRemovesAnAddedChipWhateverElseTheRowHoldsAndTheP
         rig.chips().poll();
     EXPECT_EQ(rig.chips().addedTexts(), "Preset: Night Bass|Sample: kick.wav") << "the 5 Hz read does not drop them";
 
-    rig.chips().chipRow->removeButton(2).onClick();
+    rig.chips().chipRow->removeButton(1).onClick();
     EXPECT_EQ(rig.chips().addedTexts(), "Sample: kick.wav");
     EXPECT_EQ(rig.chips().pointCount(), 1) << "the point stays";
     EXPECT_EQ(rig.chips().chipRow->count(), 4);
-    EXPECT_EQ(rig.chips().chipRow->texts(), "Bass | About: Cutoff on Filter | Sample: kick.wav | Selected: Filter");
-    rig.chips().chipRow->removeButton(2).onClick();
+    EXPECT_EQ(rig.chips().chipRow->texts(), "About: Cutoff on Filter | Sample: kick.wav | Bass | Selected: Filter");
+    rig.chips().chipRow->removeButton(1).onClick();
     EXPECT_EQ(rig.chips().addedTexts(), "");
     rig.chips().poll();
     EXPECT_EQ(rig.chips().chipRow->count(), 3);
@@ -950,7 +952,7 @@ TEST_F(AIChatComponentTest, ATrackOrClipPickedFromTheMenuJoinsTheAboutChip) {
         << "tracks, then clips; no cards";
     pick(rig.chips(), {"Track or clip"}, "Bass");
     pick(rig.chips(), {"Track or clip"}, "Hook");
-    EXPECT_EQ(rig.chips().chipTexts(), "About: Bass | About: Hook");
+    EXPECT_EQ(rig.chips().chipTexts(), "2 controls: Bass, Hook");
 }
 
 TEST_F(AIChatComponentTest, AnEarlierAICardPickedFromTheMenuBecomesTheCardQuote) {
