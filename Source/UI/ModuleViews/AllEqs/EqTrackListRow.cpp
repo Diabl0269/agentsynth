@@ -241,8 +241,10 @@ void EqTrackListRow::resized() {
     const int addWidth = add_.getIdealWidth();
     add_.setBounds(cell.getRight() - 9 + kTextLinkPadX - addWidth, 0, addWidth, getHeight());
     box_.setBounds(Columns::tickCentre(getWidth()) - Columns::kTick / 2, 0, Columns::kTick, getHeight());
-    count_.setBounds(juce::Rectangle<int>(box_.getRight(), 0, Columns::kCount, getHeight())
-                         .withSizeKeepingCentre(Columns::kCount, EqClashCount::kHeight + 2 * EqClashCount::kRingRoom));
+    // A pixel off the box, so the two press areas do not touch.
+    count_.setBounds(
+        juce::Rectangle<int>(box_.getRight() + 1, 0, Columns::kCount - 1, getHeight())
+            .withSizeKeepingCentre(Columns::kCount - 1, EqClashCount::kHeight + 2 * EqClashCount::kRingRoom));
 }
 
 juce::String EqTrackListRow::detail() const {
