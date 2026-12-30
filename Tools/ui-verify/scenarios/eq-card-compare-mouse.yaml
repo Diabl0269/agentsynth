@@ -8,6 +8,7 @@ motion: true
 pop_check: {undo: false}   # the walk drives undo itself; the card ticks make no undo step
 record: true
 save_project: eq-card-compare-mouse
+click_through_windows: "the open list's window margin lies over its button above it; the press that closes it reaches the button"
 steps:
   - copyFixture: {name: eq-compare-band.agsproj}
   - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
@@ -37,11 +38,15 @@ steps:
   - wait: {settleMs: 2000}
   - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", sounding: true, within_ms: 4000}
   - mark: {check: 4, name: two-tracks-on-the-card}
+  - hover: {id: "card:Parametric EQ 5 > eqCardCurve", x: 267, y: 112}
+  - expect: {id: eqClashTip, showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 9, name: red-area-tip-on-the-card}
   - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
   - expect: {id: eqCompareList, showing: true, within_ms: 1500}
   - click: {id: "eqCompareRow:Playing at the same time"}
   - expect: {id: "card:Parametric EQ 5 > eqCardCompare", compared: 8, within_ms: 1500}
-  - click: {id: "card:Parametric EQ 5", x: 6, y: 100, instant: "the list leaves by click-away"}
+  - click: {id: "card:Parametric EQ 5", x: 6, y: 100}
   - expect: {id: eqCompareList, exists: false, within_ms: 1500}
   - wait: {settleMs: 1500}
   - mark: {check: 5, name: eight-tracks-three-names-and-the-rest}

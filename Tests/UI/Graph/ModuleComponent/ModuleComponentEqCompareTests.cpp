@@ -3,6 +3,7 @@
 // opening.
 
 #include "../../../TestWait.h"
+#include "../../Layout/NativeWindowTestGuard.h"
 #include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "../CardBody/CardCanvas.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -274,4 +275,52 @@ TEST_F(EqCardCompare, TheCardKeepsItsSize) {
     const auto size = card().getBounds();
     tick({"Vocal", "Keys", "Bass", "Snare"});
     EXPECT_EQ(card().getBounds(), size);
+}
+
+TEST_F(EqCardCompare, EscapeInTheListGivesTheKeysBackToTheButton) {
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr || nativeWindowsAbortHere())
+        GTEST_SKIP() << "needs native windows";
+    synth::ui::test_hooks::popoverLauncherForTest() = {}; // the app's own box, whose Escape is under test
+    withProject();
+    canvas->editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    canvas->editor.setVisible(true);
+    press();
+    ASSERT_TRUE(compare().isListOpen());
+    synth::test::flushMessageQueue();
+    juce::CallOutBox* shown = nullptr;
+    auto& desktop = juce::Desktop::getInstance();
+    for (int i = 0; i < desktop.getNumComponents(); ++i)
+        if (auto* found = dynamic_cast<juce::CallOutBox*>(desktop.getComponent(i)))
+            shown = found;
+    for (auto* child : canvas->editor.getChildren())
+        if (auto* found = dynamic_cast<juce::CallOutBox*>(child))
+            shown = found;
+    ASSERT_NE(shown, nullptr);
+    ASSERT_TRUE(static_cast<juce::Component&>(*shown).keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    EXPECT_TRUE(synth::test::waitUntil([&] { return button().hasKeyboardFocus(false); }));
+    EXPECT_FALSE(compare().isListOpen());
+}
+
+TEST_F(EqCardCompare, ATrackRemovedWithTheListOpenIsClean) {
+    withProject();
+    tick({"Vocal", "Keys"});
+    ASSERT_TRUE(compare().isListOpen());
+    source->shown.tracks.erase(source->shown.tracks.begin() + 1); // Vocal
+    source->feeds.erase("Vocal");
+    source->sendSynchronousChangeMessage();
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(button().getButtonText(), "Compare 1");
+    EXPECT_EQ(compare().getNames()->texts().joinIntoString("|"), "Keys");
+}
+
+TEST_F(EqCardCompare, AnotherProjectWithTheListOpenIsClean) {
+    withProject();
+    tick({"Vocal"});
+    const auto eq = uuid();
+    canvas->editor.getCardKeyboard().closeForAnotherProject();
+    canvas->editor.detachAllModuleComponents();
+    canvas->engine.getGraph().clear();
+    canvas->editor.updateComponents();
+    synth::test::flushMessageQueue();
+    EXPECT_FALSE(ticks().has(eq));
 }

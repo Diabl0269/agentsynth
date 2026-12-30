@@ -7,6 +7,7 @@ motion: true
 pop_check: {undo: false}   # the walk drives undo itself; the card ticks make no undo step
 record: true
 save_project: eq-card-compare-keyboard
+click_through_windows: "the open list's window margin lies over its button above it; the press that closes it reaches the button"
 steps:
   - copyFixture: {name: eq-compare-band.agsproj}
   - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
