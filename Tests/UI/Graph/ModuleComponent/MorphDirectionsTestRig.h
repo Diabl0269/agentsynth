@@ -7,10 +7,12 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "TestWait.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include <functional>
+#include <gtest/gtest.h>
 
 namespace morph_directions_test {
 
@@ -121,8 +123,10 @@ struct DirectionRig {
         auto* s = knob(name);
         return s != nullptr && s->isVisible();
     }
+    // A press is a posted message, and the card shows or hides its knobs in one that the press posts.
     void settle() {
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        EXPECT_TRUE(synth::test::flushMessageQueue());
+        EXPECT_TRUE(synth::test::flushMessageQueue());
         card->timerCallback();
     }
     void pressAdd() {
