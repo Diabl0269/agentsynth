@@ -47,7 +47,7 @@ void PreferencesSettingsTab::setupAgentAiControls() {
 void PreferencesSettingsTab::layoutAgentAiRows(int& y, int contentWidth, int left, bool rowsShown) {
     if (!rowsShown)
         return;
-    y += 10;
+    addAiGroupLine(dividerBounds, y, contentWidth, left);
     agentAiToggle.setBounds(left, y, contentWidth - left, 24);
     y += 24;
     const int textLeft = left + synth::ui::kSwitchToggleTextX;

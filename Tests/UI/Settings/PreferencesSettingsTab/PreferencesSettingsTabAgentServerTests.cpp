@@ -2,10 +2,12 @@
 // server (a plugin), off by default, a real click or Return turns the server on and saves the choice, the Copy button
 // copies the connect command, and turning it off stops the server.
 #include "../../../TestWait.h"
+#include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AI/Mcp/McpAgentAsk.h"
 #include "AI/Mcp/McpServerController.h"
 #include "PreferencesSettingsTabTestFixture.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 
 namespace {
 
@@ -253,4 +255,150 @@ TEST_F(PreferencesSettingsTabTest, TheAgentAiSwitchShowsOnlyWithTheServerAndSave
     drain();
     EXPECT_FALSE(toggle.isVisible()) << "it goes with the server switch";
     appProperties.getUserSettings()->removeValue(synth::mcp::kAgentAiEnabledSettingKey);
+}
+
+namespace {
+// The light lines between the groups of the AI page: each sits in the gap between two rows, never across one.
+void expectLinesBetweenRows(PreferencesSettingsTab& tab, size_t count) {
+    const auto& lines = tab.getDividerBoundsForTest();
+    ASSERT_EQ(lines.size(), count);
+    for (const auto& line : lines) {
+        EXPECT_EQ(line.getX(), synth::ui::kSwitchToggleTextX) << "starts at the text column";
+        for (auto* child : tab.getContentHostForTest().getChildren())
+            if (child->isVisible())
+                EXPECT_FALSE(child->getBounds().intersects(line)) << "across " << child->getTitle();
+    }
+}
+} // namespace
+
+TEST_F(PreferencesSettingsTabTest, LightLinesSplitTheAiPageIntoItsGroups) {
+    Server server;
+    Rig rig(appProperties);
+    {
+        SCOPED_TRACE("server off: chat switches | server");
+        expectLinesBetweenRows(rig.tab, 1);
+    }
+    EXPECT_LT(rig.tab.getDividerBoundsForTest()[0].getY(), rig.tab.agentServerToggleForTest().getY());
+
+    rig.tab.setAgentServerEnabled(true);
+    drain();
+    SCOPED_TRACE("server on: chat | server | key rows | agent AI");
+    expectLinesBetweenRows(rig.tab, 3);
+    const auto& lines = rig.tab.getDividerBoundsForTest();
+    EXPECT_GT(lines[1].getY(), rig.tab.agentServerStatusForTest().getBottom() - 1);
+    EXPECT_LT(lines[1].getY(), rig.tab.agentKeyLifetimeComboForTest().getY());
+    EXPECT_GT(lines[2].getY(), rig.tab.agentKeyNewButtonForTest().getBottom() - 1);
+    EXPECT_LT(lines[2].getY(), rig.tab.agentAiToggleForTest().getY());
+}
+
+TEST_F(PreferencesSettingsTabTest, ASearchThatHidesTheChatSwitchesLeavesNoLineAboveTheServer) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setSearchFilterForTest("MCP");
+    drain();
+    ASSERT_TRUE(rig.tab.agentServerToggleForTest().isVisible());
+    ASSERT_FALSE(rig.tab.applyPlansToggleForTesting().isVisible());
+    for (const auto& line : rig.tab.getDividerBoundsForTest())
+        EXPECT_GT(line.getY(), rig.tab.agentServerToggleForTest().getY()) << "no line with nothing above it";
+}
+
+TEST_F(PreferencesSettingsTabTest, ASearchThatHidesTheServerLeavesNoLineBelowTheChatSwitches) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setSearchFilterForTest("follow-up suggestions");
+    drain();
+    ASSERT_TRUE(rig.tab.applyPlansToggleForTesting().isVisible()) << "the chat switches are one group";
+    ASSERT_FALSE(rig.tab.agentServerToggleForTest().isVisible());
+    EXPECT_TRUE(rig.tab.getDividerBoundsForTest().empty());
+}
+
+TEST_F(PreferencesSettingsTabTest, WithNoServerTheAiPageHasNoGroupLine) {
+    Rig rig(appProperties);
+    EXPECT_TRUE(rig.tab.getDividerBoundsForTest().empty());
+}
+
+TEST_F(PreferencesSettingsTabTest, TheGroupLinesFadeWithTheRowsUnderThem) {
+    Server server;
+    Rig rig(appProperties);
+    const FadeAnimateGuard guard;
+    rig.tab.setAgentServerEnabled(true);
+    synth::ui::FadeVisibility::stepAllForTest(0.5f);
+    rig.tab.flushLayoutForTest();
+    const auto alphas = rig.tab.getDividerAlphasForTest();
+    ASSERT_EQ(alphas.size(), 3u);
+    EXPECT_EQ(alphas[0], 1.0f) << "the chat line stays";
+    EXPECT_LT(alphas[1], 1.0f);
+    EXPECT_LT(alphas[2], 1.0f);
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    rig.tab.flushLayoutForTest();
+    for (float alpha : rig.tab.getDividerAlphasForTest())
+        EXPECT_EQ(alpha, 1.0f);
+}
+
+TEST_F(PreferencesSettingsTabTest, ASearchWithRowsFromAnEarlierCategoryGivesTheServerOneFullWidthLine) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setSearchFilterForTest("patch");
+    drain();
+    auto& toggle = rig.tab.agentServerToggleForTest();
+    ASSERT_TRUE(toggle.isVisible());
+    ASSERT_FALSE(rig.tab.applyPlansToggleForTesting().isVisible());
+    ASSERT_GT(toggle.getY(), 0) << "rows from another category sit above";
+    std::vector<juce::Rectangle<int>> above;
+    for (const auto& line : rig.tab.getDividerBoundsForTest())
+        if (line.getBottom() <= toggle.getY() && line.getY() >= toggle.getY() - 12)
+            above.push_back(line);
+    ASSERT_EQ(above.size(), 1u);
+    EXPECT_EQ(above[0].getX(), 0);
+}
+
+TEST_F(PreferencesSettingsTabTest, FoldingTheAiSectionTakesItsGroupLinesWithIt) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setAgentServerEnabled(true);
+    rig.tab.setSelectedCategory(Category::All);
+    rig.tab.setSectionCollapsed(Category::AI, false);
+    drain();
+    const auto innerLines = [&rig] {
+        int count = 0;
+        for (const auto& line : rig.tab.getDividerBoundsForTest())
+            count += line.getX() == synth::ui::kSwitchToggleTextX ? 1 : 0;
+        return count;
+    };
+    EXPECT_EQ(innerLines(), 3);
+    rig.tab.setSectionCollapsed(Category::AI, true);
+    drain();
+    ASSERT_FALSE(rig.tab.agentServerToggleForTest().isVisible());
+    EXPECT_EQ(innerLines(), 0);
+    rig.tab.setSectionCollapsed(Category::AI, false);
+}
+
+TEST_F(PreferencesSettingsTabTest, TheGroupLinesFadeOutWithTheRowsUnderThem) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setAgentServerEnabled(true);
+    drain();
+    const FadeAnimateGuard guard;
+    rig.tab.setAgentServerEnabled(false);
+    synth::ui::FadeVisibility::stepAllForTest(0.5f);
+    rig.tab.flushLayoutForTest();
+    const auto alphas = rig.tab.getDividerAlphasForTest();
+    ASSERT_EQ(alphas.size(), 3u) << "the lines stay while their rows fade";
+    EXPECT_EQ(alphas[0], 1.0f);
+    EXPECT_LT(alphas[2], 1.0f);
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    rig.tab.flushLayoutForTest();
+    EXPECT_EQ(rig.tab.getDividerBoundsForTest().size(), 1u);
+}
+
+TEST_F(PreferencesSettingsTabTest, TheMutedHintsTakeTheNewThemesTextColour) {
+    Server server;
+    Rig rig(appProperties);
+    juce::LookAndFeel_V4 theme;
+    theme.setColour(juce::Label::textColourId, juce::Colours::red);
+    rig.tab.setLookAndFeel(&theme);
+    const auto expected = juce::Colours::red.withAlpha(0.65f);
+    EXPECT_EQ(rig.tab.agentServerPlainLineForTest().findColour(juce::Label::textColourId), expected);
+    EXPECT_EQ(rig.tab.agentAiPlainLineForTest().findColour(juce::Label::textColourId), expected);
+    rig.tab.setLookAndFeel(nullptr);
 }

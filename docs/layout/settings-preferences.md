@@ -56,6 +56,8 @@ the Settings window is.
 | AI | "Show follow-up suggestions" (on by default, user setting `showFollowUpSuggestions`; [`chat-component.md`](../ai/chat-component.md#follow-ups)); "Apply plans by themselves" (off by default, user setting `applyPlansByThemselves`; [`plan-placement.md`](../ai/plan-placement.md#plans-that-apply-by-themselves)); "Keep added context after sending" (on by default, user setting `keepAddedContextAfterSending`; [`chat-pins.md`](../ai/chat-pins.md)); "MCP server: let AI agents on this computer edit your patch" (off by default, user setting `agentServerEnabled`, standalone only; while on: the address, how long the key lasts (user setting `agentServerKeyDays`), New key, and an agent menu with Copy setup; [`mcp-server.md`](../ai/mcp-server.md#turning-it-on)) |
 | Knowledge | "Use my Knowledge" (the AI Knowledge card's master switch, the same state), "Learn from my edits" (default on; only the switch exists), "Learned notes" with a Delete learned notes button, "Everything" with a Delete all Knowledge button (both ask first; Delete all offers Undo in a toast), and a footer saying what is read ([`knowledge.md`](../ai/knowledge.md#preferences--knowledge)) |
 
+Light lines, in the category hairline's colour and started at the text column, split the AI page into the chat switches, the agent server, its key and setup rows, and the agent AI switch. A line fades with the rows under it, and a group the filter or the switch hides leaves no line behind.
+
 ## How it is built
 
 - `PreferencesSettingsTab::Category` is the enum; `categoryCombo` lists it (combo id = enum value + 1).
