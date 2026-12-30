@@ -35,8 +35,10 @@ struct DrumPatternHost {
     /** How strongly the hit at (pitch, step) shows, 1 at rest: below 1 for one the playing pass skips. */
     std::function<float(int pitch, int step)> hitShare;
     std::function<const std::vector<AddedHit>&()> addedHits;
-    /** The widths of the host's own tools beside Hear notes, and of its fields at the right end of the pattern row. */
+    /** The widths of the host's own tools beside Hear notes and at the right end of that row, and of its fields at the
+     *  right end of the pattern row. */
     int toolsWidth = 0;
+    int toolsRightWidth = 0;
     int patternRowRightWidth = 0;
 };
 

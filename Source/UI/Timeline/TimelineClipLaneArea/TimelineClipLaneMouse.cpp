@@ -7,6 +7,7 @@
 
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
+#include "ClipSequencerLink.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Assistant/AskSynthyMenu.h"
@@ -202,8 +203,10 @@ void TimelineClipLaneArea::mouseDrag(const juce::MouseEvent& e) {
     if (dragMode_ == DragMode::None || doc_ == nullptr)
         return;
 
-    // Over the chat's field a dragged clip is being pinned there, not moved: it stays drawn where it was.
-    if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), false)) {
+    // Over the chat's field a dragged clip is being pinned there, and over a sequencer card copied there, not moved:
+    // it stays drawn where it was.
+    if (dragMode_ == DragMode::Move && (asksynthy::clipDrag(e.getScreenPosition(), false) ||
+                                        sequencers_->dragOver(activeClip_, e.getScreenPosition()))) {
         edgeScroll_->stop();
         limitHint_->hide();
         previewDeltaBeats_ = 0.0;
@@ -386,6 +389,7 @@ bool TimelineClipLaneArea::cancelDrag() {
     edgeScroll_->stop();
     limitHint_->hide();
     asksynthy::clipDrag(std::nullopt, false); // the chat's field stops lighting
+    sequencers_->dragEnded();                 // and so does a card
 
     switch (dragMode_) {
     case DragMode::Range:
@@ -432,6 +436,13 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
 
     if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), true)) {
         cancelDrag(); // pinned in the chat: nothing moved, nothing to undo
+        return;
+    }
+    if (dragMode_ == DragMode::Move && sequencers_->dragOver(activeClip_, e.getScreenPosition())) {
+        const auto clip = activeClip_;
+        cancelDrag(); // the clip stays where it was; the card takes a copy
+        if (sequencers_->clipDropped)
+            sequencers_->clipDropped(clip, e.getScreenPosition());
         return;
     }
 

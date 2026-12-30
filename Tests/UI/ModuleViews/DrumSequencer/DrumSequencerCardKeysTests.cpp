@@ -26,11 +26,11 @@ TEST(DrumSequencerCardKeys, TabReachesEveryControlOnceInReadingOrder) {
     EXPECT_EQ(std::set<juce::Component*>(stops.begin(), stops.end()).size(), stops.size()) << "no stop twice";
 
     auto& view = c.view();
-    const std::vector<juce::Component*> order{&view.getRandomizeButton(),  &view.getShiftButton(-1),
-                                              &view.getShiftButton(1),     &view.getGrid().getIdeasButton(),
-                                              &view.getPatternRow(),       &view.getGrid().getStepsCombo(),
-                                              &view.getStepsField(),       &view.getGrid(),
-                                              &view.getDrumDensityField(), &view.getDrumChanceField()};
+    const std::vector<juce::Component*> order{
+        &view.getRandomizeButton(),       &view.getShiftButton(-1),   &view.getShiftButton(1),
+        &view.getGrid().getIdeasButton(), &view.getPutInSongButton(), &view.getPatternRow(),
+        &view.getGrid().getStepsCombo(),  &view.getStepsField(),      &view.getGrid(),
+        &view.getDrumDensityField(),      &view.getDrumChanceField()};
     int last = -1;
     for (auto* stop : order) {
         const int at = indexOf(stops, stop);

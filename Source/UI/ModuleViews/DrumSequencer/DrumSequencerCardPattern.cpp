@@ -9,6 +9,7 @@
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/ModuleViews/StepGrid/StepGridPageStrip.h"
+#include <algorithm>
 
 namespace synth::ui {
 
@@ -82,6 +83,27 @@ bool DrumSequencerCardView::patternDiffers() const {
     return !sameJson(clipToVar(mine), clipToVar(stored));
 }
 
+void DrumSequencerCardView::noteReplaced(const juce::var& before, const juce::var& after) {
+    constexpr size_t kRemembered = 16; // an older one glides hit by hit when it is undone
+    if (replacements_.size() == kRemembered)
+        replacements_.erase(replacements_.begin());
+    replacements_.emplace_back(before, after);
+}
+
+// Whether what the module holds and what the grid shows are the two sides of a replacement.
+bool DrumSequencerCardView::changeIsReplacement() const {
+    if (replacements_.empty())
+        return false;
+    const auto& stored = module_.getPattern(shown_).clip;
+    auto mine = scratchClip();
+    mine.id = stored.id;
+    const auto was = clipToVar(mine), now = clipToVar(stored);
+    return std::any_of(replacements_.begin(), replacements_.end(), [&](const auto& pair) {
+        return (sameJson(pair.first, was) && sameJson(pair.second, now)) ||
+               (sameJson(pair.first, now) && sameJson(pair.second, was));
+    });
+}
+
 // The module makes the clip fit to be a pattern, or refuses it: what it kept is what the grid shows.
 void DrumSequencerCardView::storeScratch() {
     module_.setPatternClip(shown_, scratchClip());
@@ -114,8 +136,8 @@ void DrumSequencerCardView::reloadFromModule() {
     seenGeneration_ = module_.patternGeneration();
 }
 
-// A new pick swaps the grid's pattern under a cross-fade. The same pattern changed by an undo, a load or a tool glides
-// from what it was, and the keyboard stays where it is.
+// A new pick, or a clip copied onto the pattern, swaps the grid's pattern under a cross-fade. The same pattern changed
+// by an undo, a load or a tool glides from what it was, and the keyboard stays where it is.
 void DrumSequencerCardView::syncPattern() {
     const int restore = hooks_.undoManager != nullptr ? hooks_.undoManager->getRestoreSerial() : 0;
     const int generation = module_.patternGeneration();
@@ -135,6 +157,14 @@ void DrumSequencerCardView::syncPattern() {
     if (generation == seenGeneration_ && restore == seenRestore_)
         return;
     seenRestore_ = restore;
+    if (changeIsReplacement()) {
+        endAmountGesture();
+        seenGeneration_ = generation;
+        grid_->swapPattern([this] { loadScratch(); }, true);
+        refreshMarks(true);
+        refreshAll();
+        return;
+    }
     reloadFromModule();
     grid_->refreshFromDoc();
     refreshAll();

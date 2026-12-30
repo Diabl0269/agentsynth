@@ -197,8 +197,8 @@ Built. Pure functions in `Source/Modules/Sequencer/SequencerPatternOps.{h,cpp}` 
 | Fit to scale | `fitToScale`, `fitToScaleWouldChange` | `snapPitch` on every pitch; off with No scale and when nothing would change |
 
 **The row** (`StepGridTools`, `Source/UI/ModuleViews/StepGrid/`) is its own 28 px row at the top of the step grid, above the
-page strip, with the Hear notes toggle and eight 24 px chips, all one centred group (4 px apart, Hear notes first, starting at the left edge when the row is too narrow): Randomize, shift left, shift right, Reverse, Double, up, down, Fit to
-scale. Every button is a Tab stop with a focus ring; its tooltip is its screen-reader name ("Randomize notes in the scale",
+page strip, with the Hear notes toggle and nine 24 px chips, all one centred group (4 px apart, Hear notes first, starting at the left edge when the row is too narrow): Randomize, shift left, shift right, Reverse, Double, up, down, Fit to
+scale, Put in the song. When they do not all fit, Reverse and then Double show their icon alone. Every button is a Tab stop with a focus ring; its tooltip is its screen-reader name ("Randomize notes in the scale",
 "Shift pattern one step left", "Reverse pattern", "Copy the steps into a pattern twice as long", "Move every note up one
 scale note", "Rewrite the notes into the scale", and so on).
 
@@ -217,6 +217,25 @@ pattern (`SequencerPattern::noteRange`, optional `"noteRange": {"low", "high"}` 
 it: one drag or one key step is one undo step, and opening the popover reads the saved range, so undo shows after
 reopening (a popover left open does not follow an undo). With no saved range it starts at C2 to C4 (the grid's note
 numbering), widened to cover the pattern's notes; that seed is never saved.
+
+---
+
+## Put in the song
+
+The last tool makes a clip of the active steps on the track that plays the sequencer's instrument, and turns Run off; a
+clip's **Copy to sequencer** does the reverse and mutes the clip. Where the clip goes, the drag, the undo step and the
+toast are the same as the [Drum Sequencer's](drum-sequencer.md#put-in-the-song). `Source/Timeline/PatternCopy/` holds the
+conversions.
+
+- **To a clip** (`clipFromStepPattern`): what is heard is written. Transpose, Gate, Velocity and Chance are baked into the
+  notes, pitches go through the scale, and chords are written out. A slide becomes notes that
+  overlap. A step's repeats and nudge stay settings of its note when the Rate is a drum step, else they are notes of
+  their own. A random chord is written as it plays the first time. The Mod lane has no place in a clip.
+- **To a pattern** (`stepPatternFromClip`): Rate and Steps are chosen so the most notes land on a step, Transpose returns to
+  0 and Gate, Velocity and Chance to 100 percent, because the notes carry them now. The Sequencer keeps the lowest note of
+  a step. The Poly Sequencer keeps a chord it has a name for, else the lowest note. A step has no tie, so a long
+  note ends after one step. Steps past 128 are left out. The card keeps its Mod lane and its Scale, and the toast
+  counts the notes the scale moved.
 
 ---
 

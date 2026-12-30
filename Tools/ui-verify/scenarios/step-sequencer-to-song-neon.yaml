@@ -1,0 +1,29 @@
+# Put in the song on the Sequencer and Poly Sequencer cards in the neon theme: the row of tools, the clip and the menu
+# stay readable. The full walk is step-sequencer-to-song.yaml.
+settings:
+  themeId: neon
+  themeMode: Dark
+record: true
+save_project: step-sequencer-to-song-neon
+steps:
+  - openProject: {path: "${FIXTURES}/sequencers-with-instruments.agsproj"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Sequencer", name: neon-0-sequencer}
+  - screenshot: {id: "card:Poly Sequencer", name: neon-0-poly-sequencer}
+  - click: {id: "card:Sequencer > putInSong"}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineClipPitches, clipStarts: "Sequencer:0.000"}
+  - mark: {check: 1, name: neon-in-the-song}
+  - click: {id: timelineClipLaneArea, x: 40, y: 28, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: right, instant: "the submenu opens"}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: neon-menu}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineClipPitches, mutedClips: "Sequencer"}
+  - screenshot: {name: neon-2-back-on-the-card}

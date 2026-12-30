@@ -37,6 +37,9 @@ struct StepGridHooks {
     std::function<void()> makeRoom;
     /** The hint's link was pressed: turn Poly on for the module the card named, as one undo step. */
     std::function<void()> turnPolyOn;
+    /** The Put in the song button: a press (with the button), and what a drag of it carries. */
+    std::function<void(juce::Component&)> putInSong;
+    std::function<juce::var()> songDragPayload;
     /** Where "Hear notes while editing" is kept; null keeps it on for the session. */
     juce::ApplicationProperties* settings = nullptr;
 };
@@ -63,6 +66,7 @@ public:
     void setHooks(StepGridHooks hooks) {
         hooks_ = std::move(hooks);
         tools_.setHearNotesSettings(hooks_.settings);
+        StepGridTools::setDragPayload(tools_.getButton(StepGridTools::Tool::PutInSong), hooks_.songDragPayload);
     }
     bool hasHooks() const noexcept { return static_cast<bool>(hooks_.recordEdit); }
 

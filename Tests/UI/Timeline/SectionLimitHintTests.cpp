@@ -100,6 +100,8 @@ TEST(SectionCapToastRegistry, EveryToastSiteSaysWhetherADragReachesIt) {
         const char* kind;
     };
     const std::map<juce::String, Site> known{
+        {"MainComponent/MainComponentSequencerClips.cpp",
+         {1, 0, "a pattern put in the song: a press, or a drop whose drag shows no hint"}},
         {"UI/PianoRoll/PianoRollComponent/PianoRollAudition.cpp",
          {0, 2, "drag: silent when the hint showed; toast otherwise"}},
         {"UI/Timeline/TimelineClipLaneArea/TimelineClipLaneEditTools.cpp", {1, 0, "non-drag: context menu duplicate"}},

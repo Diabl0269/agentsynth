@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Music/MusicalScale.h"
-#include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Timeline/TimelineDoc/TimelineTypes.h"
 #include "UI/Layout/KeyField.h"
 #include <array>
 #include <functional>

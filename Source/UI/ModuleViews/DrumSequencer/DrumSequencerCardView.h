@@ -12,6 +12,8 @@
 #include "UI/ModuleViews/DrumSequencer/DrumPatternRow.h"
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 class AppUndoManager;
@@ -34,6 +36,9 @@ struct DrumSequencerCardHooks {
     std::function<void()> toggleShowAllPads;
     std::function<void(const std::vector<int>& pads, bool shown)> setPadsShown;
     std::function<void(int pitch, float velocity01, bool on)> audition;
+    /** The Put in the song button: a press (with the button), and what a drag of it carries. */
+    std::function<void(juce::Component&)> putInSong;
+    std::function<juce::var()> songDragPayload;
     /** False once the card's module is out of the graph. */
     std::function<bool()> moduleIsLive;
     AppUndoManager* undoManager = nullptr;
@@ -74,6 +79,9 @@ public:
     /** Run on or off, as its pill does. */
     void toggleRun();
     void pickPattern(int index);
+    /** The picked pattern was replaced as a whole (a clip copied onto it): that change, its undo and its redo
+     *  cross-fade like a new pick, instead of gliding hit by hit. `before` and `after` are clips as clipToVar gives. */
+    void noteReplaced(const juce::var& before, const juce::var& after);
     /** The pattern the grid shows. */
     int getShownPattern() const noexcept { return shown_; }
 
@@ -81,6 +89,7 @@ public:
     DrumPatternRow& getPatternRow() noexcept { return patterns_; }
     juce::Button& getRandomizeButton() noexcept { return *randomize_; }
     juce::Button& getShiftButton(int direction) noexcept { return direction < 0 ? *left_ : *right_; }
+    juce::Button& getPutInSongButton() noexcept { return *putInSong_; }
     CardStepper& getStepsField() noexcept { return *steps_; }
     CardStepper& getDrumDensityField() noexcept { return *density_; }
     CardStepper& getDrumChanceField() noexcept { return *chance_; }
@@ -121,6 +130,7 @@ private:
     void reloadFromModule();
     void syncPattern();
     bool patternDiffers() const;
+    bool changeIsReplacement() const;
     void setupAmount(CardStepper& field, bool density);
     void applyAmount(int percent, bool density);
     void endAmountGesture();
@@ -147,7 +157,7 @@ private:
 
     std::unique_ptr<DrumMachineComponent> grid_;
     DrumPatternRow patterns_;
-    std::unique_ptr<juce::Button> randomize_, left_, right_;
+    std::unique_ptr<juce::Button> randomize_, left_, right_, putInSong_;
     std::unique_ptr<CardStepper> steps_, density_, chance_;
     std::unique_ptr<StepGridPageStrip> pages_;
     juce::Rectangle<int> moveCaption_, patternCaption_, stepsCaption_, densityCaption_, chanceCaption_, hintBounds_;
@@ -173,6 +183,7 @@ private:
     juce::var amountsBefore_; // the module's state when a Density or Chance gesture began, else void
 
     std::optional<bool> canMove_;
+    std::vector<std::pair<juce::var, juce::var>> replacements_; // noteReplaced
     FadeAmount hint_{*this};
     juce::String hintShown_, hintWanted_; // the words on screen, and the ones to fade to
 

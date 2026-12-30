@@ -156,6 +156,9 @@ struct DrumKitCardHooks {
     std::function<void(juce::AudioProcessorGraph::NodeID, int note, const juce::String& padName,
                        std::function<void()> proceed)>
         confirmHidePad;
+    // The "Put in the song" button of a sequencer card (any of the three): its pattern becomes a clip on the timeline,
+    // growing out of `button`.
+    std::function<void(juce::AudioProcessorGraph::NodeID, juce::Component& button)> putPatternInSong;
     // The user's settings: a pad's colour picker favourites, and the "cable to a pad's instrument" preference.
     std::function<juce::PropertiesFile*()> userSettings;
 };

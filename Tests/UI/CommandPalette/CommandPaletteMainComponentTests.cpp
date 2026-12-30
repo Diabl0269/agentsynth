@@ -23,6 +23,7 @@
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
+#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Settings/AppearanceSettingsTab.h"
 #include "UI/Settings/DepthPicker.h"
 #include "UI/Settings/KnobStylePicker.h"

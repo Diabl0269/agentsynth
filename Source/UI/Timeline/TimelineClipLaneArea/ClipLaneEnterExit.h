@@ -68,9 +68,19 @@ public:
         MotionOrigin origin = MotionOrigin::Centre;
         std::optional<float> anchorX;
         float from = 1.0f;
-        bool cover = false; // a split's old picture, fading off the clips that replaced it
+        bool cover = false;                           // a split's old picture, fading off the clips that replaced it
+        std::optional<juce::Rectangle<float>> toward; // a rect it shrinks into instead: the button it grew out of
         float anchor() const { return anchorX.value_or(rect.toFloat().getCentreX()); }
     };
+    /** Clip `id` grew out of what `rectNow` answers (lane coordinates; none once it is gone): an undo sends it back
+     *  there, a redo brings it out again. */
+    void setGrowOrigin(std::int64_t id, std::function<std::optional<juce::Rectangle<float>>()> rectNow) {
+        growOrigins_[id] = std::move(rectNow);
+    }
+    std::optional<juce::Rectangle<float>> growOrigin(std::int64_t id) const {
+        const auto it = growOrigins_.find(id);
+        return it != growOrigins_.end() ? it->second() : std::nullopt;
+    }
     /** The clip `id` as remembered at the last sync, or null. */
     const Ghost* remembered(std::int64_t id) const;
     /** Starts `leaving` shrinking toward their origins (Reduce Motion: a fade; Animations Off or not showing:
@@ -139,6 +149,7 @@ private:
     std::vector<PlacementSpan> placements_;
     SectionMotionOrigins origins_;
     std::map<std::int64_t, float> returning_;
+    std::map<std::int64_t, std::function<std::optional<juce::Rectangle<float>>()>> growOrigins_; // setGrowOrigin
     std::map<std::int64_t, float> leavingScale_; // noted between classify and startExits
     std::int64_t seenEdit_ = 0, seenStamp_ = 0, seenReplace_ = 0;
     bool primed_ = false;

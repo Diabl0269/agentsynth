@@ -277,6 +277,7 @@ const std::map<std::string, std::string> kNotAValue = {
     {"PolarityChip", "a button: a drag moves nothing, the override only ignores the right mouse button"},
     {"PointOverlay", "a drag draws a box over the project; no value moves"},
     {"AiCardDragSource", "a drag starts a drag-and-drop of an AI card; no value moves"},
+    {"StepGridTools", "a drag on Put in the song starts a drag-and-drop of the pattern; no value moves"},
     {"SelectableChatText", "a drag selects message text; no value moves"},
     {"TimelineClipLaneArea", kPoints},
     {"TakeHeader", kReorder},

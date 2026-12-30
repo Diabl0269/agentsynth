@@ -6,6 +6,7 @@
 
 #include "TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipSequencerLink.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
 namespace synth::ui {
@@ -76,6 +77,8 @@ void TimelineClipLaneArea::setFileDropRows(RowRef row, std::vector<RowRef> other
     fileDropOtherRows_ = std::move(others);
     repaintRows();
 }
+
+PatternDropTarget* TimelineClipLaneArea::patternDropTarget() { return sequencers_.get(); }
 
 bool TimelineClipLaneArea::isInterestedInFileDrag(const juce::StringArray& files) {
     return firstDroppableFileIn(files) != juce::File();

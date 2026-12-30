@@ -73,8 +73,8 @@ int DrumMachineComponent::patternHeight(bool landed) const noexcept {
 }
 
 //==============================================================================
-// Hear notes, the host's own tools, Ideas, and Humanise and Show all at the right end; under them the host's pattern
-// slots with Rate before its fields at the right.
+// Hear notes, the host's own tools, Ideas, and Humanise, Show all and the host's last tool at the right end; under them
+// the host's pattern slots with Rate before its fields at the right.
 void DrumMachineComponent::layoutPatternToolbar() {
     const auto& theme = synth::theme::themeOf(*this);
     auto area = getLocalBounds().withHeight(canvasTop()).reduced(kBottomPad, kRowPad);
@@ -86,6 +86,10 @@ void DrumMachineComponent::layoutPatternToolbar() {
     toolsArea_ = tools.removeFromLeft(host_->toolsWidth);
     tools.removeFromLeft(kToolGap);
     ideasButton_.setBounds(tools.removeFromLeft(kIdeasButtonWidth));
+    if (host_->toolsRightWidth > 0) {
+        toolsRightArea_ = tools.removeFromRight(host_->toolsRightWidth);
+        tools.removeFromRight(kGroupGap);
+    }
     const int showAllWidth = theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
     showAllButton_.setBounds(tools.removeFromRight(showAllWidth).withSizeKeepingCentre(showAllWidth, kFieldHeight));
     tools.removeFromRight(kGroupGap);
@@ -103,6 +107,14 @@ void DrumMachineComponent::layoutPatternToolbar() {
 juce::Rectangle<int> DrumMachineComponent::patternFieldsArea() const noexcept {
     return {kBottomPad, chips_.getBottom() + kBottomPad, std::max(0, getWidth() - 2 * kBottomPad),
             kDrumHostFieldsRow - kBottomPad};
+}
+
+// What the tools row takes with none of the host's own tools: the host shortens its labels when they do not fit too.
+int DrumMachineComponent::patternToolsWidthOfOwn() const {
+    const auto& theme = synth::theme::themeOf(*this);
+    return 2 * kBottomPad + kToolRow + 2 * kToolGap + kIdeasButtonWidth + kGroupGap +
+           drumtoolbar::captionWidth(theme, kHumaniseCaption) + humaniseField_.getIdealWidth(kFieldHeight) + kGroupGap +
+           theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
 }
 
 int DrumMachineComponent::patternHeaderHeight() { return kPatternHeaderHeight; }

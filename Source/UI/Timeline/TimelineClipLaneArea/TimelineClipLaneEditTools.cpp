@@ -6,6 +6,7 @@
 // rest of the class.
 
 #include "ClipRenderDrop.h"
+#include "ClipSequencerLink.h"
 #include "Timeline/ClipSourceTime.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
@@ -509,6 +510,7 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         menu.addItem("New variation of this part",
                      [this, id] { applyClipContextChoice(id, ClipContextChoice::NewVariationOfPart, 0.0); });
     menu.addSeparator();
+    sequencers_->addMenuItem(menu, id);
     fixes_->addFixItem(menu, id);
     // Greyed, not hidden, unless the clip is a MIDI clip with notes and a key (its own or the song's) to fit to.
     juce::PopupMenu::Item fitToKey("Fit to key");

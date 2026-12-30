@@ -83,6 +83,7 @@ class TrackFreezeUi;
 struct ClipColourGlide;
 class ClipProcess;
 class ClipFixMenu;
+class ClipSequencerLink;
 struct TrackChannelLinkSurface;
 struct ClipLaneChange;
 struct WaveformInk;
@@ -290,18 +291,13 @@ public:
 
     // ---- Authoring: audio files (double-click an audio row, or drop files on one) ----
 
-    // Fired with (audio track, floor-snapped start beat, the chosen/dropped file) — the OWNER
-    // imports it and creates the clip (MainComponent::importAudioFileToClip), because importing
-    // needs an AssetManager and the current bundle root, neither of which this class has (same
-    // division as onRelinkAudioRequested). Non-owning; may be unset, in which case both gestures
-    // are inert.
+    // Fired with (audio track, floor-snapped start beat, the chosen/dropped file): the OWNER imports it and creates
+    // the clip (MainComponent::importAudioFileToClip), which has the AssetManager. Unset: both gestures are inert.
     std::function<void(synth::ClipRow, double startBeat, juce::File)> onAudioFileDropped;
 
-    // How a double-click on an empty AUDIO row asks for a file. Defaults to a real async
-    // juce::FileChooser filtered to the formats a juce::AudioFormatManager can read; a test injects
-    // a lambda that calls `onChosen` synchronously with a fixture file (juce::FileChooser, like
-    // juce::PopupMenu::showMenuAsync, never runs in a test process). `onChosen` must not be called
-    // for a cancelled dialog.
+    // How a double-click on an empty AUDIO row asks for a file: by default an async juce::FileChooser for the formats
+    // a juce::AudioFormatManager reads; a test injects a lambda that calls `onChosen` at once, since a chooser never
+    // runs in a test process. `onChosen` must not be called for a cancelled dialog.
     using AudioFileChooser = std::function<void(std::function<void(const juce::File&)> onChosen)>;
     void setAudioFileChooser(AudioFileChooser chooser) { audioFileChooser_ = std::move(chooser); }
 
@@ -323,6 +319,7 @@ public:
     // The first droppable file only.
     void filesDropped(const juce::StringArray& files, int x, int y) override;
     bool takesStretchedLoops() const override { return true; }
+    PatternDropTarget* patternDropTarget() override;
 
     // The track row under the cursor highlighted for a file drop, or -1. Test hook.
     int getFileDropRowForTest() const noexcept { return fileDropRow_.track; }
@@ -615,8 +612,9 @@ public:
     double getDrawnNoteXForTest(synth::ClipId id, int index) const;
     KeyedRectTween& getClipGlideForTest() noexcept { return *clipGlide_; }
     ClipFadeGainHandles& getHandlesForTest() noexcept { return *handles_; }
-    ClipProcess& clipProcess() noexcept { return *process_; } // Reverse and Normalize
-    ClipFixMenu& clipFixes() noexcept { return *fixes_; }     // Fix clip, and tips at a clip
+    ClipProcess& clipProcess() noexcept { return *process_; }            // Reverse and Normalize
+    ClipFixMenu& clipFixes() noexcept { return *fixes_; }                // Fix clip, and tips at a clip
+    ClipSequencerLink& sequencerLink() noexcept { return *sequencers_; } // clips to and from a sequencer card
     // The audio clip editor draws its clip large with the lane's painter and caches; false when no waveform resolves.
     bool paintWaveformFor(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane);
     ClipLaneEnterExit& getEnterExitForTest() noexcept { return *enterExit_; }
@@ -657,6 +655,7 @@ private:
     friend class ClipFadeGainHandles;
     friend class ClipProcess;
     friend class ClipFixMenu;
+    friend class ClipSequencerLink;
     friend class ClipRenderDrop;
     friend class LiveMidiTakeLayer;
 
@@ -853,6 +852,7 @@ private:
     std::unique_ptr<ClipColourGlide> clipColours_; // clip body colours by clip id: restore and mute
     std::unique_ptr<ClipProcess> process_;
     std::unique_ptr<ClipFixMenu> fixes_;
+    std::unique_ptr<ClipSequencerLink> sequencers_;
     const AppUndoManager* watchedUndo_ = nullptr;
     // Screen area the real clip menu opens at while showContextMenuForKeyboardFocus() runs; empty = at the mouse.
     std::optional<juce::Rectangle<int>> keyboardMenuAnchor_;
