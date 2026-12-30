@@ -322,6 +322,9 @@ every 20 blocks, Smoothness 1, the budget used every block) 6.3%. Nothing is all
 **Handoff.** Mode and smoothness cross to the audio thread as relaxed atomics; the 128-entry key map crosses the
 way the LFO's custom table does, a pending copy under a `SpinLock` that the audio thread only try-locks.
 
+**Dots for the map.** `FilterModule::getCustomNoteDots()` gives where each voice's note is on the map, read without a
+lock; it is null while the Custom type does not play.
+
 ## Saved state
 
 `FilterModule::getExtraState()` returns nothing while the shapes and the per-note settings are both the

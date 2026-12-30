@@ -115,7 +115,8 @@ be bounded at `kRightBase` rather than running to `getNumChannels()`, or it eras
 | **ADSR** | ch13 | In | Shared Release CV |
 | **ADSR** | ch14 | In | Shared Velocity CV |
 | **ADSR (poly)** | ch0-7 | Out | Per-voice envelope (0–1) |
-| **ADSR** | ch8-14 | Out | Silent pass-throughs (prevent buffer aliasing) |
+| **ADSR** | ch8-15 | Out | Silent pass-throughs (prevent buffer aliasing) |
+| **VCA, ADSR, Noise** | above the outputs | In | Snap X/Y/Z, then an eight-wide `Pitch`, both hidden without [snapshots](snapshots.md#which-modules) |
 | **Sample & Hold** | ch0 | In/Out | Signal in / held CV out (shared channel; read before overwrite) |
 | **Sample & Hold** | ch1 | In | Trigger / gate |
 | **Sample & Hold** | ch2 | In | Rate CV |

@@ -279,15 +279,19 @@ A node of a type with [module snapshots](../modules/snapshots.md) may carry a `"
 module has snapshots, and so are the `snapX`, `snapY`, `snapZ` and `snap3D` params. `"params"` then holds the resting
 values.
 
+`"perNote"` (`{"version": 1, "mode": "byHand", "smoothness": 0.25, "keys": [[60, 1]]}`) is there while [notes move
+the ring](../modules/snapshots.md#notes-that-move-the-ring) or were set up to; `keys` pairs a MIDI note with a place in
+`items`. Absent means Off. An unknown mode reads as Off and a key without its snapshot is dropped.
+
 It is app data. A model's patch that carries it is refused (`PatchValidationError::SnapshotsNotAllowed`), the schema
 never mentions it, and the model-bound context leaves out both the key and the Snap params. The trusted path applies
 it: undo, projects, presets, the clipboard, and also a `.agsnip` file, since it is only names and numbers. Reading
 sanitises: 64 snapshots, 64-character names, positions and values clamped to 0 to 1, unknown ids dropped, a missing or
 unreadable value read as the parameter's default.
 
-A cable into a Snap channel of a module that ends up without snapshots is dropped on apply.
+A cable into a Snap channel, or into a Pitch input the module has only for its snapshots, of a module that ends up without snapshots is dropped on apply.
 
-Pinned by `Tests/Modules/Snapshots/SnapshotStorageTests.cpp`.
+Pinned by `Tests/Modules/Snapshots/SnapshotStorageTests.cpp` and `SnapshotNotesStorageTests.cpp`.
 
 ## Reserved keys and forward compatibility
 

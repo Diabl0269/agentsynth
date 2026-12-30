@@ -22,6 +22,7 @@
 
 namespace synth {
 class ModuleSnapshots;
+class SnapshotVoices;
 /** Constructor tag: the module opts in to snapshots, so its input bus gets the three Snap channels on top, and after
     them an eight-voice Pitch input when it has none of its own. `splitStereo` is ModuleBase::StereoAudio::Declared. */
 struct WithSnapshots {
@@ -887,12 +888,23 @@ public:
     }
 
 protected:
-    /** Clears the output channels only: a Snap channel above them may be another module's buffer. */
+    /** Clears every channel but the snapshot inputs, whose buffers may be another module's. */
     void clearOutputs(juce::AudioBuffer<float>& buffer) const noexcept;
     /** The last step of an opted-in module's constructor: adds Snap X/Y/Z and 3D after every other parameter. */
     void addSnapshotParameters();
     /** The first line of an opted-in module's prepareToPlay, before it reads any parameter. */
     void prepareSnapshots(double sampleRate);
+
+    // -- Reading a knob for one voice, audio thread (ModuleBaseSnapshots.cpp) --
+    /** False: every voice plays the live parameters, so the module takes its usual path. */
+    bool knobsArePerVoice() const noexcept { return knobVoices_ != nullptr; }
+    /** Whose values knob() gives from here on; -1, as every block starts, for the live parameters. */
+    void selectKnobVoice(int voice) noexcept { knobVoice_ = voice; }
+    /** The parameter's value in its own range (a choice: its index). */
+    float knob(const juce::AudioParameterFloat& p) const noexcept;
+    int knob(const juce::AudioParameterInt& p) const noexcept;
+    int knob(const juce::AudioParameterChoice& p) const noexcept;
+    bool knob(const juce::AudioParameterBool& p) const noexcept;
     // Each port override of an opted-in module asks these first; `firstJack` is its own visible input count.
     int snapJackCount() const noexcept;
     std::optional<LogicalPort> snapInputPort(int raw, int firstJack) const;
@@ -948,6 +960,9 @@ private:
     std::atomic<synth::NoteInbox*> noteInbox_{nullptr};
     synth::CardViewState cardViewState_;
     std::unique_ptr<synth::ModuleSnapshots> snapshots_;
+    const synth::SnapshotVoices* knobVoices_ = nullptr; // audio thread, as the next; null: no knob is per voice
+    int knobVoice_ = -1;
+    std::optional<float> ownKnob(const juce::AudioProcessorParameter& p) const noexcept;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedOutputLevel;
     int outputLevelCvChannel_ = -1;
     float outputLevelCv_ = 0.0f; // this block's Level CV, render thread only

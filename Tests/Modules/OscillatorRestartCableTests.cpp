@@ -55,7 +55,7 @@ TEST(OscillatorRestartCable, PhaseAndRandAreKnobOnlyTargetsOnChannelsAfterFixedR
     OscillatorModule osc;
     EXPECT_EQ(OscillatorModule::kFixedRateCVChannel, 28);
     EXPECT_EQ(OscillatorModule::kNumInputs, 31);
-    EXPECT_EQ(osc.getTotalNumInputChannels(), 31);
+    EXPECT_EQ(osc.getTotalNumInputChannels(), 31 + 3) << "and Snap X/Y/Z";
     EXPECT_EQ(osc.modulationChannelForParam("phase"), 29);
     EXPECT_EQ(osc.modulationChannelForParam("randomPhase"), 30);
     EXPECT_EQ(osc.getInputPortLabel(29), "Phase");

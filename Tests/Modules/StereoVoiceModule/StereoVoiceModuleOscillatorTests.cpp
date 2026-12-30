@@ -21,7 +21,7 @@ TEST(OscillatorStereo, AudioRLivesAboveTheCVBlockNotOnChannelOne) {
     // unaffected -- they are a LITERAL, not derived from the input count (see the class-level
     // channel-map comment on OscillatorModule::kRightBase) -- so existing routings into/out of
     // Audio R still key off the same raw channel.
-    EXPECT_EQ(osc.getTotalNumInputChannels(), OscillatorModule::kNumInputs);
+    EXPECT_EQ(osc.getTotalNumInputChannels(), OscillatorModule::kNumInputs + 3) << "and Snap X/Y/Z";
     EXPECT_EQ(osc.getTotalNumOutputChannels(), OscillatorModule::kNumOutputs);
     EXPECT_EQ(osc.getVisibleOutputPortCount(), 2);
 }

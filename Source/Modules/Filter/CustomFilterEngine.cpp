@@ -4,6 +4,7 @@
 #include "CustomFilterCutoff.h"
 #include "CustomFilterDrive.h"
 #include "CustomFilterPeakMorph.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -12,7 +13,8 @@ namespace synth {
 
 CustomFilterEngine::CustomFilterEngine()
     : drive_(std::make_unique<CustomFilterDrive>())
-    , ladderDrive_(std::make_unique<CustomFilterDrive>()) {
+    , ladderDrive_(std::make_unique<CustomFilterDrive>())
+    , dots_(std::make_unique<MorphNoteDots>()) {
     setShapes(CustomFilterShapes::defaultShapes());
 }
 

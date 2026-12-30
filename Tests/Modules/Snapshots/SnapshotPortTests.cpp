@@ -79,10 +79,12 @@ const std::map<ModuleType, Row>& standings() {
 const std::map<juce::String, std::array<int, 3>> kPinnedChannels{
     {"Noise", {10, 11, 12}},     {"Distortion", {6, 7, 8}}, {"Delay", {7, 8, 9}},     {"Chorus", {9, 10, 11}},
     {"Phaser", {9, 10, 11}},     {"Flanger", {9, 10, 11}},  {"Filter", {39, 40, 41}}, {"Oscillator", {31, 32, 33}},
-    {"Wavetable", {33, 34, 35}}, {"VCA", {25, 26, 27}},     {"ADSR", {16, 17, 18}}};
+    {"Wavetable", {33, 34, 35}}, {"VCA", {25, 26, 27}},     {"ADSR", {16, 17, 18}},   {"Amp Env", {16, 17, 18}},
+    {"Filter Env", {16, 17, 18}}};
 
 // The first of the eight Pitch channels a module has only for its snapshots.
-const std::map<juce::String, int> kPinnedPitch{{"Noise", 13}, {"VCA", 28}, {"ADSR", 19}};
+const std::map<juce::String, int> kPinnedPitch{
+    {"Noise", 13}, {"VCA", 28}, {"ADSR", 19}, {"Amp Env", 19}, {"Filter Env", 19}};
 
 int addedPitchOf(const juce::String& type) { return kPinnedPitch.contains(type) ? kPinnedPitch.at(type) : -1; }
 
@@ -97,7 +99,24 @@ const std::map<juce::String, juce::StringArray> kPinnedParams{
      {"bypassed", "dualIO", "rate", "depth", "centreDelay", "feedback", "mix", "outputLevel", "muted", "pan"}},
     {"Phaser", {"bypassed", "dualIO", "rate", "depth", "centreFreq", "feedback", "mix", "outputLevel", "muted", "pan"}},
     {"Flanger",
-     {"bypassed", "dualIO", "rate", "depth", "centreDelay", "feedback", "mix", "outputLevel", "muted", "pan"}}};
+     {"bypassed", "dualIO", "rate", "depth", "centreDelay", "feedback", "mix", "outputLevel", "muted", "pan"}},
+    {"Oscillator", {"bypassed", "dualIO", "waveform",  "octave",     "coarse", "fine",     "level",    "poly",
+                    "unison",   "detune", "pan",       "pulseWidth", "glide",  "muted",    "phase",    "randomPhase",
+                    "blend",    "width",  "glideMode", "glideCurve", "legato", "rateMode", "fixedRate"}},
+    {"Wavetable",
+     {"bypassed",   "dualIO",        "table",  "position", "octave",     "coarse",   "fine",        "level",
+      "poly",       "unison",        "detune", "warp",     "warpAmount", "phase",    "randomPhase", "spread",
+      "width",      "blend",         "stack",  "subLevel", "subOctave",  "subShape", "pan",         "syncMode",
+      "importMode", "interpolation", "muted",  "fmAmount", "fmRatio"}},
+    {"Filter",
+     {"bypassed", "dualIO", "cutoff",  "resonance",     "drive",       "filterType", "poly",   "keyTrack", "morphX",
+      "morphY",   "shift",  "depth",   "resonanceMode", "outputLevel", "muted",      "mix",    "pan",      "morphZ",
+      "morph3d",  "morph4", "morph4d", "morph5",        "morph5d",     "morph6",     "morph6d"}},
+    {"VCA", {"bypassed", "dualIO", "gain", "poly", "muted"}},
+    {"ADSR",
+     {"bypassed", "attack", "decay", "sustain", "release", "hold", "attackCurve", "decayCurve", "releaseCurve",
+      "tempoSync", "attackDiv", "holdDiv", "decayDiv", "releaseDiv", "gateThreshold", "poly", "velocity", "muted",
+      "legato"}}};
 
 std::unique_ptr<ModuleBase> makeModule(const juce::String& type) {
     auto processor = synth::AIStateMapper::createModule(type);

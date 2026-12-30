@@ -14,7 +14,8 @@ using synth::ModuleSnapshot;
 
 namespace {
 
-constexpr const char* kTypes[] = {"Noise", "Distortion", "Delay", "Chorus", "Phaser", "Flanger"};
+constexpr const char* kTypes[] = {"Noise",  "Distortion", "Delay",     "Chorus", "Phaser", "Flanger",
+                                  "Filter", "Oscillator", "Wavetable", "VCA",    "ADSR"};
 
 std::unique_ptr<ModuleBase> makePrepared(const juce::String& type) {
     auto processor = synth::AIStateMapper::createModule(type);
@@ -41,13 +42,15 @@ struct Render {
     juce::AudioBuffer<float> buffer;
     juce::MidiBuffer midi;
     double phase = 0.0;
+    bool gate; // an envelope hears a held gate, not a tone
     explicit Render(ModuleBase& m)
-        : buffer(juce::jmax(m.getTotalNumInputChannels(), m.getTotalNumOutputChannels()), kBlock) {}
+        : gate(m.getModuleType() == ModuleType::ADSR)
+        , buffer(juce::jmax(m.getTotalNumInputChannels(), m.getTotalNumOutputChannels()), kBlock) {}
     void block(ModuleBase& m, int cvChannel = -1, float cv = 0.0f) {
         buffer.clear();
         for (int i = 0; i < kBlock; ++i, phase += juce::MathConstants<double>::twoPi * 440.0 / kSampleRate)
             for (int ch = 0; ch < 2; ++ch)
-                buffer.setSample(ch, i, 0.5f * (float)std::sin(phase));
+                buffer.setSample(ch, i, gate ? 1.0f : 0.5f * (float)std::sin(phase));
         if (cvChannel >= 0)
             juce::FloatVectorOperations::fill(buffer.getWritePointer(cvChannel), cv, kBlock);
         m.processBlock(buffer, midi);

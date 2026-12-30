@@ -2,6 +2,7 @@
 // cursor and one kernel per voice (mono is voice 0), and the per-block design budget that keeps eight moving voices
 // affordable on the audio thread.
 #include "CustomFilterEngine.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include <cmath>
 
 namespace synth {
@@ -90,6 +91,7 @@ void CustomFilterEngine::leavePerVoice() noexcept {
         convolver_.setChannelGroup(c, 0);
     voiceOnOwnGroup_.fill(false);
     cursors_.reset();
+    dots_->clear();
     perVoiceActive_ = false;
 }
 
@@ -106,6 +108,8 @@ void CustomFilterEngine::processPerVoice(float* const* channels, int numChannels
         table.orderByX.data(), table.z.data(), {table.extra[0].data(), table.extra[1].data(), table.extra[2].data()}};
     cursors_.update(voices, numVoices, numSamples, settings, map, controls.morphX, controls.morphY, controls.morphZ,
                     controls.extra.value);
+    for (int v = 0; v < numVoices; ++v)
+        dots_->store(v, cursors_, cursors_.isAudible(v));
 
     int budget = voiceDesignBudget(numSamples);
     if (needsDesign(controls) && !convolver_.isCrossfading(0) &&

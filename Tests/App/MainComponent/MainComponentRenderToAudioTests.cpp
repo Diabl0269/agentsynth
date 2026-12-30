@@ -174,8 +174,10 @@ protected:
                 juce::FloatVectorOperations::fill(block.getWritePointer(ch), 1.0f, 64);
             juce::MidiBuffer midi;
             processor->processBlock(block, midi);
-            if (block.getMagnitude(0, 64) != 0.0f)
-                return false;
+            // An input above the outputs may be another module's buffer, so it is left as it came.
+            for (int ch = 0; ch < processor->getTotalNumOutputChannels(); ++ch)
+                if (block.getMagnitude(ch, 0, 64) != 0.0f)
+                    return false;
         }
         return true;
     }

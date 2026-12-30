@@ -20,6 +20,7 @@
 namespace synth {
 
 class CustomFilterDrive;
+class MorphNoteDots;
 
 class CustomFilterEngine {
 public:
@@ -101,6 +102,8 @@ public:
     static int voiceDesignBudget(int numSamples) noexcept;
     /** Audio thread / tests: voice `v`'s cursor (the shared one while it has had no note). */
     const MorphVoiceCursors& getVoiceCursors() const noexcept { return cursors_; }
+    /** Any thread: where each note was on the map in the last block. */
+    const MorphNoteDots& noteDots() const noexcept { return *dots_; }
 
     /** Kernels designed since construction (audio thread writes; any thread may read). */
     int getDesignCount() const noexcept { return designCount_.load(std::memory_order_relaxed); }
@@ -164,6 +167,7 @@ private:
 
     // Per-voice kernels (audio thread): voice v convolves through convolver group v + 1 once it has had a note.
     MorphVoiceCursors cursors_;
+    std::unique_ptr<MorphNoteDots> dots_; // never null
     std::array<bool, kMaxVoices> voiceOnOwnGroup_{};
     std::array<bool, kMaxVoices> voiceTableDirty_{};
     std::array<Controls, kMaxVoices> voiceDesigned_{};

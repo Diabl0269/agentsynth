@@ -371,7 +371,6 @@ std::vector<Variant> hostedVariants(const std::string& type) {
     return v;
 }
 
-/** The default state first, then the extra states this module needs. */
 /** Two snapshots in opposite corners of the map, so moving the ring along any axis blends towards one. */
 void storeTwoSnapshots(juce::AudioProcessor& m) {
     auto* snapshots = synth::snapshotsOf(&m);
@@ -381,6 +380,7 @@ void storeTwoSnapshots(juce::AudioProcessor& m) {
                         {"High", 1, {1.0f, 1.0f, 1.0f}, std::vector<float>(n, 0.8f)}});
 }
 
+/** The default state first, then the extra states this module needs. */
 std::vector<Variant> variantsFor(const std::string& type) {
     std::vector<Variant> v{plain("default", {})};
     for (auto extra :
@@ -390,7 +390,14 @@ std::vector<Variant> variantsFor(const std::string& type) {
         for (auto extra : (*group)(type))
             v.push_back(std::move(extra));
     if (const auto module = synth::AIStateMapper::createModule(type); synth::snapshotsOf(module.get()) != nullptr)
-        v.push_back(plain("two snapshots", storeTwoSnapshots));
+        // The VCA's CV jack is its gate: with nothing on it there is no sound to compare.
+        v.push_back(Variant{"two snapshots",
+                            storeTwoSnapshots,
+                            type == "VCA" ? std::vector<std::pair<int, float>>{{1, 1.0f}}
+                                          : std::vector<std::pair<int, float>>{},
+                            true,
+                            true,
+                            {57}});
     return v;
 }
 

@@ -16,7 +16,7 @@ TEST(VCAStereo, AudioRIsItsOwnBlockAndCVKeepsItsRawChannels) {
     EXPECT_EQ(VCAModule::kNumChannels, 25);
 
     VCAModule vca;
-    EXPECT_EQ(vca.getTotalNumInputChannels(), VCAModule::kNumChannels);
+    EXPECT_EQ(vca.getTotalNumInputChannels(), VCAModule::kNumChannels + 11) << "and Snap X/Y/Z, Pitch";
     EXPECT_EQ(vca.getTotalNumOutputChannels(), VCAModule::kNumChannels);
     EXPECT_EQ(vca.getVisibleInputPortCount(), 3);
     EXPECT_EQ(vca.getVisibleOutputPortCount(), 2);

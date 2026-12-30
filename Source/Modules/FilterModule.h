@@ -215,9 +215,11 @@ public:
         notePlayedPitch(buffer);
 
         if (filterTypeParam->getIndex() == kCustomTypeIndex) {
+            ownTonesLive_ = false;
             processCustomMode(buffer, numSamples);
         } else {
             customWasActive = false;
+            moveOwnTones(buffer, numSamples);
             applyLadderDrive(buffer, numSamples, polyParam->get());
             if (!polyParam->get())
                 processMonoMode(buffer, numSamples, numChannels);
@@ -479,6 +481,8 @@ public:
     void setCustomPerNote(const synth::MorphPerNote& perNote) { customEngine.setPerNote(perNote); }
     /** Audio thread / tests: the per-voice cursors of the per-note modes. */
     const synth::MorphVoiceCursors& getCustomVoiceCursors() const { return customEngine.getVoiceCursors(); }
+    /** Any thread: where each note is on the shapes' map now; null while the Custom type does not play. */
+    const synth::MorphNoteDots* getCustomNoteDots() const;
 
     /** The Custom shapes plus "perNote" (when it is not the default), or nothing while both are the defaults. Model
         output uses setUntrustedExtraState. */
@@ -535,6 +539,10 @@ private:
         ladderDriveWasActive = true;
         ladderDriveWasPoly = poly;
 
+        if (ownTonesLive_) {
+            driveOwnTones(buffer, numSamples);
+            return;
+        }
         std::array<float*, synth::CustomFilterEngine::kMaxChannels> channels{};
         const int voices = poly ? MAX_VOICES : 1;
         for (int leg = 0; leg < kLegCount; ++leg)
@@ -546,6 +554,17 @@ private:
                                         juce::jlimit(1.0f, 10.0f, from + 9.0f * cv),
                                         juce::jlimit(1.0f, 10.0f, smoothedDrive.getCurrentValue() + 9.0f * cv));
     }
+
+    // A voice's own cutoff, resonance, drive and key track while notes move the snapshot ring (FilterModuleNotes.cpp).
+    struct OwnTone {
+        juce::SmoothedValue<float> cutoff, resonanceKnob, drive, keyTrack;
+        float cutoffHz = 440.0f, resonance = 0.0f; // this block's, cables and Key Track in
+        float driveStart = 1.0f, driveEnd = 1.0f;
+    };
+    std::array<OwnTone, kNumVoices> ownTones_;
+    bool ownTonesLive_ = false;
+    void moveOwnTones(const juce::AudioBuffer<float>& buffer, int numSamples);
+    void driveOwnTones(juce::AudioBuffer<float>& buffer, int numSamples);
 
     void processMonoMode(juce::AudioBuffer<float>& buffer, int numSamples, int numChannels) {
         const float* cvCutoffCh = (numChannels > 1) ? buffer.getReadPointer(1) : nullptr;
@@ -708,14 +727,17 @@ private:
 
                 // Key Track moves each voice's cutoff by its own pitch (the value its Pitch channel
                 // ends the block on); both legs of a voice share it.
-                const float voiceF = keyTrackedCutoff(f, keyTrack, blockEndPitch(buffer, v));
+                const auto& own = ownTones_[(size_t)v];
+                const float voiceF =
+                    ownTonesLive_ ? own.cutoffHz : keyTrackedCutoff(f, keyTrack, blockEndPitch(buffer, v));
+                const float voiceRes = ownTonesLive_ ? own.resonance : res;
                 ladderSetters[leg][v].setCutoff(ladders[leg][v], voiceF);
-                ladderSetters[leg][v].setResonance(ladders[leg][v], res);
+                ladderSetters[leg][v].setResonance(ladders[leg][v], voiceRes);
                 settleIfIdle(leg, v);
 
                 if (isNotchMode) {
                     svfsForNotch[leg][v].setCutoffFrequency(voiceF);
-                    svfsForNotch[leg][v].setResonance(0.707f + res * 15.0f);
+                    svfsForNotch[leg][v].setResonance(0.707f + voiceRes * 15.0f);
                     svfsForNotch[leg][v].setType(juce::dsp::StateVariableTPTFilterType::bandpass);
                     float* audioData = buffer.getWritePointer(ch);
                     for (int i = 0; i < numSamples; ++i) {

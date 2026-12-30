@@ -158,7 +158,7 @@ TEST(FilterCustom, MorphJacksAreModulationTargetsOnAppendedChannels) {
         EXPECT_EQ(m.getInputPortLabel(m.mapInputChannel(kMorphXCh).visibleJackIndex), "Morph X");
         EXPECT_EQ(m.getInputPortLabel(m.mapInputChannel(kMorphYCh).visibleJackIndex), "Morph Y");
     }
-    EXPECT_EQ(m.getTotalNumInputChannels(), kChannels);
+    EXPECT_EQ(m.getTotalNumInputChannels(), kChannels + 3) << "and Snap X/Y/Z";
 }
 
 TEST(FilterCustom, ExtraStateRoundTripsFiveShapesWithVectorPositions) {

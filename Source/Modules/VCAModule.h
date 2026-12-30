@@ -3,6 +3,7 @@
 #include "ModuleBase.h"
 #include "Modules/ParameterText.h"
 #include "Modules/SoftLimit.h"
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <optional>
@@ -152,12 +153,16 @@ public:
                 // stereo poly chord stereo. ch1 keeps carrying the legacy duplicate of the left sum.
                 const bool hasRight = numChannels > kRightBase;
                 float* outRightLeg = hasRight ? buffer.getWritePointer(kRightBase) : nullptr;
+                const bool perNote = knobsArePerVoice();
+                moveOwnGains(buffer, gated);
 
                 for (int s = 0; s < numSamples; ++s) {
-                    const float voiceGain = levelAt(levelCv, s) * synth::kPolyVoiceGain;
+                    const float sharedGain = levelAt(levelCv, s) * synth::kPolyVoiceGain;
                     float sum = 0.0f;
                     float sumRight = 0.0f;
                     for (int v = 0; v < MAX_VOICES && v < numChannels; ++v) {
+                        const float voiceGain =
+                            perNote ? levelAt(ownGains_[(size_t)v], levelCv, s) * synth::kPolyVoiceGain : sharedGain;
                         float cv = (gated && v + MAX_VOICES < numChannels) ? buffer.getSample(v + MAX_VOICES, s) : 1.0f;
                         sum += buffer.getSample(v, s) * voiceGain * cv;
                         if (hasRight && kRightBase + v < numChannels) {
@@ -360,10 +365,17 @@ private:
     std::atomic<bool> gateCvConnected_{true};
 
     /** The ramped Level moved by the knob's modulation at sample `s` (one smoother step per call). */
-    float levelAt(const float* levelCv, int s) {
-        const float base = smoothedGain.getNextValue();
+    float levelAt(const float* levelCv, int s) { return levelAt(smoothedGain, levelCv, s); }
+    float levelAt(juce::SmoothedValue<float>& gain, const float* levelCv, int s) const {
+        const float base = gain.getNextValue();
         return levelCv != nullptr ? modulateNormalised(*gainParam, base, levelCv[s]) : base;
     }
+    // A voice's own Level while notes move the snapshot ring (VCAModuleNotes.cpp).
+    std::array<juce::SmoothedValue<float>, MAX_VOICES> ownGains_;
+    std::array<bool, MAX_VOICES> voiceHeard_{}; // in the last block
+    bool ownGainsLive_ = false;
+    void moveOwnGains(const juce::AudioBuffer<float>& buffer, bool gated);
+
     void clearLevelCV(juce::AudioBuffer<float>& buffer) const {
         if (buffer.getNumChannels() > kLevelCVChannel)
             buffer.clear(kLevelCVChannel, 0, buffer.getNumSamples());

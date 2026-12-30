@@ -320,8 +320,12 @@ void SnapshotsCard::poll() {
     if (const int generation = snapshots_.generation(); generation != seenGeneration_) {
         const bool first = seenGeneration_ < 0;
         seenGeneration_ = generation;
-        if (!first) // the first snapshot gives the module three inputs, and the last takes them away
+        if (!first) { // the first snapshot gives the module its snapshot inputs, and the last takes them away
             editor().notifyModuleContentChanged();
+            const int height = card_.getHeight();
+            if (snapshots_.addedPitchChannel() >= 0 && !card_.updateLayoutGliding() && card_.getHeight() != height)
+                editor().handleModuleResized(&card_); // the Pitch jack is a row of its own
+        }
     }
     syncButton();
     display_->step();

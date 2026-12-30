@@ -454,12 +454,7 @@ private:
 
     /** Table the audio thread should render, honouring the Table choice and falling back
         to the first built-in when "Loaded File" is selected with nothing loaded. */
-    const Wavetable* audioTable() const {
-        const int choice = tableParam->getIndex();
-        if (choice == kLoadedTableChoice)
-            return audioLoadedTable != nullptr ? audioLoadedTable.get() : builtInTables()[0].get();
-        return builtInTables()[(size_t)juce::jlimit(0, kNumBuiltIns - 1, choice)].get();
-    }
+    const Wavetable* audioTable() const;
 
     /** Message-thread mirror of audioTable(), for UI queries and state save. */
     const Wavetable* selectedTableForMessageThread() const {
@@ -473,10 +468,7 @@ private:
     static float frequencyForMidiNote(float midiNote) { return 440.0f * std::pow(2.0f, (midiNote - 69.0f) / 12.0f); }
 
     /** Applies the Octave / Coarse / Fine tuning parameters to a base frequency. */
-    float tunedFrequency(float baseHz) const {
-        const float semis = (float)octaveParam->get() * 12.0f + (float)coarseParam->get() + fineParam->get() / 100.0f;
-        return semis != 0.0f ? baseHz * std::pow(2.0f, semis / 12.0f) : baseHz;
-    }
+    float tunedFrequency(float baseHz) const;
 
     /** Linear read of one stored frame at a normalised phase, wrapping at the end. */
     static float readFrame(const Wavetable& wt, int mip, int frame, float phase) {
@@ -874,6 +866,11 @@ private:
     // Poly mode (voices 0-7, pitch CV in Hz on channels 0-7)
     void processPolyMode(juce::AudioBuffer<float>& buffer);
 
+    // A voice's own knobs while notes move the snapshot ring (WavetableOscillatorModuleVoiceKnobs.cpp).
+    void seedOwnKnobs();
+    BlockSettings playOwnKnobs(int voice, int cacheLen, int numSamples);
+    void swapGlides(int voice);
+
     /** Snapshots every shared mod-CV channel for this block. Doing it in one pass keeps the
         two voice modes from drifting apart as jacks are added. */
     void cacheModCV(const juce::AudioBuffer<float>& buffer, bool poly, int cacheLen, int numSamples);
@@ -907,6 +904,13 @@ private:
     juce::SmoothedValue<float> smoothedSub;
     juce::SmoothedValue<float> smoothedPan;
     juce::SmoothedValue<float> smoothedFm;
+    /** What a voice carries from block to block when its knobs are its own. */
+    struct OwnKnobs {
+        juce::SmoothedValue<float> position, level, warp, sub, pan, fm;
+        synth::UnisonMix mix;
+    };
+    std::array<OwnKnobs, MAX_VOICES> ownKnobs_;
+    bool ownKnobsLive_ = false;
 
     // Table handoff
     juce::SpinLock tableLock;            // guards pendingTable / retiredTable only

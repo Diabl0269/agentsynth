@@ -209,6 +209,10 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedColor;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedLevel;
 
+    // A voice's own Type and Color while notes move the snapshot ring (docs/modules/snapshots.md).
+    std::array<juce::SmoothedValue<float>, MAX_VOICES> ownColors_;
+    bool ownColorsLive_ = false;
+
     void fillKnobRamps(int len) {
         smoothedColor.setTargetValue(colorParam->get());
         smoothedLevel.setTargetValue(levelParam->get());
@@ -286,16 +290,24 @@ private:
         for (int ch = 0; ch < getTotalNumOutputChannels() && ch < numChannels; ++ch)
             buffer.clear(ch, 0, numSamples);
 
-        int type = typeParam->getIndex();
+        const bool perNote = knobsArePerVoice();
+        if (perNote && !ownColorsLive_)
+            ownColors_.fill(smoothedColor); // before it moves on
+        ownColorsLive_ = perNote;
         fillKnobRamps(ns);
 
         for (int v = 0; v < MAX_VOICES && v < numChannels; ++v) {
             float* output = buffer.getWritePointer(v);
+            auto& ownColor = ownColors_[(size_t)v];
+            selectKnobVoice(v);
+            const int type = knob(*typeParam);
+            if (perNote)
+                ownColor.setTargetValue(knob(*colorParam));
 
             for (int s = 0; s < numSamples; ++s) {
                 int idx = std::min(s, ns - 1);
                 float white = (random.nextFloat() * 2.0f) - 1.0f;
-                float color = colorRamp[(size_t)idx];
+                float color = perNote ? ownColor.getNextValue() : colorRamp[(size_t)idx];
                 if (hasColorCV)
                     color = juce::jlimit(-1.0f, 1.0f, color + cvColorCache[idx]);
                 float level = levelRamp[(size_t)idx];
@@ -306,6 +318,7 @@ private:
                 output[s] = juce::jlimit(-1.0f, 1.0f, out * level);
             }
         }
+        selectKnobVoice(-1);
 
         if (auto* vb = getVisualBuffer()) {
             if (numChannels > 0) {

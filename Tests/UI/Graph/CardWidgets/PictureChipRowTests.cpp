@@ -23,7 +23,8 @@ std::vector<synth::ui::CardIconToggle*> pictureChips(ModuleComponent& card) {
     std::vector<synth::ui::CardIconToggle*> chips;
     for (auto* child : card.getChildren())
         if (auto* chip = dynamic_cast<synth::ui::CardIconToggle*>(child);
-            chip != nullptr && chip->getComponentID() != "scopeToggle" && chip->isVisible())
+            chip != nullptr && chip->getComponentID() != "scopeToggle" && chip->getComponentID() != "snapshotsButton" &&
+            chip->isVisible())
             chips.push_back(chip);
     return chips;
 }

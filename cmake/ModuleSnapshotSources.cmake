@@ -9,7 +9,5 @@ target_sources(Core PRIVATE
     Source/Modules/Snapshots/SnapshotRemoval.h
     Source/Modules/Snapshots/SnapshotVoices.h
     Source/Modules/Snapshots/SnapshotVoices.cpp
-    Source/Modules/Snapshots/VoiceParams.h
-    Source/Modules/Snapshots/VoiceParams.cpp
     Source/Modules/Snapshots/SnapshotRemoval.cpp
 )

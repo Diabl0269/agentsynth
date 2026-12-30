@@ -9,7 +9,7 @@ The engine is `Source/Modules/Snapshots/` and `ModuleBaseSnapshots.cpp`; the car
 
 ## Which modules
 
-Noise, Distortion, Delay, Chorus, Phaser and Flanger. `SnapshotPortTest.EveryModuleTypeHasAStanding` lists every
+Noise, Oscillator, Wavetable, Filter, VCA, ADSR, Distortion, Delay, Chorus, Phaser and Flanger. `SnapshotPortTest.EveryModuleTypeHasAStanding` lists every
 other type as "later" or "never" with a reason, and fails for a new type until it has a line.
 
 To opt a module in:
@@ -21,6 +21,25 @@ To opt a module in:
 4. Call `prepareSnapshots(sampleRate)` as the first line of `prepareToPlay`.
 5. Ask the shared helper first in the four port overrides: `snapInputLabel`, `snapJackCount`, `snapInputPort`,
    `withSnapTargets`. `SnapJacksShowOnlyWhileSnapshotsAreStored` fails if one forgets.
+6. A module with voices of its own also gets [notes that move the ring](#notes-that-move-the-ring): name its Pitch,
+   Gate and audio inputs in `snapshotVoicePortsFor`, pass `addsPitchInput` when it has no Pitch input, read each
+   voice's knobs with `knob()`, and give every stored parameter a line in `SnapshotNotesTests.cpp`.
+
+The input channels, pinned by `SnapshotPortTests`:
+
+| Module | Snap X, Y, Z | Pitch, one per voice | Gate, one per voice |
+| --- | --- | --- | --- |
+| Noise | 10-12 | 13-20, added for snapshots | none |
+| Oscillator | 31-33 | 0-7 | 20-27 |
+| Wavetable | 33-35 | 0-7 | 23-30 |
+| Filter | 39-41 | 19-26 | none |
+| VCA | 25-27 | 28-35, added for snapshots | 8-15, its CV |
+| ADSR | 16-18 | 19-26, added for snapshots | 0-7 |
+| Distortion | 6-8 | | |
+| Delay | 7-9 | | |
+| Chorus, Phaser, Flanger | 9-11 | | |
+
+An added Pitch input is hidden and reserved like the Snap jacks while no snapshot is stored.
 
 ## What a snapshot holds
 
@@ -34,7 +53,8 @@ the ring does nothing.
 - A float parameter blends in its normalised range. The weights have a distance floor, so with the ring exactly on a
   snapshot the others still count a little: about 0.006 % a map-width away, 2 % a tenth of the map away. A switch, a choice or a whole number takes the nearest snapshot's
   value.
-- Never stored: `bypassed`, `muted`, `level`, `outputLevel`, `poly`, `dualIO`, `oversampling` and the Snap parameters.
+- Never stored: `bypassed`, `muted`, `level`, `outputLevel`, `poly`, `dualIO`, `oversampling`, `importMode` and the
+  Snap parameters.
   A blend may not switch the module off, jump its loudness, or change its latency or channel layout from the audio
   thread.
 - The kept-out list names stored parameters that stay on their own knob.
@@ -66,6 +86,59 @@ The first match owns a parameter for the block:
 A driven module sounds bit for bit like one whose knobs a lane writes to the same values, so the ring adds no click
 that automation does not have (`AMovingOrJumpingRingSoundsLikeAutomationToTheSameValues`; for Noise, `ANoisesLevelRampsUnderAJumpingRing`).
 
+## Notes that move the ring
+
+With Poly on, each voice can have a ring of its own, so two notes held together sound from two snapshots. The setting
+is `MorphPerNote`, the same one the [Custom filter's shapes](custom-filter.md#per-note-cursors) use, and so are its
+modes (Off, By hand, By pitch, Random), its Smoothness and the code that spots a note and glides
+(`MorphVoiceCursors`). A note with a snapshot stays on it. A note with none follows the shared ring, cables included,
+once it has glided onto it over the Smoothness time.
+In mono, and with it Off, there is one ring and the module runs the code it always ran.
+
+**Per block**, after the shared ring, `SnapshotVoices` moves the eight voices and blends a value per parameter and
+voice into arrays sized once. The live parameter keeps getting the shared ring's value, so the card and every
+message-thread reader see what they saw before. The owner of a parameter is the same for all voices: a hand, a lane or
+Keep out takes it from every voice at once. After a hand or a lane lets go, each voice glides from the value they shared
+to its own.
+
+**A module reads a voice's knobs** with `ModuleBase::knob(param)` after `selectKnobVoice(v)`; it gives the live value
+when nothing is per voice. `knobsArePerVoice()` says which path to take. A module with one shared knob smoother keeps a
+second set, one per voice, for that path only (`moveOwnTones`, `moveOwnGains`, `moveOwnEnvelopes`, `playOwnKnobs`): the
+set starts from the shared smoother as it stands, and a voice that was silent starts at its own value.
+
+**Which parameters are per voice**:
+
+| Module | Per voice | Follows the ring |
+| --- | --- | --- |
+| Noise | Type, Color | |
+| Oscillator, Wavetable | every stored one | Oscillator's Legato (only the mono voice reads it) |
+| Filter | Cutoff, Resonance, Drive, Key Track | Filter Type and Resonance Mode (one engine for all voices); Mix and Pan (one output stage); Shift, Depth, Morph X to 6, 3D and the direction switches (the shapes have notes of their own) |
+| VCA | Level | |
+| ADSR | every stored one | Legato (only the mono voice reads it) |
+
+With the Filter's Custom type the whole module follows the ring. A cable on a knob adds the same amount to every voice.
+One cable is an exception to per voice: while something is patched into the Wavetable's Unison, every voice plays the
+same number of unison voices.
+
+**What starts a note.** A new pitch always does. The same pitch again needs something more: the Gate rising where
+there is one (Oscillator, Wavetable, ADSR, and the VCA's CV), or the sound coming back after a silent block (Filter,
+and a VCA whose CV never rose). So three cases go unseen:
+
+- **Noise** has neither. A repeat of the same note on the same voice is one long note to it, and Random keeps its
+  snapshot.
+- **Filter** behind a source that never falls silent, such as an Oscillator straight into it, does not see a repeat.
+- **VCA**: an envelope that starts again before it has fallen under 0.05 is the same note still.
+
+Turning it off under held notes glides the voices back to the ring in 50 ms before the module leaves its per-voice
+path.
+
+**For the panel**, on `ModuleSnapshots` from the message thread: `perNote()`, `setPerNote()`, `canPlayPerNote()` (the
+module has voices and Poly is on) and `noteDots()` (each voice's place, snapshot, note number and whether it sounds,
+read without a lock). The Custom filter's map gets the same dots from `FilterModule::getCustomNoteDots()`.
+
+`SnapshotNotesTests.cpp` holds each voice against a module resting on that voice's snapshot, and a gliding voice against
+one whose ring a lane takes the same way.
+
 ## The resting value
 
 The live parameter moves with the ring, so on the message thread `getValue()` is not the setting. Three values exist:
@@ -93,13 +166,15 @@ A selection belongs to its snapshot, not to its place in the list, so deleting a
 Selection is not saved.
 
 `removeAllSnapshots` (`SnapshotRemoval.h`) takes the last snapshots away together with the cables into the Snap jacks
-and the lanes on the Snap parameters. Call it inside one `AppUndoManager::recordCombinedChange`. The knobs keep the
+and an added Pitch input and the lanes on the Snap parameters. Call it inside one `AppUndoManager::recordCombinedChange`. The knobs keep the
 resting values.
 
 ## Storage
 
 The node key `"snapshots"`, next to `"cardView"`: see [patch-format](../ai/patch-format.md#per-node-snapshots) for the
-shape and the trust rules. The undo restore for a kept node clears the snapshots when the key is absent. Copy, paste
+shape and the trust rules. The notes' settings live in it as `"perNote"`, absent while they are Off with nothing set
+up. The By hand key map stores places in the list, moved along when the list changes; a deleted snapshot's notes become
+unassigned. The undo restore for a kept node clears the snapshots when the key is absent. Copy, paste
 and snippet files carry them.
 
 ## On the card

@@ -23,7 +23,8 @@ modules already work.
 - **CV is added per sample, on top of whatever the base value currently is.** Every module reads
   `param->get()` fresh at the top of its own `processBlock` and then adds the CV it finds on the
   corresponding input channel (scaled by the attenuverter on the cable). CV never writes the
-  parameter back; only a [snapshot ring](snapshots.md#per-block) does, and it moves the base value.
+  parameter back; only a [snapshot ring](snapshots.md#per-block) does, and it moves the base value
+  (one per voice while [notes move the ring](snapshots.md#notes-that-move-the-ring)).
 - **So the two compose without either knowing about the other**: automation moves the base, CV
   wiggles around wherever the base happens to be. Automating a filter's cutoff while an envelope
   also modulates it gives "the envelope, riding the automated curve" — which is what a user drawing

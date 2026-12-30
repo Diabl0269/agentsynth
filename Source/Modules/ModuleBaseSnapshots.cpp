@@ -1,6 +1,7 @@
 // ModuleBase's share of module snapshots: the Snap parameters, their channels and jacks, and the per-block blend.
 #include "ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/SnapshotVoices.h"
 
 bool ModuleBase::hasSnapshots() const noexcept { return snapshots_ != nullptr && !snapshots_->isEmpty(); }
 
@@ -12,10 +13,12 @@ int ModuleBase::snapJackCount() const noexcept {
     return synth::kSnapAxes + (snapshots_->addedPitchChannel() >= 0 ? 1 : 0);
 }
 
-// The graph gives a module a private copy of an input channel only below its output count. The Snap channels and the
-// Pitch input after them lie above it, so writing there would write into the source every other listener reads.
+// Everything below the snapshot inputs. The graph gives a module a private copy of an input channel only below its
+// output count; the Snap channels and the Pitch input after them lie above it, so writing there would write into the
+// source every other listener reads.
 void ModuleBase::clearOutputs(juce::AudioBuffer<float>& buffer) const noexcept {
-    for (int ch = 0; ch < juce::jmin(getTotalNumOutputChannels(), buffer.getNumChannels()); ++ch)
+    const int end = snapshots_ != nullptr ? snapshots_->channelFor(0) : buffer.getNumChannels();
+    for (int ch = 0; ch < juce::jmin(end, buffer.getNumChannels()); ++ch)
         buffer.clear(ch, 0, buffer.getNumSamples());
 }
 
@@ -44,12 +47,46 @@ void ModuleBase::prepareSnapshots(double sampleRate) {
 
 // The jacks read their block's first sample, as every per-block CV does (blockCV), so an unpatched one adds 0.
 void ModuleBase::playSnapshots(const juce::AudioBuffer<float>& buffer) noexcept {
+    knobVoices_ = nullptr;
+    knobVoice_ = -1;
     if (snapshots_ == nullptr || !snapshots_->blend().isActive())
         return;
     std::array<float, synth::kSnapAxes> cv{};
     for (int a = 0; a < synth::kSnapAxes; ++a)
         cv[(size_t)a] = blockCV(buffer, snapshots_->channelFor(a));
     snapshots_->blend().process(cv, buffer.getNumSamples(), &buffer);
+    knobVoices_ = snapshots_->playingVoices();
+}
+
+// The selected voice's own value; empty when it plays the live one: notes do not move the ring, or something else (a
+// hand, a lane, Keep out) owns the parameter for every voice.
+std::optional<float> ModuleBase::ownKnob(const juce::AudioProcessorParameter& p) const noexcept {
+    if (knobVoices_ == nullptr || knobVoice_ < 0)
+        return {};
+    const int slot = snapshots_->slotOf(p);
+    if (slot < 0 || !knobVoices_->drives(slot))
+        return {};
+    return knobVoices_->value(slot, knobVoice_);
+}
+
+float ModuleBase::knob(const juce::AudioParameterFloat& p) const noexcept {
+    const auto own = ownKnob(p);
+    return own ? *own : p.get();
+}
+
+int ModuleBase::knob(const juce::AudioParameterInt& p) const noexcept {
+    const auto own = ownKnob(p);
+    return own ? juce::roundToInt(*own) : p.get();
+}
+
+int ModuleBase::knob(const juce::AudioParameterChoice& p) const noexcept {
+    const auto own = ownKnob(p);
+    return own ? juce::roundToInt(*own) : p.getIndex();
+}
+
+bool ModuleBase::knob(const juce::AudioParameterBool& p) const noexcept {
+    const auto own = ownKnob(p);
+    return own ? *own >= 0.5f : p.get();
 }
 
 bool ModuleBase::isHiddenSnapChannel(int rawChannel) const noexcept {

@@ -5,6 +5,7 @@
 #include "Modules/FX/ReverbModule.h"
 #include "Modules/FX/RingModulatorModule.h"
 #include "Modules/FilterModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "StereoVoiceModuleTestHelpers.h"
 #include <algorithm>
 #include <gtest/gtest.h>
@@ -235,14 +236,15 @@ TEST(StereoDeclaration, MuteAndCVClearHoldForEveryDualIOCapableModuleInBothState
             juce::MidiBuffer midi;
             juce::AudioBuffer<float> buffer(channels, kBlockSize);
 
-            // Mute clears every channel — for the modules that HAVE a mute. Mute is opt-in like the
-            // level stage (Voice Mixer is a summing utility and never took one), and setMuted() on a
-            // module without the parameter dereferences a null, so ask first.
+            // Mute clears every channel but the snapshot inputs, which are not the module's to write — for the modules
+            // that HAVE a mute. Mute is opt-in like the level stage (Voice Mixer is a summing utility and never took
+            // one), and setMuted() on a module without the parameter dereferences a null, so ask first.
             if (findParameterByID(mb, "muted") != nullptr) {
                 fill(buffer);
                 mb->setMuted(true);
                 mb->processBlock(buffer, midi);
-                for (int ch = 0; ch < channels; ++ch)
+                const auto* snapshots = mb->getSnapshots();
+                for (int ch = 0; ch < (snapshots != nullptr ? snapshots->channelFor(0) : channels); ++ch)
                     EXPECT_LT(rmsOf(buffer, ch), 1.0e-9f) << "mute left channel " << ch << " audible";
                 mb->setMuted(false);
             }

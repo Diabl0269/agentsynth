@@ -655,10 +655,10 @@ private:
     float randomPhasePercentAt(int sample) const noexcept;
     void resetNoteState();
     synth::GlideTime glideTime() const {
-        return glideModeParam->getIndex() == 1 ? synth::GlideTime::Scaled : synth::GlideTime::Always;
+        return knob(*glideModeParam) == 1 ? synth::GlideTime::Scaled : synth::GlideTime::Always;
     }
     synth::GlideCurve glideCurve() const {
-        return glideCurveParam->getIndex() == 1 ? synth::GlideCurve::Exponential : synth::GlideCurve::Linear;
+        return knob(*glideCurveParam) == 1 ? synth::GlideCurve::Exponential : synth::GlideCurve::Linear;
     }
     void clearPendingRestarts();
     /** The Octave/Coarse/Fine knobs in semitones, added to each poly voice's pitch CV; 0 in Fixed rate mode, where
@@ -698,6 +698,22 @@ private:
         int firstSample = 0;            ///< the voice renders from this sample on; the samples before it stay silent
         const float* pitchHz = nullptr; ///< per-sample pitch CV when it moves within the block, else null
     };
+    // ---- A voice's own knobs while notes move the snapshot ring (OscillatorModuleVoiceKnobs.cpp) ----
+    /** What a voice carries from block to block when its knobs are its own. */
+    struct OwnKnobs {
+        synth::UnisonMix mix;
+        juce::SmoothedValue<float> pan, pulseWidth;
+        GlobalParamCV global{};
+    };
+    std::array<OwnKnobs, MAX_VOICES> ownKnobs_;
+    bool ownKnobsLive_ = false;
+    void readOwnKnobs(const juce::AudioBuffer<float>& buffer, int numSamples);
+    void playOwnKnobs(int voice, int numSamples, PolyVoiceSettings& settings);
+    /** Fixed rate as the playing voice has it, whatever the note. */
+    bool voiceIsFixedRate() const { return knob(*rateModeParam) == 1; }
+    float voiceFixedRateHz() const;
+    float voiceMinHz() const { return voiceIsFixedRate() ? 0.1f : 20.0f; }
+
     /** `outputR` is the voice's Audio R channel, or null when the stack renders to the left leg only. */
     void renderPolyVoice(int voice, float* output, float* outputR, int numSamples, float basePitchHz,
                          const PolyVoiceSettings& set);
