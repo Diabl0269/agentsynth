@@ -19,6 +19,7 @@
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollGrooveState.h"
@@ -393,10 +394,12 @@ TEST_F(VisibleEditorKeySweep, ShiftQFromATrackHeaderOpensTheGroovePanelAndTheKey
     EXPECT_EQ(groove->choice().mode, GrooveMode::Swing);
 
     press(juce::KeyPress::tabKey);
-    EXPECT_TRUE(groove->amountSliderForTest().hasKeyboardFocus(true));
+    EXPECT_TRUE(groove->amountSliderForTest().hasKeyboardFocus(false));
     const int amount = groove->choice().amount();
     press(juce::KeyPress::upKey);
     EXPECT_GT(groove->choice().amount(), amount);
+    press(juce::KeyPress::tabKey);
+    EXPECT_TRUE(groove->amountSliderForTest().hasKeyboardFocus(true)) << "its number, to type one";
     press(juce::KeyPress::tabKey);
     EXPECT_TRUE(groove->soundRowForTest().switchButton().hasKeyboardFocus(true));
     press(juce::KeyPress::tabKey);
@@ -418,6 +421,20 @@ TEST_F(VisibleEditorKeySweep, ShiftQFromATrackHeaderOpensTheGroovePanelAndTheKey
     press(juce::KeyPress::returnKey);
     EXPECT_NE(content(), before) << "Return applies";
     EXPECT_FALSE(roll().getFixes().sound().isOpen());
+}
+
+// The Quantise amount panel, its sibling: the keyboard lands on the slider and goes back to the roll.
+TEST_F(VisibleEditorKeySweep, TheQuantiseAmountPanelOpensOnItsSliderAndGivesTheKeyboardBack) {
+    openFresh(KeyOwner::pianoRoll);
+    ASSERT_TRUE(takeFocus(roll()));
+    auto& fixes = roll().getFixes();
+    const auto panelOf = [&] { return dynamic_cast<synth::ui::QuantiseAmountPanel*>(fixes.amountPanel()); };
+    ASSERT_TRUE(fixes.showAmountPanel());
+    ASSERT_NE(panelOf(), nullptr);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return panelOf()->amountSliderForTest().hasKeyboardFocus(false); }));
+    panelOf()->cancel();
+    ASSERT_TRUE(synth::test::waitUntil([&] { return panelOf() == nullptr; }));
+    EXPECT_TRUE(synth::test::waitUntil([&] { return roll().hasKeyboardFocus(true); }));
 }
 
 // Whatever takes the clip away takes the change being tried out with it: closing the clip, a new project, an undo.
@@ -448,6 +465,7 @@ TEST_F(VisibleEditorKeySweep, TheGroovePanelsSoundEndsWithItsClip) {
     EXPECT_FALSE(trying());
     mc_->getAudioEngine().publishTimeline(mc_->getTimelineDoc());
     EXPECT_TRUE(publishedStarts().empty());
+    EXPECT_TRUE(synth::test::waitUntil([&] { return groovePanel() == nullptr; })) << "the panel closes with its clip";
 }
 
 // Every row of the MIDI functions menu runs an edit: Return right after the key takes the first one that can run.

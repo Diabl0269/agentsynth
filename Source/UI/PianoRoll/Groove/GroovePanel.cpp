@@ -32,7 +32,6 @@ GroovePanel::GroovePanel(GrooveOffer offer, GrooveChoice choice)
     , soundRow_(std::make_unique<PreviewSoundRow>("groove", offer_.sound, offer_.silentReason)) {
     setTitle("Groove");
     setComponentID("groovePanel");
-    setWantsKeyboardFocus(true);
     choice_.source = juce::jlimit(0, juce::jmax(0, (int)offer_.sources.size() - 1), choice_.source);
     if (choice_.mode == GrooveMode::Feel && offer_.sources.empty())
         choice_.mode = GrooveMode::Swing;
@@ -209,7 +208,10 @@ void GroovePanel::apply() {
 
 void GroovePanel::cancel() {
     leave();
-    closeHostingWindow(*this);
+    if (onClose)
+        onClose();
+    else
+        closeHostingWindow(*this);
 }
 
 void GroovePanel::leave() {

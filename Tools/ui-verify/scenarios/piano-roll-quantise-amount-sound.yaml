@@ -24,11 +24,15 @@ steps:
   - click: {id: quantiseAmountSlider, x: 90}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, trying: true, clipLoop: true, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
   - screenshot: {id: screen, name: amount-heard}
   - mark: {check: 1, name: amount-heard}
   - click: {id: quantiseAmountPreviewSound}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, trying: false, clipLoop: false, within_ms: 2000}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
   - screenshot: {id: screen, name: amount-sound-off}
   - mark: {check: 2, name: amount-sound-off}
   - click: {id: quantiseAmountCancel}

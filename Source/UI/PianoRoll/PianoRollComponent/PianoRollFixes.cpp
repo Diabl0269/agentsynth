@@ -438,6 +438,8 @@ bool PianoRollFixes::showAmountPanel() {
     juce::Component::SafePointer<PianoRollComponent> safe(&roll_);
     if (roll_.groove_ != nullptr)
         roll_.groove_->popover->close(); // one panel plays at a time
+    PopoverOptions options;
+    options.escapeFocus = &roll_;
     const auto result = amountPopover_->open(
         [&] {
             auto panel = std::make_unique<QuantiseAmountPanel>(synth::groove::divisionName(grid), percent,
@@ -458,6 +460,10 @@ bool PianoRollFixes::showAmountPanel() {
                 if (safe != nullptr)
                     safe->getFixes().perform(safe->getFixes().planFor(fix::kGrid, amount / 100.0));
             };
+            panel->onClose = [safe] {
+                if (safe != nullptr)
+                    safe->getFixes().amountPopover_->closeReturningFocus();
+            };
             panel->onLeaving = [safe] {
                 if (safe == nullptr)
                     return;
@@ -466,7 +472,7 @@ bool PianoRollFixes::showAmountPanel() {
             };
             return panel;
         },
-        roll_.localAreaToGlobal(roll_.menuAnchor(roll_.functionsButtonBounds_)), &roll_);
+        roll_.localAreaToGlobal(roll_.menuAnchor(roll_.functionsButtonBounds_)), &roll_, options);
     if (result != PopoverSlot::Result::Opened)
         return result == PopoverSlot::Result::ClosedIt;
     const auto plan = planFor(fix::kGrid, percent / 100.0);

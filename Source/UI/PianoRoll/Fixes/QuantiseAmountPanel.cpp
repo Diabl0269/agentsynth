@@ -57,7 +57,6 @@ QuantiseAmountPanel::QuantiseAmountPanel(const juce::String& grid, int amountPer
     applyButton_.onClick = [this] { apply(); };
     addAndMakeVisible(applyButton_);
 
-    setWantsKeyboardFocus(true);
     setSize(kWidth, kHeightWithoutSound + soundRow_->preferredHeight());
 }
 
@@ -84,7 +83,10 @@ void QuantiseAmountPanel::apply() {
 
 void QuantiseAmountPanel::cancel() {
     leave();
-    closeHostingWindow(*this);
+    if (onClose)
+        onClose();
+    else
+        closeHostingWindow(*this);
 }
 
 bool QuantiseAmountPanel::keyPressed(const juce::KeyPress& key) {

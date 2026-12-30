@@ -188,6 +188,8 @@ bool PianoRollComponent::showGroovePanel() {
         state.ghosts.show(state.moves);
         return [moves = state.moves](synth::TimelineDoc& doc) { moveNotes(doc, moves); };
     };
+    PopoverOptions options;
+    options.escapeFocus = this;
     const auto result = groove_->popover->open(
         [&] {
             auto choice = groove_->choice;
@@ -207,6 +209,10 @@ bool PianoRollComponent::showGroovePanel() {
                 if (safe != nullptr)
                     safe->commitGlidingEdit([safe, moves = safe->groove_->moves] { moveNotes(*safe->doc_, moves); });
             };
+            panel->onClose = [safe] {
+                if (safe != nullptr)
+                    safe->groove_->popover->closeReturningFocus();
+            };
             panel->onLeaving = [safe] {
                 if (safe == nullptr)
                     return;
@@ -216,7 +222,7 @@ bool PianoRollComponent::showGroovePanel() {
             };
             return panel;
         },
-        localAreaToGlobal(menuAnchor(grooveButtonBounds_)), this);
+        localAreaToGlobal(menuAnchor(grooveButtonBounds_)), this, options);
     if (result != PopoverSlot::Result::Opened)
         return false;
     groove_->units = drawDriftUnits();

@@ -30,6 +30,8 @@ steps:
   - click: {id: grooveAmount, x: 100}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, trying: true, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500"}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
   - screenshot: {id: screen, name: swing-moved}
   - mark: {check: 1, name: swing-moved}
   # Check 2: the other two tabs, by keyboard.
@@ -47,6 +49,8 @@ steps:
   - click: {id: groovePreviewSound}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, trying: false, clipLoop: false, ghostStarts: "0.670,1.670,2.670,3.670", within_ms: 2000}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
   - screenshot: {id: screen, name: preview-sound-off}
   - mark: {check: 3, name: preview-sound-off}
   - click: {id: groovePreviewSound}

@@ -66,6 +66,8 @@ public:
     std::function<void(bool on)> onSoundChanged;
     /** Called once, as soon as the panel starts to close, whichever way (after onApply). */
     std::function<void()> onLeaving;
+    /** Closes the popover with the keyboard back on the roll; without it the panel only closes its window. */
+    std::function<void()> onClose;
 
     void apply();
     void cancel();

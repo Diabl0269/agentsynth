@@ -48,8 +48,8 @@ synth::ui::NoteMoves movesOf(const PianoRollComponent& roll) { return roll.getGr
 
 // The panel opened over FeelFixture's clip, with what the engine plays meanwhile.
 struct OpenPanel : FeelFixture {
+    PublishedTimeline engine{roll, doc}; // outlives the panel, which lets go of the sound as it goes
     KeepPopover popover;
-    PublishedTimeline engine{roll, doc};
     const std::vector<double> straight = starts();
 
     explicit OpenPanel(GrooveMode mode = GrooveMode::Swing) {
