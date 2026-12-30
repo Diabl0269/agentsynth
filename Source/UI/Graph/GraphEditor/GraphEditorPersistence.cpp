@@ -11,7 +11,9 @@
 #include "Project/SafeFileWrite.h"
 #include "ProjectBundle.h"
 #include "SnippetManager.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 
 // patchDocument holds the top-level JSON keys this build doesn't understand (e.g. a future
 // "timeline"), stashed on load and re-merged on save so re-saving with an older build never destroys
@@ -31,6 +33,7 @@ bool GraphEditor::loadFactoryPreset(int index) {
     // Tear down existing module components (which stops their ScopeComponent timers) BEFORE
     // PresetManager clears the graph and frees the old VisualBuffers — otherwise a scope timer can
     // fire and read a freed buffer (use-after-free). Mirrors the safe order used by the test harness.
+    cardKeyboard_->getAllEqs().close(); // another project
     detachAllModuleComponents();
     bool loaded = synth::PresetManager::loadPreset(index, audioEngine.getGraph());
     updateComponents();
@@ -47,6 +50,7 @@ void GraphEditor::newPatch() {
     auto doClear = [this, &graph] {
         // Detach BEFORE clearing — same ordering as loadFactoryPreset — so no ScopeComponent
         // timer fires against a freed VisualBuffer after graph.clear().
+        cardKeyboard_->getAllEqs().close(); // another project
         detachAllModuleComponents();
         graph.clear();
         // A fresh patch has no file behind it — preserved keys are per-loaded-file and must
@@ -124,7 +128,8 @@ juce::String GraphEditor::loadPreset(juce::File file, bool append) {
     // left the history unaware of the swap, so a following redo had nothing to restore.
     bool ok = false;
     auto doReplace = [this, &graph, &json, &ok] {
-        detachAllModuleComponents(); // stops scope timers before the graph is cleared
+        cardKeyboard_->getAllEqs().close(); // another project
+        detachAllModuleComponents();        // stops scope timers before the graph is cleared
         ok = synth::AIStateMapper::applyJSONToGraph(json, graph, /*clearExisting=*/true, /*trusted=*/true);
         if (ok) {
             patchDocument.loadFromVar(json);                     // preserve per-file unknown keys (a trusted load)

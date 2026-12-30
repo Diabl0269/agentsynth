@@ -11,6 +11,7 @@
 #include "MainComponentInternal.h"
 #include "Mixer/MixerSends/MixerBusHead.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
@@ -22,6 +23,7 @@
 #include "Timeline/AssetManager.h"
 #include "UI/Chrome/SaveTemplateDialog.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UserSettings.h"
 
 namespace {
@@ -201,6 +203,7 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTempl
     // Detach BEFORE the load frees the current graph's processors — the same ordering
     // GraphEditor::loadPreset uses, and for the same reason (a live ScopeComponent timer would
     // otherwise read a freed VisualBuffer).
+    graphEditor.getCardKeyboard().getAllEqs().close();
     graphEditor.detachAllModuleComponents();
 
     // The roots move to the new bundle BEFORE the load, not after it. ProjectBundle::load moves
@@ -309,6 +312,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     ProgrammaticApplyScope guard(*this);
     synth::HostedPluginBackend::ScopedClearSkips endPluginSkips; // see loadBundleFromFile
     auto* deferredAssets = projectLoad_->beginLoad();            // see loadBundleFromFile
+    graphEditor.getCardKeyboard().getAllEqs().close();
     graphEditor.detachAllModuleComponents();
 
     const juce::File previousBundleDir = currentBundleDir_;

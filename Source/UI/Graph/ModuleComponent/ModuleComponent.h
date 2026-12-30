@@ -596,9 +596,7 @@ private:
     std::unique_ptr<synth::CardHeightGlide> heightGlide_; // the Macros bank's height, drawn gliding to its count
     std::unique_ptr<DualIOJackGlide> dualIOGlide_;        // the jacks a Dual I/O change moves, drawn gliding
     friend class DualIOJackGlide;
-    // Pop-out EQ editor: it self-deletes, so a SafePointer, closed in detachFromProcessor() (it references the module).
     std::unique_ptr<juce::ToggleButton> eqPopOutButton; // a synth::ui::CardIconToggle (Open EQ Window)
-    juce::Component::SafePointer<juce::DialogWindow> eqWindow;
     // Hosted Plugin only: fires owner.onOpenPluginEditorRequested, routed to MainComponent's
     // HostedPluginWindowManager. Enabled only while the module reports hasInstance() — refreshed
     // each timerCallback() tick, since an async load can flip that at any moment.
@@ -846,7 +844,7 @@ public:
     juce::DialogWindow* openShapesWindow(int shapeIndex = 0);
 
     // ---- Parametric EQ card ----
-    /** Opens the pop-out EQ editor, or raises it when it is already open (the mixer's EQ key calls it too). */
+    /** Shows this EQ in the All EQs window (synth::ui::AllEqsHost). */
     void openEqWindow();
     /** The button that opens this card's editor window now; null when the card offers none. */
     juce::Button* cardEditorButton() const;

@@ -45,10 +45,21 @@ public:
      *  Mixer) and closed otherwise (the Timeline's routing pane, which is opt-in). */
     void setPersistence(juce::PropertiesFile* settings, const juce::String& tabKey, bool defaultOpen = true);
 
+    /** One width for good: no resize edge, and no stored width. Before setPersistence(). */
+    void setFixedWidth(int width);
+    /** False while the owner is too narrow for the pane: it slides away, and back when there is room, without a word
+     *  to the stored open state. */
+    void setHasRoom(bool hasRoom);
+    /** A person asked for the pane while it had no room: the owner may make some, then calls setHasRoom(). */
+    std::function<void()> onNeedsRoom;
+
     bool isOpen() const noexcept { return open_; }
+    /** Open and with room: what the user sees, a tween aside. */
+    bool isShown() const noexcept { return open_ && hasRoom_; }
     /** Opens or closes with the width tween (immediately when the pane is not on screen). */
     void setOpen(bool open);
-    void toggle() { setOpen(!open_); }
+    /** Closes the pane when it is shown, else opens it. */
+    void toggle();
 
     /** The pane's full width when open, clamped to kMinWidth..kMaxWidth; persisted. */
     int getContentWidth() const noexcept { return width_; }
@@ -100,6 +111,8 @@ private:
     juce::PropertiesFile* settings_ = nullptr;
     juce::String tabKey_;
     bool open_ = true;
+    bool hasRoom_ = true;
+    bool fixedWidth_ = false;
     int width_ = kDefaultWidth;
     float fraction_ = 1.0f;
     bool animating_ = false;

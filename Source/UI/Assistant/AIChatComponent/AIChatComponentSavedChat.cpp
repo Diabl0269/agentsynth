@@ -4,6 +4,7 @@
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentEditWatch.h"
 #include "AIChatComponentPlacement.h"
+#include "EffectMark.h"
 #include "MacroSet.h"
 #include "Project/ModuleFileRefs.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -73,6 +74,14 @@ juce::StringArray linesFromVar(const juce::var& v) {
     return lines;
 }
 
+// A chat saved before rows had a kind says it in the words: "added" or "removed" with no old value.
+planplace::Effect effectFromSaved(const juce::String& saved, const PlanChangeRow& row) {
+    const auto word = saved.isNotEmpty() ? saved : (row.before.isEmpty() ? row.after : juce::String());
+    if (word == "added")
+        return planplace::Effect::added;
+    return word == "removed" ? planplace::Effect::removed : planplace::Effect::changed;
+}
+
 juce::var rowsToVar(const std::vector<PlanChangeRow>& rows) {
     juce::Array<juce::var> list;
     for (const auto& row : rows) {
@@ -82,6 +91,8 @@ juce::var rowsToVar(const std::vector<PlanChangeRow>& rows) {
         object->setProperty("before", row.before);
         object->setProperty("after", row.after);
         object->setProperty("kind", songsteps::stepKindToString(row.kind));
+        object->setProperty("effect", effectmark::word(row.effect));
+        object->setProperty("reason", row.reason);
         list.add(juce::var(object));
     }
     return list;
@@ -90,10 +101,14 @@ juce::var rowsToVar(const std::vector<PlanChangeRow>& rows) {
 std::vector<PlanChangeRow> rowsFromVar(const juce::var& v) {
     std::vector<PlanChangeRow> rows;
     if (const auto* list = v.getArray())
-        for (const auto& item : *list)
-            rows.push_back({item.getProperty("part", {}).toString(), item.getProperty("setting", {}).toString(),
-                            item.getProperty("before", {}).toString(), item.getProperty("after", {}).toString(),
-                            songsteps::stepKindFromString(item.getProperty("kind", {}).toString())});
+        for (const auto& item : *list) {
+            PlanChangeRow row{item.getProperty("part", {}).toString(), item.getProperty("setting", {}).toString(),
+                              item.getProperty("before", {}).toString(), item.getProperty("after", {}).toString(),
+                              songsteps::stepKindFromString(item.getProperty("kind", {}).toString())};
+            row.effect = effectFromSaved(item.getProperty("effect", {}).toString(), row);
+            row.reason = item.getProperty("reason", {}).toString();
+            rows.push_back(std::move(row));
+        }
     return rows;
 }
 
@@ -167,6 +182,7 @@ std::optional<reviewchat::Contents> AIChatComponent::SavedChat::forReview(const 
         card->setProperty("details", m.planDetails);
         card->setProperty("notes", linesToVar(m.planNotes));
         card->setProperty("skipped", m.planSkippedCount);
+        card->setProperty("notDone", m.planNotDone);
         card->setProperty("rows", rowsToVar(m.planRows));
         card->setProperty("patchLines", m.planPatchLines);
         card->setProperty("played", m.planPlayed);
@@ -226,6 +242,7 @@ void AIChatComponent::SavedChat::showForReview(AIChatComponent& chat, const revi
             m.planDetails = card.getProperty("details", {}).toString();
             m.planNotes = linesFromVar(card.getProperty("notes", {}));
             m.planSkippedCount = juce::jmax(0, (int)card.getProperty("skipped", 0));
+            m.planNotDone = card.getProperty("notDone", {}).toString();
             m.planRows = rowsFromVar(card.getProperty("rows", {}));
             m.planPatchLines = juce::jlimit(0, m.planPreviewLines.size(), (int)card.getProperty("patchLines", 0));
             m.planPlayed = card.getProperty("played", {});

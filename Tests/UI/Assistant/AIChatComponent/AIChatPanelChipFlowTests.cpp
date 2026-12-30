@@ -151,6 +151,23 @@ TEST(ChatChipRowShortText, ACutChipShowsItsShortWordsAndAFittingOneItsWholeWords
     juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
 
+// Stretched to a whole row for names it then does not show, a group looks like a field, not a chip.
+TEST(ChatChipRowShortText, AGroupWhoseNamesCannotFitARowAsksForItsCountsWidth) {
+    synth::theme::AppLookAndFeel lf;
+    juce::LookAndFeel::setDefaultLookAndFeel(&lf);
+    {
+        ChatChipRow row({"row", "Row", "chip", "remove", "more", "Remove", nullptr});
+        row.setSize(280, ChatChipRow::kHeight);
+        ChatChipRow::Entry group{"3 controls: Cutoff on Filter, Resonance on Filter, Drive on Filter", "t", "tip", 0,
+                                 "3 controls"};
+        group.opens = true;
+        row.setEntries({group});
+        EXPECT_GT(row.chipWidths()[0], 280);
+        EXPECT_LT(row.chipWidths(280)[0], 180);
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+}
+
 namespace {
 // One chip as drawn: what its button shows, the whole words it stands for, and the content words after the type prefix.
 struct DrawnChip {
@@ -216,14 +233,14 @@ TEST_F(AIChatComponentTest, CutChipsOfAllThreeGroupsShowTheirContentNotTheTypePr
         auto& selectRow = *chips.chipRow;
         total += replyRow.count() + selectRow.count();
         const auto replyWhole = juce::StringArray::fromLines(replyRow.texts().replace(" | ", "\n"));
-        for (int i = 0; i < replyRow.shownCount(); ++i)
+        for (int i = 0; i < replyRow.count(); ++i)
             drawn.push_back({&replyRow.chip(i), replyWhole[i], replyWhole[i]});
         const auto selectWhole = juce::StringArray::fromLines(selectRow.texts().replace(" | ", "\n"));
         std::vector<juce::String> contents;
         for (const auto& shown : chips.shown().parts)
             contents.push_back(shown.full);
         ASSERT_EQ((int)contents.size(), selectRow.count()) << name;
-        for (int i = 0; i < selectRow.shownCount(); ++i)
+        for (int i = 0; i < selectRow.count(); ++i) // one giving way to "+n" need not be the last
             drawn.push_back({&selectRow.chip(i), selectWhole[i], contents[(size_t)i]});
 
         const juce::String where = juce::String(name);
@@ -248,14 +265,17 @@ TEST_F(AIChatComponentTest, CutChipsOfAllThreeGroupsShowTheirContentNotTheTypePr
         EXPECT_LE(tops.size(), 2u) << where;
         EXPECT_GT(shown, 1) << where;
         EXPECT_GE(replyRow.shownCount() + selectRow.shownCount() + 1, 3) << where;
-        // The chips not drawn are stated by the "+n" count.
-        const int hiddenCount = total - shown;
+        // The "+n" count states the things the chips not drawn stand for.
+        int hiddenCount = total - shown;
+        for (int i = 0; i < selectRow.count(); ++i)
+            if (!selectRow.chip(i).isVisible())
+                hiddenCount += selectRow.itemsOf(i) - 1;
         int stated = 0;
         for (auto* row : {&replyRow, &selectRow})
             for (auto* child : row->getChildren())
-                if (auto* label = dynamic_cast<juce::Label*>(child);
-                    label != nullptr && label->isVisible() && label->getText().startsWith("+"))
-                    stated = label->getText().substring(1).getIntValue();
+                if (auto* more = dynamic_cast<juce::Button*>(child);
+                    more != nullptr && more->isVisible() && more->getButtonText().startsWith("+"))
+                    stated = more->getButtonText().substring(1).getIntValue();
         EXPECT_EQ(stated, hiddenCount) << where;
     }
 }

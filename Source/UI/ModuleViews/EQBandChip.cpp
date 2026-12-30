@@ -3,6 +3,7 @@
 #include "EQBandChip.h"
 
 #include "EQBandKinds.h"
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Layout/ActionGlyphs.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusStepWithin.h"
@@ -97,7 +98,9 @@ void EQChipDeleteCross::clicked() {
 
 EQBandChip::EQBandChip(int band)
     : juce::Button("Band")
-    , band_(band) {
+    , band_(band)
+    , type_(synth::eq::BandType::Peak)
+    , fromType_(synth::eq::BandType::Peak) {
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     glyphFade_.snapTo(true);

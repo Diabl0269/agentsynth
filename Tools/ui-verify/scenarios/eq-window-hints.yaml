@@ -19,7 +19,7 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: eqWindowHint, contains: {title: "Double-click adds or removes"}}
   - slowMotion: {factor: 3}
-  - glide: {name: hint-cross-fade, frames: 30, crop: {x: 380, y: 520, w: 560, h: 120}, do: {click: {id: eqWindowCurve, x: 401, y: 146}}}
+  - glide: {name: hint-cross-fade, frames: 30, crop: {x: 550, y: 636, w: 560, h: 60}, do: {click: {id: eqWindowCurve, x: 401, y: 146}}}
   - slowMotion: {factor: 1}
   - wait: {settleMs: 600}
   - expect: {id: eqWindowHint, contains: {title: "Band 2: Drag moves. Scroll changes width. Right-click for type"}}

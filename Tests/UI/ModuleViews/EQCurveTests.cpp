@@ -8,6 +8,7 @@
 //     (exercised through the same methods the mouse handlers call)
 //   • EQCurveComponent / EQWindow — paint smoke tests including the empty state and FFT overlay
 
+#include "EqControlsRig.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/EQWindow.h"
@@ -594,10 +595,12 @@ TEST(EQWindowTest, HostsACurveOverTheSameModule) {
 
 TEST(EQWindowTest, SpectrumToggleTracksTheCurve) {
     ParametricEQModule eq;
+    synth::test::EqControlsRig controls;
     EQWindow window(eq);
-    EXPECT_TRUE(window.getSpectrumToggle().getToggleState());
+    controls.bind(window);
+    EXPECT_TRUE(controls.spectrum.getToggleState());
 
-    window.getSpectrumToggle().setToggleState(false, juce::sendNotificationSync);
+    controls.spectrum.setToggleState(false, juce::sendNotificationSync);
     EXPECT_FALSE(window.getCurve().getShowSpectrum());
 }
 

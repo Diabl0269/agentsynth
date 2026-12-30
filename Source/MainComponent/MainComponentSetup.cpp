@@ -20,6 +20,7 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/InsertGap/InsertGapKeyboard.h"
 #include "UI/Graph/ModDot/ModDotController.h"
@@ -27,6 +28,7 @@
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include "UI/Timeline/ToolHintDuration.h"
 
@@ -914,7 +916,10 @@ bool MainComponent::initialiseAudioEngine() {
     // than only inside the `ownedAudioEngine != nullptr` block below, is what closes that gap --
     // detachAllModuleComponents() runs before shutdown() frees the graph's nodes/parameters no
     // matter which path called shutdown().
-    audioEngine.onBeforeShutdown = [this] { graphEditor.detachAllModuleComponents(); };
+    audioEngine.onBeforeShutdown = [this] {
+        graphEditor.getCardKeyboard().getAllEqs().close();
+        graphEditor.detachAllModuleComponents();
+    };
 
     // Engine lifecycle is the owner's job. On the plugin path the processor already called
     // initialise() (and will call shutdown()), and its graph may already hold host-restored

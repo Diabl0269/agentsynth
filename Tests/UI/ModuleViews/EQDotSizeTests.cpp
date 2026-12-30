@@ -93,7 +93,8 @@ struct WindowSite {
 };
 
 constexpr WindowSite kWindowSites[] = {
-    {"Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp", "Parametric EQ window", WindowSite::checked},
+    {"Source/UI/ModuleViews/AllEqs/AllEqsHost.cpp", "All EQs window, opened", WindowSite::checked},
+    {"Source/UI/ModuleViews/AllEqs/AllEqsWindow.h", "All EQs window", WindowSite::checked},
     // Known gaps: these draw at fixed pixel sizes while their card is drawn at the canvas zoom. Only shrinks.
     {"Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerMapWindow.cpp", "Sampler map window", WindowSite::knownGap},
     {"Source/UI/ModuleViews/ShapeEditor/ShapeEditorWindow.cpp", "LFO and Filter shape window", WindowSite::knownGap},
@@ -115,11 +116,11 @@ constexpr int kKnownGapCount = 3;
 
 TEST(WindowNotSmallerThanCard, EveryWindowSiteIsCheckedOrNamedAsAGap) {
     using namespace synth::test::source_scan;
-    const std::regex opens(R"(launchDialog\s*\(|public\s+juce::(Dialog|Document|Resizable)Window\b)");
+    const std::regex opens(R"(launch(NonModal)?Dialog\s*\(|public\s+juce::(Dialog|Document|Resizable)Window\b)");
     std::set<std::string> found;
-    for (const auto& [file, n] :
-         countCallSites(opens, "Source/UI/Layout/PopupMotion",
-                        {"launchDialog", "juce::DialogWindow", "juce::DocumentWindow", "juce::ResizableWindow"}))
+    for (const auto& [file, n] : countCallSites(opens, "Source/UI/Layout/PopupMotion",
+                                                {"launchDialog", "launchNonModalDialog", "juce::DialogWindow",
+                                                 "juce::DocumentWindow", "juce::ResizableWindow"}))
         found.insert(file);
 
     std::set<std::string> listed;

@@ -411,9 +411,8 @@ TEST(AIChatFollowUpChips, TheHiddenNoteHasNoHeaderLine) {
     EXPECT_EQ(row.heightFor(300), synth::ui::cardactions::kButtonHeight) << "the note is one line";
 }
 
-// Every adjusted item is named: under the rows up to three, above that the first two and a count, and Show details
-// lists them all. A count with no way to read it is never shown.
-TEST_F(AIChatComponentTest, ARepairedPlanNamesEveryAdjustedItemUnderTheRowsOrInShowDetails) {
+// Every adjusted item is named in Show details; under the rows only the dropped curves are counted.
+TEST_F(AIChatComponentTest, ARepairedPlanNamesEveryAdjustedItemInShowDetails) {
     for (const int bad : {2, 5}) {
         PlanRig rig;
         // Every note reads differently, so no line can stand for another: a setting the Filter lacks and a lane that
@@ -436,18 +435,9 @@ TEST_F(AIChatComponentTest, ARepairedPlanNamesEveryAdjustedItemUnderTheRowsOrInS
                                lanes + "]}";
         rig.send("a bass track");
 
-        const auto found = rig.findTitled("Parts of this plan that were left out or adjusted");
-        ASSERT_EQ(found.size(), 1u);
-        auto* label = dynamic_cast<synth::SelectableChatText*>(found.front());
-        ASSERT_NE(label, nullptr);
-        const auto notes = juce::StringArray::fromLines(label->getDescription());
-        ASSERT_EQ(notes.size(), bad) << label->getDescription();
-        auto distinct = notes;
-        distinct.removeDuplicates(false);
-        ASSERT_EQ(distinct.size(), bad) << label->getDescription();
-        for (int i = 0; i < (bad <= 3 ? bad : 2); ++i)
-            EXPECT_TRUE(label->getText().contains("- " + notes[i])) << label->getText();
-        EXPECT_EQ(label->getText().contains("more in Show details"), bad > 3) << label->getText();
+        EXPECT_TRUE(rig.findTitled("Parts of this plan that were left out or adjusted").empty())
+            << "with rows there is no notes block";
+        EXPECT_EQ(rig.findTitled("Not done: 2 automation curves. See Details").size(), 1u);
 
         const auto toggles = rig.findTitled("Show details");
         ASSERT_EQ(toggles.size(), 1u);
@@ -455,13 +445,20 @@ TEST_F(AIChatComponentTest, ARepairedPlanNamesEveryAdjustedItemUnderTheRowsOrInS
         juce::String details;
         std::function<void(juce::Component&)> walk = [&](juce::Component& c) {
             if (auto* editor = dynamic_cast<juce::TextEditor*>(&c);
-                editor != nullptr && editor != label && editor->getText().startsWith("- "))
+                editor != nullptr && editor->getTitle() == "Edit plan details")
                 details = editor->getText();
             for (auto* child : c.getChildren())
                 walk(*child);
         };
         walk(*rig.chat);
-        for (const auto& note : notes)
-            EXPECT_TRUE(details.contains(note)) << details;
+        const auto lines = juce::StringArray::fromLines(details.upToFirstOccurrenceOf("\n\n", false, false));
+        ASSERT_EQ(lines.size(), bad) << details;
+        auto distinct = lines;
+        distinct.removeDuplicates(false);
+        ASSERT_EQ(distinct.size(), bad) << details;
+        for (const auto& line : lines) {
+            ASSERT_TRUE(line.startsWith("- ") && line.length() > 2) << details;
+            EXPECT_EQ(line.substring(2, 3), line.substring(2, 3).toUpperCase()) << "starts capitalised: " << line;
+        }
     }
 }

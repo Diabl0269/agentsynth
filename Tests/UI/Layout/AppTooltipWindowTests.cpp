@@ -82,6 +82,35 @@ TEST(AppTooltipWindowTest, ATipThatGoesFadesOutOnAGhostThenIsGone) {
     EXPECT_EQ(h.childCount(), before);
 }
 
+TEST(AppTooltipWindowTest, ATipGoesWhenThePointerMovesOverAnotherWindowOfTheApp) {
+    Hosted h;
+    juce::Component sibling, otherWindow;
+    h.parent.addAndMakeVisible(sibling);
+    const auto moveOver = [&](juce::Component& c) {
+        const auto now = juce::Time::getCurrentTime();
+        h.window->mouseMove({juce::Desktop::getInstance().getMainMouseSource(),
+                             {},
+                             {},
+                             0.0f,
+                             0.0f,
+                             0.0f,
+                             0.0f,
+                             0.0f,
+                             &c,
+                             &c,
+                             now,
+                             {},
+                             now,
+                             1,
+                             false});
+    };
+    h.window->displayTip({100, 100}, "Send level: drag to change");
+    moveOver(sibling);
+    EXPECT_TRUE(h.window->isVisible()) << "juce's own timer looks after its own window";
+    moveOver(otherWindow);
+    EXPECT_FALSE(h.window->isVisible());
+}
+
 TEST(AppTooltipWindowTest, TheFadingCopyKeepsItsOwnTextWhenTheNextControlWasAlreadyAsked) {
     // juce asks the next control for its tip before it hides the one showing.
     ReducedMotionGuard motion(false);
