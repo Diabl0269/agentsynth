@@ -15,13 +15,13 @@ steps:
   - click: {id: "Show Panel"}
   - click: {id: "dockTab:Mixer"}
   - wait: {settleMs: 600}
-  - click: {id: "Kick name", clicks: 2}
+  - click: {id: "Kick name", clicks: 2, instant: "the mixer moves its selection and opens the name field at once; not what this checks"}
   - wait: {settleMs: 300}
   - key: {keys: cmd+a}
   - type: {text: "Kick drum, the round one from the old tape"}
   - key: {keys: return}
   - wait: {settleMs: 600}
-  - click: {id: "Vocal name", clicks: 2}
+  - click: {id: "Vocal name", clicks: 2, instant: "the mixer moves its selection and opens the name field at once; not what this checks"}
   - wait: {settleMs: 300}
   - key: {keys: cmd+a}
   - type: {text: "Lead vocal double with harmonies"}

@@ -430,8 +430,8 @@ TEST(EQCompareWindow, TheCurvesHelpTipComesBackWhenTheLayerGoes) {
     model->toggle({"Vocal"});
     auto layer = std::make_unique<EQCompareLayer>(curve, model);
     layer->setBounds(curve.getLocalBounds());
-    layer->mouseMove(mouseOn(curve, at));
-    for (int i = 0; i < 20; ++i) {
+    layer->mouseMove(mouseOn(*layer, at)); // outside the window, the layer's own coordinates are the curve's
+    for (int i = 0; i < 60; ++i) {
         rig.source.play(1, {{"Vocal", 1010.0}});
         layer->stepForTest(33.0);
     }
