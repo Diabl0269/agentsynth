@@ -832,7 +832,8 @@ struct DepthCardRig {
     MorphShapesCard& custom() { return *card->getMorphCard(); }
     void press3D() {
         custom().get3DToggle().triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        synth::test::flushMessageQueue(); // the click, which queues the card's new layout
+        synth::test::flushMessageQueue(); // the layout
         card->timerCallback();
     }
 };
