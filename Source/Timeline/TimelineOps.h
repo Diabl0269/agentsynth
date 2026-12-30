@@ -17,6 +17,22 @@ class TempoMapData; // Transport/TempoMap.h
 
 struct MacroFace;
 
+namespace planplace {
+enum class Effect; // defined in AI/SongSteps/SongSteps.h, as StepKind is
+}
+namespace songsteps {
+enum class StepKind;
+}
+
+/** One change a timelineOps op makes, as the edit plan card lists it: a bold subject and a muted detail. */
+struct TimelineEffect {
+    planplace::Effect effect{}; // added
+    songsteps::StepKind kind{};
+    juce::String part;
+    juce::String detail; // names places in bars, never beats
+    int op = -1;         // the op's index in the envelope it came from
+};
+
 /** @brief Outcome of validating or applying a timeline-ops envelope. */
 struct TimelineOpsResult {
     /** False means NOTHING was applied — validation is all-or-nothing (see TimelineOps). */
@@ -29,6 +45,7 @@ struct TimelineOpsResult {
      *  on success by both validate() and apply(), empty on failure. Deterministic: the same
      *  envelope against the same doc always produces the same string. */
     juce::String previewText;
+    std::vector<TimelineEffect> effects = {}; // one per op, in op order; empty on failure
 };
 
 /** One validated effect insert of an `addInstrumentTrack` op: a factory type and its params object. */

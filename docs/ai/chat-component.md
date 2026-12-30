@@ -21,9 +21,9 @@ The class is split by concern across that directory:
 | `UsageWidget.h/.cpp`, `UsageCard.h/.cpp`, `AIChatComponentUsage.cpp` | The usage widget in the title bar (sign-in pill, pie, full red pie at the limit), its details card and the panel's wiring of both |
 | `AIChatComponentCardReply.h/.cpp`, `CardReplyContext.h`, `CardReplyViews.h/.cpp`, `ReplyQuoteStrip.h/.cpp` | [Reply on a card](#reply-on-a-card): the quote strip, the anchor, the context block, the corner button and the "On top of" link |
 | `AIChatComponentWordReply.h/.cpp`, `WordReplyContext.h`, `WordReplyBox.h/.cpp`, `WordReplyViews.h/.cpp` | [Reply on words](#reply-on-words): the box, chips, marks, sent quotes and the block of quotes |
-| `ChatChipRow.h/.cpp`, `ChatChipFlow.h/.cpp`, `ChipRemoveKeys.h` | The chips above the request field (word replies and the selection), how they wrap, and the Backspace/Delete key they all share |
+| `ChatChipRow.h/.cpp`, `ChatChipFlow.h/.cpp`, `ChatChipGroups.h/.cpp`, `ChatChipList.h/.cpp`, `ChipRemoveKeys.h` | The chips above the request field (word replies and the selection), how they wrap, and the Backspace/Delete key they all share |
 | `AskSynthyMenu.h/.cpp`, `AskSynthyControl.h` | The shared "Ask Synthy about this" menu item and the lookups that name a focused control |
-| `AIChatComponentSelection.h/.cpp`, `ChatPins.h/.cpp`, `SelectionContext.h`, `SelectionSentLine.h/.cpp`, `Source/MainComponent/MainComponentAISelection.h/.cpp` | [Selection as context](#selection-as-context): reading the project's selection, its chips, the pins, the block and the sent line |
+| `AIChatComponentSelection.h/.cpp`, `AIChatComponentSelectionGroups.cpp`, `ChatPins.h/.cpp`, `SelectionContext.h`, `SelectionSentLine.h/.cpp`, `Source/MainComponent/MainComponentAISelection.h/.cpp` | [Selection as context](#selection-as-context): reading the project's selection, its chips, the pins, the block and the sent line |
 | `AIChatComponentSelection.cpp`, `AddContextButton.h/.cpp` | [Context from anywhere](#context-from-anywhere): the + menu's seven items, its submenus and what each pick adds |
 | `ChatFieldDrop.h/.cpp`, `AiCardDragSource.h/.cpp`, `Source/UI/Layout/DragChipImage.h` | Drops on the request field (audio files, browser sounds, an earlier AI card) and the accent outline; the panel is the drop target and forwards to a `ChatFieldDrop` (its header stays out of `AIChatComponent.h`: header-reach guard), wired with the @ list in `AIChatComponentSelection.cpp` |
 | `ChatAtNames.h/.cpp` | The @ list above the request field |
@@ -98,11 +98,12 @@ the same card (the engine treats it as a plan with no ops).
 - the title **Edit plan** (`accent2`; `warning` when refused), followed by " - took 21.1s" (`EditPlanCard::headerText`,
   from `MessageData::responseMs`) when the answer's time is known; the card's group name stays "Edit plan" and its
   description says "Took 21.1s";
-- the preview, one line per phase, measured with `computeWrappedTextHeight()` so it never clips;
+- the changes as rows (below); a card without rows shows the preview sentences, measured with
+  `computeWrappedTextHeight()` so they never clip;
 - the preview, header and repair notes are `SelectableChatText` (see "Selecting and copying message text"), so any
   part of the card's text can be drag-selected and copied; they are not Tab stops;
-- the repair notes name every adjusted item when there are up to three (`EditPlanCard::buildNotesLine`); above three,
-  the first two and a count, and **Show details** (a Tab stop) lists them all;
+- on a card with no rows the repair notes name every adjusted item when there are up to three
+  (`EditPlanCard::buildNotesLine`); above three, the first two and a count, and **Show details** lists them all;
 - one action row, by the rule every AI card follows (below): **Show details** as a text link at the far left, **Save as
   preset** outlined, **Apply** filled with the accent in the right corner. Apply calls
   `applyEditPlan()` -> `applyProjectEdit()` once: the whole plan as one undo step. A failure is
@@ -123,12 +124,17 @@ the same card (the engine treats it as a plan with no ops).
   model's history holds both attempts; the saved chat and the export show one request and both answers;
 - **Save as preset** (left of Apply in the same row, on every plan that has an Apply; enabled only when the patch part validates as a patch of its own, otherwise disabled, the reason told by the button's tooltip alone and never as text on the card): asks for a name, writes
   the patch as a preset file and never applies it. See [plan-preset.md](plan-preset.md);
-- **Rows**: the patch phase is one row per change, "part | setting | before -> after" (`PlanChangeRow`,
-  `PlanRowView`; when the project holds two modules of a type the part is numbered as its card is, "Filter 1" and
-  "Filter 2", even when only one changed), each with its kind icon (still before Apply,
-  played once in order on Apply and settled into a check; Undo sets them still, Apply again plays them again); the
-  timeline phases keep their sentences. A plan that changes more than 24 things in its patch keeps the sentence. A row
-  reads to a screen reader as "Filter 1, Cutoff, 2.0 kHz to 800 Hz".
+- **Rows** (`PlanGroupsView`, `PlanRowView`; built by `AIIntegrationServiceProjectEditRows.cpp`): one per change of
+  the patch, custom module and timeline, in **Added**, **Removed** and **Updated** blocks (empty ones left out), each
+  counting its rows in a `+`/`-`/`~` mark. A row has its kind icon (played on Apply into a check), part, setting and
+  "before -> after", places in bars; a part with a twin is numbered as its card is ("Filter 1"). A removed module's
+  cables fold into its row, a replacing patch has "Current patch, N modules" under Removed, past 24 changes it is one
+  row per kind. The old sentences stay on the preview label's description and in the chat export;
+- **The fold**: past 6 rows each block shows its first two (removals all) and "Show all N changes" / "Show less" (id
+  `planFold`, one arrow-key step before Show details). A screen reader hears a block as a group, "Added, 3", then its rows;
+- **Notes**: the reason is the muted second line of the row it affects; a module the app switched on is an "Off -> On"
+  row. A dropped automation curve is the one **Not done** line under the blocks. **Show details** names every note,
+  each starting with a capital. A card with no rows keeps the notes under its sentences;
 - **After Apply**: the card says **Applied** (a quiet status left of the button, or at the left of the rating row when a
   narrow chat leaves it too little room there) and the button is **Undo**
   (outlined, id `planUndo`, tooltip "Take this change back. It is one step: Cmd+Z brings it back"). Undo is ONE new

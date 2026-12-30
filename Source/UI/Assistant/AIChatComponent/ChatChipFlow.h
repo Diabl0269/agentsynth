@@ -6,7 +6,8 @@ namespace synth::chipflow {
 
 // Where the chips above the request field go: they wrap like words, each as wide as its own words (never wider than a
 // row), over at most kMaxRows rows. When they do not fit, the longest give way down to `minWidth`; when even that is
-// not enough, the last ones are left out and counted by one "+n" at the end of the last row. A chip that must always
+// not enough, the last ones are left out and counted by one "+n" (at the end, or before chip
+// `moreBefore`); the chips marked `early` are left out before any other. A chip that must always
 // show (a point: its number is drawn on the project) is never left out: the rows grow past kMaxRows for those.
 
 constexpr int kMaxRows = 2;
@@ -27,6 +28,6 @@ struct Plan {
 /** Lays out chips of the given own widths in rows `rowWidth` wide, `gap` apart; `always` marks the chips never left out
  *  (a missing entry: may be). */
 Plan plan(const std::vector<int>& preferred, int rowWidth, int gap, int minWidth, int moreWidth,
-          const std::vector<bool>& always = {});
+          const std::vector<bool>& always = {}, int moreBefore = -1, const std::vector<bool>& early = {});
 
 } // namespace synth::chipflow

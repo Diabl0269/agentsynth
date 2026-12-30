@@ -287,20 +287,26 @@ juce::String AIChatComponent::WordReplies::chipTexts() const {
 // rows of the chat, or as many as the points need.
 chipflow::Plan AIChatComponent::WordReplies::flow(int width) const {
     std::vector<int> widths;
-    std::vector<bool> always;
+    std::vector<bool> always, early;
+    int moreBefore = -1; // "+n" sits after the added chips
     if (chat.cardReply_->strip->isVisible()) {
         widths.push_back(chat.cardReply_->strip->preferredWidth());
         always.push_back(false);
+        early.push_back(false);
     }
     for (const auto* row : {chipRow.get(), chat.selection_->chipRow.get()})
         if (row->isVisible()) {
-            const auto own = row->chipWidths();
+            if (row->leadingEarly() > 0)
+                moreBefore = (int)widths.size() + row->leadingEarly();
+            const auto first = row->chipsEarly();
+            early.insert(early.end(), first.begin(), first.end());
+            const auto own = row->chipWidths(width);
             widths.insert(widths.end(), own.begin(), own.end());
             const auto kept = row->chipsAlwaysShown();
             always.insert(always.end(), kept.begin(), kept.end());
         }
     return chipflow::plan(widths, width, ChatChipRow::kChipGap, ChatChipRow::kMinChipWidth, ChatChipRow::kMoreWidth,
-                          always);
+                          always, moreBefore, early);
 }
 
 // Rows past the first arrive and leave on an ease, so the message list never jumps; off screen it is there at once.
@@ -354,27 +360,43 @@ void AIChatComponent::WordReplies::placeRow(juce::Rectangle<int> area) {
         chat.cardReply_->placeStrip({area.getX() + place.getX(), area.getY() + place.getY(), place.getWidth(),
                                      juce::jmin(area.getHeight(), ChatChipRow::kHeight + ChatChipRow::kGap)});
     }
-    // "+n" counts every chip left out, and shows once: in the first group that has one.
-    bool counted = false;
-    ChatChipRow::Change change;
+    // "+n" counts every chip left out, and shows once: in the selection's row when that one has some (it can open a
+    // list of them), else in the first group that has.
+    struct Placed {
+        ChatChipRow* row = nullptr;
+        std::vector<juce::Rectangle<int>> places;
+        int cut = 0, items = 0; // chips left out, and the things they stand for
+    };
+    std::vector<Placed> placed;
     for (auto* row : {chipRow.get(), chat.selection_->chipRow.get()}) {
         row->setBounds(area);
         if (!row->isVisible())
             continue;
-        std::vector<juce::Rectangle<int>> places;
-        bool cut = false;
+        Placed p{row, {}, 0, 0};
         for (int i = 0; i < row->count() && next < plan.slots.size(); ++i) {
             const auto& slot = plan.slots[next++];
-            cut = cut || !slot.shown;
-            places.push_back(rectOf(slot));
+            if (!slot.shown) {
+                ++p.cut;
+                p.items += row->itemsOf(i);
+            }
+            p.places.push_back(rectOf(slot));
         }
-        const bool here = cut && !counted;
-        counted = counted || here;
-        change |= row->setLayout(
-            std::move(places),
+        placed.push_back(std::move(p));
+    }
+    const Placed* counter = nullptr;
+    for (const auto& p : placed)
+        if (p.cut > 0 && (counter == nullptr || p.row == chat.selection_->chipRow.get()))
+            counter = &p;
+    ChatChipRow::Change change;
+    for (auto& p : placed) {
+        const bool here = &p == counter;
+        // The list's things are counted one by one; anything else cut counts as one each.
+        const int count = here ? p.items + plan.hidden - p.cut : 0;
+        change |= p.row->setLayout(
+            std::move(p.places),
             here ? juce::Rectangle<int>(plan.moreX, plan.moreRow * kStep, ChatChipRow::kMoreWidth, ChatChipRow::kHeight)
                  : juce::Rectangle<int>(),
-            here ? plan.hidden : 0);
+            count);
     }
     for (auto* row : {chipRow.get(), chat.selection_->chipRow.get()})
         row->play(change);

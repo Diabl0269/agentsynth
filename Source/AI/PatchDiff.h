@@ -41,6 +41,7 @@ struct PatchChange {
     // ConnectionAdded / ConnectionRemoved / ModulationAdded / ModulationRemoved: endpoint types.
     juce::String srcType;
     juce::String dstType;
+    juce::String srcUuid, dstUuid; // the endpoints' graphToJSON uuids
     int srcPort = 0;
     int dstPort = 0;
     bool isMidi = false;

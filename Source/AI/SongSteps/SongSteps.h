@@ -8,6 +8,13 @@
 // The client side of the server's song steps (POST /v1/song/plan and /v1/song/build, documented in the platform's
 // the platform's song steps doc and in docs/ai/song-steps.md here). Pure data and parsing, no UI and no network: the
 // plan the server prices, the NDJSON lines a build streams, and the model of a running build that the build card reads.
+namespace synth::planplace {
+
+/** What a change does to the project: the three groups of an edit plan card. */
+enum class Effect { added, removed, changed };
+
+} // namespace synth::planplace
+
 namespace synth::songsteps {
 
 /** The kinds of step a build or an edit plan row can show. `mix` is reserved for a later optional step. */

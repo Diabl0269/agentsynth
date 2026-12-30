@@ -355,8 +355,7 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
             if (auto* op = ops->getReference(i).getDynamicObject();
                 op != nullptr && opName != "writeLane" && op->hasProperty("nodeId")) {
                 op->removeProperty("nodeId");
-                out.notes.push_back(
-                    {PlanNote::Kind::Repaired, {}, "a stray module id on a " + opName + " operation was left out"});
+                out.notes.push_back({PlanNote::Kind::Repaired, {}, "a stray module id was left out of a step"});
             }
             // A Drum Kit or Sampler shapes its own sound, so TimelineOps refuses an "envelope" on its track; a small
             // model adds one anyway. The track is what was asked for, so the envelope is left out.
@@ -519,15 +518,15 @@ private:
 // requires. Validating right before is cheap (validate() works on a copy) and means a phase never
 // runs on state it was not checked against.
 juce::String runOps(const juce::var& envelope, const std::vector<int>& originalIndex, TimelineDoc& doc,
-                    juce::AudioProcessorGraph& graph, TimelineOpsHost& host, juce::StringArray& preview) {
+                    juce::AudioProcessorGraph& graph, TimelineOpsHost& host, juce::StringArray& preview,
+                    std::vector<TimelineEffect>& effects) {
     const auto checked = TimelineOps::validate(envelope, doc, graph, &host);
     if (!checked.ok)
         return renumber(checked.message, originalIndex);
     const auto applied = TimelineOps::applyInsideTransaction(envelope, doc, graph, &host);
     if (!applied.ok)
         return renumber(applied.message, originalIndex);
-    if (applied.previewText.isNotEmpty())
-        preview.add(applied.previewText);
+    collectPhase(applied, originalIndex, preview, effects);
     return {};
 }
 
@@ -737,7 +736,7 @@ void turnOnMovedFilters(const juce::var& root, juce::AudioProcessorGraph& graph,
     for (auto* module : moved)
         if (module->isBypassed() && stated.count(module) == 0) {
             module->setBypassed(false);
-            notes.push_back({PlanNote::Kind::Repaired, {}, "the Filter it changes was off, so it was turned on"});
+            notes.push_back({PlanNote::Kind::Repaired, {}, kChangedWasOff, -1, module->getNodeUuid(), true});
         }
 }
 
@@ -754,7 +753,7 @@ void turnOnSweptFilters(const juce::var& envelope, juce::AudioProcessorGraph& gr
         auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
         if (module != nullptr && module->getName().startsWith("Filter") && module->isBypassed()) {
             module->setBypassed(false);
-            notes.push_back({PlanNote::Kind::Repaired, {}, "the Filter it automates was off, so it was turned on"});
+            notes.push_back({PlanNote::Kind::Repaired, {}, kSweptWasOff, -1, module->getNodeUuid(), true});
         }
     }
 }
@@ -819,8 +818,8 @@ void prepareLaneOps(juce::var& envelope, const Plan& plan, const TimelineDoc& do
             notes.push_back({PlanNote::Kind::Clamped,
                              {},
                              "an automation value for " + repair.parameterName + " was brought back into its " +
-                                 juce::String(repair.minAllowed) + " to " + juce::String(repair.maxAllowed) +
-                                 " range"});
+                                 juce::String(repair.minAllowed) + " to " + juce::String(repair.maxAllowed) + " range",
+                             originalIndex});
         kept.add(ops->getReference(i));
         keptIndex.push_back(originalIndex);
     }
@@ -849,7 +848,7 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
     if (!plan.trackOps.isVoid()) {
         const auto before = nodeIdsOf(graph);
         RecordingHost recorder(buildHost);
-        if (const auto error = runOps(plan.trackOps, plan.trackOpIndex, doc, graph, recorder, preview);
+        if (const auto error = runOps(plan.trackOps, plan.trackOpIndex, doc, graph, recorder, preview, out.effects);
             error.isNotEmpty())
             return fail(error);
         if (const auto error = bindReservations(plan, recorder, graph, before, scope); error.isNotEmpty())
@@ -893,7 +892,7 @@ RunResult runPlan(const Plan& plan, const juce::var& root, TimelineDoc& doc, juc
         }
         turnOnSweptFilters(ops, graph, out.notes);
         if (!ops.isVoid())
-            if (const auto error = runOps(ops, index, doc, graph, buildHost, preview); error.isNotEmpty())
+            if (const auto error = runOps(ops, index, doc, graph, buildHost, preview, out.effects); error.isNotEmpty())
                 return fail(error);
     }
 

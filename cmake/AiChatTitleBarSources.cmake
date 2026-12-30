@@ -64,6 +64,10 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/ChipRemoveKeys.h
     Source/UI/Assistant/AIChatComponent/ChatChipFlow.h
     Source/UI/Assistant/AIChatComponent/ChatChipFlow.cpp
+    Source/UI/Assistant/AIChatComponent/ChatChipGroups.h
+    Source/UI/Assistant/AIChatComponent/ChatChipGroups.cpp
+    Source/UI/Assistant/AIChatComponent/ChatChipList.h
+    Source/UI/Assistant/AIChatComponent/ChatChipList.cpp
     Source/UI/Assistant/AIChatComponent/ChatChipRow.h
     Source/UI/Assistant/AIChatComponent/ChatPins.h
     Source/UI/Assistant/AIChatComponent/ChatPins.cpp
@@ -75,6 +79,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/SelectionSentLine.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSelection.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentSelection.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentSelectionGroups.cpp
     Source/UI/Assistant/AIChatComponent/ChatFieldDrop.cpp
     Source/UI/Assistant/AIChatComponent/ChatAtNames.cpp
     Source/UI/Assistant/AIChatComponent/AiCardDragSource.cpp

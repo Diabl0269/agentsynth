@@ -106,9 +106,9 @@ TEST_F(AIChatComponentTest, ThePlanPreviewIsNeverClipped) {
     EXPECT_GE(label->getHeight(), (int)std::floor(ga.getBoundingBox(0, -1, true).getHeight()));
 }
 
-// A plan with one bad detail still gets its card; the card says so in one short line, with every note in the
-// tooltip and the accessible description, and a clean plan shows no such line.
-TEST_F(AIChatComponentTest, APlanThatWasRepairedShowsOneShortLineWithATooltip) {
+// A plan with one dropped curve still gets its card; its rows are followed by one "Not done" line, and a clean plan
+// shows none.
+TEST_F(AIChatComponentTest, APlanThatDroppedACurveShowsOneNotDoneLine) {
     PlanRig rig;
     rig.provider->answer = R"({"mode": "merge", "nodes": [], "connections": [], "timelineOps": [
         {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator",
@@ -118,14 +118,8 @@ TEST_F(AIChatComponentTest, APlanThatWasRepairedShowsOneShortLineWithATooltip) {
         {"op": "writeLane", "nodeId": 7002, "paramId": "wobble", "points": [{"beat": 0, "value": 1}]}]})";
     rig.send("a bass track");
 
-    const auto found = rig.findTitled("Parts of this plan that were left out or adjusted");
-    ASSERT_EQ(found.size(), 1u);
-    auto* label = dynamic_cast<synth::SelectableChatText*>(found.front());
-    ASSERT_NE(label, nullptr);
-    EXPECT_EQ(label->getText(), "1 detail skipped: an automation lane on a setting the Filter doesn't have");
-    EXPECT_NE(label->getText(), label->getText().toUpperCase()) << "no ALL-CAPS text";
-    EXPECT_TRUE(label->getTooltip().contains("setting the Filter doesn't have")) << label->getTooltip();
-    EXPECT_TRUE(label->getDescription().contains("setting the Filter doesn't have"));
+    EXPECT_EQ(rig.findTitled("Not done: an automation lane on a setting the Filter doesn't have").size(), 1u);
+    EXPECT_TRUE(rig.findTitled("Parts of this plan that were left out or adjusted").empty());
     EXPECT_NE(rig.applyButton(), nullptr) << "a repaired plan can still be applied";
 }
 
