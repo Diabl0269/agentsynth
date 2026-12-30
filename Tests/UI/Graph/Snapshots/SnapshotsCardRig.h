@@ -15,6 +15,7 @@
 #include "UI/Graph/Snapshots/SnapshotsCardTestHooks.h"
 #include "UI/Graph/Snapshots/SnapshotsPanel.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
+#include <stdexcept>
 
 namespace snapshot_test {
 
@@ -68,7 +69,12 @@ struct CardRig : Rig {
     }
     ModuleComponent& card() { return *cardOf(kDelayUuid); }
     synth::ui::SnapshotsCard& feature() { return *card().getSnapshotsCard(); }
-    synth::ui::SnapshotsPanel& panel() { return *feature().panel(); }
+    /** Throws while no panel was ever opened: the test fails with these words and its shard goes on. */
+    synth::ui::SnapshotsPanel& panel() {
+        if (feature().panel() == nullptr)
+            throw std::runtime_error("CardRig::panel(): the snapshots panel is not there, nothing opened it");
+        return *feature().panel();
+    }
     synth::ui::SnapshotPanels& panels() { return *synth::ui::SnapshotPanels::of(*editor); }
     juce::Component& canvas() { return *card().getParentComponent(); }
 
@@ -104,10 +110,18 @@ struct CardRig : Rig {
         const bool arrived = synth::test::waitUntil([&heard] { return heard.yes; }, 10000, 20);
         if (alive != nullptr)
             alive->removeListener(&heard);
-        ASSERT_TRUE(arrived) << "the click never arrived";
+        if (!arrived)
+            throw std::runtime_error("CardRig::click(): the button never got the click");
         tick();
     }
-    void openPanel() { click(feature().button()); }
+    /** Clicks the Snapshots button, which opens the panel or closes the open one; throws when it did neither. */
+    void openPanel() {
+        const bool wasOpen = feature().isOpen();
+        click(feature().button());
+        if (feature().isOpen() == wasOpen)
+            throw std::runtime_error(wasOpen ? "CardRig::openPanel(): the click did not close the snapshots panel"
+                                             : "CardRig::openPanel(): the click did not open the snapshots panel");
+    }
 
     juce::Slider& knob(const juce::String& paramId) {
         juce::Slider* found = nullptr;

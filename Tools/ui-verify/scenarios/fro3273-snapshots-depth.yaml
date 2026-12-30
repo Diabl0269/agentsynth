@@ -64,4 +64,5 @@ steps:
   - wait: {ms: 900}
   - expect: {id: "card:Noise", exists: true}
   - expect: {id: "card:Noise", contains: {cabledTargets: Snap Z}, within_ms: 3000}
+  - expect: {id: "card:Noise > cardMoreRow", exists: false}  # the Snap controls stay in the panel
   - screenshot: {id: screen, name: module-back}

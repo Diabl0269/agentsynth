@@ -46,6 +46,25 @@ TEST(SnapshotsButton, IsOnTheCardsWhoseModuleHoldsSnapshotsAndOnNoOther) {
     EXPECT_EQ(found, with.size());
 }
 
+// A reopened project, a paste and an undone delete all build the card with its snapshots already there.
+TEST(SnapshotsButton, ACardBuiltWithSnapshotsLooksLikeOneWithout) {
+    for (const juce::String type : {"Noise", "Distortion", "Delay", "Chorus", "Phaser", "Flanger"}) {
+        cardbody_test::CardCanvas canvas;
+        auto bare = synth::AIStateMapper::createModule(type);
+        auto saved = synth::AIStateMapper::createModule(type);
+        auto& snapshots = *dynamic_cast<ModuleBase&>(*saved).getSnapshots();
+        snapshots.setList({snapshots.capture("One"), snapshots.capture("Two")});
+        const auto bareId = canvas.add(std::move(bare), 40, 40);
+        const auto savedId = canvas.add(std::move(saved), 1000, 40);
+        canvas.editor.updateComponents();
+        auto *bareCard = canvas.card(bareId), *savedCard = canvas.card(savedId);
+        ASSERT_TRUE(bareCard != nullptr && savedCard != nullptr) << type;
+        EXPECT_EQ(savedCard->getHeight(), bareCard->getHeight()) << type;
+        EXPECT_EQ(named(*savedCard, "cardMoreRow") != nullptr, named(*bareCard, "cardMoreRow") != nullptr)
+            << type << " lists the Snap parameters under More controls";
+    }
+}
+
 TEST(SnapshotsButton, IsTheLeftmostHeaderChipAndTheTitleStopsShortOfIt) {
     CardRig rig;
     auto& button = rig.feature().button();
@@ -70,6 +89,17 @@ TEST(SnapshotsButton, ALongNameIsReadableInTheTooltip) {
     rig.tick();
     EXPECT_TRUE(rig.feature().cutsTitleAt({40, 10}));
     EXPECT_FALSE(rig.feature().cutsTitleAt({40, ModuleComponent::kHeaderHeight + 40}));
+}
+
+// A click made in code is a posted message. The rig once pumped a fixed 20 ms for it, which a loaded machine used up on
+// the messages in front, and the next line read a panel that was not there.
+TEST(SnapshotsPanel, AClickBehindSlowMessagesStillOpensIt) {
+    CardRig rig;
+    for (int i = 0; i < 12; ++i)
+        juce::MessageManager::callAsync([] { juce::Thread::sleep(10); });
+    rig.openPanel();
+    EXPECT_TRUE(rig.feature().isOpen());
+    EXPECT_NE(rig.feature().panel(), nullptr);
 }
 
 TEST(SnapshotsPanel, TheButtonOpensAndClosesItAndTheCardKeepsItsSize) {

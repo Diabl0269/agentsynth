@@ -116,7 +116,7 @@ with nothing saved and filled otherwise. It opens a floating panel beside the ca
 | `SnapshotListAdapter` | the list as the shared morph map and `ShapeMapController` edit it |
 
 **The panel** is a child of the canvas, not a popover: it stays open while the card's knobs are turned, takes cables and
-moves with its card. The button, Esc and Cmd+W close it. One is open at a time. A module that goes takes its panel with
+moves with its card. The Snap controls live there only, never in the card's More row. The button, Esc and Cmd+W close it. One is open at a time. A module that goes takes its panel with
 it; a card rebuilt for the same node (an undo, a load of the same project) shows it again. It lets go of its parameter
 attachments in `SnapshotsCard::detach`, before the card's processor can be freed.
 
