@@ -172,15 +172,19 @@ void EQCardCompare::update(bool animate) {
                 compared.push_back({strip, found->name, found->colour});
                 all.add(found->name);
             }
-    button_->setButtonText(compared.empty() ? juce::String("Compare")
-                                            : "Compare " + juce::String((int)compared.size()));
+    const auto before = button_->getButtonText();
+    label_ = compared.empty() ? juce::String("Compare") : "Compare " + juce::String((int)compared.size());
+    button_->setButtonText(label_);
     button_->setDescription(all.isEmpty() ? juce::String() : "Compared with " + all.joinIntoString(", "));
 
     const float width = (float)juce::jmin(button_->idealWidth(), row_.getWidth());
     const float lit = compared.empty() ? 0.0f : 1.0f;
     auto placed = EQComparedNames::place(compared, row_.getWidth() - (int)width - kNamesGap);
-    if (animate && width == widthTo_ && lit == litTo_ && placed == placed_)
+    if (animate && width == widthTo_ && lit == litTo_ && placed == placed_) {
+        if (driver_.isRunning() && compared.empty())
+            button_->setButtonText(before);
         return placeRow();
+    }
 
     widthFrom_ = width_;
     widthTo_ = width;
@@ -193,6 +197,8 @@ void EQCardCompare::update(bool animate) {
     driver_.stop(updater_);
     if (ms <= 0.0)
         return frame(1.0f);
+    if (compared.empty())
+        button_->setButtonText(before); // the count stays until the closing edge has covered it
     frame(0.0f);
     driver_.start(
         updater_, ms, [](float t) { return t * (2.0f - t); }, [this](float t) { frame(t); }, [this] { frame(1.0f); });
@@ -204,6 +210,8 @@ void EQCardCompare::frame(float progress) {
     width_ = widthFrom_ + (widthTo_ - widthFrom_) * progress;
     button_->setLit(litFrom_ + (litTo_ - litFrom_) * progress);
     names_->step(progress);
+    if (progress >= 1.0f)
+        button_->setButtonText(label_);
     placeRow();
 }
 

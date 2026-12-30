@@ -74,6 +74,7 @@ private:
     float width_ = 0.0f, widthFrom_ = 0.0f, widthTo_ = 0.0f;
     float litFrom_ = 0.0f, litTo_ = 0.0f;
     std::vector<EQComparedNames::Placed> placed_;
+    juce::String label_;   // what the button ends the change saying
     bool laidOut_ = false; // the first layout lands: a card built again does not replay the row's entrance
     juce::VBlankAnimatorUpdater updater_;
     AnimationDriver driver_;

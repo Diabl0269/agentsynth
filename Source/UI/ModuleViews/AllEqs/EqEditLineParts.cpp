@@ -126,7 +126,17 @@ void EqLineButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
         area.removeFromRight(kIconGap);
     }
     g.setFont(font());
-    g.drawText(getButtonText(), area, juce::Justification::centredLeft, !compact_);
+    if (compact_) {
+        // Its width eases between labels: the label is revealed or covered by the edge, never dropped a glyph at a
+        // time.
+        const juce::Graphics::ScopedSaveState clipped(g);
+        g.reduceClipRegion(area);
+        const int whole = textWidth(font(), getButtonText()) + 2;
+        g.drawText(getButtonText(), area.withWidth(juce::jmax(area.getWidth(), whole)),
+                   juce::Justification::centredLeft, false);
+    } else {
+        g.drawText(getButtonText(), area, juce::Justification::centredLeft, true);
+    }
     paintFocusRing(g, getLocalBounds().toFloat(), *this, kCorner);
 }
 

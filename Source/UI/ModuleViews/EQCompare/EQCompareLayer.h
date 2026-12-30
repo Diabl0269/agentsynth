@@ -44,6 +44,10 @@ public:
 
     /** Tests: one step as if on screen, `ms` after the one before. */
     void stepForTest(double ms);
+
+    /** How far one timer tick moves the eases. A stall (an undo rebuilding the graph) counts as one short step, so what
+        it brought back still fades in. */
+    static double tickMs(double sinceLastMs) { return juce::jlimit(0.0, 2000.0 / 60.0, sinceLastMs); }
     bool isRunningForTest() const { return isTimerRunning(); }
     const EQCompareLook& getLook() const noexcept { return look_; }
     /** The labels on show, left to right. */

@@ -11,6 +11,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponentEQCompare.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/AllEqs/EqEditLineParts.h"
 #include "UI/ModuleViews/EQCompare/EQCardTicks.h"
 #include "UI/ModuleViews/EQCompare/EQCompareLayer.h"
 #include <gtest/gtest.h>
@@ -323,4 +324,31 @@ TEST_F(EqCardCompare, AnotherProjectWithTheListOpenIsClean) {
     canvas->editor.updateComponents();
     synth::test::flushMessageQueue();
     EXPECT_FALSE(ticks().has(eq));
+}
+
+TEST(EqCardCompareMotion, TheCountIsCoveredByTheEdgeRatherThanDropped) {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto drawn = [](const juce::String& text, int width) {
+        EqLineButton button("compare", EqLineButton::Style::Filled);
+        button.setCompact();
+        button.setButtonText(text);
+        button.setBounds(0, 0, width, 22);
+        return button.createComponentSnapshot(button.getLocalBounds());
+    };
+    EqLineButton full("compare", EqLineButton::Style::Filled);
+    full.setCompact();
+    full.setButtonText("Compare 2");
+    const int narrow = full.idealWidth() - 3; // on its way there: the digit does not quite fit yet
+
+    const auto with = drawn("Compare 2", narrow), without = drawn("Compare ", narrow);
+    int changed = 0;
+    for (int y = 0; y < with.getHeight(); ++y)
+        for (int x = 0; x < with.getWidth(); ++x)
+            changed += with.getPixelAt(x, y) != without.getPixelAt(x, y) ? 1 : 0;
+    EXPECT_GT(changed, 0);
+}
+
+TEST(EqCardCompareMotion, AStalledTickStillLeavesMostOfTheFadeToRun) {
+    EXPECT_LT(EQCompareLayer::tickMs(900.0), 0.25 * 160.0);
+    EXPECT_DOUBLE_EQ(EQCompareLayer::tickMs(16.0), 16.0);
 }

@@ -116,7 +116,7 @@ void EQCompareLayer::follow() {
 
 void EQCompareLayer::timerCallback() {
     const double now = juce::Time::getMillisecondCounterHiRes();
-    const double dt = juce::jlimit(0.0, 100.0, now - lastTickMs_);
+    const double dt = tickMs(now - lastTickMs_);
     lastTickMs_ = now;
     const bool seen = canBeSeen();
     model_->setActive(seen);
