@@ -103,10 +103,11 @@ Publishing those appcasts to `https://agentsynth.app/updates/appcast.xml` and
 It fetches `https://github.com/Diabl0269/agentsynth/releases/latest/download/appcast.xml` and
 redeploys the site only when it changed. That `latest` alias resolves to the release marked
 **Latest**, which `promote-release.yml` sets explicitly and which is never a prerelease: a per-push
-prerelease never reaches real users' auto-update feed. A push to that repo's web app always redeploys regardless of the appcast,
-and a daily schedule in the same workflow is a safety net in case a promotion's manual deploy
-trigger is forgotten. The zip itself stays on GitHub Releases, since `--download-url-prefix` points
-there directly and only the small `appcast.xml` needed a second home.
+prerelease never reaches real users' auto-update feed. A push to that repo's web app always
+redeploys regardless of the appcast, and a daily schedule in the same workflow is a safety net in
+case a promotion's manual deploy trigger is forgotten. The zip itself stays on GitHub Releases,
+since `--download-url-prefix` points there directly and only the small `appcast.xml` needed a second
+home.
 
 ## Release asset upload reliability
 
@@ -176,9 +177,9 @@ actual release Sparkle, WinSparkle and the download page serve:
    `WINSPARKLE_PUBLIC_KEY` exists — and fails loudly rather than promoting a release that would
    leave auto-update or the download page's checksum link 404ing.
 4. GitHub's `/releases/latest` (and `/releases/latest/download/<asset>`) now resolves to this tag.
-   The job passes `--latest` for this: clearing the prerelease flag alone leaves Latest on the old tag,
-   so the download page and the update feed never see the promotion.
-   Trigger the private backend repo's deploy-web workflow by hand (`workflow_dispatch`) so
+   The job passes `--latest` for this: clearing the prerelease flag alone leaves Latest on the old
+   tag, so the download page and the update feed never see the promotion. Trigger the private
+   backend repo's deploy-web workflow by hand (`workflow_dispatch`) so
    `agentsynth.app/updates/appcast.xml` picks up the promoted build immediately; otherwise its daily
    schedule catches it within 24h regardless.
 
