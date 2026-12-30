@@ -32,7 +32,7 @@ public:
     static constexpr int kOpenHeight = 56;
     static constexpr double kMotionMs = 160.0;
 
-    /** `panelView` is the timeline's zoom and scroll; it outlives the lane. */
+    /** `panelView` is the timeline's zoom, scroll and Snap; it outlives the lane. */
     explicit TempoLane(TimelineViewState& panelView);
     ~TempoLane() override;
 
@@ -45,6 +45,8 @@ public:
 
     /** Records an edit of the song's tempo as one undo step and applies it; null applies it directly. */
     std::function<void(const synth::TransportDoc&)> onEdit;
+    /** Why an edit was refused, in plain words; the owner shows it. */
+    std::function<void(const juce::String&)> onMessage;
     /** The drawn height changed (a fold or unfold frame): the owner lays out again. */
     std::function<void()> onHeightChanged;
     /** The lane opened or folded (by its button, its action or setOpen). */
@@ -80,7 +82,6 @@ public:
 private:
     void timelineChanged(const synth::TimelineDoc& doc) override;
     void handleAsyncUpdate() override;
-    void copyView();
     void rebuildScratchLane(double minBpm, double maxBpm);
     void loadFromTransport();
     void writeToTransport();
@@ -88,8 +89,6 @@ private:
     void landMotion();
     juce::Rectangle<int> headerArea() const;
 
-    TimelineViewState& panelView_;
-    TimelineViewState laneView_; // the panel's mapping, snapped to whole bars
     synth::TransportService* transport_ = nullptr;
     juce::PropertiesFile* settings_ = nullptr;
     int headerWidth_ = 0;

@@ -31,14 +31,20 @@ bool samePoints(const std::vector<synth::AutomationLane::Breakpoint>& a,
            });
 }
 
-// The last point's curve draws nothing (no segment follows it), so it keeps the one it is drawn with: an undo that
-// takes a ramp's end point away is then a removal only, which the editor glides, not a removal plus a re-shape.
-void keepLastPointsCurve(std::vector<synth::AutomationLane::Breakpoint>& wanted,
-                         const std::vector<synth::AutomationLane::Breakpoint>& shown) {
+// A free move ends between two ticks and the song keeps the nearest: the point stays where it was dropped, so it keeps
+// its selection and the undo that follows glides from it. The last point's curve draws nothing (no segment follows it),
+// so it keeps the one it is drawn with: an undo that takes a ramp's end point away is then a removal only, which the
+// editor glides, not a removal plus a re-shape.
+void keepDrawnPlaces(std::vector<synth::AutomationLane::Breakpoint>& wanted,
+                     const std::vector<synth::AutomationLane::Breakpoint>& shown) {
     if (wanted.empty())
         return;
+    for (auto& w : wanted)
+        for (const auto& p : shown)
+            if (sameTempoBeat(p.beat, w.beat))
+                w.beat = p.beat;
     for (const auto& p : shown)
-        if (std::abs(p.beat - wanted.back().beat) < 1e-9) {
+        if (p.beat == wanted.back().beat) {
             wanted.back().curve = p.curve;
             wanted.back().tension = p.tension;
         }
@@ -46,13 +52,11 @@ void keepLastPointsCurve(std::vector<synth::AutomationLane::Breakpoint>& wanted,
 } // namespace
 
 TempoLane::TempoLane(TimelineViewState& panelView)
-    : panelView_(panelView)
-    , clipboard_(std::make_unique<LanePointClipboard>())
-    , editor_(std::make_unique<AutomationLaneEditor>(laneView_))
+    : clipboard_(std::make_unique<LanePointClipboard>())
+    , editor_(std::make_unique<AutomationLaneEditor>(panelView))
     , toggle_(std::make_unique<ToolbarButton>("Tempo")) {
     setComponentID("timelineTempoLane");
     setTitle("Tempo lane");
-    copyView();
     scratchTrack_ = scratch_.addTrack(synth::TrackKind::Automation, "Tempo");
     rebuildScratchLane(range_.first, range_.second);
     scratch_.addListener(this);
@@ -62,8 +66,9 @@ TempoLane::TempoLane(TimelineViewState& panelView)
     editor_->setClipboard(clipboard_.get());
     editor_->setComponentID("timelineTempoCurve");
     editor_->setTitle("Tempo curve");
-    editor_->setTooltip(editor_->getTooltip().replace("Automation:", "Tempo (points snap to bars; a sloped line is a "
+    editor_->setTooltip(editor_->getTooltip().replace("Automation:", "Tempo (points follow Snap; a sloped line is a "
                                                                      "ramp, a step is a jump):"));
+    editor_->setFirstPointFixed(true); // a song always has a tempo at its start
     editor_->valueToText = [](double value) { return bpmText(value) + " bpm"; };
     editor_->textToValue = [](const juce::String& text) -> std::optional<double> {
         const auto trimmed = text.trim().upToFirstOccurrenceOf(" ", false, false);
@@ -73,7 +78,6 @@ TempoLane::TempoLane(TimelineViewState& panelView)
     };
     editor_->laneLabel = [] { return juce::String("Tempo"); };
     editor_->onViewScrolledByDrag = [this] {
-        panelView_.firstVisibleBeat = laneView_.firstVisibleBeat;
         if (onViewScrolled)
             onViewScrolled();
     };
@@ -117,18 +121,7 @@ void TempoLane::setHeaderWidth(int width) {
     repaint();
 }
 
-// The panel's mapping, so the curve's bar lines sit on the ruler's to the pixel; snapped to whole bars, because a
-// tempo change lives at a bar line.
-void TempoLane::copyView() {
-    laneView_ = panelView_;
-    laneView_.snap = TimelineViewState::Snap::Bar;
-    laneView_.snapEnabled = true;
-}
-
-void TempoLane::viewChanged() {
-    copyView();
-    repaint();
-}
+void TempoLane::viewChanged() { repaint(); }
 
 // The range is fixed when a lane is made, so a new range is a new scratch lane.
 void TempoLane::rebuildScratchLane(double minBpm, double maxBpm) {
@@ -143,7 +136,6 @@ void TempoLane::rebuildScratchLane(double minBpm, double maxBpm) {
 void TempoLane::sync() {
     if (writing_)
         return;
-    copyView();
     loadFromTransport();
     repaint();
 }
@@ -160,7 +152,7 @@ void TempoLane::loadFromTransport() {
     auto wanted = tempoLanePoints(doc, transport_->getTempoMap());
     const auto* lane = scratch_.getLane(scratchLane_);
     if (lane != nullptr)
-        keepLastPointsCurve(wanted, lane->points);
+        keepDrawnPlaces(wanted, lane->points);
     if (lane == nullptr || samePoints(lane->points, wanted)) {
         // The curve's own edit already holds the song's points: the editor takes them as its drawn state now, so the
         // undo that follows glides from them (it compares against what it last synced).
@@ -178,7 +170,7 @@ void TempoLane::loadFromTransport() {
 }
 
 // One gesture in the curve is one change of the scratch lane, so one undo step on the song. The points then reload
-// from the song once the gesture has unwound: on their bars, in the range the song now needs.
+// from the song once the gesture has unwound: on their ticks, in the range the song now needs.
 void TempoLane::writeToTransport() {
     if (transport_ == nullptr)
         return;
@@ -187,6 +179,8 @@ void TempoLane::writeToTransport() {
         return;
     const auto& current = transport_->getDocumentState();
     const auto next = tempoFromLanePoints(lane->points, current, transport_->getTempoMap());
+    if (!next.has_value() && onMessage)
+        onMessage("The song has no room for more changes");
     if (next.has_value() && *next != current) {
         const juce::ScopedValueSetter<bool> guard(writing_, true);
         if (onEdit)
@@ -277,7 +271,6 @@ void TempoLane::lookAndFeelChanged() {
 void TempoLane::parentHierarchyChanged() { lookAndFeelChanged(); }
 
 void TempoLane::paint(juce::Graphics& g) {
-    copyView();
     const auto& theme = synth::theme::themeOf(*this);
     const auto& c = theme.colors;
     g.fillAll(c.bg1);

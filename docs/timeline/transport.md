@@ -515,26 +515,44 @@ scenarios `metronome-options.yaml`, `metronome-corner-menu.yaml` and `metronome-
 
 ## Tempo and time signature changes
 
-A song can change tempo and time signature at any bar. Bar 1 holds the song's own tempo and signature (the transport
-bar's values in an old project); each later change says which of the two it replaces, and keeps the other. A tempo
-change either jumps at its bar line or ramps: it glides from the tempo before it, linearly in beats, arriving at its
-bar (Cubase's Jump and Ramp points). At most 64 changes per song. They save with the project under
-`transport.tempoChanges`, a ramp as `"ramp": true` on the change it arrives at (only a change with a bpm can ramp); a
-project without them, or one saved before ramps, saves byte-for-byte and plays exactly as before, and a list with
-anything out of range is dropped on load.
+A song can change tempo anywhere and its time signature on any bar line. Bar 1's line holds the song's own tempo and
+signature (the transport bar's values in an old project); each later change says which of the two it replaces, and keeps
+the other. A tempo change either jumps at its place or ramps: it glides from the tempo before it, linearly in beats,
+arriving there (Cubase's Jump and Ramp points). At most 64 changes per song. They save with the project under
+`transport.tempoChanges`: `bar` (from 0), a ramp as `"ramp": true` on the change it arrives at (only a change with a bpm
+can ramp), and for a change inside its bar `"offsetBeats"`, the beats after the bar line. Both keys are written only when
+they say something, so a project without such a change saves byte-for-byte and plays exactly as before, and a list with
+anything out of range (a time signature with an offset too) is dropped on load.
+
+**A change's place** is a `TempoPosition`: its bar and a whole number of ticks after the bar line (`kTempoTicksPerBeat`,
+64 to each of the transport readout's 960). That is exact for every Snap value, triplet and dotted ones too, and finer
+than a sample, so a free drag never visibly moves when it is dropped. Every write rounds to the tick, so two changes are
+the same one exactly when their positions are equal, and a beat within half a tick of a bar line is that bar line.
+
+**A bar that gets shorter.** A change keeps the bar and offset it was given. When an earlier time signature change
+leaves its bar shorter than the offset, the change plays one tick before the bar's end, and of several held there only
+the last one counts; it plays at its own place again when the bar is long enough. `TempoMapData::beatOf` is the one rule
+for where a change plays; the map, the tempo lane, the flags and the editor all ask it.
 
 **Where they live.** The pinned tempo lane under the ruler draws every tempo as a point and every ramp as a sloped line
 ([`tempo-lane.md`](tempo-lane.md)). Every change also keeps its violet flag on the ruler; a ramp's flag starts with a
 small slope glyph (down when the song slows into it, up when it speeds up) that fades in and out with the ramp and
 widens the flag to make room, so a ramp reads apart from a jump without opening the lane.
 
+The flag of a change on a bar line stands after the bar's number; one inside a bar stands at its own beat. A flag is
+known by its change's position, so two in one bar hover, fade, open and delete apart.
+
 **Editing.** Right-click the ruler for "Tempo or time signature change at bar N...", or click a change's flag to edit
-it (right-click to delete). The keyboard path is the rebindable "Tempo / Time Signature Change at Playhead" action,
-also in the command palette. In the editor an empty field keeps the value in force before that bar (inside a ramp,
-the tempo it has reached there), the Ramp switch makes the change glide in instead of jumping, Return applies and
+it (right-click to delete); both of these and the action below make new changes on bar lines, a point in the tempo lane
+makes one anywhere. For a change inside a bar the menu and the editor's Bar field name its place as bar.beat (`3.3`, or
+`3.3.480` with ticks), the time signature field is off (its tooltip says why), and typing another bar number goes to that
+bar's line. The keyboard path is the rebindable "Tempo / Time Signature Change at Playhead" action,
+also in the command palette. In the editor an empty field keeps the value in force before that place (inside a
+ramp, the tempo it has reached there), the Ramp switch makes the change glide in instead of jumping, Return applies and
 Escape closes. Each edit is one undo step. The BPM and time-signature labels show the values at the playhead (mid-ramp,
-the tempo playing at that moment) and edit the stretch the playhead is in (`setBpmAt` / `setTimeSignatureAt`; inside a
-ramp that is the ramp's starting tempo).
+the tempo playing at that moment) and edit the stretch the playhead is in (`setBpmAt` / `setTimeSignatureAt`: the last
+change at or before the playhead, also with a later one in the same bar; inside a ramp that is the ramp's starting
+tempo).
 
 **What follows the changes.** Playback of notes, automation and tempo-synced modules, audio clips (an unstretched
 recording keeps its real length, a stretched one follows the new tempo), the metronome and count-in, recording, bounce,
@@ -543,12 +561,14 @@ stems, Render to Audio, freeze, MIDI export, the ruler's and lanes' bar lines, s
 **Seam.** `TempoMapData` (`Source/Transport/TempoMap.h`) converts beats, seconds and bars through every change without
 allocating. Each segment has a start and an end tempo; inside a ramp the time is the closed-form integral of 60 / bpm
 (`log1p` / `expm1`, so a near-flat ramp keeps its precision), and `bpmAtBeat` is the tempo at any beat. Bar lines
-depend on the meter alone, so a ramp that crosses a time signature change keeps going through it. The audio thread owns
+depend on the meter alone, so a ramp that crosses a time signature change keeps going through it, and a segment that
+starts inside a bar also holds that bar's line (`barBeat`), which `barAtBeat` and `beatOfBar` count from. The audio thread owns
 its own copy, rebuilt from a list handed over through an SPSC ring; the message thread reads
 `TransportService::getTempoMap()`. A block that crosses a change or lies in a ramp uses the average tempo of its span,
 so consumers that step through it linearly (the metronome, notes, controller lanes, audio clips, the sequencer clock)
 start and end exactly where the transport does; inside a block the error is far below a sample. The MIDI export writes
-a ramp as a tempo step every sixteenth, each at the average of its sixteenth, so the file keeps the song's time.
+a ramp as a tempo step every sixteenth, each at the average of its sixteenth, so the file keeps the song's time, and a
+tempo inside a bar without a time signature event, which would start a new bar there.
 Approximations kept on purpose: the host sees the tempo at each block's start, the playhead is drawn by extrapolating
 the last block's tempo between ticks, and the UI's clip-length readers use one tempo per span.
 

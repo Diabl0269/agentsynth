@@ -101,6 +101,10 @@ TimelinePanelComponent::TimelinePanelComponent()
         ruler_.repaint();
         repaint();
     };
+    tempoLane_->onMessage = [this](const juce::String& message) {
+        if (onShowMessage)
+            onShowMessage(message);
+    };
     ruler_.setComponentID("timelineRuler");
     addAndMakeVisible(ruler_);
     ruler_.onMarkerColourGlideFrame = [this] {

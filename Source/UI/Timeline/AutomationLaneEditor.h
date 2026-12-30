@@ -145,6 +145,9 @@ public:
      *  the ruler and the other lanes and stops following the playhead. May be null. */
     std::function<void()> onViewScrolledByDrag;
 
+    /** The point on beat 0 never moves in time, alone or in a group; its value still does. */
+    void setFirstPointFixed(bool fixed) noexcept { firstPointFixed_ = fixed; }
+
     // Non-owning setters; same null-safety contract as every other timeline sub-component.
     void setTimelineDoc(synth::TimelineDoc* doc) noexcept {
         doc_ = doc;
@@ -399,6 +402,10 @@ private:
     // A press inside the stretch box (not on a handle or a point) drags the whole selection.
     bool beginBoxMove(juce::Point<int> pos);
     std::vector<LaneBreakpoint> dragMovedPoints() const;
+    // movePoints within the lane's range, with the point on beat 0 held in time when it is fixed.
+    std::vector<LaneBreakpoint> shiftPoints(const std::vector<LaneBreakpoint>& points, double beatDelta,
+                                            double valueDelta) const;
+    bool firstPointFixed_ = false;
     // The beat delta that moves `moving` by `delta` without landing on another point (settleBeatDelta).
     // It stops one tick short of a point it would otherwise pass, unless a pass gesture is held.
     double settledBeatDelta(const std::vector<LaneBreakpoint>& moving, double delta) const;

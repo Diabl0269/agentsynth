@@ -41,11 +41,11 @@ TEST(TimelineRulerTempoTest, ApplyingAChangeShowsItsFlagAtTheBarAndRemovingTakes
 
     const auto chips = rig.ruler.buildTempoChips();
     ASSERT_EQ(chips.size(), 1u);
-    EXPECT_EQ(chips[0].bar, 8);
+    EXPECT_EQ(chips[0].position, synth::TempoPosition(8));
     EXPECT_EQ(chips[0].text, "90 bpm  3/4");
     EXPECT_GT(chips[0].bounds.getX(), (float)rig.view.beatToX(32.0));
     EXPECT_LE(chips[0].bounds.getBottom(), synth::ui::rulerLabelRowHeight(30)) << "clear of the marker band";
-    EXPECT_EQ(rig.ruler.tempoChipBarAt(chips[0].bounds.getCentre()), 8);
+    EXPECT_EQ(rig.ruler.tempoChipAt(chips[0].bounds.getCentre()), synth::TempoPosition(8));
 
     rig.ruler.removeTempoChange(8);
     EXPECT_TRUE(rig.ruler.buildTempoChips().empty());
