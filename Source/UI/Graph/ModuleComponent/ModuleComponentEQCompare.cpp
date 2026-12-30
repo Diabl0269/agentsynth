@@ -82,7 +82,7 @@ void EQCardCompare::create() {
     button_->onClick = [this] { openList(); };
     synth::testmode::setStateProvider(*button_, [this](juce::DynamicObject& into) {
         into.setProperty("text", button_->getButtonText());
-        into.setProperty("count", model_ != nullptr ? (int)model_->compared().size() : 0);
+        into.setProperty("compared", model_ != nullptr ? (int)model_->compared().size() : 0);
         into.setProperty("open", isListOpen());
         into.setProperty("names", names_->texts().joinIntoString(" | "));
     });
