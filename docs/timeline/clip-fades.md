@@ -4,7 +4,7 @@ How an audio clip's fades and volume are shown and edited on its [clip lane](cli
 
 ## Fade handles and the clip volume line
 
-An **audio** clip (a MIDI clip has none) that is selected or under the pointer shows two 10 px fade handles under its name strip (fade in left, fade out right), a round **curve dot** half way along each fade's slope, and the **clip volume line**: a thin horizontal accent line across the whole visible clip, 2 px drawn over a faint 12 px accent band (14% opacity), 16 px tall to grab. Its height shows `gainDb` (-96 dB at the bottom, +36 dB at the top). It can be dragged from any point along it, so on a long clip the target is always under the pointer; where a fade handle sits on the line, the handle takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
+An **audio** clip (a MIDI clip has none) that is selected or under the pointer shows two 10 px fade handles under its name strip (fade in left, fade out right), a round **curve dot** on each fade's slope, and the **clip volume line**: a thin horizontal accent line across the whole visible clip, 2 px drawn over a faint 12 px accent band (14% opacity), 16 px tall to grab. Its height shows `gainDb` (-96 dB at the bottom, +36 dB at the top). It can be dragged from any point along it, so on a long clip the target is always under the pointer; where a fade handle sits on the line, the handle takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
 not drawn on a clip narrower than three handles plus 8 px or shorter than a handle plus 14 px (38 by 24 px on the lane). The class
 asks its surface everything through a small `Host` interface (document, undo, mapping and snap, which clips, their rects, the
 keyboard clip); the lane answers through `LaneHost`, a nested class of a friend of the lane so the lane header stays small, and the
@@ -13,8 +13,8 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
 - **The name stays put.** A clip's name is pinned at its top left (`ClipFadeGainHandles::nameBounds`, short of the link
   mark): no fade, selection or hover moves it. The lane's fade handles start 13 px down, under that name strip
   (`kNameStripHeight`), so they never cover it; the audio clip editor names its clip in its header, so its handles stay at the
-  top. A row too short for the strip and a handle shows the name and no handles. On a strongly up-bent fade the curve dot
-  moves down its slope, toward the silent end, to stay under the strip.
+  top. A row too short for the strip and a handle shows the name and no handles. With no pointer on a strongly up-bent
+  fade the curve dot rests further down its slope, toward the silent end, to stay under the strip.
 - **Selected or hovered.** One list, `ClipFadeGainHandles::shownClips()` (the selected clips, the clip under the pointer and
   the one being dragged), is what the painter, the press, the cursor, the tooltip, the double-click and the anchors all ask,
   so a handle that is drawn works and one that is not drawn never takes a press. Hover needs the Select tool and a track that
@@ -53,10 +53,14 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
   engine plays (`TimelineAudioSourceModule`) and what the lane, the editor and the dots draw. The curves are saved only when not 0,
   so a project with straight fades saves byte for byte as before, and an older file loads straight; split, join, duplicate,
   stretch, copy and paste and section stamps carry them, and a cut edge is straight. The **curve dot** (a handle-sized round dot in
-  the handles' style, shown only on a fade at least 30 px wide) sits half way along the fade on the curve; dragging it up or down
-  bends the slope 1% per pixel (Shift: a tenth), the readout beside the pointer reads "Curve +40%" ("Straight" at 0), and a
-  double-click straightens it (one undo step; the clip under it does not open). Its cursor is the up/down one and its tooltip
-  names the drag, Shift, the double-click and the keys.
+  the handles' style, shown only on a fade at least 30 px wide) rests half way along the fade on the curve. While the pointer is
+  over the fade it sits on the curve at the pointer's x (10% to 90% of the fade, short of the corner handle), so it can be taken
+  from any spot; a press on the dot wins over the volume line, which keeps the rest of its length, also where the two cross.
+  When the pointer leaves it eases back (at once under Reduce Motion or with animations off). Dragging bends the curve so the
+  point taken hold of follows the pointer, up, down and along (`curveThrough`, the closed form of the power curve; a press
+  alone bends nothing, Shift counts a tenth of the travel), the readout beside the pointer reads "Curve +40%" ("Straight" at 0),
+  and a double-click straightens it (one undo step; the clip under it does not open). Its cursor is the up/down one and its
+  tooltip names the drag, Shift, the double-click and the keys.
 - **Volume.** Dragging the line up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -96 to +36 dB
   (the model accepts any value and the engine plays silence from -100; the line keeps to a usable range, so older projects load
   unchanged). Holding Shift drags finely, a tenth of the movement (`kFineDragFactor`); pressing or releasing Shift mid-drag never makes

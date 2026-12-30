@@ -361,4 +361,5 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/FadeCurves/DragPreviewIsHeardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/FadeCurves/FadeCurveDocTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneFadeCurveHandlesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneFadeCurveDotTests.cpp
 )

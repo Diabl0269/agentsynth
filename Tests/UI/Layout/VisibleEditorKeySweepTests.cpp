@@ -173,7 +173,8 @@ protected:
         for (const auto& track : mc_->getTimelineDoc().getTracks())
             for (const auto& clip : track.clips) {
                 out << " | " << clip.startBeat << "+" << clip.lengthBeats << " gain " << clip.gainDb << " fades "
-                    << clip.fadeInBeats << "," << clip.fadeOutBeats << " pitch " << clip.pitchSemitones;
+                    << clip.fadeInBeats << "," << clip.fadeOutBeats << " curves " << clip.fadeInCurve << ","
+                    << clip.fadeOutCurve << " pitch " << clip.pitchSemitones;
                 for (const auto& n : clip.notes)
                     out << " (" << n.startBeat << "," << n.pitch << "," << n.lengthBeats << "," << n.velocity << ")";
             }

@@ -93,7 +93,8 @@ ClipFadeGainHandles::ClipFadeGainHandles(Host& host, int handleSize, std::array<
     , anchorIds_(anchorIds) {}
 
 ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat,
-                                                         const Values& values, int handleSize, int handleTop) {
+                                                         const Values& values, int handleSize, int handleTop,
+                                                         std::optional<double> dotIn, std::optional<double> dotOut) {
     Rects rects;
     const int minWidth = 3 * handleSize + 8;
     const int minHeight = handleSize + kMinClipHeightOverHandle;
@@ -121,25 +122,30 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> cl
     rects.gainLineY = gainLineY(clipRect, values.gainDb);
     rects.gain = juce::Rectangle<int>(clipRect.getX() + 1, rects.gainLineY - kGainHitHeight / 2,
                                       std::max(0, clipRect.getWidth() - 2), kGainHitHeight);
-    // A curve dot on each fade wide enough to hold it clear of its corner handle, half way along the slope, or as far
-    // down the slope as keeps it below the clip's name.
+    // A curve dot on each fade wide enough to hold it clear of its corner handle.
     const int minDotY = top + half;
     const auto body = clipRect.reduced(1);
+    const int minFade = std::max(kMinCurveDotFadePx, 3 * handleSize);
+    const auto dot = [&](double silentX, double fullX, double curve, std::optional<double> at) {
+        const auto square = [&](double t) {
+            return juce::Rectangle<int>(handleSize, handleSize)
+                .withCentre(curveDotCentre(body, silentX, fullX, curve, t));
+        };
+        const auto covered = [&](juce::Rectangle<int> r) {
+            return r.intersects(rects.fadeIn) || r.intersects(rects.fadeOut);
+        };
+        double t = at ? juce::jlimit(kDotMinT, kDotMaxT, *at) : restingDotT(body, curve, minDotY);
+        // Under the pointer it stops short of a corner handle; at rest a handle pushed aside takes the space.
+        while (at && covered(square(t)) && t > kDotMinT)
+            t -= 0.01;
+        return covered(square(t)) ? juce::Rectangle<int>() : square(t);
+    };
     const double inWidth = std::min(values.fadeInBeats * pixelsPerBeat, (double)body.getWidth());
     const double outWidth = std::min(values.fadeOutBeats * pixelsPerBeat, (double)body.getWidth());
-    const int minFade = std::max(kMinCurveDotFadePx, 3 * handleSize);
-    const auto dot = [&](juce::Point<int> centre) {
-        return juce::Rectangle<int>(handleSize, handleSize).withCentre(centre);
-    };
     if (inWidth >= minFade)
-        rects.curveIn =
-            dot(curveDotCentre(body, (double)body.getX(), (double)body.getX() + inWidth, values.fadeInCurve, minDotY));
+        rects.curveIn = dot((double)body.getX(), (double)body.getX() + inWidth, values.fadeInCurve, dotIn);
     if (outWidth >= minFade)
-        rects.curveOut = dot(curveDotCentre(body, (double)body.getRight(), (double)body.getRight() - outWidth,
-                                            values.fadeOutCurve, minDotY));
-    for (auto* dot : {&rects.curveIn, &rects.curveOut}) // a handle pushed aside on a narrow clip takes the space
-        if (dot->intersects(rects.fadeIn) || dot->intersects(rects.fadeOut))
-            *dot = {};
+        rects.curveOut = dot((double)body.getRight(), (double)body.getRight() - outWidth, values.fadeOutCurve, dotOut);
     return rects;
 }
 
@@ -224,10 +230,7 @@ ClipFadeGainHandles::Values ClipFadeGainHandles::dragged(Handle handle, const Va
         out.gainDb = clampGainDb(start.gainDb - dy * kGainDbPerPixel);
         break;
     case Handle::CurveIn:
-        out.fadeInCurve = clampCurve(start.fadeInCurve - dy * kCurvePerPixel);
-        break;
-    case Handle::CurveOut:
-        out.fadeOutCurve = clampCurve(start.fadeOutCurve - dy * kCurvePerPixel);
+    case Handle::CurveOut: // bent from the clip's drawn size: dragCurve
         break;
     case Handle::None:
         break;
@@ -243,8 +246,10 @@ juce::String ClipFadeGainHandles::fadeText(const char* name, double beats) {
     return juce::String(name) + " " + beatsText(beats);
 }
 
-ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(const synth::Clip& clip, juce::Rectangle<int> rect) const {
-    auto rects = rectsFor(rect, host_.pixelsPerBeat(), valuesFor(clip), size_, host_.handleTop());
+ClipFadeGainHandles::Rects ClipFadeGainHandles::placed(const synth::Clip& clip, juce::Rectangle<int> rect,
+                                                       std::optional<double> dotIn,
+                                                       std::optional<double> dotOut) const {
+    auto rects = rectsFor(rect, host_.pixelsPerBeat(), valuesFor(clip), size_, host_.handleTop(), dotIn, dotOut);
     // The thin band leaves the clip's body to select and move it by, so a short clip keeps it when selected too.
     if (rects.shown && (!host_.isSelected(clip.id) || rect.getHeight() < kMinWideBandClipHeight))
         rects.gain = rects.gain.withSizeKeepingCentre(rects.gain.getWidth(), kGainHoverHitHeight);
@@ -271,7 +276,7 @@ bool ClipFadeGainHandles::press(const juce::MouseEvent& e) {
         const auto* clip = clipWithHandles(id);
         if (clip == nullptr)
             continue;
-        const auto handle = handleAt(rectsFor(*clip, host_.clipRect(id)), e.getPosition());
+        const auto handle = handleAt(rectsAt(*clip, host_.clipRect(id), e.getPosition()), e.getPosition());
         if (handle == Handle::None)
             continue; // Shift only means a fine drag, which every handle has
         if (e.mods.isShiftDown() && !host_.isSelected(id))
@@ -293,6 +298,8 @@ bool ClipFadeGainHandles::press(const juce::MouseEvent& e) {
         else if (handle == Handle::FadeOut)
             grabDx_ = e.getPosition().x -
                       (host_.clipRect(id).getRight() - (int)std::lround(clip->fadeOutBeats * host_.pixelsPerBeat()));
+        if (isCurve(handle))
+            beginCurveDrag(*clip, e.getPosition());
         host_.dragStarted(id, e.getPosition());
         host_.surface().repaint();
         return true;
@@ -318,7 +325,10 @@ void ClipFadeGainHandles::dragTo(juce::Point<int> pos) {
     pointer_ = pos;
     const double fadeX = (double)(pressX_ - grabDx_) + effectiveXPx_;
     const double beat = fineDrag_ ? host_.beatAtX(fadeX) : host_.snappedBeatAtX((int)std::lround(fadeX));
-    preview_ = dragged(active_, start_, clip->startBeat, clip->lengthBeats, beat, effectivePx_);
+    if (isCurve(active_))
+        dragCurve(*clip);
+    else
+        preview_ = dragged(active_, start_, clip->startBeat, clip->lengthBeats, beat, effectivePx_);
     publishPreview();
     host_.dragMoved(pos);
     host_.surface().repaint();
@@ -391,7 +401,7 @@ juce::String ClipFadeGainHandles::tooltipAt(juce::Point<int> pos) const {
         const auto* clip = clipWithHandles(id);
         if (clip == nullptr)
             continue;
-        switch (handleAt(rectsFor(*clip, host_.clipRect(id)), pos)) {
+        switch (handleAt(rectsAt(*clip, host_.clipRect(id), pos), pos)) {
         case Handle::FadeIn:
             return "Fade in, " + beatsText(clip->fadeInBeats) +
                    ": drag to set its length, hold Shift to fine tune off the grid, right-click for shapes "
@@ -408,18 +418,21 @@ juce::String ClipFadeGainHandles::tooltipAt(juce::Point<int> pos) const {
 #endif
         case Handle::CurveIn:
             return "Fade in curve, " + curveText(clip->fadeInCurve) +
-                   ": drag up or down to bend it, hold Shift to fine tune, double-click to straighten, right-click for "
+                   ": drag to bend it through the pointer, hold Shift to fine tune, double-click to straighten, "
+                   "right-click for "
                    "shapes "
                    "(Shift+Alt+Up / Down)";
         case Handle::CurveOut:
 #if JUCE_MAC
             return "Fade out curve, " + curveText(clip->fadeOutCurve) +
-                   ": drag up or down to bend it, hold Shift to fine tune, double-click to straighten, right-click for "
+                   ": drag to bend it through the pointer, hold Shift to fine tune, double-click to straighten, "
+                   "right-click for "
                    "shapes "
                    "(Ctrl+Alt+Up / Down)";
 #else
             return "Fade out curve, " + curveText(clip->fadeOutCurve) +
-                   ": drag up or down to bend it, hold Shift to fine tune, double-click to straighten, right-click for "
+                   ": drag to bend it through the pointer, hold Shift to fine tune, double-click to straighten, "
+                   "right-click for "
                    "shapes "
                    "(Ctrl+Alt+Shift+Up / Down)";
 #endif
@@ -436,7 +449,7 @@ juce::String ClipFadeGainHandles::tooltipAt(juce::Point<int> pos) const {
 bool ClipFadeGainHandles::isOnHandle(juce::Point<int> pos) const {
     const auto shown = shownClips();
     return std::any_of(shown.begin(), shown.end(), [&](synth::ClipId id) {
-        return handleAt(rectsFor(*clipWithHandles(id), host_.clipRect(id)), pos) != Handle::None;
+        return handleAt(rectsAt(*clipWithHandles(id), host_.clipRect(id), pos), pos) != Handle::None;
     });
 }
 
@@ -445,7 +458,7 @@ bool ClipFadeGainHandles::setCursorAt(juce::Point<int> pos) {
         const auto* clip = clipWithHandles(id);
         if (clip == nullptr)
             continue;
-        switch (handleAt(rectsFor(*clip, host_.clipRect(id)), pos)) {
+        switch (handleAt(rectsAt(*clip, host_.clipRect(id), pos), pos)) {
         case Handle::FadeIn:
         case Handle::FadeOut:
             host_.surface().setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);

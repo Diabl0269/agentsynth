@@ -21,8 +21,16 @@ struct ClipFadeGainHandles::GlideState {
 };
 
 struct ClipFadeGainHandles::HoverState {
+    enum class DotMode { resting, tracking, held };
+    struct Dot {
+        double t = 0.5; // the share of the way along its fade the dot belongs at
+        DotMode mode = DotMode::resting;
+    };
     explicit HoverState(juce::Component& owner)
-        : tween(owner) {}
+        : tween(owner)
+        , dotTween(owner) {}
+    KeyedPointTween dotTween;                           // eases a curve dot's share (x) between resting and the pointer
+    std::map<std::int64_t, Dot> dots;                   // per clip and fade
     KeyedPointTween tween;                              // eases each clip's amounts to `resting`
     std::map<std::int64_t, juce::Point<float>> resting; // x: its handles shown, y: its wide band shown; 0 or 1
     std::set<std::int64_t> moving;                      // the clips the running tween moves

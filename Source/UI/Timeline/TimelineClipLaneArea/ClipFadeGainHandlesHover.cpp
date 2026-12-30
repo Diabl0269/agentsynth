@@ -22,6 +22,10 @@ ClipFadeGainHandles::HoverState& ClipFadeGainHandles::hoverState() {
             if (!hover_->tween.isAnimating())
                 hover_->moving.clear(); // after the last frame's repaint
         };
+        hover_->dotTween.onDirty = [this](juce::Rectangle<int>) {
+            for (const auto id : shownClips())
+                host_.surface().repaint(host_.drawnClipRect(id).expanded(1));
+        };
     }
     return *hover_;
 }
@@ -64,6 +68,7 @@ void ClipFadeGainHandles::syncShown() {
         if (now.find(id) == now.end() && clipWithHandles(synth::ClipId{id}) != nullptr &&
             (was.x > 0.0f || state.tween.offsetFor(id) != juce::Point<float>()))
             now[id] = {};
+    syncDots();
     if (now == state.resting)
         return;
 
@@ -101,7 +106,13 @@ float ClipFadeGainHandles::bandAmount(synth::ClipId id) const {
     return juce::jlimit(0.0f, 1.0f, hover_->tween.drawnAt(id.value, resting).y);
 }
 
-void ClipFadeGainHandles::forceHoverFadeForTest(bool on) { hoverState().tween.forceAnimateForTest(on); }
-void ClipFadeGainHandles::stepHoverFadeForTest(double ms) { hoverState().tween.stepForTest(ms); }
+void ClipFadeGainHandles::forceHoverFadeForTest(bool on) {
+    hoverState().tween.forceAnimateForTest(on);
+    hoverState().dotTween.forceAnimateForTest(on);
+}
+void ClipFadeGainHandles::stepHoverFadeForTest(double ms) {
+    hoverState().tween.stepForTest(ms);
+    hoverState().dotTween.stepForTest(ms);
+}
 
 } // namespace synth::ui

@@ -41,7 +41,7 @@ std::optional<ClipFadeGainHandles::FadeRef> ClipFadeGainHandles::fadeAt(juce::Po
         if (clip == nullptr)
             continue;
         const auto rect = host_.clipRect(id);
-        const auto rects = rectsFor(*clip, rect);
+        const auto rects = rectsAt(*clip, rect, pos);
         if (!rects.shown)
             continue;
         const auto handle = handleAt(rects, pos);

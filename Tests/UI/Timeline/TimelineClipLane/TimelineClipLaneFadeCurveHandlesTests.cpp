@@ -66,20 +66,23 @@ TEST(ClipFadeCurveHandles, DraggingADotUpBendsTheFadeAndTheReleaseIsOneUndoStep)
     bed.lane.mouseDown(leftClick(bed.lane, from));
     ASSERT_EQ(bed.handles().getActiveHandleForTest(), CurveHandle::CurveIn);
     bed.lane.mouseDrag(leftDrag(bed.lane, from.translated(3.0f, -40.0f), from));
-    EXPECT_NEAR(bed.handles().getPreviewForTest().fadeInCurve, 0.4, 1e-9);
-    EXPECT_EQ(bed.handles().readout(), "Curve +40%");
+    const double bent = bed.handles().getPreviewForTest().fadeInCurve;
+    EXPECT_EQ(bent, 1.0) << "40 px up is past the top of the clip";
+    EXPECT_EQ(bed.handles().readout(), "Curve +100%");
     EXPECT_EQ(bed.handles().getPreviewForTest().fadeInBeats, 2.0) << "a bend never moves the fade's length";
     EXPECT_EQ(bed.stored().fadeInCurve, 0.0);
     bed.lane.mouseUp(leftDrag(bed.lane, from.translated(3.0f, -40.0f), from));
-    EXPECT_NEAR(bed.stored().fadeInCurve, 0.4, 1e-9);
+    EXPECT_EQ(bed.stored().fadeInCurve, bent);
     EXPECT_EQ(bed.undo.getEditSerial(), serial + 1);
 
     // Down past the end clamps at -100%, Shift is a tenth of the travel.
     const auto out = centreOf(bed.rects().curveOut);
     bed.lane.mouseDown(leftClick(bed.lane, out, kShiftKey));
     bed.lane.mouseDrag(leftDrag(bed.lane, out.translated(0.0f, 50.0f), out, kShiftKey));
-    EXPECT_NEAR(bed.handles().getPreviewForTest().fadeOutCurve, -0.05, 1e-9);
-    EXPECT_EQ(bed.handles().readout(), "Curve -5%");
+    const double fine = bed.handles().getPreviewForTest().fadeOutCurve;
+    EXPECT_LT(fine, 0.0);
+    EXPECT_GT(fine, -0.3) << "5 px of a 50 px pull";
+    EXPECT_EQ(bed.handles().readout(), ClipFadeGainHandles::curveText(fine));
     bed.lane.mouseDrag(leftDrag(bed.lane, out.translated(0.0f, 5000.0f), out));
     EXPECT_EQ(bed.handles().getPreviewForTest().fadeOutCurve, -1.0);
     bed.lane.cancelDrag();

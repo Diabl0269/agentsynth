@@ -72,7 +72,9 @@ public:
     static constexpr int kMinWideBandClipHeight = 3 * kGainHitHeight;
     static constexpr int kGainBandHeight = 12; // the faint accent band drawn behind the line
     static constexpr int kGainLineThickness = 2;
-    static constexpr double kCurvePerPixel = 0.01; // a drag of 100 px bends a fade all the way
+    // The curve dot stays this share of the fade in from each end, where a bend still has room to show.
+    static constexpr double kDotMinT = 0.1;
+    static constexpr double kDotMaxT = 0.9;
     static constexpr double kCurveStep = 0.01;
     static constexpr double kKeyCurveStep = 0.1;
     // The fade out's key chord when no shortcut manager is installed: ShortcutManager's default (Ctrl+Alt on the Mac,
@@ -133,9 +135,11 @@ public:
     ~ClipFadeGainHandles();
 
     // ---- Pure maths (no component state) ----
-    // Where the three handles sit on a clip drawn in `clipRect`; `shown` false when the clip is too small for them.
+    // Where the handles sit on a clip drawn in `clipRect`; `shown` false when the clip is too small for them.
+    // `dotIn` / `dotOut` put a curve dot that share of the way along its fade (silent end 0); unset, it rests half way.
     static Rects rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat, const Values& values,
-                          int handleSize = kHandleSize, int handleTop = kHandleMargin);
+                          int handleSize = kHandleSize, int handleTop = kHandleMargin, std::optional<double> dotIn = {},
+                          std::optional<double> dotOut = {});
     // Where a clip's name is drawn: pinned top left, short of the link mark. No fade, selection or hover moves it.
     static juce::Rectangle<int> nameBounds(juce::Rectangle<int> clipRect, juce::Rectangle<int> linkMark);
     // Where a clip's pitch tag is drawn: its bottom right, clear of the fade handles' row, so it does not move when
@@ -158,10 +162,14 @@ public:
                           double dy);
     static double clampGainDb(double db);
     static double clampCurve(double curve); // to -1..1 in kCurveStep steps
-    // Where a fade's curve dot sits: on the curve, half way along the fade, moved towards its silent end while that is
-    // above `minCentreY`. `silentX` / `fullX` are the fade's ends.
+    // The point of a fade's curve `t` of the way along it. `silentX` / `fullX` are the fade's ends.
     static juce::Point<int> curveDotCentre(juce::Rectangle<int> body, double silentX, double fullX, double curve,
-                                           int minCentreY);
+                                           double t);
+    // Where a dot rests with no pointer on its fade: half way, moved towards the silent end while that is above
+    // `minCentreY` (the clip's name).
+    static double restingDotT(juce::Rectangle<int> body, double curve, int minCentreY);
+    // The curve that gives `gain` (0..1) at `t` (0..1) along a fade: the inverse of synth::fadeCurveGain.
+    static double curveThrough(double t, double gain);
     static juce::String gainText(double db);
     static juce::String fadeText(const char* name, double beats);
     static juce::String curveText(double curve); // "Curve +40%", "Straight" at 0
@@ -249,7 +257,9 @@ public:
     void forceHoverFadeForTest(bool on);
     void stepHoverFadeForTest(double ms);
     Rects rectsForClipForTest(synth::ClipId id) const;
+    // The handles as drawn now, and as a pointer at `pos` finds them (a curve dot slides along its fade to it).
     Rects rectsFor(const synth::Clip& clip, juce::Rectangle<int> rect) const;
+    Rects rectsAt(const synth::Clip& clip, juce::Rectangle<int> rect, juce::Point<int> pos) const;
     Handle getActiveHandleForTest() const noexcept { return active_; }
     Values getPreviewForTest() const noexcept { return preview_; }
     int handleSize() const noexcept { return size_; }
@@ -261,6 +271,15 @@ private:
     class PreviewTimer;
     bool commit(synth::ClipId id, const Values& values);
     bool handleCurveKey(const juce::KeyPress& key, const synth::Clip& clip, Values& v) const;
+    Rects placed(const synth::Clip& clip, juce::Rectangle<int> rect, std::optional<double> dotIn,
+                 std::optional<double> dotOut) const;
+    // `pos` as a share of one fade's way from its silent end, when `pos` is over that fade.
+    std::optional<double> dotTAt(const synth::Clip& clip, juce::Rectangle<int> rect, juce::Point<int> pos,
+                                 bool fadeIn) const;
+    double drawnDotT(const synth::Clip& clip, juce::Rectangle<int> rect, bool fadeIn) const;
+    void beginCurveDrag(const synth::Clip& clip, juce::Point<int> pos);
+    void dragCurve(const synth::Clip& clip);
+    void syncDots();
     void publishPreview();
     void endPreview();
     static bool isCurve(Handle h) noexcept { return h == Handle::CurveIn || h == Handle::CurveOut; }
@@ -296,7 +315,10 @@ private:
     synth::ClipId easeClip_; // a preset's clip: the next sync glides its change as it would an undo's
     std::function<void(const juce::PopupMenu&)> showMenu_;
     std::unique_ptr<HoverState> hover_; // made when first asked for
-    int grabDx_ = 0;                    // px from the grabbed fade's end to the pointer at the press
+    double pressT_ = 0.5;               // a curve drag: the fade share and gain the pointer took hold of
+    double pressGain_ = 0.5;
+    double dragT_ = 0.5; // and the share the dot is drawn at now
+    int grabDx_ = 0;     // px from the grabbed fade's end to the pointer at the press
     std::map<const synth::Clip*, std::vector<synth::CrossfadeFades>> crossfades_; // per row, rebuilt each paint
 };
 
