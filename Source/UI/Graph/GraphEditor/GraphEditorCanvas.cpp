@@ -289,7 +289,7 @@ void GraphEditor::updateComponents() {
             self->modMatrix.updateRowsIfOpen();
     });
 
-    cardKeyboard_->getAllEqs().graphSettled();
+    cardKeyboard_->graphSettled();
     // Let owners refresh anything that depends on which modules the patch now contains. Event-driven, no timer.
     if (structureNotify_.first > 0)
         structureNotify_.second = true; // fired once when the outermost hold ends

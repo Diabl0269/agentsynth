@@ -45,6 +45,7 @@ class ZoomFrozenCachedImage; // Forward declaration — see ZoomFrozenCachedImag
 class CardControlGestures;   // Forward declaration — see UI/Graph/CardWidgets/CardControlGestures.h
 struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorGeometry.h
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
+class EQCardCompare;         // Forward declaration — see ModuleComponentEQCompare.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
 class MotionFramePump;       // Forward declaration — see UI/Layout/MotionFramePump.h
 class PlayheadFollower;      // Forward declaration — see UI/ModuleViews/CurveEditor/PlayheadFollower.h
@@ -112,6 +113,7 @@ public:
     synth::cardbody::BodyGeometry bodyGeometry() const;
     juce::Rectangle<int> freePlaceArea(); ///< Below title and jacks: where a lane control may be placed freely.
     juce::AudioProcessorGraph::NodeID getNodeId() const { return nodeId; }
+    synth::ui::EQCardCompare* getEqCompareForTest() const { return eqCompare_.get(); }
 
     // Detach from the processor before a graph rebuild: drops listeners and attachments, stops the timer.
     void detachFromProcessor();
@@ -591,6 +593,7 @@ private:
     std::unique_ptr<juce::ToggleButton> freqResponseToggle;
     std::unique_ptr<EQCurveComponent> eqCurveComponent;
     class EqBandRow;
+    std::unique_ptr<synth::ui::EQCardCompare> eqCompare_; // Parametric EQ only; holds on to the curve
     std::unique_ptr<EqBandRow> eqBand_;
     std::unique_ptr<juce::ToggleButton> spectrumToggle;
     // The Show Scope / Show Response panels fade with their height (ModuleComponentCardView.cpp); declared after them.

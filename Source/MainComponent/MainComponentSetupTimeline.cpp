@@ -134,6 +134,14 @@ void MainComponent::wireTimelinePanel() {
         appProperties.getUserSettings()->getValue(synth::ui::kCurveMarkerStyleKey)));
 }
 
+// An edit a piano roll panel tries out is played at once (AudioEngine/TimelineAudition.h).
+static void playTriedEdits(synth::ui::PianoRollComponent& roll, AudioEngine& engine, const synth::TimelineDoc& doc) {
+    roll.onTryEdit = [&engine, &doc](const auto& edit) {
+        engine.setTimelineAudition(edit);
+        engine.publishTimeline(doc);
+    };
+}
+
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     addAndMakeVisible(toggleAiPanelButton);
     toggleAiPanelButton.setComponentID("toggleAiPanel");
@@ -160,6 +168,7 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     // The cursor glide accumulates with the cursor nudge actions through one shared state.
     timelinePanel.setTransportNudgeState(&transportNudge_);
     timelinePanel.setMetronome(&audioEngine.getMetronome());
+    playTriedEdits(timelinePanel.getPianoRoll(), audioEngine, timelineDoc);
     timelinePanel.setApplicationProperties(&appProperties);
     wireKeyAuditionDefaultSound(audioEngine, timelinePanel);
     // Preferences > Animations: the saved choice applies from the first frame (the Preferences tab applies changes).

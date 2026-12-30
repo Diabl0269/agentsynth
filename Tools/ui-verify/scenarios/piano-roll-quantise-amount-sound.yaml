@@ -1,0 +1,40 @@
+# New: the Quantise amount panel has the Groove panel's Preview sound switch, so the amount is heard before Apply.
+#
+# What a user does: opens a clip whose off-beats sit late, picks Quantise amount from the Functions menu, moves the
+# amount and hears the clip loop with it (check 1); switches Preview sound off and the dashes stay (check 2); Cancel.
+record: true
+settings:
+  timelineSnap: 5 # Snap::Eighth
+save_project: "piano roll quantise amount sound"
+steps:
+  - openProject: {path: "${FIXTURES}/groove-keys.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 170, y: 28, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 3000}
+  - click: {id: pianoRollFunctionsChip}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Quantise amount…"}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - click: {id: quantiseAmountSlider, x: 90}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, trying: true, clipLoop: true, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: amount-heard}
+  - mark: {check: 1, name: amount-heard}
+  - click: {id: quantiseAmountPreviewSound}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, trying: false, clipLoop: false, within_ms: 2000}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: amount-sound-off}
+  - mark: {check: 2, name: amount-sound-off}
+  - click: {id: quantiseAmountCancel}
+  - wait: {settleMs: 600}
+  - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670"}

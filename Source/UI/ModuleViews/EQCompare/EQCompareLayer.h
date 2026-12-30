@@ -5,9 +5,11 @@
 
 #include "EQCompareLook.h"
 #include "EQCompareModel.h"
-#include "UI/ModuleViews/EQCurveComponent.h"
+#include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
+
+class EQCurveComponent;
 
 namespace synth::ui {
 
@@ -26,6 +28,9 @@ public:
     EQCompareLayer(EQCurveComponent& curve, std::shared_ptr<EQCompareModel> model);
     ~EQCompareLayer() override;
 
+    /** Off: no clash is named on the plot; the red ranges and their tip stay. On until told otherwise. */
+    void setNamesClashes(bool named) { namesClashes_ = named; }
+
     void resized() override;
     void visibilityChanged() override { follow(); }
     void parentHierarchyChanged() override { follow(); }
@@ -39,6 +44,10 @@ public:
 
     /** Tests: one step as if on screen, `ms` after the one before. */
     void stepForTest(double ms);
+
+    /** How far one timer tick moves the eases. A stall (an undo rebuilding the graph) counts as one short step, so what
+        it brought back still fades in. */
+    static double tickMs(double sinceLastMs) { return juce::jlimit(0.0, 2000.0 / 60.0, sinceLastMs); }
     bool isRunningForTest() const { return isTimerRunning(); }
     const EQCompareLook& getLook() const noexcept { return look_; }
     /** The labels on show, left to right. */
@@ -89,6 +98,7 @@ private:
     double restingMs_ = 0.0;                    // how long the pointer has been still
     double lastTickMs_ = 0.0;
     bool stepping_ = false;
+    bool namesClashes_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQCompareLayer)
 };

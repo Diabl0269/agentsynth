@@ -502,6 +502,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentEQBandRow.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentEQBandRow.h
     Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp
+    Source/UI/Graph/ModuleComponent/ModuleComponentEQCompare.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentAudioDrop.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentWavetable.cpp
     Source/UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.h
