@@ -71,6 +71,11 @@ void DrumSequencerCardView::setupTools() {
     left_->onClick = [this] { grid_->shiftPattern(-1); };
     right_ = StepGridTools::makeButton(StepGridTools::Tool::ShiftRight);
     right_->onClick = [this] { grid_->shiftPattern(1); };
+    putInSong_ = StepGridTools::makeButton(StepGridTools::Tool::PutInSong);
+    putInSong_->onClick = [this] {
+        if (hooks_.putInSong)
+            hooks_.putInSong(*putInSong_);
+    };
 
     steps_ = std::make_unique<CardStepper>(kStepsCaption);
     steps_->setTitle("Steps in the pattern");
@@ -106,7 +111,7 @@ void DrumSequencerCardView::setupTools() {
     for (juce::Component* part :
          {static_cast<juce::Component*>(randomize_.get()), static_cast<juce::Component*>(left_.get()),
           static_cast<juce::Component*>(right_.get()), static_cast<juce::Component*>(steps_.get()),
-          static_cast<juce::Component*>(&patterns_)})
+          static_cast<juce::Component*>(putInSong_.get()), static_cast<juce::Component*>(&patterns_)})
         addAndMakeVisible(part);
     addChildComponent(*pages_);
 }
@@ -169,6 +174,7 @@ void DrumSequencerCardView::setHooks(DrumSequencerCardHooks hooks) {
     hooksSet_ = true;
     grid_->setUndoManager(hooks_.undoManager);
     grid_->getHearNotes().setSettings(hooks_.settings);
+    StepGridTools::setDragPayload(*putInSong_, hooks_.songDragPayload);
     grid_->openClip(scratchId_);
     seenRestore_ = 0;
     syncPattern();
@@ -270,19 +276,19 @@ void DrumSequencerCardView::refreshAll() {
     refreshHint();
 }
 
-// An arrow with nothing to move says why, and hands the keyboard to the grid rather than losing it.
+// An arrow with nothing to move and a copy with nothing to copy say why, and hand the keyboard to the grid rather than
+// losing it.
 void DrumSequencerCardView::refreshTools() {
     const bool canMove = !scratchClip().notes.empty();
-    for (auto* button : {left_.get(), right_.get()}) {
+    using Tool = StepGridTools::Tool;
+    for (auto [button, tool] : {std::pair{left_.get(), Tool::ShiftLeft}, std::pair{right_.get(), Tool::ShiftRight},
+                                std::pair{putInSong_.get(), Tool::PutInSong}}) {
         if (canMove_ == canMove)
             break;
         if (!canMove && button->hasKeyboardFocus(true))
             grid_->grabKeyboardFocus();
         button->setEnabled(canMove);
-        using Tool = StepGridTools::Tool;
-        button->setTooltip(canMove
-                               ? StepGridTools::tooltipFor(button == left_.get() ? Tool::ShiftLeft : Tool::ShiftRight)
-                               : juce::String(kNothingToMove));
+        button->setTooltip(canMove ? StepGridTools::tooltipFor(tool) : juce::String(kNothingToMove));
     }
     canMove_ = canMove;
     const auto playback = module_.getPlayback();
@@ -350,9 +356,16 @@ void DrumSequencerCardView::refreshHint() {
 //==============================================================================
 void DrumSequencerCardView::resized() {
     const int moveWidth = captionWidth(*this, kMoveCaption);
-    const int randomizeWidth = StepGridTools::buttonWidth(*randomize_);
     const int arrowWidth = StepGridTools::buttonWidth(*left_);
-    host_.toolsWidth = randomizeWidth + kGroupGap + moveWidth + 2 * arrowWidth + 2;
+    const int moveGroup = kGroupGap + moveWidth + 2 * arrowWidth + 2;
+    host_.toolsRightWidth = StepGridTools::buttonWidth(*putInSong_);
+    StepGridTools::setLabelShown(*randomize_, true);
+    StepGridTools::setLabelShown(*randomize_,
+                                 grid_->patternToolsWidthOfOwn() + StepGridTools::buttonWidth(*randomize_) + moveGroup +
+                                         kGroupGap + host_.toolsRightWidth <=
+                                     getWidth()); // the die says it alone in a row too narrow for every label
+    const int randomizeWidth = StepGridTools::buttonWidth(*randomize_);
+    host_.toolsWidth = randomizeWidth + moveGroup;
     const int stepsWidth = steps_->getIdealWidth(kFieldHeight);
     const int stepsCaptionWidth = captionWidth(*this, kStepsCaption);
     host_.patternRowRightWidth = stepsWidth + stepsCaptionWidth;
@@ -367,6 +380,7 @@ void DrumSequencerCardView::resized() {
     left_->setBounds(tools.removeFromLeft(arrowWidth));
     tools.removeFromLeft(2);
     right_->setBounds(tools.removeFromLeft(arrowWidth));
+    putInSong_->setBounds(grid_->patternToolsRightArea());
 
     juce::Rectangle<int> patterns(kPad, kToolsTop + kToolRow + kRowGap, std::max(0, getWidth() - 2 * kPad), kToolRow);
     hintBounds_ = patterns.withY(patterns.getBottom() + kRowGap).withHeight(kStripHeight);
@@ -417,6 +431,7 @@ std::vector<juce::Component*> DrumSequencerCardView::keyboardStops() {
                                               &grid_->getIdeasButton(),
                                               &grid_->getHumaniseField(),
                                               &grid_->getShowAllButton(),
+                                              putInSong_.get(),
                                               &patterns_,
                                               &grid_->getStepsCombo(),
                                               steps_.get(),

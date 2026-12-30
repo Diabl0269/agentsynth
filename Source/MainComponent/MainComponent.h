@@ -661,6 +661,7 @@ private:
     void importAudioFileToClip(synth::ClipRow row, double startBeat, const juce::File& file, double sourceBpm = 0.0);
     friend struct MainComponentAudioImport;      // audio import and the Sounds view's load
     friend struct MainComponentMidiImport;       // Import MIDI (File menu and lane drop)
+    friend struct MainComponentSequencerClips;   // a sequencer's pattern as a clip, and a clip as a pattern
     friend struct MainComponentConvertToMelody;  // Convert to MIDI: the analysis result and its one undo step
     friend struct MainComponentRenderToAudio;    // Render to audio track: the offline render and its one undo step
     friend struct MainComponentMakeASound;       // Make a sound: the flatten, its panel and the Sampler track it builds
@@ -673,8 +674,7 @@ private:
     juce::AudioProcessorGraph::Node* findNodeByUuid(const juce::String& uuid) const;
     /** The node a track's "module" is: its instrument when it has one, else its bound node; null when unbound. */
     juce::AudioProcessorGraph::Node* trackModuleNode(synth::TrackId track);
-    /** The Track In module bound to `track`, or null (unbound, orphaned, or not a Track In). */
-    TimelineMidiSourceModule* trackInSource(synth::TrackId track);
+    TimelineMidiSourceModule* trackInSource(synth::TrackId track); // bound to `track`; null when it is no Track In
     /** The first track whose instrument is the node `kit` (a Drum Kit card's), or none. */
     synth::TrackId trackPlayingNode(juce::AudioProcessorGraph::NodeID kit);
     /** Shows the Timeline and opens the drum machine on the track playing the Drum Kit `kit`. */

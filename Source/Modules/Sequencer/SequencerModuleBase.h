@@ -55,6 +55,8 @@ public:
     void setPattern(const SequencerPattern& pattern);
     /** Bumps on every setPattern(); the card polls it to know when to redraw. */
     int patternGeneration() const noexcept { return generation_.load(std::memory_order_acquire); }
+    /** Steps, Rate and the whole-pattern knobs as they are set; a cable's push is not in them. Any thread. */
+    SequencerSettings readSettings() const;
 
     /** Message thread: plays these notes (at most 8) through the output for about 300 ms, whether Run is on or off,
      *  replacing any earlier preview. Does nothing while the module is bypassed. */
@@ -110,7 +112,6 @@ protected:
     SequencerModuleBase(const char* name, bool poly);
 
 private:
-    SequencerSettings readSettings() const;
     void renderPattern(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi);
     void writeFilterJack(juce::AudioBuffer<float>& buffer);
     void stopOutput(juce::MidiBuffer& midi);

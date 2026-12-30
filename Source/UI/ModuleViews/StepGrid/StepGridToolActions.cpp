@@ -6,6 +6,7 @@
 #include "StepGridComponent.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
+#include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
@@ -47,7 +48,10 @@ void StepGridComponent::updateToolAvailability() {
     const int n = stepCount();
     const bool canFit = ops::fitToScaleWouldChange(
         inPlayedDomain(module_.getPattern(), [](const SequencerPattern& p) { return p; }), n, scale_);
-    tools_.setAvailability(ops::canDouble(n), canFit);
+    const auto& pattern = module_.getPattern();
+    const auto end = pattern.steps.begin() + std::min(n, kMaxSequencerSteps);
+    const bool hasNotes = std::any_of(pattern.steps.begin(), end, [](const auto& step) { return step.on; });
+    tools_.setAvailability(ops::canDouble(n), canFit, hasNotes);
 }
 
 // Writes `next`, records one undo step and glides the bars from the pattern as it was. `newSteps` (Double) is set in
@@ -109,6 +113,10 @@ void StepGridComponent::applyTool(Tool tool) {
             commitPatternTool(
                 inPlayedDomain(pattern, [&](const SequencerPattern& p) { return ops::fitToScale(p, n, scale_); }),
                 std::nullopt);
+        return;
+    case Tool::PutInSong:
+        if (hooks_.putInSong)
+            hooks_.putInSong(tools_.getButton(StepGridTools::Tool::PutInSong));
         return;
     }
 }

@@ -7,6 +7,7 @@
 #include "AudioEngine/DrumKitClipLinks.h"
 #include "MainComponent.h"
 #include "MainComponentInternal.h"
+#include "MainComponentSequencerClips.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h" // findMidiNodesReachedFrom
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/TimelineMidiSourceModule.h"
@@ -63,6 +64,7 @@ bool MainComponent::anyDrumKit() const {
 
 // A track's clips open in the drum machine when its instrument is a Drum Kit; `rows` gets the kit's shown pads.
 void MainComponent::wireDrumKitCardHooks() {
+    MainComponentSequencerClips::wire(*this);
     audioEngine.onDrumKitTracksChanged = [this] { publishTimelineAndRebindRecorder(); };
     graphEditor.drumKit.clipsPlay = [this](juce::AudioProcessorGraph::NodeID id) {
         auto& graph = audioEngine.getGraph();

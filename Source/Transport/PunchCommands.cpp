@@ -1,4 +1,5 @@
 #include "Transport/PunchCommands.h"
+#include "Transport/BarSpan.h"
 #include "Transport/TempoMap.h"
 
 #include <algorithm>
@@ -9,15 +10,7 @@ namespace synth {
 namespace {
 constexpr double kWholeBeat = 1.0e-6;
 
-// "3" for the first beat of bar 3, "3.2" for the second.
-juce::String barBeatText(double beat, const TempoMapData& map) {
-    const auto bar = map.barAtBeat(beat);
-    const double into = beat - map.beatOfBar(bar);
-    juce::String text(bar + 1);
-    if (into > kWholeBeat)
-        text << "." << juce::String(1 + (int)std::floor(into + kWholeBeat));
-    return text;
-}
+juce::String barBeatText(double beat, const TempoMapData& map) { return bars::positionText(map, beat, false); }
 
 PunchEdit refused(const TransportDoc& doc, const juce::String& why) { return {doc, why, false}; }
 

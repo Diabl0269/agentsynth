@@ -10,7 +10,6 @@
 #include "UI/Layout/FoldAllButton.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
-#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 #include <array>
 #include <functional>
@@ -31,6 +30,9 @@ class UsageStatsCardSlot;
 class AgentServerToggle;
 class UsageStatsPromptComponent;
 } // namespace synth::ui
+namespace synth::ui::stepgrid {
+enum class ChordSymbolStyle; // Source/UI/ModuleViews/StepGrid/ChordSymbolStyle.h
+}
 
 // The Settings "Preferences" tab.
 //

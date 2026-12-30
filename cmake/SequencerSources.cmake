@@ -26,3 +26,4 @@ target_sources(Core PRIVATE
 )
 
 include(cmake/DrumSequencerSources.cmake)
+include(cmake/PatternCopySources.cmake)

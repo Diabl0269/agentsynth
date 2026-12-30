@@ -14,6 +14,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include <utility>
 
 namespace {
 // The outermost folded macro a module sits in, or null: the canvas shows the module as that macro's card.
@@ -164,6 +165,11 @@ void ModuleComponent::fileDragEnter(const juce::StringArray& files, int, int) {
         fileDragHighlight = true;
         repaint();
     }
+}
+
+void ModuleComponent::setClipDropOver(bool over) {
+    if (std::exchange(fileDragHighlight, over) != over)
+        repaint();
 }
 
 void ModuleComponent::fileDragExit(const juce::StringArray&) {
