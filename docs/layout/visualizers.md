@@ -367,6 +367,7 @@ The Parametric EQ card has the same Compare in the row above its curve, left of 
   The button's width and fill and the names ease over 160 ms; Reduce Motion lands at once.
 - The lines and red areas are drawn behind the card's curve. The card names **no clash on the plot**
   (`EQCompareLayer::setNamesClashes`); the tip over a red area stays.
+  While that tip shows, the curve's own help tooltip is kept away, on the card and in the window.
 - **Ticks** belong to the EQ, by uuid, for as long as the canvas lives (`EQCardTicks`, beside `AllEqsHost` in
   `CanvasCardKeyboard`). They survive a card built again (undo, a graph rebuild), are not saved, make no undo step, and
   are dropped when the EQ is deleted or another project loads.

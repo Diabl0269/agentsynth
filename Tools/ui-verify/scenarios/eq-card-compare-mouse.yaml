@@ -40,7 +40,8 @@ steps:
   - mark: {check: 4, name: two-tracks-on-the-card}
   - hover: {id: "card:Parametric EQ 5 > eqCardCurve", x: 267, y: 112}
   - expect: {id: eqClashTip, showing: true, within_ms: 2000}
-  - wait: {settleMs: 400}
+  - wait: {settleMs: 1200}
+  - expect: {id: tooltipWindow, tipText: ""}
   - mark: {check: 9, name: red-area-tip-on-the-card}
   - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
   - expect: {id: eqCompareList, showing: true, within_ms: 1500}

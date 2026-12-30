@@ -80,6 +80,7 @@ EQCompareLayer::~EQCompareLayer() {
     model_->removeListener(this);
     curve_.removeMouseListener(this);
     curve_.paintBehindCurve = nullptr;
+    curve_.setHelpTipHidden(false);
     // A label that holds the focus would hand it to a sibling while they are being destroyed.
     for (auto& [key, shown] : shown_)
         shown->label.setWantsKeyboardFocus(false);
@@ -104,6 +105,7 @@ void EQCompareLayer::follow() {
     if (!isShowing()) {
         stopTimer();
         model_->setActive(false);
+        curve_.setHelpTipHidden(false);
         return;
     }
     if (!isTimerRunning() && (!model_->compared().empty() || !look_.isEmpty() || !shown_.empty())) {
@@ -345,6 +347,7 @@ std::optional<EQCompareLayer::Target> EQCompareLayer::target() const {
 }
 
 void EQCompareLayer::updateTip(const std::optional<Target>& hot) {
+    curve_.setHelpTipHidden(hot.has_value()); // one tip at a time on the plot
     if (!hot) {
         tip_->say({}, {});
         return;
