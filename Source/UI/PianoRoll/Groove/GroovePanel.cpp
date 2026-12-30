@@ -208,9 +208,7 @@ void GroovePanel::apply() {
 
 void GroovePanel::cancel() {
     leave();
-    if (onClose)
-        onClose();
-    else
+    if (!onClose || !onClose())
         closeHostingWindow(*this);
 }
 

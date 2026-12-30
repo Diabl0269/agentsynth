@@ -83,9 +83,7 @@ void QuantiseAmountPanel::apply() {
 
 void QuantiseAmountPanel::cancel() {
     leave();
-    if (onClose)
-        onClose();
-    else
+    if (!onClose || !onClose())
         closeHostingWindow(*this);
 }
 

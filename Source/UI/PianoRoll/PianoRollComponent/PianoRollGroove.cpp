@@ -212,6 +212,7 @@ bool PianoRollComponent::showGroovePanel() {
             panel->onClose = [safe] {
                 if (safe != nullptr)
                     safe->groove_->popover->closeReturningFocus();
+                return safe != nullptr;
             };
             panel->onLeaving = [safe] {
                 if (safe == nullptr)

@@ -463,6 +463,7 @@ bool PianoRollFixes::showAmountPanel() {
             panel->onClose = [safe] {
                 if (safe != nullptr)
                     safe->getFixes().amountPopover_->closeReturningFocus();
+                return safe != nullptr;
             };
             panel->onLeaving = [safe] {
                 if (safe == nullptr)

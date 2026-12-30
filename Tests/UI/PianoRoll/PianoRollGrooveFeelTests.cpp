@@ -236,7 +236,18 @@ TEST(PianoRollGroovePanel, ARollThatIsGoneTakesTheChangeWithIt) {
     ASSERT_FALSE(trying.expired());
     f.reset();
     EXPECT_TRUE(trying.expired());
-    dynamic_cast<GroovePanel&>(*popover.content).setAmountPercent(100); // its window may outlive the roll
+    auto& panel = dynamic_cast<GroovePanel&>(*popover.content); // its window may outlive the roll
+    panel.setAmountPercent(100);
+    struct Window : juce::DialogWindow {
+        using juce::DialogWindow::DialogWindow;
+        void closeButtonPressed() override { ++closes; }
+        int closes = 0;
+    } window("host", juce::Colours::black, true, false);
+    window.setContentNonOwned(&panel, true);
+    EXPECT_FALSE(panel.onClose()) << "nobody but the panel is left to close its window";
+    panel.cancel();
+    EXPECT_EQ(window.closes, 1);
+    window.clearContentComponent();
     popover.content.reset();
 }
 

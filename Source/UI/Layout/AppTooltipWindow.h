@@ -109,6 +109,7 @@ private:
     void placeAtSyntheticPointer();
     void placeBesideAnchor();
     bool shouldAnimate() const;
+    void hideWhenPointerIsInAnotherWindow();
     void beginFadeIn();
     void beginFadeOut();
 
@@ -123,6 +124,7 @@ private:
     bool fadingIn_ = false;
     bool destroying_ = false;
     bool replacing_ = false;
+    juce::TimedCallback leftWindowCheck_{[this] { hideWhenPointerIsInAnotherWindow(); }}; // runs while a tip is up
     juce::VBlankAnimatorUpdater updater_;
     AnimationDriver driver_;
     std::unique_ptr<Ghost> ghost_;

@@ -12,6 +12,10 @@ namespace synth::ui {
 
 namespace pm = popup_motion;
 
+namespace {
+constexpr int kLeftWindowCheckMs = 123; // juce's own look at the pointer
+} // namespace
+
 // The leaving tooltip: juce has already hidden the real one, so a click-through copy fades out in its place.
 class AppTooltipWindow::Ghost final : public juce::Component {
 public:
@@ -338,9 +342,19 @@ void AppTooltipWindow::visibilityChanged() {
         placeAtSyntheticPointer(); // a tip shown again where juce had it before does not move, so moved() is not called
         placeBesideAnchor();
         beginFadeIn();
+        leftWindowCheck_.startTimer(kLeftWindowCheckMs);
     } else {
+        leftWindowCheck_.stopTimer();
         beginFadeOut();
     }
+}
+
+// juce looks at a tip only while the pointer is over the tip's own window or over none of the app's: one that goes from
+// a popover straight onto the window behind it left the tip up, with the text of the moment it left.
+void AppTooltipWindow::hideWhenPointerIsInAnotherWindow() {
+    const auto* under = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+    if (getParentComponent() != nullptr && under != nullptr && under->getPeer() != getPeer())
+        hideTip();
 }
 
 void AppTooltipWindow::applyFadeInFrameForTest(float eased) {

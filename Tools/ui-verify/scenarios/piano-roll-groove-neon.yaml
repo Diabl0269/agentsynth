@@ -26,6 +26,8 @@ steps:
   - key: {keys: right, target: grooveMode}
   - key: {keys: right, target: grooveMode}
   - wait: {settleMs: 600}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
   - screenshot: {id: screen, name: groove-neon}
   - mark: {check: 1, name: groove-neon}
   - click: {id: grooveCancel}

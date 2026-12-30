@@ -26,6 +26,8 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: grooveMode, hasFocus: true, within_ms: 2000}
   - expect: {id: pianoRollZoomState, trying: true, clipLoop: true, ghostStarts: "0.600,1.600,2.600,3.600", within_ms: 2000}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
   - screenshot: {id: screen, name: opens-on-swing}
   - click: {id: grooveAmount, x: 100}
   - wait: {settleMs: 600}
@@ -38,11 +40,15 @@ steps:
   - key: {keys: "shift+tab", target: grooveAmount}
   - key: {keys: right, target: grooveMode}
   - wait: {settleMs: 600}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
   - screenshot: {id: screen, name: timing-drift}
   - mark: {check: 2, name: timing-drift}
   - key: {keys: right, target: grooveMode}
   - wait: {settleMs: 600}
   - expect: {id: pianoRollZoomState, trying: true, ghostStarts: "0.670,1.670,2.670,3.670", within_ms: 2000}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
   - screenshot: {id: screen, name: clip-feel}
   - mark: {check: 2, name: clip-feel}
   # Check 3: Preview sound off.
@@ -64,6 +70,8 @@ steps:
   - key: {keys: return, target: grooveMode}
   - expect: {id: pianoRollZoomState, trying: false, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
   - wait: {settleMs: 600}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 600}
   - screenshot: {id: screen, name: applied}
   - mark: {check: 4, name: applied}
   - key: {keys: cmd+z}
@@ -74,6 +82,8 @@ steps:
   - key: {keys: m, target: timelineTrackHeader}
   - wait: {settleMs: 600}
   - click: {id: timelinePianoRoll, x: 396, y: 9}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 850, y: 20}
   - wait: {settleMs: 600}
   - screenshot: {id: screen, name: muted-track}
   - mark: {check: 5, name: muted-track}

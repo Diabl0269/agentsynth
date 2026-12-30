@@ -196,6 +196,12 @@ protected:
         panel->cancel();
         synth::test::waitUntil([this] { return groovePanel() == nullptr && roll().hasKeyboardFocus(true); });
     }
+    bool songPlays() {
+        juce::AudioBuffer<float> buffer(2, 512);
+        juce::MidiBuffer midi;
+        mc_->getAudioEngine().processHostBlock(buffer, midi); // the engine takes the transport's command in its block
+        return mc_->getAudioEngine().getTransport().getPositionSnapshot().playing;
+    }
     std::vector<double> publishedStarts() {
         std::vector<double> starts;
         for (const auto& note : mc_->getAudioEngine().getTimelineSnapshots().beginAudioBlock().notes)
@@ -386,6 +392,13 @@ TEST_F(VisibleEditorKeySweep, ShiftQFromATrackHeaderOpensTheGroovePanelAndTheKey
         ASSERT_NE(focused(), nullptr);
         deliver(*focused(), juce::KeyPress(code));
     };
+    const auto spacePlaysAndStops = [&](juce::Component& from) {
+        ASSERT_TRUE(takeFocus(from));
+        for (const bool want : {true, false}) {
+            deliver(from, kSpace);
+            EXPECT_TRUE(synth::test::waitUntil([&] { return songPlays() == want; }, 2000)) << want;
+        }
+    };
     press(juce::KeyPress::rightKey);
     EXPECT_EQ(groove->choice().mode, GrooveMode::Drift);
     press(juce::KeyPress::rightKey);
@@ -406,6 +419,13 @@ TEST_F(VisibleEditorKeySweep, ShiftQFromATrackHeaderOpensTheGroovePanelAndTheKey
     EXPECT_TRUE(groove->cancelButtonForTest().hasKeyboardFocus(true));
     press(juce::KeyPress::tabKey);
     EXPECT_TRUE(groove->applyButtonForTest().hasKeyboardFocus(true));
+
+    for (juce::Component* from : std::initializer_list<juce::Component*>{
+             &groove->modeSwitchForTest(), &groove->amountSliderForTest(), &groove->soundRowForTest().switchButton(),
+             &groove->applyButtonForTest()})
+        spacePlaysAndStops(*from);
+    EXPECT_TRUE(groove->soundRowForTest().isOn());
+    EXPECT_EQ(content(), before);
 
     ASSERT_TRUE(takeFocus(groove->amountSliderForTest()));
     press(juce::KeyPress::escapeKey);
