@@ -231,7 +231,7 @@ to front. It is not modal, so the canvas and the Mixer stay usable behind it, an
 The Mixer's **All EQs** button (top bar, just before Reset Meters, popped-out Mixer too) and the "All EQs" row of the
 command search both call `MixerPanelComponent::openAllEqs`: the selected channel's first EQ, else that of the strip that
 last held the keys, else the first EQ of the list (`AllEqsHost::showForChannel`). With no EQ in the project the window
-opens empty, with the list and its hint. From the button the content grows out of the button; the window itself does not
+opens empty, with the list and its hint. Closing it gives the keys back to the control that had them. From the button the content grows out of the button; the window itself does not
 move, so its saved place is never one of mid-animation.
 
 **Previous and next** (Cmd+[ and Cmd+], `allEqsPrevious` / `allEqsNext`) live only in this window. They walk the EQs in
@@ -239,7 +239,8 @@ move, so its saved place is never one of mid-animation.
 field hands them on instead of typing the bracket.
 
 - `AllEqsHost` lives as long as the canvas (`CanvasCardKeyboard::getAllEqs()`). It remembers the edited EQ by uuid and
-  holds the Compare ticks (`EqTicks`), so a tick the current EQ cannot use is hidden, not lost. Ticks belong to the open window: a new one starts with none.
+  holds the Compare ticks (`EqTicks`), so a tick the current EQ cannot use is hidden, not lost.
+  Ticks belong to the open window: a new one starts with none.
 - `AllEqsShell` is the window's content and holds one body, an `EQWindow`. A switch **destroys** the old body before it
   makes the new one, which ends a solo its curve started. The spectrum choice carries over, the band selection does not.
 - `AllEqsToolbar` holds the list button, the spectrum toggle (the card's glyph) and Suggest. They outlive every body:

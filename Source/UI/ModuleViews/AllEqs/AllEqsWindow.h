@@ -22,7 +22,7 @@ public:
     /** Hands a key nothing in the window used to the app. */
     std::function<bool(const juce::KeyPress&)> onAppShortcut;
 
-    /** Fades out, then deletes itself. */
+    /** Fades out, then deletes itself. With the keys in it, they go back to where they were when it was made. */
     void closeButtonPressed() override;
     bool isClosing() const;
 
@@ -37,6 +37,7 @@ private:
     void placeOn(juce::Component& centreOn);
 
     juce::ApplicationProperties* settings_;
+    juce::Component::SafePointer<juce::Component> returnFocus_;
     AllEqsShell* shell_; // the content component, owned by the window
     bool closing_ = false;
 

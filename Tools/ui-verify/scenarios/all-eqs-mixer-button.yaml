@@ -41,6 +41,7 @@ steps:
   - mark: {check: 5, name: by-keyboard}
   - key: {keys: escape, target: eqWindowCurve}
   - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - expect: {id: mixerAllEqs, hasFocus: true, within_ms: 3000}
   - wait: {settleMs: 500}
   # A narrow window: the button keeps its words and overlaps nothing.
   - resizeWindow: {id: mixerPanel, width: 900, height: 378}

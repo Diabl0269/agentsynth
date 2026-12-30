@@ -266,7 +266,7 @@ TEST_F(AllEqs, DeletingTheEditedEqsCardMovesToAnotherEqThenStaysEmpty) {
     ASSERT_NE(host().getWindow(), nullptr) << "it can still add one";
     EXPECT_EQ(host().getBody(), nullptr);
     EXPECT_TRUE(host().getEditedEq().isEmpty());
-    EXPECT_TRUE(host().getWindow()->getShell().getEmptyText().isNotEmpty());
+    EXPECT_TRUE(host().getWindow()->getShell().getEmptyText().contains("No tracks yet")) << "none to press Add EQ on";
     EXPECT_TRUE(dispatchKey(*host().getWindow(), host().getWindow()->getShell(), kEscape));
     synth::test::flushMessageQueue();
     EXPECT_EQ(openAllEqsWindows(), 0) << "Escape closes it empty too";
@@ -527,6 +527,49 @@ TEST_F(AllEqsStepKeysFocus, FromTheFilterFieldTheKeySwitchesAndTypesNothing) {
     synth::test::flushMessageQueue();
     EXPECT_EQ(rig.host().getEditedEq(), rig.uuid(1));
     EXPECT_TRUE(rig.host().getWindow()->getShell().getList().getFilter().getText().isEmpty());
+}
+
+class AllEqsClosingFocus : public NeedsDisplayTest {};
+
+TEST_F(AllEqsClosingFocus, TheKeysGoBackToWhereTheyWereUnlessTheUserWentOnElsewhere) {
+    AllEqsAppRig rig(/*native*/ true);
+    juce::TextButton opener("Opener"), elsewhere("Elsewhere");
+    for (auto* button : {&opener, &elsewhere}) {
+        button->setBounds(0, 0, 80, 30);
+        button->addToDesktop(0);
+        button->setVisible(true);
+    }
+    // Asked again while it waits: a test process beside this one can take the screen's focus for a moment.
+    const auto takeKeys = [](juce::Component& c) {
+        return synth::test::waitUntil(
+            [&c] {
+                if (!c.hasKeyboardFocus(true)) {
+                    c.toFront(true);
+                    c.grabKeyboardFocus();
+                }
+                return c.hasKeyboardFocus(true);
+            },
+            3000);
+    };
+    if (!takeKeys(opener))
+        GTEST_SKIP() << "this session gives test windows no keyboard focus";
+    rig.host().showForChannel({}, &opener);
+    ASSERT_NE(rig.host().getWindow(), nullptr);
+    ASSERT_TRUE(takeKeys(rig.host().getWindow()->getShell().getToolbar().getListButton()));
+    rig.host().getWindow()->closeButtonPressed();
+    const bool wentBack = synth::test::waitUntil([&] { return opener.hasKeyboardFocus(true); }, 3000);
+    if (!wentBack && !juce::Process::isForegroundProcess())
+        GTEST_SKIP() << "another process took the keyboard";
+    EXPECT_TRUE(wentBack);
+
+    ASSERT_TRUE(synth::test::waitUntil([&] { return rig.window() == nullptr; }, 3000));
+    rig.host().showForChannel({}, &opener);
+    ASSERT_NE(rig.host().getWindow(), nullptr);
+    ASSERT_TRUE(takeKeys(rig.host().getWindow()->getShell().getToolbar().getListButton()));
+    ASSERT_TRUE(takeKeys(elsewhere));
+    rig.host().getWindow()->closeButtonPressed();
+    ASSERT_TRUE(synth::test::waitUntil([&] { return rig.window() == nullptr; }, 3000));
+    EXPECT_FALSE(opener.hasKeyboardFocus(true)) << "it stays with the window the user went on in";
 }
 
 class AllEqsCurveSwitchOnScreen : public NeedsDisplayTest {};

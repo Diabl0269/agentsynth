@@ -114,10 +114,14 @@ juce::String AllEqsShell::getEmptyText() const { return body_ == nullptr ? empty
 
 // Kept as it was while it fades out behind a new body.
 void AllEqsShell::refreshEmptyText() {
-    if (body_ == nullptr)
-        empty_.setText(pane_.isShown() ? "No EQ yet. Press Add EQ beside a track."
-                                       : "No EQ yet. Show the track list to add one.",
-                       juce::dontSendNotification);
+    if (body_ != nullptr)
+        return;
+    const char* text = "No EQ yet. Press Add EQ beside a track.";
+    if (list_->getDirectory().rows.empty())
+        text = "No tracks yet. Add a track, then give it an EQ here.";
+    else if (!pane_.isShown())
+        text = "No EQ yet. Show the track list to add one.";
+    empty_.setText(text, juce::dontSendNotification);
 }
 
 bool AllEqsShell::keyPressed(const juce::KeyPress& key) {

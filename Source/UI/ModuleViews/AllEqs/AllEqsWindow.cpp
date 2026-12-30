@@ -11,6 +11,7 @@ AllEqsWindow::AllEqsWindow(EqTrackListHost& list, juce::ApplicationProperties* s
                            bool onDesktop)
     : juce::DialogWindow(kTitle, juce::Colours::darkgrey, /*escapeKeyTriggersCloseButton*/ false, onDesktop)
     , settings_(settings)
+    , returnFocus_(juce::Component::getCurrentlyFocusedComponent())
     , shell_(new AllEqsShell(list, settings != nullptr ? settings->getUserSettings() : nullptr)) {
     // The app's own look, never the default one: in the plugin the default belongs to the host.
     setLookAndFeel(&centreOn.getLookAndFeel());
@@ -70,7 +71,10 @@ void AllEqsWindow::finishClose() {
     if (closing_)
         return;
     closing_ = true;
+    const bool hadKeys = hasKeyboardFocus(true); // not when the user went on in another window
     setVisible(false);
+    if (hadKeys && returnFocus_ != nullptr && returnFocus_->isShowing())
+        returnFocus_->grabKeyboardFocus();
     juce::MessageManager::callAsync(
         [safe = juce::Component::SafePointer<AllEqsWindow>(this)] { delete safe.getComponent(); });
 }

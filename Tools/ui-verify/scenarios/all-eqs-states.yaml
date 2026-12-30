@@ -17,11 +17,11 @@ steps:
   - type: {text: All EQs}
   - wait: {}
   - glide: {name: opens-empty, frames: 12, do: {key: {keys: return}}}
-  - expect: {id: "allEqsEmpty", contains: {text: "Press Add EQ"}, within_ms: 3000}
+  - expect: {id: "allEqsEmpty", contains: {text: "No tracks yet"}, within_ms: 3000}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: no-eq-yet}
   - click: {id: allEqsListButton}
-  - expect: {id: "allEqsEmpty", contains: {text: "Show the track list"}, within_ms: 3000}
+  - expect: {id: "allEqsEmpty", contains: {text: "No tracks yet"}, within_ms: 3000}
   - wait: {settleMs: 600}
   - mark: {check: 2, name: no-eq-list-hidden}
   - click: {id: allEqsListButton}

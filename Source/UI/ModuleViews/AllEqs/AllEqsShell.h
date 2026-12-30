@@ -43,6 +43,8 @@ public:
     std::function<bool(const juce::KeyPress&)> onFilterKey;
     /** What stands in the body's place; empty while there is a body. */
     juce::String getEmptyText() const;
+    /** Says how to get an EQ in the project as the list shows it now. */
+    void refreshEmptyText();
 
     /** Escape from the list or the toolbar does what it does in the body: it ends a solo, then a suggestion, then
      *  closes the window. */
@@ -58,7 +60,6 @@ public:
 private:
     bool keyPressed(const juce::KeyPress& key, juce::Component* originating) override; // the filter's
     void makeRoomForList();
-    void refreshEmptyText();
 
     std::unique_ptr<AllEqsTrackList> list_;
     SidePane pane_; // after the list it shows

@@ -95,6 +95,7 @@ void AllEqsHost::refreshList() {
     if (auto* window = getWindow()) {
         window->getShell().getList().refresh();
         window->getShell().getEditLine().refresh();
+        window->getShell().refreshEmptyText();
     }
 }
 
