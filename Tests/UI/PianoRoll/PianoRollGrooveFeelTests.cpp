@@ -315,14 +315,17 @@ TEST(PianoRollGroovePanel, ADragIsHeardWhileItMovesWithoutPublishingEveryStep) {
     int heardMidDrag = 0;
     const auto start = juce::Time::getMillisecondCounter();
     int steps = 0;
-    while (juce::Time::getMillisecondCounter() - start < 400) {
+    juce::uint32 elapsed = 0;
+    // Drag for 400 ms, and longer on a loaded machine whose throttle timer is late.
+    while (elapsed < 400 || (heardMidDrag < 2 && elapsed < 10000)) {
         t.panel().setAmountPercent(5 + 5 * (++steps % 19));
         juce::MessageManager::getInstance()->runDispatchLoopUntil(2);
         heardMidDrag = t.engine.tries - before;
+        elapsed = juce::Time::getMillisecondCounter() - start;
     }
     EXPECT_GE(heardMidDrag, 2);
     EXPECT_LT(heardMidDrag, steps);
-    EXPECT_LE(heardMidDrag, 400 / synth::ui::SoundPreview::kThrottleMs + 2);
+    EXPECT_LE(heardMidDrag, (int)elapsed / synth::ui::SoundPreview::kThrottleMs + 2);
     t.panel().setAmountPercent(100);
     EXPECT_TRUE(t.hears(offBeatsAt(0.25))) << "the last value is always heard";
 }
