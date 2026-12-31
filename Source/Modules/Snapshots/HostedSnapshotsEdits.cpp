@@ -47,6 +47,8 @@ void HostedSnapshots::parameterValueChanged(int index, float newValue) {
     reported.value.store(value, std::memory_order_relaxed);
     if (gesture == Reported::Elsewhere)
         reported.byHand.store(true, std::memory_order_relaxed);
+    if (blendWroteLately()) // judged now: the message thread may take this in much later
+        reported.nearWrite.store(true, std::memory_order_relaxed);
     reported.moved.store(true, std::memory_order_release);
     anyReported_.store(true, std::memory_order_release);
 }
@@ -93,6 +95,7 @@ void HostedSnapshots::collectEdits() {
         int index;
         float value;
         bool byHand;
+        bool nearWrite;
     };
     std::vector<Move> moves;
     for (int i = 0; i < (int)params_.size(); ++i) {
@@ -101,9 +104,10 @@ void HostedSnapshots::collectEdits() {
             continue;
         const float value = reported.value.load(std::memory_order_relaxed);
         const bool byHand = reported.byHand.exchange(false, std::memory_order_relaxed);
+        const bool nearWrite = reported.nearWrite.exchange(false, std::memory_order_relaxed) || lately;
         const auto resting = restingValue(params_[(size_t)i].id);
         if (byHand || (resting.has_value() ? !isSame(value, *resting) : value != ownValue(i)))
-            moves.push_back({i, value, byHand});
+            moves.push_back({i, value, byHand, nearWrite});
     }
     for (const auto& move : moves) {
         const auto id = params_[(size_t)move.index].id;
@@ -111,7 +115,7 @@ void HostedSnapshots::collectEdits() {
         const bool lane = slot.laneWrote.load(std::memory_order_relaxed) && !drives(id) &&
                           slot.laneWrote.exchange(false, std::memory_order_relaxed);
         const bool moved = lane || modSlotBase_(move.index) != nullptr;
-        if (move.byHand || (moves.size() == 1 && !program && !lately && !moved)) {
+        if (move.byHand || (moves.size() == 1 && !program && !move.nearWrite && !moved)) {
             slot.setHandDown(true); // as a hand that let go at once: heard before it glides back
             slot.noteValue(move.value);
             const float before = reported_[(size_t)move.index].before.load(std::memory_order_relaxed);

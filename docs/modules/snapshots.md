@@ -172,7 +172,7 @@ late. `HostedSnapshotsEdits.cpp` decides:
 | Reported | Then |
 | --- | --- |
 | Inside a gesture (the card's knob, most plugin windows) | an edit, at once |
-| No gesture, one parameter alone, and the blend wrote nothing in the last 500 ms | an edit |
+| No gesture, one parameter alone, and the blend had written nothing for 500 ms when it came | an edit |
 | No gesture, while the blend moves | taken for an echo or a side effect: the blend goes on |
 | Several at once, or a program change | the plugin's doing: what the snapshots move returns to the blend, the rest is the plugin's |
 
@@ -183,8 +183,8 @@ rests. An edit made in the plugin's own window is no undo step, as before; undoi
 (the undo history's "after") uses the last chunk again while nothing but the blend has moved the plugin
 (`HostedPluginModule::encodedPluginState`, `PluginStateCapture`). What may be put back or leaves the app (a step's
 "before", a save, a copy, sleep) is always read fresh. After any load the driven parameters are put at their resting
-values, so it does not matter where in its sweep a chunk was taken. A change of hidden state that the plugin does not
-announce is no undo step while the ring moves, but the next save has it.
+values, so it does not matter where in its sweep a chunk was taken. A change of state with no parameter (a wavetable picked in
+the plugin's window) is not noticed by the undo history while the ring moves; the next save has it.
 
 **For the card**, on `getSnapshots()->hosted()`: `differing()`, `drives(id)`, `restingValue(id)`, `shownValue(id)` and
 `leftOut()`. `params()` and `values` are empty for a plugin; `ModuleSnapshot::plugin` holds its values by id. Kept-out

@@ -136,6 +136,7 @@ TEST(HostedSnapshotPlaybackTest, ALaneWinsWhileItPlays) {
 
 TEST(HostedSnapshotPlaybackTest, AHandWinsAndGoesToTheSelectedSnapshot) {
     Rig rig(patch(true));
+    HostedSnapshots::setEchoWindowMs(500); // as shipped: a gesture counts under a moving ring too
     rig.snapshots().setSelected(1);
     rig.render(4);
     auto& cutoff = rig.param(kCutoff);
@@ -213,6 +214,20 @@ TEST(HostedSnapshotPlaybackTest, AnEchoOfTheBlendIsNoEdit) {
     EXPECT_EQ(rig.snapshotText(), before);
 }
 
+// The message thread may be busy for seconds (a project loading) with a report waiting. When it came is what counts.
+TEST(HostedSnapshotPlaybackTest, AnEchoTakenInLateIsNoEdit) {
+    Rig rig(patch(false));
+    rig.render(4);
+    const auto before = rig.snapshotText();
+    HostedSnapshots::setEchoWindowMs(60000);
+    rig.ring(0.8f);
+    rig.render(4);
+    std::thread([&] { rig.param(kCutoff).setValueNotifyingHost(0.44f); }).join();
+    HostedSnapshots::setEchoWindowMs(0); // the blend has been still for long
+    rig.hosted().collectEdits();
+    EXPECT_EQ(rig.snapshotText(), before);
+}
+
 TEST(HostedSnapshotPlaybackTest, AProgramChangeLeavesTheSnapshotsAlone) {
     Rig rig(patch(false));
     rig.ring(0.0f);
@@ -239,7 +254,7 @@ TEST(HostedSnapshotPlaybackTest, AKeptOutParameterStaysWhereItRests) {
     EXPECT_NEAR(rig.live(kDrive), 0.75f, 1e-4f);
 }
 
-TEST(HostedSnapshotPlaybackTest, TheBlendNeitherAllocatesNorLocks) {
+TEST(HostedSnapshotPlaybackTest, TheBlendNeverAllocatesOnTheAudioThread) {
     std::vector<StubParamSpec> many;
     for (int i = 0; i < 100; ++i)
         many.push_back({"p" + juce::String(i), "P" + juce::String(i), 0.5f});

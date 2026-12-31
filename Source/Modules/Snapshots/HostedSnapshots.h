@@ -91,6 +91,7 @@ private:
         std::atomic<float> value{0.0f};
         std::atomic<bool> moved{false};
         std::atomic<bool> byHand{false};
+        std::atomic<bool> nearWrite{false}; // the blend had just written: it may be the echo
         std::atomic<int> gesture{None};
         std::atomic<float> before{0.0f}; // its own value when the gesture began
         bool handMoved = false;          // message thread: this gesture has given a value

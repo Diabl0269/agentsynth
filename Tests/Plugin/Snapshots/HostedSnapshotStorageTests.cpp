@@ -116,7 +116,7 @@ TEST(HostedSnapshotStorageTest, AnotherVersionBindsByIdAndLosesNothing) {
     EXPECT_EQ(rig.snapshotText(), text);
 }
 
-// Run under ASan in CI: nothing may keep a parameter of the freed instance.
+// Nothing may keep a parameter of the freed instance. The opt-in ASAN and TSAN CI jobs see more here than a crash.
 TEST(HostedSnapshotStorageTest, UnloadingWhilePlayingLeavesNothingBehind) {
     Rig rig(patch(true));
     std::atomic<bool> stop{false};
@@ -170,7 +170,7 @@ TEST(HostedSnapshotStorageTest, SleepAndWakeKeepTheSnapshotsAndTheirBlend) {
     EXPECT_NEAR(rig.live(kCutoff), 0.875f, kFloor);
 }
 
-// A model cannot make a Hosted Plugin at all; this is one that names the user's.
+// A model may not name a Hosted Plugin node at all, and that check comes first; its snapshots never get further.
 TEST(HostedSnapshotStorageTest, UntrustedSnapshotsAreRefused) {
     Rig rig(patch(false, {}));
     const auto json = juce::JSON::parse(
@@ -184,7 +184,7 @@ TEST(HostedSnapshotStorageTest, UntrustedSnapshotsAreRefused) {
 
 // The Snap jacks sit at 64 to 66, which the app's own files may name and a model may not, on any module.
 TEST(HostedSnapshotStorageTest, AModelsPatchCannotNameASnapJackByNumber) {
-    for (const int port : {64, 65, 66, 67}) {
+    for (const int port : {16, 64, 65, 66, 67}) { // 16, a modulation input, is the control
         for (const bool modulation : {false, true}) {
             SCOPED_TRACE(juce::String(port) + (modulation ? " modulation" : " cable"));
             Rig rig(patch(false));
@@ -199,7 +199,11 @@ TEST(HostedSnapshotStorageTest, AModelsPatchCannotNameASnapJackByNumber) {
                                                      R"(, "destPort": )" + juce::String(port) + R"(, "amount": 0.5})"
                                                : juce::String()));
             ASSERT_TRUE(json.isObject());
-            EXPECT_FALSE(AIStateMapper::validatePatch(json, rig.engine.getGraph(), false, /*trusted=*/false).ok);
+            const auto verdict = AIStateMapper::validatePatch(json, rig.engine.getGraph(), false, /*trusted=*/false);
+            EXPECT_EQ(verdict.ok, port == 16) << verdict.message;
+            if (port != 16)
+                EXPECT_EQ(verdict.error, modulation ? synth::PatchValidationError::ModulationInvalidPort
+                                                    : synth::PatchValidationError::ConnectionInvalidPort);
             if (port < 67)
                 EXPECT_TRUE(AIStateMapper::validatePatch(json, rig.engine.getGraph(), false, /*trusted=*/true).ok);
         }
