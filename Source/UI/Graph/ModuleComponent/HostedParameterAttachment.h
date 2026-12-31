@@ -21,6 +21,7 @@ namespace synth::ui {
 class HostedParameterAttachment final
     : private juce::AudioProcessorParameter::Listener
     , private juce::AsyncUpdater
+    , private juce::Timer
     , private juce::Slider::Listener
     , private juce::ComboBox::Listener
     , private juce::Button::Listener {
@@ -65,6 +66,7 @@ private:
     void parameterValueChanged(int, float newValue) override;
     void parameterGestureChanged(int, bool starting) override;
     void handleAsyncUpdate() override;
+    void timerCallback() override;
 
     void sliderValueChanged(juce::Slider*) override;
     void sliderDragStarted(juce::Slider*) override;
@@ -86,6 +88,7 @@ private:
     juce::ToggleButton* toggle_ = nullptr;
     juce::ComboBox* combo_ = nullptr;
     int comboCount_ = 0;
+    int textLooksLeft_ = 0;
 
     std::atomic<float> pendingValue_{0.0f};
     bool ignoreCallbacks_ = false;

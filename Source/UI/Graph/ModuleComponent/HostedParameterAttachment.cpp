@@ -16,6 +16,10 @@ constexpr int kMaxGeneratedChoices = 64;
 // Not 0: a real format's getText (the VST3 wrapper's) truncates to maximumLength, so 0 would yield "".
 constexpr int kTextLength = 1024;
 
+// How long after a change the number is read again: 6 looks at 30 a second.
+constexpr int kTextLooks = 6;
+constexpr int kTextLooksPerSecond = 30;
+
 int indexForValue(float normalized, int count) {
     if (count < 2)
         return 0;
@@ -122,6 +126,7 @@ float HostedParameterAttachment::valueToShow() const {
 // in Debug if it is destroyed mid-gesture, and the card's undo bookkeeping needs the matching "end".
 void HostedParameterAttachment::detach() {
     cancelPendingUpdate();
+    stopTimer();
     if (param_ == nullptr)
         return;
 
@@ -133,6 +138,7 @@ void HostedParameterAttachment::detach() {
 // For a parameter that may already be freed: nothing below may dereference it.
 void HostedParameterAttachment::abandon() {
     cancelPendingUpdate();
+    stopTimer();
     gestureOpen_ = false;
     param_ = nullptr;
 }
@@ -164,9 +170,22 @@ void HostedParameterAttachment::parameterGestureChanged(int, bool starting) {
         onGestureChanged(starting);
 }
 
+// Some plugins' getText describes where the parameter is, whatever value it is asked about, and only catches up a
+// moment after a change: the number the slider wrote with the change is then one step old.
+void HostedParameterAttachment::timerCallback() {
+    slider_->updateText();
+    if (--textLooksLeft_ <= 0)
+        stopTimer();
+}
+
 void HostedParameterAttachment::handleAsyncUpdate() {
     if (param_ == nullptr)
         return;
+    if (kind_ == Kind::Slider) {
+        textLooksLeft_ = kTextLooks;
+        if (!isTimerRunning())
+            startTimerHz(kTextLooksPerSecond);
+    }
     if (snapshotsDrive(*param_)) { // the blend's own writes come here too
         if (isHandOn(*param_))
             showValue(shownValueOf(*param_));

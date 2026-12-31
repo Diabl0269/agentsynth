@@ -430,6 +430,29 @@ TEST(HostedParameterAttachmentTest, SliderRoundTripsValueAndText) {
     EXPECT_NEAR(slider.getDoubleClickReturnValue(), static_cast<double>(param->getDefaultValue()), 1e-9);
 }
 
+// Some plugins' getText ignores the value it is asked about and catches up with the parameter a moment later.
+TEST(HostedParameterAttachmentTest, TheNumberUnderATurnedKnobIsNotOneStepBehind) {
+    static juce::String pluginsText;
+    pluginsText = "old";
+    struct LateText : synth::test::StubHostedParameter {
+        using StubHostedParameter::StubHostedParameter;
+        juce::String getText(float, int) const override { return pluginsText; }
+    };
+    struct Instance : StubPluginInstance {
+        Instance()
+            : StubPluginInstance(2, 2) {
+            addHostedParameter(std::make_unique<LateText>("k", "Knob", 0.5f));
+        }
+    } instance;
+    juce::Slider slider;
+    HostedParameterAttachment attachment(*instance.getParameters().getLast(), slider);
+    slider.setValue(0.25, juce::sendNotificationSync);
+    auto* number = dynamic_cast<juce::Label*>(slider.getChildComponent(0));
+    ASSERT_NE(number, nullptr);
+    juce::Timer::callAfterDelay(60, [] { pluginsText = "new"; });
+    EXPECT_TRUE(pumpUntil([&] { return number->getText() == "new"; })) << number->getText();
+}
+
 TEST(HostedParameterAttachmentTest, ToggleRoundTripsBothWays) {
     StubPluginInstance instance(2, 2, "P", 1, "VST3", {toggleSpec("t", "Toggle")});
     auto* param = instance.getParameters()[0];

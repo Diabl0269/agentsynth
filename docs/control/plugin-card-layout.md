@@ -141,7 +141,9 @@ with `label` or the parameter's name, and binds it with a **`HostedParameterAtta
 (`Source/UI/Graph/ModuleComponent/HostedParameterAttachment.h`):
 
 - slider range 0..1 normalised; text via `param.getText(value, 1024)` / `getValueForText` (not a
-  max length of 0: the VST3 wrapper truncates to it and would return an empty string);
+  max length of 0: the VST3 wrapper truncates to it and would return an empty string). Some plugins ignore
+  the value asked about and describe where the parameter is, catching up only a moment after a change, so the
+  number is read again for 0.2 s after each one;
 - a combo's items are `getAllValueStrings()` (or, for a slot forced to Choice on a parameter with none,
   its steps when there are 2..64) and index `i` of `N` items is normalised `i / (N - 1)` — the item
   count, never `getNumSteps()`, which is `0x7fffffff` for a parameter that does not override it;
