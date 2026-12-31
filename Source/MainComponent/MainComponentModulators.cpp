@@ -299,6 +299,96 @@ std::vector<synth::ui::TrackHeaderHost::LfoChoice> MainComponent::getChangeSourc
     return result;
 }
 
+// Every control with a CV jack `attenuverterUuid`'s source does not already drive (its own jack included, when it
+// still has one). A routing whose source was deleted has nothing to move.
+std::vector<synth::ui::TrackHeaderHost::AutomatableParameter>
+MainComponent::getModulationLaneChoices(const juce::String& attenuverterUuid) {
+    synth::ui::ModulatorInfo wanted;
+    wanted.attenuverterUuid = attenuverterUuid;
+    const auto old = findAttenuverterRouting(audioEngine, wanted);
+    auto& graph = audioEngine.getGraph();
+    if (!old.has_value() || !old->hasSource)
+        return {};
+    const synth::ui::ConnectionIndex cables(graph);
+    const PortNodes ports(graph, graphEditor.getMacros());
+    const auto source = resolveThroughPorts(cables, ports, *old).source;
+    if (graph.getNodeForId(source.node) == nullptr)
+        return {};
+    std::set<std::pair<juce::uint32, int>> driven;
+    for (const auto& r : audioEngine.getModulationRoutings()) {
+        const auto real = resolveThroughPorts(cables, ports, r);
+        if (r.hasSource && r.hasDest && real.source.node == source.node && real.source.channel == source.channel)
+            driven.insert({real.dest.node.uid, real.dest.channel});
+    }
+    std::vector<synth::ui::TrackHeaderHost::AutomatableParameter> result;
+    for (auto* node : graph.getNodes()) {
+        auto* module = dynamic_cast<ModuleBase*>(node->getProcessor());
+        if (module == nullptr || node->nodeID == source.node || module->getModuleType() == ModuleType::Attenuverter)
+            continue;
+        for (const auto& t : module->getModulationTargets()) {
+            auto* param = findParameterByID(module, t.paramId);
+            const int raw = param != nullptr ? graphEditor.modulationChannelFor(node->nodeID, t.paramId) : -1;
+            if (raw < 0 || driven.count({node->nodeID.uid, raw}) != 0)
+                continue;
+            synth::ui::TrackHeaderHost::AutomatableParameter choice;
+            choice.nodeUid = node->nodeID.uid;
+            choice.nodeUuid = node->properties["uuid"].toString();
+            choice.paramId = t.paramId;
+            choice.moduleTitle = synth::moduleTitle(*node);
+            choice.parameterName = param->getName(64);
+            result.push_back(std::move(choice));
+        }
+    }
+    return result;
+}
+
+// "Change parameter..." and "Duplicate" on an amount lane: the source is cabled into the new control at the old depth
+// and curve, and the lane's points follow (a copy leaves the original), all in ONE graph + timeline undo step.
+synth::LaneId MainComponent::moveModulationLane(synth::LaneId lane, const synth::ui::LaneTarget& target, bool copy) {
+    const auto* current = timelineDoc.getLane(lane);
+    const auto* owner = timelineDoc.getTrackForLane(lane);
+    auto* dest = findNodeByUuid(target.nodeUuid);
+    if (current == nullptr || owner == nullptr || dest == nullptr)
+        return {};
+    synth::ui::ModulatorInfo wanted;
+    wanted.attenuverterUuid = current->nodeUuid;
+    const auto old = findAttenuverterRouting(audioEngine, wanted);
+    const int raw = graphEditor.modulationChannelFor(dest->nodeID, target.paramId);
+    if (!old.has_value() || !old->hasSource || raw < 0)
+        return {};
+    auto& graph = audioEngine.getGraph();
+    const synth::ui::ConnectionIndex cables(graph);
+    const auto source = resolveThroughPorts(cables, PortNodes(graph, graphEditor.getMacros()), *old).source;
+    const auto oldRouting = *old;
+    const auto points = current->points; // copied first: the doc edits below move the lane's storage
+    const auto track = owner->id;
+    float depth = 0.5f;
+    if (auto* oldAtten = graph.getNodeForId(oldRouting.attenuverterNodeID))
+        if (auto* amount = findParameterByID(oldAtten->getProcessor(), synth::ui::kAmountParamId))
+            depth = amount->convertFrom0to1(amount->getValue());
+    const synth::ui::TimelineAutomationLanes::ModulatorHold hold(timelinePanel.getAutomationLanes());
+    synth::LaneId result;
+    undoManager.recordGraphTimelineAndMacroChange(graph, timelineDoc, graphEditor.getMacros(), [&] {
+        const auto created = graphEditor.connectModulationSource(source.node, source.channel, dest->nodeID, raw, depth,
+                                                                 /*recordUndo=*/false);
+        if (created.uid == 0)
+            return;
+        synth::ui::carryAttenuverterState(graph, oldRouting.attenuverterNodeID, created);
+        const auto newAtten = uuidOf(graph.getNodeForId(created));
+        if (copy) {
+            synth::ui::writeAmountLane(timelineDoc, track, newAtten, points);
+            if (const auto* made = synth::ui::amountLaneFor(timelineDoc, newAtten))
+                result = made->id;
+            return;
+        }
+        if (!timelineDoc.rebindLane(lane, newAtten))
+            return;
+        graphEditor.removeModulator(oldRouting, /*removeLonelySource=*/false, /*recordUndo=*/false);
+        result = lane;
+    });
+    return result;
+}
+
 // Both nodes are found again by uuid; the host call is one undo step and adds no card.
 // Only an LFO or an envelope output can be taken (the same set the picker lists).
 bool MainComponent::connectModulator(const juce::String& sourceUuid, int sourceChannel, const juce::String& nodeUuid,
@@ -384,6 +474,7 @@ bool MainComponent::repointModulator(const synth::ui::ModulatorInfo& modulator,
         const auto created = makeRouting(depth);
         if (created.uid == 0)
             return;
+        synth::ui::carryAttenuverterState(graph, oldRouting.attenuverterNodeID, created);
         const auto newAtten = uuidOf(graph.getNodeForId(created));
         if (hasLane)
             timelineDoc.rebindLane(laneId, newAtten);

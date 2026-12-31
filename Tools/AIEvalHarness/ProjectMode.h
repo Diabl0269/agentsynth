@@ -25,6 +25,7 @@
 #include "AI/ProjectGenerate/SongBarRepair.h"
 #include "AI/ProjectGenerate/SongLayout.h"
 #include "AI/SoundShapeChecks.h"
+#include "Transport/TransportService.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>

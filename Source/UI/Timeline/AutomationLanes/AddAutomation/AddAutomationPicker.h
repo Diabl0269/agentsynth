@@ -26,6 +26,10 @@ struct AddAutomationChoices {
 AddAutomationChoices collectAddAutomationChoices(TrackHeaderHost& host, const synth::TimelineDoc& doc,
                                                  synth::TrackId track);
 
+/** `parameters` as picker items, grouped by module; `trackName` words a module that sits in that track. */
+AddAutomationChoices groupAutomationChoices(std::vector<TrackHeaderHost::AutomatableParameter> parameters,
+                                            const juce::String& trackName);
+
 /** The picker for `choices`; `onPick` gets the chosen parameter. `trackName` words its screen-reader
  *  names. The caller launches it (a CallOutBox in the app, a test hook in tests). */
 std::unique_ptr<ModMatrixPicker>

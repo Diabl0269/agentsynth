@@ -211,12 +211,10 @@ struct TrackHeaderHost {
      *  getMidiDestinationOptions below). */
     virtual std::vector<synth::PluginIdentity> getInstrumentPluginOptions() const { return {}; }
 
-    /** True while a plugin scan runs: the menu shows a disabled "Scanning for plugins..." row while nothing has been
-     *  found yet. */
+    /** True while a plugin scan runs: the menu shows a disabled "Scanning for plugins..." row until one is found. */
     virtual bool isPluginScanInProgress() const { return false; }
 
-    /** Starts the scan that fills getInstrumentPluginOptions() (once per session, when the "Add Track" menu opens),
-     *  behind the same guard as the startup scan, so a hosted build never re-launches its host. */
+    /** Starts getInstrumentPluginOptions()'s scan (once per session, behind the startup scan's guard). */
     virtual void ensureInstrumentPluginsScanned() {}
 
     /** "Add Track -> Instrument -> Plugin -> <name>": addInstrumentTrack()'s chain around a hosted plugin, which
@@ -284,9 +282,11 @@ struct TrackHeaderHost {
         return std::nullopt;
     }
 
-    /** "Change parameter..." carrying the lane's modulators, as ONE undo step; false when the host can't. */
+    /** The controls an amount lane's modulation can move to (a CV jack its source does not drive); none without one. */
+    virtual std::vector<AutomatableParameter> getModulationLaneChoices(const juce::String& /*atten*/) { return {}; }
+
+    /** "Change parameter..." carrying the lane's modulators (an amount lane: its modulation), as ONE undo step. */
     virtual bool retargetLaneWithAttachments(synth::LaneId /*lane*/, const LaneTarget& /*target*/) { return false; }
-    /** "Duplicate" carrying copies of the lane's modulators, as ONE undo step; invalid when the host can't. */
     virtual synth::LaneId duplicateLaneWithAttachments(synth::LaneId /*lane*/, const LaneTarget& /*target*/) {
         return {};
     }

@@ -7,6 +7,7 @@
 
 #include "AIStateMapper.h"
 
+#include "AI/MacroHeaderEdit.h"
 #include "AI/ProjectSounds.h"
 #include "AI/QuickControls.h"
 #include "AIStateMapperInternal.h"
@@ -389,9 +390,29 @@ juce::var quickControlsSchema() {
     return closedObjectSchema(request, {"sound", "members", "controls"});
 }
 
+// The edit plan's "macroHeader" key (Source/AI/MacroHeaderEdit.h): every field but the module's name is optional.
+juce::var macroHeaderSchema() {
+    const auto words = [](const juce::StringArray& allowed) {
+        juce::var schema = schemaObject("string");
+        juce::Array<juce::var> list;
+        for (const auto& word : allowed)
+            list.add(word);
+        schema.getDynamicObject()->setProperty("enum", list);
+        return schema;
+    };
+    juce::var sound = textSchema();
+    sound.getDynamicObject()->setProperty("maxLength", ProjectSound::kMaxName);
+    juce::NamedValueSet request;
+    request.set("sound", sound);
+    request.set("icon", words(MacroFaceHeader::iconWords()));
+    request.set("title", words(MacroFaceHeader::titleWords()));
+    request.set("between", words(MacroFaceHeader::betweenWords()));
+    return closedObjectSchema(request, {"sound"});
+}
+
 } // namespace
 
-juce::var AIStateMapper::getProjectEditSchema(bool quickControls) {
+juce::var AIStateMapper::getProjectEditSchema(bool quickControls, bool macroHeader) {
     juce::var schema = getPatchSchemaWithTimelineOps();
     auto* properties = schema.getDynamicObject()->getProperty("properties").getDynamicObject();
     jassert(properties != nullptr);
@@ -401,6 +422,8 @@ juce::var AIStateMapper::getProjectEditSchema(bool quickControls) {
     properties->setProperty("module", moduleRequestSchema()); // not required either: only a request for one module
     if (quickControls) // offered only when asked for, so a small model never writes it into another answer
         properties->setProperty(QuickControlsRequest::kKey, quickControlsSchema());
+    if (macroHeader)
+        properties->setProperty(MacroHeaderRequest::kKey, macroHeaderSchema());
     // The decoder writes keys in this order, so the modulations that name a new track's insert and envelope ids come
     // after the timelineOps that create them: a small model cannot write the ids first and invent a target.
     for (const char* name : {"modulations", "removeModulations", "module"})

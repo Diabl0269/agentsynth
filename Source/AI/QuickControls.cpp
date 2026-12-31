@@ -1,5 +1,6 @@
 #include "AI/QuickControls.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AI/MacroHeaderEdit.h"
 #include "AI/PartNames.h"
 #include "AI/ProjectSounds.h"
 #include "MacroSet.h"
@@ -56,7 +57,8 @@ juce::String readText(const juce::DynamicObject& object, const char* key, int ma
 juce::String otherChangeIn(const juce::DynamicObject& root) {
     for (const auto& property : root.getProperties()) {
         const auto name = property.name.toString();
-        if (name == QuickControlsRequest::kKey || name == "suggestions")
+        // A header for the same card may come along; MacroHeaderEdit checks it is the same one.
+        if (name == QuickControlsRequest::kKey || name == MacroHeaderRequest::kKey || name == "suggestions")
             continue;
         const auto& value = property.value;
         if (name == "mode") {

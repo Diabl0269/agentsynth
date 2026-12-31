@@ -1,3 +1,4 @@
+#include "AI/MacroHeaderEdit.h"
 #include "AI/PatchDiff.h"
 #include "AI/QuickControls.h"
 #include "AIChatComponent.h"
@@ -29,7 +30,7 @@ bool isEditPlan(const juce::var& root) {
     if (object == nullptr)
         return false;
     for (const char* key : {"nodes", "connections", "remove", "modulations", "removeModulations", "timelineOps",
-                            "answer", QuickControlsRequest::kKey})
+                            "answer", QuickControlsRequest::kKey, MacroHeaderRequest::kKey})
         if (object->hasProperty(key))
             return true;
     return false;

@@ -1,6 +1,7 @@
 // Concern: the amount lane's document side -- finding it, the one write that creates, rewrites or removes it,
 // and how an amount reads as text.
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
+#include "Modules/ModuleBase.h"
 
 #include <cmath>
 
@@ -40,6 +41,19 @@ juce::String amountText(double amount) {
         return "0%";
     const auto sign = percent > 0 ? juce::String("+") : juce::String::fromUTF8("\xE2\x88\x92");
     return sign + juce::String(std::abs(percent)) + "%";
+}
+
+void carryAttenuverterState(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID from,
+                            juce::AudioProcessorGraph::NodeID to) {
+    auto* old = graph.getNodeForId(from);
+    auto* created = graph.getNodeForId(to);
+    auto* source = old != nullptr ? dynamic_cast<ModuleBase*>(old->getProcessor()) : nullptr;
+    auto* target = created != nullptr ? dynamic_cast<ModuleBase*>(created->getProcessor()) : nullptr;
+    if (source == nullptr || target == nullptr)
+        return;
+    if (const auto state = source->getExtraState(); !state.isVoid())
+        target->setExtraState(state);
+    target->setBypassed(source->isBypassed());
 }
 
 } // namespace synth::ui

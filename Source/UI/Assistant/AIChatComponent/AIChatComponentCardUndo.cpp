@@ -103,6 +103,7 @@ bool AIChatComponent::restoreCard(size_t index, bool putBack, bool keepMine) {
     juce::Logger::writeToLog(juce::String(putBack ? "Edit plan apply again: " : "Edit plan undo: ") +
                              (result.ok ? juce::String("done") : result.message));
     if (result.ok) {
+        messages[index].planUndone = !putBack;
         if (const auto after = aiService.capturePlanSnapshot(); after.has_value())
             editWatch_->changedByCard({std::make_shared<const planrevert::PlanSnapshot>(*current),
                                        std::make_shared<const planrevert::PlanSnapshot>(*after)});
@@ -128,6 +129,7 @@ bool AIChatComponent::applyEditPlanAgain(size_t index) {
     recordApplied(messages[index], result);
     juce::String text;
     if (result.ok) {
+        messages[index].planUndone = false;
         rememberApplied(messages[index], result);
         text = added;
     } else {

@@ -584,7 +584,6 @@ private:
                                     const synth::ui::TrackHeaderHost::AutomatableParameter& parameter) override;
     std::optional<synth::ui::LaneTarget>
     prepareLaneTarget(const synth::ui::TrackHeaderHost::AutomatableParameter& parameter) override;
-    // Modulators under an automation lane (MainComponentModulators.cpp).
     std::vector<synth::ui::ModulatorInfo> getModulators(const juce::String& nodeUuid,
                                                         const juce::String& paramId) override;
     std::vector<std::vector<synth::ui::ModulatorInfo>>
@@ -608,6 +607,9 @@ private:
                           const std::function<juce::AudioProcessorGraph::NodeID(float)>& makeRouting);
     void removeModulator(const synth::ui::ModulatorInfo& modulator) override;
     // A lane's modulators following it through Change parameter / Duplicate (MainComponentLaneSubtree.cpp).
+    std::vector<synth::ui::TrackHeaderHost::AutomatableParameter>
+    getModulationLaneChoices(const juce::String& attenuverterUuid) override;
+    synth::LaneId moveModulationLane(synth::LaneId lane, const synth::ui::LaneTarget& target, bool copy);
     bool retargetLaneWithAttachments(synth::LaneId lane, const synth::ui::LaneTarget& target) override;
     synth::LaneId duplicateLaneWithAttachments(synth::LaneId lane, const synth::ui::LaneTarget& target) override;
     std::vector<juce::String> shownModulatorOrder(synth::LaneId lane);
@@ -655,7 +657,6 @@ private:
     juce::String createTrackAudioNode(bool wireDirectlyToMasterBus = true);
     void refreshAssetRoots();
     juce::File assetBundleDir() const; // where "Audio/" refs live; invalid while nothing was saved
-    // ---- Asset management (import/relink/collect-clean/adopt-on-save) ----
     void promptRelinkClipAsset(synth::ClipId id);
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
     void importAudioFileToClip(synth::ClipRow row, double startBeat, const juce::File& file, double sourceBpm = 0.0);
@@ -681,7 +682,6 @@ private:
     void openDrumMachineForKit(juce::AudioProcessorGraph::NodeID kit);
     void wireDrumKitCardHooks();
 
-    // ---- File handlers, minus the dialogs ----
     bool saveToFile(const juce::File& file);
     bool openFromFile(const juce::File& file, bool append = false);
     bool loadBundleFromFile(const juce::File& bundleDir, bool asTemplate = false);

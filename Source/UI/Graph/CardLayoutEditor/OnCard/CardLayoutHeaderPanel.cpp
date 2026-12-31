@@ -1,5 +1,6 @@
 // CardLayoutHeaderPanel.cpp -- the Header panel's rows, keys and focus. docs/macros/custom-module-design.md#the-header.
 #include "CardLayoutHeaderPanel.h"
+#include "UI/Macros/MacroCardComponent/MacroFaceGeometry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/PopoverTheme.h"
 
@@ -58,8 +59,8 @@ void CardLayoutHeaderPanel::setChoices(const MacroFaceHeader& header, bool knobs
     between_.setSegmentEnabled((int)Header::Between::Knobs, knobsAvailable);
     between_.setSegmentEnabled((int)Header::Between::Wave, waveAvailable);
     const juce::String hint = !knobsAvailable && !waveAvailable ? "Needs a knob of your own, or an audio output"
-                              : !knobsAvailable                 ? "My knobs: add a knob of your own first"
-                              : !waveAvailable                  ? "Live wave: needs an audio output"
+                              : !knobsAvailable                 ? macro_face::kNoKnobReason
+                              : !waveAvailable                  ? macro_face::kNoWaveReason
                                                                 : "";
     hint_.setText(hint, juce::dontSendNotification);
     hint_.setVisible(hint.isNotEmpty());

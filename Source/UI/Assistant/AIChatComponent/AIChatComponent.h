@@ -650,6 +650,7 @@ private:
         // True once the card's Apply succeeded; saved with the history (kPlanAppliedMarker).
         bool planApplied = false;
         bool planPresetSaved = false; // the card's Save as preset ran; kept for this session only, not in history
+        bool planUndone = false;      // taken back (card Undo or Cmd+Z): a redrawn card reads Undone
         // Session-only: the patch phase as rows (replacing that many leading previewLines), and the card's Undo state.
         std::vector<PlanChangeRow> planRows;
         int planPatchLines = 0;

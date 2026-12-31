@@ -92,6 +92,7 @@ bool MainComponent::moveModulatorRouting(const synth::ui::ModulatorInfo& modulat
                                                              raw, depthOf(graph, *old), /*recordUndo=*/false);
     if (created.uid == 0)
         return false;
+    synth::ui::carryAttenuverterState(graph, old->attenuverterNodeID, created);
     const auto newAtten = uuidOf(graph.getNodeForId(created));
     if (const auto* amountLane = synth::ui::amountLaneFor(timelineDoc, modulator.attenuverterUuid))
         timelineDoc.rebindLane(amountLane->id, newAtten);
@@ -121,6 +122,7 @@ bool MainComponent::copyModulatorRouting(const synth::ui::ModulatorInfo& modulat
                                                              raw, depthOf(graph, *old), /*recordUndo=*/false);
     if (created.uid == 0)
         return false;
+    synth::ui::carryAttenuverterState(graph, old->attenuverterNodeID, created);
     const auto newAtten = uuidOf(graph.getNodeForId(created));
     if (!points.empty())
         synth::ui::writeAmountLane(timelineDoc, amountTrack, newAtten, points);
@@ -136,6 +138,8 @@ bool MainComponent::retargetLaneWithAttachments(synth::LaneId lane, const synth:
     const auto* current = timelineDoc.getLane(lane);
     if (owner == nullptr || current == nullptr)
         return false;
+    if (current->paramId == synth::ui::kAmountParamId)
+        return moveModulationLane(lane, target, /*copy=*/false).isValid();
     const LaneEnd from{current->nodeUuid, current->paramId};
     const LaneEnd to{target.nodeUuid, target.paramId};
     const auto track = owner->id;
@@ -161,6 +165,8 @@ synth::LaneId MainComponent::duplicateLaneWithAttachments(synth::LaneId lane, co
     const auto* current = timelineDoc.getLane(lane);
     if (current == nullptr)
         return {};
+    if (current->paramId == synth::ui::kAmountParamId)
+        return moveModulationLane(lane, target, /*copy=*/true);
     const LaneEnd from{current->nodeUuid, current->paramId};
     const LaneEnd to{target.nodeUuid, target.paramId};
     auto order = shownModulatorOrder(lane); // the copy shows its rows in the original's order

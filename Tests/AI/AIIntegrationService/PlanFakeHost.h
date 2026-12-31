@@ -95,6 +95,20 @@ public:
         return true;
     }
 
+    bool applyMacroHeader(const juce::String& macroId, const std::vector<juce::String>& memberUuids,
+                          const MacroFaceHeader& header) override {
+        const auto* macro = macroId.isNotEmpty()  ? macros.find(macroId)
+                            : memberUuids.empty() ? nullptr
+                                                  : macros.findByMember(memberUuids.front());
+        if (macro == nullptr || failMacroHeader)
+            return false;
+        const auto id = macro->id;
+        auto face = macro->face ? *macro->face : MacroFace();
+        face.header = header;
+        macros.setFace(id, MacroFaceRef(face));
+        return true;
+    }
+
     bool canDuplicateTracks() const override { return duplicatesTracks; }
     bool duplicateTrackSound(TrackId source, const juce::String& name) override {
         ++duplicates;
@@ -113,6 +127,7 @@ public:
     int moduleBuilds = 0;
     int quickControlApplies = 0;
     bool failQuickControls = false;
+    bool failMacroHeader = false;
     bool duplicatesTracks = false; // a second track with the same sound: offered at all
     int duplicates = 0;
     bool withoutEnvelope = false; // builds report no envelope node, as a host that could not make one would

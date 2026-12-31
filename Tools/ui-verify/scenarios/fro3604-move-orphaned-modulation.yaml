@@ -1,0 +1,52 @@
+# A modulation whose target module is deleted can be moved to another control, keeping its drawn amount curve.
+# Check 1: an LFO's drawn amount lane, its filter deleted on the canvas, reads "Missing module" and offers a new
+# control; picking the other filter's cutoff makes it that modulation again, points and all, and one Cmd+Z goes back.
+record: true
+motion: true
+save_project: fro3604-moved-modulation
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - waitForIdle: {}
+  - key: {keys: cmd+j}
+  - click: {id: "Show Timeline in the main area"}
+  - waitForIdle: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolDraw}
+  - drag: {from: modulatorBandState, fromX: 60, fromY: 12, to: modulatorBandState, toX: 400, toY: 28, steps: 20}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolSelect}
+  # The canvas back in the main area, to delete the filter the two LFOs move.
+  - click: {id: "Show Canvas in the main area"}
+  - waitForIdle: {}
+  - click: {id: window, x: 388, y: 576, instant: "a minimap click jumps the view"}
+  - waitForIdle: {}
+  - click: {id: window, x: 790, y: 198, instant: "selecting a canvas card by its title bar"}
+  - key: {keys: delete}
+  - wait: {settleMs: 800}
+  - click: {id: "Show Timeline in the main area"}
+  - wait: {settleMs: 1200}
+  - hover: {id: window, x: 700, y: 400}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: missing-module-row, before_s: 1}
+  # By keys from the row: Tab to the LFO row's name, Tab to "choose a new control", Return.
+  - click: {id: window, x: 410, y: 290}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - mark: {check: 1, name: choose-focused, before_s: 1}
+  - glide: {name: choose, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - type: {text: cutoff}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: picker-searched, before_s: 2}
+  - glide: {name: pick, do: {key: {keys: return}}}
+  - wait: {settleMs: 1500}
+  - hover: {id: window, x: 700, y: 400}
+  - expect: {id: "Sequencer, 1 lane", exists: true}           # the lane sits with its new target, no longer orphaned
+  - mark: {check: 1, name: modulation-moved, before_s: 6}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 1200}
+  - expect: {id: "Sequencer, 1 lane", exists: false}
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 1200}
+  - expect: {id: "Sequencer, 1 lane", exists: true}
