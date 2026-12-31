@@ -26,6 +26,7 @@
 #include "UI/Graph/ModuleComponent/HostedParameterAttachment.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <gtest/gtest.h>
@@ -128,6 +129,13 @@ std::vector<T*> childrenOfType(juce::Component& parent) {
         if (auto* typed = dynamic_cast<T*>(child))
             found.push_back(typed);
     return found;
+}
+
+/** The toggles of plugin parameters, not the header's own buttons. */
+int numParameterToggles(juce::Component& card) {
+    const auto toggles = childrenOfType<juce::ToggleButton>(card);
+    return (int)std::count_if(toggles.begin(), toggles.end(),
+                              [](auto* t) { return t->getComponentID().startsWith("hostedToggle:"); });
 }
 
 template <typename T>
@@ -277,7 +285,7 @@ TEST(HostedPluginCardTest, AnEmptyLayoutIsJustTheTwoButtons) {
 
     EXPECT_TRUE(childrenOfType<juce::Slider>(*card).empty());
     EXPECT_TRUE(childrenOfType<juce::ComboBox>(*card).empty());
-    EXPECT_TRUE(childrenOfType<juce::ToggleButton>(*card).empty());
+    EXPECT_EQ(numParameterToggles(*card), 0);
 
     auto* openEditor = childWithId<juce::TextButton>(*card, "openPluginEditor");
     auto* split = childWithId<synth::ui::SplitButton>(*card, "addControls");
@@ -707,7 +715,7 @@ TEST(HostedPluginCardTest, UnloadingThePluginUnbindsTheCardAndEmptiesItsBody) {
     rig.module->unloadPlugin();
 
     EXPECT_TRUE(childrenOfType<juce::Slider>(*card).empty());
-    EXPECT_TRUE(childrenOfType<juce::ToggleButton>(*card).empty());
+    EXPECT_EQ(numParameterToggles(*card), 0);
     EXPECT_NE(childWithId<juce::TextButton>(*card, "openPluginEditor"), nullptr) << "the chrome stays";
     EXPECT_NE(childWithId<synth::ui::SplitButton>(*card, "addControls"), nullptr);
     synth::test::waitUntil([&] { return (card->getHeight()) < (heightWithKnobs); });

@@ -52,7 +52,7 @@ const std::map<ModuleType, Row>& standings() {
         {ModuleType::Pluck, {later, sound}},
         {ModuleType::Mallet, {later, sound}},
         {ModuleType::MultibandCompressor, {later, sound}},
-        {ModuleType::HostedPlugin, {later, "its parameters belong to the plugin"}},
+        {ModuleType::HostedPlugin, {in, ""}},
         {ModuleType::Attenuverter, {never, "one cable's amount, not a module on the canvas"}},
         {ModuleType::MacroControl, {never, "a bank of knobs that drives other modules"}},
         {ModuleType::MacroInlet, {never, "a macro's jack"}},
@@ -77,10 +77,11 @@ const std::map<ModuleType, Row>& standings() {
 }
 
 const std::map<juce::String, std::array<int, 3>> kPinnedChannels{
-    {"Noise", {10, 11, 12}},     {"Distortion", {6, 7, 8}}, {"Delay", {7, 8, 9}},     {"Chorus", {9, 10, 11}},
-    {"Phaser", {9, 10, 11}},     {"Flanger", {9, 10, 11}},  {"Filter", {39, 40, 41}}, {"Oscillator", {31, 32, 33}},
-    {"Wavetable", {33, 34, 35}}, {"VCA", {25, 26, 27}},     {"ADSR", {16, 17, 18}},   {"Amp Env", {16, 17, 18}},
-    {"Filter Env", {16, 17, 18}}};
+    {"Noise", {10, 11, 12}},      {"Distortion", {6, 7, 8}},      {"Delay", {7, 8, 9}},
+    {"Chorus", {9, 10, 11}},      {"Phaser", {9, 10, 11}},        {"Flanger", {9, 10, 11}},
+    {"Filter", {39, 40, 41}},     {"Oscillator", {31, 32, 33}},   {"Wavetable", {33, 34, 35}},
+    {"VCA", {25, 26, 27}},        {"ADSR", {16, 17, 18}},         {"Amp Env", {16, 17, 18}},
+    {"Filter Env", {16, 17, 18}}, {"Hosted Plugin", {64, 65, 66}}};
 
 // The first of the eight Pitch channels a module has only for its snapshots.
 const std::map<juce::String, int> kPinnedPitch{
@@ -117,7 +118,8 @@ const std::map<juce::String, juce::StringArray> kPinnedParams{
     {"ADSR",
      {"bypassed", "attack", "decay", "sustain", "release", "hold", "attackCurve", "decayCurve", "releaseCurve",
       "tempoSync", "attackDiv", "holdDiv", "decayDiv", "releaseDiv", "gateThreshold", "poly", "velocity", "muted",
-      "legato"}}};
+      "legato"}},
+    {"Hosted Plugin", {"bypassed", "dualIO", "muted"}}};
 
 std::unique_ptr<ModuleBase> makeModule(const juce::String& type) {
     auto processor = synth::AIStateMapper::createModule(type);

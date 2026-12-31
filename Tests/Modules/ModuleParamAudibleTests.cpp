@@ -6,6 +6,8 @@
 // any variant's output changes. A parameter heard in no variant fails, unless it is in kSilentByDesign
 // with a reason that can be checked; an allow-list entry that some variant does hear fails as stale.
 
+#include "../StubPluginInstance.h"
+#include "../TestWait.h"
 #include "../UniqueTempDir.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/ChannelStripModule.h"
@@ -18,6 +20,7 @@
 #include "Modules/SamplerModule.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Plugin/Hosting/HostedPluginModule.h"
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
@@ -371,10 +374,40 @@ std::vector<Variant> hostedVariants(const std::string& type) {
     return v;
 }
 
+/** A hosted plugin with one knob, its volume. */
+class GainPlugin : public synth::test::StubPluginInstance {
+public:
+    GainPlugin()
+        : StubPluginInstance(2, 2, "Gain", 1, "VST3", {{"gain", "Gain", 0.5f}}) {}
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override {
+        buffer.applyGain(getParameters()[0]->getValue());
+    }
+};
+
+void loadGainPlugin(synth::HostedPluginModule& module) {
+    static synth::test::StubBackend backend([] { return std::make_unique<GainPlugin>(); });
+    synth::PluginIdentity identity;
+    identity.format = "VST3";
+    identity.name = "Gain";
+    identity.uid = 1;
+    module.loadPlugin(identity, backend);
+    ASSERT_TRUE(synth::test::waitUntil([&] { return module.hasInstance(); }));
+}
+
 /** Two snapshots in opposite corners of the map, so moving the ring along any axis blends towards one. */
 void storeTwoSnapshots(juce::AudioProcessor& m) {
     auto* snapshots = synth::snapshotsOf(&m);
     set(m, "snap3D", 1);
+    if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(&m)) {
+        loadGainPlugin(*hosted);
+        auto low = snapshots->capture("Low"), high = low;
+        low.position = {0.0f, 0.0f, 0.0f};
+        high.position = {1.0f, 1.0f, 1.0f};
+        low.plugin.set("gain", 0.2f);
+        high.plugin.set("gain", 0.8f);
+        snapshots->setList({low, high});
+        return;
+    }
     const size_t n = snapshots->params().size();
     snapshots->setList({{"Low", 0, {0.0f, 0.0f, 0.0f}, std::vector<float>(n, 0.2f)},
                         {"High", 1, {1.0f, 1.0f, 1.0f}, std::vector<float>(n, 0.8f)}});
