@@ -262,8 +262,9 @@ block, so a cable on a macro's ring is one block late, by the same amount with a
 and MIDI are not late. The first block after `prepareToPlay` has no modulation yet.
 
 `linkMacroSnapshots` ties maps to members on the message thread, from the nodes alone, whenever the timeline is
-published. The latch goes over with the timeline's snapshot; a member's table through its own `LockFreeHandoff`. No
-new way across threads.
+published and on the graph's own change broadcast: a paste or a regrouping on the canvas publishes no timeline, so
+`syncMacroSnapshots` sends that broadcast when it changed anything. The latch goes over through an `EpochExchange`,
+as the timeline does, and each member's table through its own `LockFreeHandoff`.
 
 ### A hosted plugin as a member
 

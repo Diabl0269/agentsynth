@@ -156,6 +156,8 @@ bool syncMacroSnapshots(juce::AudioProcessorGraph& graph, MacroSet& macros) {
     }
     if (changed || !nodes.empty())
         linkMacroSnapshots(graph);
+    if (changed)
+        graph.sendChangeMessage(); // macros alone may have changed, which no node or cable tells the engine
     return changed;
 }
 

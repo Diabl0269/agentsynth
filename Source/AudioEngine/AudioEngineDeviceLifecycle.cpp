@@ -230,6 +230,7 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
     if (source == &mainProcessorGraph) {
         heardVoiceNodes_.reset();
         trackWorkers_->graphChanged(mainProcessorGraph);
+        refreshMacroSnapshots(); // a paste or a new map on the canvas reaches no publishTimeline()
         refreshSidechainKeys();
         refreshNormalling();
         refreshMidiWiring();

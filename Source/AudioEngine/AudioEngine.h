@@ -224,7 +224,8 @@ public:
     // is the one call a UI should make. See the .cpp definitions for the recount/mask-publish
     // ordering argument.
     void refreshSoloGate();
-    /** Ties the macros' snapshot maps to their members; beside refreshSoloGate wherever the graph is replaced. */
+    /** Ties the macros' snapshot maps to their members; beside refreshSoloGate and on the graph's
+     *  change broadcast, so an edit in an undo record needs no call of its own. */
     void refreshMacroSnapshots();
     bool setChannelStripSoloed(juce::AudioProcessorGraph::NodeID node, bool soloed);
     int getSoloedStripCount() const noexcept { return soloedStripCount_.load(std::memory_order_relaxed); }

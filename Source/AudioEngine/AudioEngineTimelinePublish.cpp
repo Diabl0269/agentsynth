@@ -203,7 +203,8 @@ void AudioEngine::refreshSoloGate() {
 // change (a plain cable drag or unplug never reaches publishTimeline).
 void AudioEngine::refreshSidechainKeys() { synth::publishSidechainConnections(mainProcessorGraph); }
 
-// Runs where refreshSoloGate() does. A project without a macro that has snapshots publishes nothing after the first
+// Runs where refreshSoloGate() does, and on the graph's own change broadcast: a paste, a new map or a regrouping on the
+// canvas reaches no publishTimeline(). A project without a macro that has snapshots publishes nothing after the first
 // time.
 void AudioEngine::refreshMacroSnapshots() {
     auto latch = synth::linkMacroSnapshots(mainProcessorGraph);
