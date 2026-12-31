@@ -41,7 +41,7 @@ void MainComponentMidiImport::prompt(MainComponent& mc) {
             return;
         // Where and onto what are read once the file is picked, as a paste reads them when it runs.
         const auto& transport = self->audioEngine.getTransport();
-        const double playhead = transport.getPositionSnapshot().ppq;
+        const double playhead = transport.getDisplaySnapshot().ppq;
         const double startBeat =
             self->timelinePanel.getViewState().snapBeat(playhead, synth::ui::beatsPerBarFor(&transport));
         const auto selected = self->timelinePanel.getSelectedTrackId();

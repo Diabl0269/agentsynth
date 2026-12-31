@@ -57,8 +57,7 @@ TimelineViewFit& TimelinePanelComponent::viewFit() {
         case ViewFitKind::Loop:
             if (transport_ == nullptr)
                 return std::nullopt;
-            return BeatSpan{transport_->getPositionSnapshot().loopStartPpq,
-                            transport_->getPositionSnapshot().loopEndPpq};
+            return BeatSpan{transport_->getDisplaySnapshot().loopStartPpq, transport_->getDisplaySnapshot().loopEndPpq};
         case ViewFitKind::Previous:
             break;
         }
@@ -69,7 +68,7 @@ TimelineViewFit& TimelinePanelComponent::viewFit() {
         synth::ConstantTempoMap tempo;
         if (transport_ != nullptr) {
             const double bpm = transport_->getTempoMap().bpmAtBeat(beat);
-            if (const auto snap = transport_->getPositionSnapshot(); snap.sampleRate > 0.0)
+            if (const auto snap = transport_->getDisplaySnapshot(); snap.sampleRate > 0.0)
                 tempo = {bpm, snap.sampleRate};
         }
         viewState_.maxPixelsPerBeat = timelineMaxPixelsPerBeat(tempo, beat);

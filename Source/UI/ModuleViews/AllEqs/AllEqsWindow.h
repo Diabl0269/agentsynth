@@ -22,6 +22,9 @@ public:
     /** Hands a key nothing in the window used to the app. */
     std::function<bool(const juce::KeyPress&)> onAppShortcut;
 
+    /** Runs as a close by the user begins, before the fade; not when the host deletes the window. */
+    std::function<void()> onClosing;
+
     /** Fades out, then deletes itself. With the keys in it, they go back to where they were when it was made. */
     void closeButtonPressed() override;
     bool isClosing() const;

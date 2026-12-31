@@ -688,7 +688,7 @@ std::optional<std::pair<double, double>> TimelineClipLaneArea::locatorSpanForDou
     if (!enabled)
         return std::nullopt;
 
-    const auto snap = transport_->getPositionSnapshot();
+    const auto snap = transport_->getDisplaySnapshot();
     // A degenerate span (end <= start) is also what "no locators set yet" looks like — either way
     // there is nothing to span, so the one-bar default stands.
     if (!(snap.loopEndPpq > snap.loopStartPpq))

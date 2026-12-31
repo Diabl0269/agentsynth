@@ -1,0 +1,76 @@
+# Scan song in the EQ window with the keyboard alone, on the song of eq-scan-mouse.
+#
+# What a user does: opens the Bass EQ, walks back to Scan song and presses Return, then Tabs from the rows to the
+# Kick's count and opens it with Return. Walks the places with the arrows and goes to one with Return, steps on with
+# Right and back with Left, plays and stops with Space. Escape closes only the places, a second one the window.
+motion: true
+record: true
+save_project: eq-scan-keys
+skip_reopen_check: "a scan and its counts are never saved"
+pop_check: {undo: false}   # its undo and redo are clicks in the main window, which would close the popover
+steps:
+  - copyFixture: {name: eq-scan-song.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-scan-song.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+j}                                   # setup: the transport shows that Space played
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - key: {keys: tab, target: allEqsListButton}
+  - expect: {id: eqSpectrum, hasFocus: true}
+  - key: {keys: tab}
+  - expect: {id: eqScan, hasFocus: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: scan-song-focused}
+  - key: {keys: return}
+  - expect: {id: eqScan, scan: done, within_ms: 60000}
+  - key: {keys: tab}
+  - expect: {id: eqSuggest, hasFocus: true}
+  - key: {keys: tab}
+  - expect: {id: "allEqsFilter > ", hasFocus: true}
+  - key: {keys: tab}
+  - expect: {id: allEqsRows, hasFocus: true}
+  - key: {keys: home}
+  - key: {keys: down}
+  - key: {keys: tab}
+  - expect: {id: "eqClashCount:Kick", hasFocus: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: count-focused}
+  - glide: {name: opens-with-return, frames: 14, do: {key: {keys: return}}}
+  - expect: {id: eqClashPlaces, focused: 1, current: 0, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: first-place-focused}
+  - key: {keys: down}
+  - expect: {id: eqClashPlaces, focused: 2, current: 0}
+  - key: {keys: end}
+  - expect: {id: eqClashPlaces, focused: 11}
+  - key: {keys: up}
+  - expect: {id: eqClashPlaces, focused: 10}
+  - key: {keys: home}
+  - expect: {id: eqClashPlaces, focused: 1, scrollY: 0}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: eqClashPlaces, focused: 2, current: 2, within_ms: 1500}
+  - glide: {name: steps-with-right, frames: 12, do: {key: {keys: right}}}
+  - expect: {id: eqClashPlaces, focused: 3, current: 3, within_ms: 1500}
+  - key: {keys: left}
+  - expect: {id: eqClashPlaces, focused: 2, current: 2, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: stepped-there-and-back}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 2000}
+  - expect: {id: eqClashPlaces, current: 2}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: space-plays-the-loop}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 2000}
+  - expect: {id: eqClashPlaces, exists: true}
+  - glide: {name: escape-closes-the-places, frames: 12, do: {key: {keys: escape}}}
+  - expect: {id: eqClashPlaces, exists: false, within_ms: 1500}
+  - expect: {id: "eqClashCount:Kick", hasFocus: true, within_ms: 1500}
+  - expect: {id: eqWindowCurve, exists: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 6, name: back-on-the-count}
+  - key: {keys: escape}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}

@@ -9,7 +9,7 @@
 82 Source/AI/AIStateMapper/AIStateMapper.h
 29 Source/AI/PatchDiff.h
 6 Source/AI/RemoteProvider.h
-49 Source/AppUndoManager.h
+42 Source/AppUndoManager.h
 21 Source/MacroSet.h
 82 Source/Mixer/ChannelFlows/ChannelFlows.h
 21 Source/Mixer/MixerModel/MixerModel.h

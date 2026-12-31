@@ -17,6 +17,7 @@
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCompare/EQCardTicks.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 
 namespace {
 
@@ -62,6 +63,11 @@ void CanvasCardKeyboard::setEqCompareSource(std::unique_ptr<synth::ui::EqCompare
             card->resized();
 }
 
+void CanvasCardKeyboard::setEqClashScan(std::unique_ptr<synth::ui::EqClashScan> scan) {
+    allEqs_->close(); // it listens to the old one
+    eqClashScan_ = std::move(scan);
+}
+
 void CanvasCardKeyboard::graphSettled() {
     std::vector<juce::String> alive;
     for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
@@ -71,6 +77,8 @@ void CanvasCardKeyboard::graphSettled() {
 }
 
 void CanvasCardKeyboard::closeForAnotherProject() {
+    if (eqClashScan_ != nullptr)
+        eqClashScan_->closeForAnotherProject();
     allEqs_->close();
     eqCardTicks_->clear();
 }

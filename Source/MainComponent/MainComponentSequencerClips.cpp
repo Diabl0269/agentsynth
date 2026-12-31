@@ -154,7 +154,7 @@ void MainComponentSequencerClips::putInSong(MainComponent& mc, NodeID sequencer,
         return refuse("the song has no room for another track");
     const double wanted = place.has_value()
                               ? place->startBeat
-                              : mc.timelinePanel.getViewState().snapBeat(transport.getPositionSnapshot().ppq,
+                              : mc.timelinePanel.getViewState().snapBeat(transport.getDisplaySnapshot().ppq,
                                                                          synth::ui::beatsPerBarFor(&transport));
     const double startBeat = synth::freeStartAfter(track != nullptr ? track->clips : std::vector<synth::Clip>{},
                                                    std::max(0.0, wanted), drawn.clip.lengthBeats);

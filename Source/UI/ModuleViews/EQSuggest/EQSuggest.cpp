@@ -142,6 +142,11 @@ void EQSuggest::eqCurveChanged() {
     noteBlocked();
 }
 
+void EQSuggest::setScanning(bool scanning) {
+    model_.setScanning(scanning);
+    noteBlocked();
+}
+
 void EQSuggest::noteBlocked() {
     const auto why = model_.blockedBy();
     if (!controls_.button.setBlocked(why ? suggestNoteText(*why) : juce::String()))

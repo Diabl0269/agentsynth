@@ -2,6 +2,7 @@
 // (docs/development/test-mode.md#audio-device): rate, block size and latency changes, a restart, and `require`.
 
 #include "../App/MainComponent/MainComponentTestFixture.h"
+#include "../TestEnv.h"
 #include "../TestWait.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/SilentAudioDevice.h"
@@ -16,19 +17,11 @@ using synth::testmode::StepResult;
 
 namespace {
 
-#ifdef _WIN32
-void setEnv(const char* name, const char* value) { _putenv_s(name, value); }
-void clearEnv(const char* name) { _putenv_s(name, ""); }
-#else
-void setEnv(const char* name, const char* value) { setenv(name, value, 1); }
-void clearEnv(const char* name) { unsetenv(name); }
-#endif
-
 class AudioDeviceTest : public MainComponentTest {
 protected:
     void SetUp() override {
         MainComponentTest::SetUp();
-        setEnv(synth::kNoAudioDeviceEnvVar, "1");
+        synth::test::setEnv(synth::kNoAudioDeviceEnvVar, "1");
         mc_ = std::make_unique<MainComponent>(std::make_unique<MockProvider>());
         mc_->setSize(1400, 900);
         window_ = std::make_unique<juce::DocumentWindow>("test", juce::Colours::black, 0, false);
@@ -37,7 +30,7 @@ protected:
     void TearDown() override {
         window_.reset();
         mc_.reset();
-        clearEnv(synth::kNoAudioDeviceEnvVar);
+        synth::test::clearEnv(synth::kNoAudioDeviceEnvVar);
         MainComponentTest::TearDown();
     }
     bool show() {

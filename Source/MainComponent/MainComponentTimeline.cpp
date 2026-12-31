@@ -568,7 +568,7 @@ double MainComponentAudioImport::audioFileLengthInBeats(const MainComponent& mc,
         return 0.0;
 
     const double seconds = (double)reader->lengthInSamples / reader->sampleRate;
-    const auto snap = mc.audioEngine.getTransport().getPositionSnapshot();
+    const auto snap = mc.audioEngine.getTransport().getDisplaySnapshot();
     const double bpm = sourceBpm > 0.0 ? sourceBpm : snap.bpm > 0.0 ? snap.bpm : 120.0;
     return seconds * bpm / 60.0;
 }

@@ -528,7 +528,7 @@ bool AutomationLaneEditor::canPastePoints() const {
 }
 
 bool AutomationLaneEditor::pasteAtPlayhead() {
-    const double beat = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
+    const double beat = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : 0.0;
     return pasteAtBeat(beat);
 }
 

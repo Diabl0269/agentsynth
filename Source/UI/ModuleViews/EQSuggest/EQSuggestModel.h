@@ -18,7 +18,7 @@ class EQSuggestModel {
 public:
     using State = EQSuggestState;
     /** Why nothing was suggested, or can be. */
-    enum class Note { SitsWell, Full, Frozen, Muted, Bypassed, OtherWindow };
+    enum class Note { SitsWell, Full, Frozen, Muted, Bypassed, OtherWindow, Scanning };
 
     /** One suggested band. Its slot is the one Apply gives it; -1 while there is no room for it. */
     struct Offer {
@@ -41,6 +41,8 @@ public:
     bool isListening() const noexcept { return state_ == State::Waiting || state_ == State::Listening; }
     double heardSeconds() const noexcept { return measure_.heardSeconds(); }
 
+    /** True while the song is scanned: it plays too fast to listen to. */
+    void setScanning(bool scanning) { scanning_ = scanning; }
     /** What stops a suggestion now, if anything does. */
     std::optional<Note> blockedBy() const;
     /** Ends any suggestion and any solo, then listens until enough has sounded. */
@@ -102,6 +104,7 @@ private:
     float amount_ = 1.0f;
     bool after_ = true;
     bool applying_ = false;
+    bool scanning_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQSuggestModel)
 };

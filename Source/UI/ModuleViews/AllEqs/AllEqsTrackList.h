@@ -5,12 +5,14 @@
 #include "EqTrackListHost.h"
 #include "EqTrackListRow.h"
 #include "UI/Layout/SidePane/SidePane.h"
+#include "UI/ModuleViews/EQScan/EqScanView.h"
 #include <memory>
 #include <optional>
 #include <vector>
 
 namespace synth::ui {
 
+class EqScanResultLine;
 class KeyedRows;
 class SearchPillField;
 
@@ -37,6 +39,16 @@ public:
     void letGo();
     /** The boxes show and change the ticks of `model`; null: no boxes. It must outlive this or be replaced first. */
     void followCompare(EQCompareModel* model);
+
+    /** The counts on the rows and the lines at the foot. */
+    void showScan(const EqScanListLook& scan);
+    /** The channels that can be compared with the edited one now, buses and folders aside. */
+    std::vector<synth::CompareRow> comparableTracks() const;
+    /** A row's count was pressed; its strip. */
+    std::function<void(const juce::String& strip)> onShowPlaces;
+    /** The count on the row of `strip`; null while there is none to press. */
+    EqClashCount* findCount(const juce::String& strip) const;
+    EqScanResultLine& getScanResult() noexcept { return *scanResult_; }
 
     /** The rows of the last refresh(), filter or not: after a removal still the order from before it. */
     const EqDirectory& getDirectory() const noexcept { return directory_; }
@@ -80,6 +92,8 @@ private:
     EqTrackListRow* rowUnderCursor() const;
     void setTicked(const EqTrackListRow& row, bool ticked);
     void toggleTick(const juce::String& key);
+    bool countKeyPressed(const juce::KeyPress& key);
+    bool countHasFocus() const;
 
     void later(std::function<void(EqTrackListHost&)> action);
 
@@ -92,6 +106,8 @@ private:
     std::unique_ptr<EqTrackListRow> playing_;
     std::unique_ptr<KeyedRows> content_;
     juce::Viewport viewport_;
+    std::unique_ptr<EqScanResultLine> scanResult_;
+    EqScanListLook scan_;
     juce::String cursor_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AllEqsTrackList)

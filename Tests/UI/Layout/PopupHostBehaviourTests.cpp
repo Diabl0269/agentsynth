@@ -8,6 +8,7 @@
 #include "../../TestWait.h"
 #include "../ModuleViews/AllEqs/FakeEqListProject.h"
 #include "../ModuleViews/EQCompare/FakeEqCompareSource.h"
+#include "../ModuleViews/EQScan/ClashPlacesPopoverFixture.h"
 #include "AudioEngine/AudioEngine.h"
 #include "NativeWindowTestGuard.h"
 #include "PopoverRegistry.h"
@@ -161,6 +162,7 @@ std::vector<ContentEntry> contentEntries() {
         {"EqEditPopover", [] { return synth::test::makeEqEditPopover(); }, nullptr},
         {"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, nullptr},
         {"EQComparePopover", [] { return synth::test::makeComparePopover(); }, nullptr},
+        {"EqClashPlacesPopover", [] { return synth::test::makeClashPlacesPopover(); }, nullptr},
         {"DrumIdeasPanel", [] { return std::make_unique<DrumIdeasPanel>([] { return DrumIdeasContext{}; }); }, nullptr},
         {"DrawShapeFlyout",
          [] { return std::make_unique<DrawShapeFlyout>(DrawShape::Free, DrawShapeFlyout::HintFn{}, [](DrawShape) {}); },
@@ -874,6 +876,26 @@ TEST_F(PopupHostBehaviour, APopoverAskedToOpenAboveDoesAndTheDefaultKeepsItsSide
                   PopoverSlot::Result::Opened);
         const auto shown = slot.content()->getScreenBounds();
         EXPECT_EQ(shown.getBottom() <= button.getY(), above) << shown.toString();
+        slot.close();
+        expectGone(slot);
+    }
+}
+
+TEST_F(PopupHostBehaviour, APopoverAskedToOpenAtTheRightDoesWhereItFits) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen = primaryScreen();
+    for (const bool room : {true, false}) {
+        SCOPED_TRACE(room ? "room" : "no room");
+        const juce::Rectangle<int> button(room ? screen.getX() + 40 : screen.getRight() - 40, screen.getCentreY(), 26,
+                                          17);
+        PopoverOptions options;
+        options.preferRight = true;
+        PopoverSlot slot;
+        ASSERT_EQ(slot.open([] { return std::make_unique<FixedContent>(); }, button, &app, options),
+                  PopoverSlot::Result::Opened);
+        const auto shown = slot.content()->getScreenBounds();
+        EXPECT_EQ(shown.getX() >= button.getRight(), room) << shown.toString();
+        EXPECT_TRUE(screen.contains(shown)) << shown.toString();
         slot.close();
         expectGone(slot);
     }
