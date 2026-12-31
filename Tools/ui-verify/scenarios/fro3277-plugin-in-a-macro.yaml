@@ -1,0 +1,396 @@
+# A hosted plugin (Apple's AUDelay) and a Filter inside one folded macro: the macro's snapshots hold both, the ring moves
+# both, undo and a reopened project give the same values, and a macro with a single snapshot keeps it through a reopen.
+motion: true
+record: true
+save_project: FRO3277 plugin in a macro
+pop_check: {ignore: [statusBarStrip], undo: false}      # undo is a step of its own here
+settings:
+  pluginScanList: '<KNOWNPLUGINS><PLUGIN name="AUDelay" descriptiveName="AUDelay" format="AudioUnit" category="Effect" manufacturer="Apple" version="1" file="AudioUnit:Effects/aufx,dely,appl" uniqueId="0" isInstrument="0" numInputs="2" numOutputs="2" isShell="0" hasARA="0" uid="0"/></KNOWNPLUGINS>'
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/macro-snapshots-audelay.agsproj"}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 10000}
+  - wait: {settleMs: 1500}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  # Snapshot 1. A folded macro leaves a plugin off its card, so the plugin's knobs are read and turned with the macro open.
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - drag: {from: "hostedKnob:3", to: "hostedKnob:3", toY: 60}
+  - wait: {settleMs: 300}
+  - remember: {id: "card:Filter > Cutoff", as: one-cutoff}
+  - remember: {id: "hostedKnob:0", as: one-a}
+  - remember: {id: "hostedKnob:2", as: one-b}
+  - remember: {id: "hostedKnob:3", as: one-c}
+  - screenshot: {id: screen, name: open-macro}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 700}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  # Snapshot 2: the Filter's Cutoff and two of the plugin's knobs.
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - drag: {from: "card:Filter > Cutoff", to: "card:Filter > Cutoff", toY: 110}
+  - wait: {settleMs: 300}
+  - drag: {from: "hostedKnob:0", to: "hostedKnob:0", toY: 100}
+  - wait: {settleMs: 300}
+  - drag: {from: "hostedKnob:2", to: "hostedKnob:2", toY: -30}
+  - wait: {settleMs: 300}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: one-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {differsFrom: one-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {differsFrom: one-b}}
+  - remember: {id: "card:Filter > Cutoff", field: text, as: two-cutoff-text}
+  - remember: {id: "hostedKnob:0", field: text, as: two-a-text}
+  - remember: {id: "hostedKnob:2", field: text, as: two-b-text}
+  - remember: {id: "hostedKnob:3", field: text, as: two-c-text}
+  - remember: {id: "card:Filter > Cutoff", as: two-cutoff}
+  - remember: {id: "hostedKnob:0", as: two-a}
+  - remember: {id: "hostedKnob:2", as: two-b}
+  - remember: {id: "hostedKnob:3", as: two-c}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 700}
+  - screenshot: {id: screen, name: two-saved}
+  # Undo takes the second away and redo brings it back; the knobs stay where they are.
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 700}
+  - expect: {id: "snapshotsPanel > morphDot1", exists: false}
+  - screenshot: {id: screen, name: undone}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 700}
+  - expect: {id: "snapshotsPanel > morphDot1", showing: true}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", text: {remembered: two-cutoff-text}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", text: {remembered: two-a-text}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", text: {remembered: two-b-text}}
+  - getState: {id: "hostedKnob:3"}
+  - expect: {id: "hostedKnob:3", text: {remembered: two-c-text}}
+  - screenshot: {id: screen, name: ring-on-second}
+  - mark: {check: 1, name: ring-on-second, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  # The dots are 0.6 apart and Shift and an arrow move the ring 0.1, so six presses land it on the first.
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - click: {id: snapshotsPanel, x: 60, y: 24}
+  - wait: {settleMs: 300}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: tab}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsPanel > morphCursor", hasFocus: true}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - wait: {settleMs: 700}
+  - screenshot: {id: screen, name: ring-on-first-folded}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {remembered: one-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {remembered: one-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {remembered: one-b}}
+  - getState: {id: "hostedKnob:3"}
+  - expect: {id: "hostedKnob:3", value: {remembered: one-c}}
+  - screenshot: {id: screen, name: ring-on-first}
+  - mark: {check: 1, name: ring-on-first, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > morphStripX"}
+  - wait: {settleMs: 700}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: one-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {differsFrom: one-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {differsFrom: one-b}}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: two-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {differsFrom: two-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {differsFrom: two-b}}
+  - screenshot: {id: screen, name: ring-half-way}
+  - mark: {check: 1, name: ring-half-way, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  # A ring move undone puts both modules back. (Folding is an undo step too, so the undo comes straight after the move.)
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - remember: {id: "card:Filter > Cutoff", as: saved-cutoff}
+  - remember: {id: "hostedKnob:0", as: saved-a}
+  - remember: {id: "hostedKnob:2", as: saved-b}
+  - remember: {id: "hostedKnob:3", as: saved-c}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - remember: {id: "macroCard:Growl > Cutoff", as: half-way}
+  - drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot1"}
+  - wait: {settleMs: 700}
+  - expect: {id: "macroCard:Growl > Cutoff", value: {differsFrom: half-way}}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 700}
+  - screenshot: {id: screen, name: ring-move-undone}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {remembered: saved-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {remembered: saved-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {remembered: saved-b}}
+  - getState: {id: "hostedKnob:3"}
+  - expect: {id: "hostedKnob:3", value: {remembered: saved-c}}
+  - mark: {check: 1, name: ring-move-undone, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  # Saved, opened again: the same values, and the ring still moves both.
+  - saveProject: {path: "${OUT}/two.agsproj"}
+  - openProject: {path: "${OUT}/two.agsproj"}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 10000}
+  - wait: {ms: 6500}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {remembered: saved-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {remembered: saved-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {remembered: saved-b}}
+  - getState: {id: "hostedKnob:3"}
+  - expect: {id: "hostedKnob:3", value: {remembered: saved-c}}
+  - screenshot: {id: screen, name: reopened}
+  - mark: {check: 2, name: reopened, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  - saveProject: {path: "${OUT}/two-again.agsproj"}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot1"}
+  - wait: {settleMs: 700}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: saved-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {differsFrom: saved-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {differsFrom: saved-b}}
+  - screenshot: {id: screen, name: reopened-ring-on-second}
+  - mark: {check: 2, name: reopened-ring-on-second, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}
+  - wait: {settleMs: 700}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: saved-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {differsFrom: saved-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {differsFrom: saved-b}}
+  - screenshot: {id: screen, name: reopened-ring-on-first}
+  - mark: {check: 2, name: reopened-ring-on-first, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  # One snapshot only: the knobs are turned away from it, saved and opened; six seconds later it still has its values.
+  - saveProject: {path: "${OUT}/moved.agsproj"}
+  - openProject: {path: "${FIXTURES}/macro-snapshots-audelay.agsproj"}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 10000}
+  - wait: {settleMs: 1500}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - drag: {from: "hostedKnob:3", to: "hostedKnob:3", toY: 60}
+  - wait: {settleMs: 300}
+  - remember: {id: "card:Filter > Cutoff", as: lone-cutoff}
+  - remember: {id: "hostedKnob:0", as: lone-a}
+  - remember: {id: "hostedKnob:2", as: lone-b}
+  - remember: {id: "hostedKnob:3", as: lone-c}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 700}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - drag: {from: "card:Filter > Cutoff", to: "card:Filter > Cutoff", toY: 110}
+  - wait: {settleMs: 300}
+  - drag: {from: "hostedKnob:0", to: "hostedKnob:0", toY: 100}
+  - wait: {settleMs: 300}
+  - drag: {from: "hostedKnob:2", to: "hostedKnob:2", toY: -30}
+  - wait: {settleMs: 300}
+  - remember: {id: "card:Filter > Cutoff", as: away-cutoff}
+  - remember: {id: "hostedKnob:0", as: away-a}
+  - remember: {id: "hostedKnob:2", as: away-b}
+  - remember: {id: "hostedKnob:3", as: away-c}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {differsFrom: lone-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {differsFrom: lone-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {differsFrom: lone-b}}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  - saveProject: {path: "${OUT}/one.agsproj"}
+  - openProject: {path: "${OUT}/one.agsproj"}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 10000}
+  - wait: {ms: 6500}
+  - saveProject: {path: "${OUT}/one-again.agsproj"}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {remembered: away-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {remembered: away-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {remembered: away-b}}
+  - getState: {id: "hostedKnob:3"}
+  - expect: {id: "hostedKnob:3", value: {remembered: away-c}}
+  - drag: {from: "hostedKnob:3", to: "hostedKnob:3", toY: 90}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Filter", x: 60, y: 12}
+  - wait: {settleMs: 200}
+  - key: {keys: "cmd+alt+g"}
+  - wait: {settleMs: 900}
+  - expect: {id: "macroCard:Growl", exists: true, within_ms: 3000}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 700}
+  - click: {id: snapshotsPanel, x: 60, y: 24}
+  - wait: {settleMs: 300}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: tab}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsPanel > morphCursor", hasFocus: true}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - key: {keys: shift+left}
+  - wait: {settleMs: 250}
+  - wait: {settleMs: 700}
+  - screenshot: {id: screen, name: lone-is-first}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "hostedKnob:0", exists: true, within_ms: 3000}
+  - getState: {id: "card:Filter > Cutoff"}
+  - expect: {id: "card:Filter > Cutoff", value: {remembered: lone-cutoff}}
+  - getState: {id: "hostedKnob:0"}
+  - expect: {id: "hostedKnob:0", value: {remembered: lone-a}}
+  - getState: {id: "hostedKnob:2"}
+  - expect: {id: "hostedKnob:2", value: {remembered: lone-b}}
+  - getState: {id: "hostedKnob:3"}
+  - expect: {id: "hostedKnob:3", value: {remembered: lone-c}}
+  - screenshot: {id: screen, name: lone-kept}
+  - mark: {check: 3, name: lone-kept, before_s: 4}
