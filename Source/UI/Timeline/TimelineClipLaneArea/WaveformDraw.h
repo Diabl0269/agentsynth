@@ -11,10 +11,14 @@
 namespace synth::ui {
 
 // Three inks: the peak shape, the denser RMS core inside it, and the single shape of data without RMS; and how tall a
-// sample is drawn (a boosted clip bends what goes over full scale, everything else draws at its own height).
+// sample is drawn (a boosted clip bends what goes over full scale, everything else draws at its own height). With a
+// `tint` the peak shape alone is drawn, filled with it.
 struct WaveformInk {
     juce::Colour outline, body, flat;
     WaveformLevel level{};
+    const juce::FillType* tint = nullptr;
+
+    void applyTo(juce::Graphics& g, juce::Colour colour, float alpha = 1.0f) const;
 };
 
 // The smallest contrast between the peak shape and the clip it is drawn on.
@@ -25,11 +29,11 @@ inline constexpr float kWaveformCoreStep = 1.25f;
 // The inks for a waveform drawn on `clipOnLane`, the clip's colour as it shows (its fill over the lane background).
 WaveformInk waveformInkFor(juce::Colour clipOnLane);
 
-// The smallest contrast the over-level tint keeps against both the clip and the wave below it.
+// The smallest contrast the over-level ink keeps against both the clip and the wave below it.
 inline constexpr float kOverLevelMinContrast = 1.5f;
-// The tint of what plays above full scale: the theme's `warning`, moved lighter or darker until it stands apart from
+// The ink of what plays above full scale: the theme's `error` red, moved darker or lighter until it stands apart from
 // the clip and from `wave`, the peak shape's ink.
-juce::Colour overLevelInkFor(juce::Colour warning, juce::Colour clipOnLane, juce::Colour wave);
+juce::Colour overLevelInkFor(juce::Colour error, juce::Colour clipOnLane, juce::Colour wave);
 
 // Column i is at pixel bounds.x + firstColumn + i; `columns` are (min,max), `bodies` one RMS per column or empty.
 void fillWaveformColumns(juce::Graphics& g, juce::Rectangle<int> bounds, int firstColumn,

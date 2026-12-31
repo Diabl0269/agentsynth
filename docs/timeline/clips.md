@@ -614,12 +614,21 @@ A clip whose gain takes its peaks above full scale (0 dBFS) does not draw a flat
   peak just reaches the edge, nothing leaves the clip and a louder part always draws taller. The knee is found from how far
   over the loudest peak goes, so the shape moves smoothly while the gain is dragged and does not jump at 0 dB. A logarithm
   keeps parts apart even at +36 dB, where a soft clip curve would draw them all at the edge.
-- What plays above full scale is drawn in the theme's warning colour (`overLevelInkFor`), moved away from the clip and
-  the wave until it stands apart from both. The tint says "over full scale here": the clip's own level, before the
-  track's fader and effects, so it is not a clipping light.
+- What plays above full scale is drawn in the theme's `error` red (`overLevelInkFor`), moved away from the clip and the
+  wave until it stands apart from both, strongest at the clip's edge.
+- Over the same stretches the clip's own outline turns red at the top and bottom, as thin as it was (`paintLoudEdge`,
+  `ClipLoudMark.h`). Hot spots close together light one stretch, its ends die away, and it grows in over the first
+  decibel past full scale, so nothing steps while the volume is dragged.
+- **The fades count.** The level is the clip's gain times its fades, bent or straight, raised by a crossfade
+  (`ClipFadeGainHandles::asPlayed`, `ClipLevelAlong`), so a part a fade brings under full scale is not marked. The
+  wave's height stays the gain's alone: the fade's shade shows the rest.
+
+The mark says "over full scale here": the clip's own level, before the track's fader and effects, so it is not a
+clipping light.
 
 It is the drawing only; the sound is untouched. The lane, the audio clip editor and the undo glide share it
-(`TimelineClipLaneBoostedWaveTests.cpp`).
+(`TimelineClipLaneBoostedWaveTests.cpp`, `TimelineClipLaneLoudMarkTests.cpp`); `DrawnLevelMatchesPlaybackTests.cpp`
+holds the level the mark reads to the one the engine plays.
 
 **Under a tempo change** an unwarped clip plays its file in real time, so the file does not run evenly across the
 clip: each pixel column is mapped to a beat and then to file seconds (`WaveformTime`), for the peaks, the exact sample

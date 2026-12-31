@@ -70,11 +70,14 @@ struct BoostBed : ClipLaneFixture {
         lane.refreshFromDoc();
         return paintOf(lane);
     }
-    // The drawn height of the wave a quarter and three quarters of the way along the clip.
+    // The drawn height of the wave alone, without the clip's lit edge, a quarter and three quarters of the way along.
     std::pair<int, int> heights() {
+        withWave(true);
         const auto rect = lane.getClipRect(clip);
-        const auto bare = withWave(false);
-        const auto full = withWave(true);
+        const juce::Image bare(juce::Image::ARGB, lane.getWidth(), lane.getHeight(), true, juce::SoftwareImageType());
+        const auto full = bare.createCopy();
+        juce::Graphics g(full);
+        lane.paintWaveformFor(g, *doc.getClip(clip), rect, juce::Colours::darkblue);
         return {changedRows(bare, full, rect.getX() + rect.getWidth() / 4),
                 changedRows(bare, full, rect.getX() + rect.getWidth() * 3 / 4)};
     }
@@ -141,26 +144,25 @@ TEST(BoostedWave, TwoPeaksOfDifferentLoudnessDrawAtDifferentHeightsInTheSmallest
 
 TEST(BoostedWave, WhatPlaysAboveFullScaleIsTintedAndNothingElseIs) {
     BoostBed bed;
-    const auto tintedRows = [&](double db, float along) {
+    const auto redRows = [&](double db, float along) {
+        bed.doc.setTrackColour(bed.doc.getTracks().front().id, 0xff7FD962); // green: no shade of it is red
         bed.doc.setClipGainDb(bed.clip, db);
         const auto image = bed.withWave(true);
         const auto rect = bed.lane.getClipRect(bed.clip);
-        const auto onLane = synth::theme::themeOf(bed.lane).colors.bg1.overlaidWith(
-            bed.lane.drawnClipColour(bed.doc.getTracks().front(), 0, *bed.doc.getClip(bed.clip)).withAlpha(0.65f));
-        const auto tint = synth::ui::overLevelInkFor(synth::theme::themeOf(bed.lane).colors.warning, onLane,
-                                                     synth::ui::waveformInkFor(onLane).outline);
         int rows = 0;
-        for (int y = 0; y < image.getHeight(); ++y)
-            rows += image.getPixelAt(rect.getX() + (int)((float)rect.getWidth() * along), y) == tint ? 1 : 0;
+        for (int y = 0; y < image.getHeight(); ++y) {
+            const auto c = image.getPixelAt(rect.getX() + (int)((float)rect.getWidth() * along), y);
+            rows += c.getRed() > c.getGreen() * 1.2f && c.getRed() > c.getBlue() * 1.2f ? 1 : 0;
+        }
         return rows;
     };
-    EXPECT_EQ(tintedRows(0.0, 0.75f), 0) << "full scale itself is not over";
-    EXPECT_EQ(tintedRows(-12.0, 0.75f), 0);
-    const int quiet = tintedRows(12.0, 0.25f);
-    const int loud = tintedRows(12.0, 0.75f);
+    EXPECT_EQ(redRows(0.0, 0.75f), 0) << "full scale itself is not over";
+    EXPECT_EQ(redRows(-12.0, 0.75f), 0);
+    const int quiet = redRows(12.0, 0.25f);
+    const int loud = redRows(12.0, 0.75f);
     EXPECT_GT(quiet, 0) << "-6 dB raised by 12 plays 6 dB over";
     EXPECT_GT(loud, quiet);
-    EXPECT_EQ(tintedRows(4.0, 0.25f), 0) << "-6 dB raised by 4 is still under";
+    EXPECT_EQ(redRows(4.0, 0.25f), 0) << "-6 dB raised by 4 is still under";
 }
 
 TEST(BoostedWave, NothingIsDrawnOutsideTheClipInTheLaneInAnyTheme) {
@@ -173,7 +175,7 @@ TEST(BoostedWave, NothingIsDrawnOutsideTheClipInTheLaneInAnyTheme) {
         const auto bare = bed.withWave(false);
         const auto full = bed.withWave(true);
         const auto rect = bed.lane.getClipRect(bed.clip);
-        EXPECT_EQ(changedOutside(bare, full, rect.reduced(1)), 0) << theme.name;
+        EXPECT_EQ(changedOutside(bare, full, rect), 0) << theme.name;
         EXPECT_GT(changedRows(bare, full, rect.getCentreX()), 0) << theme.name;
         bed.lane.setLookAndFeel(nullptr);
     }
@@ -199,7 +201,7 @@ TEST(BoostedWave, TheEditorDrawsTheSameBentShapeInsideItsClip) {
         bed.lane().setPeaksResolver([](const juce::String&) { return juce::File(); }); // forgets what was read
         const auto bare = paintOf(editor);
         const auto rect = editor.pieceBounds(bed.audio);
-        EXPECT_EQ(changedOutside(bare, full, rect.reduced(1)), 0) << theme.name;
+        EXPECT_EQ(changedOutside(bare, full, rect), 0) << theme.name;
         const int quiet = changedRows(bare, full, rect.getX() + rect.getWidth() / 4);
         const int loud = changedRows(bare, full, rect.getX() + rect.getWidth() * 3 / 4);
         EXPECT_GT(loud, quiet) << theme.name;
@@ -218,7 +220,7 @@ TEST(BoostedWave, TheTintStandsApartFromTheClipAndTheWaveOnEveryTrackColourInEve
                     const auto fill = selected ? base.brighter(0.15f) : base;
                     const auto clip = theme.colors.bg1.overlaidWith(fill.withAlpha(selected ? 0.85f : 0.65f));
                     const auto wave = synth::ui::waveformInkFor(clip).outline;
-                    const auto tint = synth::ui::overLevelInkFor(theme.colors.warning, clip, wave);
+                    const auto tint = synth::ui::overLevelInkFor(theme.colors.error, clip, wave);
                     const auto name = theme.name + " colour " + juce::String(i) + (muted ? " muted" : "") +
                                       (selected ? " selected" : "");
                     EXPECT_GE(synth::ui::colourContrast(tint, clip), synth::ui::kOverLevelMinContrast) << name;

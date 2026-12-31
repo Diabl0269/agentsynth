@@ -426,10 +426,10 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // every case this build produces, but the branch is on assetRef, not on emptiness, so intent
     // stays explicit even if that ever changes). An audio clip whose asset does not
     // currently resolve gets the missing-asset placeholder instead of an (impossible) waveform.
+    const juce::Colour onLane = themeColours.bg1.overlaidWith(bodyFill);
     if (!clip.assetRef.isEmpty()) {
         if (assetExists(clip.assetRef)) {
-            process_->paintWaveform(g, clip, rect, restingRect,
-                                    synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
+            process_->paintWaveform(g, clip, track, rect, restingRect, onLane);
         } else
             paintMissingAssetPlaceholder(g, clip, rect, shown);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {
@@ -463,6 +463,8 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
 
     // The fades go on before the name and the link mark, so no ramp line or shade runs over either.
     handles_->paintOver(g, clip, track, rect);
+    if (clip.assetRef.isNotEmpty() && assetExists(clip.assetRef))
+        process_->paintLoudEdge(g, clip, track, rect, restingRect, onLane, {bodyBounds, 3.0f, selected ? 2.0f : 1.0f});
 
     const auto group = linkGroupSizes_.find(clip.linkGroup);
     const bool linked =

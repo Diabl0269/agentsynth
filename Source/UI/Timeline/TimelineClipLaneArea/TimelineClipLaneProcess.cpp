@@ -277,39 +277,6 @@ void ClipProcess::paintPitchTag(juce::Graphics& g, const synth::Clip& clip, juce
     paintTag(clip.pitchSemitones, 1.0f - old);
 }
 
-void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                juce::Rectangle<int> restingRect, juce::Colour onLane) {
-    double playRate = 1.0;
-    const auto drawn = drawnWindow(clip, rect, restingRect, playRate);
-    const auto paintLook = [&](synth::Clip look, double rate) {
-        juce::Graphics::ScopedSaveState state(g); // the waveform is as tall as the clip's gain makes it
-        look.gainDb = lane_.handles_->applyWaveformGain(g, look, rect);
-        lane_.paintWaveform(g, look, rect, onLane, nullptr, rate);
-    };
-    synth::Clip noted = drawn;
-    if (lane_.dragMode_ == TimelineClipLaneArea::DragMode::Move)
-        noted.startBeat = clip.startBeat; // a drag is not yet a change of where the clip starts
-    morph_.notePainted(noted, lane_.handles_->valuesFor(clip).gainDb, playRate);
-    const auto* from = morph_.from(clip.id);
-    // A pitch-only change leaves the picture as it is: only the tag fades (paintPitchTag).
-    if (from == nullptr || (from->assetRef == drawn.assetRef && from->sourceStartSeconds == drawn.sourceStartSeconds &&
-                            from->gainDb == drawn.gainDb && from->playRate == playRate)) {
-        paintLook(drawn, playRate);
-        return;
-    }
-    const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
-    synth::Clip before = drawn;
-    before.assetRef = from->assetRef;
-    before.sourceStartSeconds = from->sourceStartSeconds;
-    before.gainDb = from->gainDb;
-    g.beginTransparencyLayer(1.0f - old);
-    paintLook(drawn, playRate);
-    g.endTransparencyLayer();
-    g.beginTransparencyLayer(old);
-    paintLook(before, from->playRate);
-    g.endTransparencyLayer();
-}
-
 float ClipProcess::oldAmountForTest(synth::ClipId id) const {
     return morph_.from(id) != nullptr ? morph_.oldAmount() : 0.0f;
 }

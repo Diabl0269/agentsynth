@@ -219,6 +219,12 @@ public:
     // Clips what is drawn next to the clip's body and, for a gain below 0 dB, scales it vertically about the clip's
     // middle. Returns the gain drawn now, which the painter bends the wave by above 0 dB (WaveformLevel).
     double applyWaveformGain(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> clipRect) const;
+    // The fades `clip` plays now: its own (a drag's, a glide's), raised by a crossfade, or an edge's automatic ramp.
+    synth::CrossfadeFades playedFades(const synth::Clip& clip, const synth::Track& track);
+    // `look`, a picture of `clip` drawn in `clipRect`, with the gain and the fades that play, each fade as long as it
+    // is drawn there. What the too-loud mark is worked out from.
+    synth::Clip asPlayed(synth::Clip look, const synth::Clip& clip, const synth::Track& track,
+                         juce::Rectangle<int> clipRect);
     // Three invisible children of the lane, ids clipHandleFadeIn / clipHandleFadeOut / clipHandleGain, laid over the
     // fade handles and the centre of the volume line of the first selected (else the hovered) audio clip so a test-mode
     // scenario can press them by id. They take no clicks.

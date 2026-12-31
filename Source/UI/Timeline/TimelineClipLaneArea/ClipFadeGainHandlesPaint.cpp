@@ -134,12 +134,8 @@ void paintCurveDot(juce::Graphics& g, juce::Rectangle<int> dot, juce::Colour rin
 }
 } // namespace
 
-void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track,
-                                    juce::Rectangle<int> clipRect) {
-    if (clip.assetRef.isEmpty() || clipRect.getWidth() < 4 || track.freeze.active())
-        return; // a frozen track's clips show no handles
+synth::CrossfadeFades ClipFadeGainHandles::playedFades(const synth::Clip& clip, const synth::Track& track) {
     const auto values = valuesFor(clip);
-    const double ppb = host_.pixelsPerBeat();
     // What plays: the clip's own fade, raised where a crossfade meets it (the crossfaded side plays straight).
     auto played =
         synth::CrossfadeFades{values.fadeInBeats, values.fadeOutBeats, values.fadeInCurve, values.fadeOutCurve};
@@ -151,34 +147,51 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
         if (index < cross.size())
             played = synth::raisedFades(played, cross[index].fadeInBeats, cross[index].fadeOutBeats);
     }
-    double fadeIn = played.fadeInBeats;
-    double fadeOut = played.fadeOutBeats;
 
     // An edge with no fade may still ramp by itself (AudioClipEdgeDeclick.h); the handles stay on the stored fades.
     const auto ramps = host_.edgeRamps(track, clip);
     // They are straight, whatever curve the clip keeps for a fade it does not have.
-    double curveIn = played.fadeInCurve;
-    double curveOut = played.fadeOutCurve;
-    if (!(fadeIn > 0.0)) {
-        fadeIn = ramps.inBeats;
-        curveIn = 0.0;
+    if (!(played.fadeInBeats > 0.0)) {
+        played.fadeInBeats = ramps.inBeats;
+        played.fadeInCurve = 0.0;
     }
-    if (!(fadeOut > 0.0)) {
-        fadeOut = ramps.outBeats;
-        curveOut = 0.0;
+    if (!(played.fadeOutBeats > 0.0)) {
+        played.fadeOutBeats = ramps.outBeats;
+        played.fadeOutCurve = 0.0;
     }
+    return played;
+}
 
+synth::Clip ClipFadeGainHandles::asPlayed(synth::Clip look, const synth::Clip& clip, const synth::Track& track,
+                                          juce::Rectangle<int> clipRect) {
+    look.gainDb = valuesFor(look).gainDb;
+    const auto played = playedFades(clip, track);
+    const double lookBeatsPerBeat =
+        look.lengthBeats * host_.pixelsPerBeat() / (double)std::max(1, clipRect.reduced(1).getWidth());
+    look.fadeInBeats = played.fadeInBeats * lookBeatsPerBeat;
+    look.fadeOutBeats = played.fadeOutBeats * lookBeatsPerBeat;
+    look.fadeInCurve = played.fadeInCurve;
+    look.fadeOutCurve = played.fadeOutCurve;
+    return look;
+}
+
+void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track,
+                                    juce::Rectangle<int> clipRect) {
+    if (clip.assetRef.isEmpty() || clipRect.getWidth() < 4 || track.freeze.active())
+        return; // a frozen track's clips show no handles
+    const auto played = playedFades(clip, track);
+    const double ppb = host_.pixelsPerBeat();
     {
         const auto body = clipRect.reduced(1);
-        const double inWidth = std::min(fadeIn * ppb, (double)body.getWidth());
-        const double outWidth = std::min(fadeOut * ppb, (double)body.getWidth());
+        const double inWidth = std::min(played.fadeInBeats * ppb, (double)body.getWidth());
+        const double outWidth = std::min(played.fadeOutBeats * ppb, (double)body.getWidth());
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(body);
         const auto shown = paintableRect(body, g.getClipBounds());
         if (inWidth >= 1.0)
-            paintFadeRamp(g, shown, (double)body.getX(), (double)body.getX() + inWidth, curveIn);
+            paintFadeRamp(g, shown, (double)body.getX(), (double)body.getX() + inWidth, played.fadeInCurve);
         if (outWidth >= 1.0)
-            paintFadeRamp(g, shown, (double)body.getRight(), (double)body.getRight() - outWidth, curveOut);
+            paintFadeRamp(g, shown, (double)body.getRight(), (double)body.getRight() - outWidth, played.fadeOutCurve);
     }
 
     const auto rects = rectsFor(clip, clipRect);

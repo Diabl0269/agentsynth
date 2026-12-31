@@ -1,9 +1,9 @@
-# A clip turned up past full scale keeps the shape of its wave inside the clip, with what is too loud in the warning
-# colour, on the lane and in the audio clip editor.
+# A clip turned up past full scale keeps the shape of its wave inside the clip, with what is too loud in red
+# and the clip's edge lit there, on the lane and in the audio clip editor.
 #
 # What a user does: points at the Kick clip and drags its volume line up to +12 dB, then on to +36 dB: the hits grow to
 # the clip's edge and never past it, a quieter part stays lower than a louder one, and the part above full scale turns
-# amber. Cmd+Z glides back. Then opens the clip in the audio clip editor, where the wave has the same shape, larger.
+# red. Cmd+Z glides back. Then opens the clip in the audio clip editor, where the wave has the same shape, larger.
 record: true
 save_project: clip-louder-than-full-scale
 motion: true

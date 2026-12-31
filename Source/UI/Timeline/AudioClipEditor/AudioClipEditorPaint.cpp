@@ -12,6 +12,7 @@
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 #include "UI/Timeline/TrackColour.h"
 #include <algorithm>
@@ -130,12 +131,13 @@ void AudioClipEditorComponent::paintPiece(juce::Graphics& g, const synth::Clip& 
     g.setColour(current ? base.brighter(0.6f) : base.darker(0.3f));
     g.drawRoundedRectangle(body, 4.0f, current ? 1.5f : 1.0f);
 
+    const auto look = handles_->asPlayed(c, c, track, rect);
+    const auto onLane = theme.colors.bg1.overlaidWith(fill);
     bool drawn = false;
     {
         juce::Graphics::ScopedSaveState state(g);
-        auto look = c;
-        look.gainDb = handles_->applyWaveformGain(g, c, rect);
-        drawn = lane_.paintWaveformFor(g, look, rect, theme.colors.bg1.overlaidWith(fill));
+        handles_->applyWaveformGain(g, c, rect);
+        drawn = lane_.paintWaveformFor(g, look, rect, onLane);
     }
     if (!drawn) {
         g.setColour(theme.colors.textPrimary.withAlpha(0.8f));
@@ -144,6 +146,8 @@ void AudioClipEditorComponent::paintPiece(juce::Graphics& g, const synth::Clip& 
                    juce::Justification::centred, true);
     }
     handles_->paintOver(g, c, track, rect);
+    if (drawn)
+        lane_.clipProcess().paintLoudEdgeOf(g, look, rect, onLane, {body, 4.0f, current ? 1.5f : 1.0f});
 }
 
 std::unique_ptr<juce::AccessibilityHandler> AudioClipEditorComponent::createAccessibilityHandler() {
