@@ -22,6 +22,7 @@ TimelineMidiSourceModule* MainComponent::trackInSource(synth::TrackId trackId) {
 
 // Play clip. The request is wait-free and changes nothing in the document or the graph, so there is no undo step.
 bool MainComponent::startClipPreview(synth::TrackId trackId, double startBeat, double endBeat) {
+    audioEngine.getTransport().giveWay();
     auto* source = trackInSource(trackId);
     if (source == nullptr || audioEngine.getTransport().getPositionSnapshot().playing)
         return false; // the song is playing: the loop would be ended at once, so it never starts

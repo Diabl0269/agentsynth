@@ -54,40 +54,56 @@ juce::var withPlanKey(const juce::var& envelope, const juce::String& planKey, co
     return juce::var(copy.get());
 }
 
+} // namespace
+
 // A build's stream, first build or change: whichever of the line handler and the end of the stream sees the terminal
 // event first reports, and only once.
-struct SongStream {
-    AIIntegrationService::SongBuildCallbacks callbacks;
+struct AIIntegrationService::SongStream {
+    SongBuildCallbacks callbacks;
     bool reported = false;
+    bool ended = false; // the request is over: nothing left to close or to look up
     bool superseded = false;
     std::optional<songsteps::StreamEvent> error;
+    AIProvider::RequestId id;
+    bool named = false;   // the first line, which names the build, has been read
+    juce::String buildId; // empty after it = the server cannot be told about this build
+    // Set once the build is given up: nothing of the stream is shown from then on.
+    bool givenUp = false;
+    bool stopped = false; // the server was told, or cannot be: the charge is no longer this stream's business
+    SongChargeCallback onCharged;
 
-    void report(const AIIntegrationService::SongBuildOutcome& outcome) {
+    void report(const SongBuildOutcome& outcome) {
         if (std::exchange(reported, true))
             return;
         if (callbacks.onFinished)
             callbacks.onFinished(outcome);
     }
+    void charge(std::optional<int> uses) {
+        if (auto callback = std::exchange(onCharged, nullptr))
+            callback(uses);
+    }
+    SongBuildOutcome endedWithoutASong(const AIProvider::AIResponse& response) const;
 };
 
-AIIntegrationService::SongBuildOutcome endedWithoutASong(const SongStream& stream,
-                                                         const AIProvider::AIResponse& response) {
+AIIntegrationService::SongBuildOutcome
+AIIntegrationService::SongStream::endedWithoutASong(const AIProvider::AIResponse& response) const {
     using Kind = AIIntegrationService::SongBuildOutcome::Kind;
     const auto& error = response.error;
     AIIntegrationService::SongBuildOutcome outcome;
     outcome.httpStatus = error.httpStatus;
     outcome.code = error.code;
-    if (stream.superseded) {
+    if (superseded) {
         outcome.kind = Kind::superseded;
-    } else if (stream.error) {
+    } else if (this->error) {
         outcome.kind = Kind::failed;
-        outcome.message = stream.error->message;
-        outcome.refunded = stream.error->refunded;
+        outcome.message = this->error->message;
+        outcome.refunded = this->error->refunded;
     } else if (error.kind == AIProvider::AIErrorKind::Cancelled) {
         outcome.kind = Kind::cancelled;
     } else {
-        // Only an error line says uses came back: a dropped connection looks to the server like the app leaving, and
-        // leaving keeps them spent.
+        // A request the server refused never built. Anything else that ends here lost a build that may still be
+        // running on the server.
+        outcome.dropped = error.httpStatus < 400;
         const bool quota = error.kind == AIProvider::AIErrorKind::Quota || error.code == "QUOTA_EXCEEDED";
         outcome.kind = error.code == "PLAN_EXPIRED" ? Kind::expired : quota ? Kind::quotaExceeded : Kind::failed;
         outcome.message = response.success ? juce::String("The connection closed before the song was finished.")
@@ -95,8 +111,6 @@ AIIntegrationService::SongBuildOutcome endedWithoutASong(const SongStream& strea
     }
     return outcome;
 }
-
-} // namespace
 
 AIProvider::RequestId AIIntegrationService::planSong(const juce::String& text, const juce::String& length,
                                                      const juce::String& detail, const juce::var& previousPlan,
@@ -212,21 +226,99 @@ AIProvider::RequestId AIIntegrationService::streamSong(const juce::String& route
         const auto event = songsteps::parseStreamLine(line);
         if (weakThis.get() == nullptr || !event || stream->reported)
             return;
-        if (stream->callbacks.onEvent)
-            stream->callbacks.onEvent(*event);
-        auto* self = weakThis.get();
-        if (self == nullptr)
-            return;
-        if (event->type == EventType::superseded)
+        if (event->type == EventType::steps) {
+            stream->named = true;
+            stream->buildId = event->buildId;
+        } else if (event->type == EventType::superseded)
             stream->superseded = true;
         else if (event->type == EventType::error)
             stream->error = *event;
-        else if (event->type == EventType::done)
+        if (stream->givenUp) {
+            if (event->type == EventType::steps)
+                weakThis->stopSongStream(stream);
+            return;
+        }
+        if (stream->callbacks.onEvent)
+            stream->callbacks.onEvent(*event);
+        auto* self = weakThis.get();
+        if (self != nullptr && !stream->givenUp && event->type == EventType::done)
             stream->report(self->takeSong(*event, key, title, requestText, stream->callbacks));
     };
-    return provider->streamRouteRequest(
-        route, body, std::move(onLine),
-        [stream](const AIProvider::AIResponse& response) { stream->report(endedWithoutASong(*stream, response)); });
+    auto onEnd = [weakThis, stream](const AIProvider::AIResponse& response) {
+        stream->ended = true;
+        auto* self = weakThis.get();
+        if (self != nullptr)
+            self->songStreams.erase(stream->id.value);
+        if (stream->givenUp) {
+            // Ended before the build could be told: nothing was taken when the server refused it or gave it back.
+            if (!std::exchange(stream->stopped, true)) {
+                const bool nothing = response.error.httpStatus >= 400 || (stream->error && stream->error->refunded);
+                stream->charge(nothing ? std::optional<int>(0) : std::nullopt);
+            }
+            SongBuildOutcome outcome;
+            outcome.kind = SongBuildOutcome::Kind::cancelled;
+            stream->report(outcome);
+            return;
+        }
+        if (stream->reported)
+            return;
+        const auto outcome = stream->endedWithoutASong(response);
+        stream->report(outcome);
+        if (!outcome.dropped || self == nullptr || weakThis.get() == nullptr)
+            return;
+        // The server would go on building, and charging for, a song nobody receives.
+        if (stream->buildId.isNotEmpty())
+            self->sendSongCancel(stream->buildId, stream->callbacks.onDroppedCharge);
+        else if (stream->callbacks.onDroppedCharge)
+            stream->callbacks.onDroppedCharge(std::nullopt);
+    };
+    const auto id = provider->streamRouteRequest(route, body, std::move(onLine), std::move(onEnd));
+    stream->id = id;
+    if (!stream->ended && id.value != 0)
+        songStreams[id.value] = stream;
+    return id;
+}
+
+void AIIntegrationService::cancelSongBuild(AIProvider::RequestId id, SongChargeCallback onCharged) {
+    const auto found = songStreams.find(id.value);
+    const auto stream = found != songStreams.end() ? found->second.lock() : nullptr;
+    if (stream == nullptr || stream->reported || stream->givenUp) {
+        cancelRequest(id);
+        if (onCharged)
+            onCharged(std::nullopt);
+        return;
+    }
+    stream->givenUp = true;
+    stream->onCharged = std::move(onCharged);
+    if (stream->named)
+        stopSongStream(stream);
+}
+
+// Tells the server about a given-up build that has sent its first line, and only then closes the stream.
+void AIIntegrationService::stopSongStream(const std::shared_ptr<SongStream>& stream) {
+    if (std::exchange(stream->stopped, true))
+        return;
+    if (stream->buildId.isNotEmpty())
+        sendSongCancel(stream->buildId, std::exchange(stream->onCharged, nullptr));
+    else
+        stream->charge(std::nullopt);
+    cancelRequest(stream->id);
+}
+
+void AIIntegrationService::sendSongCancel(const juce::String& buildId, SongChargeCallback onCharged) {
+    if (!provider) {
+        if (onCharged)
+            onCharged(std::nullopt);
+        return;
+    }
+    juce::DynamicObject::Ptr body = new juce::DynamicObject();
+    body->setProperty("buildId", buildId);
+    juce::WeakReference<AIIntegrationService> weakThis(this);
+    provider->sendRouteRequest(
+        "/v1/song/build/cancel", juce::var(body.get()), [weakThis, onCharged](const AIProvider::AIResponse& response) {
+            if (weakThis.get() != nullptr && onCharged)
+                onCharged(response.success ? songsteps::parseCancelCharge(response.content) : std::nullopt);
+        });
 }
 
 // The song has arrived: into the project unless the caller keeps it back or no longer wants it.

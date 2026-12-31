@@ -4,6 +4,8 @@
 #include "ThemeSweepSurfaces.h"
 #include "../../Accessibility/AccessibilitySettingsFixture.h"
 #include "../../Graph/ModDot/ModDotTestFixture.h"
+#include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
+#include "../../ModuleViews/EQScan/FakeEqClashScan.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapperInternal.h"
 #include "AI/AccountService.h"
@@ -25,6 +27,7 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Macros/MacroPortConfigDialog/MacroPortConfigDialog.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
 #include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
@@ -209,20 +212,39 @@ void populateEqBands(ParametricEQModule& eq) {
     }
 }
 
-// The real opener, with a second EQ so the list has a row that is not the edited one.
+// The real opener, with a second EQ so the list has a row that is not the edited one, on a channel a finished scan
+// counts clashes with.
 juce::DialogWindow* openEq(SweepEnvironment& env) {
     auto& canvas = env.appCanvas();
     auto& graph = canvas.getAudioEngine().getGraph();
-    juce::String edited;
+    juce::String edited, strip;
     for (int i = 0; i < 2; ++i) {
         auto eq = std::make_unique<ParametricEQModule>();
         populateEqBands(*eq);
         const auto node = graph.addNode(std::move(eq));
         edited = synth::AIStateMapper::ensureNodeUuid(node.get());
+        if (i > 0)
+            continue;
+        const auto channel = graph.addNode(synth::AIStateMapper::createModule("Channel Strip"));
+        strip = synth::AIStateMapper::ensureNodeUuid(channel.get());
+        graph.addConnection({{node->nodeID, 0}, {channel->nodeID, 0}});
     }
     canvas.updateComponents();
+    auto project = std::make_unique<synth::test::FakeEqCompareSource>();
+    project->shown.tracks = {{synth::CompareRow::Kind::Track, strip, "Kick", juce::Colours::orange, {strip}}};
+    canvas.getCardKeyboard().setEqCompareSource(std::move(project));
+    auto scan = std::make_unique<synth::test::FakeEqClashScan>();
+    scan->add(edited, strip, {scan->place(1, 4), scan->place(9, 12)});
+    scan->shownState = synth::ui::EqClashScan::State::Done;
+    scan->shownNote = "Solo is on: only soloed tracks were scanned";
+    canvas.getCardKeyboard().setEqClashScan(std::move(scan));
     auto& allEqs = canvas.getCardKeyboard().getAllEqs();
     allEqs.showEq(edited);
+    // The cursor on the counted row: only there is the count a stop of its own.
+    auto& list = allEqs.getWindow()->getShell().getList();
+    list.getRowsArea().keyPressed(juce::KeyPress(juce::KeyPress::homeKey));
+    for (int guard = 0; guard < 8 && list.getCursor() != strip; ++guard)
+        list.getRowsArea().keyPressed(juce::KeyPress(juce::KeyPress::downKey));
     return allEqs.getWindow();
 }
 

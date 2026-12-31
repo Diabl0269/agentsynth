@@ -137,7 +137,7 @@ TEST(AutomationLanesModulatorOrderTest, TheHeightTravelsWithTheRowWhenItMoves) {
     small->keyPressed(altArrow(juce::KeyPress::downKey));
     EXPECT_EQ(s.row(1), small);
     EXPECT_EQ(s.rowBounds(1).getHeight(), synth::ui::ModulatorRow::kMinHeight);
-    EXPECT_EQ(s.rowBounds(0).getHeight(), synth::ui::ModulatorRow::kBaseHeight);
+    EXPECT_EQ(s.rowBounds(0).getHeight(), synth::ui::ModulatorRow::baseHeight(true));
 }
 
 TEST(AutomationLanesModulatorOrderTest, TheOrderIsOneReusableWriteAndSurvivesAReload) {

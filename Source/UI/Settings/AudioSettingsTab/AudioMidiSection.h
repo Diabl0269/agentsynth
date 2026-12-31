@@ -5,11 +5,17 @@
 #include <memory>
 #include <vector>
 
-// The MIDI section: one switch per MIDI input (on = it plays the patch), the MIDI output choice, and the caption
+namespace synth::ui {
+class CardStepper; // UI/Graph/CardWidgets/CardStepper.h; included by the .cpp only
+}
+
+// The MIDI section: one switch per MIDI input (on = it plays the patch), the MIDI output choice, a "Send clock" switch
+// with a clock offset field per MIDI output (the project's tempo, Play and Stop reach that hardware), and the caption
 // naming the controllers that have a MIDI Remote profile and are opened whether or not they are on.
 class AudioMidiSection : public AudioSettingsSection {
 public:
     AudioMidiSection(AudioSettingsSource& source, const juce::StringArray& profiledControllers);
+    ~AudioMidiSection() override;
 
     int preferredHeight(int width) const override;
     juce::String summary() const override;
@@ -21,14 +27,21 @@ public:
     juce::String getCaptionText() const { return caption_.isVisible() ? caption_.getText() : juce::String(); }
     int getNumInputSwitchesForTest() const { return (int)switches_.size(); }
     juce::ToggleButton& getInputSwitchForTest(int index) { return *switches_[(size_t)index]; }
+    int getNumClockSwitchesForTest() const { return (int)clockRows_.size(); }
+    juce::ToggleButton& getClockSwitchForTest(int index);
+    synth::ui::CardStepper& getClockOffsetForTest(int index);
 
 private:
+    struct ClockRow; // one output's "Send clock" switch and its offset field
+    void refreshClockRows();
     int captionHeight(int width) const;
     void refreshInputSwitches();
 
     AudioSettingsSource& source_;
     std::vector<std::unique_ptr<juce::ToggleButton>> switches_;
     juce::StringArray inputIds_; // what the input switches were built from
+    std::vector<std::unique_ptr<ClockRow>> clockRows_;
+    juce::StringArray clockIds_; // what the clock rows were built from
     std::vector<AudioMidiDevice> outputs_;
     juce::Label inputsNone_;
     juce::Label outputLabel_{{}, "MIDI output"};

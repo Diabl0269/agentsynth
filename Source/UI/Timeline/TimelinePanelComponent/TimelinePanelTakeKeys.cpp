@@ -89,7 +89,7 @@ bool TimelinePanelComponent::handleTakeKey(const juce::KeyPress& key) {
     if (solo)
         return lanes.toggleSolo(lane);
     const double bar = std::max(0.25, beatsPerBarFor(transport_));
-    const double from = std::floor((transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0) / bar) * bar;
+    const double from = std::floor((transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : 0.0) / bar) * bar;
     clipLaneArea_.compTake(lane, from, from + bar);
     return true;
 }

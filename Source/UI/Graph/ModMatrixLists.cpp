@@ -1,4 +1,5 @@
 #include "UI/Graph/ModMatrixLists.h"
+#include "UI/Graph/ModulationNameParts.h"
 
 #include "AudioEngine/ModuleTitle.h"
 #include "Modules/ModuleBase.h"
@@ -92,9 +93,7 @@ void ModMatrixLists::buildSources() {
             ++end;
         const juce::String category = flat_ ? juce::String() : modulationCategoryNames().at(source.category);
         for (size_t k = i; k < end; ++k) {
-            const bool alone = !flat_ && end - i == 1;
-            sources_.items.push_back({sources[k].itemId(), category,
-                                      alone ? sources[k].moduleTitle : sources[k].label(), sources[k].aliases});
+            sources_.items.push_back({sources[k].itemId(), category, sources[k].label(), sources[k].aliases});
         }
         i = end;
     }
@@ -122,8 +121,9 @@ void ModMatrixLists::buildDestinations() {
             }
             for (const auto& target : modDestinationCandidates(static_cast<ModuleBase*>(node->getProcessor()))) {
                 const int id = (int)((node->nodeID.uid << 8) | (uint32_t)target.channelIndex);
+                const auto& module = *static_cast<ModuleBase*>(node->getProcessor());
                 destinations_.items.push_back({id, flat_ ? juce::String() : modulationCategoryNames().at(category),
-                                               title + (flat_ ? ": " : " - ") + target.name});
+                                               synth::modJoin(title, synth::modTargetName(module, target))});
             }
         }
     }

@@ -48,6 +48,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/ModuleViews/AllEqs/AllEqsEditLine.h", {"EqEditPopover"}},
         {"Source/UI/ModuleViews/EQCompare/EQCompareMenu.cpp", {"EQComparePopover"}},
         {"Source/UI/ModuleViews/EQCompare/EQCompareMenu.h", {"EQComparePopover"}},
+        {"Source/UI/ModuleViews/EQScan/EqClashPlacesMenu.cpp", {"EqClashPlacesPopover"}},
+        {"Source/UI/ModuleViews/EQScan/EqClashPlacesMenu.h", {"EqClashPlacesPopover"}},
         {"Source/UI/ModuleViews/EQCurveTypeMenu.cpp", {"EQBandTypeMenu"}},
         {"Source/UI/ModuleViews/EQHintLine.cpp", {"EQKeyList"}},
         {"Source/UI/ModuleViews/EQHintLine.h", {"EQKeyList"}},

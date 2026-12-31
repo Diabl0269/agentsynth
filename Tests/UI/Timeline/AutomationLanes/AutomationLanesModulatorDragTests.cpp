@@ -84,7 +84,7 @@ struct DragScene {
     ModulatorRow* row(int i, synth::LaneId lane = {}) {
         return f.panel.modulatorRowForTest(lane.isValid() ? lane : cutoff, i);
     }
-    int rowHeight() { return ModulatorRow::kBaseHeight; }
+    int rowHeight() { return ModulatorRow::baseHeight(true); }
     juce::StringArray sources(synth::LaneId lane = {}) {
         juce::StringArray names;
         for (int i = 0; i < lanes().modulatorCount(lane.isValid() ? lane : cutoff); ++i)

@@ -14,6 +14,7 @@ class PolarityChip;
 namespace ui {
 class AllEqsHost;
 class EQCardTicks;
+class EqClashScan;
 class EqCompareSource;
 struct MacroController;
 } // namespace ui
@@ -35,6 +36,10 @@ public:
     /** What an EQ card's window compares its channel with; null (no Compare button) until the app gives one. */
     void setEqCompareSource(std::unique_ptr<synth::ui::EqCompareSource> source);
     synth::ui::EqCompareSource* getEqCompareSource() const noexcept { return eqCompare_.get(); }
+
+    /** The All EQs window's whole-song scan; null (no Scan button) until the app gives one. */
+    void setEqClashScan(std::unique_ptr<synth::ui::EqClashScan> scan);
+    synth::ui::EqClashScan* getEqClashScan() const noexcept { return eqClashScan_.get(); }
 
     /** What each EQ card compares with. */
     synth::ui::EQCardTicks& getEqCardTicks() const noexcept { return *eqCardTicks_; }
@@ -76,6 +81,11 @@ public:
 
     /** Open the selected card's (or macro's) inline title editor / "Replace with..." picker. False when not allowed. */
     bool renameSelectedModule();
+
+    /** Rename for a timeline row holding the keys: its module's card, or the named group around it. */
+    bool renameNode(const juce::String& nodeUuid);
+    /** True when Rename can act: on a focused row's node, else on the selection. */
+    bool canRename(const juce::String& rowNode) const;
     bool replaceSelectedModule();
 
     /** Whether "cardOpenEditor" can act with keyboard focus on `focused` (null: none): focus must be on the canvas,
@@ -104,5 +114,6 @@ private:
     const ShortcutManager* shortcuts_ = nullptr;
     std::unique_ptr<synth::ui::EqCompareSource> eqCompare_;
     std::unique_ptr<synth::ui::EQCardTicks> eqCardTicks_; // never null
-    std::unique_ptr<synth::ui::AllEqsHost> allEqs_;       // never null; after eqCompare_, which its window uses
+    std::unique_ptr<synth::ui::EqClashScan> eqClashScan_;
+    std::unique_ptr<synth::ui::AllEqsHost> allEqs_; // never null; after eqCompare_ and eqClashScan_, its window's
 };

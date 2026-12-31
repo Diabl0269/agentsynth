@@ -19,31 +19,31 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", lineOpacity: 1, lineLive: true}
+  - expect: {id: LFO 1 to Filter 2 Cutoff, bounds: {x: 200, y: 234, w: 240, h: 56}}
+  - expect: {id: "LFO 1 to Filter 2 Cutoff > modulatorRowState", lineOpacity: 1, lineLive: true}
   - screenshot: {name: rows-before}
   # 2. The drag stops at the smallest size; the second line fades on the way.
-  - mouseDown: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: 2}
+  - mouseDown: {id: Resize LFO 1 mod lane on Filter 2 · Cutoff, x: 100, y: 2}
   # The row follows the pointer; y counts from the strip, which has moved with it.
-  - mouseMoveHeld: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -5}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 33}}
-  - screenshot: {id: LFO 1 mod lane on Cutoff, scale: 4, name: drag-33px}
-  - mouseMoveHeld: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -4}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 27}}
-  - screenshot: {id: LFO 1 mod lane on Cutoff, scale: 4, name: drag-27px}
-  - mouseMoveHeld: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -200}
-  - mouseUp: {id: Resize LFO 1 mod lane on Cutoff, x: 100, y: -200}
+  - mouseMoveHeld: {id: Resize LFO 1 mod lane on Filter 2 · Cutoff, x: 100, y: -5}
+  - expect: {id: LFO 1 to Filter 2 Cutoff, bounds: {x: 200, y: 234, w: 240, h: 49}}
+  - screenshot: {id: LFO 1 to Filter 2 Cutoff, scale: 4, name: drag-33px}
+  - mouseMoveHeld: {id: Resize LFO 1 mod lane on Filter 2 · Cutoff, x: 100, y: -4}
+  - expect: {id: LFO 1 to Filter 2 Cutoff, bounds: {x: 200, y: 234, w: 240, h: 43}}
+  - screenshot: {id: LFO 1 to Filter 2 Cutoff, scale: 4, name: drag-27px}
+  - mouseMoveHeld: {id: Resize LFO 1 mod lane on Filter 2 · Cutoff, x: 100, y: -200}
+  - mouseUp: {id: Resize LFO 1 mod lane on Filter 2 · Cutoff, x: 100, y: -200}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: one-line-keeps-wave-and-amount}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 22}}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", lineOpacity: 0, lineLive: false}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 256, w: 240, h: 40}}
-  - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", lineOpacity: 1}
+  - expect: {id: LFO 1 to Filter 2 Cutoff, bounds: {x: 200, y: 234, w: 240, h: 22}}
+  - expect: {id: "LFO 1 to Filter 2 Cutoff > modulatorRowState", lineOpacity: 0, lineLive: false}
+  - expect: {id: LFO 2 to Filter 2 Cutoff, bounds: {x: 200, y: 256, w: 240, h: 56}}
+  - expect: {id: "LFO 2 to Filter 2 Cutoff > modulatorRowState", lineOpacity: 1}
   - screenshot: {name: lfo1-smallest}
   # 3. Back to full size.
   - glide: {name: undo-to-two-lines, frames: 14, crop: {x: 200, y: 220, w: 300, h: 110}, do: {key: {keys: cmd+z}}}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}}
+  - expect: {id: LFO 1 to Filter 2 Cutoff, bounds: {x: 200, y: 234, w: 240, h: 56}}
   - mark: {check: 2, name: undo-brings-the-controls-back}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", lineOpacity: 1, lineLive: true}
+  - expect: {id: "LFO 1 to Filter 2 Cutoff > modulatorRowState", lineOpacity: 1, lineLive: true}
   - screenshot: {name: back-to-full}

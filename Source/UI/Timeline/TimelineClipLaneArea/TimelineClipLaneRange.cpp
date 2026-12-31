@@ -133,7 +133,7 @@ std::optional<TimelineClipLaneArea::RangeSpan> TimelineClipLaneArea::getRangeSpa
 double TimelineClipLaneArea::secondsPerBeat() const {
     double bpm = kFallbackBpm;
     if (transport_ != nullptr) {
-        const double live = transport_->getPositionSnapshot().bpm;
+        const double live = transport_->getDisplaySnapshot().bpm;
         if (std::isfinite(live) && live > 0.0)
             bpm = live;
     }
@@ -306,7 +306,7 @@ bool TimelineClipLaneArea::handleLaneRangeKey(const juce::KeyPress& key, synth::
     const double bar = std::max(0.25, currentBeatsPerBar());
     double anchor = range_.getAnchorBeat(), extent = range_.getExtentBeat();
     if (!onThisLane) {
-        const double at = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
+        const double at = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : 0.0;
         anchor = std::floor(std::max(0.0, at) / bar) * bar;
         extent = anchor + bar;
     } else if (shift) {

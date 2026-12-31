@@ -44,6 +44,8 @@ int EQSuggestModel::freeSlots() const {
 }
 
 std::optional<EQSuggestModel::Note> EQSuggestModel::blockedBy() const {
+    if (scanning_)
+        return Note::Scanning;
     if (eq_ == nullptr || eq_->isChainFrozen())
         return Note::Frozen;
     if (eq_->isBypassed())

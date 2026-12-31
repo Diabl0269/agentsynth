@@ -6,6 +6,7 @@
 #include "../../Layout/PopoverRegistry.h"
 #include "../../ModuleViews/AllEqs/FakeEqListProject.h"
 #include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
+#include "../../ModuleViews/EQScan/ClashPlacesPopoverFixture.h"
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
 #include "Transport/TransportService.h"
@@ -120,6 +121,7 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                         },
                         {}});
         list.push_back({"EQComparePopover", [] { return synth::test::makeComparePopover(); }, {}});
+        list.push_back({"EqClashPlacesPopover", [] { return synth::test::makeClashPlacesPopover(); }, {}});
         list.push_back({"EqEditPopover", [] { return synth::test::makeEqEditPopover(); }, {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
         list.push_back(

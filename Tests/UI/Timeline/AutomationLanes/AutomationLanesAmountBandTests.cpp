@@ -5,6 +5,7 @@
 // screen-reader surface.
 
 #include "../../../TestWait.h"
+#include "AudioEngine/ModulationName.h"
 #include "AutomationLanesAmountFixture.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneBipolarGuide.h"
@@ -83,7 +84,7 @@ TEST_F(TimelinePanelIntegrationTest, WithNoLaneTheSelectToolDragsTheKnobAsOneGra
     EXPECT_TRUE(band->keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
     EXPECT_NEAR(s.amount(), 0.51f, 1.0e-4f);
     EXPECT_TRUE(band->keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
-    EXPECT_NEAR(s.amount(), 0.41f, 1.0e-4f) << "Shift nudges by 10%";
+    EXPECT_NEAR(s.amount(), 0.509f, 1.0e-4f) << "Shift is the fine step";
     ASSERT_TRUE(s.undo().undo());
     EXPECT_NEAR(s.amount(), 0.51f, 1.0e-4f) << "each key press is its own step";
     s.tick();
@@ -254,12 +255,13 @@ TEST_F(TimelinePanelIntegrationTest, TheBandIsOneNamedTabStopWithAValueAndAToolt
     auto* band = s.band();
     ASSERT_NE(band, nullptr);
     const auto title = s.row()->getInfo().sourceTitle;
-    EXPECT_EQ(band->getTitle(), "Cutoff " + title + " amount");
+    EXPECT_EQ(band->getTitle(), title + " to Filter Cutoff amount");
     EXPECT_TRUE(band->getWantsKeyboardFocus());
     EXPECT_FALSE(band->getEditor()->getWantsKeyboardFocus()) << "one Tab stop, not two";
     EXPECT_FALSE(band->getEditor()->isAccessible());
-    EXPECT_EQ(band->getTooltip().upToFirstOccurrenceOf(".", false, false),
-              "Drag to set how much " + title + " moves Cutoff; draw to change it over time");
+    EXPECT_EQ(band->getTooltip().upToFirstOccurrenceOf(".", false, false), "Drag to set how much " + title + " moves " +
+                                                                               synth::modJoin("Filter", "Cutoff") +
+                                                                               "; draw to change it over time");
     EXPECT_TRUE(band->getTooltip().contains("Up/Down"));
 
     // Built directly: JUCE hands out a component's handler only once it is on a native window.

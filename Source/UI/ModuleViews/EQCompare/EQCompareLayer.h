@@ -31,6 +31,9 @@ public:
     /** Off: no clash is named on the plot; the red ranges and their tip stay. On until told otherwise. */
     void setNamesClashes(bool named) { namesClashes_ = named; }
 
+    /** True stands still and listens to nothing: what the channels play now is not what the user hears. */
+    void setPaused(bool paused) { paused_ = paused; }
+
     void resized() override;
     void visibilityChanged() override { follow(); }
     void parentHierarchyChanged() override { follow(); }
@@ -97,6 +100,7 @@ private:
     std::optional<juce::Point<float>> pointer_; // over the curve and on no dot; in this component's coordinates
     double restingMs_ = 0.0;                    // how long the pointer has been still
     double lastTickMs_ = 0.0;
+    bool paused_ = false;
     bool stepping_ = false;
     bool namesClashes_ = true;
 

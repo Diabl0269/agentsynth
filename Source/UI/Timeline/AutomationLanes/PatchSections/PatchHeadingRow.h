@@ -10,7 +10,7 @@ struct PatchSection;
 
 // A voice heading inside the Patch section: fold arrow, name, module count (the tooltip lists the chain) and lane
 // count. It holds no clips, mute, solo or colour, and is not draggable. A keyboard stop like a lane header: Up/Down
-// walk the rows, Return, Space and A fold it. Message thread only.
+// walk the rows, Return and A fold it (Space is the transport's). Message thread only.
 class PatchHeadingRow
     : public juce::Component
     , public juce::SettableTooltipClient {

@@ -6,6 +6,7 @@
 #include "../Accessibility/AccessibilitySettingsFixture.h"
 #include "../Accessibility/TabOrderHelpers.h"
 #include "AudioEngine/SilentAudioDevice.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Settings/AudioSettingsTab/AudioSettingsTab.h"
 #include "UI/Settings/SettingsWindow.h"
@@ -53,6 +54,19 @@ public:
     void setMidiInputEnabled(const juce::String&, bool) override {}
     std::vector<AudioMidiDevice> midiOutputs() override { return {}; }
     void setMidiOutput(const juce::String&) override {}
+    std::vector<AudioMidiDevice> midiClockOutputs() override { return clockOutputs; }
+    void setMidiClockOutput(const juce::String& id, bool on) override {
+        clockCalls.push_back({id, on});
+        for (auto& device : clockOutputs)
+            if (device.identifier == id)
+                device.enabled = on;
+    }
+    void setMidiClockOffset(const juce::String& id, int ms) override {
+        offsetCalls.push_back({id, ms});
+        for (auto& device : clockOutputs)
+            if (device.identifier == id)
+                device.clockOffsetMs = ms;
+    }
     int renderCores() override { return 0; } // the Render cores row shows, so the layout checks cover it
 
     AudioInterfaceInfo info;
@@ -61,6 +75,9 @@ public:
     std::array<float, 8> peaks{};
     std::vector<UsedCall> usedCalls;
     std::vector<AudioMidiDevice> midiIn{{"a", "Keystation 49", true}, {"b", "nanoKONTROL2", false}};
+    std::vector<AudioMidiDevice> clockOutputs{{"p", "PolyBrute 12", false}, {"q", "IAC Driver Bus 1", true}};
+    std::vector<std::pair<juce::String, bool>> clockCalls;
+    std::vector<std::pair<juce::String, int>> offsetCalls;
 };
 
 // A press and release on the middle of `component`, delivered to its own mouse callbacks as the live mouse would
@@ -494,6 +511,50 @@ TEST_F(AudioSettingsTabTest, TheMidiSectionKeepsTheControllersCaptionAndOneTickP
     auto tab = makeTab();
     EXPECT_TRUE(tab->getCaptionTextForTest().startsWith("Controllers: nanoKONTROL2."));
     EXPECT_EQ(tab->getMidiForTest().getNumInputSwitchesForTest(), 2);
+}
+
+TEST_F(AudioSettingsTabTest, EachMidiOutputHasASendClockSwitchThatReachesTheSourceThroughItsMouseCallbacks) {
+    auto tab = makeTab();
+    auto& midi = tab->getMidiForTest();
+    ASSERT_EQ(midi.getNumClockSwitchesForTest(), 2);
+    auto* polybrute = &midi.getClockSwitchForTest(0);
+    EXPECT_EQ(polybrute->getTitle(), "Send clock to PolyBrute 12");
+    EXPECT_FALSE(polybrute->getToggleState());
+    EXPECT_TRUE(midi.getClockSwitchForTest(1).getToggleState());
+    EXPECT_TRUE(polybrute->getWantsKeyboardFocus());
+    tab->setSectionOpen(Section::Midi, true);
+    tab->setSize(SettingsWindow::kMinWidth, SettingsWindow::kMinHeight);
+    ASSERT_GT(polybrute->getWidth(), 0);
+    clickThroughMouse(*polybrute);
+    ASSERT_EQ(source.clockCalls.size(), 1u);
+    EXPECT_EQ(source.clockCalls[0], (std::pair<juce::String, bool>{"p", true}));
+}
+
+TEST_F(AudioSettingsTabTest, TheClockOffsetFieldStepsByKeyAndMouseAndIsOffWithItsClock) {
+    auto tab = makeTab();
+    auto& midi = tab->getMidiForTest();
+    tab->setSectionOpen(Section::Midi, true);
+    tab->setSize(SettingsWindow::kMinWidth, SettingsWindow::kMinHeight);
+    auto& off = midi.getClockOffsetForTest(0);
+    auto& on = midi.getClockOffsetForTest(1);
+    EXPECT_FALSE(off.isEnabled());
+    ASSERT_TRUE(on.isEnabled());
+    EXPECT_TRUE(on.getWantsKeyboardFocus());
+    EXPECT_EQ(on.getTitle(), "Clock offset for IAC Driver Bus 1");
+    EXPECT_EQ(on.getValueText(), "0 ms");
+
+    EXPECT_TRUE(on.keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+    ASSERT_EQ(source.offsetCalls.size(), 1u);
+    EXPECT_EQ(source.offsetCalls.back(), (std::pair<juce::String, int>{"q", -1}));
+    EXPECT_EQ(on.getValueText(), "-1 ms");
+
+    on.onTypedValue("-250 ms"); // past the range: held at its end
+    EXPECT_EQ(source.offsetCalls.back().second, -100);
+    on.onTypedValue("fast"); // not a number: the value stays
+    EXPECT_EQ(on.getValueText(), "-100 ms");
+
+    clickThroughMouse(midi.getClockSwitchForTest(0));
+    EXPECT_TRUE(off.isEnabled());
 }
 
 TEST_F(AudioSettingsTabTest, NoVisibleControlsOverlapAtTheTabsSmallestSizeUnderEveryTheme) {

@@ -130,6 +130,10 @@ std::vector<ui::PatchSection> LaneHomeModel::patchSections() const {
         const auto home = resolved.homes.find(lane.nodeUuid);
         if (home == resolved.homes.end() || home->second.home.kind == LaneHome::Kind::Track)
             continue;
+        // An amount lane left without a target would be headed by its hidden attenuverter; it stands bare instead,
+        // with the other lanes whose module is gone.
+        if (nodes.isHidden(home->second.home.start))
+            continue;
         const auto key = sectionKey(home->second.home, nodes);
         if (byKey.count(key) == 0)
             byKey[key] = headingFor(home->second.home, nodes);

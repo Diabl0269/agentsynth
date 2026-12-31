@@ -121,6 +121,7 @@ void TimelineAutomationLanes::settleMovedRow(const Landing& landing) {
     for (size_t i = 0; i < it->second.infos.size() && i < it->second.rows.size(); ++i) {
         if (it->second.infos[i].key() != landing.newKey)
             continue;
+        it->second.rows[i]->fadeSentenceFrom(landing.oldSentence);
         const float offset = (float)(landing.fromY - it->second.rows[i]->getY());
         if (offset == 0.0f)
             return;

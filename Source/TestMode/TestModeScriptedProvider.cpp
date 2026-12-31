@@ -18,6 +18,8 @@ const char* const kPlan =
     "price":{"units":7,"estimatedUsd":0.02},"steps":[{"id":"track:Kick","kind":"track","label":"Kick sound"}],
     "token":"tok"})";
 
+constexpr int kCancelExtraMs = 1500;
+
 class ScriptedProvider : public AIProvider {
 public:
     explicit ScriptedProvider(std::shared_ptr<ScriptedAnswers> script)
@@ -36,7 +38,11 @@ public:
     RequestId sendCapabilityRequest(const juce::String&, const juce::var&, CompletionCallback callback) override {
         return answer(std::move(callback), nextText());
     }
-    RequestId sendRouteRequest(const juce::String& route, const juce::var&, CompletionCallback callback) override {
+    RequestId sendRouteRequest(const juce::String& route, const juce::var& body, CompletionCallback callback) override {
+        // Slower than the other answers, so the card can be seen waiting for what a cancelled build cost.
+        if (route == "/v1/song/build/cancel")
+            return answer(std::move(callback), ScriptedSong::cancelAnswer(body["buildId"].toString()),
+                          script_->delayMs + kCancelExtraMs);
         if (route != "/v1/song/change")
             return answer(std::move(callback),
                           script_->songStepMs > 0 ? ScriptedSong::planAnswer() : juce::String(kPlan));
@@ -94,37 +100,38 @@ private:
         return id;
     }
 
-    RequestId answer(CompletionCallback callback, const juce::String& content) {
+    RequestId answer(CompletionCallback callback, const juce::String& content, int afterMs = -1) {
         const RequestId id{++lastId_};
         auto script = script_;
         auto cancelled = cancelled_;
         if (script->mode == "stall")
             return id; // the request stays open until the chat gives up on it
-        juce::Timer::callAfterDelay(script->delayMs, [script, cancelled, callback, content, id] {
-            if (cancelled->count(id.value) != 0)
-                return;
-            AIResponse response;
-            const auto& mode = script->mode;
-            response.success = mode == "ok";
-            if (response.success) {
-                response.content = content;
-            } else if (mode == "quota") {
-                response.error = {AIErrorKind::Quota, "Your monthly request quota is used up."};
-                response.error.httpStatus = 429;
-            } else if (mode == "trial") {
-                response.error = {AIErrorKind::TrialExhausted, "Error: Your free trial has been used up."};
-                response.error.httpStatus = 402;
-            } else if (mode == "auth") {
-                response.error = {AIErrorKind::Auth, "Your session ended."};
-                response.error.httpStatus = 401;
-            } else if (mode == "server") {
-                response.error = {AIErrorKind::Server, "The server failed the request."};
-                response.error.httpStatus = 500;
-            } else {
-                response.error = {AIErrorKind::Network, "Could not reach the server."};
-            }
-            callback(response);
-        });
+        juce::Timer::callAfterDelay(
+            afterMs < 0 ? script->delayMs : afterMs, [script, cancelled, callback, content, id] {
+                if (cancelled->count(id.value) != 0)
+                    return;
+                AIResponse response;
+                const auto& mode = script->mode;
+                response.success = mode == "ok";
+                if (response.success) {
+                    response.content = content;
+                } else if (mode == "quota") {
+                    response.error = {AIErrorKind::Quota, "Your monthly request quota is used up."};
+                    response.error.httpStatus = 429;
+                } else if (mode == "trial") {
+                    response.error = {AIErrorKind::TrialExhausted, "Error: Your free trial has been used up."};
+                    response.error.httpStatus = 402;
+                } else if (mode == "auth") {
+                    response.error = {AIErrorKind::Auth, "Your session ended."};
+                    response.error.httpStatus = 401;
+                } else if (mode == "server") {
+                    response.error = {AIErrorKind::Server, "The server failed the request."};
+                    response.error.httpStatus = 500;
+                } else {
+                    response.error = {AIErrorKind::Network, "Could not reach the server."};
+                }
+                callback(response);
+            });
         return id;
     }
 

@@ -285,7 +285,7 @@ TEST_F(ModuleComponentTest, CurveWindowEscapeAndDoneCloseAndReportOnce) {
 TEST_F(ModuleComponentTest, CurveWindowTitleNamesSourceAndDestination) {
     WindowRig r;
     EXPECT_TRUE(r.content.windowTitle().startsWith("Curve: "));
-    EXPECT_TRUE(r.content.windowTitle().contains(" to "));
+    EXPECT_TRUE(r.content.windowTitle().contains(juce::String::fromUTF8(" \xE2\x86\x92 ")));
 }
 
 TEST_F(ModuleComponentTest, CurveWindowPresetThenResetIsTwoUndoStepsAndEndsLinear) {

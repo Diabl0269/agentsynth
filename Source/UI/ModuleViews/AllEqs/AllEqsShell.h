@@ -30,6 +30,8 @@ public:
     /** Destroys the old body, then lets go of its node, then shows `body`, which edits `node`. With no body the window
      *  says there is no EQ and the toolbar's EQ controls are disabled. */
     void setBody(std::unique_ptr<EQWindow> body, juce::AudioProcessorGraph::Node::Ptr node);
+    /** True while the whole song is scanned: the body listens to nothing. A new body starts without. */
+    void setScanning(bool scanning);
     /** The first half of a switch: the old body goes, with its hold on the toolbar. Call setBody() after it. */
     void detachBody();
     EQWindow* getBody() const noexcept { return body_.get(); }
@@ -41,6 +43,11 @@ public:
     AllEqsEditLine& getEditLine() noexcept { return line_; }
     /** A key the list's filter is about to take; true keeps it from being typed. */
     std::function<bool(const juce::KeyPress&)> onFilterKey;
+    /** The list starts to slide in or out, or its width changes. */
+    std::function<void()> onListMoved;
+    /** A key an open menu of the window does not use: it goes where the body would send it, and Escape only ends a
+     *  solo. True when it was used. */
+    bool menuKey(const juce::KeyPress& key);
     /** What stands in the body's place; empty while there is a body. */
     juce::String getEmptyText() const;
     /** Says how to get an EQ in the project as the list shows it now. */

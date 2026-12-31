@@ -17,6 +17,7 @@
 #include "TestMode/AutomationHiding.h"
 #include "Timeline/AutomationBinding.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModulationNameParts.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.h"
 #include "UI/Timeline/TrackActivityDot.h"
@@ -188,8 +189,20 @@ juce::String MainComponent::getParameterDisplayName(const juce::String& uuid, co
     const int hint = synth::captureParamIndexHint(processor, paramId);
     const auto resolution = synth::resolveLaneParameter(processor, paramId, hint);
     if (auto* param = resolution.liveParameter())
-        return param->getName(64);
+        return synth::modParameterName(processor, *param);
     return {};
+}
+
+// A hosted plugin that has not loaded resolves nothing either, so it only counts once its instance says so.
+bool MainComponent::isLaneControlGone(const juce::String& uuid, const juce::String& paramId) {
+    auto* node = findNodeByUuid(uuid);
+    if (node == nullptr)
+        return false;
+    auto* processor = node->getProcessor();
+    const auto resolution =
+        synth::resolveLaneParameter(processor, paramId, synth::captureParamIndexHint(processor, paramId));
+    return !resolution.resolved() &&
+           (resolution.orphaned || dynamic_cast<synth::HostedPluginModule*>(processor) == nullptr);
 }
 
 // A lane header's value readout. A lane stores values in the parameter's own units (a hosted
