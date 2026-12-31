@@ -74,6 +74,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineOpsSectionTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineOpsClearTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineMidiSource/TimelineMidiSourcePreviewTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineMidiSource/TimelineMidiSourceMovedNoteTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TimelineAuditionTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineTransportBarReturnToStartTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/AutomationLanes/AutomationMarkerMainTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TransportCtrlChordsTests.cpp
@@ -85,11 +87,14 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelineRulerEdgeScrollTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelineRulerDragPastEdgeTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRulerTempoTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRulerTempoOffBarTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRulerUnitsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TempoLane/TempoLanePointsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TempoLane/TempoLaneTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TempoLane/TempoLaneSnapTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TempoMapTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TempoRampTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TempoOffBarTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TempoChangePlaybackTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelZoomSnapScrollTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelDeepZoomLabelTests.cpp

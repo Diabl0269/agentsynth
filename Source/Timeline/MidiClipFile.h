@@ -121,7 +121,7 @@ public:
             double bpm = 120.0;
             int numerator = 4;
             int denominator = 4;
-            bool tempoOnly = false; // a step inside a ramp: no time signature written with it
+            bool tempoOnly = false; // inside a bar or a ramp: no time signature written with it
         };
         std::vector<TempoEvent> tempoEvents;
         // Absolute beats [start, end). When set, the file is TRIMMED to it: notes wholly outside are

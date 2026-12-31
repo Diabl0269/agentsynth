@@ -1,0 +1,61 @@
+# FRO3241: things go away while the All EQs window is open: an EQ that is not edited (from the mixer's insert row), the
+# edited EQ (from the mixer's insert row), a whole track, and the whole project.
+#
+# What a user does: opens the Guitar's EQ with Cmd+K, removes Bass's EQ and then the Guitar's EQ with
+# their rows in the Mixer, brings one back with Undo, deletes the Vocal track on the canvas, then opens another project.
+motion: true
+record: true
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: true, within_ms: 3000}
+  - click: {id: "allEqsRow:Vocal > Compare with Vocal"}
+  - expect: {id: eqCompareLayer, compared: 1, within_ms: 1500}
+  - mark: {check: 1, name: before}
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 420}   # the Mixer's Bass and Guitar rows are beside it
+  - wait: {settleMs: 600}
+  - click: {id: Show Panel}
+  - wait: {settleMs: 800}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 800}
+  # An EQ that is listed but not edited goes: the window does not move off the Guitar, the Vocal stays ticked.
+  - glide: {name: delete-other, frames: 14, do: {click: {id: "Bass > mixerRowRemove"}}}
+  - expect: {id: "Bass > mixerRowRemove", exists: false, within_ms: 3000}
+  - expect: {id: eqLineName, contains: {title: "Editing Guitar"}, within_ms: 3000}
+  - expect: {id: eqCompareLayer, compared: 1}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: a-listed-eq-removed}
+  # The edited EQ goes: the next one down takes its place.
+  - glide: {name: delete-edited, frames: 14, do: {click: {id: "Guitar > mixerRowRemove"}}}
+  - expect: {id: eqLineName, contains: {title: "Editing Keys"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: the-edited-eq-removed}
+  - glide: {name: undo-edited, frames: 14, do: {key: {keys: cmd+z, target: eqWindowCurve}}}
+  - expect: {id: "Guitar > mixerRowRemove", showing: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: the-edited-eq-back}
+  # A whole compared track goes, from its strip in the Mixer: its chip goes with it.
+  - click: {id: Vocal name}
+  - key: {keys: backspace, target: mixerPanel, instant: "the remove dialog opens"}
+  - expect: {id: Remove macro, showing: true, within_ms: 2000}
+  - click: {id: Remove macro}
+  - expect: {id: Vocal name, exists: false, within_ms: 3000}
+  - expect: {id: eqCompareLayer, compared: 0, within_ms: 3000}
+  - expect: {id: eqLineName, contains: {title: "Editing Keys"}}    # the window stayed where the removal left it
+  - wait: {settleMs: 800}
+  - resizeWindow: {id: eqWindowCurve, width: 1127, height: 560}
+  - wait: {settleMs: 800}
+  - expect: {id: "allEqsRow:Vocal", exists: false}
+  - mark: {check: 5, name: compared-track-removed}
+  # Another project opens: the window closes with the old one.
+  - key: {keys: cmd+s, target: eqWindowCurve}                 # saved, so the next open asks nothing
+  - wait: {settleMs: 800}
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {settleMs: 1200}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - expect: {id: allEqsTrackList, exists: false}
+  - mark: {check: 6, name: another-project-loaded}
+

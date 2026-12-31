@@ -27,6 +27,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
@@ -559,6 +560,8 @@ bool ModuleComponent::hasTabbedBody() const { return cardBody_ != nullptr && !ca
 
 // The three answers a tab's or tile's shared dot needs from the card's body.
 juce::String ModuleComponent::parkedName(int slot) const {
+    if (slot == snapshotsSlot())
+        return snapshotsCard_->button().getTitle();
     std::vector<ModulationTarget> fresh;
     for (const auto& target : modulationTargetsForPass(fresh)) {
         if (parkedCableSlot(target.channelIndex) != slot)
@@ -575,6 +578,8 @@ juce::String ModuleComponent::parkedName(int slot) const {
 }
 
 juce::Component* ModuleComponent::parkedFocusFallback(int slot) const {
+    if (slot == snapshotsSlot())
+        return &snapshotsCard_->button();
     std::vector<ModulationTarget> fresh;
     for (const auto& target : modulationTargetsForPass(fresh)) {
         if (parkedCableSlot(target.channelIndex) != slot)
@@ -590,6 +595,10 @@ juce::Component* ModuleComponent::parkedFocusFallback(int slot) const {
 }
 
 juce::Component* ModuleComponent::revealParkedKnob(int destChannel) {
+    if (snapshotsCard_ != nullptr && snapshotsCard_->isSnapChannel(destChannel)) {
+        snapshotsCard_->open(true, false);
+        return snapshotsCard_->knobForChannel(destChannel);
+    }
     std::vector<ModulationTarget> fresh;
     // A copy: picking the tab or pad re-reads the targets under a reference into them.
     const auto targets = modulationTargetsForPass(fresh);

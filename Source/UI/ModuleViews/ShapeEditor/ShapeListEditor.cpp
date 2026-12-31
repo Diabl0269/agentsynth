@@ -14,6 +14,7 @@
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/ModuleViews/CurveEditor/CurveGrid.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
 #include "UI/Settings/AccountButtonStyle.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -23,6 +24,8 @@
 #include <vector>
 
 namespace synth::ui {
+
+std::optional<curvegrid::AxisGuides> ShapeListAdapter::getAxisGuides() const { return std::nullopt; }
 
 namespace {
 constexpr int kMargin = 14;

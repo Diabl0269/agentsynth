@@ -14,6 +14,7 @@
 class AppUndoManager;
 class ShortcutManager;
 namespace synth::ui {
+struct EQDrawnResponse;
 template <typename T>
 class KeyedTween;
 class KeyHold;
@@ -95,6 +96,8 @@ public:
     /** The key that runs EQ action `actionId` as it reads now ("S", "Cmd+D"); empty when unbound. */
     static juce::String keyHint(const ShortcutManager* manager, const char* actionId);
     juce::String getTooltip() override;
+    /** True keeps the help tip away, for an overlay that is showing a tip of its own over the plot. */
+    void setHelpTipHidden(bool hidden) noexcept { helpTipHidden_ = hidden; }
 
     /** Called around every parameter-changing gesture so the host can bracket it in one undo step. Optional. */
     std::function<void()> onGestureStart;
@@ -113,9 +116,17 @@ public:
         repaint();
     }
     bool getShowSpectrum() const { return showSpectrum; }
+    /** True holds the drawn spectrum still: what the EQ plays now is not what the user hears. */
+    void setSpectrumPaused(bool paused) { spectrumPaused = paused; }
 
     /** Lets an undo or redo glide the dots and the curve to the restored bands (EqBandGlide.h). Must outlive this. */
     void setUndoManager(AppUndoManager* manager);
+    /** The curve and its dots as drawn now, as plain data. */
+    std::shared_ptr<const synth::ui::EQDrawnResponse> drawnResponse() const;
+    /** Draws `from` and glides to this EQ's own curve over KeyedTween::kMs: dots in both move, the others fade. Reduce
+     *  Motion, Animations Off and a hidden curve land at once. Clicks always go to the real bands. */
+    void glideFrom(std::shared_ptr<const synth::ui::EQDrawnResponse> from);
+    synth::ui::KeyedTween<juce::Point<float>>& getSwitchGlideForTest() noexcept;
 
     /** Where band `band`'s dot is drawn now (it trails the real band while a glide runs), and how opaque. */
     juce::Point<float> getDrawnBandPosition(int band) const { return bandPosition(dotBands_[(size_t)band]); }
@@ -382,6 +393,8 @@ private:
     void refreshFromModule();
     static bool bandsDiffer(const ParametricEQModule::BandSnapshots& a, const ParametricEQModule::BandSnapshots& b);
     void recomputeMagnitudes();
+    void drawSwitch(); // glideFrom()'s share of the drawn curve and dots
+    juce::Colour switchedColour(int band, juce::Colour own) const;
 
     bool updateSpectrum();
     void paintSpectrum(juce::Graphics& g, float w, float h, juce::Colour colour);
@@ -422,6 +435,7 @@ private:
     bool glideMoves_ = false;                                   // the next sync eases moved dots (a keyboard step)
     juce::String announcedValueText;
     int hoveredBand = -1;
+    bool helpTipHidden_ = false;
     int chipHoveredBand_ = -1;
     std::array<double, ParametricEQModule::kMaxBands> readoutHoldUntilMs_{}; // per band: show its readout until then
     std::function<double()> readoutClock_;
@@ -434,6 +448,7 @@ private:
     // The spectrum is the curve's backdrop by design, so it defaults on; once silence has let it fall to the floor,
     // updateSpectrum() stops asking for repaints, so it costs nothing when nothing is playing.
     bool showSpectrum = true;
+    bool spectrumPaused = false;
     bool spectrumWasActive = false;
     juce::dsp::FFT fft{fftOrder};
     juce::dsp::WindowingFunction<float> window{fftSize, juce::dsp::WindowingFunction<float>::hann};

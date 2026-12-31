@@ -35,7 +35,13 @@ bool readPitchList(const juce::var& v, std::vector<int>& out) {
     return true;
 }
 
-// A clip's per-drum overrides: absent -> none; present, an array of {pitch, length?, swing?} with distinct pitches.
+// Absent = unchanged; present, a number in 0..1.
+bool readShare(const juce::DynamicObject& obj, const char* key, double& out) {
+    return readOptionalDouble(obj.getProperty(key), out) && std::isfinite(out) && Clip::isValidShare(out);
+}
+
+// A clip's per-drum overrides: absent -> none; present, an array of {pitch, length?, swing?, density?, chance?} with
+// distinct pitches.
 bool readDrumRows(const juce::var& v, Clip& clip) {
     auto& out = clip.drumRows;
     const juce::Array<juce::var>* list = nullptr;
@@ -52,9 +58,10 @@ bool readDrumRows(const juce::var& v, Clip& clip) {
         if (!readInt(rowObj->getProperty("pitch"), row.pitch) || row.pitch < 0 || row.pitch > 127 ||
             !readOptionalInt(rowObj->getProperty("length"), row.lengthSteps) ||
             !Clip::isValidRowLength(row.lengthSteps) || !readOptionalDouble(rowObj->getProperty("swing"), row.swing) ||
-            (rowObj->hasProperty("swing") && !Clip::isValidSwing(row.swing)))
+            (rowObj->hasProperty("swing") && !Clip::isValidSwing(row.swing)) ||
+            !readShare(*rowObj, "density", row.density) || !readShare(*rowObj, "chance", row.chance))
             return false;
-        if (row.lengthSteps == 0 && row.swing < 0.0)
+        if (row.followsClip())
             return false; // a row with nothing to say is never written
         if (!readRowSteps(*rowObj, row, clip))
             return false;
@@ -123,8 +130,8 @@ bool readClipDrumFields(const juce::DynamicObject& obj, Clip& clip) {
     if (!readOptionalDouble(obj.getProperty("swing"), clip.swing) || !Clip::isValidSwing(clip.swing))
         return false;
     if (!readOptionalDouble(obj.getProperty("humanise"), clip.humanise) || !std::isfinite(clip.humanise) ||
-        !Clip::isValidHumanise(clip.humanise) || !readDrumRows(obj.getProperty("drumRows"), clip) ||
-        !readClipSteps(obj, clip))
+        !Clip::isValidHumanise(clip.humanise) || !readShare(obj, "variation", clip.variation) ||
+        !readDrumRows(obj.getProperty("drumRows"), clip) || !readClipSteps(obj, clip))
         return false;
     if (!readOptionalInt(obj.getProperty("drumStyle"), clip.drumStyle) || !Clip::isValidDrumStyle(clip.drumStyle))
         return false;
@@ -151,6 +158,8 @@ void writeClipDrumFields(juce::DynamicObject& obj, const Clip& clip) {
         obj.setProperty("swing", clip.swing);
     if (clip.humanise > 0.0)
         obj.setProperty("humanise", clip.humanise);
+    if (clip.variation > 0.0)
+        obj.setProperty("variation", clip.variation);
     if (clip.drumStyle != Clip::kNoDrumStyle)
         obj.setProperty("drumStyle", clip.drumStyle);
     writeClipSteps(obj, clip);

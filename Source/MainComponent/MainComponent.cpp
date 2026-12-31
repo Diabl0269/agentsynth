@@ -16,6 +16,7 @@
 #include "Timeline/AssetManager.h"
 #include "ToastHost.h"
 #include "UI/Assistant/AskSynthyMenu.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
@@ -23,6 +24,8 @@
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextFieldKeys.h"
 #include "UI/Mixer/MeterColourStops.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include "UI/Settings/SettingsWindow.h"
 // Generated at CMake CONFIGURE time from local git history — see the root CMakeLists.txt's
@@ -298,6 +301,8 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
 }
 
 MainComponent::~MainComponent() {
+    if (auto* scan = graphEditor.getCardKeyboard().getEqClashScan()) // it borrows the engine
+        scan->cancel();
     synth::ui::asksynthy::setHandler(nullptr);   // the menu items hold the AI panel, which goes with this
     touchedControl_.reset();                     // it listens to the whole desktop and reads the canvas
     nameLinks_.reset();                          // its hooks hold the canvas and the timeline
@@ -444,6 +449,7 @@ MainComponent::~MainComponent() {
     // MainComponent.h, so its own destructor runs BEFORE graphEditor's once this body returns;
     // without this call happening first, that destructor would unbind a fader still pointing at a
     // param audioEngine.shutdown() below is about to free (same root cause as an undo/redo crash).
+    graphEditor.getCardKeyboard().getAllEqs().close();
     graphEditor.detachAllModuleComponents();
     // Unconditionally, both Standalone and Hosted: the hosted-mode engine outlives `this` (the
     // processor owns it, not this MainComponent), so a dangling `this`-capturing lambda left wired
@@ -452,6 +458,7 @@ MainComponent::~MainComponent() {
     // behaviour is unchanged: detachAllModuleComponents() has already run once (immediately above)
     // by the time shutdown() could otherwise re-fire it via the hook.
     audioEngine.onBeforeShutdown = nullptr;
+    audioEngine.onDrumKitTracksChanged = nullptr;
     // Only tear down an engine we own. On the plugin path the processor's engine must survive
     // the editor being closed and reopened.
     if (ownedAudioEngine != nullptr) {

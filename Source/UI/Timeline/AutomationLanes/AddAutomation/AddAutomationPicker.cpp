@@ -13,14 +13,18 @@ namespace synth::ui {
 // otherwise read as the track's own, and a lane on it stays behind when the track is duplicated.
 AddAutomationChoices collectAddAutomationChoices(TrackHeaderHost& host, const synth::TimelineDoc& doc,
                                                  synth::TrackId track) {
-    using Placement = TrackHeaderHost::AutomatableParameter::Placement;
     std::vector<TrackHeaderHost::AutomatableParameter> offered;
     for (auto& parameter : host.getAutomatableParameters(track))
         if (parameter.nodeUuid.isEmpty() || doc.getLaneForParam(parameter.nodeUuid, parameter.paramId) == nullptr)
             offered.push_back(std::move(parameter));
 
     const auto* trackInfo = doc.getTrack(track);
-    const juce::String trackName = trackInfo != nullptr ? trackInfo->name : juce::String();
+    return groupAutomationChoices(std::move(offered), trackInfo != nullptr ? trackInfo->name : juce::String());
+}
+
+AddAutomationChoices groupAutomationChoices(std::vector<TrackHeaderHost::AutomatableParameter> offered,
+                                            const juce::String& trackName) {
+    using Placement = TrackHeaderHost::AutomatableParameter::Placement;
     const auto dot = juce::String::fromUTF8(" \xC2\xB7 ");
     const auto placementLabel = [&](Placement placement) {
         switch (placement) {

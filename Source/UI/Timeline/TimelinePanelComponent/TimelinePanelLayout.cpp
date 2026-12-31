@@ -14,6 +14,7 @@
 #include "UI/Timeline/EditToolStrip.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TimelineGridLines.h"
 
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -662,7 +663,7 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
 
     // Bar/beat/subdivision grid across the lanes region (below the ruler), using the SAME shared
     // TimelineViewState the ruler paints from. Colours come from the shared three-level policy in
-    // TimelineClipLaneArea.h (gridLineColourFor / gridLevelIsReadable) — the piano roll paints its
+    // TimelineGridLines.h (gridLineColourFor / gridLevelIsReadable) — the piano roll paints its
     // grid from the same policy, so the two surfaces can't drift apart in visibility. The policy
     // lifts `border` toward the background's contrasting colour before applying the per-level
     // alpha, because on dark themes `border` alone sits too close to bg0 to read at any alpha.

@@ -1,0 +1,47 @@
+# A Sequencer's and a Poly Sequencer's pattern go to the song and come back, as the Drum Sequencer's does
+# (sequencer-to-song.yaml).
+#
+# What a user does:
+#   1. Presses Put in the song on the Sequencer: a clip of its steps grows out of the button on a new track.
+#   2. Does the same on the Poly Sequencer: its chords are written out as notes. Cmd+Z and Cmd+Shift+Z.
+#   3. Chooses Copy to sequencer, Sequencer on the first clip's menu: the steps are back and the clip is muted.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+motion: true
+record: true
+save_project: step-sequencer-to-song
+steps:
+  - openProject: {path: "${FIXTURES}/sequencers-with-instruments.agsproj"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Sequencer", name: 1-sequencer-tools}
+  - screenshot: {id: "card:Poly Sequencer", name: 1-poly-sequencer-tools}
+  - glide: {name: sequencer-to-song, frames: 24, do: {click: {id: "card:Sequencer > putInSong"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, clipStarts: "Sequencer:0.000", mutedClips: ""}
+  - mark: {check: 1, name: clip-from-the-sequencer}
+  - glide: {name: poly-to-song, frames: 24, do: {click: {id: "card:Poly Sequencer > putInSong"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, clipStarts: "Sequencer:0.000;Poly Sequencer:0.000"}
+  - mark: {check: 2, name: chords-written-out}
+  - screenshot: {name: 2-both-in-the-song}
+  - glide: {name: undo-poly-to-song, frames: 24, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, clipStarts: "Sequencer:0.000"}
+  - glide: {name: redo-poly-to-song, frames: 24, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, clipStarts: "Sequencer:0.000;Poly Sequencer:0.000"}
+  - mark: {check: 3, name: undo-and-redo}
+  - click: {id: timelineClipLaneArea, x: 40, y: 28, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: right, instant: "the submenu opens"}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: both-cards-offered}
+  - glide: {name: back-to-the-sequencer, frames: 24, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, mutedClips: "Sequencer"}
+  - mark: {check: 5, name: steps-back-and-clip-muted}

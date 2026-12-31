@@ -6,6 +6,7 @@
 #include "Modules/AudioInputModule.h"
 #include "Modules/CardLayout.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Project/SafeFileWrite.h"
 #include "SnippetManager/SnippetManagerInternal.h"
 #include "UserSettings.h"
@@ -433,6 +434,9 @@ juce::var SnippetManager::extractSnippet(juce::AudioProcessorGraph& graph, const
                 n->setProperty(kCardLayoutNodeProperty, nObj->getProperty(kCardLayoutNodeProperty));
             if (includeExtraState && nObj->getProperty(kControlStyleNodeProperty).isObject())
                 n->setProperty(kControlStyleNodeProperty, nObj->getProperty(kControlStyleNodeProperty));
+            // Stored settings are numbers and names, clamped on the way in, so a snippet file may carry them too.
+            if (nObj->getProperty(kSnapshotsNodeKey).isObject())
+                n->setProperty(kSnapshotsNodeKey, nObj->getProperty(kSnapshotsNodeKey));
             // The sounds a module is still waiting for, so a copy names them too.
             if (const auto saved = nObj->getProperty("cardView").getProperty("savedWith", {});
                 includeExtraState && saved.isArray())
@@ -547,6 +551,9 @@ juce::var SnippetManager::prepareForInsert(const juce::var& snippet, juce::Point
                 n->setProperty(kCardLayoutNodeProperty, nObj->getProperty(kCardLayoutNodeProperty));
             if (includeExtraState && nObj->getProperty(kControlStyleNodeProperty).isObject())
                 n->setProperty(kControlStyleNodeProperty, nObj->getProperty(kControlStyleNodeProperty));
+            // Stored settings are numbers and names, clamped on the way in, so a snippet file may carry them too.
+            if (nObj->getProperty(kSnapshotsNodeKey).isObject())
+                n->setProperty(kSnapshotsNodeKey, nObj->getProperty(kSnapshotsNodeKey));
             if (includeExtraState && nObj->hasProperty(kSavedWithKey))
                 n->setProperty(kSavedWithKey, nObj->getProperty(kSavedWithKey));
             auto pos = readPosition(nObj);

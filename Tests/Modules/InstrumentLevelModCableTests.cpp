@@ -34,8 +34,8 @@ struct Instrument {
 
 const std::vector<Instrument>& instruments() {
     static const std::vector<Instrument> all = {
-        {"Drum Kit", 49, 1, DrumKitModule::kPadModSlotBase + DrumKitModule::kMaxPadModSlots,
-         (int)DrumKitModule::kModTargets.size(),
+        {"Drum Kit", 49, 1, DrumKitModule::kClipModBase + (int)DrumKitModule::kClipModTargets.size(),
+         (int)(DrumKitModule::kModTargets.size() + DrumKitModule::kClipModTargets.size()),
          [] { return std::make_unique<DrumKitModule>(); }}, // the crash rings past 0.3 s
         {"Pluck", 48, 2, (int)PluckModule::kModTargets.size(), (int)PluckModule::kModTargets.size(),
          [] { return std::make_unique<PluckModule>(); }},
@@ -158,7 +158,7 @@ TEST(InstrumentLevelModCable, AProjectFromBeforeTheLevelCableOpensWithItsCablesI
             kit = node;
     ASSERT_NE(kit, nullptr);
     EXPECT_EQ(kit->getProcessor()->getTotalNumInputChannels(),
-              DrumKitModule::kPadModSlotBase + DrumKitModule::kMaxPadModSlots);
+              DrumKitModule::kClipModBase + (int)DrumKitModule::kClipModTargets.size());
 
     using Edge = std::tuple<juce::String, int, juce::String, int>;
     std::set<Edge> touching;

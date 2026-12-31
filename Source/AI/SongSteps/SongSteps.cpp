@@ -191,6 +191,13 @@ juce::String planKeyChangesText(const SongPlan& plan) {
     return start + parts.joinIntoString(", then ");
 }
 
+std::optional<int> parseCancelCharge(const juce::String& data) {
+    const auto charged = juce::JSON::parse(data).getProperty("charged", {});
+    if (!(charged.isInt() || charged.isInt64() || charged.isDouble()) || (int)charged < 0)
+        return std::nullopt;
+    return (int)charged;
+}
+
 std::optional<StreamEvent> parseStreamLine(const juce::String& line) {
     const auto trimmed = line.trim();
     if (trimmed.isEmpty())

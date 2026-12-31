@@ -2,6 +2,7 @@
 // the menu live in ModulatorRowEdits.cpp; the band in the lanes region is ModulatorBand.
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/RenameKey.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/SelectedValueEntry.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
@@ -12,6 +13,8 @@
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
+#include "UI/Layout/ModNameFit.h"
+#include "UI/Layout/NameFade.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -33,7 +36,9 @@ constexpr double kSlotGlideMs = 160.0;
 constexpr int kMarkerGap = 2; // between the marker and the name button, whose own padding makes the rest
 constexpr int kNameButtonHeight = 20;
 constexpr float kAmountFontSize = 9.5f;
-constexpr int kMinNameWidth = 40; // px of the title kept for the name when the chips want more
+constexpr float kSentenceFontSize = 10.5f;
+constexpr float kSentenceShownAt = 0.5f; // the line holds the amount once it is at least this strong
+constexpr int kMinNameWidth = 40;        // px of the title kept for the name when the chips want more
 
 struct RowColours {
     juce::Colour surface;
@@ -79,6 +84,8 @@ ModulatorRow::ModulatorRow(const ModulatorInfo& info, TrackHeaderHost* host, con
     // not grab focus (it may become a drag); a plain click on the row, not on a control, takes it on release.
     setWantsKeyboardFocus(true);
     setMouseClickGrabsKeyboardFocus(false);
+    sentenceFade_ = std::make_unique<NameFade>(*this);
+    amountFade_ = std::make_unique<NameFade>(*this);
     addAndMakeVisible(marker_);
     marker_.addMouseListener(this, false);
     addAndMakeVisible(nameButton_);
@@ -211,6 +218,7 @@ void ModulatorRow::setRouting(const ModulatorInfo& info, const juce::String& par
     repaint();
     if (!animate)
         return;
+    nameButton_.finishNameFade(); // the swap moves the name; it does not fade inside its own picture
     std::vector<synth::SwapMotion::Arrival> arriving;
     for (auto* part : sourceParts())
         if (part->isVisible() && !part->getBounds().isEmpty())
@@ -266,9 +274,13 @@ void ModulatorRow::stepSwapMotionForTest(double elapsedMs) {
         swap_->setElapsed(elapsedMs);
 }
 
-// Every name says which parameter and which source it controls, so a screen reader moving through a
-// stack of rows ("Cutoff LFO shape", "Cutoff LFO rate") never has to guess. The amount is not a control
-// here: it is the band's ("Cutoff LFO 1 amount").
+synth::ModulationName ModulatorRow::getName() const {
+    return {info_.sourceTitle, info_.sourceOutput, info_.targetTitle, parameterName_};
+}
+
+// The row is named by its whole sentence, and each control says which parameter and which source it drives, so a
+// screen reader moving through a stack of rows ("Cutoff LFO shape", "Cutoff LFO rate") never has to guess. The amount
+// is not a control here: it is the band's.
 void ModulatorRow::applyNames() {
     const auto who = parameterName_ + " " + (info_.isLfo ? juce::String("LFO") : info_.sourceTitle);
     const auto name = [](juce::Component& c, const juce::String& text) {
@@ -277,16 +289,18 @@ void ModulatorRow::applyNames() {
             tip->setTooltip(text);
     };
     const auto place = info_.sourcePlace.isNotEmpty() ? ", from " + info_.sourcePlace : juce::String();
-    setTitle(info_.sourceTitle + " mod lane on " + parameterName_ + place);
+    setTitle(getName().spoken() + place);
+    getProperties().set(kRenameNodeProperty, info_.sourceUuid);
     outsideMark_.setVisible(info_.sourcePlace.isNotEmpty());
     outsideMark_.setTooltip(info_.sourceTitle + " lives in " + info_.sourcePlace + ", outside this macro");
-    setTooltip("Right-click, Shift+F10 or Return for the " + who +
-               " modulator menu. Drag to reorder or move to another lane");
+    applyTooltip();
+    // What the second line shows, never the whole sentence: the old line fades out as it stood.
+    sentenceFade_->set(fitTargetLine(getName(), 0.0f, [](const juce::String&) { return 0.0f; }));
     const auto kind = info_.isLfo ? juce::String("an LFO") : info_.isEnvelope ? "an envelope" : "a modulator";
     marker_.setTooltip("Mod lane: " + kind + " moves this parameter");
     nameButton_.setName(info_.sourceTitle);
     const bool canChange = host_ != nullptr && host_->canChangeModulatorSource(info_);
-    nameButton_.setActionText("Change source of " + info_.sourceTitle + " on " + parameterName_,
+    nameButton_.setActionText("Change source of " + getName().source() + " on " + getName().target(),
                               canChange ? "Pick a different source" : "This source cannot be swapped here");
     nameButton_.setEnabled(canChange);
     strip_.refresh();
@@ -297,15 +311,29 @@ void ModulatorRow::applyNames() {
     getSyncToggle().setTooltip(actiontext::kSyncTip);
 }
 
+void ModulatorRow::applyTooltip() {
+    auto text = getName().sentence();
+    if (amount_.has_value())
+        text << ". Amount " << getAmountText();
+    setDescription(amount_.has_value() ? "Amount " + getAmountText() : juce::String());
+    setTooltip(text + "\nRight-click, Shift+F10 or Return for the menu. Drag to reorder or move to another lane");
+}
+
 void ModulatorRow::setFullHeight(int height) {
     if (fullHeight_ == height)
         return;
     fullHeight_ = height;
     applyLineOpacity();
+    if (amountOnSentenceLine_ != (sentenceOpacity() >= kSentenceShownAt))
+        resized(); // the amount changes line
+    repaint();
 }
 
-void ModulatorRow::applyLineOpacity() {
-    rateLine_->setLineOpacity(ModulatorRateLine::opacityAt(fullHeight_ > 0 ? fullHeight_ : getHeight()));
+void ModulatorRow::applyLineOpacity() { rateLine_->setLineOpacity(ModulatorRateLine::opacityAt(shownHeight())); }
+
+// The sentence fades with the row's height as the rate line does; under an LFO's rate line it needs that much more.
+float ModulatorRow::sentenceOpacity() const {
+    return ModulatorRateLine::opacityAt(shownHeight() - (info_.isLfo ? kSentenceHeight : 0));
 }
 
 bool ModulatorRow::hasControlAt(juce::Point<int> point) const {
@@ -332,8 +360,21 @@ void ModulatorRow::resized() {
         shape_->setBounds(wave.withSizeKeepingCentre(ModulatorShapeBox::kWidth, ModulatorShapeBox::kHeight));
     title.removeFromRight(kGap);
     const int amountWidth = kAmountTextWidth + juce::roundToInt(slotExtra_);
-    amountArea_ = amount_.has_value() ? title.removeFromRight(amountWidth) : juce::Rectangle<int>();
-    selectedReadout_.setBounds(amountArea_);
+    const int sentenceY = kTopLineHeight + (info_.isLfo ? ModulatorRateLine::kHeight : 0);
+    sentenceArea_ = {title.getX() + nameButton_.kPadding, sentenceY, 0, kSentenceHeight};
+    sentenceArea_.setRight(getWidth() - kPadding);
+    // The amount ends the second line, or stands beside the chips on a folded row. Its place on the top line is kept
+    // in both, so no button moves as the row folds.
+    amountOnSentenceLine_ = sentenceOpacity() >= kSentenceShownAt;
+    amountTopArea_ = amountLineArea_ = {};
+    if (amount_.has_value()) {
+        amountTopArea_ = title.removeFromRight(amountWidth);
+        amountLineArea_ = sentenceArea_.removeFromRight(amountWidth);
+    }
+    selectedReadout_.setBounds(amountOnSentenceLine_ ? amountLineArea_ : amountTopArea_);
+    // A change of place fades: out where it stood, then in where it stands now.
+    if (!getLocalBounds().isEmpty())
+        amountFade_->set(amountOnSentenceLine_ ? "line" : "top");
     // The chips take the right end of what is left, leaving the name some room.
     strip_.setChipSize(kChipSize);
     const int stripWidth = juce::jmin(strip_.preferredWidth(), juce::jmax(kChipSize, title.getWidth() - kMinNameWidth));
@@ -360,6 +401,8 @@ void ModulatorRow::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("swapRunning", isSwapMotionRunning());
     into.setProperty("swapsStarted", swapsStarted_);
     into.setProperty("sourceTitle", info_.sourceTitle);
+    into.setProperty("sentence", getName().arrow());
+    into.setProperty("sentenceLine", sentenceOpacity() > 0.0f ? getSentenceLineText() : juce::String());
     into.setProperty("nameFits", nameButton_.getWidth() >= nameButton_.getPreferredWidth());
 }
 
@@ -382,9 +425,11 @@ void ModulatorRow::setAmount(std::optional<double> amount) {
     const bool hadAmount = amount_.has_value();
     amount_ = amount;
     if (hadAmount != amount_.has_value())
-        resized(); // the top line gives the readout room only while there is one
-    if (getAmountText() != before)
+        resized(); // a line gives the readout room only while there is one
+    if (getAmountText() != before) {
+        applyTooltip();
         repaint();
+    }
 }
 
 // The slot takes the amount's place only while a point is selected. It is shown before its text is set, so the
@@ -422,6 +467,49 @@ void ModulatorRow::glideSlotTo(float extra) {
 
 juce::String ModulatorRow::getAmountText() const { return amount_.has_value() ? amountText(*amount_) : juce::String(); }
 
+juce::String ModulatorRow::getSentenceLineText() const {
+    const juce::Font font{juce::FontOptions(kSentenceFontSize)};
+    return fitTargetLine(getName(), (float)sentenceArea_.getWidth(),
+                         [&font](const juce::String& t) { return modTextWidth(font, t); });
+}
+
+juce::String ModulatorRow::getSentenceText() const { return sentenceFade_->text(); }
+
+// Off screen there is no frame clock to run the fade, so the row just shows its own line.
+void ModulatorRow::fadeSentenceFrom(const juce::String& old) {
+    if (isShowing())
+        sentenceFade_->fadeFrom(old);
+}
+
+// "Mod -> " quiet and the target in the text colour. A changed target fades out, then the new one in.
+void ModulatorRow::paintSentence(juce::Graphics& g) const {
+    const auto& colours = synth::theme::themeOf(*this).colors;
+    const float opacity = sentenceOpacity();
+    if (opacity <= 0.0f)
+        return;
+    const auto [text, alpha] = sentenceFade_->drawn();
+    const bool changing = text != sentenceFade_->text();
+    const juce::Font font{juce::FontOptions(kSentenceFontSize)};
+    const auto measure = [&font](const juce::String& t) { return modTextWidth(font, t); };
+    // The leaving line keeps its two colours and, like the one that follows it, drops its module when out of room.
+    auto line = changing ? text : getSentenceLineText();
+    const auto arrow = synth::modArrow().trimStart();
+    const int at = line.indexOf(arrow);
+    const auto lead = at < 0 ? juce::String() : line.substring(0, at + arrow.length());
+    if (changing && lead.isNotEmpty() && measure(line) > (float)sentenceArea_.getWidth())
+        line = lead + line.fromLastOccurrenceOf(synth::modPartSeparator(), false, false);
+    const bool split = lead.isNotEmpty();
+    auto area = sentenceArea_;
+    g.setFont(font);
+    if (split) {
+        g.setColour(colours.textMuted.withMultipliedAlpha(alpha * opacity));
+        g.drawText(lead, area, juce::Justification::centredLeft, false);
+        area.removeFromLeft(juce::roundToInt(measure(lead)));
+    }
+    g.setColour((split ? colours.textPrimary : colours.textMuted).withMultipliedAlpha(alpha * opacity));
+    g.drawText(split ? line.substring(lead.length()) : line, area, juce::Justification::centredLeft, true);
+}
+
 // The track's colour, pushed to a readable contrast on the row's surface; the mod-wire colour until the
 // owner has said which track the row is on.
 juce::Colour ModulatorRow::readableTrackColour() const {
@@ -439,9 +527,12 @@ void ModulatorRow::paint(juce::Graphics& g) {
 
     if (amount_.has_value() && !selectedReadout_.isVisible()) {
         g.setFont(juce::Font(juce::FontOptions(kAmountFontSize)));
-        g.setColour(accent);
-        g.drawText(getAmountText(), amountArea_, juce::Justification::centredRight, false);
+        const auto [place, alpha] = amountFade_->drawn();
+        g.setColour(accent.withMultipliedAlpha(alpha));
+        g.drawText(getAmountText(), place == "top" ? amountTopArea_ : amountLineArea_,
+                   juce::Justification::centredRight, false);
     }
+    paintSentence(g);
 }
 
 // Every control paints its own focus ring; this is the row's.

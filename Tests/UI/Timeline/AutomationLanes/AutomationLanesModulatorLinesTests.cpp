@@ -23,6 +23,8 @@ using synth::ui::ModulatorRow;
 
 namespace {
 
+constexpr int kLfoRow = synth::ui::ModulatorRow::baseHeight(true);
+
 // "Bass" with an open cutoff lane carrying `count` LFO rows.
 struct LineScene : HostedLanes {
     synth::TrackId bass;
@@ -45,8 +47,7 @@ struct LineScene : HostedLanes {
     synth::ui::TimelineAutomationLanes& lanes() { return f.panel.getAutomationLanes(); }
     int height(int i = 0) { return f.panel.modulatorRowBoundsForTest(cutoff, i).getHeight(); }
     void setHeight(int px, int i = 0) {
-        f.doc.setModulatorHeightScale(cutoff, "atten-" + juce::String(i + 1),
-                                      (double)px / (double)ModulatorRow::kBaseHeight);
+        f.doc.setModulatorHeightScale(cutoff, "atten-" + juce::String(i + 1), (double)px / (double)kLfoRow);
         lanes().stepBlockMotionForTest(1.0f);
         f.panel.resized();
     }
@@ -102,6 +103,13 @@ void expectPartsApart(LineScene& s) {
                 EXPECT_FALSE(first.intersects(second)) << a << " overlaps " << b;
     }
     EXPECT_LE(parts.at("shape").getBottom(), ModulatorRow::kMinHeight) << "the wave stays at the smallest height";
+}
+
+// A row too short for its second line carries the amount beside the name, so only the chips give way.
+template <class Parts>
+Parts withoutChips(Parts parts) {
+    parts.erase("chips");
+    return parts;
 }
 
 } // namespace
@@ -179,12 +187,12 @@ TEST(AutomationLanesModulatorLinesTest, SyncSwapsAtOnceUnderReduceMotion) {
 TEST(AutomationLanesModulatorLinesTest, TheHeightOnlyFadesTheSecondLine) {
     LineScene s;
     const auto whole = s.partBounds();
-    ASSERT_EQ(s.height(), 40);
+    ASSERT_EQ(s.height(), kLfoRow);
     const std::pair<int, float> looks[] = {{40, 1.0f}, {33, 0.55f}, {27, 0.15f}, {22, 0.0f}, {80, 1.0f}};
     for (const auto& [px, opacity] : looks) {
         s.setHeight(px);
         EXPECT_NEAR(s.row().getRateLine().getLineOpacity(), opacity, 0.001f) << px;
-        EXPECT_EQ(s.partBounds(), whole) << px << " px: nothing moves";
+        EXPECT_EQ(withoutChips(s.partBounds()), withoutChips(whole)) << px << " px: nothing else moves";
         EXPECT_TRUE(s.row().getShapeCombo().isVisible()) << px;
         EXPECT_EQ(s.row().getAmountText(), "+50%") << px;
     }
@@ -284,7 +292,7 @@ TEST(AutomationLanesModulatorLinesTest, LeftGoesToTheSmallestAndRightBackAsUndoS
     EXPECT_FALSE(s.press(juce::KeyPress::rightKey)) << "nothing to go back to";
     EXPECT_TRUE(s.press(juce::KeyPress::leftKey));
     EXPECT_EQ(s.height(), ModulatorRow::kMinHeight);
-    EXPECT_EQ(s.height(1), ModulatorRow::kBaseHeight) << "only this row";
+    EXPECT_EQ(s.height(1), kLfoRow) << "only this row";
     EXPECT_FALSE(s.press(juce::KeyPress::leftKey)) << "already there";
     EXPECT_TRUE(s.press(juce::KeyPress::rightKey));
     EXPECT_EQ(s.height(), 60) << "the height it had";
@@ -302,10 +310,10 @@ TEST(AutomationLanesModulatorLinesTest, TheOptionKeysReachTheSmallestAndLeaveItO
     EXPECT_TRUE(s.pressAlt('='));
     EXPECT_GT(s.height(), ModulatorRow::kMinHeight);
     EXPECT_TRUE(s.pressAlt('0'));
-    EXPECT_EQ(s.height(), ModulatorRow::kBaseHeight);
+    EXPECT_EQ(s.height(), kLfoRow);
 }
 
-// The smallest is the smallest at every vertical zoom, and Right always brings the whole second line back.
+// The smallest is the smallest at every vertical zoom, and Right goes back to the row's own height at that zoom.
 TEST(AutomationLanesModulatorLinesTest, TheSmallestHoldsAtEveryZoomAndRightShowsBothLines) {
     for (const double zoom : {0.5, 1.0, 3.0}) {
         SCOPED_TRACE("zoom " + juce::String(zoom));
@@ -318,8 +326,10 @@ TEST(AutomationLanesModulatorLinesTest, TheSmallestHoldsAtEveryZoomAndRightShows
         EXPECT_EQ(s.height(), ModulatorRow::kMinHeight);
         s.f.doc.setModulatorHeightScale(s.cutoff, "atten-1", 0.0);
         EXPECT_TRUE(s.press(juce::KeyPress::rightKey));
-        EXPECT_EQ(s.height(), juce::jmax(40, juce::roundToInt(40.0 * zoom)));
-        EXPECT_EQ(s.row().getRateLine().getLineOpacity(), 1.0f);
+        const int back = juce::roundToInt((double)kLfoRow * zoom);
+        EXPECT_EQ(s.height(), back);
+        if (back >= ModulatorRow::kBaseHeight)
+            EXPECT_EQ(s.row().getRateLine().getLineOpacity(), 1.0f);
     }
 }
 
@@ -327,27 +337,27 @@ TEST(AutomationLanesModulatorLinesTest, ShrinkingAndItsUndoEaseThroughTheHeights
     LineScene s(2);
     FadeAnimateGuard animate;
     const auto parts = s.partBounds();
-    const auto midway = [&](const char* what) {
+    const auto midway = [&](const char* what, float eased) {
         SCOPED_TRACE(what);
         EXPECT_TRUE(s.lanes().isBlockMotionAnimating());
-        s.lanes().stepBlockMotionForTest(0.4f);
+        s.lanes().stepBlockMotionForTest(eased); // to a height where the rate line is half faded
         EXPECT_GT(s.height(), ModulatorRow::kMinHeight);
-        EXPECT_LT(s.height(), ModulatorRow::kBaseHeight);
+        EXPECT_LT(s.height(), kLfoRow);
         const float opacity = s.row().getRateLine().getLineOpacity();
         EXPECT_GT(opacity, 0.0f);
         EXPECT_LT(opacity, 1.0f);
         EXPECT_NEAR(opacity, ModulatorRateLine::opacityAt(s.height()), 0.001f) << "the fade follows the height";
-        EXPECT_EQ(s.partBounds(), parts);
+        EXPECT_EQ(withoutChips(s.partBounds()), withoutChips(parts));
         s.lanes().stepBlockMotionForTest(1.0f);
         EXPECT_FALSE(s.lanes().isBlockMotionAnimating());
     };
     ASSERT_TRUE(s.press(juce::KeyPress::leftKey));
-    EXPECT_EQ(s.height(), ModulatorRow::kBaseHeight) << "it starts where it was";
-    midway("shrink");
+    EXPECT_EQ(s.height(), kLfoRow) << "it starts where it was";
+    midway("shrink", 0.6f);
     EXPECT_EQ(s.height(), ModulatorRow::kMinHeight);
     ASSERT_TRUE(s.f.undo.undo());
-    midway("undo");
-    EXPECT_EQ(s.height(), ModulatorRow::kBaseHeight);
+    midway("undo", 0.3f);
+    EXPECT_EQ(s.height(), kLfoRow);
     EXPECT_EQ(s.row().getRateLine().getLineOpacity(), 1.0f);
 }
 
@@ -402,7 +412,8 @@ TEST(AutomationLanesModulatorLinesTest, TheShapeMenuMarksTheCurrentShapeAndOpens
 }
 
 // Rows of a project from before the two-line row: 54 px at scale 1, never saved below a scale of 0.5. The scales load
-// as they are: a small row shows its top line alone, a tall one stays taller than the default.
+// as they are, against
+// the row's own height: a small one shows its top line and at most a faint rate line, a tall one stays taller.
 TEST(AutomationLanesModulatorLinesTest, AnOlderProjectsSmallAndTallRowsOpenAndRoundTrip) {
     LineScene s(2);
     s.f.doc.setModulatorHeightScale(s.cutoff, "atten-1", 0.5);
@@ -417,12 +428,12 @@ TEST(AutomationLanesModulatorLinesTest, AnOlderProjectsSmallAndTallRowsOpenAndRo
         fresh.bass = fresh.f.doc.getTracks()[0].id;
         fresh.f.panel.setTrackAutomationExpanded(fresh.bass, false);
         fresh.f.panel.setTrackAutomationExpanded(fresh.bass, true);
-        EXPECT_EQ(fresh.height(0), ModulatorRow::kMinHeight);
-        EXPECT_EQ(fresh.height(1), 80);
-        EXPECT_EQ(fresh.row(0).getRateLine().getLineOpacity(), 0.0f);
+        EXPECT_EQ(fresh.height(0), kLfoRow / 2);
+        EXPECT_EQ(fresh.height(1), kLfoRow * 2);
+        EXPECT_LT(fresh.row(0).getRateLine().getLineOpacity(), 0.5f);
         EXPECT_EQ(fresh.row(1).getRateLine().getLineOpacity(), 1.0f);
         saved = fresh.f.doc.toVar();
     }
-    EXPECT_TRUE(fresh.press(juce::KeyPress::rightKey));
-    EXPECT_EQ(fresh.height(0), ModulatorRow::kBaseHeight);
+    EXPECT_TRUE(fresh.pressAlt('0'));
+    EXPECT_EQ(fresh.height(0), kLfoRow);
 }

@@ -134,6 +134,14 @@ void MainComponent::wireTimelinePanel() {
         appProperties.getUserSettings()->getValue(synth::ui::kCurveMarkerStyleKey)));
 }
 
+// An edit a piano roll panel tries out is played at once (AudioEngine/TimelineAudition.h).
+static void playTriedEdits(synth::ui::PianoRollComponent& roll, AudioEngine& engine, const synth::TimelineDoc& doc) {
+    roll.onTryEdit = [&engine, &doc](const auto& edit) {
+        engine.setTimelineAudition(edit);
+        engine.publishTimeline(doc);
+    };
+}
+
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     addAndMakeVisible(toggleAiPanelButton);
     toggleAiPanelButton.setComponentID("toggleAiPanel");
@@ -160,6 +168,7 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     // The cursor glide accumulates with the cursor nudge actions through one shared state.
     timelinePanel.setTransportNudgeState(&transportNudge_);
     timelinePanel.setMetronome(&audioEngine.getMetronome());
+    playTriedEdits(timelinePanel.getPianoRoll(), audioEngine, timelineDoc);
     timelinePanel.setApplicationProperties(&appProperties);
     wireKeyAuditionDefaultSound(audioEngine, timelinePanel);
     // Preferences > Animations: the saved choice applies from the first frame (the Preferences tab applies changes).
@@ -486,7 +495,9 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.freezeUi().onUnfreezeRequested = [this](synth::TrackId id) {
         MainComponentRenderToAudio::unfreezeTrack(*this, id);
     };
-    timelinePanel.freezeUi().onMessage = [this](const juce::String& message) { statusBar.showMessage(message); };
+    timelinePanel.freezeUi().onMessage = [this](const juce::String& message) {
+        MainComponentRenderToAudio::refuse(*this, message);
+    };
     // Same division of labour for the authoring gestures: the lane area decides WHICH audio track
     // and WHICH beat (double-click on an empty audio row, or an OS file drop on one), and this owns
     // the import + clip creation, because only it knows the bundle root.
@@ -523,7 +534,7 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
         bool arm = true;
         if (auto* settings = appProperties.getUserSettings())
             arm = settings->getBoolValue("timelineLoopSelectionArms", true);
-        transport.setLoop(startBeat, endBeat, arm || transport.getPositionSnapshot().looping);
+        transport.setLoop(startBeat, endBeat, arm || transport.getDocumentState().loopEnabled);
     };
     // A clip handle drag's live values (TimelineDoc::setClipMixPreview) reach the audio thread through the same
     // publish as every doc change (snapshot first, bindings second), so the drag is heard while it moves. Not
@@ -572,6 +583,8 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
         return;
     }
 
+    audioEngine.getTransport().giveWay(); // a scan ends here, before anything below reads where the transport is
+
     // Raised before anything can start the transport, so an Auto-monitored track never drops its input for the
     // first blocks of the take; the 10 Hz poll lowers it again if nothing ends up recording.
     audioEngine.setRecordingEngaged(true);
@@ -606,7 +619,7 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
     // while the transport is stopped; an audio take's tap would record the stopped input, so it waits (the 10 Hz poll
     // re-enters here once the transport rolls).
     auto& transport = audioEngine.getTransport();
-    const auto snap = transport.getPositionSnapshot();
+    const auto snap = transport.getDisplaySnapshot();
     const auto* userSettings = appProperties.getUserSettings();
     const bool waitForPlay = !snap.playing && userSettings != nullptr &&
                              !userSettings->getBoolValue(synth::ui::kRecordStartsPlaybackKey, true);
@@ -678,7 +691,7 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
     } else {
         if (!snap.playing)
             transport.play();
-        punchInBeat = transport.getPositionSnapshot().ppq;
+        punchInBeat = transport.getDisplaySnapshot().ppq;
     }
 
     // The range this take records into: from the later of its start and where the take begins (the count-in's end

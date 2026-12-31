@@ -4,9 +4,11 @@
 // units next to this one.
 #include "ModuleComponent.h"
 #include "AudioEngine/AudioEngine.h"
+#include "CardKeyPickers.h"
 #include "CardKnobSlider.h"
 #include "DualIOJackGlide.h"
 #include "ModuleComponentEQBandRow.h"
+#include "ModuleComponentEQCompare.h"
 #include "ModuleComponentHostedPluginCard.h"
 #include "ModuleComponentInternal.h"
 #include "ModuleComponentJackMemo.h"
@@ -38,6 +40,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ParameterHand.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
@@ -275,6 +278,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         addAndMakeVisible(eqPopOutButton.get());
         spectrumToggle->toFront(false);
         eqPopOutButton->toFront(false);
+        eqCompare_ = std::make_unique<synth::ui::EQCardCompare>(*this, owner, getNodeId(), *eqCurveComponent);
     }
 
     // Attenuverter has no header at all; a macro-port widget has no header CHROME —
@@ -313,6 +317,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         detail::insetHeaderIcons({bypassButton.get(), muteButton.get(), deleteButton.get(), dualIOButton.get()});
     }
 
+    snapshotsCard_ = synth::ui::SnapshotsCard::createFor(*this); // with the header's chips: the first layout places it
     createSamplerControls();
     createWavetableControls();
 
@@ -350,6 +355,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     if (auto* bank = dynamic_cast<ModuleBase*>(module); bank != nullptr && getType(module) == ModuleType::MacroControl)
         heightGlideForTest().jacksAt(bank->getVisibleOutputPortCount()); // the jacks fade with the count
     wireSequencerCard();
+    synth::ui::pollPitchKeyPill(*this, owner);
     applyHeaderButtonIcons();
     restoreCardView();           // after every panel exists and has had its first layout
     applyControlAccessibility(); // last: names every control the steps above built
@@ -362,6 +368,8 @@ ModuleComponent::~ModuleComponent() { detachFromProcessor(); }
 
 void ModuleComponent::detachFromProcessor() {
     stopTimer();
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->cardGoing();
     synth::ui::detachDrumSequencerView(*this); // before the keyboard leaves the card, which ends an open drag
     setVisible(false);
 
@@ -399,6 +407,9 @@ void ModuleComponent::detachFromProcessor() {
     // while the instance is still alive (the module frees it once its node goes).
     releaseHostedPluginCard();
 
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->detach(processorAlive);
+    snapshotsCard_.reset();
     // The panels' fades hold a VBlank updater on their first panel, so they go before the panels do.
     scopeFade_.reset();
     if (morphCard_ != nullptr)
@@ -414,13 +425,9 @@ void ModuleComponent::detachFromProcessor() {
     lfoGridCombo.reset();
     lfoShapesButton.reset();
     lfoToolsButton.reset();
-    // The pop-out EQ editor holds the module by reference and runs its own timer, so it must be
-    // torn down before the processor goes away. The dialog is self-owning; deleting it closes it.
-    if (eqWindow != nullptr)
-        delete eqWindow.getComponent();
-
-    // Same for the frequency-domain views: their 30 Hz timers poll the module for parameter
+    // The frequency-domain views: their 30 Hz timers poll the module for parameter
     // values and FFT samples, so they must go before the module pointer is dropped.
+    eqCompare_.reset(); // it draws behind the curve
     if (eqBand_ != nullptr)
         eqBand_->shutdown(processorAlive);
     eqBand_.reset(); // the strip and pill listen to the curve
@@ -567,6 +574,7 @@ void ModuleComponent::timerCallback() {
     // costs nothing beyond the guard check.
     updateEnvelopePlayhead();
     pollSequencerCard();
+    synth::ui::pollPitchKeyPill(*this, owner);
     if (lfoCurveEditor != nullptr)
         pollCurveMarker();
     // A Macros knob renamed or re-curved by an undo, a redo or a load this card did not make itself.
@@ -574,6 +582,8 @@ void ModuleComponent::timerCallback() {
         repaint();
     if (morphCard_ != nullptr)
         morphCard_->poll();
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->poll();
     if (instrumentChrome_ != nullptr)
         instrumentChrome_->poll();
 

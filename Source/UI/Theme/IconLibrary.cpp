@@ -235,6 +235,8 @@ std::pair<const void*, int> IconLibrary::binaryDataForIcon(Icon id) {
         // The audio clip editor's Reverse and Normalize (appended after Icon::ClipKeepOnly).
         {BinaryData::clipreverse_svg, BinaryData::clipreverse_svgSize},
         {BinaryData::clipnormalize_svg, BinaryData::clipnormalize_svgSize},
+        // The Mixer bar's All EQs (appended after Icon::ClipNormalize).
+        {BinaryData::mixeralleqs_svg, BinaryData::mixeralleqs_svgSize},
     };
     static_assert(std::size(kTable) == (size_t)Icon::kCount,
                   "kTable size does not match Icon::kCount - update binaryDataForIcon lookup table");

@@ -1,7 +1,40 @@
 # The Parametric EQ window's own units (docs/layout/visualizers.md#eq-window-sizes-and-hints), appended to APPUI_SOURCES
 # (cmake/AppUISources.cmake is at the file-size cap).
 list(APPEND APPUI_SOURCES
+    Source/UI/Layout/KeyedRows.h
+    Source/UI/Mixer/MixerInsertList/MixerChainAdd.h
+    Source/UI/Mixer/MixerInsertList/MixerChainAdd.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsHost.h
+    Source/UI/ModuleViews/AllEqs/AllEqsHost.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsHostList.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsHostStep.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsShell.h
+    Source/UI/ModuleViews/AllEqs/AllEqsShell.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsToolbar.h
+    Source/UI/ModuleViews/AllEqs/AllEqsToolbar.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsEditLine.h
+    Source/UI/ModuleViews/AllEqs/AllEqsEditLine.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsEditLineLayout.cpp
+    Source/UI/ModuleViews/AllEqs/EqEditLineParts.h
+    Source/UI/ModuleViews/AllEqs/EqEditLineParts.cpp
+    Source/UI/ModuleViews/AllEqs/EqEditPopover.h
+    Source/UI/ModuleViews/AllEqs/EqEditPopover.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsTrackList.h
+    Source/UI/ModuleViews/AllEqs/AllEqsTrackList.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsTrackListKeyboard.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsTrackListParts.h
+    Source/UI/ModuleViews/AllEqs/AllEqsWindow.h
+    Source/UI/ModuleViews/AllEqs/AllEqsWindow.cpp
+    Source/UI/ModuleViews/AllEqs/EqBodyState.h
+    Source/UI/ModuleViews/AllEqs/EqBodyState.cpp
+    Source/UI/ModuleViews/AllEqs/EqDirectory.h
+    Source/UI/ModuleViews/AllEqs/EqDirectory.cpp
+    Source/UI/ModuleViews/AllEqs/EqTickSwap.h
+    Source/UI/ModuleViews/AllEqs/EqTrackListHost.h
+    Source/UI/ModuleViews/AllEqs/EqTrackListRow.h
+    Source/UI/ModuleViews/AllEqs/EqTrackListRow.cpp
     Source/UI/ModuleViews/EQDotMetrics.h
+    Source/UI/ModuleViews/EQDrawnResponse.h
     Source/UI/ModuleViews/EQDotMetrics.cpp
     Source/UI/ModuleViews/EQHints.h
     Source/UI/ModuleViews/EQHints.cpp
@@ -14,6 +47,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/EQCompare/EQClashLabel.cpp
     Source/UI/ModuleViews/EQCompare/EQCompare.h
     Source/UI/ModuleViews/EQCompare/EQCompare.cpp
+    Source/UI/ModuleViews/EQCompare/EQCompareMenu.h
+    Source/UI/ModuleViews/EQCompare/EQCompareMenu.cpp
+    Source/UI/ModuleViews/EQCompare/EQComparedNames.cpp
     Source/UI/ModuleViews/EQCompare/EQCompareLabels.h
     Source/UI/ModuleViews/EQCompare/EQCompareLabels.cpp
     Source/UI/ModuleViews/EQCompare/EQCompareLayer.h
@@ -30,12 +66,34 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/EQCompare/EQCompareText.cpp
     Source/UI/ModuleViews/EQCompare/EqCompareSource.h
     Source/UI/ModuleViews/EQCompare/EqCompareSource.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsHostScan.cpp
+    Source/UI/ModuleViews/EQScan/EqClashCount.h
+    Source/UI/ModuleViews/EQScan/EqClashCount.cpp
+    Source/UI/ModuleViews/EQScan/EqClashLane.h
+    Source/UI/ModuleViews/EQScan/EqClashLane.cpp
+    Source/UI/ModuleViews/EQScan/EqClashPlacesMenu.h
+    Source/UI/ModuleViews/EQScan/EqClashPlacesMenu.cpp
+    Source/UI/ModuleViews/EQScan/EqClashPlacesPopover.h
+    Source/UI/ModuleViews/EQScan/EqClashPlacesPopover.cpp
+    Source/UI/ModuleViews/EQScan/EqClashScan.h
+    Source/UI/ModuleViews/EQScan/EqScanButton.h
+    Source/UI/ModuleViews/EQScan/EqScanButton.cpp
+    Source/UI/ModuleViews/EQScan/EqScanResultLine.h
+    Source/UI/ModuleViews/EQScan/EqScanResultLine.cpp
+    Source/UI/ModuleViews/EQScan/EqScanText.h
+    Source/UI/ModuleViews/EQScan/EqScanText.cpp
+    Source/UI/ModuleViews/EQScan/EqScanView.h
+    Source/MainComponent/MainComponentClashScan.h
+    Source/MainComponent/MainComponentClashScan.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggest.h
     Source/UI/ModuleViews/EQSuggest/EQSuggest.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggestBar.h
     Source/UI/ModuleViews/EQSuggest/EQSuggestBar.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggestButton.h
     Source/UI/ModuleViews/EQSuggest/EQSuggestButton.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestControls.h
+    Source/UI/ModuleViews/EQSuggest/EQSuggestControls.cpp
+    Source/UI/ModuleViews/EQSuggest/EQSuggestState.h
     Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.h
     Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggestMeasure.h

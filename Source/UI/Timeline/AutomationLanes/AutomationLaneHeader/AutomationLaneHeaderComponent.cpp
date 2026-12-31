@@ -3,7 +3,9 @@
 // AutomationLaneHeaderControls.cpp, the parameter pickers in AutomationLaneHeaderParameterPicker.cpp.
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/RenameKey.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/SelectedValueEntry.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
 
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FocusRing.h"
@@ -87,8 +89,9 @@ void AutomationLaneHeaderComponent::refreshFromDoc() {
     const auto labels = laneLabelsFor(*lane, host_);
     parameterName_ = labels.parameter;
     moduleName_ = labels.module;
-    setTitle(parameterName_ + " automation lane");
+    setTitle(labels.modulation ? labels.spoken + " amount lane" : parameterName_ + " automation lane");
     setDescription(spokenDescription());
+    getProperties().set(kRenameNodeProperty, labels.modulation ? juce::String() : lane->nodeUuid);
     nameButton_.setName(parameterName_);
     nameButton_.setActionText("Change parameter of " + parameterName_, "Pick a different parameter");
     readout_.setParameterName(parameterName_);
@@ -97,9 +100,51 @@ void AutomationLaneHeaderComponent::refreshFromDoc() {
     noteTrackColour(*colourGlide_, 0, wasColour, trackColour_, colourGlide_->takeRestore());
 
     strip_.refresh();
-    setTooltip(parameterName_ + " lane: right-click, Shift+F10 or Return for the lane menu. Drag to reorder");
+    marker_.setKind(labels.modulation ? LaneMarkerIcon::Kind::Mod : LaneMarkerIcon::Kind::Automation);
+    setTooltip(labels.full + " lane: right-click, Shift+F10 or Return for the lane menu. Drag to reorder");
+    // A modulation whose source is gone has nothing to move, so it offers delete only.
+    applyTargetGone(labels.targetGone, lane->paramId != kAmountParamId || canPickParameter());
     resized(); // the name button is as wide as the name
     repaint();
+}
+
+// A rename, or a second module of a kind numbering the first, changes the graph and not the doc.
+void AutomationLaneHeaderComponent::refreshNames() {
+    const auto* lane = doc_.getLane(laneId_);
+    if (lane == nullptr)
+        return;
+    const auto labels = laneLabelsFor(*lane, host_);
+    if (labels.parameter != parameterName_ || labels.module != moduleName_ || labels.targetGone != targetGone_)
+        refreshFromDoc();
+}
+
+// The two ways out of a lane with nothing to drive take the chips' place: another control, or delete.
+void AutomationLaneHeaderComponent::applyTargetGone(bool gone, bool canChoose) {
+    targetGone_ = gone;
+    strip_.setVisible(!gone);
+    if (!gone) {
+        chooseChip_.reset();
+        deleteChip_.reset();
+        return;
+    }
+    if (!canChoose)
+        chooseChip_.reset(); // the source went after the target
+    if (deleteChip_ != nullptr && (chooseChip_ != nullptr) == canChoose)
+        return;
+    const auto colour = synth::theme::themeOf(*this).colors.warning;
+    const auto make = [this, colour](LaneControl control, const juce::String& name, std::function<void()> click) {
+        auto chip = std::make_unique<LaneControlChip>(control, LaneControlKind::Automation);
+        chip->setIconColour(colour);
+        chip->setTitle(name);
+        chip->setTooltip(name);
+        chip->onClick = std::move(click);
+        addAndMakeVisible(*chip);
+        return chip;
+    };
+    if (canChoose)
+        chooseChip_ =
+            make(LaneControl::ChangeParameter, "Choose a new control", [this] { openChangeParameterPicker(); });
+    deleteChip_ = make(LaneControl::Remove, "Delete lane", [this] { applyMenuChoice(kDeleteLaneMenuId); });
 }
 
 // Driven from the panel's existing transport poll, never a timer of its own; the text comparison
@@ -161,6 +206,14 @@ void AutomationLaneHeaderComponent::resized() {
     noteArea_ = bottom.withTrimmedLeft(LaneMarkerIcon::kSize + kMarkerGap + LaneNameButton::kPadding)
                     .withTrimmedRight(kPadding);
     strip_.placeTray(getBounds());
+    if (deleteChip_ != nullptr) { // on the note's line, or the name's when the row has one line only
+        auto line = noteArea_.isEmpty() ? nameArea_.withRight(getWidth() - kPadding) : noteArea_;
+        const int size = juce::jmin(LaneControlChip::kSize, line.getHeight());
+        deleteChip_->setBounds(line.removeFromRight(size).withSizeKeepingCentre(size, size));
+        if (chooseChip_ != nullptr)
+            chooseChip_->setBounds(line.removeFromRight(size).withSizeKeepingCentre(size, size));
+        noteArea_.setRight(line.getRight());
+    }
 }
 
 void AutomationLaneHeaderComponent::moved() {
@@ -176,7 +229,7 @@ void AutomationLaneHeaderComponent::paint(juce::Graphics& g) {
     g.setColour(getDrawnColour().withAlpha(kStripeAlpha));
     g.fillRect(kIndent, 0, kStripeWidth, getHeight());
 
-    g.setColour(colours.textMuted);
+    g.setColour(targetGone_ ? synth::theme::themeOf(*this).colors.warning : colours.textMuted);
     g.setFont(juce::Font(juce::FontOptions(kModuleFontSize)));
     g.drawText(moduleName_, noteArea_, juce::Justification::centredLeft, true);
 

@@ -3,6 +3,7 @@
 #include "Timeline/AudioClipCrossfade.h"
 #include "Timeline/ClipNoteEvents.h"
 #include "Timeline/ControllerLanes.h"
+#include "Timeline/DrumCandidates.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TrackFolders.h"
@@ -137,7 +138,8 @@ TimelineSnapshot::~TimelineSnapshot() { liveInstanceCount().fetch_sub(1, std::me
 
 std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc& doc, double beatsPerBar,
                                                               const InputStatusProvider& inputStatus,
-                                                              const TempoMapData* meter) {
+                                                              const TempoMapData* meter,
+                                                              const DrumKitTrackPredicate& playsDrumKit) {
     auto snapshot = std::make_unique<TimelineSnapshot>();
     snapshot->revision = doc.getRevision();
 
@@ -185,6 +187,7 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
         info.firstNote = static_cast<int>(snapshot->notes.size());
 
         if (track.kind == TrackKind::Midi) {
+            const bool drumKit = playsDrumKit && playsDrumKit(track.bindingUuid);
             for (std::size_t clipIndex = 0; clipIndex < track.clips.size(); ++clipIndex) {
                 const auto& clip = track.clips[clipIndex];
                 // A muted clip is excluded whole, before anything else is looked at — see the
@@ -193,7 +196,11 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
                     continue;
 
                 const auto runStart = snapshot->notes.size();
-                appendClipNotes(snapshot->notes, clip, beatsPerBar, linkIndexOf(track, clipIndex), meter);
+                const int linkIndex = linkIndexOf(track, clipIndex);
+                if (drumKit || hasOwnDrumAmounts(clip))
+                    appendDrumClipNotes(*snapshot, clip, beatsPerBar, linkIndex, meter);
+                else
+                    appendClipNotes(snapshot->notes, clip, beatsPerBar, linkIndex, meter);
 
                 // Each clip contributes an already-sorted run (its notes are sorted and shifted by
                 // one constant), so folding it into the track's run is a stable merge, never a sort.
@@ -326,6 +333,10 @@ bool TimelineSnapshot::selfCheck() const noexcept {
     const auto laneCount = static_cast<int>(lanes.size());
     const auto pointCount = static_cast<int>(points.size());
     const auto audioClipCount = static_cast<int>(audioClips.size());
+
+    for (const auto& note : notes)
+        if (note.drumHit < -1 || note.drumHit >= static_cast<int>(drumHits.size()))
+            return false;
 
     for (const auto& track : tracks) {
         if (track.firstNote < 0 || track.numNotes < 0 || track.firstNote + track.numNotes > noteCount)

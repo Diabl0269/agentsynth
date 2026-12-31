@@ -1,0 +1,42 @@
+# Cancel on a building song charges only for the part built, and says how much. Check 1: the pointer on Cancel shows the
+# tooltip "Stop building; only the part built so far is charged". Check 2: after pressing it the card reads "Build
+# cancelled" and, until the server has stopped, "Stopping the build...". Check 3: then "This build used 3 uses.", less
+# than the song's 7.
+#
+# What a user does: asks for a song, presses Build, hovers Cancel, presses it. The scripted server builds slowly and
+# answers the cancel a moment later with what it charged. Also covered by the chat's SongCancel* tests.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the chat draws its cards again when a build starts and ends; the proof is the tooltip and the cancelled line"}
+save_project: ai build cancel charges part
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, songStepMs: 20000}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make me a dark techno song"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: planBuildButton, showing: true, within_ms: 8000}
+  - click: {id: planBuildButton}
+  - expect: {id: "Cancel song build", showing: true, within_ms: 5000}
+  - expect: {id: "Cancel song build", contains: {tooltip: "only the part built so far is charged"}}
+  - wait: {settleMs: 800}
+  - hover: {id: "Cancel song build"}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: cancel-tooltip-cost}
+  - aiServer: {delayMs: 3000}   # a slower answer, so the waiting line is there to be seen
+  - click: {id: "Cancel song build"}
+  - expect: {id: "Progress", contains: {text: "Stopping the build"}, within_ms: 1500}
+  - wait: {settleMs: 1200}
+  - expect: {id: songBuildAgain, showing: true}
+  - expect: {id: "Progress", contains: {text: "Stopping the build"}}
+  - mark: {check: 2, name: cancelled-card-waiting}
+  - expect: {id: "Progress", contains: {text: "This build used 3 uses."}, within_ms: 8000}
+  - hover: {id: window, x: 1420, y: 640}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: cancelled-card-part-charged}

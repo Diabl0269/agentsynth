@@ -1,0 +1,54 @@
+# Put in the song and Copy to sequencer in the daylight theme: the button, its dimmed state, the clip and the menu stay
+# readable. The full walk is sequencer-to-song.yaml.
+settings:
+  themeId: daylight
+  themeMode: Light
+record: true
+save_project: sequencer-to-song-daylight
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: drum kit}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Drum Kit", equals: 1}, within_ms: 1500}
+  - click: {id: Hide Panel}
+  - wait: {settleMs: 600}
+  - click: {id: drumKitDrumMachineButton}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", hasKit: true, rows: 8}
+  - screenshot: {id: "card:Drum Sequencer", name: daylight-0-dimmed}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 145, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 245, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 346, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 447, y: 92}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 245, y: 116}
+  - click: {id: "card:Drum Sequencer > drumMachineComponent", x: 447, y: 116}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", hits: 6}
+  - click: {id: "card:Drum Sequencer > putInSong"}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineClipPitches, clipStarts: "Drum Sequencer:0.000"}
+  - mark: {check: 1, name: daylight-in-the-song}
+  - screenshot: {name: daylight-1-in-the-song}
+  - click: {id: timelineClipLaneArea, x: 40, y: 28, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: right, instant: "the submenu opens"}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: daylight-menu}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineClipPitches, mutedClips: "Drum Sequencer"}
+  - screenshot: {name: daylight-2-back-on-the-card}

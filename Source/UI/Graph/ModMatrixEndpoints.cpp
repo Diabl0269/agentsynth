@@ -5,47 +5,15 @@
 #include "Modules/MacroInletModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
+#include "UI/Graph/ModulationNameParts.h"
 #include <algorithm>
 
 namespace synth::ui {
 
-namespace {
-juce::String roleLabel(PortRole role) {
-    switch (role) {
-    case PortRole::Pitch:
-        return "Pitch";
-    case PortRole::Gate:
-        return "Gate";
-    case PortRole::ModCV:
-        return "CV";
-    case PortRole::Midi:
-        return "MIDI";
-    case PortRole::Sidechain:
-        return "Sidechain";
-    case PortRole::Audio:
-        return "Audio";
-    default:
-        return {};
-    }
-}
-} // namespace
-
 std::vector<ModSourceOutput> modSourceOutputs(const ModuleBase& module) {
     std::vector<ModSourceOutput> out;
-    const int numRaw = module.getTotalNumOutputChannels();
-    for (int jack = 0; jack < module.getVisibleOutputPortCount(); ++jack) {
-        const auto targets = module.getJackTargets(jack, /*isInput=*/false);
-        for (const auto& t : targets) {
-            if (t.rawHeadChannel < 0 || t.rawHeadChannel >= numRaw)
-                continue;
-            if (std::any_of(out.begin(), out.end(), [&](const auto& o) { return o.channel == t.rawHeadChannel; }))
-                continue;
-            auto label = module.getOutputPortLabel(jack);
-            if (targets.size() > 1 && roleLabel(t.role).isNotEmpty())
-                label += " " + roleLabel(t.role);
-            out.push_back({t.rawHeadChannel, label});
-        }
-    }
+    for (auto& output : synth::moduleModOutputs(module))
+        out.push_back({output.channel, output.label});
     // A single entry reads as just the module's name.
     if (out.size() == 1)
         out.front().label = {};
@@ -72,7 +40,7 @@ std::vector<ModulationTarget> modDestinationCandidates(ModuleBase* module) {
 }
 
 juce::String hostedSlotLabel(const juce::String& cardTitle, const juce::String& slotName) {
-    return cardTitle + " - " + slotName;
+    return synth::modJoin(cardTitle, slotName);
 }
 
 juce::String hostedSlotLabel(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID node, int channel) {

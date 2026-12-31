@@ -41,7 +41,7 @@ void MainComponentAudioImport::loadSoundFromBrowser(MainComponent& mc, const juc
         message = "Loaded " + sound.getFileName() + " into the selected Sampler";
     } else if (const auto* track = mc.timelineDoc.getTrack(mc.timelinePanel.getSelectedTrackId());
                track != nullptr && track->kind == synth::TrackKind::Audio && synth::ui::isAudioSound(sound)) {
-        const double playhead = std::max(0.0, mc.audioEngine.getTransport().getPositionSnapshot().ppq);
+        const double playhead = std::max(0.0, mc.audioEngine.getTransport().getDisplaySnapshot().ppq);
         const auto clipsBefore = track->clips.size();
         const auto trackLoop = synth::soundbrowser::loopForTrack(sound, loop);
         mc.importAudioFileToClip(track->id, playhead, trackLoop.file, trackLoop.sourceBpm);

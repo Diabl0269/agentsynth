@@ -12,8 +12,10 @@
 #include "UI/Layout/FocusVisible.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollFixes.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneFixes.h"
+#include "UI/Timeline/TrackChannelLinkSurface.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <limits>
 
@@ -117,7 +119,7 @@ void TimelinePanelComponent::placeRollViewSwitch() {
 // What Play / Stop (Space, its command, a controller) does first: end a clip editor's loop instead of starting the
 // song. A loop still waiting for the song to stop is cancelled; the song was already told to stop.
 bool TimelinePanelComponent::stopClipLoopIfRunning() {
-    const bool songPlaying = transport_ != nullptr && transport_->getPositionSnapshot().playing;
+    const bool songPlaying = transport_ != nullptr && transport_->getDisplaySnapshot().playing;
     bool stopped = false;
     for (auto* loop : {&pianoRoll_.getClipLoop(), &drum_->grid.getClipLoop()}) {
         if (loop->isWaitingForSongStop())
@@ -129,6 +131,28 @@ bool TimelinePanelComponent::stopClipLoopIfRunning() {
         loop->stop();
     }
     return stopped;
+}
+
+// What keeps an open clip from being heard, in the words of the panels that play it.
+static juce::String whyClipIsSilent(const synth::TimelineDoc* doc, TrackHeaderHost* host, synth::ClipId id) {
+    const auto* track = doc != nullptr ? doc->getTrackForClip(id) : nullptr;
+    if (track == nullptr)
+        return {};
+    const auto silence =
+        DrawnMuteStates::read(*doc, host != nullptr ? host->getChannelLinkSurface() : nullptr).of(track->id);
+    if (silence.own)
+        return "Track is muted, so you won't hear it.";
+    if (silence.folder)
+        return "Its folder is muted, so you won't hear it.";
+    if (silence.soloElsewhere)
+        return "Another track is soloed, so it's silent.";
+    if (const auto* clip = doc->getClip(id); clip != nullptr && clip->muted)
+        return "Clip is muted, so you won't hear it.";
+    if (track->freeze.active())
+        return "Track is frozen, so you hear the original.";
+    if (track->bindingUuid.isEmpty() || track->orphaned)
+        return "Track plays no instrument, so it's silent.";
+    return {};
 }
 
 // Play clip, for both clip editors: the editor asks, the app's host starts the loop on the clip's Track In. The track
@@ -162,11 +186,12 @@ void TimelinePanelComponent::wireClipPreview() {
         // Play clip with the song playing switches to the clip: the song stops here, and the editor starts its loop
         // from updateFromTransport once the transport reads stopped.
         editor.onStopSongForClipPreview = [this] {
-            return transport_ != nullptr && transport_->getPositionSnapshot().playing && transport_->stop();
+            return transport_ != nullptr && transport_->getDisplaySnapshot().playing && transport_->stop();
         };
     };
     wire(drum_->grid, [this] { return drum_->grid.getClipId(); });
     wire(pianoRoll_, [this] { return pianoRoll_.getClipId(); });
+    pianoRoll_.whySilent = [this] { return whyClipIsSilent(doc_, trackHeaderHost_, pianoRoll_.getClipId()); };
 }
 
 // The clip under the playhead on `trackId`, else the empty grid on the bar the playhead is in, which adds nothing to
@@ -177,7 +202,7 @@ bool TimelinePanelComponent::openDrumMachineOnTrack(synth::TrackId trackId) {
     if (track == nullptr || track->kind != synth::TrackKind::Midi ||
         TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, trackId))
         return false;
-    const double playhead = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
+    const double playhead = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : 0.0;
     for (const auto& clip : track->clips)
         if (playhead >= clip.startBeat && playhead < clip.startBeat + clip.lengthBeats) {
             openDrumMachine(clip.id);

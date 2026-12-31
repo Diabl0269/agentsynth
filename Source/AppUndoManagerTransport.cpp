@@ -40,6 +40,17 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TransportDocAction)
 };
 
+// The song key counts: patterns and note effects can follow it.
+bool sameButForRanges(synth::TransportDoc a, const synth::TransportDoc& b) {
+    a.loopStartBeat = b.loopStartBeat;
+    a.loopEndBeat = b.loopEndBeat;
+    a.loopEnabled = b.loopEnabled;
+    a.punchStartBeat = b.punchStartBeat;
+    a.punchEndBeat = b.punchEndBeat;
+    a.punchEnabled = b.punchEnabled;
+    return a == b;
+}
+
 } // namespace
 
 // A tempo, signature or loop edit changes what the saved project holds, so it goes through the undo manager:
@@ -51,11 +62,12 @@ void AppUndoManager::recordTransportChange(std::function<void(const synth::Trans
                                            bool joinPreviousStep) {
     if (before == after)
         return;
+    beforeEdit();
 
     if (joinPreviousStep)
         editSerialAtRestore_ = -1; // an edit has begun, as beginTransaction() says; the transaction stays open
     else
         beginTransaction();
     const auto label = undo_label::forTransport(before, after);
-    performAction(new TransportDocAction(std::move(apply), before, after), label);
+    performAction(new TransportDocAction(std::move(apply), before, after), label, !sameButForRanges(before, after));
 }

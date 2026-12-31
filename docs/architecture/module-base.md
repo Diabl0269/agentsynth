@@ -97,7 +97,8 @@ For parameters a module no longer has. `AIStateMapper::applyParamsToProcessor` c
 `ModuleBase::processBlock` is `final`. It applies the [stereo down-mix](audio-engine.md#stereo-down-mix-fro326)
 (`applyInputDownMix`: halve every raw input channel `AudioEngine::refreshNormalling` marked as fed only by
 whole L/R pairs) and then calls the module's own `processModuleBlock`, which every module overrides. Doing it
-in the base means no module can forget it. "`processBlock`" in the contracts below means that override.
+in the base means no module can forget it. Between the two it plays the module's
+[snapshots](../modules/snapshots.md#per-block), which may write its parameters for this block. "`processBlock`" in the contracts below means that override.
 
 ### Bypass/Mute Contract
 
@@ -161,7 +162,7 @@ translation units, none over 1,000 lines, plus a private `ModuleComponentInterna
 constants/helpers shared by two or more of them. Source layout:
 
 - `ModuleComponent.cpp` — construction/teardown, header/theme helpers, `createControls` (which hands a built-in module's parameter widgets to its `CardBody`)
-- `ModuleComponentEQCard.cpp` — the Parametric EQ card's layout geometry, knob placement, pop-out window, undo-gesture wiring
+- `ModuleComponentEQCard.cpp` — the Parametric EQ card's layout geometry, knob placement, opening the All EQs window, undo-gesture wiring
 - `ModuleComponentAudioDrop.cpp` — Sampler control creation and audio-file drag-and-drop for the Sampler and Wavetable
 - `ModuleComponentWavetable.cpp` — the Wavetable oscillator's card chrome (display, Table selector, load and folder row) and the wavetable load/browse flow; its tabbed controls are card-body layout data
 - `ModuleComponentLayout.cpp` — the generic auto-layout pass (`updateLayout`, `layoutDefaultContent`, macro-port widget sizing); the body's controls are laid out by the card's `CardBody`
@@ -186,7 +187,7 @@ Snapshot-based undo/redo wrapping `juce::UndoManager`. Structural graph changes 
 
 Every graph snapshot the manager takes goes through `synth::GraphSnapshotCache` (`Source/AudioEngine/GraphSnapshotCache.h`), never a fresh `AIStateMapper::graphToJSON`. Writing, comparing and sizing the whole project as JSON before and after every edit made each edit and each knob gesture grow with the project (a knob edit took about 250 ms at 200 tracks).
 
-- **A node's JSON object is reused while nothing it writes has changed.** The cache keeps, per node uuid, every field `AIStateMapper::nodeToJSON` writes, read cheaply off the live node (parameters by raw value, the rest as the vars it copies), and the object it built from them. A capture reuses that object when every field reads the same and otherwise calls `nodeToJSON` afresh, so its text is always exactly `graphToJSON`'s (`GraphSnapshotCacheTests` checks that after every kind of edit). **A field added to `nodeToJSON` must be added to the cache's check (`GraphSnapshotCache::readNode` / `Entry::sameAs`)**, or a snapshot reuses a stale object. The cable and modulation lists are reused while the graph's cables (and its attenuverters) are unchanged.
+- **A node's JSON object is reused while nothing it writes has changed.** The cache keeps, per node uuid, every field `AIStateMapper::nodeToJSON` writes, read cheaply off the live node (parameters by [resting value](../modules/snapshots.md#the-resting-value), the rest as the vars it copies), and the object it built from them. A capture reuses that object when every field reads the same and otherwise calls `nodeToJSON` afresh, so its text is always exactly `graphToJSON`'s (`GraphSnapshotCacheTests` checks that after every kind of edit). **A field added to `nodeToJSON` must be added to the cache's check (`GraphSnapshotCache::readNode` / `Entry::sameAs`)**, or a snapshot reuses a stale object. The cable and modulation lists are reused while the graph's cables (and its attenuverters) are unchanged.
 - **Snapshots share objects and are immutable.** Consecutive snapshots share every unchanged node object, so the history holds each unchanged node once. Nothing may modify a snapshot var in place.
 - **Comparing is `synth::sameJson`, sizing is `synth::estimateJsonSize`.** `sameJson` answers whether two values write the same JSON text without writing any (a shared object is equal at once); a step's size is a count of its states, and anything the cache already counted (an unchanged node, the cable list) is taken from it (`undo_size::KnownSizes`, opened around every push).
 - **Copying a track writes only its nodes.** `SnippetManager::extractSnippet` (copy, paste, duplicate) writes the selected nodes through `nodeToJSON`, not the whole graph.
@@ -196,6 +197,7 @@ Every graph snapshot the manager takes goes through `synth::GraphSnapshotCache` 
 `SnapshotAction` restores through `AIStateMapper::applySnapshotPreservingNodes`, which compares the target snapshot against the live graph and touches only what differs. It does **not** replay the snapshot through `applyJSONToGraph`, which reaches the same end state by destroying and re-creating every node.
 
 - **Identity is the per-node `uuid`**, not the integer `id` (merge mode renumbers ids). A live node whose uuid appears in the snapshot is **kept** and updated in place — parameters via the trusted param path, position from `"position"`, and `"state"` re-applied through `setExtraState` **only when it changed** (it reloads a sample/wavetable off disk, so an unconditional re-apply would hit the filesystem on every Cmd+Z). A live node whose uuid is absent from the snapshot is removed; a snapshot node with no live match is created, re-adopting both its uuid and its original id when that id is free.
+- **An absent `"snapshots"` key clears a kept node's [snapshots](../modules/snapshots.md)**, before its parameters are written.
 - **A parameter-only undo performs zero topology operations.** No node and no connection is added or removed, so JUCE never rebuilds its render sequence and the audio callback never blocks. Mixed restores batch their topology ops (`UpdateKind::none`) and rebuild exactly once at the end. No graph callback lock is taken at any point.
 - **Module runtime state survives.** Sequencer position, envelope stage and sounding voices belong to the processor instance, which is no longer thrown away. This is also what makes hosted plugins and timeline-driven MIDI sources viable: neither can afford to be re-instantiated on every Cmd+Z.
 - **A kept plugin keeps its live state.** A hosted plugin's `"state"` is not re-applied unless the step says it changed the plugin (`AppUndoManager::gestureChangesPluginState`, sent by the plugin card's own knobs): modulation and the plugin's own window move that state without any step, so undoing a cable must not wind it back.

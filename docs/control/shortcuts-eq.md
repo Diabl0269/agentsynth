@@ -24,3 +24,5 @@ Right extends the selection, Cmd+A selects every band, and the Option+arrows hol
 | + | + | Add a band in the widest gap (`eqAddBand`); also Shift+= and the number pad + while it is the default |
 | Backspace | Backspace | Remove the band and select the next one, exactly as Delete does (`eqRemoveBand`); Return switches it off and on instead. Right-click on a dot has the same "Delete band" in its menu |
 | Cmd+D | Ctrl+D | Duplicate the band two semitones up, into the lowest free slot (`eqDuplicateBand`) |
+| Tab, then Return | Tab, then Return | In the All EQs window's list, once the song was [scanned](../layout/visualizers.md#scanning-the-whole-song): from a row to its clash count, and open its places. There Up / Down / Home / End walk them, Return goes to one, Left / Right step and go, Escape closes only them (fixed) |
+| Cmd+[ / Cmd+] | Ctrl+[ / Ctrl+] | In the [All EQs window](../layout/visualizers.md#opening-the-window) only, from any of its controls: edit the previous / next EQ of the track list; no wrap (`allEqsPrevious`, `allEqsNext`) |

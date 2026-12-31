@@ -125,7 +125,7 @@ void TimelineRulerComponent::paintBarLabel(juce::Graphics& g, juce::int64 bar, d
 
 std::vector<juce::Range<float>> TimelineRulerComponent::tempoChipSpans() const {
     std::vector<juce::Range<float>> spans;
-    for (const auto& chip : buildTempoChips())
+    for (const auto& chip : drawnTempoChips())
         spans.push_back(chip.bounds.getHorizontalRange());
     return spans;
 }

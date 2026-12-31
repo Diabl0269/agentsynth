@@ -2,6 +2,7 @@
 // toggles; DrumMachineComponent owns the state (it lives on the clip) and pushes it back through setRows.
 
 #include "DrumRowLabels.h"
+#include "UI/Layout/HitLight.h"
 
 #include "Modules/DrumKit/DrumKitPads.h"
 #include "Modules/DrumKit/DrumPadHits.h"
@@ -80,16 +81,17 @@ private:
 } // namespace
 
 DrumRowLabels::DrumRowLabels()
-    : testState_(std::make_unique<RowLightsState>(*this)) {
+    : lights_(std::make_unique<HitLights>(*this))
+    , testState_(std::make_unique<RowLightsState>(*this)) {
     addAndMakeVisible(*testState_);
     testState_->setBounds(0, 0, 1, 1);
-    lights_.read = [this](const HitLights::Emit& emit) {
+    lights_->read = [this](const HitLights::Emit& emit) {
         // Every pad, shown or not, so a pad shown again does not light for hits struck while it was hidden.
         if (padHits_)
             for (int pad = 0; pad < synth::drums::kMaxPads; ++pad)
                 emit(pad, padHits_(pad));
     };
-    lights_.onChanged = [this](int pad) {
+    lights_->onChanged = [this](int pad) {
         for (const auto& [index, note] : padNotes_)
             if (index == pad)
                 for (const auto& row : rows_)
@@ -97,6 +99,8 @@ DrumRowLabels::DrumRowLabels()
                         repaint(0, row.top, getWidth(), row.height);
     };
 }
+
+DrumRowLabels::~DrumRowLabels() = default;
 
 // The rows are rebuilt on every kit read, so only another kit counts as new: its counters are old news.
 void DrumRowLabels::setKit(const KitRows* kit) {
@@ -110,7 +114,7 @@ void DrumRowLabels::setKit(const KitRows* kit) {
             if (pad.shown)
                 padNotes_.emplace_back(pad.index, pad.note);
     if (changed) {
-        lights_.rebaseline();
+        lights_->rebaseline();
         repaint();
     }
 }
@@ -119,7 +123,7 @@ float DrumRowLabels::lightLevel(int pitch) const {
     float level = 0.0f;
     for (const auto& [pad, note] : padNotes_)
         if (note == pitch)
-            level = std::max(level, lights_.level(pad));
+            level = std::max(level, lights_->level(pad));
     return level;
 }
 

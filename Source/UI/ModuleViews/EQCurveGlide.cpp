@@ -5,11 +5,15 @@
 #include "EQCurveComponent.h"
 
 #include "AppUndoManager.h"
+#include "EQBandKinds.h"
 #include "EQCurveHoldState.h"
 #include "EQDotMetrics.h"
+#include "EQDrawnResponse.h"
 #include "EqBandGlide.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 #include <algorithm>
 
@@ -18,7 +22,8 @@ struct EQCurveComponent::GlideState {
         : glide(owner)
         , soloEase(owner)
         , readoutEase(owner)
-        , haloEase(owner) {}
+        , haloEase(owner)
+        , switchGlide(owner) {}
     synth::ui::EqBandGlide glide;
     synth::ui::RestoreWatch restoreWatch;
     synth::ui::KeyedPointTween soloEase; // per band: (soloed, dimmed by another's solo), keyed by the band
@@ -28,6 +33,12 @@ struct EQCurveComponent::GlideState {
     synth::ui::KeyedPointTween haloEase; // per band: (halo and accent ring lit, 0), keyed by the band
     std::array<juce::Point<float>, ParametricEQModule::kMaxBands> haloRest{};
     int soloApplied = -1;
+    synth::ui::KeyedPointTween switchGlide; // x: how much of switchFrom is still drawn, 1 to 0
+    std::shared_ptr<const synth::ui::EQDrawnResponse> switchFrom;
+
+    float switchWeight() const {
+        return switchFrom != nullptr ? juce::jlimit(0.0f, 1.0f, switchGlide.offsetFor(0).x) : 0.0f;
+    }
 };
 
 EQCurveComponent::EQCurveComponent(ParametricEQModule& eq)
@@ -49,6 +60,10 @@ EQCurveComponent::EQCurveComponent(ParametricEQModule& eq)
         morphFromType_[b] = lastBands[b].type;
     lastOutputGainDb = eqModule.getOutputGainDb();
     glide_->glide.onChange = [this] {
+        recomputeMagnitudes();
+        repaint();
+    };
+    glide_->switchGlide.onDirty = [this](juce::Rectangle<int>) {
         recomputeMagnitudes();
         repaint();
     };
@@ -215,6 +230,63 @@ void EQCurveComponent::recomputeMagnitudes() {
             juce::jlimit(minDb, maxDb, ParametricEQModule::responseDb(drawn.curve, drawn.outputGainDb, freq));
         magnitudes[(size_t)i] = typeMorph_ > 0.0f ? target + (morphFrom_[(size_t)i] - target) * typeMorph_ : target;
     }
+    drawSwitch();
+}
+
+// Over the new EQ's drawn picture, the old one's share of it: the curve blends, a band both have travels, the others
+// fade.
+void EQCurveComponent::drawSwitch() {
+    const float weight = glide_->switchWeight();
+    if (weight <= 0.0f)
+        return;
+    const auto& from = *glide_->switchFrom;
+    for (size_t i = 0; i < magnitudes.size() && i < from.db.size(); ++i)
+        magnitudes[i] += (from.db[i] - magnitudes[i]) * weight;
+    for (size_t b = 0; b < dotBands_.size(); ++b) {
+        auto& now = dotBands_[b];
+        const auto& old = from.dots[b];
+        if (now.enabled && old.enabled) {
+            const float octave = std::log2(now.freqHz);
+            now.freqHz = std::exp2(octave + (std::log2(old.freqHz) - octave) * weight);
+            now.gainDb += (old.gainDb - now.gainDb) * weight;
+            dotAlpha_[b] += (from.alpha[b] - dotAlpha_[b]) * weight;
+        } else if (now.enabled) {
+            dotAlpha_[b] *= 1.0f - weight;
+        } else if (old.enabled) {
+            now = old;
+            dotAlpha_[b] = from.alpha[b] * weight;
+        }
+    }
+}
+
+std::shared_ptr<const synth::ui::EQDrawnResponse> EQCurveComponent::drawnResponse() const {
+    auto drawn = std::make_shared<synth::ui::EQDrawnResponse>();
+    drawn->dots = dotBands_;
+    drawn->alpha = dotAlpha_;
+    drawn->db = magnitudes;
+    return drawn;
+}
+
+void EQCurveComponent::glideFrom(std::shared_ptr<const synth::ui::EQDrawnResponse> from) {
+    if (from == nullptr || synth::ui::prefersReducedMotion())
+        return;
+    glide_->switchFrom = std::move(from);
+    glide_->switchGlide.retarget(0, {1.0f, 0.0f}, {0.0f, 0.0f});
+    recomputeMagnitudes();
+    repaint();
+}
+
+juce::Colour EQCurveComponent::switchedColour(int band, juce::Colour own) const {
+    const float weight = glide_->switchWeight();
+    if (weight <= 0.0f || !glide_->switchFrom->dots[(size_t)band].enabled)
+        return own;
+    const auto type = glide_->switchFrom->dots[(size_t)band].type;
+    const auto before = synth::ui::eqBandKindColour(synth::theme::themeOf(*this).colors, synth::ui::eqBandKindOf(type));
+    return own.interpolatedWith(before, weight);
+}
+
+synth::ui::KeyedTween<juce::Point<float>>& EQCurveComponent::getSwitchGlideForTest() noexcept {
+    return glide_->switchGlide;
 }
 
 void EQCurveComponent::setUndoManager(AppUndoManager* manager) {

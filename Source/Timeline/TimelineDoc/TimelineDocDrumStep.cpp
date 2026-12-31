@@ -2,6 +2,7 @@
 // setting keeps so a grid change never changes the sound. docs/timeline/drum-machine.md#cell-mapping.
 
 #include "Modules/Envelope/NoteLength.h"
+#include "Timeline/DrumDensity.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineDoc/TimelineDocInternal.h"
 
@@ -146,6 +147,10 @@ void writeDrumRows(juce::DynamicObject& obj, const Clip& clip) {
             r->setProperty("length", row.lengthSteps);
         if (row.swing >= 0.0)
             r->setProperty("swing", row.swing);
+        if (row.density != kDrumDensityAsDrawn)
+            r->setProperty("density", row.density);
+        if (row.chance != 1.0)
+            r->setProperty("chance", row.chance);
         writeRowSteps(*r, row, clip);
         items.add(juce::var(r.get()));
     }

@@ -102,6 +102,11 @@ Three Oscillator parameters, all in the card's More controls row:
 
 The ADSR has a matching Legato switch (see `modules.md`). Code: `Oscillator/PitchGlide.h`, `OscillatorModuleNotes.cpp`.
 
+## Song key
+
+The switch beside Pitch lands what the Octave and Coarse cables do on the song key; the knobs and Fine stay where they
+are put, and Glide still slides between held notes ([`pitch-in-key.md`](pitch-in-key.md)).
+
 ## Fixed rate
 
 `rateMode` (Rate: Follow notes / Fixed, default Follow notes) and `fixedRate` (Hz, 0.1 to 2000, skewed around 20 Hz, default 50) let the oscillator run at a set frequency whatever note is played, like a DX7 operator's Fixed mode or a free-running Eurorack VCO. Its main use is an audio-rate modulation source: a 53 Hz square patched into another Oscillator's Level makes a frog croak.

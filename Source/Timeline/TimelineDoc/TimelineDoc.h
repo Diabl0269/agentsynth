@@ -65,7 +65,7 @@ struct AutomationLane {
     static constexpr double kMaxHeightScale = 4.0;
     double heightScale = 1.0;
     // Each modulator row's own height, by modulatorOrder key; saved. At its smallest a row is one line at every zoom.
-    static constexpr double kMinModulatorHeightScale = 0.18;
+    static constexpr double kMinModulatorHeightScale = 0.13;
     std::map<juce::String, double> modulatorHeightScales;
     // The height of a modulator row with no entry above; a file without it loads it as heightScale.
     double modulatorHeightScale = 1.0;
@@ -362,6 +362,10 @@ public:
     // A drum's own length (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else isValidSwing).
     bool setClipRowLength(ClipId id, int pitch, int lengthSteps, OwnStep step = {});
     bool setClipRowSwing(ClipId id, int pitch, double swing, OwnStep step = {});
+    // Density (0.5 = as written), Chance (1 = as written) and Variation (0 = none), each 0..1 or false.
+    bool setClipRowDensity(ClipId id, int pitch, double density);
+    bool setClipRowChance(ClipId id, int pitch, double chance);
+    bool setClipVariation(ClipId id, double variation);
     bool setClipScale(ClipId id, std::optional<synth::MusicalScale> scale, bool visible);
     bool setClipNoteRange(ClipId id, std::optional<std::pair<int, int>> range);
     bool setClipControllerLane(ClipId id, int controller, std::vector<CcPoint> points); // empty points remove it
@@ -828,6 +832,7 @@ private:
     std::pair<ClipId, ClipId> splitClipImpl(ClipId id, double atBeat, const SongTempo* song);
     ClipId duplicateClipImpl(ClipId id, bool linked);
     void syncLinkedClips(const Clip& source);
+    bool setClipRowShare(ClipId id, int pitch, double share, double Clip::DrumRow::* field);
     void dissolveLoneLinkGroups();
     void syncSections();
     void writeSections(juce::DynamicObject& root) const;

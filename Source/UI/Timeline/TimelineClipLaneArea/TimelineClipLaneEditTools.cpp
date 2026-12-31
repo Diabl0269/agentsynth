@@ -7,6 +7,7 @@
 
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
+#include "ClipSequencerLink.h"
 #include "Timeline/ClipSourceTime.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
@@ -107,7 +108,7 @@ void TimelineClipLaneArea::updateMoveCursor() {
     if (renderDrop_->active()) // a render adds a clip and keeps the dragged ones, so it reads as a copy
         showDragCursor(*this, renderDrop_->state() == ClipRenderDrop::State::Render);
     else if (std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0 || getMouseCursor() == dragCopyCursor())
-        showDragCursor(*this, copyDrag_);
+        showDragCursor(*this, copyDrag_ && !frozenDropTrack_.isValid());
 }
 
 // Split/Glue/Erase/Mute act immediately on press (a DAW's tool click is expected to land under
@@ -473,7 +474,7 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
 
     // The same cut at the playhead (Opt+X): the clicked clip, or the whole selection when it is one of several.
     // Greyed, not hidden, unless the playhead is strictly inside one of them.
-    const auto playheadBeat = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : -1.0;
+    const auto playheadBeat = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : -1.0;
     const auto playheadTargets = clipsForMenuAction(id);
     juce::PopupMenu::Item splitAtPlayhead("Split at playhead");
     splitAtPlayhead.setEnabled(!splitatplayhead::targetsAt(*doc_, playheadTargets, playheadBeat).empty());
@@ -510,6 +511,7 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         menu.addItem("New variation of this part",
                      [this, id] { applyClipContextChoice(id, ClipContextChoice::NewVariationOfPart, 0.0); });
     menu.addSeparator();
+    sequencers_->addMenuItem(menu, id);
     fixes_->addFixItem(menu, id);
     // Greyed, not hidden, unless the clip is a MIDI clip with notes and a key (its own or the song's) to fit to.
     juce::PopupMenu::Item fitToKey("Fit to key");

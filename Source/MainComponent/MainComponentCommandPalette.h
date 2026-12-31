@@ -53,6 +53,7 @@ private:
     void addAudioClipProcessEntries();
     void addZoomFitEntries();
     void addMidiFunctionEntries();
+    void addAllEqsEntry();
     void addPlaceEntries();
     void addModuleEntries();
     void addTrackAndMarkerEntries();

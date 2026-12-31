@@ -34,7 +34,7 @@ inline constexpr double kPitchScrollSemitonesPerWheelUnit = 3.0;
 inline constexpr double kEdgeAutoScrollMaxRowsPerSec = 30.0;
 
 // The per-level gridline density guard now lives with the rest of the grid's colour/visibility
-// policy in TimelineClipLaneArea.h (synth::ui::kMinGridLinePixels / gridLevelIsReadable), shared
+// policy in TimelineGridLines.h (synth::ui::kMinGridLinePixels / gridLevelIsReadable), shared
 // with the surface that paints the timeline lanes' grid so the two can never disagree about when a
 // level is too dense to read.
 

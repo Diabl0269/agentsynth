@@ -32,7 +32,9 @@ ModulatorInfo modulatorInfoFor(GraphEditor& editor, juce::AudioProcessorGraph::N
         return node != nullptr ? synth::AIStateMapper::ensureNodeUuid(node) : juce::String();
     };
     info.sourceUuid = uuidOf(source.sourceNodeId);
-    info.sourceTitle = source.sourceName;
+    info.sourceTitle = source.moduleTitle;
+    info.sourceOutput = source.output;
+    info.targetTitle = target.moduleTitle;
     info.sourceChannel = source.sourceChannel;
     if (auto* node = graph.getNodeForId(source.sourceNodeId))
         info.isLfo = dynamic_cast<LFOModule*>(node->getProcessor()) != nullptr;
@@ -77,6 +79,10 @@ void ModDotController::toggleTabPanel(juce::AudioProcessorGraph::NodeID card, in
 }
 
 ModDotTabPanel* ModDotController::getTabPanel() const { return static_cast<ModDotTabPanel*>(tabPanel_.getComponent()); }
+
+void ModDotController::openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor) {
+    openPopover(card, destChannel, anchor, KnobModTarget{});
+}
 
 void ModDotController::openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor,
                                    const KnobModTarget& slotKnob) {

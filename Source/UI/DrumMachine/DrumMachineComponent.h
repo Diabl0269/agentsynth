@@ -37,6 +37,7 @@ namespace synth::ui {
 class CardStepper; // UI/Graph/CardWidgets/CardStepper.h
 class DrumIdeasPanel;
 class DrumMachineDraft;
+struct DrumClipExtras; // DrumClipExtras.h
 struct DrumDraftLook;
 struct DrumIdeasContext;
 struct DrumPatternHost; // DrumPatternHost.h
@@ -251,6 +252,9 @@ public:
     static double swingToPercent(double swing) noexcept { return synth::groove::swingToPercent(swing); }
     static double percentToSwing(double percent) noexcept { return synth::groove::percentToSwing(percent); }
 
+    /** Variation and Move in the header, the picked drum's Density and Chance (DrumMachineClipExtras.cpp). */
+    DrumClipExtras& getClipExtras() noexcept { return *extras_; }
+
     // ---- Lanes under the grid: Loudness, Chance, Repeat, Nudge, Condition (DrumMachineLanes.cpp) ----
     /** The row the lanes under the grid edit, by pitch; Kick until a row name is chosen. */
     int getSelectedPitch() const noexcept { return selectedPitch_; }
@@ -427,6 +431,8 @@ public:
     void setPatternSteps(int steps);
     /** Where the host puts its own controls: beside Hear notes in the tools row, and under the lane chips. */
     juce::Rectangle<int> patternToolsArea() const noexcept { return toolsArea_; }
+    juce::Rectangle<int> patternToolsRightArea() const noexcept { return toolsRightArea_; }
+    int patternToolsWidthOfOwn() const;
     juce::Rectangle<int> patternFieldsArea() const noexcept;
     /** The height of the two tool rows and the page row over the grid. */
     static int patternHeaderHeight();
@@ -654,6 +660,20 @@ private:
     void flushSwungFlashes(double relativeBeat);
     void flashStepHits(int step);
 
+    // DrumMachineClipExtras.cpp
+    void setupClipExtras();
+    void commitClipAmount(const CardStepper& field);
+    synth::Clip::DrumRow rowSettings(int pitch) const; ///< the defaults when the drum has none of its own
+    void showClipAmounts();
+    void syncClipExtras();
+    void refreshClipExtras();
+    int headerExtrasWidth(int shown, int gap) const;
+    void placeHeaderExtras(juce::Rectangle<int>& row, int shown, int gap);
+    void layoutLaneFields(juce::Rectangle<int> area);
+    void paintClipCaptions(juce::Graphics& g, bool header);
+    void addMoveToMenu(juce::PopupMenu& menu);
+    void refreshPassMarks(bool snap);
+
     // DrumMachineLanes.cpp
     void setupLanes();
     void refreshLane();
@@ -811,7 +831,7 @@ private:
     DrumPatternHost* host_ = nullptr;
     int page_ = 0;
     bool followsNotes_ = false; ///< the next rebuild matches hits by note, so moved ones slide
-    juce::Rectangle<int> toolsArea_;
+    juce::Rectangle<int> toolsArea_, toolsRightArea_;
     synth::TimelineDoc* doc_ = nullptr;
     AppUndoManager* undoManager_ = nullptr;
     synth::TransportService* transport_ = nullptr;
@@ -918,6 +938,7 @@ private:
     std::unique_ptr<ClipLoopPreview> clipLoop_;
     std::unique_ptr<HearNotes> hearNotes_;
     std::unique_ptr<CardStepper> swingOwner_, humaniseOwner_; // held by pointer: keeps the header narrow
+    std::unique_ptr<DrumClipExtras> extras_;
     CardStepper& swingField_;
     CardStepper& humaniseField_;
     LaneChipRow chips_;

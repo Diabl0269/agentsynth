@@ -9,9 +9,10 @@ namespace synth {
  */
 inline const juce::String kChoiceNameSuffix{"__name"};
 
-/** Saves `c`'s current choice name next to its normalised value. */
-inline void saveChoiceName(juce::ValueTree& state, const juce::AudioParameterChoice& c) {
-    state.setProperty(c.paramID + kChoiceNameSuffix, c.getCurrentChoiceName(), nullptr);
+/** Saves the choice name `normalised` stands for next to the value itself. */
+inline void saveChoiceName(juce::ValueTree& state, const juce::AudioParameterChoice& c, float normalised) {
+    const int index = juce::roundToInt(c.getNormalisableRange().convertFrom0to1(normalised));
+    state.setProperty(c.paramID + kChoiceNameSuffix, c.choices[index], nullptr);
 }
 
 /** Loads `c` from `state`: by saved name when present and still a choice, else from the normalised value

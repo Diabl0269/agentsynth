@@ -3,6 +3,7 @@
 // MorphDirectionsTestRig.h -- a Filter or LFO card on its Custom type with 3D on, shared by the Morph 4..6 card tests
 // (ModuleComponentMorphDirectionsTests.cpp) and the curve motion test (ModuleComponentLfoCardTests.cpp).
 
+#include "../../../TestWait.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/FilterModule.h"
@@ -11,6 +12,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include <functional>
+#include <gtest/gtest.h>
 
 namespace morph_directions_test {
 
@@ -122,7 +124,8 @@ struct DirectionRig {
         return s != nullptr && s->isVisible();
     }
     void settle() {
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        synth::test::flushMessageQueue(); // the click, which queues the card's new layout
+        synth::test::flushMessageQueue(); // the layout
         card->timerCallback();
     }
     void pressAdd() {

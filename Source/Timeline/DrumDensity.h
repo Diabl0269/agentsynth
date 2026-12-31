@@ -16,6 +16,14 @@ struct DrumHitRule {
     std::uint64_t key = 0; ///< from the drum and the place in the pattern, so an edit elsewhere never changes the rolls
 };
 
+/** What the kits' knobs do to a track's drum clips right now, for a display that marks the hits a pass adds or skips.
+ */
+struct DrumBeatNow {
+    double density = kDrumDensityAsDrawn; ///< of the whole beat; may lie outside 0..1 with a cable
+    double variation = 0.0;
+    std::int64_t pass = 0;
+};
+
 /** The threshold of the hit ranked `rank` of `count` in its drum; rank 0 is the drawn hit that thinning drops last. */
 double drawnHitThreshold(int rank, int count) noexcept;
 /** The same for added hits; rank 0 is the first one Density adds, and the last arrives at 100%. */

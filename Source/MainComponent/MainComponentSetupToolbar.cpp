@@ -7,6 +7,7 @@
 #include "MainComponent.h"
 #include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponentAudioImport.h"
+#include "MainComponentClashScan.h"
 #include "MainComponentCommandPalette.h"
 #include "MainComponentShortcutHints.h"
 #include "MainComponentUndoHistory.h"
@@ -15,14 +16,16 @@
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretch.h"
 #include "Telemetry/UsageStatsChoice.h"
-#include "UI/AddList/AddList.h"
+#include "UI/AddList/AddListOrigin.h"
 #include "UI/Assistant/AIChatComponent/AIChatTitleBar.h"
 #include "UI/Chrome/CanvasToolbar/ToolbarLabelsPreference.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 #include "UI/Settings/SettingsWindow.h"
 // Generated at CMake CONFIGURE time from local git history -- see the root CMakeLists.txt's
 // "What's New" block. ${CMAKE_BINARY_DIR}/generated is on AppUI's private include path.
@@ -89,7 +92,21 @@ void MainComponent::addCanvasAndPanels() {
     };
     graphEditor.getCardKeyboard().setEqCompareSource(
         synth::ui::makeEqCompareProjectSource(audioEngine, timelineDoc, graphEditor.getMacros()));
+    graphEditor.getCardKeyboard().setEqClashScan(makeMainComponentClashScan(
+        {audioEngine, timelineDoc, undoManager, transportNudge_, isBounceInProgress_,
+         [this] { return isRecordingActive(); },
+         [this] {
+             if (const auto now = audioEngine.getTransport().getDocumentState(); now != committedTransport_)
+                 recordTransportStep(now);
+             publishTimelineAndRebindRecorder();
+         },
+         [this] {
+             timelinePanel.refreshLoopViews();
+             MainComponentStatusBarTransport::sync(*this);
+         }}));
+    graphEditor.getCardKeyboard().getAllEqs().setApp(this, &appProperties);
     graphEditor.onGraphStructureChanged = [this] {
+        graphEditor.getCardKeyboard().getEqClashScan()->cancel(); // for a graph change that recorded no undo step
         moduleLibrary.repaint();
         // An open EQ window looks its compared channels up again, also when a full reconcile follows: an undo that
         // restores a track makes a new module for it.
@@ -509,9 +526,9 @@ void MainComponent::wireStatusBar() {
     // call is what sets it, from the same PositionSnapshot poll TimelineTransportBar uses.
     statusBar.getTransportButton().onClick = [this] {
         auto& transport = audioEngine.getTransport();
-        if (transport.isDisplayHeld())
+        if (transport.refusesUser())
             return; // a flatten is driving the transport
-        if (transport.getPositionSnapshot().playing)
+        if (transport.getDisplaySnapshot().playing)
             transport.stop();
         else
             transport.play();

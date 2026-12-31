@@ -43,6 +43,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/ProjectSoundsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/QuickControlsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIIntegrationService/AIIntegrationServiceQuickControlsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIIntegrationService/AIIntegrationServiceMacroHeaderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Macros/MacroCardFaceGrowthTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentQuickControlsTests.cpp
 )

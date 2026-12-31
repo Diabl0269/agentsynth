@@ -4,9 +4,11 @@
 // are drawn over the card's cached picture (its live layer), never into it. Also the ring's own hit test for the
 // drag that adjusts a routing's amount.
 // docs/modules/modulation.md#modulation-rings-on-knobs.
+#include "CardKeyPickers.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "ModuleComponentModBand.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
@@ -14,6 +16,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
@@ -59,13 +62,13 @@ bool ModuleComponent::tickModulationRings() {
         else
             repaint(area);
     };
-    const auto& infos = owner.getCachedModDisplayInfo();
+    const auto& infos = snapshotsCard_ != nullptr ? snapshotsCard_->ringInfos() : owner.getCachedModDisplayInfo();
     ringFades_.sync(infos, nodeId);
     auto* mod = dynamic_cast<ModuleBase*>(module);
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
     const auto& hovered = owner.getHoveredModTarget();
     const int hoveredChannel = hovered.has_value() && hovered->nodeId == nodeId ? hovered->channel : -1;
-    bool repainted = false;
+    bool repainted = snapshotsCard_ != nullptr && snapshotsCard_->tickRings();
     for (const auto& step : ringFades_.steps(infos, nodeId, hoveredChannel)) {
         int si = -1;
         PadKnob pad;
@@ -84,6 +87,8 @@ bool ModuleComponent::tickModulationRings() {
             knob = sliders[si];
         if (!listed) // a freed modulation slot: its ring is fading out on the knob that showed it
             knob = ringFades_.releasedKnob(step.channel);
+        if (knob == nullptr && snapshotsCard_ != nullptr) // a knob the moving snapshot ring turns
+            knob = snapshotsCard_->ringKnob(step.channel);
         if (knob == nullptr) {
             // A control on an unselected tab or behind a swapped-in combo draws no ring. Only one this card cannot
             // place at all (a plugin knob) is unknown, so the whole card repaints.
@@ -228,7 +233,8 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         return;
     // The live routings, plus the last-seen ones of a ring that is fading out after its modulation was removed. This
     // runs on every paint that crosses the card (the live layer), so a card with no ring stops here.
-    const auto rings = ringFades_.rings(owner.getCachedModDisplayInfo(), nodeId);
+    const auto rings = ringFades_.rings(
+        snapshotsCard_ != nullptr ? snapshotsCard_->ringInfos() : owner.getCachedModDisplayInfo(), nodeId);
     if (rings.empty())
         return;
     auto targets = mod->getModulationTargets();
@@ -260,6 +266,8 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         bool baseFromKnob = false;
         if (target == nullptr) {
             ringKnob = ringFades_.releasedKnob(info.destChannelIndex);
+            if (ringKnob == nullptr && snapshotsCard_ != nullptr)
+                ringKnob = snapshotsCard_->ringKnob(info.destChannelIndex);
             if (ringKnob != nullptr) {
                 ringBounds = getLocalArea(ringKnob, ringKnob->getLocalBounds());
                 baseFromKnob = true;
@@ -291,7 +299,7 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         const AlphaLayer panelLayer(g, padAlpha);
 
         const auto* param = target != nullptr ? mod->parameterForModTarget(*target) : nullptr;
-        float baseNorm = param != nullptr ? param->getValue() : 0.5f;
+        float baseNorm = param != nullptr ? synth::restingValueOf(*param) : 0.5f;
         if (baseFromKnob)
             baseNorm = (float)ringKnob->valueToProportionOfLength(ringKnob->getValue());
         else if (const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
@@ -301,7 +309,14 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         // A plugin parameter's own value moves with the modulation; the ring starts from its resting value.
         if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(mod); hosted != nullptr && target != nullptr)
             baseNorm = hosted->modSlotBase(target->paramId).value_or(baseNorm);
-        const float modNorm = juce::jlimit(0.0f, 1.0f, baseNorm + info.modSignalValue);
+        if (snapshotsCard_ != nullptr && param != nullptr)
+            baseNorm = snapshotsCard_->ringBase(*param).value_or(baseNorm);
+        auto shown = info;
+        if (target != nullptr) {
+            shown.modSignalValue = synth::ui::landedModSignal(*this, target->paramId, info.modSignalValue);
+            shown.amount *= synth::ui::modRingTravel(*this, target->paramId);
+        }
+        const float modNorm = juce::jlimit(0.0f, 1.0f, baseNorm + shown.modSignalValue);
 
         // This routing is correlated with a hover (either a cable hovered on the canvas that lands
         // here, or this very control being hovered) -- widen/brighten it.
@@ -316,7 +331,7 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         }
 
         if (auto* fader = dynamic_cast<synth::ui::CardFader*>(ringKnob)) {
-            paintFaderModulation(g, *fader, param, baseNorm, modNorm, themeColours(*this), info.modSignalValue >= 0.0f,
+            paintFaderModulation(g, *fader, param, baseNorm, modNorm, themeColours(*this), shown.modSignalValue >= 0.0f,
                                  isHovered);
             continue;
         }
@@ -326,7 +341,7 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         if (lf == nullptr)
             continue;
 
-        paintKnobRing(g, *lf, *ringKnob, ringBounds.toFloat(), info, baseNorm, isHovered);
+        paintKnobRing(g, *lf, *ringKnob, ringBounds.toFloat(), shown, baseNorm, isHovered);
     }
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
 #include <vector>
 
@@ -32,5 +33,10 @@ bool writeAmountLane(synth::TimelineDoc& doc, synth::TrackId track, const juce::
 
 /** "+72%", "-30%" (a real minus sign), "0%": an amount (-1..1) as the row and the screen reader say it. */
 juce::String amountText(double amount);
+
+/** What a routing's hidden Attenuverter holds besides its amount (the drawn curve, bypass) goes to the one that
+ *  replaces it; a no-op when either node is not there (a direct cable has none). */
+void carryAttenuverterState(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID from,
+                            juce::AudioProcessorGraph::NodeID to);
 
 } // namespace synth::ui

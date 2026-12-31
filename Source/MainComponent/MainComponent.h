@@ -506,7 +506,6 @@ private:
     void installHostedPluginObservers();
     void removeUnresolvedHostedModCables(juce::AudioProcessorGraph::NodeID node, const juce::StringArray& paramIds);
     void commitMidiRecording();
-
     // ---- Audio recording ----
     using AudioTake = synth::maincomponent::AudioTake;
     juce::AudioProcessorGraph::Node* ensureMasterRecordTap();
@@ -516,7 +515,6 @@ private:
     bool startAudioTakes(std::vector<AudioTake>& takes, double punchInBeat, double sampleRate, double bpm);
     void commitAudioRecording();
     void updateLiveRecordingStrips(double currentBeat);
-
     /** RAII suspension of automation capture for the duration of a programmatic rewrite. */
     struct ProgrammaticApplyScope {
         explicit ProgrammaticApplyScope(MainComponent& owner)
@@ -529,6 +527,8 @@ private:
     std::vector<BindingOption> getAvailableTrackInNodes(synth::TrackId forTrack) override;
     juce::String getNodeDisplayName(const juce::String& uuid) override;
     juce::String getParameterDisplayName(const juce::String& uuid, const juce::String& paramId) override;
+    juce::StringArray getAmountLaneName(const juce::String& attenuverterUuid) override;
+    bool isLaneControlGone(const juce::String& uuid, const juce::String& paramId) override;
     juce::String getParameterValueText(const juce::String& uuid, const juce::String& paramId, double value) override;
     std::optional<double> getParameterValueFromText(const juce::String& uuid, const juce::String& paramId,
                                                     const juce::String& text) override;
@@ -584,7 +584,6 @@ private:
                                     const synth::ui::TrackHeaderHost::AutomatableParameter& parameter) override;
     std::optional<synth::ui::LaneTarget>
     prepareLaneTarget(const synth::ui::TrackHeaderHost::AutomatableParameter& parameter) override;
-    // Modulators under an automation lane (MainComponentModulators.cpp).
     std::vector<synth::ui::ModulatorInfo> getModulators(const juce::String& nodeUuid,
                                                         const juce::String& paramId) override;
     std::vector<std::vector<synth::ui::ModulatorInfo>>
@@ -608,6 +607,9 @@ private:
                           const std::function<juce::AudioProcessorGraph::NodeID(float)>& makeRouting);
     void removeModulator(const synth::ui::ModulatorInfo& modulator) override;
     // A lane's modulators following it through Change parameter / Duplicate (MainComponentLaneSubtree.cpp).
+    std::vector<synth::ui::TrackHeaderHost::AutomatableParameter>
+    getModulationLaneChoices(const juce::String& attenuverterUuid) override;
+    synth::LaneId moveModulationLane(synth::LaneId lane, const synth::ui::LaneTarget& target, bool copy);
     bool retargetLaneWithAttachments(synth::LaneId lane, const synth::ui::LaneTarget& target) override;
     synth::LaneId duplicateLaneWithAttachments(synth::LaneId lane, const synth::ui::LaneTarget& target) override;
     std::vector<juce::String> shownModulatorOrder(synth::LaneId lane);
@@ -655,12 +657,12 @@ private:
     juce::String createTrackAudioNode(bool wireDirectlyToMasterBus = true);
     void refreshAssetRoots();
     juce::File assetBundleDir() const; // where "Audio/" refs live; invalid while nothing was saved
-    // ---- Asset management (import/relink/collect-clean/adopt-on-save) ----
     void promptRelinkClipAsset(synth::ClipId id);
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
     void importAudioFileToClip(synth::ClipRow row, double startBeat, const juce::File& file, double sourceBpm = 0.0);
     friend struct MainComponentAudioImport;      // audio import and the Sounds view's load
     friend struct MainComponentMidiImport;       // Import MIDI (File menu and lane drop)
+    friend struct MainComponentSequencerClips;   // a sequencer's pattern as a clip, and a clip as a pattern
     friend struct MainComponentConvertToMelody;  // Convert to MIDI: the analysis result and its one undo step
     friend struct MainComponentRenderToAudio;    // Render to audio track: the offline render and its one undo step
     friend struct MainComponentMakeASound;       // Make a sound: the flatten, its panel and the Sampler track it builds
@@ -673,15 +675,13 @@ private:
     juce::AudioProcessorGraph::Node* findNodeByUuid(const juce::String& uuid) const;
     /** The node a track's "module" is: its instrument when it has one, else its bound node; null when unbound. */
     juce::AudioProcessorGraph::Node* trackModuleNode(synth::TrackId track);
-    /** The Track In module bound to `track`, or null (unbound, orphaned, or not a Track In). */
-    TimelineMidiSourceModule* trackInSource(synth::TrackId track);
+    TimelineMidiSourceModule* trackInSource(synth::TrackId track); // bound to `track`; null when it is no Track In
     /** The first track whose instrument is the node `kit` (a Drum Kit card's), or none. */
     synth::TrackId trackPlayingNode(juce::AudioProcessorGraph::NodeID kit);
     /** Shows the Timeline and opens the drum machine on the track playing the Drum Kit `kit`. */
     void openDrumMachineForKit(juce::AudioProcessorGraph::NodeID kit);
     void wireDrumKitCardHooks();
 
-    // ---- File handlers, minus the dialogs ----
     bool saveToFile(const juce::File& file);
     bool openFromFile(const juce::File& file, bool append = false);
     bool loadBundleFromFile(const juce::File& bundleDir, bool asTemplate = false);

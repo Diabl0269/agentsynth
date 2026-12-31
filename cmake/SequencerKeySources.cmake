@@ -3,6 +3,8 @@
 list(APPEND APPUI_SOURCES
     Source/UI/Layout/FollowKeyField.cpp
     Source/UI/Layout/FollowKeyField.h
+    Source/UI/Layout/KeyPicker/FollowKeyPicker.cpp
+    Source/UI/Layout/KeyPicker/FollowKeyPicker.h
     Source/UI/ModuleViews/SequencerKey/SequencerKeyField.cpp
     Source/UI/ModuleViews/SequencerKey/SequencerKeyField.h
     Source/UI/ModuleViews/StepGrid/StepGridPolyHint.cpp

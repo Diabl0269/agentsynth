@@ -1,6 +1,7 @@
 // EQBandKinds.cpp -- band type -> kind -> colour for the Parametric EQ surfaces (see EQBandKinds.h).
 #include "EQBandKinds.h"
 
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Theme/ReadableText.h"
 #include "UI/Theme/Theme.h"
 

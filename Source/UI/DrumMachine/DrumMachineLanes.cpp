@@ -1,7 +1,8 @@
 // DrumMachineComponent: the lanes under the grid. A row of lane chips (Loudness, Chance, Repeat, Nudge, Condition)
-// with a "for <row>" note beside it; each chip grows or folds one `DrumHitLane` above the chips, the shown lanes
-// stacked under the grid in chip order. Every lane edits the notes of the row picked by its name. A lane's gesture (a
-// whole drag, or one key press) is ONE undo step through record(). docs/timeline/drum-machine.md#lanes-under-the-grid.
+// with a "for <row>" note and that drum's Density and Chance beside it; each chip grows or folds one `DrumHitLane`
+// above the chips, the shown lanes stacked under the grid in chip order. Every lane edits the notes of the row picked
+// by its name. A lane's gesture (a whole drag, or one key press) is ONE undo step through record().
+// docs/timeline/drum-machine.md#lanes-under-the-grid.
 
 #include "DrumMachineComponent.h"
 
@@ -73,6 +74,7 @@ void DrumMachineComponent::setSelectedPitch(int pitch) {
         return;
     selectedPitch_ = pitch;
     pushRowsToLabels();
+    showClipAmounts();
     refreshLane();
     repaint();
     if (host_ != nullptr && host_->changed)
@@ -184,7 +186,9 @@ void DrumMachineComponent::layoutBottom() {
     laneScroller_->setLaneHeights(heights);
     const int chipsRight =
         chips_.getNumChips() > 0 ? chips_.getX() + chips_.getChip(chips_.getNumChips() - 1)->getRight() : 0;
-    forBounds_ = {chipsRight + 8, chipsTop, std::max(0, getWidth() - chipsRight - 16), LaneChipRow::kHeight};
+    // Only as wide as its chips (and a focus ring): it lies over the fields beside them, and would take their clicks.
+    chips_.setBounds(chips_.getBounds().withRight(std::min(chips_.getRight(), chipsRight + 4)));
+    layoutLaneFields({chipsRight + 8, chipsTop, std::max(0, getWidth() - chipsRight - 16), LaneChipRow::kHeight});
 }
 
 void DrumMachineComponent::setLaneShown(DrumLaneKind kind, bool shown) {

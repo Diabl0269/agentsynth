@@ -6,6 +6,7 @@
 #include "AutomationUiFeed.h"   // the audio -> UI reflection ring
 #include "EpochExchange.h"
 #include "TimelineSnapshot.h"
+#include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <limits>
 #include <vector>
@@ -42,6 +43,7 @@ struct AutomationBindingTable {
         // NormalisableRange (see AutomationBinding.h) — exactly one of the two is ever non-null on
         // a real binding.
         juce::AudioProcessorParameter* hostedParam = nullptr;
+        std::atomic<bool>* ownedByLane = nullptr; // set each block; null when no snapshots could drive the parameter
         // The node's id, captured alongside `node` at build time rather than re-read from
         // `node->nodeID` at push time — this is the identity the UI feed's events carry.
         juce::AudioProcessorGraph::NodeID nodeID;

@@ -23,7 +23,7 @@ struct TabWalkFixture {
         clip = doc.addClip(doc.addTrack(synth::TrackKind::Midi, "Drums"), 0.0, 8.0, "Beat 1");
         grid.setTimelineDoc(&doc);
         grid.setUndoManager(&undo);
-        grid.setSize(1000, 320);
+        grid.setSize(1600, 320); // wide enough for every header field
         grid.openClip(clip);
     }
     void addHit(int pitch, int step) {
@@ -66,17 +66,19 @@ struct HeaderWalk {
             &f.grid);
     }
 };
-const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch", "drumPlayClip", "drumHearNotes", "drumShowAll",
-                                     "drumGridStep", "drumSwing",      "drumHumanise", "drumIdeas"};
+const juce::StringArray kHeaderOrder{"drumBackChip",  "drumViewSwitch", "drumPlayClip", "drumHearNotes",
+                                     "drumShowAll",   "drumGridStep",   "drumSwing",    "drumHumanise",
+                                     "drumVariation", "drumIdeas"}; // Move is greyed: the clip has no hit
 
-// The header, then each drum's name, M and S, then the lane chips, then the grid again (no lane is open here).
+// The header, then each drum's name, M and S, then the lane chips and the picked drum's fields, then the grid again (no
+// lane is open here).
 juce::StringArray fullOrder(TabWalkFixture& f) {
     auto order = kHeaderOrder;
     for (int row = 0; row < f.grid.getLaneCount(); ++row) {
         const juce::String pitch(f.grid.getLanePitch(row));
         order.addArray({"drumRowName" + pitch, "drumRowMute" + pitch, "drumRowSolo" + pitch});
     }
-    order.addArray({"drumLaneChips", "drumMachineGrid"});
+    order.addArray({"drumLaneChips", "drumDensity", "drumChance", "drumMachineGrid"});
     return order;
 }
 } // namespace
@@ -105,11 +107,12 @@ TEST(DrumMachineGridTest, RightAndLeftOnAHeaderStopStepAlongTheHeaderAndTheEndsR
     const auto order = fullOrder(f);
     for (int i = 1; i < order.size() - 1; ++i) {
         const bool onName = order[i - 1].startsWith("drumRowName"); // a name keeps Alt+Right for its drum's length
-        ASSERT_TRUE(
-            walk.arrow(true, i % 2 == 0 || onName ? juce::ModifierKeys::noModifiers : juce::ModifierKeys::altModifier));
+        ASSERT_TRUE(walk.arrow(true, (i % 2 == 0 && order[i - 1] != "drumLaneChips") || onName
+                                         ? juce::ModifierKeys::noModifiers
+                                         : juce::ModifierKeys::altModifier));
         EXPECT_EQ(walk.visited.strings.getLast(), order[i]) << "Right (or Alt+Right) steps to the next stop";
     }
-    ASSERT_TRUE(walk.arrow(true, juce::ModifierKeys::altModifier)); // plain Right on the chips picks a chip
+    ASSERT_TRUE(walk.arrow(true, juce::ModifierKeys::altModifier));
     EXPECT_EQ(walk.focused, &f.grid) << "Right past the last stop hands focus back to the grid";
     EXPECT_TRUE(walk.press(true)) << "and the next Tab enters the header again, as after a fresh visit";
     EXPECT_EQ(walk.visited.strings.getLast(), "drumBackChip");
@@ -163,7 +166,7 @@ TEST(DrumMachineGridTest, ShiftTabAfterAFullWalkGoesBackIntoTheHeader) {
         ASSERT_TRUE(walk.press(true));
     ASSERT_EQ(walk.focused, &f.grid);
     EXPECT_TRUE(walk.press(false)) << "Shift+Tab undoes the last Tab, it does not leave";
-    EXPECT_EQ(walk.visited.strings.getLast(), "drumLaneChips");
+    EXPECT_EQ(walk.visited.strings.getLast(), "drumChance");
 }
 
 TEST(DrumMachineGridTest, ShiftTabFromTheGridWalksTheHeaderBackwards) {

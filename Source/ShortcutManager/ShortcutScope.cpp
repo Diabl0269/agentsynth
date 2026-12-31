@@ -163,7 +163,7 @@ const std::vector<Row>& rows() {
             panel(kFocusedItem));
         add({"samplerMapPlaySelected", "shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine",
              "shapeEditorToolSine", "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare",
-             "shapeEditorToolSteps"},
+             "shapeEditorToolSteps", "allEqsPrevious", "allEqsNext"},
             panel(kToolWindow));
         return r;
     }();

@@ -3,6 +3,7 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/DirectOutBus.h"
+#include "AudioEngine/MidiClockOut.h"
 #include "AudioEngine/TrackWorkerRender.h"
 #include "Mixer/MasterLoudness.h"
 #include "RealtimeScope.h"
@@ -128,6 +129,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
 
     // MIDI messages from collector are already in midiMessages.
 
+    callbackWallMs_ = juce::Time::getMillisecondCounterHiRes();
     renderingDeviceBlock_ = true;
     renderNextBlock(buffer, midiMessages);
     renderingDeviceBlock_ = false;
@@ -285,6 +287,14 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     if (transportEnabled_.load(std::memory_order_relaxed))
         transport.tick(buffer.getNumSamples());
 
+    // The clock hardware synths follow: only a live device block sends it (never a bounce or a hosted block).
+    if (renderingDeviceBlock_ && transportEnabled_.load(std::memory_order_relaxed)) {
+        const auto& blockInfo = transport.getCurrentBlockInfo();
+        const double latencyMs =
+            blockInfo.sampleRate > 0.0 ? 1000.0 * getOutputLatencySamples() / blockInfo.sampleRate : 0.0;
+        midiClock_->onBlock(blockInfo, callbackWallMs_, inputSampleOffset, latencyMs);
+    }
+
     // Open this pass's timeline snapshot, exactly like the tick, and park it on the
     // transport so every node can reach it through the playhead it already has (see
     // TransportService::setCurrentTimelineSnapshot). Exactly one beginAudioBlock() per RENDER PASS
@@ -295,7 +305,10 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // one. Deliberately NOT gated on transportEnabled_: freezing the transport is a musical
     // decision, and stalling reclamation with it would let retired snapshots pile up for as long as
     // the setting is off.
-    transport.setCurrentTimelineSnapshot(&timelineSnapshots.beginAudioBlock());
+    const auto& opened = timelineSnapshots.beginAudioBlock();
+    // An edit being tried out is for the ears only: a render to a file reads the document's own notes.
+    const bool ownNotesOnly = opened.withoutAudition != nullptr && transport.areAuditionsSuspended();
+    transport.setCurrentTimelineSnapshot(ownNotesOnly ? opened.withoutAudition.get() : &opened);
 
     // The second passenger on the same carrier. Unlike the snapshot this pointer is not
     // per-block — the streamer lives as long as the engine does — but it is installed here, beside

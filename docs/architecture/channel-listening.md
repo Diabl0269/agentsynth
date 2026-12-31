@@ -44,7 +44,8 @@ comes last) calls `listenPoint().captureInsideRender()` in its constructor and c
 `findCompareChannels` answers it from the graph and the project, for one edited module; ask again after any change.
 
 - **Every mixer channel but its own**, in mixer order. Left out too: any channel the edited sound flows on into (a bus,
-  or a track it sends to). That channel holds the edited sound, so it would clash with itself.
+  or a track it sends to). That channel holds the edited sound, so it would clash with itself;
+  `playsInto` names these.
 - **A folder or a bus is a shortcut for the tracks in it**, a bus inside a bus included. The bus itself is never
   listened to. A key send is not sound, so a kick that keys the bass is still an ordinary track to the bass.
 - **An EQ on a bus or the master** lists the tracks that feed it, but they never count as playing together with it.
@@ -101,3 +102,45 @@ mark is wider than 1.5 octaves.
 
 **Leakage is not sound.** At the low end the window spreads a tone over the bands beside it, so a band more than 12 dB
 under a neighbour within three bins does not count. Without this rule 60 Hz and 80 Hz read as a clash.
+
+## Scanning the whole song
+
+The All EQs window can also ask where in the song the edited channel clashes. The song is rendered once, silently and
+faster than realtime, and every EQ and every channel is listened to in that one pass, so switching to another EQ counts
+again without a second render. `synth::ui::EqClashScan` is all the window sees; `MainComponentClashScan` is the app's
+side of it.
+
+| Part | Does |
+|---|---|
+| `ClashScanSession` (`Source/Transport/`) | Renders beat 0 to the end of the last clip as [an export](audio-engine.md#whole-song-scan) does and writes no file. Every 50 ms of audio it reads each tap |
+| `ClashScanRunner` (`Source/Transport/`) | Steps it from a timer, about 12 ms at a time. Destroying the runner cancels: the engine is live again when that returns |
+| `ClashScanResult` | The levels per listen point, and which point each EQ and each strip has. Plain data |
+| `findClashPlaces` | Pure: two channels' levels in, the bars they clash in out |
+
+**A reading belongs to the middle of its window.** The window is the last 170 ms or so, so its middle is about 85 ms
+behind the render, and the scan renders half a window past the end.
+
+**A bar counts when two things are true in it**: a mark of `stepClashes` is up, with the live view's settings, and at
+the same frequencies there is a clash in a single reading taken wholly inside the bar, with no memory. The mark alone
+would add the bar after every place, because it takes a second to fall; so would a reading that hears both sides of a
+bar line. A kick on every beat against a long bass note passes both. Bars that follow each other are one place, named
+by the frequency where it was strongest. Bars come from the tempo map the song was rendered with.
+
+**What the user does next comes first.** The window is not modal, so while a scan runs everything else still works, and
+whatever is pressed ends the scan before it happens, with the device, the loop and the playhead back:
+
+- any undoable edit, undo or redo: `AppUndoManager::setBeforeEdit`;
+- play, stop, record, a seek, a loop, a tempo: `TransportService::setGiveWay`. A control that reads the transport before
+  it acts asks `refusesUser()` first, or it would read the render's position. An action at the playhead reads
+  `getDisplaySnapshot()`, which stands still at the user's;
+- New, Open, a preset and Quit, a graph change, closing the All EQs window, and the app going away: `cancel()`.
+
+`endRender()` is the only way out. A cancelled scan leaves the result of the one before it.
+
+**A result is stale** once an edit could have changed the sound (`AppUndoManager::getSoundSerial`), or the tempo, time
+signature or key moved. The loop and the punch range cannot change it, so neither going to a place, which loops it, nor
+that step's undo makes a result stale. Another project forgets it.
+
+A muted track is silent and clashes with nothing. With a solo on, the other tracks are silent in the render as they are
+in playback, and the scan says so. It is refused in the plugin, while recording, while an export or a render runs, and
+for an empty song.

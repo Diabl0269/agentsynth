@@ -45,6 +45,7 @@ class ZoomFrozenCachedImage; // Forward declaration — see ZoomFrozenCachedImag
 class CardControlGestures;   // Forward declaration — see UI/Graph/CardWidgets/CardControlGestures.h
 struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorGeometry.h
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
+class EQCardCompare;         // Forward declaration — see ModuleComponentEQCompare.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
 class MotionFramePump;       // Forward declaration — see UI/Layout/MotionFramePump.h
 class PlayheadFollower;      // Forward declaration — see UI/ModuleViews/CurveEditor/PlayheadFollower.h
@@ -55,6 +56,7 @@ class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLea
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
 class WavetableTableBox;     // Forward declaration -- see WavetableTable/WavetableTableBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
+class SnapshotsCard;         // Forward declaration -- see UI/Graph/Snapshots/SnapshotsCard.h
 } // namespace synth::ui
 
 namespace synth::ui::asksynthy {
@@ -111,6 +113,7 @@ public:
     synth::cardbody::BodyGeometry bodyGeometry() const;
     juce::Rectangle<int> freePlaceArea(); ///< Below title and jacks: where a lane control may be placed freely.
     juce::AudioProcessorGraph::NodeID getNodeId() const { return nodeId; }
+    synth::ui::EQCardCompare* getEqCompareForTest() const { return eqCompare_.get(); }
 
     // Detach from the processor before a graph rebuild: drops listeners and attachments, stops the timer.
     void detachFromProcessor();
@@ -154,6 +157,7 @@ public:
     static constexpr int kHostedCardBodyDropChannel = -2;
     /** Drop channel of a plugin knob with no modulation slot yet: this minus its slider index. */
     static constexpr int kUnboundHostedKnobChannelBase = -1000;
+    static constexpr int kSnapshotsButtonDropChannel = -3; // a cable held over the Snapshots button (SnapshotsCard.h)
     /** The parameter id a stand-in drop channel names (a plugin knob, or a pad knob), or empty for a real channel. */
     juce::String hostedParamForDropChannel(int channel) const;
     /** Drop channel of a pad knob with no pad cable slot yet: this minus its registry entry index. */
@@ -252,14 +256,16 @@ private:
     // A press on a parked dot: a release without a drag opens its panel, a drag picks the cable up.
     bool pressParkedDot(const juce::MouseEvent& e);
     void dragParkedDot(const juce::MouseEvent& e);
-    bool releaseParkedDot();
+    bool releaseParkedDot(const juce::MouseEvent& e);
     struct ParkedPress {
         int slot = 0;
         int channel = 0;         // the cable connected last, the one a drag picks up
         juce::Point<int> downAt; // on screen
         bool dragging = false;
+        bool depth = false; // the drag sets the modulation depth instead
     };
     std::optional<ParkedPress> parkedPress_;
+    int snapshotsSlot() const;                                   // the parked slot of the Snapshots button, or -1
     juce::OwnedArray<synth::ui::ModDotButton> parkedDotButtons_; // the keyboard face of each parked tab / tile dot
     juce::Point<int> gutterInputJackCentre(const std::vector<int>& drawn, int clamped) const;
 
@@ -299,6 +305,7 @@ public:
     void syncPastEndNotice(const std::vector<ModulationDisplayInfo>& infos); // the Sampler's "No sound" warning
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
+    synth::ui::SnapshotsCard* getSnapshotsCard() const noexcept { return snapshotsCard_.get(); } // null without
     /** The display-rate frames of the card's curve marker (null until it first moves); tests step them. */
     synth::ui::MotionFramePump* getMarkerPump() const noexcept { return markerPump.get(); }
     synth::ui::ShapeDropTarget* shapeDropTarget() override;
@@ -314,6 +321,7 @@ public:
 
     // Test/inspection helper: true while a valid audio file is hovering over this module.
     bool isFileDragHighlighted() const noexcept { return fileDragHighlight; }
+    void setClipDropOver(bool over); // the same light while a timeline clip that fits hovers over a sequencer card
 
     /** Index of the knob a modulation ring for `paramName` should be drawn on, or -1 when no ring belongs on the
      *  card right now: a knob on an unselected tab or a folded row answers -1. */
@@ -553,6 +561,7 @@ private:
     // are owned by cardBody_, External MIDI's and a hosted plugin's by ownedBespokeWidgets_. Both are
     // declared here, before every member that points at these widgets, so those unwind first.
     friend class synth::CardBody;
+    friend class synth::ui::SnapshotsCard;
     juce::Array<juce::Slider*> sliders;
     juce::Array<juce::Label*> sliderLabels;
     juce::Array<juce::ComboBox*> comboBoxes;
@@ -585,20 +594,20 @@ private:
     std::unique_ptr<juce::ToggleButton> freqResponseToggle;
     std::unique_ptr<EQCurveComponent> eqCurveComponent;
     class EqBandRow;
+    std::unique_ptr<synth::ui::EQCardCompare> eqCompare_; // Parametric EQ only; holds on to the curve
     std::unique_ptr<EqBandRow> eqBand_;
     std::unique_ptr<juce::ToggleButton> spectrumToggle;
     // The Show Scope / Show Response panels fade with their height (ModuleComponentCardView.cpp); declared after them.
     synth::CardBlockFade scopeFade_;
     synth::CardBlockFade responseFade_;
-    std::unique_ptr<synth::ui::MorphShapesCard> morphCard_; // Filter, LFO: the Custom map and button
+    std::unique_ptr<synth::ui::MorphShapesCard> morphCard_;   // Filter, LFO: the Custom map and button
+    std::unique_ptr<synth::ui::SnapshotsCard> snapshotsCard_; // the header's Snapshots button and its panel
     bool settlingFootprint_ = false;                      // measuring at the final footprint (CardBlockFade::setShown)
     bool layoutHeld_ = false;                             // see setLayoutHeld
     std::unique_ptr<synth::CardHeightGlide> heightGlide_; // the Macros bank's height, drawn gliding to its count
     std::unique_ptr<DualIOJackGlide> dualIOGlide_;        // the jacks a Dual I/O change moves, drawn gliding
     friend class DualIOJackGlide;
-    // Pop-out EQ editor: it self-deletes, so a SafePointer, closed in detachFromProcessor() (it references the module).
     std::unique_ptr<juce::ToggleButton> eqPopOutButton; // a synth::ui::CardIconToggle (Open EQ Window)
-    juce::Component::SafePointer<juce::DialogWindow> eqWindow;
     // Hosted Plugin only: fires owner.onOpenPluginEditorRequested, routed to MainComponent's
     // HostedPluginWindowManager. Enabled only while the module reports hasInstance() — refreshed
     // each timerCallback() tick, since an async load can flip that at any moment.
@@ -846,7 +855,7 @@ public:
     juce::DialogWindow* openShapesWindow(int shapeIndex = 0);
 
     // ---- Parametric EQ card ----
-    /** Opens the pop-out EQ editor, or raises it when it is already open (the mixer's EQ key calls it too). */
+    /** Shows this EQ in the All EQs window (synth::ui::AllEqsHost). */
     void openEqWindow();
     /** The button that opens this card's editor window now; null when the card offers none. */
     juce::Button* cardEditorButton() const;
@@ -979,9 +988,8 @@ private:
     // then restore the selection without firing the parameter attachment. Called from lookAndFeelChanged().
     void refreshWaveformComboIcons();
 
-    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any): its ColourIds live in
-    // juce_audio_utils, which Core does not link, so AppLookAndFeel::applyTheme cannot set them.
-    // Called from createControls() and again from lookAndFeelChanged() on every theme switch.
+    // Active-theme colours for the on-screen keyboard, if any: its ColourIds live in juce_audio_utils, which Core does
+    // not link, so AppLookAndFeel::applyTheme cannot set them.
     void applyKeyboardThemeColours();
 
     // Refresh icon images whenever the LookAndFeel is changed (e.g. theme switch).

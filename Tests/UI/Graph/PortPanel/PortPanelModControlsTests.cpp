@@ -636,6 +636,7 @@ TEST_F(ModuleComponentTest, ARowShortensItsControlNameBeforeItsModuleNameAndNeve
         auto source = row->source();
         source.sourceName = module + sep + port;
         source.fullName = source.sourceName;
+        source.moduleTitle = {}; // as a port row hands it over: the "module · port" text is what gets shortened
         row->update(source);
         row->setLook({ModDotSourceRow::kHeight, width, true});
         row->setSize(400, ModDotSourceRow::kHeight);
@@ -670,6 +671,8 @@ TEST_F(ModuleComponentTest, TheLongestPadNameFitsTheKnobsModDotPanelInEveryTheme
     auto* row = f.popover()->sourcesPage().rowAt(0);
     ASSERT_NE(row, nullptr);
     auto source = row->source();
+    source.moduleTitle = "Drum Kit 2";
+    source.output = "Pad 16 Decay";
     source.sourceName = "Drum Kit 2" + synth::ui::portSeparator() + "Pad 16 Decay";
     source.fullName = source.sourceName;
     row->update(source);
@@ -681,7 +684,8 @@ TEST_F(ModuleComponentTest, TheLongestPadNameFitsTheKnobsModDotPanelInEveryTheme
         row->resized();
         EXPECT_GE(row->bar().getWidth(), ModDotSourceRow::kMinBar);
         EXPECT_LE(textWidth(row->shownName()), row->nameBounds().getWidth());
-        EXPECT_TRUE(row->shownName().startsWith("Dr")) << "the module stays";
+        EXPECT_TRUE(row->shownName().startsWith("D") && row->shownName().contains(" 2" + synth::ui::portSeparator()))
+            << "the module and its number stay: " << row->shownName();
         row->setLookAndFeel(nullptr);
     }
 }

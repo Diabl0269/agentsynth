@@ -16,7 +16,6 @@
 #include "../../Modules/FX/ChorusModule.h"
 
 #include "../../Modules/ComparatorModule.h"
-#include "../../Modules/DrumKit/DrumKitModule.h"
 #include "../../Modules/DrumSequencer/DrumSequencerModule.h"
 #include "../../Modules/EnvelopeFollowerModule.h"
 #include "../../Modules/FX/BitcrusherModule.h"
@@ -38,7 +37,6 @@
 #include "../../Modules/MacroMidiInletModule.h"
 #include "../../Modules/MacroMidiOutletModule.h"
 #include "../../Modules/MacroOutletModule.h"
-#include "../../Modules/Mallet/MalletModule.h"
 #include "../../Modules/MasterModule.h"
 #include "../../Modules/MathModule.h"
 #include "../../Modules/MidiCcModule.h"
@@ -46,7 +44,6 @@
 #include "../../Modules/ModuleBase.h"
 #include "../../Modules/NoiseModule.h"
 #include "../../Modules/OscillatorModule.h"
-#include "../../Modules/Pluck/PluckModule.h"
 #include "../../Modules/PolyMidiModule.h"
 #include "../../Modules/PolySequencerModule.h"
 #include "../../Modules/RecordTapModule.h"
@@ -59,6 +56,7 @@
 #include "../../Modules/VoiceMixerModule.h"
 #include "../../Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "../../Plugin/Hosting/HostedPluginModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include <cmath>
 #include <functional> // For std::function
 #include <limits>
@@ -82,6 +80,9 @@ using ModuleFactoryFunc = std::function<std::unique_ptr<juce::AudioProcessor>()>
 
 // Built out of line, so this header does not pull the EQ into every file that includes it.
 std::unique_ptr<juce::AudioProcessor> makeParametricEq();
+std::unique_ptr<juce::AudioProcessor> makeDrumKit();
+std::unique_ptr<juce::AudioProcessor> makePluck();
+std::unique_ptr<juce::AudioProcessor> makeMallet();
 
 // Factory map for module creation
 inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory() {
@@ -130,9 +131,9 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         {"Drum Sequencer", []() { return std::make_unique<DrumSequencerModule>(); }},
         {"MIDI CC", []() { return std::make_unique<MidiCcModule>(); }},
         {"Sampler", []() { return std::make_unique<SamplerModule>(); }},
-        {"Drum Kit", []() { return std::make_unique<DrumKitModule>(); }},
-        {"Pluck", []() { return std::make_unique<PluckModule>(); }},
-        {"Mallet", []() { return std::make_unique<MalletModule>(); }},
+        {"Drum Kit", makeDrumKit},
+        {"Pluck", makePluck},
+        {"Mallet", makeMallet},
         {"Wavetable", []() { return std::make_unique<WavetableOscillatorModule>(); }},
         {"External MIDI", []() { return std::make_unique<ExternalMidiModule>(); }},
         // A third-party VST3/AU plugin as a module. In the factory so our own saves reload it (the
@@ -240,6 +241,25 @@ inline bool isUnexposedParam(juce::AudioProcessor& processor, const juce::String
     return module != nullptr && !module->isParameterExposed(paramId);
 }
 
+// The snapshots a trusted node carries, applied before its params: those are the values the snapshots rest at. A node
+// without the key keeps what the live module has, unless `absentClears` (an undo snapshot says what it holds, not what
+// changed). Returns the snapshots whose edits must be held off while the params are written, or null.
+inline ModuleSnapshots* restoreSnapshots(juce::AudioProcessor* processor, const juce::DynamicObject* nodeObj,
+                                         bool trusted, bool absentClears) {
+    auto* snapshots = snapshotsOf(processor);
+    if (snapshots == nullptr || !trusted || (!absentClears && !nodeObj->hasProperty(kSnapshotsNodeKey)))
+        return nullptr;
+    snapshots->fromVar(nodeObj->getProperty(kSnapshotsNodeKey));
+    return snapshots;
+}
+
+// True for a cable a patch may not make: into a Snap channel of a module that has no snapshots (left over from a
+// snippet whose snapshots were dropped, or a model's guess).
+inline bool isHiddenSnapInput(juce::AudioProcessor* processor, int channel) {
+    const auto* module = dynamic_cast<const ModuleBase*>(processor);
+    return module != nullptr && module->isHiddenSnapChannel(channel);
+}
+
 // The band number in a Parametric EQ band parameter's id ("band12Freq" is 12), 0 for any other id.
 int eqBandOf(const juce::String& paramId);
 
@@ -249,17 +269,8 @@ int eqBandOf(const juce::String& paramId);
 juce::uint32 untouchedEqBands(const juce::AudioProcessor& processor);
 
 // The parameter as the model may see it, or null for one it never sees: the Drum Kit's per-pad parameters, which
-// its group ids (kickLevel, closedDecay ...) write.
-inline juce::RangedAudioParameter* modelVisibleParam(juce::AudioProcessor& processor,
-                                                     juce::AudioProcessorParameter* param) {
-    auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
-    if (ranged != nullptr && dynamic_cast<DrumKitModule*>(&processor) != nullptr &&
-        DrumKitModule::isPadParamId(ranged->paramID))
-        return nullptr;
-    if (ranged != nullptr && isUnexposedParam(processor, ranged->paramID))
-        return nullptr;
-    return ranged;
-}
+// its group ids (kickLevel, closedDecay ...) write, and its clip knobs.
+juce::RangedAudioParameter* modelVisibleParam(juce::AudioProcessor& processor, juce::AudioProcessorParameter* param);
 
 // Whether a merge patch's "type" designates the module that already lives under that node id.
 // Two namespaces meet here: the factory key graphToJSON writes, and the processor's display name.

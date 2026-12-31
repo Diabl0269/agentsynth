@@ -91,7 +91,7 @@ double TimelineSectionStrip::beatsPerBar() const { return beatsPerBarFor(transpo
 synth::SongTempo TimelineSectionStrip::songTempo() const {
     double bpm = kFallbackBpm;
     if (transport_ != nullptr) {
-        const double live = transport_->getPositionSnapshot().bpm;
+        const double live = transport_->getDisplaySnapshot().bpm;
         if (std::isfinite(live) && live > 0.0)
             bpm = live;
     }

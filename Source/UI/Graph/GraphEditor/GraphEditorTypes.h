@@ -105,6 +105,8 @@ struct VisibleCable {
     // p2 is the parked end of a knob-only target whose knob is out of view (on the tab button or pad tile that brings
     // it back); it draws the landing dot too, and the dot is a pickup point.
     bool parkedEnd = false;
+    // The parked end sits on a Snapshots button. Kept here because a removed cable outlives its card.
+    bool endsOnSnapshotsButton = false;
 };
 
 // ---- Macro auto-port preference ---------------------------------------------------------------
@@ -150,10 +152,15 @@ struct DrumKitCardHooks {
     // opens a Drum Sequencer itself).
     std::function<bool(juce::AudioProcessorGraph::NodeID)> hasTrack;
     std::function<void(juce::AudioProcessorGraph::NodeID)> openDrumMachine;
+    // Does the MIDI of any track reach the kit, so the card's clip knobs have clips to move.
+    std::function<bool(juce::AudioProcessorGraph::NodeID)> clipsPlay;
     // Hiding the pad on `note`: runs `proceed` at once, or after the person confirms when its drum has hits in a clip.
     std::function<void(juce::AudioProcessorGraph::NodeID, int note, const juce::String& padName,
                        std::function<void()> proceed)>
         confirmHidePad;
+    // The "Put in the song" button of a sequencer card (any of the three): its pattern becomes a clip on the timeline,
+    // growing out of `button`.
+    std::function<void(juce::AudioProcessorGraph::NodeID, juce::Component& button)> putPatternInSong;
     // The user's settings: a pad's colour picker favourites, and the "cable to a pad's instrument" preference.
     std::function<juce::PropertiesFile*()> userSettings;
 };

@@ -231,17 +231,27 @@ void AutomationLaneEditor::collapsePendingToPoint() {
 }
 
 std::vector<LaneBreakpoint> AutomationLaneEditor::dragMovedPoints() const {
+    return shiftPoints(dragPoints_, previewBeat_ - dragOriginalBeat_, previewValue_ - dragOriginalValue_);
+}
+
+std::vector<LaneBreakpoint> AutomationLaneEditor::shiftPoints(const std::vector<LaneBreakpoint>& points,
+                                                              double beatDelta, double valueDelta) const {
     double minValue = 0.0, maxValue = 1.0;
     if (doc_ != nullptr && laneId_.isValid())
         if (const auto* lane = doc_->getLane(laneId_)) {
             minValue = lane->range.minValue;
             maxValue = lane->range.maxValue;
         }
-    return movePoints(dragPoints_, previewBeat_ - dragOriginalBeat_, previewValue_ - dragOriginalValue_, minValue,
-                      maxValue);
+    auto moved = movePoints(points, beatDelta, valueDelta, minValue, maxValue);
+    for (std::size_t i = 0; firstPointFixed_ && i < moved.size(); ++i)
+        if (points[i].beat == 0.0)
+            moved[i].beat = 0.0;
+    return moved;
 }
 
 double AutomationLaneEditor::settledBeatDelta(const std::vector<LaneBreakpoint>& moving, double delta) const {
+    if (firstPointFixed_ && moving.size() == 1 && moving.front().beat == 0.0)
+        return 0.0;
     const auto* points = lanePoints();
     if (points == nullptr)
         return clampBeatDelta(moving, delta);
@@ -403,7 +413,7 @@ bool AutomationLaneEditor::nudgePoints(int keyCode, double beatDirection, double
     const double beatDelta = settledBeatDelta(picked, beatDirection * keyStepBeats() * fine);
     const double valueStep = size == NudgeSize::Coarse ? lane_key::kCoarseValueStep : lane_key::kFineValueStep * fine;
     const double valueDelta = valueDirection * valueStep * (double)(range.maxValue - range.minValue);
-    const auto moved = movePoints(picked, beatDelta, valueDelta, range.minValue, range.maxValue);
+    const auto moved = shiftPoints(picked, beatDelta, valueDelta);
 
     bool same = true;
     for (std::size_t i = 0; i < picked.size(); ++i)
@@ -518,7 +528,7 @@ bool AutomationLaneEditor::canPastePoints() const {
 }
 
 bool AutomationLaneEditor::pasteAtPlayhead() {
-    const double beat = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
+    const double beat = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : 0.0;
     return pasteAtBeat(beat);
 }
 

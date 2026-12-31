@@ -14,13 +14,16 @@ namespace synth::projectgenerate {
  *  and its example, for a request that asks for one module (`asksForOneModule`); `quickControls` the same for knobs on
  *  a sound that is there (`asksForQuickControls`). */
 juce::String localProjectRules(const juce::String& productName, bool wholeSong = false, bool oneModule = false,
-                               bool quickControls = false);
+                               bool quickControls = false, bool macroHeader = false);
 
 /** True when the request asks for a module ("as one module", "a custom module", "my own module"); never for a song. */
 bool asksForOneModule(const juce::String& request);
 
 /** True when the request asks for knobs or quick controls. */
 bool asksForQuickControls(const juce::String& request);
+
+/** True when the request is about a custom module's card header (its icon, title size or what is between the ports). */
+bool asksForMacroHeader(const juce::String& request);
 
 /** The module types whose tables the prompt carries: those already in the project (`patchTypes`), a small core set
  *  that most sounds are built from, and any module the request names or hints at ("echo" -> Delay), and the Drum Kit
@@ -30,6 +33,7 @@ juce::StringArray moduleTypesForRequest(const juce::String& request, const juce:
 
 /** The whole local system prompt: rules, then the module table for `moduleTypes`. */
 juce::String buildLocalProjectPrompt(const juce::String& productName, const juce::StringArray& moduleTypes,
-                                     bool wholeSong = false, bool oneModule = false, bool quickControls = false);
+                                     bool wholeSong = false, bool oneModule = false, bool quickControls = false,
+                                     bool macroHeader = false);
 
 } // namespace synth::projectgenerate

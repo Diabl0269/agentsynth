@@ -101,12 +101,13 @@ Publishing those appcasts to `https://agentsynth.app/updates/appcast.xml` and
 `.../appcast-windows.xml` — the `SUFeedURL` baked into the app (`SYNTH_UPDATE_FEED_URL` in
 `CMakeLists.txt`) — is automated too, but the workflow lives in the private backend repo, not here.
 It fetches `https://github.com/Diabl0269/agentsynth/releases/latest/download/appcast.xml` and
-redeploys the site only when it changed. That `latest` alias only ever resolves to the newest
-**non-prerelease** release, which is exactly the point: a per-push prerelease never reaches real
-users' auto-update feed. A push to that repo's web app always redeploys regardless of the appcast,
-and a daily schedule in the same workflow is a safety net in case a promotion's manual deploy
-trigger is forgotten. The zip itself stays on GitHub Releases, since `--download-url-prefix` points
-there directly and only the small `appcast.xml` needed a second home.
+redeploys the site only when it changed. That `latest` alias resolves to the release marked
+**Latest**, which `promote-release.yml` sets explicitly and which is never a prerelease: a per-push
+prerelease never reaches real users' auto-update feed. A push to that repo's web app always
+redeploys regardless of the appcast, and a daily schedule in the same workflow is a safety net in
+case a promotion's manual deploy trigger is forgotten. The zip itself stays on GitHub Releases,
+since `--download-url-prefix` points there directly and only the small `appcast.xml` needed a second
+home.
 
 ## Release asset upload reliability
 
@@ -170,13 +171,15 @@ actual release Sparkle, WinSparkle and the download page serve:
 1. Pick a tag that has been running and tested: `gh release list --repo Diabl0269/agentsynth`.
 2. Actions ▸ Promote Release ▸ Run workflow, with that tag (e.g. `v0.112.0`) as the input. Only the
    repo owner can run it — the job checks `github.actor`.
-3. The job re-publishes the existing release as `prerelease: false`. It does **not** rebuild
-   anything. It first asserts the tag is not a draft, is currently a prerelease, and carries
-   `appcast.xml` and `SHA256SUMS.txt` assets — plus `appcast-windows.xml`, but only once
-   `WINSPARKLE_PUBLIC_KEY` exists — and fails loudly rather than promoting a release that would leave
-   auto-update or the download page's checksum link 404ing.
+3. The job re-publishes the existing release as `prerelease: false` and marks it **Latest**. It does
+   **not** rebuild anything. It first asserts the tag is not a draft, is currently a prerelease, and
+   carries `appcast.xml` and `SHA256SUMS.txt` assets — plus `appcast-windows.xml`, but only once
+   `WINSPARKLE_PUBLIC_KEY` exists — and fails loudly rather than promoting a release that would
+   leave auto-update or the download page's checksum link 404ing.
 4. GitHub's `/releases/latest` (and `/releases/latest/download/<asset>`) now resolves to this tag.
-   Trigger the private backend repo's deploy-web workflow by hand (`workflow_dispatch`) so
+   The job passes `--latest` for this: clearing the prerelease flag alone leaves Latest on the old
+   tag, so the download page and the update feed never see the promotion. Trigger the private
+   backend repo's deploy-web workflow by hand (`workflow_dispatch`) so
    `agentsynth.app/updates/appcast.xml` picks up the promoted build immediately; otherwise its daily
    schedule catches it within 24h regardless.
 
@@ -215,4 +218,4 @@ against GitHub's own Releases API, which has no local or offline equivalent to t
 is no repo state to assert on, only a live API call. Verify it by running it against a real
 prerelease tag and confirming that the guard rejects a run from any actor but the owner, that it
 rejects a tag missing `appcast.xml`/`SHA256SUMS.txt`, and that `gh release view <tag>` shows
-`isPrerelease: false` afterwards.
+`isPrerelease: false` afterwards and `gh release list` marks it `Latest`.

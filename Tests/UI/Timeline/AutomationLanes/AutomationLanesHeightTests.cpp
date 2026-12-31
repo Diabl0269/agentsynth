@@ -368,7 +368,7 @@ std::vector<juce::String> overlapsIn(const juce::Component& parent) {
 // Regression test for FRO1471: a lane row dragged or stepped to its limits ran its controls into each other. Guards the
 // layout-overlap kind on lane rows: every row scale x zoom, for a lane header and for an LFO and an envelope mod row.
 TEST(AutomationLanesHeightTest, NoTwoVisibleChildrenOfALaneRowOverlapAtAnyScaleOrZoom) {
-    const double scales[] = {0.18,     0.5,        0.512,        0.64,           0.8, 1.0, 1.25, 1.5625,
+    const double scales[] = {0.13,     0.5,        0.512,        0.64,           0.8, 1.0, 1.25, 1.5625,
                              1.953125, 2.44140625, 3.0517578125, 3.814697265625, 4.0};
     for (const double zoom : {0.5, 1.0, 2.0})
         for (const double scale : scales) {

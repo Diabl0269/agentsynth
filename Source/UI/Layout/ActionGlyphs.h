@@ -97,4 +97,8 @@ void paintEqBandTypeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::
 /** Show Scope: a faint centre line with one cycle of a sine across `area`, the shape of the waveform panel it opens. */
 void paintScopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink);
 
+/** Snapshots: a rounded square with three dots, the map of stored settings a card opens. `filled`: the module holds
+ *  some; else the dots are hollow. */
+void paintSnapshotsGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, bool filled);
+
 } // namespace synth::ui

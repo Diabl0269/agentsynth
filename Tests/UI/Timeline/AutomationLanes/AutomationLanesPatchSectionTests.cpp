@@ -95,7 +95,7 @@ TEST(AutomationLanesPatchSectionTest, FoldingHeadingsHidesTheirLanesAndNothingOv
     EXPECT_NE(f.panel.laneHeaderForTest(f.cutoff), nullptr);
 }
 
-TEST(AutomationLanesPatchSectionTest, AHeadingTakesReturnSpaceAndTheArrows) {
+TEST(AutomationLanesPatchSectionTest, AHeadingTakesReturnAndTheArrowsAndLeavesSpaceToTheTransport) {
     PatchScene f;
     auto* row = f.lanes().headingRow(0);
     ASSERT_NE(row, nullptr);
@@ -103,8 +103,9 @@ TEST(AutomationLanesPatchSectionTest, AHeadingTakesReturnSpaceAndTheArrows) {
 
     ASSERT_TRUE(row->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_EQ(f.panel.laneHeaderForTest(f.cutoff), nullptr) << "Return folds its lanes";
-    ASSERT_TRUE(f.lanes().headingRow(0)->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
-    EXPECT_NE(f.panel.laneHeaderForTest(f.cutoff), nullptr) << "Space opens them again";
+    EXPECT_FALSE(f.lanes().headingRow(0)->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey))) << "Space plays";
+    ASSERT_TRUE(f.lanes().headingRow(0)->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_NE(f.panel.laneHeaderForTest(f.cutoff), nullptr) << "Return opens them again";
 
     const auto stops = f.lanes().keyboardStopsFor(*f.doc.getTrack(f.patch));
     ASSERT_GE(stops.size(), 3u);

@@ -8,12 +8,15 @@
 // alone bubbles up to keyPressed() here before it can reach the canvas.
 
 #include "ModuleComponent.h"
+#include "ModuleComponentEQCompare.h"
+#include "Modules/CardLayout.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/ModuleViews/DrumSequencer/DrumSequencerCardView.h"
 #include "UI/ModuleViews/EQBandChip.h"
@@ -57,6 +60,10 @@ void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
 std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
     std::vector<juce::Component*> stops;
     collectStops(*this, stops);
+    // The step grid is a stop that holds more of them: its tools, page strip and lane chips.
+    if (auto* steps = cardBody_ != nullptr ? synth::cardBodyViewOf(*cardBody_, synth::CardView::StepGrid) : nullptr;
+        std::find(stops.begin(), stops.end(), steps) != stops.end())
+        collectStops(*steps, stops);
     if (titleEditor != nullptr)
         stops.erase(std::remove(stops.begin(), stops.end(), titleEditor.get()), stops.end());
 
@@ -120,6 +127,9 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
             y = spot->first.y;
             laneRank = 1 + spot->second;
         }
+        // The Compare button leads the row above the EQ curve, a pixel or so taller than the icons at its end.
+        if (eqCompare_ != nullptr && c == eqCompare_->button() && spectrumToggle != nullptr)
+            y = spectrumToggle->getY();
         // The mode row is one line: its pills sit a little lower than its combos, so read them all at its top.
         if (cardBody_ != nullptr)
             if (const auto band = synth::cardBodyModeRowBand(*cardBody_); band && band->contains(area.getCentreY()))
@@ -176,6 +186,8 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         setPluginTouchToAdd(false);
         return true;
     }
+    if (snapshotsCard_ != nullptr && snapshotsCard_->handleKey(key))
+        return true;
     if (key == juce::KeyPress::escapeKey) {
         focusForKeyboard(&owner);
         return true;
@@ -203,7 +215,7 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         return false;
     int index = -1;
     for (int i = 0; i < (int)stops.size(); ++i) {
-        if (stops[(size_t)i] == focused) { // before a stop that holds it: the drum grid holds its own tools
+        if (stops[(size_t)i] == focused) { // before a stop that holds it: a pattern grid holds its own tools
             index = i;
             break;
         }

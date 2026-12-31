@@ -119,6 +119,7 @@ void DrumMachineComponent::refreshGroove() {
         showSwing();
     if (!humaniseGesture_)
         showHumanise();
+    refreshClipExtras();
     refreshLane();
 }
 

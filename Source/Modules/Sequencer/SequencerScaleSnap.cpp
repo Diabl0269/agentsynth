@@ -41,6 +41,24 @@ void SequencerScaleSnap::update(int rootPitchClass, int scaleIndex, std::uint16_
     table_ = scale_.snapTable();
 }
 
+// A preset's own index when the mask is one; anything else (a user scale, a hand-made mask) is stored as Custom.
+SequencerOwnKeyValues sequencerOwnKeyValues(const std::optional<MusicalScale>& key) {
+    SequencerOwnKeyValues values;
+    if (!key.has_value())
+        return values;
+    values.root = ((key->rootPitchClass % 12) + 12) % 12;
+    const auto mask = (std::uint16_t)(key->mask & 0xFFF);
+    const auto& presets = builtInScalePresets();
+    for (size_t i = 0; i < presets.size(); ++i)
+        if (presets[i].mask == mask) {
+            values.scaleIndex = (int)i + 1;
+            return values;
+        }
+    values.scaleIndex = sequencerCustomScaleIndex();
+    values.customMask = mask;
+    return values;
+}
+
 int sequencerPlayedPitch(int writtenPitch, int transpose, int rootPitchClass, int scaleIndex,
                          std::uint16_t customMask) {
     const auto scale = sequencerScale(rootPitchClass, scaleIndex, customMask);

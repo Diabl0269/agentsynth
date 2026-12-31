@@ -8,6 +8,7 @@
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -21,6 +22,24 @@ juce::Colour canvasGround(const juce::Component& c) {
     return dynamic_cast<synth::theme::AppLookAndFeel*>(&c.getLookAndFeel()) != nullptr
                ? synth::theme::themeOf(c).colors.bg1
                : juce::Colours::black;
+}
+
+// Keeps the outlines of the cards under the open snapshots panel off it: the layer lies over both, in the editor's
+// space, and the panel's outline is in the canvas'.
+void keepOffSnapshotsPanel(juce::Graphics& g, const juce::Component& layer, GraphEditor& editor) {
+    const auto* panels = SnapshotPanels::of(editor);
+    const auto& cards = editor.getModuleComponents();
+    const auto* canvas = panels != nullptr && !cards.isEmpty() ? cards.getFirst()->getParentComponent() : nullptr;
+    if (canvas == nullptr)
+        return;
+    const auto origin = layer.getLocalPoint(canvas, juce::Point<float>());
+    const float zoom = layer.getLocalPoint(canvas, juce::Point<float>(1.0f, 0.0f)).x - origin.x;
+    if (zoom <= 0.0f)
+        return;
+    const auto toLayer = juce::AffineTransform::scale(zoom).translated(origin.x, origin.y);
+    g.addTransform(toLayer);
+    panels->excludeFromClip(g);
+    g.addTransform(toLayer.inverted());
 }
 } // namespace
 
@@ -134,6 +153,8 @@ const ModDotCanvasPicker::CardMarks* ModDotCanvasPicker::marksOf(juce::AudioProc
 }
 
 std::optional<ModDotCanvasPicker::Hit> ModDotCanvasPicker::hitAt(juce::Point<int> screenPoint) const {
+    if (const auto* panels = SnapshotPanels::of(editor_); panels != nullptr && panels->covers(screenPoint))
+        return std::nullopt; // the card under the panel is not what the pointer is on
     for (auto* card : cardsTopDown(editor_.getModuleComponents())) {
         const auto local = card->getLocalPoint(nullptr, screenPoint);
         if (!card->isVisible() || !card->getLocalBounds().contains(local))
@@ -262,6 +283,8 @@ juce::Rectangle<float> ModDotCanvasPicker::areaOf(const ModuleComponent& card, c
 void ModDotCanvasPicker::paint(juce::Graphics& g) {
     if (mode_.value() <= 0.0f)
         return;
+    const juce::Graphics::ScopedSaveState unclipped(g);
+    keepOffSnapshotsPanel(g, *this, editor_);
     paintRest(g);
     if (outlined_.has_value() && outline_.value() > 0.0f)
         paintHovered(g);

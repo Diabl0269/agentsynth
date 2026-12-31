@@ -9,6 +9,10 @@
 #include <cstdint>
 #include <memory>
 
+namespace synth {
+struct PitchKey; // Music/PitchMovementSnap.h
+}
+
 namespace synth::sampler {
 
 /** The unison knobs after their CV. `count` 1 is no unison. */
@@ -62,11 +66,13 @@ struct VoiceParams {
     float tone = 1.0f; // 0..1, 1 = fully open (no filter)
     float feel = 0.0f; // 0..1, how much velocity shapes level and brightness
     int maxVoices = 16;
-    bool releaseSound = false; // fire the instrument's release-trigger regions on note-off
-    double pitchSemis = 0.0;   // transpose + fine + CV, applied to every voice live
-    float glideSeconds = 0.0f; // a note slides from the previous note's pitch over this long; 0 = jumps
-    bool mono = false;         // one note at a time: a key struck while another is held glides to it, no new attack
-    UnisonSpec unison;         // detuned copies of every voice; they share its envelope, filter and voice slot
+    bool releaseSound = false;     // fire the instrument's release-trigger regions on note-off
+    double pitchSemis = 0.0;       // transpose + fine + CV, applied to every voice live
+    const PitchKey* key = nullptr; // set: `cableSemis` lands on it, from each voice's own note
+    float cableSemis = 0.0f;       // with a key only: the Pitch cable's part, left out of `pitchSemis`
+    float glideSeconds = 0.0f;     // a note slides from the previous note's pitch over this long; 0 = jumps
+    bool mono = false;             // one note at a time: a key struck while another is held glides to it, no new attack
+    UnisonSpec unison;             // detuned copies of every voice; they share its envelope, filter and voice slot
 };
 
 class VoicePool {

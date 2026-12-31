@@ -112,6 +112,19 @@ void TimelineClipLaneArea::addTestModeProbe() {
             }
         into.setProperty("clipLabels", labels.joinIntoString(";"));
         into.setProperty("clipPlayed", played.joinIntoString(";"));
+        // `clipStarts`, "Beat:0.000;Beat:4.000": where every clip starts, in beats; `mutedClips`: the muted ones by
+        // name.
+        juce::StringArray starts;
+        juce::StringArray muted;
+        if (doc_ != nullptr)
+            for (const auto& row : everyClipRowOf(*doc_))
+                for (const auto& clip : *row.clips) {
+                    starts.add(clip.name + ":" + juce::String(clip.startBeat, 3));
+                    if (clip.muted)
+                        muted.add(clip.name);
+                }
+        into.setProperty("clipStarts", starts.joinIntoString(";"));
+        into.setProperty("mutedClips", muted.joinIntoString(";"));
         into.setProperty("clipPitches", clips.joinIntoString(";"));
         into.setProperty("clipLengths", lengths.joinIntoString(";"));
         into.setProperty("clipDrawn", drawn.joinIntoString(";"));

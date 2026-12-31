@@ -6,7 +6,9 @@
 // modes; the frames of the whole open-and-close sequence must rise once and fall once (isUnimodal), which is what a
 // close-and-reopen flicker breaks.
 #include "../../TestWait.h"
+#include "../ModuleViews/AllEqs/FakeEqListProject.h"
 #include "../ModuleViews/EQCompare/FakeEqCompareSource.h"
+#include "../ModuleViews/EQScan/ClashPlacesPopoverFixture.h"
 #include "AudioEngine/AudioEngine.h"
 #include "NativeWindowTestGuard.h"
 #include "PopoverRegistry.h"
@@ -26,6 +28,7 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsPanel.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Layout/AppTooltipWindow.h"
+#include "UI/Layout/KeyPicker/FollowKeyPicker.h"
 #include "UI/Layout/KeyPicker/KeyPicker.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupHost.h"
@@ -40,7 +43,7 @@
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
-#include "UI/PianoRoll/GrooveFeelPanel.h"
+#include "UI/PianoRoll/Groove/GroovePanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include "UI/Timeline/MakeASoundPanel.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
@@ -156,8 +159,10 @@ std::vector<ContentEntry> contentEntries() {
         {"WordReplyBox", [] { return std::make_unique<synth::WordReplyBox>("slow filter sweep", ""); }, nullptr},
         {"EQBandTypeMenu", [] { return std::make_unique<synth::ui::EQBandTypeMenu>(synth::eq::BandType::LowCut, 24); },
          nullptr},
+        {"EqEditPopover", [] { return synth::test::makeEqEditPopover(); }, nullptr},
         {"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, nullptr},
         {"EQComparePopover", [] { return synth::test::makeComparePopover(); }, nullptr},
+        {"EqClashPlacesPopover", [] { return synth::test::makeClashPlacesPopover(); }, nullptr},
         {"DrumIdeasPanel", [] { return std::make_unique<DrumIdeasPanel>([] { return DrumIdeasContext{}; }); }, nullptr},
         {"DrawShapeFlyout",
          [] { return std::make_unique<DrawShapeFlyout>(DrawShape::Free, DrawShapeFlyout::HintFn{}, [](DrawShape) {}); },
@@ -176,13 +181,15 @@ std::vector<ContentEntry> contentEntries() {
                                                              synth::MusicalScale{});
          },
          nullptr},
-        {"GrooveFeelPanel",
+        {"GroovePanel",
          [] {
-             return std::make_unique<synth::ui::GrooveFeelPanel>(
-                 std::vector<synth::ui::GrooveFeelPanel::Source>{
-                     {"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
-                     {"Bass", "Notes snap to its 1/4 grid"}},
-                 0, 100);
+             return std::make_unique<synth::ui::GroovePanel>(
+                 synth::ui::GrooveOffer{"1/8",
+                                        {{"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
+                                         {"Bass", "Notes snap to its 1/4 grid"}},
+                                        true,
+                                        "Track is muted, so you won't hear it."},
+                 synth::ui::GrooveChoice{});
          },
          nullptr},
         {"QuantiseAmountPanel", [] { return std::make_unique<synth::ui::QuantiseAmountPanel>("1/8", 100); }, nullptr},
@@ -484,6 +491,22 @@ TEST_F(PopupHostBehaviour, EscapeFadesItOutOnceFromTheBoxAndFromATextFieldInside
             expectOneLiveFade(slot, *box, mode, alphas);
         }
     });
+}
+
+// The Key field and the Song key switch open their picker without a slot.
+TEST_F(PopupHostBehaviour, EscapeInTheFollowKeyPickerGivesTheKeysBackToItsButton) {
+    trigger.grabKeyboardFocus();
+    const bool focusWorks = trigger.hasKeyboardFocus(false); // some machines give a test window no keys
+    FollowKeyPicker keys;
+    keys.open(trigger, {});
+    auto* picker = keys.getOpenPicker();
+    ASSERT_NE(picker, nullptr);
+    auto* box = picker->findParentComponentOfClass<juce::CallOutBox>();
+    ASSERT_NE(box, nullptr);
+    EXPECT_TRUE(box->keyPressed(escapeKey()));
+    EXPECT_TRUE(pumpUntil([&] { return keys.getOpenPicker() == nullptr && callOutBoxesOnDesktop() == 0; }));
+    if (focusWorks)
+        EXPECT_TRUE(pumpUntil([&] { return trigger.hasKeyboardFocus(false); }));
 }
 
 TEST_F(PopupHostBehaviour, APressOnTheTriggerOrItsAreaClosesItThroughOneFadeAndIsConsumed) {
@@ -818,4 +841,93 @@ TEST_F(PopupHostBehaviour, ContentThatGrowsStaysOnOneSideOfItsButtonAndNeverJump
             slot.close();
             expectGone(slot);
         }
+}
+
+namespace {
+
+struct FixedContent final : juce::Component {
+    FixedContent() { setSize(250, 200); }
+};
+
+juce::Rectangle<int> primaryScreen() {
+    return juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.getLargestIntegerWithin();
+}
+
+std::unique_ptr<juce::Component> longCompareList(synth::test::FakeEqCompareSource& source) {
+    for (int i = 0; i < 30; ++i)
+        source.add("Track " + juce::String(i));
+    return std::make_unique<EQComparePopover>(std::make_shared<EQCompareModel>(source, "eq"));
+}
+
+} // namespace
+
+TEST_F(PopupHostBehaviour, APopoverAskedToOpenAboveDoesAndTheDefaultKeepsItsSide) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen = primaryScreen();
+    if (screen.getHeight() < 700)
+        GTEST_SKIP() << "the screen is too short for a box on either side";
+    const juce::Rectangle<int> button(screen.getCentreX(), screen.getCentreY(), 80, 22);
+    for (const bool above : {true, false}) {
+        SCOPED_TRACE(above ? "above" : "default");
+        PopoverOptions options;
+        options.preferAbove = above;
+        PopoverSlot slot;
+        ASSERT_EQ(slot.open([] { return std::make_unique<FixedContent>(); }, button, &app, options),
+                  PopoverSlot::Result::Opened);
+        const auto shown = slot.content()->getScreenBounds();
+        EXPECT_EQ(shown.getBottom() <= button.getY(), above) << shown.toString();
+        slot.close();
+        expectGone(slot);
+    }
+}
+
+TEST_F(PopupHostBehaviour, APopoverAskedToOpenAtTheRightDoesWhereItFits) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen = primaryScreen();
+    for (const bool room : {true, false}) {
+        SCOPED_TRACE(room ? "room" : "no room");
+        const juce::Rectangle<int> button(room ? screen.getX() + 40 : screen.getRight() - 40, screen.getCentreY(), 26,
+                                          17);
+        PopoverOptions options;
+        options.preferRight = true;
+        PopoverSlot slot;
+        ASSERT_EQ(slot.open([] { return std::make_unique<FixedContent>(); }, button, &app, options),
+                  PopoverSlot::Result::Opened);
+        const auto shown = slot.content()->getScreenBounds();
+        EXPECT_EQ(shown.getX() >= button.getRight(), room) << shown.toString();
+        EXPECT_TRUE(screen.contains(shown)) << shown.toString();
+        slot.close();
+        expectGone(slot);
+    }
+}
+
+TEST_F(PopupHostBehaviour, TheCompareListShortensItselfToFitAboveAndGivesUpBelowSixRows) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen = primaryScreen();
+    if (screen.getHeight() < 700)
+        GTEST_SKIP() << "the screen is too short";
+    synth::test::FakeEqCompareSource source;
+    const int whole = longCompareList(source)->getHeight();
+    constexpr int kRow = EQComparePopover::kRowHeight;
+    struct Case {
+        int roomAbove;
+        bool above;
+        bool shortened;
+    };
+    for (const auto [roomAbove, above, shortened] :
+         {Case{whole + 100, true, false}, Case{whole - 3 * kRow, true, true}, Case{5 * kRow, false, false}}) {
+        SCOPED_TRACE(juce::String(roomAbove) + " px above");
+        const juce::Rectangle<int> button(screen.getCentreX(), screen.getY() + roomAbove, 80, 22);
+        PopoverOptions options;
+        options.preferAbove = true;
+        PopoverSlot slot;
+        ASSERT_EQ(slot.open([&source] { return longCompareList(source); }, button, &app, options),
+                  PopoverSlot::Result::Opened);
+        const auto shown = slot.content()->getScreenBounds();
+        EXPECT_EQ(shown.getBottom() <= button.getY(), above) << shown.toString();
+        EXPECT_EQ(shown.getHeight() < whole, shortened) << shown.getHeight() << " of " << whole;
+        EXPECT_TRUE(screen.contains(shown)) << shown.toString();
+        slot.close();
+        expectGone(slot);
+    }
 }

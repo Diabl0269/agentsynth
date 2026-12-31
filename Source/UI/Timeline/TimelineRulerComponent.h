@@ -200,8 +200,8 @@ public:
     bool isUnitFadingForTest() const noexcept { return unitAnim_.isRunning(); }
     void stepUnitFadeForTest(double ms) { unitAnim_.stepForTest(ms); }
     void completeUnitFadeForTest() { unitAnim_.completeForTest(); }
-    /** The right-click menu for `bar`: its tempo change, and the unit the strip reads in. */
-    juce::PopupMenu buildRulerMenu(int bar);
+    /** The right-click menu for `position`: its tempo change, and the unit the strip reads in. */
+    juce::PopupMenu buildRulerMenu(synth::TempoPosition position);
 
     // ---- Markers ----
     //
@@ -307,25 +307,29 @@ public:
     // ---- Tempo and time signature changes (TimelineRulerTempo.cpp) ----
     /** One change's flag, painted and clickable, in this component's coordinates. */
     struct TempoChip {
-        int bar = 0; // counts from 0
+        synth::TempoPosition position;
         juce::Rectangle<float> bounds;
         juce::String text;
         int slope = 0;      // a ramp's glyph: +1 speeding up into the change, -1 slowing down, 0 none (a jump)
         float glyph = 0.0f; // how far the glyph is shown, 0 to 1 (it fades in and out with the ramp)
+        float alpha = 1.0f; // how far the flag itself is shown (drawnTempoChips)
     };
-    /** Every change whose flag is in view, by bar. */
+    /** Every change whose flag is in view, along the song. */
     std::vector<TempoChip> buildTempoChips() const;
-    /** The bar of the flag at `pos`, or -1. */
-    int tempoChipBarAt(juce::Point<float> pos) const;
+    /** The flags as they are painted now, those fading out included. An edit the fades have not taken in yet
+     *  (syncTempoChips) does not show, so a repaint in between never flashes the finished state. */
+    std::vector<TempoChip> drawnTempoChips() const;
+    /** The change whose flag is at `pos`, if any. */
+    std::optional<synth::TempoPosition> tempoChipAt(juce::Point<float> pos) const;
     /** Re-reads the song's changes after an edit, fading flags in and out. */
     void syncTempoChips();
     /** Takes the song's flags and ramp slopes as they are, with no fade (the first look at a loaded song). */
     void adoptTempoChips();
     void stepTempoChipFadesForTest(double ms);
-    /** Opens the editor for bar `bar` (from 0); nothing without a transport. */
-    void openTempoEditor(int bar);
+    /** Opens the editor for the change at `position`, or for a new one there; nothing without a transport. */
+    void openTempoEditor(synth::TempoPosition position);
     void openTempoEditorAtPlayhead();
-    void removeTempoChange(int bar);
+    void removeTempoChange(synth::TempoPosition position);
 
     // ---- Punch range (TimelineRulerPunch.cpp; docs/timeline/punch.md) ----
     //
@@ -444,7 +448,8 @@ private:
     void paintClockLabels(juce::Graphics& g, double beatsPerBar, int labelRowHeight, const juce::Font& barFont,
                           const juce::Font& beatFont, juce::Colour labelColour) const;
 
-    juce::Rectangle<float> tempoChipBounds(int bar, const juce::String& text, float glyph = 0.0f) const;
+    juce::Rectangle<float> tempoChipBounds(synth::TempoPosition position, const juce::String& text,
+                                           float glyph = 0.0f) const;
     void paintTempoChips(juce::Graphics& g) const;
     /** Every how many bars a number is drawn, without and with the clock times beside them (TimelineRulerClock.cpp). */
     struct LabelStride {
@@ -456,11 +461,11 @@ private:
                        LabelStride stride, juce::Colour numberColour,
                        const std::function<bool(int x, int width)>& covered) const;
     void syncRampGlyphs();
-    std::map<int, juce::String> currentChipTexts() const;
-    std::map<int, int> currentRampSlopes() const;
-    void setHoveredTempoBar(int bar);
+    std::map<synth::TempoPosition, juce::String> currentChipTexts() const;
+    std::map<synth::TempoPosition, int> currentRampSlopes() const;
+    void setHoveredTempoChip(std::optional<synth::TempoPosition> position);
     bool handleTempoMouseDown(const juce::MouseEvent& e);
-    void openTempoMenu(int bar);
+    void openTempoMenu(synth::TempoPosition position);
     Zone zoneAtY(float y) const noexcept;
     // The beat<->x mapping every paint/gesture site goes through: the shared view state normally,
     // the override (offset by overrideOffsetPx_) while one is installed.
@@ -566,13 +571,13 @@ private:
     std::unique_ptr<KeyedTween<juce::Point<float>>> punchTween_;
     juce::String punchShortcut_;
 
-    // Tempo flags: the hovered and pressed one (-1 none), and what was last shown, for the fades.
-    int hoveredTempoBar_ = -1;
-    int pressedTempoBar_ = -1;
+    // Tempo flags, each known by its change's position: the hovered and pressed one, and what was last shown, for the
+    // fades.
+    std::optional<synth::TempoPosition> hoveredTempo_, pressedTempo_;
     std::unique_ptr<KeyedTween<TweenColour>> chipFade_;
-    std::map<int, juce::String> knownChips_;
-    std::map<int, juce::String> leavingChips_;
-    std::map<int, int> rampSlopes_, fadingSlopes_; // the ramps' glyph slopes by bar, now and fading out
+    std::map<synth::TempoPosition, juce::String> knownChips_, leavingChips_;
+    bool chipsKnown_ = false; // before the first look at the song its flags are drawn as they are
+    std::map<synth::TempoPosition, int> rampSlopes_, fadingSlopes_; // the ramps' glyph slopes, now and fading out
 
     // The inline rename editor (see beginRenameMarker) — null when no rename is open.
     std::unique_ptr<juce::TextEditor> renameEditor_;

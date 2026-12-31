@@ -4,6 +4,7 @@
 // AutomationLane::heightScale, a modulator row's is its entry in AutomationLane::modulatorHeightScales (by
 // modulatorOrderKey), both on top of the shared vertical zoom; the rows below follow through the layout-change path.
 // It mirrors the track row's height handle (TimelinePanelTrackHeight.cpp).
+#include "AudioEngine/ModulationName.h"
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
 #include "AppUndoManager.h"
@@ -42,14 +43,23 @@ double TimelineAutomationLanes::storedHeightScale(const RowKey& row) const {
 // The scale at which the row is drawn at its smallest. A modulator row is never drawn shorter than its top line, so at
 // a small zoom that is well above the smallest scale the doc takes: anything below it draws the same, and a drag, a key
 // or an ease that started from down there would do nothing at first.
+int TimelineAutomationLanes::modulatorBaseHeight(const RowKey& row) const {
+    const auto it = modulators_.find(row.first);
+    if (it != modulators_.end())
+        for (const auto& info : it->second.infos)
+            if (modulatorOrderKey(info) == row.second)
+                return ModulatorRow::baseHeight(info.isLfo);
+    return ModulatorRow::kBaseHeight;
+}
+
 double TimelineAutomationLanes::smallestHeightScale(const RowKey& row) const {
     if (row.second.isEmpty())
         return synth::AutomationLane::kMinHeightScale;
-    return (double)ModulatorRow::kMinHeight / ((double)ModulatorRow::kBaseHeight * viewState_.rowHeightScale);
+    return (double)ModulatorRow::kMinHeight / ((double)modulatorBaseHeight(row) * viewState_.rowHeightScale);
 }
 
 bool TimelineAutomationLanes::drawnAtSmallest(const RowKey& row, double scale) const {
-    const double unit = (double)ModulatorRow::kBaseHeight * viewState_.rowHeightScale;
+    const double unit = (double)modulatorBaseHeight(row) * viewState_.rowHeightScale;
     return row.second.isNotEmpty() && std::llround(unit * scale) <= ModulatorRow::kMinHeight;
 }
 
@@ -173,7 +183,9 @@ void TimelineAutomationLanes::placeLaneHeightHandles(const synth::AutomationLane
         const auto* row = modulatorRowFor(lane.id, i);
         const int bottom = row->getBottom() + trayExtentOf(lane.id, i) - (i == count - 1 ? shift : 0);
         placeHeightHandle({lane.id, modulatorOrderKey(row->getInfo())},
-                          row->getInfo().sourceTitle + " mod lane on " + laneName, bottom, width, visible);
+                          synth::modJoin(row->getInfo().sourceTitle, row->getInfo().sourceOutput) + " mod lane on " +
+                              synth::modJoin(row->getInfo().targetTitle, laneName),
+                          bottom, width, visible);
     }
     pruneHeightHandles(lane.id);
 }

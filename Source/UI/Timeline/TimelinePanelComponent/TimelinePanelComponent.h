@@ -81,9 +81,8 @@ class ListSelectionModel; // Forward declaration (Source/UI/Timeline/ListSelecti
 // TimelinePlayheadOverlay.h and docs/layout/animation.md).
 //
 // resized() lays out three regions:
-//   - transport bar strip   (top,    Metrics::timelineTransportBarHeight) — houses the snap
-//     selector and synth::ui::TimelineTransportBar (play/stop/record/loop + BPM/time-sig editors
-//     + the bar:beat readout), left-aligned in the rest.
+//   - transport bar strip   (top,    Metrics::timelineTransportBarHeight) — the snap selector and
+//     TimelineTransportBar (play/stop/record/loop, BPM/time-sig editors, the bar:beat readout), left-aligned.
 //   - track-header column   (left,   Metrics::timelineTrackHeaderWidth)
 //   - lanes/ruler area      (remainder) — TimelineSectionStrip (Metrics::timelineSectionStripHeight) and
 //     TimelineRulerComponent (Metrics::timelineRulerHeight) docked at its top, a bar/beat grid painted directly below.
@@ -239,6 +238,7 @@ public:
     void openDrumMachine(synth::ClipId id);
     bool openDrumMachineOnTrack(synth::TrackId trackId);
     void closeDrumMachine();
+    void refreshLoopViews();     // after a loop change the panel did not make itself
     void timeSignatureChanged(); // call at once, not on the next poll: an open drum grid moves its cells
     void openAudioClipEditor(synth::ClipId id);
     void closeAudioClipEditor();

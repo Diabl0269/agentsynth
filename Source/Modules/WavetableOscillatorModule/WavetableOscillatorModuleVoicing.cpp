@@ -4,6 +4,7 @@
 // shared with the Oscillator (UnisonVoicing.h).
 
 #include "Modules/ModulationLaws.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 #include "WavetableOscillatorModule.h"
 
 // Every voice has a target gain on each leg: its Blend level times its Width pan gain, or 0 once Unison no
@@ -19,6 +20,8 @@ WavetableOscillatorModule::BlockSettings WavetableOscillatorModule::gatherBlockS
     bs.syncMode = (SyncMode)juce::jlimit(0, (int)SyncMode::Count - 1, syncModeParam->getIndex());
     bs.interpolation = (Interpolation)juce::jlimit(0, (int)Interpolation::Count - 1, interpolationParam->getIndex());
     bs.pitchModulated = hasCV(kJackOctave) || hasCV(kJackCoarse) || hasCV(kJackFine);
+    getPitchKey()->beginBlock(getPlayHead());
+    bs.key = getPitchKey()->activeKey();
     bs.oversample = warpNeedsOversampling(bs.warp, blockPeakWarpAmount);
     bs.fm = blockPeakFmAmount > 0.0f;
     bs.fmRatio = juce::jlimit(1, kFmMaxRatio, fmRatioParam->get());

@@ -69,7 +69,7 @@ Cubase, and only the rows below move.
 - **The data.** The lane row is `AutomationLane::heightScale`; a modulator row is its entry in
   `AutomationLane::modulatorHeightScales`, keyed by the routing's `modulatorOrderKey` (the Attenuverter's uuid, like
   `modulatorOrder`), and a row with no entry uses `AutomationLane::modulatorHeightScale` (`modulatorRowScale(key)` reads
-  either). A lane row goes from 0.5 to 4, a modulator row from 0.18 (`kMinModulatorHeightScale`: one line at every zoom;
+  either). A lane row goes from 0.5 to 4, a modulator row from 0.13 (`kMinModulatorHeightScale`: one line at every zoom;
   any height drawn at 22 px is stored as this), default 1, saved with the project, and written through `TimelineDoc::setLaneHeightScale` /
   `setModulatorHeightScale` (one undo step each through `setLaneHeightScaleUndoable` /
   `setModulatorHeightScaleUndoable`). `TimelineAutomationLanes::laneRowHeight(lane)` and `modulatorRowHeight(lane, index)`

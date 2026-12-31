@@ -1,4 +1,5 @@
-# The EQ goes away while Suggest listens and while it shows a suggestion: the window closes and the song plays on.
+# The EQ goes away while Suggest listens and while it shows a suggestion: the window moves on to the next EQ in its track
+# list with Suggest at rest, and the song plays on. Another project closes the window.
 #
 # What a user does: opens another project while a suggestion shows (nothing asks to save: a suggestion is no change to the
 # project). Comes back, deletes the Guitar's EQ and undoes that, so Redo takes it away again. Then redoes the delete with
@@ -37,8 +38,11 @@ steps:
   - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
   - expect: {id: eqSuggest, settled: true, within_ms: 2000}
   - key: {keys: "cmd+shift+z", target: eqWindowCurve}
-  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
   - wait: {settleMs: 600}
+  - expect: {id: "allEqsRow:Keys > Editing Keys", exists: true, within_ms: 3000}   # the row below the Guitar's
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: false}
+  - expect: {id: eqWindowCurve, exists: true}
+  - expect: {id: eqSuggest, state: idle, preview: false, barShown: false}
   - mark: {check: 2, name: eq-gone-while-showing}
   - key: {keys: cmd+z}
   - wait: {settleMs: 600}
@@ -48,6 +52,9 @@ steps:
   - click: {id: eqSuggest}
   - expect: {id: eqSuggest, text: "Listening, 2 s", within_ms: 8000}
   - key: {keys: "cmd+shift+z", target: eqWindowCurve}
-  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
   - wait: {settleMs: 600}
+  - expect: {id: "allEqsRow:Keys > Editing Keys", exists: true, within_ms: 3000}   # the row below the Guitar's
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: false}
+  - expect: {id: eqWindowCurve, exists: true}
+  - expect: {id: eqSuggest, state: idle, preview: false, barShown: false}
   - mark: {check: 3, name: eq-gone-while-listening}

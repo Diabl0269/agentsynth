@@ -155,9 +155,9 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
         performQuantiseLength();
         return true;
     }
-    // Shift+Q: the Groove chip's menu, opened at the chip (Tab then Return reaches the same chip).
+    // Shift+Q: the Groove chip's panel, opened at the chip (Tab then Return reaches the same chip).
     if (matchesAction(key, "pianoRollQuantiseGroove", modKey('q', juce::ModifierKeys::shiftModifier))) {
-        showGrooveMenu(true);
+        showGroovePanel();
         return true;
     }
     if (matchesAction(key, "pianoRollMidiFunctions", modKey('f', juce::ModifierKeys::shiftModifier))) {

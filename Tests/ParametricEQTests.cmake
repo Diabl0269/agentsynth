@@ -18,6 +18,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIStateMapper/AIStateMapperEqBandsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/ModuleComponentEqBandRowTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/ModuleComponentEqChipOpenTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/ModuleComponentEqCompareTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCurveBandsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCurveStackOrderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQDotNumberCentringTests.cpp
@@ -29,15 +30,29 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCurveReadoutVisibilityTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQDotSizeTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQHintLineTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsHostTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsProjectTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/EqDirectoryTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/EqTickSwapTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsToolbarTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsEditLineTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsTrackListTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsListRemovalTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/AllEqs/AllEqsListProjectTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCompare/EQCompareLabelsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCompare/EQCompareTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCompare/EQCompareProjectTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQScan/EqScanPartsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQScan/AllEqsScanTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQSuggest/EQSuggestTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQSuggest/EQSuggestGraphTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ListenTapTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ChannelSpectrumTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ClashDetectorTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ChannelListenerTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ClashPlacesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/ClashScanSessionTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentClashScanTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ListenPointTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/CompareChannelsTests.cpp
 )

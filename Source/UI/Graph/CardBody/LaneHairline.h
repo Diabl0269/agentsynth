@@ -20,12 +20,15 @@ public:
     }
 };
 
+inline juce::Font laneTitleFont() {
+    return juce::Font(juce::FontOptions(kLaneTitleFontHeight, juce::Font::bold).withKerningFactor(kLaneTitleKerning));
+}
+
 /** A lane title's look: small, bold, letter-spaced, centred, never taking the mouse or focus. */
 inline void styleLaneTitle(juce::Label& header) {
     header.setComponentID("cardSectionHeader");
     header.setJustificationType(juce::Justification::centred);
-    header.setFont(
-        juce::Font(juce::FontOptions(kLaneTitleFontHeight, juce::Font::bold).withKerningFactor(kLaneTitleKerning)));
+    header.setFont(laneTitleFont());
     header.setBorderSize(juce::BorderSize<int>(0));
     header.setInterceptsMouseClicks(false, false);
     header.setWantsKeyboardFocus(false);

@@ -1,0 +1,93 @@
+# The snapshots panel by keyboard alone (the mouse only puts the keys on the header button's card): Return opens it, Tab
+# walks it, arrows move a dot, F2 renames, Delete deletes, Esc goes back to the button.
+motion: true
+record: true
+# A running LFO and its toast move on their own. The check's undo clicks the toolbar, which would take the keys from the
+# panel; the other snapshots scenarios check undo.
+pop_check: {ignore: ["card:LFO", statusBarStrip], undo: false}
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-filter.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 500}
+  - click: {id: snapshotsPanel, x: 60, y: 24}           # the title: the keys go into the panel
+  - wait: {settleMs: 300}
+  - key: {keys: "escape"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: keys-back-on-button}
+  - expect: {id: "card:Noise > snapshotsButton", hasFocus: true}
+  - glide: {name: return-opens, frames: 14, do: {key: {keys: return}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: return-opens}
+  - expect: {id: "snapshotsPanel > morphDot1", hasFocus: true}      # the ring is on it: the knobs keep editing it
+  - screenshot: {id: screen, name: key-dot-opened}
+  - key: {keys: "shift+tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsPanel > morphDot0", hasFocus: true}
+  - screenshot: {id: screen, name: key-dot-1}
+  - key: {keys: "right"}
+  - wait: {settleMs: 350}
+  - key: {keys: "right"}
+  - wait: {settleMs: 350}
+  - key: {keys: "up"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-dot-moved}
+  - key: {keys: "f2"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-rename}
+  - type: {text: Dark}
+  - key: {keys: "return"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-renamed}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-dot-2}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-ring}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-slider-x}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-slider-y}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-snap-x}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-snap-y}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-3d}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-close}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-add}
+  - expect: {id: "snapshotsPanel > snapshotsAdd", hasFocus: true}
+  - key: {keys: "return"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: key-third-saved}
+  - expect: {id: "snapshotsPanel > snapshotsAdd", hasFocus: true}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsPanel > morphDot0", hasFocus: true}
+  - glide: {name: delete-dot, frames: 24, do: {key: {keys: delete}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: delete-dot}
+  - screenshot: {id: screen, name: key-deleted}
+  - glide: {name: esc-closes, frames: 14, do: {key: {keys: escape}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: esc-closes}
+  - expect: {id: "card:Noise > snapshotsButton", hasFocus: true}

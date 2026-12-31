@@ -48,6 +48,7 @@ void SamplerModule::addGranularMotionParameters() {
 }
 
 void SamplerModule::applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) {
+    restorePitchKey([&](const char* key) { return storedParams.contains(key); });
     if (trusted && !storedParams.contains("chords"))
         *chordsParam = false;
     // A state without them predates them: one copy and no slide, whatever this module holds now.
@@ -62,6 +63,7 @@ void SamplerModule::setStateInformation(const void* data, int sizeInBytes) {
     const auto xml = getXmlFromBinary(data, sizeInBytes);
     if (xml == nullptr || !xml->hasTagName("ModuleState"))
         return;
+    restorePitchKey([&](const char* key) { return xml->hasAttribute(key); });
     if (!xml->hasAttribute("chords"))
         *chordsParam = false;
     if (!xml->hasAttribute("unison"))

@@ -118,7 +118,8 @@ static void expectStereoCvJacks(ModuleBase& module, const std::vector<juce::Stri
         EXPECT_EQ(trailingTarget.channelIndex, trailingChannel);
         EXPECT_NE(module.parameterForModTarget(trailingTarget), nullptr) << trailingCv << " binds to no knob";
     }
-    EXPECT_EQ(module.getTotalNumInputChannels(), 2 + (int)cvLabels.size() + 2 * keyJacks + appended);
+    const int hiddenSnap = module.getSnapshots() != nullptr ? 3 : 0; // its channels, no jack without snapshots
+    EXPECT_EQ(module.getTotalNumInputChannels(), 2 + (int)cvLabels.size() + 2 * keyJacks + appended + hiddenSnap);
     if (hasKeyPair)
         EXPECT_EQ(module.getInputPortLabel(1 + (int)cvLabels.size()), "Key");
     if (trailing != 0)

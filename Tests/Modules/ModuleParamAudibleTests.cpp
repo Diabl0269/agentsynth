@@ -17,6 +17,7 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/SamplerModule.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
@@ -44,7 +45,10 @@ struct Variant {
 };
 
 /** "<Module type>/<parameter id>" -> why no variant can make moving it audible, with where to check. */
-const std::map<std::string, std::string> kSilentByDesign = {};
+const std::map<std::string, std::string> kSilentByDesign = {
+    {"Drum Kit/clipDensity", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
+    {"Drum Kit/clipVariation", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
+};
 
 /** A host that is playing, so tempo-synced modules run. */
 class TestHead : public juce::AudioPlayHead {
@@ -368,6 +372,15 @@ std::vector<Variant> hostedVariants(const std::string& type) {
 }
 
 /** The default state first, then the extra states this module needs. */
+/** Two snapshots in opposite corners of the map, so moving the ring along any axis blends towards one. */
+void storeTwoSnapshots(juce::AudioProcessor& m) {
+    auto* snapshots = synth::snapshotsOf(&m);
+    set(m, "snap3D", 1);
+    const size_t n = snapshots->params().size();
+    snapshots->setList({{"Low", 0, {0.0f, 0.0f, 0.0f}, std::vector<float>(n, 0.2f)},
+                        {"High", 1, {1.0f, 1.0f, 1.0f}, std::vector<float>(n, 0.8f)}});
+}
+
 std::vector<Variant> variantsFor(const std::string& type) {
     std::vector<Variant> v{plain("default", {})};
     for (auto extra :
@@ -376,6 +389,8 @@ std::vector<Variant> variantsFor(const std::string& type) {
     for (auto* group : {&generatorVariants, &effectVariants, &controlVariants, &hostedVariants})
         for (auto extra : (*group)(type))
             v.push_back(std::move(extra));
+    if (const auto module = synth::AIStateMapper::createModule(type); synth::snapshotsOf(module.get()) != nullptr)
+        v.push_back(plain("two snapshots", storeTwoSnapshots));
     return v;
 }
 

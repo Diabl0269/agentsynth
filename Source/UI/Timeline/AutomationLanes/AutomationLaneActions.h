@@ -65,8 +65,12 @@ std::vector<synth::TrackId> laneMoveTargets(const synth::TimelineDoc& doc, synth
 
 /** What a lane row is called: the parameter, and the module it belongs to. */
 struct LaneLabels {
-    juce::String parameter;
-    juce::String module;
+    juce::String parameter;  // the header's first line: the parameter, or a modulation's source module
+    juce::String module;     // its second line: the module, "Mod -> Filter . Cutoff", or what went missing
+    juce::String full;       // one line naming both, for tooltips and other one-line places
+    juce::String spoken;     // the same for a screen reader
+    bool modulation = false; // an amount lane: a modulation's strength over time
+    bool targetGone = false; // the module or its control is gone; the points are kept
 };
 /** `host` may be null; each label then falls back to the lane's own ids. */
 LaneLabels laneLabelsFor(const synth::AutomationLane& lane, TrackHeaderHost* host);

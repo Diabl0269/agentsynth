@@ -173,6 +173,7 @@ const std::map<juce::String, juce::String>& unheardJacks() {
     const char* const kSettings = "needs settings or signals this render does not set up (default law)";
     const char* const kEq =
         "bands are off; the bell bands are read back in TheEqBellBandsReachTheWantedFrequencyAndGain";
+    const char* const kClips = "acts on the clips that play the kit, not on its own sound (DrumKitClipLinkTests)";
     static const std::map<juce::String, juce::String> jacks = {
         {"ADSR/*", kEnvelope},
         {"Amp Env/*", kEnvelope},
@@ -184,6 +185,8 @@ const std::map<juce::String, juce::String>& unheardJacks() {
         {"Noise/color", kRandom},
         {"Noise/level", kRandom},
         {"Sampler/*", kSample},
+        {"Drum Kit/clipDensity", kClips},
+        {"Drum Kit/clipVariation", kClips},
         {"Bitcrusher/dither", kQuiet},
         {"Compressor/knee", kQuiet},
         {"Delay/time", kQuiet},

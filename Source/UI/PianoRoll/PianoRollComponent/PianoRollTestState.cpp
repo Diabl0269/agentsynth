@@ -3,9 +3,11 @@
 
 #include "PianoRollComponent.h"
 #include "PianoRollFixes.h"
+#include "PianoRollGrooveState.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/PianoRoll/SoundPreview.h"
 #include "UI/Timeline/SectionLimitHint.h"
 
 namespace synth::ui {
@@ -27,6 +29,7 @@ public:
     // selected; `focusedNote`: whether one note holds the focus; `noteStarts`: the open clip's note starts in beats,
     // comma-separated, to 3 decimals.
     // `limitHint`: the section-limit text beside the pointer, empty when hidden. `clipLoop`: Play clip's button is lit;
+    // `trying`: whether a panel's change is what plays now; `ghostStarts`: where the Groove panel's outlines land.
     // `clipLoopRunning`: the track's module runs the loop; `clipLoopWaiting`: it starts once the song has stopped.
     void addTestModeState(juce::DynamicObject& into) const override {
         const auto& loop = roll_.getClipLoop();
@@ -40,6 +43,12 @@ public:
         into.setProperty("selectedNotes", roll_.getSelectedNoteCount());
         into.setProperty("focusedNote", roll_.getFocusedNote().isValid());
         into.setProperty("noteStarts", roll_.getNoteStartsText());
+        into.setProperty("trying", roll_.getFixes().sound().isHeard());
+        juce::StringArray ghosts;
+        if (const auto* groove = roll_.getGrooveStateForTest())
+            for (const auto& [id, start] : groove->moves)
+                ghosts.add(juce::String(start, 3));
+        into.setProperty("ghostStarts", ghosts.joinIntoString(","));
         addNoteLists(into);
         addFixes(into);
     }

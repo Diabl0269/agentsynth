@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Toolbar icon, view group (a panel with an arrow opening out of it). Colour roles are placeholders the icon library replaces: #FF00FF = group colour (stroke-opacity .45 = soft), #00FFFF = ink, #FFFF00 = paper. -->
+  <path d="M10 5H6A2.5 2.5 0 0 0 3.5 7.5V18A2.5 2.5 0 0 0 6 20.5H16.5A2.5 2.5 0 0 0 19 18V14" stroke-width="2.2" fill="none" stroke="#FF00FF" stroke-linecap="round" />
+  <path d="M14 3.5H20.5V10M20 4L11.5 12.5" stroke-width="2.4" fill="none" stroke="#FF00FF" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

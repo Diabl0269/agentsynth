@@ -216,7 +216,7 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         const bool toStart = matchesAction(key, "timelineJumpToLocator1", juce::KeyPress('1', alt, 0));
         const bool toEnd = matchesAction(key, "timelineJumpToLocator2", juce::KeyPress('2', alt, 0));
         if (toStart || toEnd) {
-            const auto snap = transport_->getPositionSnapshot();
+            const auto snap = transport_->getDisplaySnapshot();
             if (!(snap.loopEndPpq > snap.loopStartPpq))
                 return false;
             playhead_.armLocateGlide();
@@ -285,14 +285,18 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         bool arm = true;
         if (appProperties_ != nullptr && appProperties_->getUserSettings() != nullptr)
             arm = appProperties_->getUserSettings()->getBoolValue(kTimelineLoopSelectionArmsPropertyKey, true);
-        transport_->setLoop(span->first, span->second, arm || transport_->getPositionSnapshot().looping);
-        ruler_.repaint();
-        sectionStrip_->repaint();
-        tempoLane_->viewChanged();
+        transport_->setLoop(span->first, span->second, arm || transport_->getDocumentState().loopEnabled);
+        refreshLoopViews();
         return true;
     }
 
     return false;
+}
+
+void TimelinePanelComponent::refreshLoopViews() {
+    ruler_.repaint();
+    sectionStrip_->repaint();
+    tempoLane_->viewChanged();
 }
 
 bool TimelinePanelComponent::splitAtPlayhead() {
@@ -300,7 +304,7 @@ bool TimelinePanelComponent::splitAtPlayhead() {
         return false;
     const auto& audio = audioEditor_->editor;
     const auto result = splitatplayhead::splitAt(*doc_, audio.isOpen() ? audio.pieces() : clipSelection_.getSelected(),
-                                                 transport_->getPositionSnapshot().ppq, clipLaneArea_.songTempo(),
+                                                 transport_->getDisplaySnapshot().ppq, clipLaneArea_.songTempo(),
                                                  undoManager_, &freezeUi());
     if (onShowMessage && splitatplayhead::messageFor(result).isNotEmpty())
         onShowMessage(splitatplayhead::messageFor(result));

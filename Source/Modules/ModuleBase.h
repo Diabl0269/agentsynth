@@ -12,10 +12,24 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
+#include <memory>
+#include <optional>
 #include <vector>
+
+namespace synth {
+class ModuleSnapshots;
+/** Constructor tag: the module opts in to snapshots, so its input bus gets the three Snap channels on top. */
+struct WithSnapshots {};
+struct PitchKey;      // Music/PitchMovementSnap.h
+class PitchKeySwitch; // Modules/PitchKey/PitchKeySwitch.h
+struct PitchKeySwitchDelete {
+    void operator()(PitchKeySwitch* pitchKey) const noexcept;
+};
+} // namespace synth
 
 /** One CV jack that modulates a parameter. `name` is the jack label the mod matrix, the AI schema
     and the port tooltip show; `channelIndex` the raw input channel the jack owns. `paramId`, when
@@ -191,31 +205,9 @@ public:
         return numInputs >= 2 && numOutputs == 2;
     }
 
-    ModuleBase(const juce::String& name, int numInputs, int numOutputs, StereoAudio stereo = StereoAudio::Auto)
-        : AudioProcessor(
-              BusesProperties()
-                  .withInput("Input", juce::AudioChannelSet::discreteChannels(std::max(1, numInputs)), numInputs > 0)
-                  .withOutput("Output", juce::AudioChannelSet::discreteChannels(std::max(1, numOutputs)),
-                              numOutputs > 0))
-        , moduleName(name) {
-        addParameter(bypassedParam = new juce::AudioParameterBool("bypassed", "Bypassed", false));
-        outputStage_.reserveDefault(numInputs > 0 && numOutputs > 0 ? std::min(numOutputs, 2) : 0);
-
-        // Bus layout stays fixed for the module's lifetime (JUCE cannot renegotiate without dropping
-        // graph connections), so Dual I/O only ever changes jack *visibility* and the logical-port
-        // mapping:
-        //   Dual on  — separate Left / Right jacks
-        //   Dual off — one "Audio" jack (both raw legs for a contiguous pair; the left leg only for
-        //              a split-block module, whose right block is not adjacent to ch0)
-        //
-        // Added here, second, rather than late in each module's own list: the base constructor is
-        // the only place that runs for EVERY module without anyone opting in. Parameter order is
-        // explicitly not part of a module's contract (docs/architecture/module-base.md#bypassmute-contract) — look
-        // parameters up with findParameterByID, never by index.
-        const bool declared = stereo == StereoAudio::Declared;
-        if (declared || (stereo == StereoAudio::Auto && hasStereoOutputPairShape(numInputs, numOutputs)))
-            addParameter(dualIOParam = new juce::AudioParameterBool("dualIO", "Dual I/O", declared));
-    }
+    ModuleBase(const juce::String& name, int numInputs, int numOutputs, StereoAudio stereo = StereoAudio::Auto);
+    /** For a type in synth::snapshotChannelsFor: `numInputs` is what it has without the Snap channels. */
+    ModuleBase(const juce::String& name, int numInputs, int numOutputs, synth::WithSnapshots);
 
     void addMuteParameter() {
         if (!mutedParam)
@@ -599,7 +591,7 @@ public:
     bool hasOutputLevel() const { return outputLevelParam != nullptr; }
     float getOutputLevel() const { return outputLevelParam != nullptr ? outputLevelParam->get() : 1.0f; }
 
-    ~ModuleBase() override = default;
+    ~ModuleBase() override;
     std::uint64_t getInstanceSerial() const noexcept { return instanceSerial_; } // unique per instance, never 0
     const juce::String getName() const override { return moduleName; }
 
@@ -676,37 +668,8 @@ public:
                 return c->choices.size();
         return 0;
     }
-    void getStateInformation(juce::MemoryBlock& destData) override {
-        juce::ValueTree state("ModuleState");
-        for (auto* param : getParameters()) {
-            if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
-                state.setProperty(p->paramID, p->getValue(), nullptr);
-                if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p))
-                    synth::saveChoiceName(state, *c);
-            }
-        }
-        copyXmlToBinary(*state.createXml(), destData);
-    }
-
-    void setStateInformation(const void* data, int sizeInBytes) override {
-        auto xmlState = getXmlFromBinary(data, sizeInBytes);
-        if (xmlState != nullptr) {
-            if (xmlState->hasTagName("ModuleState")) {
-                juce::ValueTree state = juce::ValueTree::fromXml(*xmlState);
-                for (auto* param : getParameters()) {
-                    if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
-                        if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p)) {
-                            synth::loadChoice(state, *c, legacyChoiceCount(p->paramID));
-                            continue;
-                        }
-                        if (state.hasProperty(p->paramID)) {
-                            p->setValue((float)state.getProperty(p->paramID));
-                        }
-                    }
-                }
-            }
-        }
-    }
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
 
     void setModuleName(const juce::String& name) { moduleName = name; }
 
@@ -839,21 +802,7 @@ public:
      *  Gate at raw 8), so it returns both and the caller disambiguates by role.
      *  Never returns empty — an unmapped jack falls back to the raw==jack identity the editor
      *  assumed before the logical-port API existed, so unmapped modules keep their old wiring. */
-    std::vector<JackTarget> getJackTargets(int visibleJackIndex, bool isInput) const {
-        std::vector<JackTarget> targets;
-        const int numRaw = isInput ? getTotalNumInputChannels() : getTotalNumOutputChannels();
-
-        for (int raw = 0; raw < numRaw; ++raw) {
-            const LogicalPort p = isInput ? mapInputChannel(raw) : mapOutputChannel(raw);
-            if (p.isPolyGroupHead && p.visibleJackIndex == visibleJackIndex)
-                targets.push_back({raw, p.role, std::max(1, p.polyVoiceSpan), std::max(1, p.voiceStride)});
-        }
-
-        if (targets.empty())
-            targets.push_back({visibleJackIndex, PortRole::Other, 1});
-
-        return targets;
-    }
+    std::vector<JackTarget> getJackTargets(int visibleJackIndex, bool isInput) const;
 
     // Decouples display-advertising from JSON auto-promotion (used by AIStateMapper in a LATER increment; defined now).
     // Default: a channel is auto-promotable iff it is one of this module's getModulationTargets() channelIndex values.
@@ -866,7 +815,7 @@ public:
 
     /** True for an input channel kept free for a cable a later version adds (the Drum Kit's pad slots): it is no
         signal input and no target yet. */
-    virtual bool isReservedInputChannel(int /*rawChannel*/) const { return false; }
+    virtual bool isReservedInputChannel(int rawChannel) const { return isHiddenSnapChannel(rawChannel); }
 
     // Non-parameter state that must survive a graph rebuild (undo/redo, preset save/load), e.g. the
     // Sampler's loaded file path. AIStateMapper::graphToJSON writes whatever this returns as the
@@ -899,7 +848,22 @@ public:
         return false;
     }
     // False for a parameter it keeps (saved, loaded, played) but no surface may offer yet: card, automation, AI, diff.
-    virtual bool isParameterExposed(const juce::String&) const { return true; }
+    // A pitch key's custom note mask is one: only the key picker writes it.
+    virtual bool isParameterExposed(const juce::String& id) const {
+        return (hasSnapshots() || !isSnapParam(id)) && (pitchKey_ == nullptr || id != "scaleNotes");
+    }
+
+    // -- Snapshots (docs/modules/snapshots.md): null for a type that did not opt in ------------------------------
+    synth::ModuleSnapshots* getSnapshots() noexcept { return snapshots_.get(); }
+    const synth::ModuleSnapshots* getSnapshots() const noexcept { return snapshots_.get(); }
+    bool hasSnapshots() const noexcept;
+    /** One of this module's own Snap parameters. */
+    bool isSnapParam(const juce::String& id) const;
+    /** A Snap channel while the module has no snapshots: nothing may be cabled to it. */
+    bool isHiddenSnapChannel(int rawChannel) const noexcept;
+
+    /** The Song key switch of a module whose pitch has one, else null. docs/modules/pitch-in-key.md. */
+    synth::PitchKeySwitch* getPitchKey() const noexcept { return pitchKey_.get(); }
     // True while a switch on the module keeps the parameter from doing anything: a list that adds automation skips it.
     virtual bool isParameterIdle(const juce::String&) const { return false; }
 
@@ -918,6 +882,21 @@ public:
     }
 
 protected:
+    /** The last step of an opted-in module's constructor: adds Snap X/Y/Z and 3D after every other parameter. */
+    void addSnapshotParameters();
+    /** The first line of an opted-in module's prepareToPlay, before it reads any parameter. */
+    void prepareSnapshots(double sampleRate);
+    // Each port override of an opted-in module asks these first; `firstJack` is its own visible input count.
+    int snapJackCount() const noexcept;
+    std::optional<LogicalPort> snapInputPort(int raw, int firstJack) const;
+    std::optional<juce::String> snapInputLabel(int visibleJack, int firstJack) const;
+    std::vector<ModulationTarget> withSnapTargets(std::vector<ModulationTarget> targets) const;
+
+    /** Constructor only, after the module's own parameters: a Song key switch (PitchKeySwitch) for `pitchParamId`. */
+    void addPitchKey(const char* pitchParamId, float semitonesPerCv);
+    /** After a load: what a state stored without the switch means (PitchKeySwitch::restoreMissing). */
+    void restorePitchKey(const std::function<bool(const char* id)>& stored);
+
     /** Call from prepareToPlay() when the module uses addOutputLevelParameter(); also prepares the output stage. */
     void prepareOutputLevel(double sampleRate);
 
@@ -938,6 +917,7 @@ protected:
     juce::AudioParameterFloat* outputLevelParam = nullptr;
 
 private:
+    void playSnapshots(const juce::AudioBuffer<float>& buffer) noexcept;
     void renderThroughOutputStage(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages);
     void buildOutputLegs(synth::OutputLegs& legs, int bufferChannels) const;
     void latchOutputStageCv(const juce::AudioBuffer<float>& buffer) noexcept;
@@ -956,9 +936,11 @@ private:
     std::atomic<bool> normalLeftToRight_{false};
     std::atomic<std::uint64_t> inputDownMixMask_{0}; // See setInputDownMixMask().
     std::unique_ptr<VisualBuffer> visualBuffer;
+    std::unique_ptr<synth::PitchKeySwitch, synth::PitchKeySwitchDelete> pitchKey_;
     synth::NoteInbox::Ptr noteInboxOwner_;
     std::atomic<synth::NoteInbox*> noteInbox_{nullptr};
     synth::CardViewState cardViewState_;
+    std::unique_ptr<synth::ModuleSnapshots> snapshots_;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedOutputLevel;
     int outputLevelCvChannel_ = -1;
     float outputLevelCv_ = 0.0f; // this block's Level CV, render thread only

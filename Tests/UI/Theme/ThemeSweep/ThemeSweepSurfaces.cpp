@@ -4,6 +4,8 @@
 #include "ThemeSweepSurfaces.h"
 #include "../../Accessibility/AccessibilitySettingsFixture.h"
 #include "../../Graph/ModDot/ModDotTestFixture.h"
+#include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
+#include "../../ModuleViews/EQScan/FakeEqClashScan.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapperInternal.h"
 #include "AI/AccountService.h"
@@ -24,7 +26,9 @@
 #include "UI/Layout/DetachablePanelHost/DetachedPanelWindow.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Macros/MacroPortConfigDialog/MacroPortConfigDialog.h"
-#include "UI/ModuleViews/EQWindow.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/AllEqs/AllEqsTrackList.h"
+#include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/Settings/SettingsWindow.h"
@@ -80,6 +84,11 @@ juce::Component& SweepEnvironment::appAnchor() {
 std::vector<juce::KeyPress>& SweepEnvironment::appKeys() {
     appAnchor();
     return appHost_->received;
+}
+
+GraphEditor& SweepEnvironment::appCanvas() {
+    appAnchor();
+    return appHost_->canvas;
 }
 
 SweepEnvironment::~SweepEnvironment() {
@@ -203,13 +212,40 @@ void populateEqBands(ParametricEQModule& eq) {
     }
 }
 
+// The real opener, with a second EQ so the list has a row that is not the edited one, on a channel a finished scan
+// counts clashes with.
 juce::DialogWindow* openEq(SweepEnvironment& env) {
-    auto eq = std::make_shared<ParametricEQModule>();
-    populateEqBands(*eq);
-    env.keepAlive(eq);
-    auto* content = new EQWindow(*eq);
-    content->onAppShortcut = synth::ui::makeAppShortcutRelay(&env.appAnchor());
-    return launch(env, content, "EQ", true);
+    auto& canvas = env.appCanvas();
+    auto& graph = canvas.getAudioEngine().getGraph();
+    juce::String edited, strip;
+    for (int i = 0; i < 2; ++i) {
+        auto eq = std::make_unique<ParametricEQModule>();
+        populateEqBands(*eq);
+        const auto node = graph.addNode(std::move(eq));
+        edited = synth::AIStateMapper::ensureNodeUuid(node.get());
+        if (i > 0)
+            continue;
+        const auto channel = graph.addNode(synth::AIStateMapper::createModule("Channel Strip"));
+        strip = synth::AIStateMapper::ensureNodeUuid(channel.get());
+        graph.addConnection({{node->nodeID, 0}, {channel->nodeID, 0}});
+    }
+    canvas.updateComponents();
+    auto project = std::make_unique<synth::test::FakeEqCompareSource>();
+    project->shown.tracks = {{synth::CompareRow::Kind::Track, strip, "Kick", juce::Colours::orange, {strip}}};
+    canvas.getCardKeyboard().setEqCompareSource(std::move(project));
+    auto scan = std::make_unique<synth::test::FakeEqClashScan>();
+    scan->add(edited, strip, {scan->place(1, 4), scan->place(9, 12)});
+    scan->shownState = synth::ui::EqClashScan::State::Done;
+    scan->shownNote = "Solo is on: only soloed tracks were scanned";
+    canvas.getCardKeyboard().setEqClashScan(std::move(scan));
+    auto& allEqs = canvas.getCardKeyboard().getAllEqs();
+    allEqs.showEq(edited);
+    // The cursor on the counted row: only there is the count a stop of its own.
+    auto& list = allEqs.getWindow()->getShell().getList();
+    list.getRowsArea().keyPressed(juce::KeyPress(juce::KeyPress::homeKey));
+    for (int guard = 0; guard < 8 && list.getCursor() != strip; ++guard)
+        list.getRowsArea().keyPressed(juce::KeyPress(juce::KeyPress::downKey));
+    return allEqs.getWindow();
 }
 
 juce::DialogWindow* openRenderProgress(SweepEnvironment& env) {
@@ -276,7 +312,7 @@ const std::vector<DialogSurface>& dialogSurfaces() {
     static const std::vector<DialogSurface> surfaces = {
         {"Shape editor", "Source/UI/ModuleViews/ShapeEditor/ShapeEditorWindow.cpp", true, openShape, ""},
         {"Sampler map", "Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerMapWindow.cpp", true, openSamplerMap, ""},
-        {"EQ window", "Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp", true, openEq, ""},
+        {"EQ window", "Source/UI/ModuleViews/AllEqs/AllEqsHost.cpp", true, openEq, ""},
         {"Modulation curve", "Source/UI/ModuleViews/ModCurve/ModCurveWindow.cpp", true, openModCurve, ""},
         {"Sign in", "Source/UI/Assistant/SignInDialog.cpp", false, openSignIn, ""},
         {"Macro ports prompt", "Source/UI/Graph/GraphEditor/GraphEditorMacroPrompts.cpp", false, openMacroPorts, ""},

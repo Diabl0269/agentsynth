@@ -107,6 +107,7 @@ juce_add_binary_data(Assets SOURCES
     ${CMAKE_SOURCE_DIR}/assets/icons/mixer-eq.svg
     ${CMAKE_SOURCE_DIR}/assets/icons/mixer-reset-meters.svg
     ${CMAKE_SOURCE_DIR}/assets/icons/mixer-add-bus.svg
+    ${CMAKE_SOURCE_DIR}/assets/icons/mixer-all-eqs.svg
     # The top bar's Search button (a magnifier). BinaryData symbol: toolbarsearch_svg.
     ${CMAKE_SOURCE_DIR}/assets/icons/toolbar-search.svg
     # The Timeline bar's clip sizing control, one glyph per mode. BinaryData symbols: toolbarsizingtrim_svg,

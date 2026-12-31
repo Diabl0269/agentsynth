@@ -114,6 +114,9 @@ juce::StringArray panelActionIds() {
         "eqAddBand",
         "eqRemoveBand",
         "eqDuplicateBand",
+        // AllEqsHost::stepKey
+        "allEqsPrevious",
+        "allEqsNext",
         // CanvasCardKeyboard::keyPressed
         "canvasSelectCardLeft",
         "canvasSelectCardRight",

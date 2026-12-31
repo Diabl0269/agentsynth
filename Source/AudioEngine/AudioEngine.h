@@ -44,6 +44,7 @@ class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerR
 class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
 class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
 class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus.h)
+class MidiClockOut;      // Forward declaration (Source/AudioEngine/MidiClockOut.h)
 class MasterLoudness;    // Forward declaration (Source/Mixer/MasterLoudness.h)
 class MidiInputChoices;  // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
 struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
@@ -116,6 +117,9 @@ public:
 
     // MESSAGE THREAD. Fires when reconcileMidiInputs() changes what's open; never in Hosted mode.
     std::function<void()> onMidiDevicesChanged;
+
+    // MESSAGE THREAD. A cable changed which tracks play a Drum Kit: the owner calls publishTimeline().
+    std::function<void()> onDrumKitTracksChanged;
 
     // MESSAGE THREAD, installed by the OWNER before initialise(). Fires as the very first thing
     // shutdown() does, before mainProcessorGraph.clear() frees every node and its
@@ -326,6 +330,9 @@ public:
     // setForcedOn/isEnabled/isForcedOn; the audio thread only ever calls renderClicks(), from inside
     // renderPass.
     synth::Metronome& getMetronome() noexcept { return metronome_; }
+    // The MIDI clock sent to hardware outputs (docs/control/midi-clock.md). Message thread: setPorts/reopen; the audio
+    // thread only calls onBlock, from renderPass during a live device block.
+    synth::MidiClockOut& getMidiClock() noexcept { return *midiClock_; }
     const synth::Metronome& getMetronome() const noexcept { return metronome_; }
 
     // The Sounds view's preview, summed after the master at the end of renderNextBlock (see the class comment
@@ -372,6 +379,12 @@ public:
     // apply, preset load, a module delete). Re-calling it with an unchanged doc is cheap and always
     // correct. See the .cpp definition for the publish-ordering argument.
     void publishTimeline(const synth::TimelineDoc& doc);
+    /** MESSAGE THREAD: while `edit` lives, every publishTimeline() plays the doc as `edit` leaves a copy of it. The doc
+     *  is untouched and no render to a file contains it. The caller publishes after setting it, and after letting go.
+     */
+    void setTimelineAudition(std::weak_ptr<const std::function<void(synth::TimelineDoc&)>> edit) {
+        timelineAudition_ = std::move(edit);
+    }
 
     // Runs the per-block sequence once per 64-sample slice instead of once per callback, so
     // block-rate automation becomes control-rate automation. Default OFF and not audio-neutral —
@@ -660,6 +673,7 @@ private:
     // the exchange from the engine, and reverse-order destruction must take the graph's nodes down
     // first. Its own destructor reclaims everything published.
     synth::TimelineSnapshotExchange timelineSnapshots;
+    std::weak_ptr<const std::function<void(synth::TimelineDoc&)>> timelineAudition_;
     // Declared before the graph for the same reverse-destruction-order reason, and with one
     // extra consequence worth naming: a published binding table holds refcounted Node::Ptrs, so a
     // table outliving the graph would keep those nodes' processors alive until it is freed. That is
@@ -703,9 +717,13 @@ private:
     // Soloed ChannelStrip count. Message-thread writes (refreshSoloGate / setChannelStripSoloed),
     // audio-thread reads (renderPass). See refreshSoloGate().
     std::atomic<int> soloedStripCount_{0};
+    std::set<juce::String> drumKitTracks_; // message thread: as of the last publishTimeline()
+    void askForTimelineWhenDrumKitTracksChange();
 
     void timerCallback() override;
     std::unique_ptr<synth::DirectOutBus> directOuts_; // made in the constructor, never null
+    std::unique_ptr<synth::MidiClockOut> midiClock_;  // made in the constructor, never null
+    double callbackWallMs_ = 0.0;                     // audio thread: wall time at the start of this device callback
     int deviceOutputNames_ = 0;                       // message thread: the device's physical outputs, active or not
     juce::BigInteger deviceActiveOutputs_; // message thread: the ones open now, in the order the callback gets them
     std::uint64_t outputRoutingSignature_ = 0;

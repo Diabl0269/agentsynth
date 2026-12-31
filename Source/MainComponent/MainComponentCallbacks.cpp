@@ -22,7 +22,9 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MeterColourStops.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 #include "UI/Theme/ControlStyleOverride.h"
 #include <cmath>
 
@@ -150,7 +152,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         // also safe against the same broadcast a DetachedPanelWindow's own bounds-persist
         // (moved()/resized()) fires on every drag frame. applyPlacementPreference() only moves the
         // Mixer between its three homes; it does NOT re-evaluate the "mixer"/"timeline" focus-
-        // region guards in rebuildFocusRegions() (MainComponentSetup.cpp), so without this call a
+        // region guards in rebuildFocusRegions() (MainComponentFocusRegions.cpp), so without this call a
         // placement switch away from Tab would leave the "mixer" region pointing at a component
         // that's no longer showing there -- rebuild every time, same as a detach/redock.
         mixerPlacement_.applyPlacementPreference();
@@ -193,6 +195,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
                 top->sendLookAndFeelChange();
             bottomDock.getMixerPanel().sendLookAndFeelChange();
             bottomDock.getMidiRemotePanel().sendLookAndFeelChange();
+            graphEditor.getCardKeyboard().getAllEqs().refreshTheme();
         }
         // Per-module-type control styles: cards repaint only when the stored text really changed.
         const auto byType = appProperties.getUserSettings()->getValue(synth::theme::controlStyleByTypeKey());
@@ -231,6 +234,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
     bottomDock.refreshMixerMirrorWindowTheme(); // The "both places" mirror window, if open
     if (canvasWindow_ != nullptr)
         canvasWindow_->refreshTheme();
+    graphEditor.getCardKeyboard().getAllEqs().refreshTheme();
     // Re-tint the toolbar / status-bar icons from the already-retinted IconLibrary cache.
     applyToolbarIcons();
     repaint();
@@ -267,7 +271,10 @@ void MainComponent::timerCallback() {
     // Armed is derived here and nowhere else. Never from a doc listener: switching off commits open takes, which would
     // record an undo step inside the one that changed the mode.
     automationRecorder.setGlobalRecordEnable(synth::AutomationRecorder::anyLaneRecords(timelineDoc));
-    automationRecorder.update();
+    // Not while a render plays the song: it would open the Write lanes and drop them to Touch when it ends.
+    if (!isBounceInProgress_)
+        automationRecorder.update();
+    graphEditor.getCardKeyboard().getEqClashScan()->refresh();
 
     // Mirrors AutomationRecorder's own playing->stopped edge detection (see its update()) —
     // a MIDI take still open when the transport stops (the user hit Space/Stop rather than the

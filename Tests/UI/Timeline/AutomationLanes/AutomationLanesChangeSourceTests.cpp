@@ -624,6 +624,6 @@ TEST_F(TimelinePanelIntegrationTest, ChangeSourceOnTheFirstOfTwoRowsKeepsItsRowI
     EXPECT_EQ(first->getInfo().sourceUuid, spareUuid);
     EXPECT_TRUE(first->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
     lanes.stepBlockMotionForTest(1.0f);
-    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, 0).getHeight(), openHeight)
+    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, 0).getHeight(), synth::ui::ModulatorRow::baseHeight(true))
         << "the height Right goes back to followed the routing";
 }

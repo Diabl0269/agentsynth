@@ -18,6 +18,9 @@ target_sources(Core PRIVATE
     Source/Modules/Oscillator/OscillatorModuleWaves.cpp
     Source/Modules/Oscillator/HeldNotes.h
     Source/Modules/Oscillator/PitchGlide.h
+    Source/Modules/PitchKey/PitchKeySwitch.h
+    Source/Modules/PitchKey/PitchKeySwitch.cpp
+    Source/Music/PitchMovementSnap.h
     Source/Modules/UnisonVoicing.h
     Source/Modules/UnisonMix.h
     Source/Modules/RestartGhosts.h

@@ -222,9 +222,9 @@ void spliceCommandPaletteRow(std::vector<Entry>& rows) {
 // category stays contiguous at the end of the table.
 template <class Entry>
 void appendEqRows(std::vector<Entry>& rows) {
-    for (const char* id :
-         {"eqSelectPrev", "eqSelectNext", "eqMoveLeft", "eqMoveRight", "eqMoveUp", "eqMoveDown", "eqWidthUp",
-          "eqWidthDown", "eqSolo", "eqTypeMenu", "eqAddBand", "eqRemoveBand", "eqDuplicateBand"})
+    for (const char* id : {"eqSelectPrev", "eqSelectNext", "eqMoveLeft", "eqMoveRight", "eqMoveUp", "eqMoveDown",
+                           "eqWidthUp", "eqWidthDown", "eqSolo", "eqTypeMenu", "eqAddBand", "eqRemoveBand",
+                           "eqDuplicateBand", "allEqsPrevious", "allEqsNext"})
         rows.push_back(Entry{id, ShortcutCategory::EQ});
 }
 

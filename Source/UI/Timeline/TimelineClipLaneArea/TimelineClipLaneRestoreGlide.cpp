@@ -106,7 +106,7 @@ void TimelineClipLaneArea::setRowsMovingByKey(bool on) { enterExit_->setRowsMovi
 // delete with its bars), a repeat stamp and a move key on the track rows glide the clips they changed
 // (glideChangedClips); any other change lands at once. A refresh between the steps of a section edit keeps the last
 // sync, so the edit's last step is compared with the state before its first and a moved clip glides instead of leaving
-// and coming back.
+// and coming back. A removal shrinks away whatever caused it (exitRemovedClips).
 void TimelineClipLaneArea::glideRestoredClips() {
     if (!clipGlide_->isAnimating())
         enterExit_->dropTrimmedNotes(); // the edges landed: a later glide must not bring old notes back
@@ -162,12 +162,16 @@ void TimelineClipLaneArea::glideRestoredClips() {
         }
     }
 
+    if (change.replaced && !change.restored)
+        enterExit_->dropExits(); // a load: the old song's clips do not linger over the new one
     if (change.animates)
         glideChangedClips(change, now, noteStartsNow);
-    else if (doc_ != nullptr && !change.replaced)
+    else if (doc_ != nullptr && !change.replaced) {
         enterExit_->coverSplitClips(*doc_, [&](const synth::Clip& clip, RowRef row) {
             return computeClipRect(viewState_, layout, row, clip.startBeat, clip.lengthBeats);
         });
+        exitRemovedClips(now);
+    }
     std::erase_if(noteGlide_, [&](const auto& kv) { return now.find(kv.first) == now.end(); });
     clipPlaces_ = std::move(now);
     clipNoteStarts_ = std::move(noteStartsNow);

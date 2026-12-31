@@ -66,18 +66,24 @@ A kit loaded into a Sampler (Edit map) says it is best played from the Drum Kit 
 
 The card is 280 px wide. From the top:
 
-1. The kit picker.
-2. The master Level. It takes a mod cable (an LFO or envelope dropped on the knob moves the whole kit's level live),
+1. The clip knobs, **Density** and **Variation**, over the line "For all clips that play this kit". They act on every
+   [drum clip](../timeline/drum-machine.md#density-chance-and-variation) whose track plays this kit: Density 50% and
+   Variation 0% leave the clips as written. Each takes a cable, needs none, and can be undone, saved, automated and
+   learned like any knob (`clipDensity`, `clipVariation`). With no track playing the kit they are dimmed, still turn, and
+   the line reads "No track plays this kit yet"; the change fades. Notes played live and a cabled sequencer are never
+   thinned. The AI does not see them. Source: `DrumKitClipKnobs`.
+2. The kit picker.
+3. The master Level. It takes a mod cable (an LFO or envelope dropped on the knob moves the whole kit's level live),
    on input channel 0, which has no gutter jack (see [Mod cables](#mod-cables)).
-3. The **Pads** stepper:
+4. The **Pads** stepper:
    - "-" and "+", or Up/Down, Left/Right, + and -, step it by four.
    - Typing a number and Return sets it, rounded up to a multiple of four.
-4. The pad grid.
-5. A caption line.
-6. The picked pad's controls.
+5. The pad grid.
+6. A caption line.
+7. The picked pad's controls.
 
 The group tabs and the Recorded switches are gone from the card (layout revision 3). Every Drum Kit parameter except
-`level` is `isEditedElsewhere`.
+`level` is `isEditedElsewhere` (the clip knobs are bound by `DrumKitClipKnobs`, the pads' by `DrumPadControls`).
 
 - **Grid.**
   - Four pads a row, pad 1 top left. Pads are 44 px tall up to 16 pads, 38 px above.
@@ -134,6 +140,8 @@ The group tabs and the Recorded switches are gone from the card (layout revision
 - **Undo.** A count change is one undo step, and the card resizes to match. So is every Sound choice, a reset, a
   pitch change and a drop.
 - **Accessibility.**
+  - The clip knobs are the first two Tab stops, before the kit picker: "Density, clips on this kit" and "Variation,
+    clips on this kit".
   - The stepper reads "Pads, 16 of 32 maximum".
   - The grid is one Tab stop after the stepper: group "Drum pads". Each pad is a child button named "Snare pad,
     built-in sound, 2 of 8", which a screen reader can press.
@@ -205,7 +213,7 @@ the pads instead of over them.
 ## Mod cables
 
 The kit takes a cable on its master Level (read live, every block) and on each group knob (`kickLevel`, `kickTune`,
-`kickDecay`, `snareLevel` ... `cowbellDecay`, `closedDecay` and `openDecay` included): 23 targets, declared once in
+`kickDecay`, `snareLevel` ... `cowbellDecay`, `closedDecay` and `openDecay` included) and on the two clip knobs: 25 targets, declared once in
 `DrumKitModule::kModTargets` (see [one list per module](modulation.md#one-list-per-module)). The group knobs have no
 widget on the card, so their cables are made from the port panel and the AI.
 

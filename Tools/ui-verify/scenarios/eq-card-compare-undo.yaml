@@ -1,0 +1,84 @@
+# The card's ticks while the project changes under them.
+#
+# What a user does: compares Kick and Vocal on the Guitar's EQ card while the song plays. Deletes the Snare channel and
+# undoes it (nothing about Compare changes). Folds the Guitar macro and opens it again (the ticks are there). Deletes the
+# Kick channel (its line and name leave, Vocal stays) and undoes it (Kick is back, ticked).
+motion: true
+pop_check: {undo: false}   # the walk drives undo itself; the card ticks make no undo step
+record: true
+save_project: eq-card-compare-undo
+click_through_windows: "the open list's window margin lies over its button above it; the press that closes it reaches the button"
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+t}
+  - click: {id: timelineTransportPlayStop}
+  - key: {keys: cmd+t}
+  - wait: {settleMs: 800}
+  - click: {id: "Hide Panel"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - click: {id: "eqCompareRow:Kick"}
+  - click: {id: "eqCompareRow:Vocal"}
+  - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", compared: 2, listening: true, sounding: true, within_ms: 4000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: kick-and-vocal}
+  - click: {id: "Show Panel"}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 600}
+  - click: {id: "Snare name"}
+  - key: {keys: backspace, target: mixerPanel, instant: "only asks the Remove / Keep macro question"}
+  - glide: {name: snare-delete, frames: 20, crop: {x: 560, y: 340, w: 660, h: 240}, instant: "the channel's card leaves the canvas at once", do: {click: {id: "Remove macro"}}}
+  - wait: {settleMs: 600}
+  - click: {id: "Hide Panel"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", compared: 2, within_ms: 1500}
+  - glide: {name: unrelated-undo, frames: 20, crop: {x: 560, y: 340, w: 660, h: 240}, instant: "a removed channel's card comes back in one frame on the canvas", do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", compared: 2, names: "Kick | Vocal", within_ms: 3000}
+  - mark: {check: 2, name: unrelated-undo-keeps-the-ticks}
+  - click: {id: "macroCard:Guitar > fold"}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", listening: false, within_ms: 2000}
+  - mark: {check: 3, name: folded-and-not-listening}
+  - click: {id: "macroCard:Guitar > foldArrow"}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", compared: 2, within_ms: 1500}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", listening: true, sounding: true, within_ms: 4000}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: unfolded-listening-again}
+  # Panned off the canvas the card stops listening; panned back it takes it up again.
+  - wheel: {id: window, x: 1400, y: 820, dy: -4, count: 12}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", listening: false, within_ms: 3000}
+  - mark: {check: 8, name: panned-away-and-not-listening}
+  - wheel: {id: window, x: 1400, y: 820, dy: 4, count: 12}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", listening: true, sounding: true, within_ms: 4000}
+  - click: {id: "Show Panel"}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 600}
+  - click: {id: "Kick name"}
+  - key: {keys: backspace, target: mixerPanel, instant: "only asks the Remove / Keep macro question"}
+  - glide: {name: kick-delete, frames: 20, crop: {x: 560, y: 340, w: 660, h: 240}, instant: "the channel's card leaves the canvas at once", do: {click: {id: "Remove macro"}}}
+  - wait: {settleMs: 600}
+  - click: {id: "Hide Panel"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", compared: 1, names: "Vocal", within_ms: 3000}
+  - mark: {check: 5, name: kick-deleted-vocal-stays}
+  - glide: {name: kick-undo, frames: 20, crop: {x: 560, y: 340, w: 660, h: 240}, instant: "a removed channel's card comes back in one frame on the canvas", do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", compared: 2, names: "Kick | Vocal", within_ms: 3000}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompareLayer", compared: 2, sounding: true, within_ms: 4000}
+  - mark: {check: 6, name: kick-back-and-ticked}
+  # Ticks are not saved: the walk ends with none, which is what the reopened project shows.
+  - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - click: {id: "eqCompareRow:Kick"}
+  - click: {id: "eqCompareRow:Vocal"}
+  - click: {id: "card:Parametric EQ 5 > eqCardCompare"}
+  - expect: {id: "card:Parametric EQ 5 > eqCardCompare", compared: 0, within_ms: 3000}

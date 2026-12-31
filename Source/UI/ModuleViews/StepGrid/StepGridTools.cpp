@@ -1,9 +1,12 @@
-// StepGridTools.cpp -- the tools row: eight chip buttons with a drawn icon and an optional label. The look is the
+// StepGridTools.cpp -- the tools row: nine chip buttons with a drawn icon and an optional label. The look is the
 // shared chip (paintChip); icons are paths, so they draw the same in a headless build.
 #include "StepGridTools.h"
+#include "UI/Layout/DragChipImage.h"
+#include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <utility>
 
 namespace synth::ui {
 
@@ -16,6 +19,7 @@ constexpr int kPadding = 8;
 constexpr int kIconSize = 10;
 constexpr int kIconGap = 4;
 constexpr int kButtonGap = 4;
+constexpr int kDragStartPx = 6;
 
 struct ToolInfo {
     const char* label; ///< Empty = icon only.
@@ -32,6 +36,7 @@ const ToolInfo& infoOf(Tool tool) {
         {"", "Move every note up one scale note"},
         {"", "Move every note down one scale note"},
         {"Fit to scale", "Rewrite the notes into the scale"},
+        {"Put in the song", "Copy the pattern to a clip at the playhead, or drag this to a place on a track"},
     };
     return kInfo[(int)tool];
 }
@@ -94,6 +99,13 @@ void paintIcon(juce::Graphics& g, Tool tool, juce::Rectangle<float> area, juce::
         g.strokePath(path, juce::PathStrokeType(1.2f));
         return;
     }
+    case Tool::PutInSong: // an arrow down onto a clip
+        strokeArrow(path, area.withTrimmedRight(4.0f), true);
+        path.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::halfPi, c.x - 2.0f, c.y)
+                                .translated(2.0f, -2.0f));
+        g.strokePath(path, juce::PathStrokeType(1.2f));
+        g.drawRoundedRectangle(area.removeFromBottom(3.0f).reduced(0.5f, 0.0f), 1.0f, 1.2f);
+        return;
     }
 }
 
@@ -110,13 +122,56 @@ public:
         setTitle(tip);
         setTooltip(tip);
         setWantsKeyboardFocus(true);
+        if (tool == Tool::PutInSong)
+            setComponentID("putInSong");
     }
 
+    std::function<juce::var()> dragPayload;
+
+    Tool tool() const noexcept { return tool_; }
+
     int preferredWidth() const {
-        const juce::String label = infoOf(tool_).label;
+        const juce::String label = getButtonText();
         if (label.isEmpty())
             return 2 * kPadding + kIconSize + 2;
         return 2 * kPadding + kIconSize + kIconGap + theme::AppLookAndFeel::uiTextWidth(label, kFontHeight);
+    }
+
+    void mouseDown(const juce::MouseEvent& e) override {
+        dragged_ = false;
+        juce::Button::mouseDown(e);
+    }
+
+    // Past a few pixels the press is a drag: the button comes up and its release does nothing. The drag's picture takes
+    // the keyboard while it is up, so Esc ends it; the button takes the keys back when it is gone.
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (dragged_)
+            return;
+        auto* container = juce::DragAndDropContainer::findParentDragContainerFor(this);
+        if (!dragPayload || container == nullptr || !isEnabled() || !e.mods.isLeftButtonDown() ||
+            e.getDistanceFromDragStart() < kDragStartPx) {
+            juce::Button::mouseDrag(e);
+            return;
+        }
+        dragged_ = true;
+        setState(buttonNormal);
+        showDragCursor(*this);
+        container->startDragging(dragPayload(), this, makeDragChipImage(*this, infoOf(tool_).label),
+                                 true); // the canvas can be in a window of its own
+    }
+
+    void mouseUp(const juce::MouseEvent& e) override {
+        if (!std::exchange(dragged_, false)) {
+            juce::Button::mouseUp(e);
+            return;
+        }
+        endDragCursor(*this);
+        setState(buttonNormal);
+        juce::MessageManager::callAsync([self = juce::Component::SafePointer<ToolButton>(this)] {
+            const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+            if (self != nullptr && self->isShowing() && (focused == nullptr || focused->isParentOf(self)))
+                self->grabKeyboardFocus();
+        });
     }
 
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
@@ -153,6 +208,7 @@ public:
 
 private:
     Tool tool_;
+    bool dragged_ = false;
 };
 
 StepGridTools::StepGridTools() {
@@ -186,19 +242,44 @@ int StepGridTools::buttonWidth(const juce::Button& button) {
     return tool != nullptr ? tool->preferredWidth() : button.getWidth();
 }
 
-void StepGridTools::setHearNotesSettings(juce::ApplicationProperties* settings) { hearNotes_->setSettings(settings); }
-
-void StepGridTools::setAvailability(bool canDouble, bool canFit) {
-    getButton(Tool::Double).setEnabled(canDouble);
-    getButton(Tool::FitToScale).setEnabled(canFit);
+void StepGridTools::setLabelShown(juce::Button& button, bool shown) {
+    if (const auto* tool = dynamic_cast<const ToolButton*>(&button))
+        button.setButtonText(shown ? infoOf(tool->tool()).label : "");
 }
 
-// One centred group, vertically centred in the row, 4 px apart: Hear notes first, then the tools in order. When the
-// group is wider than the row it starts at 0 (the right end clips) so buttons never overlap.
+void StepGridTools::setDragPayload(juce::Button& button, std::function<juce::var()> payload) {
+    if (auto* tool = dynamic_cast<ToolButton*>(&button))
+        tool->dragPayload = std::move(payload);
+}
+
+void StepGridTools::setHearNotesSettings(juce::ApplicationProperties* settings) { hearNotes_->setSettings(settings); }
+
+void StepGridTools::setAvailability(bool canDouble, bool canFit, bool hasNotes) {
+    getButton(Tool::Double).setEnabled(canDouble);
+    getButton(Tool::FitToScale).setEnabled(canFit);
+    auto& putInSong = getButton(Tool::PutInSong);
+    if (putInSong.isEnabled() == hasNotes)
+        return;
+    putInSong.setEnabled(hasNotes);
+    putInSong.setTooltip(hasNotes ? tooltipFor(Tool::PutInSong) : juce::String("Add a note first"));
+}
+
+// One centred group, vertically centred in the row, 4 px apart: Hear notes first, then the tools in order. A group
+// wider than the row shows Reverse, then Double, as icons; one that is still wider starts at 0 (the right end clips) so
+// buttons never overlap.
 void StepGridTools::resized() {
-    int total = kButtonHeight;
-    for (const auto& button : buttons_)
-        total += kButtonGap + button->preferredWidth();
+    for (const auto tool : {Tool::Reverse, Tool::Double})
+        setLabelShown(getButton(tool), true);
+    const auto widthNow = [this] {
+        int total = kButtonHeight;
+        for (const auto& button : buttons_)
+            total += kButtonGap + button->preferredWidth();
+        return total;
+    };
+    for (const auto tool : {Tool::Reverse, Tool::Double})
+        if (widthNow() > getWidth())
+            setLabelShown(getButton(tool), false);
+    const int total = widthNow();
     int x = juce::jmax(0, (getWidth() - total) / 2);
     const int y = (getHeight() - kButtonHeight) / 2;
     hearNotes_->button().setBounds(x, y, kButtonHeight, kButtonHeight);

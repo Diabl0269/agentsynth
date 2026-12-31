@@ -232,7 +232,7 @@ void TimelineRulerComponent::applyHoverCursor() {
         setMouseCursor(dragGrabCursor());
         return;
     }
-    if (hoveredTempoBar_ >= 0) {
+    if (hoveredTempo_) {
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
         return;
     }
@@ -568,9 +568,9 @@ void TimelineRulerComponent::mouseUp(const juce::MouseEvent& e) {
     if (e.mods.isPopupMenu())
         return;
 
-    if (const int pressed = std::exchange(pressedTempoBar_, -1); pressed >= 0) {
+    if (const auto pressed = std::exchange(pressedTempo_, std::nullopt)) {
         if (!e.mouseWasDraggedSinceMouseDown())
-            openTempoEditor(pressed);
+            openTempoEditor(*pressed);
         return;
     }
 
@@ -638,21 +638,21 @@ void TimelineRulerComponent::mouseDoubleClick(const juce::MouseEvent& e) {
 void TimelineRulerComponent::mouseEnter(const juce::MouseEvent& e) {
     setHoveredZone(zoneAtY(e.position.y));
     setHoveredMarker(markerAt(e.position));
-    setHoveredTempoBar(tempoChipBarAt(e.position));
+    setHoveredTempoChip(tempoChipAt(e.position));
     setHoveredPunch(punchFlagAt(e.position));
 }
 
 void TimelineRulerComponent::mouseMove(const juce::MouseEvent& e) {
     setHoveredZone(zoneAtY(e.position.y));
     setHoveredMarker(markerAt(e.position));
-    setHoveredTempoBar(tempoChipBarAt(e.position));
+    setHoveredTempoChip(tempoChipAt(e.position));
     setHoveredPunch(punchFlagAt(e.position));
 }
 
 void TimelineRulerComponent::mouseExit(const juce::MouseEvent&) {
     setHoveredZone(std::nullopt);
     setHoveredMarker({});
-    setHoveredTempoBar(-1);
+    setHoveredTempoChip(std::nullopt);
     setHoveredPunch(std::nullopt);
 }
 
@@ -665,7 +665,7 @@ void TimelineRulerComponent::setHoveredZone(std::optional<Zone> zone) {
 }
 
 void TimelineRulerComponent::postSeekIfChanged(double x) {
-    if (transport_ != nullptr && transport_->isDisplayHeld())
+    if (transport_ != nullptr && transport_->refusesUser())
         return; // a seek would steer the offline render
     // Clamped the same way TransportService::locateBeat clamps, so the dedupe below can't be
     // fooled into re-posting identical seeks while the pointer drags left of beat 0.
@@ -757,20 +757,22 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     // on the same beat (see rulerLabelRowHeight — flags used to be drawn straight over the numbers).
     const int labelRowHeight = (int)std::llround(rulerLabelRowHeight(getHeight()));
 
-    const auto chips = buildTempoChips();
-    // What a bar or beat number would be drawn under: the tempo flags, and past the default ceiling the position
-    // pinned at the left edge (translucent themes rule out painting over the number).
-    std::vector<juce::Rectangle<float>> covers;
-    for (const auto& chip : chips)
-        covers.push_back(chip.bounds);
+    // What a bar or beat number would be drawn under, and how far it shows: the tempo flags, and past the default
+    // ceiling the position pinned at the left edge (translucent themes rule out painting over the number).
+    std::vector<std::pair<juce::Rectangle<float>, float>> covers;
+    for (const auto& chip : drawnTempoChips())
+        covers.push_back({chip.bounds, chip.alpha});
     const auto fineLabels = musicalFineLabels(beatsPerBar);
     for (const auto& label : fineLabels)
         if (label.header)
-            covers.push_back({label.x, 0.0f, label.width, (float)labelRowHeight});
-    const auto underChip = [&covers](int x, int width, int height) {
-        return std::any_of(covers.begin(), covers.end(), [&](const auto& cover) {
-            return cover.intersects(juce::Rectangle<int>(x, 0, width, height).toFloat());
-        });
+            covers.push_back({{label.x, 0.0f, label.width, (float)labelRowHeight}, 1.0f});
+    // How far a number there shows: it fades against the flag over it, so a flag coming or going never pops it.
+    const auto clearOfFlags = [&covers](int x, int width, int height) {
+        float clear = 1.0f;
+        for (const auto& [area, shown] : covers)
+            if (area.intersects(juce::Rectangle<int>(x, 0, width, height).toFloat()))
+                clear = std::min(clear, 1.0f - shown);
+        return clear;
     };
 
     g.setFont(barFont);
@@ -790,10 +792,11 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
             g.drawVerticalLine((int)TimelineViewState::pixelOf(x), 0.0f, (float)bounds.getHeight());
 
             const int numberWidth = (int)std::llround((double)juce::String(bar + 1).length() * 6.5);
-            if (bar >= 0 && !underChip((int)TimelineViewState::pixelOf(x) + 3, numberWidth, labelRowHeight))
+            const float clear = clearOfFlags((int)TimelineViewState::pixelOf(x) + 3, numberWidth, labelRowHeight);
+            if (bar >= 0 && clear > 0.0f)
                 paintBarLabel(g, bar, barBeat, (int)TimelineViewState::pixelOf(x) + 3, labelRowHeight, labelStride,
-                              textMuted, [&](int clockX, int width) {
-                                  return underChip(clockX, width, labelRowHeight) ||
+                              textMuted.withMultipliedAlpha(clear), [&](int clockX, int width) {
+                                  return clearOfFlags(clockX, width, labelRowHeight) < 1.0f ||
                                          (tickPlan.drawBeatLabels && clockX + width > x + 3 + mapPixelsPerBeat());
                               });
         }
@@ -812,10 +815,11 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
                 // "bar.beat" (Cubase's "80.2"), 1-based on both halves so it matches the bar
                 // numbers above and the transport bar's own readout. Only once there is real room
                 // — see rulerTickPlanFor.
-                if (tickPlan.drawBeatLabels && bar >= 0 && musical > 0.0f &&
-                    !underChip((int)TimelineViewState::pixelOf(beatX) + 3, kBeatLabelWidth / 2, labelRowHeight)) {
+                const float beatClear =
+                    clearOfFlags((int)TimelineViewState::pixelOf(beatX) + 3, kBeatLabelWidth / 2, labelRowHeight);
+                if (tickPlan.drawBeatLabels && bar >= 0 && musical * beatClear > 0.0f) {
                     g.setFont(beatFont);
-                    g.setColour(beatLabelColour.withMultipliedAlpha(musical));
+                    g.setColour(beatLabelColour.withMultipliedAlpha(musical * beatClear));
                     g.drawText(juce::String(bar + 1) + "." + juce::String(beatInBar + 1),
                                (int)TimelineViewState::pixelOf(beatX) + 3, 0, kBeatLabelWidth, labelRowHeight,
                                juce::Justification::centredLeft, false);

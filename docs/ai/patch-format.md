@@ -261,6 +261,34 @@ rules exactly: emitted only when set, applied on the trusted path only (the rest
 stripped from the model-bound patch context, dropped from a `.agsnip` file and kept by the in-app
 clipboard. An id this build does not know reads as unset. Pinned by `Tests/UI/Graph/ControlStyle/ControlStyleNodeTests.cpp`.
 
+## Per-node `snapshots`
+
+A node of a type with [module snapshots](../modules/snapshots.md) may carry a `"snapshots"` object:
+
+```json
+"snapshots": {
+  "version": 1,
+  "keptOut": ["mix"],
+  "items": [
+    {"name": "Dry", "colourIndex": 0, "position": [0.0, 0.5, 0.5], "values": {"time": 0.25, "feedback": 0.4}}
+  ]
+}
+```
+
+`position` and `values` are normalised, 0 to 1; `values` is keyed by parameter id. The key is emitted only while the
+module has snapshots, and so are the `snapX`, `snapY`, `snapZ` and `snap3D` params. `"params"` then holds the resting
+values.
+
+It is app data. A model's patch that carries it is refused (`PatchValidationError::SnapshotsNotAllowed`), the schema
+never mentions it, and the model-bound context leaves out both the key and the Snap params. The trusted path applies
+it: undo, projects, presets, the clipboard, and also a `.agsnip` file, since it is only names and numbers. Reading
+sanitises: 64 snapshots, 64-character names, positions and values clamped to 0 to 1, unknown ids dropped, a missing or
+unreadable value read as the parameter's default.
+
+A cable into a Snap channel of a module that ends up without snapshots is dropped on apply.
+
+Pinned by `Tests/Modules/Snapshots/SnapshotStorageTests.cpp`.
+
 ## Reserved keys and forward compatibility
 
 Parameter values are a flat scalar map, permanently. Time-varying data lives under the reserved
@@ -347,6 +375,9 @@ Proof: `Tools/ui-verify/scenarios/ai-custom-module-apply.yaml`.
 
 A plan root may instead carry `"quickControls"`: controls of a sound the project already has, to put on the front of its
 card. It has its own gate and must be the plan's only change: [quick-controls](quick-controls.md).
+
+A plan root may also carry `"macroHeader"`: the icon, title size and between-the-ports choice of a custom module's
+card. See [card header from the chat](card-header.md).
 
 ## Type strings round-trip
 

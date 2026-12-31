@@ -1,6 +1,6 @@
 // MainComponentSetup.cpp -- initialiseCommon()'s general/app-lifecycle setup steps: panel and
 // graph-editor preference restore, AI provider/account wiring, plugin-scan + recent-projects
-// restore, command/shortcut registration, audio-engine bring-up and the focus-region registry. See
+// restore, command/shortcut registration and audio-engine bring-up. See
 // MainComponent::initialiseCommon in MainComponent.cpp for the ordered call sequence these steps
 // implement.
 #include "AI/AIProviderRegistry.h"
@@ -20,13 +20,16 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/InsertGap/InsertGapKeyboard.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include "UI/Timeline/ToolHintDuration.h"
 
@@ -411,6 +414,7 @@ void MainComponent::wireGraphEditorCallbacks() {
     graphEditor.getModDot().host.revealModulator = [this](const synth::ui::ModulatorInfo& modulator) {
         revealModulatorInTimeline(modulator);
     };
+    synth::ui::SnapshotPanels::of(graphEditor)->removeLanesToo(timelineDoc, undoManager);
     // Hosted-plugin cards resolve their layout against this store; the member outlives graphEditor.
     graphEditor.setPluginCardLayoutStore(&pluginCardLayoutStore);
     // Built-in cards resolve their per-type default against this store, and a default written from the
@@ -658,9 +662,9 @@ void MainComponent::wireMidiRemoteEngine() {
     audioEngine.onMidiDevicesChanged = [this] {
         midiLearnController_.refreshSources();
         bottomDock.getMidiRemotePanel().scheduleLiveRefresh();
-        // The device set changed, so any cached juce::MidiOutput/remembered-failure is stale, and
-        // every mapped parameter needs to re-announce its value to whatever is open now.
+        // Device set changed: cached MIDI outputs are stale, and every mapped parameter re-announces its value.
         remoteFeedbackOutputs_.closeAll();
+        audioSettingsSource_.applySavedMidiClock(true); // a synth that was off when saved may be back
         remoteEngine.resendFeedback();
         timelinePanel.getRoutingPane().refresh(); // its Input row says whether the track's device is connected
     };
@@ -815,7 +819,7 @@ bool MainComponent::initialiseAudioEngine() {
         synth::isMuteMetronomeRequested(juce::JUCEApplicationBase::getCommandLineParameterArray(),
                                         juce::SystemStats::getEnvironmentVariable(synth::kMuteMetronomeEnvVar, {})));
     // Settings > Audio's Render cores, before the device first starts so its first block can use the workers.
-    audioSettingsSource_.applySavedRenderCores();
+    audioSettingsSource_.applySavedAudioSettings();
     audioSettingsSource_.applySavedMidiInputs(); // before initialise() opens them
 
     // Audio device state. Guarded the same way the engine-lifecycle block below is: on the plugin
@@ -914,7 +918,10 @@ bool MainComponent::initialiseAudioEngine() {
     // than only inside the `ownedAudioEngine != nullptr` block below, is what closes that gap --
     // detachAllModuleComponents() runs before shutdown() frees the graph's nodes/parameters no
     // matter which path called shutdown().
-    audioEngine.onBeforeShutdown = [this] { graphEditor.detachAllModuleComponents(); };
+    audioEngine.onBeforeShutdown = [this] {
+        graphEditor.getCardKeyboard().getAllEqs().close();
+        graphEditor.detachAllModuleComponents();
+    };
 
     // Engine lifecycle is the owner's job. On the plugin path the processor already called
     // initialise() (and will call shutdown()), and its graph may already hold host-restored
@@ -967,29 +974,4 @@ bool MainComponent::initialiseAudioEngine() {
         bringUpEngine();
     }
     return true;
-}
-
-namespace {
-// The name a screen reader speaks when Tab lands on a focus region. Only fills a root that has no
-// title of its own, so a panel that names itself (the toolbar, the mixer) keeps its name.
-void nameFocusRegionRoot(juce::Component& root, const juce::String& title) {
-    if (root.getTitle().isEmpty())
-        root.setTitle(title);
-}
-} // namespace
-
-void MainComponent::registerFocusRegions() {
-    nameFocusRegionRoot(moduleLibrary, "Module library");
-    nameFocusRegionRoot(graphEditor, "Patch canvas");
-    nameFocusRegionRoot(timelinePanel, "Timeline");
-    nameFocusRegionRoot(aiChatComponent, "AI assistant");
-    nameFocusRegionRoot(graphEditor.getModMatrix(), "Mod matrix");
-    nameFocusRegionRoot(bottomDock.getMidiRemotePanel(), "Controllers");
-    rebuildFocusRegions();
-
-    // Repaint whichever region gains/loses focus — see FocusRegion.h's comment on
-    // paintFocusRegionOutline for why nothing repaints on its own. Removed in the destructor.
-    // ONE-TIME registration: rebuildFocusRegions() re-runs on every detach/redock, but this
-    // listener must not — see that method's own call site (bottomDock.onPanelDetachStateChanged).
-    juce::Desktop::getInstance().addFocusChangeListener(this);
 }

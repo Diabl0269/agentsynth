@@ -121,6 +121,10 @@ juce::String drumMachineActionName(const juce::String& actionId) {
 
 // The EQ category: the Parametric EQ curve's keys. Empty when `actionId` is not an EQ action.
 juce::String eqActionName(const juce::String& actionId) {
+    if (actionId == "allEqsPrevious")
+        return "Edit Previous EQ";
+    if (actionId == "allEqsNext")
+        return "Edit Next EQ";
     if (actionId == "eqSelectPrev")
         return "Select Previous EQ Band";
     if (actionId == "eqSelectNext")

@@ -20,6 +20,9 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
   - mark: {check: 2, name: card-background-opens-window}
+  # The window opens wide enough to cover the card: shrink it, so the next click reaches the card.
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 420}
+  - wait: {settleMs: 600}
   - click: {id: "card:Parametric EQ 2", x: 6, y: 100, clicks: 2}
   - wait: {settleMs: 800}
   - expect: {id: eqWindowCurve, exists: true}

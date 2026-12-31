@@ -4,6 +4,7 @@
 // repeats ignored), plus the eased tap and Reduce Motion. The per-editor matrix (PointEditorBehaviourMatrixTests) holds
 // the same behaviours against the other editors.
 #include "../Layout/NativeWindowTestGuard.h"
+#include "EqControlsRig.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "TestMode/TestModeInput.h"
 #include "UI/Layout/KeyGlide/KeyHold.h"
@@ -516,6 +517,7 @@ protected:
         }
         window = std::make_unique<EQWindow>(eq);
         window->setGestureCallbacks([this] { ++starts; }, [] {});
+        controls.bind(*window);
         window->addToDesktop(juce::ComponentPeer::windowIsTemporary);
         window->setVisible(true);
     }
@@ -545,6 +547,7 @@ protected:
     void boxAll() { drag(curve(), {dot(0).x - 12, 2}, {dot(2).x + 12, curve().getHeight() - 2}, 12); }
 
     ParametricEQModule eq;
+    synth::test::EqControlsRig controls; // outlives the window, which lets go of it
     std::unique_ptr<EQWindow> window;
     int starts = 0;
 
@@ -565,7 +568,7 @@ TEST_F(EqWindowNative, AClickOnTheWindowsEmptyAreaOutsideTheCurveEndsTheGroupBut
 TEST_F(EqWindowNative, AClickOnTheBandStripsEmptyAreaEndsTheGroupAndOneOnAControlKeepsIt) {
     boxAll();
     ASSERT_EQ(selected().size(), 3u);
-    auto& toggle = window->getSpectrumToggle();
+    auto& toggle = controls.spectrum;
     click(toggle, toggle.getLocalBounds().getCentre());
     EXPECT_EQ(selected().size(), 3u) << "a press on a button is that button's own";
     window->getStrip().completeGlideForTest(); // the selected chip has opened round its buttons

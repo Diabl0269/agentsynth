@@ -621,7 +621,12 @@ modulator rule, groups ignored), the claim auto-arrange makes for its track rows
 
 A move keeps the lane's id, points, record mode and range (`TimelineDoc::moveLaneToTrack`), and an Automation
 track emptied by it (no lanes, no clips) is removed. A lane whose module is not in the graph stays put: it is
-kept (never deleted with its module) and reads "Missing module".
+kept (never deleted with its module) and reads "Missing module"; a module that is there without the control reads
+"Distortion, no such control". Either header offers two buttons in place of its chips: choose a new control, and
+delete the lane. An [amount lane](modulators.md#amount-lane) whose source module was deleted reads "Missing module"
+above the control it moved and offers delete only. One whose target module was deleted reads "Mod → Missing module"
+under its source's name and offers both: the choose button lists the controls the source can be cabled to, and picking
+one [moves the modulation](modulators.md#move-to-another-control). A lane whose Attenuverter is gone offers delete only.
 See [`modulation.md`](../modules/modulation.md) for the user-facing description of the right-click route.
 
 ## A lane follows its send through a reorder (FRO296)

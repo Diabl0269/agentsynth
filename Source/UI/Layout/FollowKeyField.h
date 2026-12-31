@@ -2,6 +2,7 @@
 
 #include "Music/MusicalScale.h"
 #include "UI/Layout/KeyField.h"
+#include "UI/Layout/KeyPicker/FollowKeyPicker.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <memory>
@@ -9,9 +10,6 @@
 #include <vector>
 
 namespace synth::ui {
-
-class KeyAuditioner; // Source/UI/Layout/KeyPicker/KeyAuditioner.h
-class KeyPicker;     // Source/UI/Layout/KeyPicker/KeyPicker.h
 
 /** The Key field of something that follows the song key or has its own: reads "Song key · D Dorian" in the muted
  *  colour while following and "A Phrygian · own" otherwise, and opens the key picker with a Follow song key row on
@@ -44,12 +42,12 @@ public:
 
     /** Plays the scale of a hovered key; its owner sets where (`resolveTarget`), what the default sound is and where
      *  the on/off setting is read. */
-    KeyAuditioner& getAuditioner() noexcept { return *auditioner_; }
+    KeyAuditioner& getAuditioner() noexcept { return picker_.getAuditioner(); }
 
     /** Opens the key picker (the field's click, Return or Down). */
     void openPicker();
     /** The open picker, or null. */
-    KeyPicker* getOpenPicker() const noexcept;
+    KeyPicker* getOpenPicker() const noexcept { return picker_.getOpenPicker(); }
 
     /** 0..1: how strongly the field glows now. */
     float getGlow() const noexcept { return glow_; }
@@ -72,8 +70,7 @@ private:
     std::optional<MusicalScale> songKey_;
     std::optional<MusicalScale> ownKey_;
     std::vector<UserScale> userScales_;
-    std::unique_ptr<KeyAuditioner> auditioner_;
-    juce::Component::SafePointer<juce::Component> openPicker_;
+    FollowKeyPicker picker_;
 
     float glow_ = 0.0f;
     juce::VBlankAnimatorUpdater vblank_{this};

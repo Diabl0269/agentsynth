@@ -109,7 +109,7 @@ steps:
   - wait: {}
   - dropFiles: {id: timelineClipLaneArea, x: 6, y: 84, files: ["${FIXTURES}/broken.mid"]}
   - wait: {}
-  - expect: {id: statusBar, message: "Could not import broken.mid: Not a readable Standard MIDI File"}
+  - expect: {id: toastState, severity: warning, message: "Could not import broken.mid: Not a readable Standard MIDI File", within_ms: 2000}
   - mark: {check: 8, name: broken-file-says-why}
   - expect: {id: timelineClipPitches, clipPitches: "Clip 1:53,67,49,58,61,68,51,55,68,67,61,63,60,56,44,55"}
   - midiFilePick: {path: "${FIXTURES}/two-parts.mid"}

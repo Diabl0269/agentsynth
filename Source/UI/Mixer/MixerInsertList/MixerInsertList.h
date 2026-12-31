@@ -18,7 +18,28 @@ class GraphEditor;
 
 namespace synth::ui {
 class ModMatrixPicker;
-}
+struct MixerChain;
+
+/** Where an add lands: between `predecessor` and `successor` (an invalid successor means `predecessor`'s single
+ *  signal successor). Next to a split the add goes across every path at once: `acrossPredecessors` and
+ *  `acrossSuccessors` then list every node whose cables the new module is spliced into (`predecessor` and
+ *  `successor` stay one representative pair, the anchor of the card and of the macro). */
+struct MixerAddTarget {
+    MixerAddTarget() = default;
+    MixerAddTarget(juce::AudioProcessorGraph::NodeID predecessorIn, juce::AudioProcessorGraph::NodeID successorIn)
+        : predecessor(predecessorIn)
+        , successor(successorIn) {}
+    juce::AudioProcessorGraph::NodeID predecessor;
+    juce::AudioProcessorGraph::NodeID successor;
+    std::vector<juce::AudioProcessorGraph::NodeID> acrossPredecessors;
+    std::vector<juce::AudioProcessorGraph::NodeID> acrossSuccessors;
+    /** True for the add behind a split's paths, false for the one in front of them. */
+    bool behindPaths = false;
+    /** True for the first add into a bus's empty chain: it takes over the sends landing on the strip. */
+    bool busHead = false;
+    bool isAcross() const noexcept { return !acrossPredecessors.empty() && !acrossSuccessors.empty(); }
+};
+} // namespace synth::ui
 
 // MixerInsertList.h (docs/mixer/mixer.md#inserts-in-a-free-form-graph): a column's module list.
 // The Master column owns one too -- there the "source" is Master's own node and the "strip" end is the
@@ -170,25 +191,7 @@ public:
     bool isEditable() const noexcept { return linear_ || hasSplits_; }
 
     // ---- Adding (docs/mixer/mixer.md#adding-an-insert) ----
-    /** Where an add lands: between `predecessor` and `successor` (an invalid successor means `predecessor`'s single
-     *  signal successor). Next to a split the add goes across every path at once: `acrossPredecessors` and
-     *  `acrossSuccessors` then list every node whose cables the new module is spliced into (`predecessor` and
-     *  `successor` stay one representative pair, the anchor of the card and of the macro). */
-    struct AddTarget {
-        AddTarget() = default;
-        AddTarget(juce::AudioProcessorGraph::NodeID predecessorIn, juce::AudioProcessorGraph::NodeID successorIn)
-            : predecessor(predecessorIn)
-            , successor(successorIn) {}
-        juce::AudioProcessorGraph::NodeID predecessor;
-        juce::AudioProcessorGraph::NodeID successor;
-        std::vector<juce::AudioProcessorGraph::NodeID> acrossPredecessors;
-        std::vector<juce::AudioProcessorGraph::NodeID> acrossSuccessors;
-        /** True for the add behind a split's paths, false for the one in front of them. */
-        bool behindPaths = false;
-        /** True for the first add into a bus's empty chain: it takes over the sends landing on the strip. */
-        bool busHead = false;
-        bool isAcross() const noexcept { return !acrossPredecessors.empty() && !acrossSuccessors.empty(); }
-    };
+    using AddTarget = MixerAddTarget;
     /** True when the list ends in a "+ Insert" row: an editable chain that can take an add at its end (after the
      *  merged paths when the chain ends in a split). */
     bool hasAddRow() const noexcept { return canAddAtEnd(); }
@@ -381,9 +384,8 @@ private:
     void addRowButtons(int rowIndex, const synth::MixerInsertEntry& entry);
     void pressFromButton(int rowIndex);
     std::vector<int> bypassableEntries(int rowIndex) const;
-    bool canAddAtEnd() const noexcept;
-    bool isEmptyBusChain() const noexcept;
-    AddTarget endTarget() const;
+    bool canAddAtEnd() const noexcept { return endTarget_.has_value(); }
+    MixerChain chain() const;
     juce::String addRowName() const;
     /** The add in front of every path of the split at entry `splitEntry` (the fork feeds `node`, `node` feeds each
      *  path), or after them (each path's end feeds `node`, `node` feeds the merge). Empty when a cable is missing. */
@@ -447,8 +449,7 @@ private:
     int hoverGap_ = -1;
     juce::AudioProcessorGraph::NodeID sourceNodeId_;
     juce::AudioProcessorGraph::NodeID stripNodeId_;
-    // For a chain that ends in a split: the add after all its paths, read when the entries were set; empty otherwise.
-    std::optional<AddTarget> endAcrossTarget_;
+    std::optional<AddTarget> endTarget_; // the add at the end of the chain, read when the entries were set
     // One per row on screen, rebuilt (and re-titled "<name>, bypassed"/"<name>") every
     // setEntries() and fold -- see RowAccessibilityProxy's own comment.
     std::vector<std::unique_ptr<RowAccessibilityProxy>> rowProxies_;

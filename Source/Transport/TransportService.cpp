@@ -38,18 +38,21 @@ TransportService::~TransportService() = default;
 // -- Message-thread API -------------------------------------------------------
 
 bool TransportService::play() {
+    giveWay();
     Command c;
     c.type = Command::Type::Play;
     return postCommand(c);
 }
 
 bool TransportService::stop() {
+    giveWay();
     Command c;
     c.type = Command::Type::Stop;
     return postCommand(c);
 }
 
 bool TransportService::locateBeat(double beat) {
+    giveWay();
     Command c;
     c.type = Command::Type::LocateBeat;
     c.a = std::max(0.0, beat);
@@ -57,6 +60,7 @@ bool TransportService::locateBeat(double beat) {
 }
 
 bool TransportService::setLoop(double startBeat, double endBeat, bool enabled) {
+    giveWay();
     Command c;
     c.type = Command::Type::SetLoop;
     c.a = std::max(0.0, startBeat);
@@ -70,10 +74,36 @@ bool TransportService::setLoop(double startBeat, double endBeat, bool enabled) {
     return true;
 }
 
+// A render's own loop command. The document keeps the user's loop meanwhile, so a save, a toggle or the Loop button
+// during the render still sees it; restoreLoopAfterRender() sends the document's own again.
+bool TransportService::disableLoopForRender() {
+    Command c;
+    c.type = Command::Type::SetLoop;
+    c.a = documentState_.loopStartBeat;
+    c.b = documentState_.loopEndBeat;
+    return postCommand(c);
+}
+
+bool TransportService::restoreLoopAfterRender() {
+    Command c;
+    c.type = Command::Type::SetLoop;
+    c.a = documentState_.loopStartBeat;
+    c.b = documentState_.loopEndBeat;
+    c.flag = documentState_.loopEnabled;
+    return postCommand(c);
+}
+
+// Called through a copy: ending the render takes the hook away while it runs.
+void TransportService::giveWay() {
+    if (const auto hook = giveWay_)
+        hook();
+}
+
 // Message thread only, and nothing is posted: no audio-thread code reads the punch range. A take freezes it when
 // Record is pressed (MainComponent::handleRecordToggle), so editing it mid-take changes the next take, not this one.
 // Switching on needs a range; a range shorter than kMinPunchLengthBeats clears it (and so switches punch off).
 bool TransportService::setPunch(double startBeat, double endBeat, bool enabled) {
+    giveWay();
     const double start = std::max(0.0, startBeat);
     const double end = std::max(0.0, endBeat);
     if (!(end - start >= kMinPunchLengthBeats)) {
@@ -89,6 +119,7 @@ bool TransportService::setPunch(double startBeat, double endBeat, bool enabled) 
 }
 
 bool TransportService::setBpm(double newBpm) {
+    giveWay();
     Command c;
     c.type = Command::Type::SetBpm;
     c.a = std::clamp(newBpm, kMinBpm, kMaxBpm);
@@ -100,6 +131,7 @@ bool TransportService::setBpm(double newBpm) {
 }
 
 bool TransportService::setTimeSignature(int numerator, int denominator) {
+    giveWay();
     if (numerator < 1 || numerator > 64)
         return false;
     // Restrict to note-value denominators; anything else is a caller bug.
@@ -122,9 +154,12 @@ bool TransportService::setTimeSignature(int numerator, int denominator) {
     return true;
 }
 
-bool TransportService::setTempoChanges(const TempoChangeList& changes) {
-    if (!isValidTempoChangeList(changes))
+bool TransportService::setTempoChanges(const TempoChangeList& wanted) {
+    giveWay();
+    if (!isValidTempoChangeList(wanted))
         return false;
+    auto changes = wanted;
+    changes.quantise();
     if (changes == documentState_.changes)
         return true;
     if (!changeRing->push(changes))
@@ -138,12 +173,12 @@ bool TransportService::setTempoChanges(const TempoChangeList& changes) {
 }
 
 bool TransportService::setBpmAt(double beat, double newBpm) {
-    const int bar = documentMap_.segmentAtBeat(beat).startBar;
+    const double from = documentMap_.segmentAtBeat(beat).startBeat;
     auto changes = documentState_.changes;
     // The segment may only change the meter: the tempo it plays then comes from an earlier change.
     for (int i = changes.count - 1; i >= 0; --i) {
         auto& change = changes.items[(std::size_t)i];
-        if (change.bar <= bar && change.bpm > 0.0) {
+        if (documentMap_.beatOf(change.position()) <= from && change.bpm > 0.0) {
             change.bpm = std::clamp(newBpm, kMinBpm, kMaxBpm);
             return setTempoChanges(changes);
         }
@@ -177,6 +212,7 @@ void TransportService::rebuildAudioMap() noexcept {
 
 // The song key is message-thread state only: it posts no command, so it can never be dropped by a full FIFO.
 void TransportService::setSongKey(const std::optional<MusicalScale>& key) {
+    giveWay();
     if (sameKey(documentState_.songKey, key))
         return;
     documentState_.songKey = key;
@@ -305,6 +341,7 @@ const BlockTimeInfo& TransportService::tick(int numSamples) {
 
     if (playing && numSamples > 0) {
         std::int64_t endSample = samplePosition + numSamples;
+        bool atLoopStart = false;
         currentBlock.endPpq = tempoMap.beatFromSample(endSample);
 
         if (looping && loopEndPpq > loopStartPpq) {
@@ -321,11 +358,14 @@ const BlockTimeInfo& TransportService::tick(int numSamples) {
                 else
                     currentBlock.wrapsAtBlockEnd = true;
                 endSample = loopStartSample + (endSample - loopEndSample) % loopLength;
+                atLoopStart = endSample == loopStartSample;
             }
         }
 
         samplePosition = endSample;
-        ppqPosition = tempoMap.beatFromSample(samplePosition);
+        // On the loop start the beat is the loop's own, as after a locate: read back from a sample that was rounded up,
+        // it would lie past the loop start, and what starts exactly there would be skipped.
+        ppqPosition = atLoopStart ? loopStartPpq : tempoMap.beatFromSample(samplePosition);
         if (map.hasTempoChanges())
             averageBlockTempo(currentBlock, ppqPosition);
     } else {

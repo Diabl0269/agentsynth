@@ -9,6 +9,20 @@
 
 namespace synth {
 
+/** What the builds the app gave up cost, as far as the server has said. */
+struct SongStopCost {
+    bool waiting = false; // a reply is still to come
+    bool upTo = false;    // some charge is not known, so `uses` is a ceiling
+    int uses = 0;
+    /** `subject` is who spent: "This build", "It". */
+    juce::String sentence(const juce::String& subject) const {
+        if (waiting)
+            return "Stopping the build...";
+        return subject + (upTo ? " may have used up to " : " used ") + juce::String(uses) +
+               (uses == 1 ? " use." : " uses.");
+    }
+};
+
 /** Changing a song while it builds (docs/ai/song-steps.md#steering-a-build): its builds, the songs they brought and
  *  the change being talked about. Kept in the SongSession; AIChatComponentSteer.cpp moves it, the card reads `view`. */
 struct SongSteering {
@@ -21,6 +35,10 @@ struct SongSteering {
         juce::String asked;                          // the message that change answers
         bool paid = true;                            // false once the server refused it or gave the uses back
         bool refunded = false;
+        // Set once the server is told to give this build up: what it answered about the cost.
+        enum class Charge { notAsked, waiting, known, unknown };
+        Charge charge = Charge::notAsked;
+        int charged = 0; // Charge::known
     };
     /** A song that went into the project, whole, so the card can go back to it when Cmd+Z does. */
     struct Song {
@@ -45,6 +63,11 @@ struct SongSteering {
         askLanding, // the same, with the changed song already here (`held`)
         making      // "Now": the change is being built
     };
+
+    std::vector<int> stopped; // the builds whose cost the last Cancel names
+    juce::String stopNotice;  // the change notice that Cancel wrote, rewritten when the cost arrives
+    int droppedBuild = -1;    // the change whose stream dropped, and the offer state that says so
+    int droppedSerial = -1;
 
     songsteps::SongBuildChain chain;
     std::vector<Build> builds; // one per number of the chain
@@ -75,11 +98,38 @@ struct SongSteering {
                 base = n;
         return builds[base].words;
     }
+    /** What build `n` costs: the server's number for one given up, else its price. */
+    int usesOf(size_t n) const {
+        const auto& build = builds[n];
+        return build.charge == Build::Charge::known ? build.charged : build.reply.units;
+    }
+    /** The cost of the given-up builds `numbers`, one that is not known counted at its price. */
+    SongStopCost stopCost(const std::vector<int>& numbers) const {
+        SongStopCost cost;
+        for (const int n : numbers) {
+            const auto& build = builds[(size_t)n];
+            cost.waiting = cost.waiting || build.charge == Build::Charge::waiting;
+            cost.upTo = cost.upTo || build.charge == Build::Charge::unknown;
+            cost.uses += usesOf((size_t)n);
+        }
+        return cost;
+    }
+    /** The change notice after a Cancel: empty of uses when a free change had none to take. */
+    juce::String stoppedChangeNotice() const {
+        juce::String text("The change was stopped.");
+        int price = 0;
+        for (const int n : stopped)
+            price += builds[(size_t)n].reply.units;
+        const auto cost = stopCost(stopped);
+        if (price > 0 && (cost.waiting || cost.uses > 0))
+            text << " " << cost.sentence("It");
+        return text;
+    }
     /** Uses spent on the builds that were not refused or refunded. */
     int usesSpent() const {
         int uses = 0;
-        for (const auto& build : builds)
-            uses += build.paid ? build.reply.units : 0;
+        for (size_t n = 0; n < builds.size(); ++n)
+            uses += builds[n].paid ? usesOf(n) : 0;
         return uses;
     }
     int usesReturned() const {

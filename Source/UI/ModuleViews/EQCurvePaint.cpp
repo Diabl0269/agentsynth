@@ -26,7 +26,7 @@ juce::Colour EQCurveComponent::dotColour(int band) const {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const auto now = synth::ui::eqBandKindColour(colors, synth::ui::eqBandKindOf(dotBands_[(size_t)band].type));
     const auto before = synth::ui::eqBandKindColour(colors, synth::ui::eqBandKindOf(morphFromType_[(size_t)band]));
-    return now.interpolatedWith(before, juce::jlimit(0.0f, 1.0f, typeMorph_));
+    return switchedColour(band, now.interpolatedWith(before, juce::jlimit(0.0f, 1.0f, typeMorph_)));
 }
 
 juce::Colour EQCurveComponent::dotRingColour(int band) const {
@@ -243,7 +243,8 @@ void EQCurveComponent::paintReadout(juce::Graphics& g, int band, juce::Rectangle
 }
 
 bool EQCurveComponent::spectrumTick() {
-    if (!showSpectrum || eqModule.getVisualBuffer() == nullptr || synth::ui::isScrolledOutOfView(*this))
+    if (!showSpectrum || spectrumPaused || eqModule.getVisualBuffer() == nullptr ||
+        synth::ui::isScrolledOutOfView(*this))
         return false;
     const bool hasSignal = updateSpectrum();
     // Repaint while the trace moves (signal, or falling to the floor), plus one final frame when it comes to rest so

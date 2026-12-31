@@ -1,0 +1,55 @@
+# The Drum Kit card's Density and Variation knobs over the kit picker: lit with a track on the kit, turned while its clip
+# plays, moved by an LFO on the Density jack.
+#
+# What a user does:
+#   1. Opens a project with a beat on a Drum Kit track and looks at the kit's card: the two knobs are lit over "For
+#      all clips that play this kit".
+#   2. Plays the song and turns the card's Density up: the clip's grid shows the added hits, no cable.
+#   3. Adds an LFO to Density from the knob's menu: the ring sweeps round the knob's own value.
+# A kit no track plays is in drum-kit-clip-knobs-no-track.yaml.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+motion: true
+record: true
+save_project: drum-kit-clip-knobs
+pop_check: {undo: false}   # the knob's cable panel closes when the runner clicks the toolbar
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-beat.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+shift+t}
+  - wait: {settleMs: 500}
+  - click: {id: trackDrumMachineButton}
+  - wait: {settleMs: 700}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12,15;38:4,12", addedHits: 0}
+  - screenshot: {name: 1-window}
+  - screenshot: {id: "card:Drum Kit", name: 1-card-lit}
+  - mark: {check: 1, name: knobs-lit}
+  - key: {keys: space}
+  - wait: {}
+  - glide: {name: knob-while-playing, frames: 24, do: {drag: {from: "card:Drum Kit > Density, clips on this kit", to: "card:Drum Kit > Density, clips on this kit", toX: 30, toY: -90}}}
+  - expect: {id: drumMachineState, addedHits: {atLeast: 1}, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: knob-adds-hits-while-playing}
+  - screenshot: {name: 2-density-up-playing}
+  # 3. An LFO on the knob, from its own menu by keys.
+  - key: {keys: shift+f10}
+  - wait: {settleMs: 600}
+  - key: {keys: return, instant: "the keyboard focus frame around the canvas goes at once as focus moves from the menu into the panel"}
+  - expect: {id: modDotPopover, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - type: {text: lfo}
+  - wait: {settleMs: 300}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - glide: {name: lfo-on-density, frames: 32, do: {hover: {id: "card:Track In"}}}
+  - mark: {check: 3, name: lfo-moves-density}
+  - screenshot: {name: 3-lfo-on-density}
+  - screenshot: {id: "card:Drum Kit", name: 3-card-ring}
+  - key: {keys: space}
+  - wait: {settleMs: 600}

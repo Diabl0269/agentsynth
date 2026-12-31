@@ -743,7 +743,7 @@ warning or an error paints its border and a 4 px bar down its left edge in the t
 it reads in every theme; the text stays `textPrimary`. Every severity also leads with an icon (`paintSeverityDisc`,
 `Layout/ActionGlyphs.h`, the lit disc alert boxes draw at 64 px (an alert icon follows the Depth level through `AlertIconPainter`, [theming](theming.md#depth-levels); the toast's disc follows it through `IconTileDepth`, Soft's disc plus shadow and rim at Rich); 22 px and an 8 px gap, so the toast is that much wider and the text starts after it): a disc in the accent colour holding a rounded "i" for info, one in `warning` holding a triangle with "!", one in `error` holding an "x". The screen reader hears
 "Warning: <message>" or "Error: <message>"; an info toast reads as the bare message. A cable dropped on a jack that cannot take it shows its reason
-as an error toast ([cables](cables.md#a-refused-drop-says-why)); other status messages stay on the status bar.
+as an error toast ([cables](cables.md#a-refused-drop-says-why)); a refused freeze, unfreeze, render or MIDI import, and an edit of a frozen track, show a warning toast over the timeline ([freeze](../timeline/freeze.md#locking)); other status messages stay on the status bar.
 
 A second use is a plain message with no action: a timeline hotkey that changes a setting says what it did ("Follow
 playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to
@@ -921,7 +921,7 @@ Its rows paint under these rules:
 ## Quit and Hide inside a dialog
 
 Cmd+Q and Cmd+H belong to the macOS menu. While any modal component is up, JUCE's macOS peer reports every key-down no
-component used as used, so a dialog opened through `PopupMotion::launchDialog` (Settings, Export Audio, the EQ window ...)
+component used as used, so a dialog opened through `PopupMotion::launchDialog` (Settings, Export Audio ...)
 kept the menu from ever seeing them: Quit did nothing. The dialog's key listener (`DialogMenuKeys.{h,cpp}`, run from
 `DialogCloseKeys`) now does the menu's job for the keys that bubble up unused: Cmd+Q is the app's own quit request
 (`systemRequestedQuit`, so unsaved changes are asked about first, on top of the dialog) and Cmd+H hides the application.

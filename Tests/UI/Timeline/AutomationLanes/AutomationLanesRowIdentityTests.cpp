@@ -95,7 +95,7 @@ TEST(AutomationLanesRowIdentityTest, ASourceChangeKeepsTheRowAndItsSlot) {
     EXPECT_EQ(s.row(1), second);
     EXPECT_EQ(first->getInfo().key(), lfo9.key());
     EXPECT_EQ(first->getNameButton().getTitle(), "Change source of LFO 9 on Cutoff");
-    EXPECT_EQ(first->getTitle(), "LFO 9 mod lane on Cutoff");
+    EXPECT_EQ(first->getTitle(), "LFO 9 to Cutoff");
 }
 
 TEST(AutomationLanesRowIdentityTest, TheOldNameShrinksAwayThenTheNewOneGrowsInPlace) {

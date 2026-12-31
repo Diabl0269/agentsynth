@@ -6,6 +6,7 @@
 #include "UI/Layout/DialogTooltip.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/PointerState.h"
+#include "UI/Layout/PopoverContent.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -805,7 +806,14 @@ void PopupMotion::dismissModal(juce::Component& window) {
     });
 }
 
+void PopupMotion::tellContentItLeaves(juce::CallOutBox& box) {
+    for (auto* child : box.getChildren())
+        if (auto* content = dynamic_cast<PopoverContent*>(child))
+            content->onPopoverLeaving();
+}
+
 void PopupMotion::dismissCallOut(juce::CallOutBox& box) {
+    tellContentItLeaves(box);
     dismiss(box, [safe = juce::Component::SafePointer<juce::CallOutBox>(&box)] {
         if (auto* b = safe.getComponent())
             b->dismiss();

@@ -7,6 +7,7 @@
 
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
+#include "ClipSequencerLink.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Assistant/AskSynthyMenu.h"
@@ -154,6 +155,7 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
         // change, see modifierKeysChanged), so pressing or releasing it mid-drag flips copy <-> move
         // in place; the value read here only covers a press that never becomes a drag.
         dragMode_ = DragMode::Move;
+        frozenDropTrack_ = {};
         copyDrag_ = e.mods.isAltDown();
         copyGhostFade_->snapTo(copyDrag_);
         dragClips_.clear();
@@ -204,12 +206,15 @@ void TimelineClipLaneArea::mouseDrag(const juce::MouseEvent& e) {
     if (dragMode_ == DragMode::None || doc_ == nullptr)
         return;
 
-    // Over the chat's field a dragged clip is being pinned there, not moved: it stays drawn where it was.
-    if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), false)) {
+    // Over the chat's field a dragged clip is being pinned there, and over a sequencer card copied there, not moved:
+    // it stays drawn where it was.
+    if (dragMode_ == DragMode::Move && (asksynthy::clipDrag(e.getScreenPosition(), false) ||
+                                        sequencers_->dragOver(activeClip_, e.getScreenPosition()))) {
         edgeScroll_->stop();
         limitHint_->hide();
         previewDeltaBeats_ = 0.0;
         previewRowDelta_ = 0;
+        frozenDropTrack_ = {};
         setCopyDrag(false);
         renderDrop_->end();
         renderDrop_->press();
@@ -304,6 +309,8 @@ void TimelineClipLaneArea::stepDragPreview() {
         const int destPressRow =
             pressRow < 0 ? -1 : layout.rowIndexNearestTop(pressRow, lastDragPointer_.y - mouseDownPos_.y);
         int rowDelta = (pressRow < 0 || destPressRow < 0) ? 0 : destPressRow - pressRow;
+        if (refuseFrozenDrop(layout, rowDelta))
+            return;
         if (rowDelta != 0) {
             const auto& tracks = doc_->getTracks();
             for (const auto& origin : dragClips_) {
@@ -388,6 +395,7 @@ bool TimelineClipLaneArea::cancelDrag() {
     edgeScroll_->stop();
     limitHint_->hide();
     asksynthy::clipDrag(std::nullopt, false); // the chat's field stops lighting
+    sequencers_->dragEnded();                 // and so does a card
 
     switch (dragMode_) {
     case DragMode::Range:
@@ -416,6 +424,7 @@ bool TimelineClipLaneArea::cancelDrag() {
     previewDeltaBeats_ = 0.0;
     previewRowDelta_ = 0;
     copyDrag_ = false;
+    frozenDropTrack_ = {};
     copyGhostFade_->snapTo(false);
     renderDrop_->end();
     stretchOnce_ = false;
@@ -435,6 +444,13 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
 
     if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), true)) {
         cancelDrag(); // pinned in the chat: nothing moved, nothing to undo
+        return;
+    }
+    if (dragMode_ == DragMode::Move && sequencers_->dragOver(activeClip_, e.getScreenPosition())) {
+        const auto clip = activeClip_;
+        cancelDrag(); // the clip stays where it was; the card takes a copy
+        if (sequencers_->clipDropped)
+            sequencers_->clipDropped(clip, e.getScreenPosition());
         return;
     }
 
@@ -598,6 +614,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     previewDeltaBeats_ = 0.0;
     previewRowDelta_ = 0;
     copyDrag_ = false;
+    frozenDropTrack_ = {};
     copyGhostFade_->snapTo(false);
     renderDrop_->end();
     stretchOnce_ = false;
@@ -682,7 +699,7 @@ std::optional<std::pair<double, double>> TimelineClipLaneArea::locatorSpanForDou
     if (!enabled)
         return std::nullopt;
 
-    const auto snap = transport_->getPositionSnapshot();
+    const auto snap = transport_->getDisplaySnapshot();
     // A degenerate span (end <= start) is also what "no locators set yet" looks like — either way
     // there is nothing to span, so the one-bar default stands.
     if (!(snap.loopEndPpq > snap.loopStartPpq))

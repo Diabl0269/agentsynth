@@ -8,8 +8,8 @@
 
 namespace synth {
 
-/** A run of bars with one time signature and either one tempo or a tempo ramping linearly in beats from `bpm` at its
- *  start to `endBpm` at its end. */
+/** A stretch of the song with one time signature and either one tempo or a tempo ramping linearly in beats from `bpm`
+ * at its start to `endBpm` at its end. */
 struct TempoSegment {
     double startBeat = 0.0;
     double startSeconds = 0.0;
@@ -19,7 +19,9 @@ struct TempoSegment {
     double lengthBeats = 0.0; // 0 for the last segment, which runs on at `bpm`
     int numerator = 4;
     int denominator = 4;
+    double barBeat = 0.0; // the beat of startBar's bar line: startBeat, or before it when the segment starts mid-bar
 
+    bool startsOnBarLine() const noexcept { return startBeat == barBeat; }
     // A beat is always a quarter note, whatever the denominator says.
     double beatsPerBar() const noexcept {
         const double beats = (double)numerator * 4.0 / (double)std::max(1, denominator);
@@ -63,7 +65,7 @@ public:
 
     void rebuild(double bpm, int numerator, int denominator, const TempoChangeList& changes) noexcept {
         const double first = bpm > 0.0 ? bpm : 120.0;
-        segments_[0] = {0.0, 0.0, 0, first, first, 0.0, numerator, denominator};
+        segments_[0] = {0.0, 0.0, 0, first, first, 0.0, numerator, denominator, 0.0};
         count_ = 1;
         meterChanges_ = false;
         // The tempo each segment's own change asks for (0: it only changes the meter) and whether it ramps into it.
@@ -132,8 +134,7 @@ public:
     /** 0-based index of the bar holding `beat`. */
     std::int64_t barAtBeat(double beat) const noexcept {
         const auto& s = segmentAtBeat(beat);
-        return (std::int64_t)s.startBar +
-               (std::int64_t)std::floor((beat - s.startBeat) / s.beatsPerBar() + kBeatEpsilon);
+        return (std::int64_t)s.startBar + (std::int64_t)std::floor((beat - s.barBeat) / s.beatsPerBar() + kBeatEpsilon);
     }
 
     const TempoSegment& segmentAtBar(std::int64_t bar) const noexcept {
@@ -145,7 +146,26 @@ public:
 
     double beatOfBar(std::int64_t bar) const noexcept {
         const auto& s = segmentAtBar(bar);
-        return s.startBeat + (double)(bar - s.startBar) * s.beatsPerBar();
+        return s.barBeat + (double)(bar - s.startBar) * s.beatsPerBar();
+    }
+
+    /** Where a change at `position` takes effect: its offset past the bar line, kept just inside its bar when an
+     *  earlier signature change has made that bar shorter. The one rule the map, the lane and the ruler share. */
+    double beatOf(TempoPosition position) const noexcept {
+        const double inside = segmentAtBar(position.bar).beatsPerBar() - 1.0 / kTempoTicksPerBeat;
+        return beatOfBar(position.bar) + std::min(position.offsetBeats(), inside);
+    }
+
+    /** The bar and tick nearest `beat`; within half a tick of a bar line it is that line. */
+    TempoPosition positionOf(double beat) const noexcept {
+        const double inSong = std::max(0.0, beat);
+        const auto bar = std::min<std::int64_t>(barAtBeat(inSong), kMaxTempoChangeBar);
+        const TempoPosition here((int)bar, inSong - beatOfBar(bar));
+        const double length = segmentAtBar(bar).beatsPerBar();
+        if (here.tick < std::lround(length * kTempoTicksPerBeat))
+            return here;
+        return bar < kMaxTempoChangeBar ? TempoPosition((int)bar + 1)
+                                        : TempoPosition((int)bar, length - 1.0 / kTempoTicksPerBeat);
     }
 
 private:
@@ -157,10 +177,17 @@ private:
         for (int i = 0; i < changes.count && i < kMaxTempoChanges; ++i) {
             const auto& change = changes.items[(std::size_t)i];
             const auto& last = segments_[(std::size_t)count_ - 1];
-            if (change.bar <= last.startBar)
+            const double startBeat = beatOf(change.position());
+            if (startBeat < last.startBeat || startBeat == 0.0)
                 continue;
+            if (startBeat == last.startBeat) { // two offsets past the end of a shortened bar: the later one wins
+                target[(std::size_t)count_ - 1] = change.bpm > 0.0 ? change.bpm : 0.0;
+                rampsIn[(std::size_t)count_ - 1] = change.bpm > 0.0 && change.ramp;
+                continue;
+            }
             TempoSegment next = last;
-            next.startBeat = last.startBeat + (double)(change.bar - last.startBar) * last.beatsPerBar();
+            next.startBeat = startBeat;
+            next.barBeat = beatOfBar(change.bar);
             next.startBar = change.bar;
             if (change.numerator > 0 && change.denominator > 0) {
                 next.numerator = change.numerator;

@@ -16,7 +16,7 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {settleMs: 600}
-  - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
+  - click: {id: "LFO 1 to Filter 2 Cutoff > Cutoff LFO shape"}
   - wait: {settleMs: 500}
   - screenshot: {id: screen, name: wave-menu}
   - mark: {check: 1, name: menu-ends-in-draw-your-own}
@@ -58,8 +58,8 @@ steps:
   - click: {id: formulaUse}
   - wait: {settleMs: 600}
   - expect: {id: formulaPanel, exists: false, within_ms: 3000}
-  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: row-after}
+  - screenshot: {id: "LFO 1 to Filter 2 Cutoff", scale: 4, name: row-after}
   - mark: {check: 4, name: lfo-plays-the-drawing}
   - key: {keys: cmd+z}
   - wait: {settleMs: 600}
-  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: row-undone}
+  - screenshot: {id: "LFO 1 to Filter 2 Cutoff", scale: 4, name: row-undone}

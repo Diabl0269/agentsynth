@@ -503,6 +503,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentEQBandRow.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentEQBandRow.h
     Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp
+    Source/UI/Graph/ModuleComponent/ModuleComponentEQCompare.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentAudioDrop.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentWavetable.cpp
     Source/UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.h
@@ -540,8 +541,12 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentLfoCard.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentSequencerCard.cpp
+    Source/UI/Graph/ModuleComponent/CardKeyPickers.cpp
+    Source/UI/Graph/ModuleComponent/CardKeyPickers.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.cpp
+    Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitClipKnobs.h
+    Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitClipKnobs.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.cpp
@@ -864,6 +869,10 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardWidgets/CardStepper.cpp
     Source/UI/Graph/CardWidgets/CardStepper.h
     Source/UI/Graph/CardWidgets/CardTogglePill.h
+    Source/UI/Graph/CardWidgets/PitchKeyPill.cpp
+    Source/UI/Graph/CardWidgets/PitchKeyPill.h
+    Source/UI/Graph/CardWidgets/PitchLandingMarks.cpp
+    Source/UI/Graph/CardWidgets/PitchLandingMarks.h
     Source/UI/Graph/ModuleComponent/ModuleComponentModRings.cpp
     Source/UI/Graph/ModuleComponent/ModChipFade.h
     Source/UI/Graph/ModuleComponent/ModRingFades.cpp
@@ -952,6 +961,7 @@ list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from S
 include(cmake/ControllerPanelSources.cmake) # appends a Macros controller's settings panel to APPUI_SOURCES
 include(cmake/CanvasDragSources.cmake) # appends the edge scroll and the drag grid to APPUI_SOURCES
 include(cmake/MorphShapesCardSources.cmake) # appends the morph card and the Morph Shapes card to APPUI_SOURCES
+include(cmake/SnapshotsCardSources.cmake) # appends a card's snapshots button and panel to APPUI_SOURCES
 include(cmake/ModDotSources.cmake) # appends the mod dot panel and the modulation row parts to APPUI_SOURCES
 include(cmake/MorphMapSources.cmake) # appends the morph map parts to APPUI_SOURCES
 include(cmake/SharedPaintersSources.cmake) # appends the shared painters (action glyphs, centred labels) to APPUI_SOURCES

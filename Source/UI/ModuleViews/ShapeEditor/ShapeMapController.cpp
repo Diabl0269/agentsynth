@@ -128,7 +128,7 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
                                     std::optional<juce::uint32> chosen) { commitDotColour(index, original, chosen); };
     if (auto* props = adapter_.getApplicationProperties())
         map_.colourFavourites = props->getUserSettings();
-    map_.canDeleteDot = [this] { return (int)adapter_.getShapes().size() > 1; };
+    map_.canDeleteDot = [this] { return adapter_.canBeEmpty() || (int)adapter_.getShapes().size() > 1; };
 }
 
 /** True while a restore runs or one finished since `seenSerial` was taken; takes the serial. */
@@ -455,11 +455,12 @@ void ShapeMapController::fourCorners() {
         onChanged();
 }
 
-/** At least one shape always stays. The map settles the selection from the new list (the cursor when the selected
-    shape went), so no neighbour is chosen for the user; a list with no cursor stands on the neighbour. */
+/** At least one shape stays unless the adapter's list may be empty. The map settles the selection from the new list
+    (the cursor when the selected shape went), so no neighbour is chosen for the user; a list with no cursor stands on
+    the neighbour. */
 bool ShapeMapController::deleteShape(int index) {
     auto shapes = adapter_.getShapes();
-    if (shapes.size() <= 1 || index < 0 || index >= (int)shapes.size())
+    if (index < 0 || index >= (int)shapes.size() || (shapes.size() <= 1 && !adapter_.canBeEmpty()))
         return false;
     adapter_.beginEdit();
     keepColourSlots(shapes);
@@ -467,7 +468,7 @@ bool ShapeMapController::deleteShape(int index) {
     adapter_.setShapes(shapes);
     adapter_.endEdit();
     changed();
-    if (!adapter_.hasCursor()) {
+    if (!adapter_.hasCursor() && !shapes.empty()) {
         const int next = juce::jmin(index, (int)shapes.size() - 1);
         map_.setSelected(next);
         if (onSelect)
