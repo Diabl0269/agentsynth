@@ -16,8 +16,11 @@ bool isSame(float a, float b) noexcept { return std::abs(a - b) <= kSameValue; }
 } // namespace
 
 bool HostedSnapshots::blendWroteLately() const noexcept {
-    return blend_.writes() != 0 &&
-           (int)(juce::Time::getMillisecondCounter() - blend_.lastWriteMs()) < echoWindowMs_.load();
+    const auto now = juce::Time::getMillisecondCounter();
+    const auto lately = [now](const HostedSnapshotBlend& blend) {
+        return blend.writes() != 0 && (int)(now - blend.lastWriteMs()) < echoWindowMs_.load();
+    };
+    return lately(blend_) || (sibling() != nullptr && lately(sibling()->blend_));
 }
 
 // Any thread. Only a hand's value on the message thread is taken at once: a gesture has to reach the snapshot before
@@ -105,6 +108,8 @@ void HostedSnapshots::collectEdits() {
         const float value = reported.value.load(std::memory_order_relaxed);
         const bool byHand = reported.byHand.exchange(false, std::memory_order_relaxed);
         const bool nearWrite = reported.nearWrite.exchange(false, std::memory_order_relaxed) || lately;
+        if (siblingDrives(params_[(size_t)i].id))
+            continue; // it hears of this too, and the value is its own
         const auto resting = restingValue(params_[(size_t)i].id);
         if (byHand || (resting.has_value() ? !isSame(value, *resting) : value != ownValue(i)))
             moves.push_back({i, value, byHand, nearWrite});
@@ -145,7 +150,7 @@ void HostedSnapshots::edit(int index, float value, float before) {
     asStored_.reset();
     const auto& p = params_[(size_t)index];
     auto& list = owner_.list_;
-    if (!owner_.isBlending() || keptOut_.contains(p.id) || !p.stored) {
+    if (!blends() || keptOut_.contains(p.id) || !p.stored) {
         if (sparse_ && !list.empty())
             fillOne(list[0]);
         ownValue_[(size_t)index] = value;

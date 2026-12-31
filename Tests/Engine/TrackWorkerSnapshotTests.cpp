@@ -3,6 +3,7 @@
 #include "../FakeAudioIODevice.h"
 #include "../Modules/Snapshots/SnapshotTestRig.h"
 #include "../TestWait.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include <bit>
 #include <cstdint>
 #include <vector>

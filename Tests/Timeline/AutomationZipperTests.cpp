@@ -253,6 +253,9 @@ const std::vector<ModuleConfig>& moduleConfigs() {
         {/*factoryName*/ "Hosted Plugin", true,
          "its float parameters are the snapshot ring, which moves the parameters of a plugin that is not loaded here; "
          "how smoothly those sound is the plugin's own; covered by HostedSnapshotPlaybackTests"},
+        {/*factoryName*/ "Macro Snapshots", true,
+         "makes no sound; its float parameters are the ring that moves the modules of a macro, and each of those "
+         "smooths its own knobs; covered by MacroSnapshotGateTests"},
     };
     return configs;
 }

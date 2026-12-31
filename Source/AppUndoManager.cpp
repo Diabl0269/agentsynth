@@ -7,6 +7,7 @@
 #include "MidiRemote/RemoteModel.h"
 #include "Mixer/ChannelMacroLookup.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
@@ -594,6 +595,7 @@ bool AppUndoManager::recordAIPatchWithMacros(juce::AudioProcessorGraph& graph, s
         return false;
 
     macros.pruneFaces(); // a membership change drops face items it orphaned, inside this same step
+    synth::syncMacroSnapshots(graph, macros);
     const auto graphAfter = captureGraph(graph);
     const auto macrosAfter = macros.toVar();
 
@@ -719,6 +721,8 @@ bool AppUndoManager::recordGraphAndMidiRemoteChange(juce::AudioProcessorGraph& g
 
     LaneRehome lanes(*this, macrosBefore);
     mutation();
+    if (macros != nullptr)
+        synth::syncMacroSnapshots(graph, *macros);
 
     const juce::var graphAfter = captureGraph(graph);
     const juce::var midiRemoteAfter = doc.toVar();
@@ -813,6 +817,7 @@ bool AppUndoManager::recordGraphAndMacroChange(juce::AudioProcessorGraph& graph,
     LaneRehome lanes(*this, taken ? std::move(taken) : prepareLaneRehome(macrosBefore));
     mutation();
     macros.pruneFaces();
+    synth::syncMacroSnapshots(graph, macros);
 
     const juce::var graphAfter = captureGraph(graph);
     const juce::var macrosAfter = macros.toVar();
@@ -850,6 +855,7 @@ bool AppUndoManager::recordGraphTimelineAndMacroChange(juce::AudioProcessorGraph
     LaneRehome lanes(*this, macrosBefore);
     mutation();
     macros.pruneFaces();
+    synth::syncMacroSnapshots(graph, macros);
     lanes.apply();
 
     const juce::var graphAfter = captureGraph(graph);

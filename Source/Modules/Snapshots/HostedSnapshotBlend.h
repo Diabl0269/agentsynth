@@ -58,7 +58,12 @@ public:
 
     // -- audio thread --------------------------------------------------------------------------------------
     bool isActive() const noexcept { return active_.load(std::memory_order_acquire); }
-    void process(juce::AudioPluginInstance& instance, const std::array<float, 3>& ring, bool threeD, int numSamples,
+    /** First in every block: takes the newest table. True when it wrote to a parameter it let go of. */
+    bool adopt(juce::AudioPluginInstance& instance, std::span<const ModSlot> modSlots) noexcept;
+    /** Something else may have moved the parameters: the next process() compares with what they are. */
+    void lookAgain() noexcept { forceAll_ = true; }
+    /** `ring` and `threeD` are the module's own; a share of a macro's map reads the macro's (SnapshotTable::ring). */
+    void process(juce::AudioPluginInstance& instance, std::array<float, 3> ring, bool threeD, int numSamples,
                  std::span<ModSlot> modSlots) noexcept;
 
 private:
@@ -66,7 +71,7 @@ private:
         HostedSlot* slot = nullptr;
         int param = -1;
     };
-    void adoptTable(juce::AudioPluginInstance& instance, const HostedSnapshotTable& table,
+    bool adoptTable(juce::AudioPluginInstance& instance, const HostedSnapshotTable& table,
                     std::span<const ModSlot> modSlots) noexcept;
     bool play(juce::AudioProcessorParameter& param, HostedSlot& slot, bool stepped, float target, double blockSec,
               ModSlot* mod, bool force) noexcept;
@@ -87,6 +92,7 @@ private:
     std::array<float, 3> lastRing_{-1.0f, -1.0f, -1.0f};
     bool lastThreeD_ = false;
     bool forceAll_ = false;
+    bool adopted_ = false; // since the last process()
 };
 
 } // namespace synth

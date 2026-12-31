@@ -193,6 +193,104 @@ names are plugin parameter ids. A plugin has no voices here, so `canPlayPerNote(
 
 Tests: `Tests/Plugin/Snapshots/`.
 
+## One map for a whole macro
+
+A macro can have snapshots too: one map whose snapshots hold the knobs of every module inside it, nested macros'
+modules included. The engine is `MacroSnapshots`, `MacroSnapshotNodes`, `ModuleSnapshotsShare.cpp` and
+`HostedSnapshotsShare.cpp` here, and `MacroSnapshotLatch` in `Source/AudioEngine/`.
+
+**Nothing writes into another module.** The macro publishes one table and one ring; each member blends its own share of
+it in its own block step. For that a member has a second `ModuleSnapshots`, its *share* (`share()`), with its own
+`SnapshotBlend`, made the first time a macro's map reaches it and kept for the module's life. A hand, a lane, a glide
+and a restore treat the share as they treat a module's own snapshots.
+
+### Which members take part
+
+Every type that has module snapshots, and hosted plugins. A member of any other type stays on its own knobs, and
+`modulesWithoutSnapshots(graph, macros, macroId)` names them so the panel can say so.
+
+### Who moves a knob
+
+A hand, then a lane, then one blend. Of the blends that could reach a knob, the first here does, and no other:
+
+1. The module's own snapshots, when it has two or more. The macro then moves that module's Snap X, Y and Z and nothing
+   else of it.
+2. The nearest macro around it with two snapshots or more. A macro with one snapshot or none lets the next one out
+   through.
+3. An outer macro. Where an inner macro blends, the outer one moves the inner map's Snap X, Y and Z instead of the
+   modules in it.
+
+`ModuleSnapshots::macroReaches` is that rule. A knob that changes hands keeps the value it rested at: one that comes
+back to a macro, or a module that joins one, gets its present value in every snapshot that has none for it.
+
+The three values of [the resting value](#the-resting-value) hold for a macro as they are: resting is the macro's blend at
+its unmodulated ring, `restingValueOf` and `shownValueOf` find it, and `drivenRestingValueOf` says whether any
+snapshots drive a knob. A knob edit goes to the macro's selected snapshot, or its nearest.
+
+### The hidden node
+
+The macro's Snap X, Y, Z and 3D are parameters of a node of its own, type "Macro Snapshots", named by the macro's
+`snapshotNode`. So a lane, a MIDI control and a cable reach the ring as they reach any parameter, and its uuid is
+stable. Its `ModuleSnapshots` holds the list; a snapshot's `members` holds uuid, then parameter id, then value.
+
+- **It is never shown.** No card, no place on the canvas, in the palette, in auto-arrange, in a module count or in a
+  snippet's module count. A model is shown neither the node nor the attenuverters that only feed it, and an id it
+  picks for a new module may be the hidden node's (`macroSnapshotWiring`). It has no audio and no output.
+- **It is no member of its macro.** `Macro::members` does not list it.
+- **It exists exactly while the macro has a snapshot.** `syncMacroSnapshots` keeps that true: it gives every node the
+  modules its macro reaches now, and removes a node without a macro or without a snapshot. The undo records that hold
+  the macros run it after the change and before the "after" reading, so a module added, removed or grouped is in the
+  same undo step as what it did to the map.
+
+| Action | The snapshots |
+| --- | --- |
+| Save, load, undo | in the node's own JSON, `"snapshots"`, like a module's |
+| Copy, paste, duplicate, snippet | go along; `SnippetMacroSnapshots.cpp` gives every uuid in them its new one, so the copy moves its own modules. Copying modules without their macro leaves them behind |
+| Fold, unfold | no difference |
+| Ungroup, or a macro that loses its last member | gone; the modules keep the knobs they rested at |
+| Delete the macro | gone with it |
+| Module added | joins with its present knobs in every snapshot |
+| Module removed | leaves with the knobs it rested at; its values are forgotten |
+| Last snapshot deleted | use `removeMacroSnapshots`: cables and lanes on the ring go with the node |
+
+### One ring for every member, in any order
+
+Members render in any order and on several threads. So the ring is read once, before the graph renders:
+`MacroSnapshotLatch::play` runs in `renderPass` right after the automation, outer macro first, and writes each map's
+`MacroRing`. Members only read it. The modulation it adds is what the hidden node saw at its jacks in the previous
+block, so a cable on a macro's ring is one block late, by the same amount with any number of threads; a lane, a hand
+and MIDI are not late. The first block after `prepareToPlay` has no modulation yet.
+
+`linkMacroSnapshots` ties maps to members on the message thread, from the nodes alone, whenever the timeline is
+published. The latch goes over with the timeline's snapshot; a member's table through its own `LockFreeHandoff`. No
+new way across threads.
+
+### A hosted plugin as a member
+
+Two `HostedSnapshots` then share the one instance, the card's own and the share's. One moves the plugin at a time, and
+each takes the resting values of the other for the plugin's own. The macro's snapshots keep the same economy: only what
+differs, 512 parameters a plugin, `MacroSnapshots::leftOut()` for the rest. Loading another plugin into the card makes the
+macro forget the old one's values.
+
+### Limits
+
+- Notes do not move a macro's ring (`canPlayPerNote()` is false on its map).
+- A model's patch or a shared one may not carry a macro's snapshots: the node type is refused, and so is the key.
+
+### For the panel
+
+`macroSnapshotsNode(graph, macros, macroId)` finds the node, null while the macro has no snapshots, and
+`snapshotsOf(node->getProcessor())` is an ordinary `ModuleSnapshots`: list, selection, `keptOut`, ring and 3D work as on
+a module. `params()` is empty; a kept-out id is `MacroSnapshots::keptOutId(uuid, paramId)`. Inside one
+`recordGraphTimelineAndMacroChange`:
+
+- first snapshot: `addMacroSnapshotsNode`, then `capture` and `setList`;
+- last one deleted, or all: `removeMacroSnapshots`.
+
+`drivingMacro()` on a member's snapshots says which map moves it now.
+
+Tests: `Tests/Modules/Snapshots/MacroSnapshot*Tests.cpp` and `Tests/Plugin/Snapshots/HostedMacroSnapshotTests.cpp`.
+
 ## The resting value
 
 The live parameter moves with the ring, so on the message thread `getValue()` is not the setting. Three values exist:

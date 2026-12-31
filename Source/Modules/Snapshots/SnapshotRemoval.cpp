@@ -2,6 +2,7 @@
 
 #include "AudioEngine/ConnectionIndex.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 

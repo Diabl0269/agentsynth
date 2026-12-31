@@ -6,6 +6,7 @@
 #include "MacroSet.h"
 #include "Modules/AttenuverterModule.h"
 #include "Modules/PolyMidiModule.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/MacroGroupController/MacroNesting.h"
@@ -92,7 +93,8 @@ private:
     bool needsPlacing(const Graph::Node& node) const {
         auto* processor = node.getProcessor();
         return processor != nullptr && dynamic_cast<AttenuverterModule*>(processor) == nullptr &&
-               !editor_.isOutputDockNode(node.nodeID) && (int)node.properties.getWithDefault("x", -1) == -1;
+               !synth::isMacroSnapshotsNode(processor) && !editor_.isOutputDockNode(node.nodeID) &&
+               (int)node.properties.getWithDefault("x", -1) == -1;
     }
 
     bool isPending(NodeID id) const { return std::find(pending_.begin(), pending_.end(), id) != pending_.end(); }

@@ -60,22 +60,37 @@ public:
         snapshots. */
     void stateRestored();
     /** The snapshots were restored and the plugin's own state was left alone. */
-    void stateKept() { asStored_.reset(); }
+    void stateKept();
     /** Another plugin is coming: nothing of the last one may reach it. */
     void forgetPlugin();
     /** The parameter's own value was set without a notification. */
     void noteOwnValue(int parameterIndex, float value);
     /** Any thread: the plugin changed its program or its other state. */
-    void noteProgramChanged() noexcept { programChanged_.store(true, std::memory_order_release); }
-    void noteStateChanged() noexcept { stateChanged_.store(true, std::memory_order_release); }
+    void noteProgramChanged() noexcept;
+    void noteStateChanged() noexcept;
     HostedSnapshotBlend& blend() noexcept { return blend_; }
+
+    // -- the module as a macro's member (HostedSnapshotsShare.cpp) -----------------------------------------
+    /** Once, on the module's own: the half that `share`, its share of a macro's map, moves the plugin with. */
+    std::unique_ptr<HostedSnapshots> makeShare(ModuleSnapshots& share);
+    /** Follow the plugin's own values although no snapshot is in the list: a macro holds one that may need them. */
+    void setWatching(bool on);
+    /** The values a lone snapshot left to the plugin's own knobs, before something else moves those. */
+    void fillLone();
+    /** Whether `values` has every parameter a snapshot may hold; also true with no plugin to ask. */
+    bool holdsAll(const SnapshotIdValues& values);
+    /** What a project keeps of them: a lone snapshot leaves out what the plugin's own state says. */
+    SnapshotIdValues worthStoring(const SnapshotIdValues& values, bool alone) const;
 
     /** A copy of the plugin's state may stand for its present one while only the blend has moved since. */
     struct StateStamp {
         unsigned binding = 0, writes = 0, changes = 0;
     };
+    /** Counts what both halves of the module did, its own snapshots' and its macro's. */
     StateStamp stateStamp();
     bool isDriving() const noexcept { return instance_ != nullptr && numDriven_ > 0; }
+    /** The module's own snapshots or a macro's map. */
+    bool isAnyDriving() const noexcept { return isDriving() || (sibling() != nullptr && sibling()->isDriving()); }
     bool onlyBlendMovedSince(const StateStamp& stamp);
 
     /** Takes in what the plugin reported since the last time. Runs by itself 30 times a second while two snapshots or
@@ -85,6 +100,7 @@ public:
     static void setEchoWindowMs(int ms) noexcept { echoWindowMs_ = ms; }
 
 private:
+    friend class MacroSnapshots;
     friend class ModuleSnapshots;
 
     struct Param {
@@ -108,6 +124,8 @@ private:
 
     // -- ModuleSnapshots' share of its own calls
     void prepareList(List& list);
+    bool isSettled(bool ownerIsSame, bool moves, const juce::StringArray& keptOut, const ModuleSnapshots* leader);
+    void takeShare(List& list, bool moves, const juce::StringArray& keptOut, ModuleSnapshots* leader);
     void rememberResting();
     void publish();
     void forgetChoices();
@@ -121,6 +139,7 @@ private:
     std::atomic<bool>* laneStampFor(const juce::AudioProcessorParameter& param);
     void prepare(double sampleRate);
     void beginRestore(const juce::var& stored);
+    void beginRestore(const juce::StringArray& leftOut);
     juce::var valuesToVar(const ModuleSnapshot& snapshot) const;
     void leftOutToVar(juce::DynamicObject& root) const;
     static SnapshotIdValues valuesFromVar(const juce::var& v);
@@ -134,6 +153,13 @@ private:
     int indexOf(const juce::AudioProcessorParameter& param) const;
     float ownValue(int index) const;
     void place(int index, float value);
+    HostedSnapshots* shareHalf() const noexcept { return owner_.shareOf_ == nullptr ? sibling() : nullptr; }
+    HostedSnapshots* sibling() const noexcept { return sibling_.load(std::memory_order_acquire); }
+    void bindSelf(juce::AudioPluginInstance& instance);
+    void unbindSelf();
+    void stateRestoredSelf();
+    bool blends() const noexcept { return moves_ && owner_.isBlending(); }
+    bool siblingDrives(const juce::String& id) const { return sibling() != nullptr && sibling()->drives(id); }
     HostedSlot& slotFor(const juce::String& id);
     const HostedSlot* findSlot(const juce::String& id) const;
 
@@ -142,7 +168,7 @@ private:
     const std::vector<float>& restingValues() const;
     void fillOne(ModuleSnapshot& snapshot);
     void fillAndTrim(List& list);
-    std::vector<std::pair<juce::String, float>> storedValues(const ModuleSnapshot& snapshot,
+    std::vector<std::pair<juce::String, float>> storedValues(const SnapshotIdValues& values, bool alone,
                                                              juce::StringArray* overCap) const;
     void sendTable();
     void placeResting();
@@ -158,6 +184,10 @@ private:
 
     ModuleSnapshots& owner_;
     const ModSlotBase modSlotBase_;
+    std::atomic<HostedSnapshots*> sibling_{
+        nullptr};       // the module's own and its share know each other; never two drive a parameter
+    bool moves_ = true; // false on a share whose macro may not move the plugin
+    bool watching_ = false;
     HostedSnapshotBlend blend_{kMaxDriven};
     std::map<juce::String, std::unique_ptr<HostedSlot>> slots_; // never erased, see HostedSlot
 

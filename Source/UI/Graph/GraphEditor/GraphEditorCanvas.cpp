@@ -22,6 +22,7 @@
 #include "CanvasAccessibilityClip.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/AttenuverterModule.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Project/ViewDoc.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
@@ -217,7 +218,7 @@ void GraphEditor::updateComponents() {
         if (!processor)
             continue;
 
-        if (dynamic_cast<AttenuverterModule*>(processor) != nullptr)
+        if (dynamic_cast<AttenuverterModule*>(processor) != nullptr || synth::isMacroSnapshotsNode(processor))
             continue;
 
         const auto known = cardOf.find(processor);

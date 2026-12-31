@@ -4,6 +4,7 @@
 #include "AudioEngine.h"
 #include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/TrackWorkerRender.h"
+#include "MacroSnapshotLatch.h"
 #include "Mixer/MasterLoudness.h"
 #include "RealtimeScope.h"
 #include "Timeline/MidiRecorder.h"
@@ -332,6 +333,9 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // GraphEditor around to do so, so a headless render pass just fills a ring nobody reads.
     automationApplier_.applyBlock(automationBindings_.beginAudioBlock(), transport.getCurrentBlockInfo(),
                                   automationRecordState_.load(std::memory_order_acquire), &automationUiFeed_);
+
+    // The macros' snapshot rings, after the lanes that may move them and before anything renders with them.
+    macroSnapshots_.beginAudioBlock().play(buffer.getNumSamples());
 
     // Deliberately OUTSIDE the timeline flag: device input is not a timeline feature.
     // Point the playhead at this pass's slice of the captured input before the graph runs, and

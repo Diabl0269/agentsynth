@@ -99,6 +99,8 @@ ExpectedMidiFlags expectedFlagsFor(ModuleType type) {
     // from MacroMidiInlet/MacroMidiOutlet rather than one type with a "kind" flag.
     case ModuleType::MacroInlet:
     case ModuleType::MacroOutlet:
+    // The hidden node of a macro's snapshots: three CV jacks and nothing else.
+    case ModuleType::MacroSnapshots:
     // The mixer's strip and bus: audio in, audio out, no MIDI either way.
     case ModuleType::ChannelStrip:
     case ModuleType::Master:
@@ -171,6 +173,7 @@ TEST(ModuleMidiFlagsTest, EveryFactoryModuleMatchesItsExpectedMidiFlags) {
     requiredTypes.insert(ModuleType::MacroOutlet);
     requiredTypes.insert(ModuleType::MacroMidiInlet);
     requiredTypes.insert(ModuleType::MacroMidiOutlet);
+    requiredTypes.insert(ModuleType::MacroSnapshots);
     requiredTypes.insert(ModuleType::MidiCc);
     requiredTypes.insert(ModuleType::DrumSequencer);
 

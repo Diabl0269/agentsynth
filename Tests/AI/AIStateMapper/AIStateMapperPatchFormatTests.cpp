@@ -238,6 +238,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Macro MIDI In", "bypassed"},
         {"Macro MIDI Out", "bypassed"},
         {"Macro Out", "bypassed"},
+        // The hidden node of a macro's snapshots: the ring, and nothing that makes a sound.
+        {"Macro Snapshots", "bypassed, snap3D, snapX, snapY, snapZ"},
         {"Macros", "bypassed, macro1, macro10, macro10Bipolar, macro11, macro11Bipolar, macro12, "
                    "macro12Bipolar, macro13, macro13Bipolar, macro14, macro14Bipolar, macro15, "
                    "macro15Bipolar, macro16, macro16Bipolar, macro1Bipolar, macro2, macro2Bipolar, "
@@ -383,6 +385,8 @@ TEST(AIStateMapperTest, AuthorableModuleTypesGolden) {
     // signal type.
     EXPECT_FALSE(actual.contains("Macro MIDI In"));
     EXPECT_FALSE(actual.contains("Macro MIDI Out"));
+    // A macro's snapshots, for the same reason as snapshots on a node: app data, bound to a macro by uuid.
+    EXPECT_FALSE(actual.contains("Macro Snapshots"));
     // The mixer's strip and bus (docs/mixer/mixer.md#ai-authorability). "The AI can build a channel" is an
     // app-side action the model invokes, never a node it writes.
     EXPECT_FALSE(actual.contains("Channel Strip"));
@@ -417,6 +421,7 @@ TEST(AIStateMapperTest, UntrustedPatchRejectsInternalOnlyModuleTypes) {
     internalTypes.add("Macro Out");
     internalTypes.add("Macro MIDI In");
     internalTypes.add("Macro MIDI Out");
+    internalTypes.add("Macro Snapshots");
     internalTypes.add("Channel Strip");
     internalTypes.add("Master");
     internalTypes.add("Drum Sequencer");

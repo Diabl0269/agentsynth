@@ -1,5 +1,6 @@
 #include "SnapshotBlend.h"
 
+#include "MacroSnapshots.h"
 #include "Modules/Shapes/LockFreeHandoff.h"
 #include "Modules/Shapes/MorphShapes.h"
 #include "SnapshotHold.h"
@@ -133,8 +134,21 @@ void SnapshotBlend::prepare(double sampleRate) noexcept {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
     for (auto& slot : slots_)
         slot.forget();
+    for (auto& moved : modulation_) // a macro's ring reads it before the first block: every render starts alike
+        moved.store(0.0f, std::memory_order_relaxed);
     if (voices_ != nullptr)
         voices_->prepare(sampleRate_);
+}
+
+std::array<float, 3> SnapshotBlend::ownRing(const std::array<float, 3>& cv) noexcept {
+    const juce::AudioParameterFloat* axes[] = {controls_.x, controls_.y, controls_.z};
+    std::array<float, 3> ring{};
+    for (size_t a = 0; a < ring.size(); ++a) {
+        const float moved = std::isfinite(cv[a]) ? cv[a] : 0.0f;
+        ring[a] = clampUnit(axes[a]->get() + moved);
+        modulation_[a].store(moved, std::memory_order_relaxed);
+    }
+    return ring;
 }
 
 void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples,
@@ -151,14 +165,9 @@ void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples,
         return;
     }
 
-    const juce::AudioParameterFloat* axes[] = {controls_.x, controls_.y, controls_.z};
-    std::array<float, 3> ring{};
-    for (size_t a = 0; a < ring.size(); ++a) {
-        const float moved = std::isfinite(cv[a]) ? cv[a] : 0.0f;
-        ring[a] = clampUnit(axes[a]->get() + moved);
-        modulation_[a].store(moved, std::memory_order_relaxed);
-    }
-    const bool threeD = controls_.threeD->get();
+    const auto* shared = table->ring.get();
+    const auto ring = shared != nullptr ? shared->at() : ownRing(cv);
+    const bool threeD = shared != nullptr ? shared->threeD() : controls_.threeD->get();
     if (adopted || ring != lastRing_ || threeD != lastThreeD_)
         blendSnapshots(*table, ring, threeD, targets_.data());
     lastRing_ = ring;

@@ -1,5 +1,6 @@
 #include "HostedSnapshotBlend.h"
 
+#include "MacroSnapshots.h"
 #include "Modules/Shapes/LockFreeHandoff.h"
 #include "SnapshotHold.h"
 #include <algorithm>
@@ -30,9 +31,10 @@ void HostedSnapshotBlend::prepare(double sampleRate) noexcept {
 
 // A parameter that left the blend gets the message thread's value, unless something else has moved it since: this
 // thread may have written one more blend after the message thread put the resting value back.
-void HostedSnapshotBlend::adoptTable(juce::AudioPluginInstance& instance, const HostedSnapshotTable& table,
+bool HostedSnapshotBlend::adoptTable(juce::AudioPluginInstance& instance, const HostedSnapshotTable& table,
                                      std::span<const ModSlot> modSlots) noexcept {
     ++epoch_;
+    bool wrote = false;
     const auto count = table.core.count() > 0 ? table.params.size() : 0;
     for (size_t p = 0; p < count; ++p)
         if (table.core.keptOut[p] == 0)
@@ -49,35 +51,48 @@ void HostedSnapshotBlend::adoptTable(juce::AudioPluginInstance& instance, const 
             continue;
         const float noted = slot->noted.load(std::memory_order_relaxed);
         if (slot->writtenTo == nullptr) {
-            if (params[index]->getValue() == slot->readBack && slot->lastWritten != noted)
+            if (params[index]->getValue() == slot->readBack && slot->lastWritten != noted) {
                 params[index]->setValue(noted);
+                wrote = true;
+            }
             continue;
         }
         for (const auto& mod : modSlots)
-            if (mod.param == index && mod.base == slot->writtenTo && mod.base->load() == slot->lastWritten)
+            if (mod.param == index && mod.base == slot->writtenTo && mod.base->load() == slot->lastWritten) {
                 mod.base->store(noted, std::memory_order_relaxed);
+                wrote = true;
+            }
     }
     numPlaying_ = 0;
     for (size_t p = 0; p < count; ++p)
         if (table.core.keptOut[p] == 0)
             playing_[(size_t)numPlaying_++] = {table.slots[p], table.params[p]};
     playingBinding_ = table.binding;
+    return wrote;
+}
+
+bool HostedSnapshotBlend::adopt(juce::AudioPluginInstance& instance, std::span<const ModSlot> modSlots) noexcept {
+    if (!isActive() || !handoff_->adopt())
+        return false;
+    adopted_ = true;
+    const auto* table = handoff_->current();
+    return table != nullptr && adoptTable(instance, *table, modSlots);
 }
 
 // `instance` is the one this block renders; a table made for another is skipped, so an index never reaches a plugin it
 // was not looked up in. The retired instance outlives the block that loaded it, so its address is not reused meanwhile.
-void HostedSnapshotBlend::process(juce::AudioPluginInstance& instance, const std::array<float, 3>& ring, bool threeD,
+void HostedSnapshotBlend::process(juce::AudioPluginInstance& instance, std::array<float, 3> ring, bool threeD,
                                   int numSamples, std::span<ModSlot> modSlots) noexcept {
     if (!isActive())
         return;
-    const bool adopted = handoff_->adopt();
+    const bool adopted = std::exchange(adopted_, false);
     const auto* table = handoff_->current();
-    if (table == nullptr)
+    if (table == nullptr || table->instance != &instance || table->core.count() == 0)
         return;
-    if (adopted)
-        adoptTable(instance, *table, modSlots);
-    if (table->instance != &instance || table->core.count() == 0)
-        return;
+    if (const auto* shared = table->core.ring.get()) {
+        ring = shared->at();
+        threeD = shared->threeD();
+    }
 
     if (adopted || ring != lastRing_ || threeD != lastThreeD_)
         blendSnapshots(table->core, ring, threeD, targets_.data());

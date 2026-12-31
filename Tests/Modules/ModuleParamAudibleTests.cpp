@@ -51,6 +51,9 @@ struct Variant {
 const std::map<std::string, std::string> kSilentByDesign = {
     {"Drum Kit/clipDensity", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
     {"Drum Kit/clipVariation", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
+    {"Macro Snapshots/snapX", "moves the modules of its macro and makes no sound; heard in MacroSnapshotGateTests"},
+    {"Macro Snapshots/snapY", "moves the modules of its macro and makes no sound; heard in MacroSnapshotGateTests"},
+    {"Macro Snapshots/snapZ", "moves the modules of its macro and makes no sound; heard in MacroSnapshotGateTests"},
 };
 
 /** A host that is playing, so tempo-synced modules run. */

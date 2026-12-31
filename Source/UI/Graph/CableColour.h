@@ -201,6 +201,7 @@ inline ModuleCategory categoryFor(ModuleType t) noexcept {
     case ModuleType::MacroOutlet:
     case ModuleType::MacroMidiInlet:
     case ModuleType::MacroMidiOutlet:
+    case ModuleType::MacroSnapshots: // never drawn
     // The mixer's strip and bus: level, balance and a sum — plumbing with a fader, no DSP role a
     // category colour would say anything about.
     case ModuleType::ChannelStrip:

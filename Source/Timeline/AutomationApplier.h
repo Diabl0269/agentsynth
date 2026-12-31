@@ -44,6 +44,7 @@ struct AutomationBindingTable {
         // a real binding.
         juce::AudioProcessorParameter* hostedParam = nullptr;
         std::atomic<bool>* ownedByLane = nullptr; // set each block; null when no snapshots could drive the parameter
+        std::atomic<bool>* ownedByLaneInMacro = nullptr; // the same for the snapshots of a macro the node is in
         // The node's id, captured alongside `node` at build time rather than re-read from
         // `node->nodeID` at push time — this is the identity the UI feed's events carry.
         juce::AudioProcessorGraph::NodeID nodeID;

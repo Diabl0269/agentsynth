@@ -12,6 +12,7 @@
 #include "AudioEngine/TrackWorkerRender.h"
 #include "DeviceInputEnable.h"
 #include "DeviceStateInputs.h"
+#include "MacroSnapshotLatch.h"
 #include "Mixer/MasterLoudness.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/AudioInputModule.h"
@@ -312,6 +313,7 @@ void AudioEngine::shutdown() {
     // destructor would keep the just-cleared graph's processors alive for no reason.
     timelineSnapshots.reclaimAllUnsafe();
     automationBindings_.reclaimAllUnsafe();
+    macroSnapshots_.reclaimAllUnsafe();
     // Same precondition and same place: nothing can render any more, so the streamer's
     // prefetch thread can be stopped and every open reader closed.
     clipStreamer_.releaseAll();

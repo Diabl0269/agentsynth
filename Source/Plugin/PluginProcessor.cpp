@@ -223,6 +223,7 @@ void AgentSynthAudioProcessor::setStateInformation(const void* data, int sizeInB
     // mixer's soloed strips itself — a restored session's solo flags live in the strips' extra
     // state (docs/mixer/mixer.md#solo-is-a-render-time-gate), and a stale count would leave the mix stuck (un)gated.
     engine.refreshSoloGate();
+    engine.refreshMacroSnapshots();
     engine.refreshSidechainKeys();
     engine.refreshNormalling();
     engine.refreshMidiWiring();

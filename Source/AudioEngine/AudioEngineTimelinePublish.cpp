@@ -9,6 +9,7 @@
 #include "AudioEngine/SidechainConnections.h"
 #include "AudioEngine/StereoDownMix.h"
 #include "AudioEngine/TimelineAudition.h"
+#include "MacroSnapshotLatch.h"
 #include "Mixer/SoloAudibleSet.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
@@ -32,6 +33,7 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
     // makes it the one place the mixer's soloed-strip count can be kept honest: a deleted, replaced or undone soloed
     // strip must never leave the whole mix gated silent.
     refreshSoloGate();
+    refreshMacroSnapshots(); // before the lanes are bound: a member's share of its macro's map has lane stamps too
     refreshSidechainKeys();
     refreshNormalling();
     refreshMidiWiring();
@@ -99,8 +101,11 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
             binding.hostedParam = resolved.hostedParam;
             const juce::AudioProcessorParameter* const written =
                 resolved.rangedParam != nullptr ? resolved.rangedParam : resolved.hostedParam;
-            if (auto* snapshots = synth::snapshotsOf(found->second->getProcessor()); snapshots != nullptr)
+            if (auto* snapshots = synth::snapshotsOf(found->second->getProcessor()); snapshots != nullptr) {
                 binding.ownedByLane = snapshots->laneStampFor(*written);
+                if (auto* share = snapshots->share())
+                    binding.ownedByLaneInMacro = share->laneStampFor(*written);
+            }
             binding.nodeID = found->second->nodeID; // identity for the UI feed's events
             table->bindings.push_back(std::move(binding));
         }
@@ -197,6 +202,16 @@ void AudioEngine::refreshSoloGate() {
 // replacements that reach publishTimeline, and from changeListenerCallback for every other topology
 // change (a plain cable drag or unplug never reaches publishTimeline).
 void AudioEngine::refreshSidechainKeys() { synth::publishSidechainConnections(mainProcessorGraph); }
+
+// Runs where refreshSoloGate() does. A project without a macro that has snapshots publishes nothing after the first
+// time.
+void AudioEngine::refreshMacroSnapshots() {
+    auto latch = synth::linkMacroSnapshots(mainProcessorGraph);
+    if (latch->maps.empty() && !hasMacroSnapshots_)
+        return;
+    hasMacroSnapshots_ = !latch->maps.empty();
+    macroSnapshots_.publish(std::move(latch));
+}
 
 // Runs at the same three call sites as refreshNormalling() (publishTimeline, the plugin's setStateInformation, and
 // the graph's own change broadcast) because a plain canvas cable drag reaches neither of the first two. Opening a

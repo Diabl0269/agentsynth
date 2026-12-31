@@ -53,6 +53,7 @@ const std::map<ModuleType, Row>& standings() {
         {ModuleType::Mallet, {later, sound}},
         {ModuleType::MultibandCompressor, {later, sound}},
         {ModuleType::HostedPlugin, {in, ""}},
+        {ModuleType::MacroSnapshots, {in, ""}},
         {ModuleType::Attenuverter, {never, "one cable's amount, not a module on the canvas"}},
         {ModuleType::MacroControl, {never, "a bank of knobs that drives other modules"}},
         {ModuleType::MacroInlet, {never, "a macro's jack"}},
@@ -77,11 +78,11 @@ const std::map<ModuleType, Row>& standings() {
 }
 
 const std::map<juce::String, std::array<int, 3>> kPinnedChannels{
-    {"Noise", {10, 11, 12}},      {"Distortion", {6, 7, 8}},      {"Delay", {7, 8, 9}},
-    {"Chorus", {9, 10, 11}},      {"Phaser", {9, 10, 11}},        {"Flanger", {9, 10, 11}},
-    {"Filter", {39, 40, 41}},     {"Oscillator", {31, 32, 33}},   {"Wavetable", {33, 34, 35}},
-    {"VCA", {25, 26, 27}},        {"ADSR", {16, 17, 18}},         {"Amp Env", {16, 17, 18}},
-    {"Filter Env", {16, 17, 18}}, {"Hosted Plugin", {64, 65, 66}}};
+    {"Noise", {10, 11, 12}},      {"Distortion", {6, 7, 8}},       {"Delay", {7, 8, 9}},
+    {"Chorus", {9, 10, 11}},      {"Phaser", {9, 10, 11}},         {"Flanger", {9, 10, 11}},
+    {"Filter", {39, 40, 41}},     {"Oscillator", {31, 32, 33}},    {"Wavetable", {33, 34, 35}},
+    {"VCA", {25, 26, 27}},        {"ADSR", {16, 17, 18}},          {"Amp Env", {16, 17, 18}},
+    {"Filter Env", {16, 17, 18}}, {"Hosted Plugin", {64, 65, 66}}, {"Macro Snapshots", {0, 1, 2}}};
 
 // The first of the eight Pitch channels a module has only for its snapshots.
 const std::map<juce::String, int> kPinnedPitch{

@@ -3,6 +3,7 @@
 #include "AI/KnowledgeProjectDoc.h"
 #include "Branding.h"
 #include "MacroPortRepair.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Project/ModuleFileRefs.h"
 #include "Project/SafeFileWrite.h"
 #include "Timeline/TimelineReconciler.h"
@@ -406,6 +407,7 @@ ProjectLoadResult ProjectBundle::loadFromFile(const juce::File& projectFile, juc
     }
     // A port module no macro lists (an older save can hold one) goes back to the one macro its cables meet.
     adoptStrayMacroPorts(graph, macros);
+    syncMacroSnapshots(graph, macros); // a macro that lost a module, or a hidden node its macro
 
     if (outMixerView != nullptr) {
         MixerViewDoc localView;

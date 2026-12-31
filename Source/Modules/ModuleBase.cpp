@@ -2,6 +2,7 @@
 
 #include "AudioEngine/CableProbe.h"
 #include "AudioEngine/RealtimeScope.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "RenderShortcuts.h"
 

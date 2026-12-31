@@ -3,6 +3,7 @@
 
 #include "AppUndoManager.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include "Modules/Shapes/MorphShapes.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include <algorithm>

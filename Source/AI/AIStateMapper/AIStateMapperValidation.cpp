@@ -9,6 +9,7 @@
 
 #include "AIStateMapperInternal.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 
 #include <array>
 #include <cmath>
@@ -116,7 +117,7 @@ PatchValidationResult checkReservedKeysNotAllowed(const juce::DynamicObject* roo
 // `liveNodesById` — apply processes "remove" first, so re-using such an id creates a genuinely new
 // node and aliases nothing.
 void collectMergeTargets(const juce::AudioProcessorGraph& graph, const juce::Array<juce::var>* removeList,
-                         const PatchIdScope* scope, std::set<juce::uint32>& knownIds,
+                         const PatchIdScope* scope, bool trusted, std::set<juce::uint32>& knownIds,
                          std::map<juce::uint32, juce::AudioProcessor*>& liveNodesById) {
     std::set<juce::uint32> removedIds;
     if (removeList) {
@@ -131,8 +132,9 @@ void collectMergeTargets(const juce::AudioProcessorGraph& graph, const juce::Arr
         }
     }
 
+    const auto unseen = trusted ? std::set<juce::AudioProcessorGraph::NodeID>() : macroSnapshotWiring(graph);
     for (auto* node : graph.getNodes()) {
-        if (detail::scopeHidesNode(scope, node->nodeID))
+        if (detail::scopeHidesNode(scope, node->nodeID) || unseen.count(node->nodeID) != 0)
             continue;
         knownIds.insert(node->nodeID.uid);
         if (removedIds.count(node->nodeID.uid) == 0)
@@ -604,7 +606,7 @@ PatchValidationResult AIStateMapper::validatePatch(const juce::var& json, const 
     std::set<juce::uint32> knownIds;
     std::map<juce::uint32, juce::AudioProcessor*> liveNodesById;
     if (!clearExisting)
-        collectMergeTargets(graph, removeList, scope, knownIds, liveNodesById);
+        collectMergeTargets(graph, removeList, scope, allowInternalModuleTypes, knownIds, liveNodesById);
 
     std::set<juce::uint32> patchNodeIds;
     if (nodesList) {

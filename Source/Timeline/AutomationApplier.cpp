@@ -131,8 +131,9 @@ void AutomationApplier::applyBlock(const AutomationBindingTable& table, const Bl
         // suspended, never written: Read does not capture. When the hand lets go the lane eases back
         // from where the hand left the value over kReleaseGlideSec, so neither the take-over nor the
         // hand-back jumps.
-        if (binding.ownedByLane != nullptr)
-            binding.ownedByLane->store(true, std::memory_order_relaxed);
+        for (auto* stamp : {binding.ownedByLane, binding.ownedByLaneInMacro})
+            if (stamp != nullptr)
+                stamp->store(true, std::memory_order_relaxed);
         if (hands != nullptr && recordState->claims.isClaimed(liveParam)) {
             holdHand(*hands, liveParam);
             continue;

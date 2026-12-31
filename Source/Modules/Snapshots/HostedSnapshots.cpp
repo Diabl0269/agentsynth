@@ -72,6 +72,9 @@ int HostedSnapshots::indexOf(const juce::AudioProcessorParameter& param) const {
 }
 
 float HostedSnapshots::ownValue(int index) const {
+    if (const auto* other = sibling())
+        if (const auto resting = other->restingValue(params_[(size_t)index].id))
+            return *resting;
     if (instance_ != nullptr)
         if (const auto* base = modSlotBase_(index))
             if (const float value = base->load(std::memory_order_relaxed); value >= 0.0f)
@@ -89,7 +92,7 @@ void HostedSnapshots::place(int index, float value) {
         base->store(value, std::memory_order_relaxed);
         return;
     }
-    const ModuleSnapshots::ScopedRestore restore(&owner_);
+    const ModuleSnapshots::ScopedRestore restore(&owner_.own());
     p.live->setValueNotifyingHost(value);
 }
 
@@ -105,15 +108,17 @@ const HostedSlot* HostedSnapshots::findSlot(const juce::String& id) const {
     return found != slots_.end() ? found->second.get() : nullptr;
 }
 
-void HostedSnapshots::bind(juce::AudioPluginInstance& instance) {
-    unbind();
+void HostedSnapshots::bindSelf(juce::AudioPluginInstance& instance) {
+    unbindSelf();
     instance_ = &instance;
     ++binding_;
     asStored_.reset();
     params_.clear();
-    if (owner_.list_.empty() && owed_.empty())
+    if (owner_.list_.empty() && owed_.empty() && !watching_)
         return;
     readParameters();
+    if (watching_)
+        listen(true);
     if (!owner_.list_.empty()) {
         listen(true);
         auto list = owner_.list_;
@@ -130,7 +135,7 @@ void HostedSnapshots::bind(juce::AudioPluginInstance& instance) {
 }
 
 // The parameters' last values stay, so a snapshot can still be taken and saved while the plugin sleeps.
-void HostedSnapshots::unbind() {
+void HostedSnapshots::unbindSelf() {
     if (instance_ == nullptr)
         return;
     collectEdits();
@@ -163,6 +168,8 @@ void HostedSnapshots::forgetPlugin() {
 void HostedSnapshots::noteOwnValue(int parameterIndex, float value) {
     if (parameterIndex >= 0 && parameterIndex < (int)ownValue_.size())
         ownValue_[(size_t)parameterIndex] = value;
+    if (auto* share = shareHalf())
+        share->noteOwnValue(parameterIndex, value);
 }
 
 //==============================================================================
@@ -250,8 +257,10 @@ SnapshotIdValues HostedSnapshots::capture() {
     collectEdits();
     SnapshotIdValues out;
     for (size_t i = 0; i < params_.size(); ++i)
-        if (const auto& p = params_[i]; p.stored)
-            out.set(p.id, shownValue(p.id).value_or(ownValue((int)i)));
+        if (const auto& p = params_[i]; p.stored) {
+            const auto shown = siblingDrives(p.id) ? sibling()->shownValue(p.id) : shownValue(p.id);
+            out.set(p.id, shown.value_or(ownValue((int)i)));
+        }
     for (const auto& id : ids_)
         if (const auto resting = restingValue(id); resting.has_value() && out.find(id) == nullptr)
             out.set(id, *resting);
@@ -372,7 +381,7 @@ void HostedSnapshots::publish() {
 
     const auto& list = owner_.list_;
     std::set<juce::String> ids;
-    if (owner_.isBlending())
+    if (blends())
         for (const auto& s : list)
             for (const auto& [id, value] : s.plugin.all())
                 ids.insert(id);
@@ -405,6 +414,8 @@ void HostedSnapshots::publish() {
             leaving.emplace_back(id, value);
             slotFor(id).noteValue(value);
         }
+    if (!leaving.empty())
+        ++changes_;
     if (instance_ != nullptr)
         for (const auto& p : params_) {
             if (drives(p.id))
@@ -420,12 +431,12 @@ void HostedSnapshots::publish() {
             owed_[id] = value;
     }
 
-    const bool watching = instance_ != nullptr && owner_.isBlending();
-    if (watching && !isTimerRunning())
+    const bool collects = instance_ != nullptr && blends();
+    if (collects && !isTimerRunning())
         startTimerHz(kCollectHz);
-    else if (!watching)
+    else if (!collects)
         stopTimer();
-    if (list.empty() && listening_)
+    if (list.empty() && listening_ && !watching_)
         listen(false);
 }
 
@@ -438,6 +449,7 @@ void HostedSnapshots::sendTable() {
     table->binding = binding_;
     if (any) {
         table->core = core_;
+        table->core.ring = owner_.macroRing();
         for (size_t p = 0; p < ids_.size(); ++p) {
             const int index = indexOf(ids_[p]);
             table->slots.push_back(&slotFor(ids_[p]));
@@ -521,11 +533,10 @@ void HostedSnapshots::forgetChoices() {
 
 // Two snapshots or more hold only what differs already. A lone one is written as what differs from the plugin's own
 // values, which the plugin's own state keeps.
-std::vector<std::pair<juce::String, float>> HostedSnapshots::storedValues(const ModuleSnapshot& snapshot,
+std::vector<std::pair<juce::String, float>> HostedSnapshots::storedValues(const SnapshotIdValues& values, bool alone,
                                                                           juce::StringArray* overCap) const {
     std::vector<std::pair<juce::String, float>> out;
-    const bool alone = owner_.list_.size() == 1;
-    for (const auto& [id, value] : snapshot.plugin.all()) {
+    for (const auto& [id, value] : values.all()) {
         if (const int index = indexOf(id); alone && index >= 0 && ownValue(index) == value)
             continue;
         if ((int)out.size() < kMaxDriven)
@@ -538,7 +549,7 @@ std::vector<std::pair<juce::String, float>> HostedSnapshots::storedValues(const 
 
 juce::var HostedSnapshots::valuesToVar(const ModuleSnapshot& snapshot) const {
     auto* values = new juce::DynamicObject();
-    for (const auto& [id, value] : storedValues(snapshot, nullptr))
+    for (const auto& [id, value] : storedValues(snapshot.plugin, owner_.list_.size() == 1, nullptr))
         values->setProperty(id, (double)value);
     return juce::var(values);
 }
@@ -555,7 +566,7 @@ SnapshotIdValues HostedSnapshots::valuesFromVar(const juce::var& v) {
 void HostedSnapshots::leftOutToVar(juce::DynamicObject& root) const {
     auto names = leftOut();
     if (owner_.list_.size() == 1)
-        storedValues(owner_.list_[0], &names);
+        storedValues(owner_.list_[0].plugin, true, &names);
     names.removeDuplicates(false);
     if (names.isEmpty())
         return;
@@ -567,18 +578,23 @@ void HostedSnapshots::leftOutToVar(juce::DynamicObject& root) const {
 }
 
 void HostedSnapshots::beginRestore(const juce::var& stored) {
-    collectEdits();
-    restoring_ = true;
-    leftOut_.clear();
+    juce::StringArray names;
     if (const auto* ids = stored.getProperty(kLeftOutKey, {}).getArray())
         for (int i = 0; i < juce::jmin(kMaxLeftOutStored, ids->size()); ++i)
-            if (const auto id = (*ids)[i].toString(); id.isNotEmpty())
-                leftOut_.insert(id);
+            names.add((*ids)[i].toString());
+    beginRestore(names);
+}
+
+void HostedSnapshots::beginRestore(const juce::StringArray& leftOut) {
+    collectEdits();
+    restoring_ = true;
+    leftOut_ = {leftOut.begin(), leftOut.end()};
+    leftOut_.erase(juce::String());
 }
 
 // The step that is undone or redone holds the plugin's state as well, so its snapshots are taken as they were stored.
-void HostedSnapshots::stateRestored() {
-    const ModuleSnapshots::ScopedRestore restore(&owner_);
+void HostedSnapshots::stateRestoredSelf() {
+    const ModuleSnapshots::ScopedRestore restore(&owner_.own());
     if (listening_)
         readValues();
     for (size_t i = 0; listening_ && i < params_.size(); ++i)
@@ -592,8 +608,10 @@ void HostedSnapshots::stateRestored() {
         exact_ = true;
         if (list.size() == 1)
             sparse_ = true;
-        owner_.setList(std::move(list));
+        owner_.takeHostedList(std::move(list));
         exact_ = false;
+    } else if (owner_.shareOf_ != nullptr) {
+        windowEdits_.clear(); // the macro's node is restored after this one, and its list is the one stored beside it
     }
     dropHolds();
     placeResting();
@@ -601,12 +619,18 @@ void HostedSnapshots::stateRestored() {
 
 HostedSnapshots::StateStamp HostedSnapshots::stateStamp() {
     collectEdits();
-    return {binding_, blend_.writes(), changes_};
+    StateStamp stamp{binding_, blend_.writes(), changes_};
+    if (auto* other = sibling()) {
+        other->collectEdits();
+        stamp.writes += other->blend_.writes();
+        stamp.changes += other->changes_;
+    }
+    return stamp;
 }
 
 bool HostedSnapshots::onlyBlendMovedSince(const StateStamp& stamp) {
-    collectEdits();
-    return isDriving() && stamp.binding == binding_ && stamp.changes == changes_ && stamp.writes != blend_.writes();
+    const auto now = stateStamp();
+    return isAnyDriving() && stamp.binding == now.binding && stamp.changes == now.changes && stamp.writes != now.writes;
 }
 
 } // namespace synth

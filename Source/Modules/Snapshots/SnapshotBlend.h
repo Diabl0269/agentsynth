@@ -13,6 +13,7 @@ namespace synth {
 template <class Table>
 class LockFreeHandoff; // Modules/Shapes/LockFreeHandoff.h; not included, this header is wide
 class SnapshotVoices;  // SnapshotVoices.h
+class MacroRing;       // MacroSnapshots.h
 struct MorphPerNote;   // Modules/Shapes/MorphPerNote.h
 
 /** What the audio thread reads of a module's snapshots. Immutable once published. */
@@ -25,6 +26,7 @@ struct SnapshotTable {
     std::vector<int> ids;      // per snapshot: ModuleSnapshot::id, so a held note finds its own again
     std::vector<int> orderByX; // snapshot indices, left to right
     std::shared_ptr<const MorphPerNote> perNote; // null as Off
+    std::shared_ptr<const MacroRing> ring;       // of the macro whose map this is a share of; null: the module's own
     int count() const noexcept { return (int)xs.size(); }
 };
 
@@ -48,7 +50,8 @@ public:
     static constexpr double kReleaseGlideSec = 0.3;
     static constexpr double kMinHandHoldSec = 0.12;
 
-    /** The map controls; `cv` is what the Snap jacks add to them this block. */
+    /** The map controls, null for a share of a macro's map (SnapshotTable::ring); `cv` is what the Snap jacks add to
+     * them this block. */
     struct Controls {
         juce::AudioParameterFloat* x = nullptr;
         juce::AudioParameterFloat* y = nullptr;
@@ -77,13 +80,16 @@ public:
     /** The ring where its parameters are now, moved by the modulation of the last block: a ring set by hand reads back
      *  at once, also while no audio runs. */
     std::array<float, 3> currentRing() const noexcept;
+    /** Audio thread: where the ring was in the last block played. */
+    const std::array<float, 3>& playedRing() const noexcept { return lastRing_; }
+    bool playedThreeD() const noexcept { return lastThreeD_; }
     /** The parameters jump to the blend instead of finishing a wait or a glide: a restore just moved them. */
     void dropHolds() noexcept { dropHolds_.store(true, std::memory_order_release); }
     /** How long a released knob keeps its value before it glides back; every module shares it. */
     static void setHandWaitSeconds(double seconds) noexcept;
     static double getHandWaitSeconds() noexcept { return handWaitSec_.load(std::memory_order_relaxed); }
 
-    /** Not while the audio thread runs: forgets holds and glides. */
+    /** Not while the audio thread runs: forgets holds, glides and what the Snap jacks last added. */
     void prepare(double sampleRate) noexcept;
 
     // -- audio thread --------------------------------------------------------------------------------------
@@ -123,6 +129,7 @@ private:
         bool stepped = false;
     };
 
+    std::array<float, 3> ownRing(const std::array<float, 3>& cv) noexcept;
     void retire(const SnapshotTable& table) noexcept;
     void play(int index, double blockSec, SnapshotVoices* voices) noexcept;
 

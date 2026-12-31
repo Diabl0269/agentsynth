@@ -32,21 +32,33 @@ HostedSnapshots* HostedPluginModule::hostedSnapshots() const noexcept {
 // Like the card layout and the slots, snapshots belong to the plugin they were made for.
 void HostedPluginModule::clearSnapshots() {
     getSnapshots()->setList({});
+    getSnapshots()->forgetPluginInMacros();
     hostedSnapshots()->forgetPlugin();
 }
 
 // Before the mute and bypass branches, so the blend, its glides and a held value go on as on every other module.
 void HostedPluginModule::playHostedSnapshots(juce::AudioPluginInstance& instance, int numSamples) noexcept {
     modSlotDriven_.fill(false);
-    auto& blend = hostedSnapshots()->blend();
-    if (!blend.isActive())
+    auto& snapshots = *getSnapshots();
+    auto& blend = snapshots.hosted()->blend();
+    auto* share = snapshots.share();
+    auto* macroBlend = share != nullptr ? &share->hosted()->blend() : nullptr;
+    if (!blend.isActive() && (macroBlend == nullptr || !macroBlend->isActive()))
         return;
     std::array<HostedSnapshotBlend::ModSlot, kMaxModSlots> slots;
     for (size_t k = 0; k < slots.size(); ++k) {
         slots[k].param = modSlotParamIndex_[k].load(std::memory_order_acquire);
         slots[k].base = &modSlotBase_[k];
     }
-    const auto& snapshots = *getSnapshots();
+    // Only one of them moves the plugin; what the other lets go of may be what this one has just taken.
+    const bool ownLetGo = blend.adopt(instance, slots);
+    if (macroBlend != nullptr) {
+        if (macroBlend->adopt(instance, slots))
+            blend.lookAgain();
+        if (ownLetGo)
+            macroBlend->lookAgain();
+        macroBlend->process(instance, {}, false, numSamples, slots);
+    }
     blend.process(instance, snapshots.currentRing(), snapshots.is3D(), numSamples, slots);
     for (size_t k = 0; k < slots.size(); ++k)
         modSlotDriven_[k] = slots[k].driven;
@@ -61,8 +73,12 @@ void HostedPluginModule::notePluginChanged(bool programChanged) noexcept {
 
 // What the slot's parameter rests at: the snapshots move the base itself while they drive it.
 float HostedPluginModule::modSlotResting(int slot) const {
-    if (const auto resting = hostedSnapshots()->restingValue(modSlotParamIds_[(size_t)slot]))
+    const auto& id = modSlotParamIds_[(size_t)slot];
+    if (const auto resting = hostedSnapshots()->restingValue(id))
         return *resting;
+    if (const auto* share = getSnapshots()->share(); share != nullptr)
+        if (const auto resting = share->hosted()->restingValue(id))
+            return *resting;
     return modSlotBase_[(size_t)slot].load(std::memory_order_relaxed);
 }
 
@@ -77,7 +93,7 @@ juce::String HostedPluginModule::encodedPluginState(juce::AudioPluginInstance& i
     };
     auto* snapshots = hostedSnapshots();
     const auto* capture = PluginStateCapture::current();
-    if (capture == nullptr || !snapshots->isDriving())
+    if (capture == nullptr || !snapshots->isAnyDriving())
         return read();
     if (heldState_ != nullptr) {
         if (heldState_->capture == capture->serial)

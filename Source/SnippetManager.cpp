@@ -6,8 +6,10 @@
 #include "Modules/AudioInputModule.h"
 #include "Modules/CardLayout.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Project/SafeFileWrite.h"
+#include "SnippetManager/SnippetMacroSnapshots.h"
 #include "SnippetManager/SnippetManagerInternal.h"
 #include "UserSettings.h"
 #include <algorithm>
@@ -37,7 +39,7 @@ bool isSnippetEligible(juce::AudioProcessor* processor) {
     // node into any patch it lands in.
     if (dynamic_cast<AudioInputModule*>(processor) != nullptr)
         return false;
-    if (dynamic_cast<AttenuverterModule*>(processor) != nullptr)
+    if (dynamic_cast<AttenuverterModule*>(processor) != nullptr || isMacroSnapshotsNode(processor))
         return false;
     return true;
 }
@@ -208,12 +210,7 @@ static void captureMacros(juce::DynamicObject& root, juce::AudioProcessorGraph& 
         return;
 
     // uuid -> original node id, so a macro's uuid-keyed membership can be tested against `keep`.
-    std::map<juce::String, int> idForUuid;
-    for (auto* node : graph.getNodes()) {
-        const juce::String uuid = node->properties["uuid"].toString();
-        if (uuid.isNotEmpty() && keep.count((int)node->nodeID.uid) > 0)
-            idForUuid[uuid] = (int)node->nodeID.uid;
-    }
+    auto idForUuid = snippet_detail::snippetIdsByUuid(graph, keep);
 
     std::vector<const Macro*> captured;
     std::map<juce::String, int> indexForMacroId;
@@ -271,6 +268,8 @@ static void captureMacros(juce::DynamicObject& root, juce::AudioProcessorGraph& 
         m->setProperty("ports", portArr);
         if (macro.face)
             m->setProperty("face", macroFaceToSnippet(*macro.face, idForUuid));
+        if (const auto it = idForUuid.find(macro.snapshotNode); it != idForUuid.end())
+            m->setProperty("snapshotNode", it->second);
 
         macrosArr.add(juce::var(m.get()));
     }
@@ -364,6 +363,8 @@ static void remapMacros(juce::DynamicObject& root, const juce::DynamicObject* sr
         if (macroObj->hasProperty("face"))
             if (auto face = remapSnippetMacroFace(macroObj->getProperty("face"), idMap); !face.isVoid())
                 m->setProperty("face", face);
+        if (const auto it = idMap.find(intProperty(macroObj, "snapshotNode", -1)); it != idMap.end())
+            m->setProperty("snapshotNode", it->second);
 
         macrosArr.add(juce::var(m.get()));
     }
@@ -382,6 +383,7 @@ juce::var SnippetManager::extractSnippet(juce::AudioProcessorGraph& graph, const
         if (isSnippetEligible(node->getProcessor()))
             keep.insert((int)id.uid);
     }
+    snippet_detail::keepMacroSnapshotNodes(graph, macros, keep);
 
     // graphToJSON's own pieces, filtered below, rather than re-deriving the per-node JSON shape here: it is the single
     // source of truth for that shape (params encoding, MIDI port sentinel, attenuverter -> modulations folding). Only
@@ -409,6 +411,7 @@ juce::var SnippetManager::extractSnippet(juce::AudioProcessorGraph& graph, const
     root->setProperty("name", name);
 
     juce::Array<juce::var> nodes;
+    const auto idForUuid = snippet_detail::snippetIdsByUuid(graph, keep);
 
     // The selection's top-left corner, so positions can be made origin-relative. Shared with the
     // clipboard, which needs the same corner to place a paste relative to its source.
@@ -436,7 +439,9 @@ juce::var SnippetManager::extractSnippet(juce::AudioProcessorGraph& graph, const
                 n->setProperty(kControlStyleNodeProperty, nObj->getProperty(kControlStyleNodeProperty));
             // Stored settings are numbers and names, clamped on the way in, so a snippet file may carry them too.
             if (nObj->getProperty(kSnapshotsNodeKey).isObject())
-                n->setProperty(kSnapshotsNodeKey, nObj->getProperty(kSnapshotsNodeKey));
+                n->setProperty(kSnapshotsNodeKey,
+                               snippet_detail::snapshotsForSnippet(nObj->getProperty("type"),
+                                                                   nObj->getProperty(kSnapshotsNodeKey), idForUuid));
             // The sounds a module is still waiting for, so a copy names them too.
             if (const auto saved = nObj->getProperty("cardView").getProperty("savedWith", {});
                 includeExtraState && saved.isArray())
@@ -561,6 +566,7 @@ juce::var SnippetManager::prepareForInsert(const juce::var& snippet, juce::Point
             nodes.add(juce::var(n.get()));
         }
     }
+    snippet_detail::renumberMacroSnapshots(nodes, idMap);
     root->setProperty("nodes", nodes);
 
     juce::Array<juce::var> connections;
@@ -705,6 +711,7 @@ static void restoreMacros(std::vector<Macro>& out, const juce::Array<juce::var>*
             }
         }
         counts[i] = (int)macro.members.size();
+        macro.snapshotNode = snippet_detail::restoreMacroSnapshotNode(*macroObj, idMap, graph);
 
         // Ports: resolve each port's snippet node id through the map just built. Built FROM the
         // resolved member map, not independently -- a port whose member failed to resolve (node
@@ -841,6 +848,7 @@ std::vector<SnippetManager::NodeID> SnippetManager::insertSnippet(const juce::va
 
     if (outMacros != nullptr)
         restoreMacros(*outMacros, arrayProperty(preparedObj, "macros"), idMap, graph);
+    snippet_detail::dropUnclaimedSnapshotNodes(before, outMacros, graph);
 
     if (outCopies != nullptr)
         for (const auto& [snippetId, preparedId] : snippetToPrepared)
@@ -856,7 +864,8 @@ std::vector<SnippetManager::NodeID> SnippetManager::insertSnippet(const juce::va
 
 int SnippetManager::getModuleCount(const juce::var& snippet) {
     if (auto* nodeList = arrayProperty(snippet.getDynamicObject(), "nodes"))
-        return nodeList->size();
+        return (int)std::count_if(nodeList->begin(), nodeList->end(),
+                                  [](const auto& node) { return !snippet_detail::isMacroSnapshotsEntry(node); });
     return 0;
 }
 

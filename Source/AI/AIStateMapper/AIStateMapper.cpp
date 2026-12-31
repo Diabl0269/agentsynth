@@ -14,6 +14,7 @@
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/ModuleFileStateKeys.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Plugin/Hosting/PluginStateCapture.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
@@ -279,6 +280,8 @@ juce::String AIStateMapper::getFactoryTypeName(juce::AudioProcessor* processor) 
             return "Macro MIDI In";
         case ModuleType::MacroMidiOutlet:
             return "Macro MIDI Out";
+        case ModuleType::MacroSnapshots:
+            return "Macro Snapshots";
         case ModuleType::ChannelStrip:
             return "Channel Strip";
         case ModuleType::Master:
@@ -321,16 +324,25 @@ juce::var AIStateMapper::graphToJSON(juce::AudioProcessorGraph& graph, bool forM
     root->setProperty("schemaVersion", kSchemaVersion);
 
     juce::Array<juce::var> nodes;
+    // The user's own, like a module's snapshots, and no module a model could name.
+    const auto hidden = forModel ? macroSnapshotWiring(graph) : std::set<juce::AudioProcessorGraph::NodeID>();
     for (auto* node : graph.getNodes())
-        if (auto n = nodeToJSON(*node, forModel); !n.isVoid())
+        if (auto n = hidden.count(node->nodeID) != 0 ? juce::var() : nodeToJSON(*node, forModel); !n.isVoid())
             nodes.add(n);
     root->setProperty("nodes", nodes);
 
     // The cables are taken once: a scan of getConnections() per attenuverter made every undo snapshot
     // O(attenuverters x cables log cables).
     const ConnectionIndex cables(graph);
-    root->setProperty("connections", connectionsToJSON(cables));
-    root->setProperty("modulations", modulationsToJSON(graph, cables));
+    root->setProperty("connections", connectionsToJSON(cables, [&hidden](const auto& c) {
+                          return hidden.count(c.source.nodeID) == 0 && hidden.count(c.destination.nodeID) == 0;
+                      }));
+    auto modulations = modulationsToJSON(graph, cables);
+    if (!hidden.empty())
+        modulations.getArray()->removeIf([&hidden](const juce::var& m) {
+            return hidden.count(juce::AudioProcessorGraph::NodeID((juce::uint32)(int)m.getProperty("dest", 0))) != 0;
+        });
+    root->setProperty("modulations", modulations);
     return juce::var(root.get());
 }
 
@@ -556,12 +568,11 @@ void AIStateMapper::applyParamsToProcessor(juce::AudioProcessor* processor, cons
     // skips those writes; the tolerance only absorbs the float round-trip through the JSON's denormalized value.
     // A model that repeats a value it was shown changes nothing: shown is the snapshots' blend, and writing that to the
     // nearest snapshot would edit it. The wider tolerance absorbs a value the model rounded.
-    const auto* snapshots = trusted ? nullptr : snapshotsOf(processor);
-    auto setNormalised = [skipUnchanged, snapshots](juce::RangedAudioParameter* p, float normalised) {
+    auto setNormalised = [skipUnchanged, trusted](juce::RangedAudioParameter* p, float normalised) {
         if (skipUnchanged && std::abs(restingValueOf(*p) - normalised) <= 1.0e-6f)
             return;
-        if (snapshots != nullptr)
-            if (const auto shown = snapshots->restingValue(*p); shown && std::abs(*shown - normalised) <= 1.0e-3f)
+        if (!trusted)
+            if (const auto shown = drivenRestingValueOf(*p); shown && std::abs(*shown - normalised) <= 1.0e-3f)
                 return;
         p->setValueNotifyingHost(normalised);
     };
@@ -693,7 +704,7 @@ bool AIStateMapper::applyJSONToGraph(const juce::var& json, juce::AudioProcessor
 
     // Pre-populate idMap with existing nodes when merging (and the scope's plan ids, if any)
     if (!clearExisting)
-        detail::seedMergeIdMap(graph, scope, idMap);
+        detail::seedMergeIdMap(graph, scope, trusted, idMap);
 
     // Process removals before adding new nodes
     if (rootObj->hasProperty("remove")) {
@@ -701,7 +712,7 @@ bool AIStateMapper::applyJSONToGraph(const juce::var& json, juce::AudioProcessor
         if (removeList) {
             for (const auto& idVar : *removeList) {
                 int nodeIdToRemove = (int)idVar;
-                const auto juceNodeId = detail::removalTarget(idMap, scope, nodeIdToRemove);
+                const auto juceNodeId = detail::removalTarget(idMap, nodeIdToRemove);
                 if (juceNodeId.has_value() && removePatchNode(graph, *juceNodeId))
                     idMap.erase(nodeIdToRemove);
             }

@@ -49,7 +49,13 @@ void ModuleBase::prepareSnapshots(double sampleRate) {
 void ModuleBase::playSnapshots(const juce::AudioBuffer<float>& buffer) noexcept {
     knobVoices_ = nullptr;
     knobVoice_ = -1;
-    if (snapshots_ == nullptr || !snapshots_->blend().isActive())
+    if (snapshots_ == nullptr)
+        return;
+    // A macro's share goes first: this module's own ring may be among what it moves. The macro's own node has had its
+    // share played already (MacroSnapshotLatch).
+    if (auto* share = snapshots_->share(); share != nullptr && snapshots_->macro() == nullptr)
+        share->blend().process({}, buffer.getNumSamples());
+    if (!snapshots_->blend().isActive())
         return;
     std::array<float, synth::kSnapAxes> cv{};
     for (int a = 0; a < synth::kSnapAxes; ++a)

@@ -37,17 +37,18 @@ std::shared_ptr<Transports> makeTransports();
 } // namespace synth::audio
 
 namespace synth {
-class AuditionMonitor;   // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
-class CableProbe;        // Forward declaration (Source/AudioEngine/CableProbe.h)
-struct CableTap;         // Forward declaration (Source/AudioEngine/CableProbe.h)
-class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
-class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
-class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
-class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus.h)
-class MasterLoudness;    // Forward declaration (Source/Mixer/MasterLoudness.h)
-class MidiInputChoices;  // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
-struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
-class PluginScanService; // Forward declaration (Source/Plugin/Hosting/PluginScanService.h)
+class AuditionMonitor;     // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
+class CableProbe;          // Forward declaration (Source/AudioEngine/CableProbe.h)
+struct CableTap;           // Forward declaration (Source/AudioEngine/CableProbe.h)
+class TrackWorkerRender;   // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
+class MidiRecorder;        // Forward declaration (Source/Timeline/MidiRecorder.h)
+class TimelineDoc;         // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
+class DirectOutBus;        // Forward declaration (Source/AudioEngine/DirectOutBus.h)
+class MasterLoudness;      // Forward declaration (Source/Mixer/MasterLoudness.h)
+class MidiInputChoices;    // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
+struct OutputPair;         // Forward declaration (Source/Mixer/OutputPair.h)
+struct MacroSnapshotLatch; // Forward declaration (Source/AudioEngine/MacroSnapshotLatch.h)
+class PluginScanService;   // Forward declaration (Source/Plugin/Hosting/PluginScanService.h)
 
 namespace midi {
 class RemoteMessageSink; // Forward declaration (Source/MidiRemote/RemoteEngine/RemoteMessageSink.h)
@@ -223,6 +224,8 @@ public:
     // is the one call a UI should make. See the .cpp definitions for the recount/mask-publish
     // ordering argument.
     void refreshSoloGate();
+    /** Ties the macros' snapshot maps to their members; beside refreshSoloGate wherever the graph is replaced. */
+    void refreshMacroSnapshots();
     bool setChannelStripSoloed(juce::AudioProcessorGraph::NodeID node, bool soloed);
     int getSoloedStripCount() const noexcept { return soloedStripCount_.load(std::memory_order_relaxed); }
 
@@ -676,6 +679,8 @@ private:
     // safe (a juce::AudioProcessorGraph::Node references nothing back), and shutdown() reclaims the
     // exchange explicitly anyway, so it never happens in practice.
     synth::EpochExchange<synth::AutomationBindingTable> automationBindings_;
+    synth::EpochExchange<synth::MacroSnapshotLatch> macroSnapshots_;
+    bool hasMacroSnapshots_ = false; // message thread: the last published latch had maps
     // Declared before the graph for the same reverse-destruction-order reason as the
     // transport and the exchanges: nodes read it through the playhead while they render, so the
     // graph's nodes must be gone before it is. Its own destructor stops the prefetch thread and

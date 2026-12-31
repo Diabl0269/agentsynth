@@ -27,6 +27,8 @@ target_sources(Core PRIVATE
     Source/SnippetManager/SnippetSoundsInternal.h
     Source/SnippetManager/SnippetSoundsCapture.cpp
     Source/SnippetManager/SnippetSoundsRestore.cpp
+    Source/SnippetManager/SnippetMacroSnapshots.h
+    Source/SnippetManager/SnippetMacroSnapshots.cpp
     Source/SnippetManager/SnippetSoundsBundle.cpp
 )
 

@@ -50,6 +50,7 @@
 #include "../../Modules/SampleHoldModule.h"
 #include "../../Modules/SamplerModule.h"
 #include "../../Modules/SequencerModule.h"
+#include "../../Modules/Snapshots/MacroSnapshotsModule.h"
 #include "../../Modules/TimelineAudioSourceModule.h"
 #include "../../Modules/TimelineMidiSourceModule.h"
 #include "../../Modules/VCAModule.h"
@@ -158,6 +159,8 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         // MacroMidiInletModule's class comment for why), same reason for being in the factory.
         {"Macro MIDI In", []() { return std::make_unique<MacroMidiInletModule>(); }},
         {"Macro MIDI Out", []() { return std::make_unique<MacroMidiOutletModule>(); }},
+        // The hidden node behind a macro's snapshot map (docs/modules/snapshots.md).
+        {"Macro Snapshots", []() { return std::make_unique<MacroSnapshotsModule>(); }},
         // The mixer's channel strip and mix bus (docs/mixer/mixer.md#node-types). In the factory so our own
         // saves round-trip a patch that has them; kNonAuthorableModuleTypes below keeps them away from
         // the model — see docs/mixer/mixer.md#ai-authorability.
@@ -219,6 +222,9 @@ inline const std::set<juce::String> kNonAuthorableModuleTypes = {
     // MacroMidiInletModule's class comment for why it is a separate type at all.
     "Macro MIDI In",
     "Macro MIDI Out",
+    // The hidden node behind a macro's snapshot map. It names the user's own modules by uuid and holds values for all
+    // of them, so a model-authored one would reach across the project; per-module snapshots are refused the same way.
+    "Macro Snapshots",
     // The mixer's channel strip (docs/mixer/mixer.md#ai-authorability). A strip's meaning is the channel the app built
     // around it — its shape, its place at the end of a chain, the track it may be linked to — and
     // its solo flag rides in trusted extra state. "The AI can build a channel" is an app-side
@@ -410,12 +416,12 @@ using NodeIdMap = std::map<int, juce::AudioProcessorGraph::NodeID>;
 // True when `scope` keeps `nodeId` out of the patch's raw-uid namespace (hidden, or bound to a plan id).
 bool scopeHidesNode(const PatchIdScope* scope, juce::AudioProcessorGraph::NodeID nodeId);
 
-// Merge mode: every live node a patch may address by raw uid, then the scope's plan ids on top.
-void seedMergeIdMap(const juce::AudioProcessorGraph& graph, const PatchIdScope* scope, NodeIdMap& idMap);
+// Merge mode: every live node a patch may address by raw uid, then the scope's plan ids on top. An untrusted patch does
+// not reach the wiring of a macro's snapshots.
+void seedMergeIdMap(const juce::AudioProcessorGraph& graph, const PatchIdScope* scope, bool trusted, NodeIdMap& idMap);
 
-// The node a "remove" entry denotes, or nullopt for one the scope hides.
-std::optional<juce::AudioProcessorGraph::NodeID> removalTarget(const NodeIdMap& idMap, const PatchIdScope* scope,
-                                                               int patchId);
+// The node a "remove" entry denotes, or nullopt for one the patch may not reach.
+std::optional<juce::AudioProcessorGraph::NodeID> removalTarget(const NodeIdMap& idMap, int patchId);
 
 // The destination channel a modulation entry names: "destParam" resolved on `destProcessor`, else
 // "destPort" (0 when absent). nullopt when "destParam" does not resolve.
