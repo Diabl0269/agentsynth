@@ -231,7 +231,7 @@ TEST(BoostedWave, TheTintStandsApartFromTheClipAndTheWaveOnEveryTrackColourInEve
 TEST(BoostedWave, OnARedClipTheMarkIsADeeperRedNotAPalerOne) {
     for (const auto& theme : synth::theme::builtInThemes()) {
         const auto clip = theme.colors.bg1.overlaidWith(juce::Colour(0xffff6b6b).withAlpha(0.65f));
-        const auto tint = overLevelInkFor(theme.colors.error, clip, waveformInkFor(clip).outline);
+        const auto tint = synth::ui::overLevelInkFor(theme.colors.error, clip, synth::ui::waveformInkFor(clip).outline);
         EXPECT_LT(synth::ui::colourLuminance(tint), synth::ui::colourLuminance(clip)) << theme.name;
     }
 }
