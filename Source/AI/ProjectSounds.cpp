@@ -211,6 +211,16 @@ void addLooseSounds(std::vector<ProjectSound>& out, const Graph& graph, const Ma
     }
 }
 
+// All three words, defaults too: only a custom module has a header, and the model is told what it is now.
+juce::var headerOf(const Macro& macro) {
+    const auto header = macro.face ? macro.face->header : MacroFaceHeader();
+    auto* words = new juce::DynamicObject();
+    words->setProperty("icon", MacroFaceHeader::iconWords()[(int)header.icon]);
+    words->setProperty("title", MacroFaceHeader::titleWords()[(int)header.title]);
+    words->setProperty("between", MacroFaceHeader::betweenWords()[(int)header.between]);
+    return juce::var(words);
+}
+
 juce::Array<juce::var> frontOf(const Macro& macro, const std::vector<juce::uint32>& nodes,
                                const std::map<juce::String, juce::uint32>& idOfUuid) {
     juce::Array<juce::var> front;
@@ -310,9 +320,11 @@ juce::var projectSoundsToVar(const std::vector<ProjectSound>& sounds, const Grap
         entry->setProperty("nodes", nodes);
         if (sound.selected)
             entry->setProperty("selected", true);
-        if (const auto* macro = macros.find(sound.macroId))
+        if (const auto* macro = macros.find(sound.macroId)) {
+            entry->setProperty("header", headerOf(*macro));
             if (const auto front = frontOf(*macro, sound.nodes, idOfUuid); !front.isEmpty())
                 entry->setProperty("front", front);
+        }
         list.add(juce::var(entry));
     }
     return list;

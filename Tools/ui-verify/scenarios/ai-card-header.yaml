@@ -1,0 +1,38 @@
+# A custom module's card header from the chat (docs/ai/card-header.md).
+#
+# What a user does: with a folded custom module "Wobble Bass", asks for a large title and the live wave between the
+# ports. The card in the chat names both changes (check 1); Apply changes the module's card (check 2); one undo takes it
+# back (check 3). Asking for "my knobs" on a module with none says why, in the Header panel's words (check 4).
+record: true
+motion: true
+save_project: card-header
+save_project_chat: true
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - click: {id: "Open our default project"}
+  - wait: {}
+  - click: {id: "No thanks", instant: "the usage-stats card closes"}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiAnswer: {text: '{"mode":"replace","nodes":[{"id":1,"type":"Oscillator","params":{"waveform":"Saw","octave":-2}},{"id":2,"type":"Filter","params":{"cutoff":500,"resonance":0.5}},{"id":9,"type":"Audio Output"}],"connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0},{"src":2,"srcPort":0,"dst":9,"dstPort":0}],"module":{"name":"Wobble Bass","members":[1,2],"face":{"rows":[{"items":[{"node":2,"param":"cutoff"},{"node":2,"param":"resonance"}]}]}}}'}
+  - wait: {settleMs: 600}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true, within_ms: 3000}
+  - wait: {settleMs: 1200}
+  - aiAnswer: {text: '{"mode":"merge","nodes":[],"connections":[],"macroHeader":{"sound":"Wobble Bass","title":"large","between":"wave"}}'}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: header-changes-named}
+  - slow_motion: {factor: 2}
+  - glide: {name: header-applied, frames: 40, crop: {x: 200, y: 100, w: 700, h: 400}, do: {click: {id: "Apply edit plan"}}}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: large-title-and-wave, before_s: 4}
+  - expect: {id: "macroCard:Wobble Bass > liveWave", showing: true}
+  - glide: {name: header-undone, frames: 40, crop: {x: 200, y: 100, w: 700, h: 400}, do: {click: {id: undoButton}}}
+  - wait: {settleMs: 1200}
+  - mark: {check: 3, name: one-undo-takes-it-back, before_s: 4}
+  - aiAnswer: {text: '{"mode":"merge","nodes":[],"connections":[],"macroHeader":{"sound":"Wobble Bass","between":"knobs"}}'}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: no-knob-of-its-own}

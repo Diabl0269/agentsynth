@@ -5,6 +5,7 @@
 #include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/RemoteProvider.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Timeline/ArrangementContext.h"
 #include <cstdlib>
 #include <gtest/gtest.h>
 #include <iostream>

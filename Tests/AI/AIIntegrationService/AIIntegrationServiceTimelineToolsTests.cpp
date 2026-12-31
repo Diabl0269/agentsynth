@@ -1,5 +1,6 @@
 // Timeline tools toggle: the local model's automation/timeline authoring surface.
 #include "AIIntegrationServiceTestFixture.h"
+#include "Transport/TransportService.h"
 
 namespace synth {
 

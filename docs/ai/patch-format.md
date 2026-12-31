@@ -376,6 +376,9 @@ Proof: `Tools/ui-verify/scenarios/ai-custom-module-apply.yaml`.
 A plan root may instead carry `"quickControls"`: controls of a sound the project already has, to put on the front of its
 card. It has its own gate and must be the plan's only change: [quick-controls](quick-controls.md).
 
+A plan root may also carry `"macroHeader"`: the icon, title size and between-the-ports choice of a custom module's
+card. See [card header from the chat](card-header.md).
+
 ## Type strings round-trip
 
 `graphToJSON` writes `getFactoryTypeName(processor)` and `applyJSONToGraph` feeds that string

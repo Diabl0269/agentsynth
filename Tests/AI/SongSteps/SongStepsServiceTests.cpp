@@ -7,6 +7,7 @@
 #include "AI/PlanRevert/PlanRevert.h"
 #include "AI/SongSteps/SongChange.h"
 #include "Music/SongKey.h"
+#include "Timeline/ArrangementContext.h"
 #include <gtest/gtest.h>
 
 namespace synth {

@@ -10,7 +10,7 @@ Every edit request on a project with modules carries `sounds` (`Source/AI/Projec
 sound by its exact node ids:
 
 ```json
-"sounds": [{"name": "Warm Keys", "nodes": [4, 5, 6], "selected": true, "front": [{"node": 5, "param": "cutoff"}]}]
+"sounds": [{"name": "Warm Keys", "nodes": [4, 5, 6], "selected": true, "header": {"icon": "none", "title": "normal", "between": "empty"}, "front": [{"node": 5, "param": "cutoff"}]}]
 ```
 
 - **A sound** is each outermost macro, and each group of connected modules that is in no macro. A nested macro is listed
@@ -19,6 +19,7 @@ sound by its exact node ids:
 - **`selected`** is set for what is selected on the canvas and for what a [pinned chip](chat-pins.md) stands for: a card,
   a control, a track or a clip. Several selected loose modules are a sound by themselves; one means all it plays with.
 - **`front`** lists the controls already on the card.
+- **`header`** is sent for a custom module only: [its card header](card-header.md).
 - **Limits** (the server answers 400 past them): 64 sounds, 128 nodes, 96 front controls, names of 1 to 120 characters
   and unique ignoring case. A repeated name gets a number, a long one is cut, a sound with more nodes is left out, and
   with more than 64 the selected and named ones stay.
@@ -46,7 +47,7 @@ preview and again on Apply, and nothing changes:
 
 - an unknown field, a wrong type, a value past a limit, a member or a control listed twice;
 - anything else in the plan that would change the project (nodes, connections, removals, timeline work, tempo, `module`),
-  or a mode that is not `merge`;
+  or a mode that is not `merge` (a [`macroHeader`](card-header.md) for the same module may come along);
 - members that are not exactly the modules of the named sound as it is now, so an answer to a project edited since is
   refused;
 - a control outside the sound, a parameter the module does not have or a card cannot draw, and any control of a hosted

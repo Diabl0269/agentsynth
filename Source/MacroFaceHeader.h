@@ -20,6 +20,11 @@ struct MacroFaceHeader {
 
     bool operator==(const MacroFaceHeader&) const noexcept = default;
 
+    /** The saved words of each field, in the order of its enum. */
+    static const juce::StringArray& iconWords();
+    static const juce::StringArray& titleWords();
+    static const juce::StringArray& betweenWords();
+
     /** Only the fields that are not the default. */
     juce::var toVar() const;
     /** Anything missing or unknown reads as its default: a header never costs a macro its face. */

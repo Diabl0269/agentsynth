@@ -13,6 +13,7 @@
 #include "Music/SongKey.h"
 #include "PlanFakeHost.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Transport/TransportService.h"
 
 namespace synth {
 

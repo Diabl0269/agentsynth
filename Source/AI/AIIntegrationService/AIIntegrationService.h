@@ -12,12 +12,14 @@
 #include <set>
 #include <vector>
 
-#include "Timeline/ArrangementContext.h"
 #include "Timeline/TimelineOps.h"
-#include "Transport/TransportService.h"
 
 class AppUndoManager; // Forward declaration — the service only holds a non-owning pointer.
 
+namespace synth {
+class TempoMapData; // Transport/TempoMap.h
+class TransportService;
+} // namespace synth
 namespace synth::planrevert {
 struct PlanSnapshot;
 }
@@ -607,6 +609,9 @@ private:
     // A "quickControls" plan, and the request's "sounds" it answers (AIIntegrationServiceQuickControls.cpp).
     ProjectEditResult previewQuickControls(const juce::var& root, const planrevert::PlanSnapshot* asOf) const;
     ProjectEditResult applyQuickControls(const juce::var& root);
+    // A plan with "macroHeader", with or without "quickControls" (AIIntegrationServiceMacroHeader.cpp).
+    ProjectEditResult previewMacroHeader(const juce::var& root, const planrevert::PlanSnapshot* asOf) const;
+    ProjectEditResult applyMacroHeader(const juce::var& root);
     juce::var projectSoundsVar(const juce::String& request) const;
 
     ProjectEditResult applyPatchOnlyPlan(const juce::var& root); // applyProjectEdit with no host installed

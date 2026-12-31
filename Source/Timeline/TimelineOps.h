@@ -16,6 +16,7 @@ namespace synth {
 class TempoMapData; // Transport/TempoMap.h
 
 struct MacroFace;
+struct MacroFaceHeader;
 
 namespace planplace {
 enum class Effect; // defined in AI/SongSteps/SongSteps.h, as StepKind is
@@ -109,6 +110,14 @@ struct TimelineOpsHost {
     virtual bool applyQuickControls(const juce::String& macroId, const juce::String& name,
                                     const std::vector<juce::String>& memberUuids, const MacroFace& face) {
         juce::ignoreUnused(macroId, name, memberUuids, face);
+        return false;
+    }
+    /** Inside recordBatch: sets the header of a custom module's card: macro `macroId`, or with an empty id the macro
+     *  that holds the first of `memberUuids`. False = nothing was changed. Offered by a host that
+     *  canBuildCustomModules(). */
+    virtual bool applyMacroHeader(const juce::String& macroId, const std::vector<juce::String>& memberUuids,
+                                  const MacroFaceHeader& header) {
+        juce::ignoreUnused(macroId, memberUuids, header);
         return false;
     }
     /** True if this host can make a second track with the sound of one that is there (duplicateTrackSound). */

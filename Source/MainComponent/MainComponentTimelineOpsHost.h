@@ -44,6 +44,8 @@ public:
                            const synth::MacroFace& face) override;
     bool applyQuickControls(const juce::String& macroId, const juce::String& name,
                             const std::vector<juce::String>& memberUuids, const synth::MacroFace& face) override;
+    bool applyMacroHeader(const juce::String& macroId, const std::vector<juce::String>& memberUuids,
+                          const synth::MacroFaceHeader& header) override;
     const synth::TempoMapData* tempoMap() const override;
     bool canSetTempo() const override { return true; }
     bool setTempo(double bpm) override;

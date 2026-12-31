@@ -10,6 +10,7 @@
 #include "Modules/MacroInletModule.h"
 #include "Modules/MacroOutletModule.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Timeline/ArrangementContext.h"
 #include <algorithm>
 #include <set>
 
