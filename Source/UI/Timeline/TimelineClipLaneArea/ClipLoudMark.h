@@ -22,7 +22,7 @@ struct ClipLevelAlong {
     double at(double share) const;
 };
 
-inline constexpr float kLoudEdgeAlpha = 0.6f;    // the edge at its strongest: dimmer than the clip's own colours
+inline constexpr float kLoudEdgeAlpha = 0.85f;   // the edge at its strongest: dimmer than the clip's own colours
 inline constexpr float kLoudEdgeFullDb = 1.0f;   // it grows in over the first dB above full scale
 inline constexpr int kLoudEdgeSolidPx = 3;       // how far a hot column lights the edge fully to each side
 inline constexpr int kLoudEdgeFeatherPx = 5;     // and over how many more it dies away
