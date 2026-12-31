@@ -4,6 +4,7 @@
 // addInstrumentTrack from inside it.
 #include "MainComponentTimelineOpsHost.h"
 #include "LaneHomeModel.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/MacroFaceSuggestion.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
@@ -165,4 +166,22 @@ bool MainComponentTimelineOpsHost::applyQuickControls(const juce::String& macroI
                                                       const std::vector<juce::String>& memberUuids,
                                                       const synth::MacroFace& face) {
     return owner_.graphEditor.getMacroController().applyQuickControls(macroId, name, memberUuids, face);
+}
+
+// Inside recordBatch: a custom module's card header (docs/ai/card-header.md).
+bool MainComponentTimelineOpsHost::applyMacroHeader(const juce::String& macroId,
+                                                    const std::vector<juce::String>& memberUuids,
+                                                    const synth::MacroFaceHeader& header) {
+    auto& editor = owner_.graphEditor;
+    const synth::Macro* macro = editor.getMacros().find(macroId);
+    if (macroId.isEmpty() && !memberUuids.empty())
+        macro = editor.getMacros().findByMember(memberUuids.front());
+    if (macro == nullptr)
+        return false;
+    const auto id = macro->id;
+    // A card with no front yet takes the suggested one with its header, as the header panel does.
+    auto face = macro->face ? *macro->face : synth::ui::suggestedFace(synth::ui::faceMembers(editor, id));
+    face.header = header;
+    editor.getMacroController().setMacroFace(id, synth::MacroFaceRef(face), /*recordUndo=*/false);
+    return true;
 }

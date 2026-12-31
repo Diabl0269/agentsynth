@@ -183,6 +183,7 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
 
 `MacroFaceHeader` (`Source/MacroFaceHeader.h`) is part of the face, so it saves, pastes, travels in a snippet and undoes
 with it. A new card has no icon, a normal title and nothing between its ports; an older project opens with the same.
+The chat sets the same three settings: [card header from the chat](../ai/card-header.md).
 
 | Field | Choices | What it does |
 | --- | --- | --- |

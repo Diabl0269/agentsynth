@@ -280,8 +280,8 @@ public:
      */
     static juce::var getPatchSchemaWithTimelineOps();
 
-    /** @brief getPatchSchemaWithTimelineOps() plus the optional "song", and "quickControls" when asked for. */
-    static juce::var getProjectEditSchema(bool quickControls = false);
+    /** @brief getPatchSchemaWithTimelineOps() plus "song", and "quickControls" and "macroHeader" when asked for. */
+    static juce::var getProjectEditSchema(bool quickControls = false, bool macroHeader = false);
 
     /** getProjectEditSchema() with "song" required and no note-object clip ops: a local whole-song request. */
     static juce::var getLocalSongSchema();

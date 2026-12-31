@@ -5,6 +5,7 @@
 // the same fields). Reading and running a plan lives in AIIntegrationServiceProjectEditRun.cpp; the
 // whole mechanism is documented in docs/ai/timeline-ops.md#one-edit-plan.
 #include "../generated/ProjectGenerate.g.h"
+#include "AI/MacroHeaderEdit.h"
 #include "AI/PatchDiff.h"
 #include "AI/PatchEval.h"
 #include "AI/PlanRevert/PlanRevert.h"
@@ -161,6 +162,8 @@ int nonAutomationTrackCount(const TimelineDoc& doc) {
 // earlier snapshot of it and changes nothing else, so "fitted then, refused now" means an edit in between is the cause.
 ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root, const planplace::Request* placement,
                                                            const planrevert::PlanSnapshot* asOf) const {
+    if (MacroHeaderRequest::isIn(root)) // the header, with any knobs that come along
+        return previewMacroHeader(root, asOf);
     if (QuickControlsRequest::isIn(root)) // no patch and no placement: its own read, check and apply
         return previewQuickControls(root, asOf);
     TimelineDoc scratchDoc;
@@ -241,6 +244,8 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
 ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root, const planplace::Request* placement) {
     if (editsRefused())
         return rejected("Still loading");
+    if (MacroHeaderRequest::isIn(root))
+        return applyMacroHeader(root);
     if (QuickControlsRequest::isIn(root))
         return applyQuickControls(root);
     TimelineDoc* doc = timelineOpsHost != nullptr ? timelineOpsHost->editableTimelineDoc() : nullptr;
@@ -400,6 +405,9 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
     // This build has the MIDI CC module and the 3D morph map (morph3d, morphZ on Filter and LFO): the server
     // offers them only to a request that says so, because an older app would reject a plan naming them.
     body.getDynamicObject()->setProperty("midiCcMorph3d", true);
+    // This build applies "macroHeader", a custom module's card header; a server offers it only to a request that says
+    // so.
+    body.getDynamicObject()->setProperty("macroHeader", true);
     return body;
 }
 
@@ -479,7 +487,8 @@ AIProvider::RequestId AIIntegrationService::sendProjectMessage(const juce::Strin
     return provider->sendPrompt(request, wrapCompletionForHistory(std::move(callback)),
                                 localSongRequest
                                     ? AIStateMapper::getLocalSongSchema()
-                                    : AIStateMapper::getProjectEditSchema(projectgenerate::asksForQuickControls(text)));
+                                    : AIStateMapper::getProjectEditSchema(projectgenerate::asksForQuickControls(text),
+                                                                          projectgenerate::asksForMacroHeader(text)));
 }
 
 } // namespace synth

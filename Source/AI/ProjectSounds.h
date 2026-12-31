@@ -42,7 +42,7 @@ std::vector<ProjectSound> listProjectSounds(const juce::AudioProcessorGraph& gra
                                             const std::vector<juce::AudioProcessorGraph::NodeID>& selected,
                                             const juce::String& request);
 
-/** The request's "sounds" value: [{name, nodes, selected?, front?}]. */
+/** The request's "sounds" value: [{name, nodes, selected?, header?, front?}]; "header" only on a custom module. */
 juce::var projectSoundsToVar(const std::vector<ProjectSound>& sounds, const juce::AudioProcessorGraph& graph,
                              const MacroSet& macros);
 

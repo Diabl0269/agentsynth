@@ -215,14 +215,7 @@ void MacroFaceLayoutSource::setHeader(const MacroFaceHeader& header) {
 
 bool MacroFaceLayoutSource::headerKnobsAvailable() const {
     const auto face = shownFace();
-    if (!face.has_value())
-        return false;
-    for (const auto& section : face->layout.sections)
-        for (const auto& item : section.items)
-            if (const auto* param = std::get_if<CardParamItem>(&item);
-                param != nullptr && macroIndexOf(param->paramId) >= 0)
-                return true;
-    return false;
+    return face.has_value() && macro_face::hasOwnKnob(*face);
 }
 
 bool MacroFaceLayoutSource::headerWaveAvailable() const {

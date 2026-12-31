@@ -9,6 +9,7 @@
 #include "MacroSet.h"
 #include "Modules/CardWidthSteps.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Layout/LayoutUtil.h"
 #include <algorithm>
 
@@ -66,6 +67,20 @@ inline const synth::MacroPort* firstAudioOutput(const synth::Macro& macro) {
             (first == nullptr || port.order < first->order))
             first = &port;
     return first;
+}
+
+/** Why "My knobs" or "Live wave" cannot stand between the port names: the header panel's and the assistant's words. */
+inline constexpr const char* kNoKnobReason = "My knobs: add a knob of your own first";
+inline constexpr const char* kNoWaveReason = "Live wave: needs an audio output";
+
+/** True when `face` carries a knob of a Macros card, which is what "My knobs" shows. */
+inline bool hasOwnKnob(const synth::MacroFace& face) {
+    for (const auto& section : face.layout.sections)
+        for (const auto& item : section.items)
+            if (const auto* param = std::get_if<synth::CardParamItem>(&item);
+                param != nullptr && synth::macroIndexOf(param->paramId) >= 0)
+                return true;
+    return false;
 }
 
 /** A jack's centre y in card pixels for row `row` (0 = the first). */
