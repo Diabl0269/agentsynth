@@ -1,0 +1,77 @@
+# Notes that move the ring, By hand on a Noise with Poly on: the mode brings the keys and the Pitch cable in one step, two
+# keys are given a snapshot each, and the two held notes stand on their snapshots with their names. Undo takes the mode,
+# the keys and the cable back, and redo brings them again.
+motion: true
+record: true
+save_project: FRO3275 by hand
+pop_check: {off: "notes sound and the note dots move throughout"}
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-held-notes.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - expect: {id: "snapshotsPanel > snapshotsNotes", showing: true}
+  - screenshot: {id: screen, name: notes-share-the-ring}
+  - glide: {name: by-hand-opens-the-keys, frames: 16, do: {click: {id: "snapshotsNotes > By hand"}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: by-hand-opens-the-keys}
+  - expect: {id: "card:Noise", contains: {cabledInputs: Pitch}, within_ms: 3000}
+  - click: {id: "snapshotsPanel > C2: no snapshot"}
+  - wait: {settleMs: 300}
+  - click: {id: "snapshotsPanel > E2: no snapshot"}
+  - wait: {settleMs: 300}
+  - click: {id: "snapshotsPanel > E2: Snapshot 1"}
+  - wait: {settleMs: 300}
+  - hover: {id: window, x: 1000, y: 20}
+  - key: {keys: space}
+  - expect: {id: statusBar, above: {voices: 0}, within_ms: 3000}
+  - glide: {name: two-notes-on-two-snapshots, frames: 20, do: {getState: {id: "snapshotsPanel > snapshotMap"}}}
+  - wait: {ms: 1200}
+  - mark: {check: 1, name: two-notes-on-two-snapshots, before_s: 4}
+  - screenshot: {id: screen, scale: 2, name: two-notes-obsidian}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: panel-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {ms: 500}
+  - screenshot: {id: screen, scale: 2, name: two-notes-neon}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: panel-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {ms: 500}
+  - screenshot: {id: screen, scale: 2, name: two-notes-warm}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: panel-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {ms: 500}
+  - screenshot: {id: screen, scale: 2, name: two-notes-daylight}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: panel-daylight}
+  - look: {theme: obsidian, instant: "back to the default"}
+  - wait: {ms: 400}
+  - key: {keys: space}
+  - expect: {id: statusBar, voices: 0, within_ms: 3000}
+  - wait: {ms: 700}
+  - screenshot: {id: screen, name: stopped-no-notes}
+  - glide: {name: undo-the-keys-and-the-mode, frames: 30, do: {key: {keys: cmd+z}}}
+  - key: {keys: cmd+z}
+  - wait: {ms: 300}
+  - key: {keys: cmd+z}
+  - wait: {ms: 300}
+  - key: {keys: cmd+z}
+  - wait: {ms: 900}
+  - screenshot: {id: screen, name: undone}
+  - expect: {id: "card:Noise", cabledInputs: ""}
+  - key: {keys: cmd+shift+z}
+  - wait: {ms: 300}
+  - key: {keys: cmd+shift+z}
+  - wait: {ms: 300}
+  - key: {keys: cmd+shift+z}
+  - wait: {ms: 300}
+  - key: {keys: cmd+shift+z}
+  - wait: {ms: 300}
+  - expect: {id: "card:Noise", contains: {cabledInputs: Pitch}, within_ms: 3000}   # the saved project plays by hand

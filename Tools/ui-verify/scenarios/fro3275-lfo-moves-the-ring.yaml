@@ -1,0 +1,39 @@
+# An LFO on Snap X moves the ring: C2 has a snapshot and stays on it, E2 has none and rides with the ring.
+motion: true
+record: true
+save_project: FRO3275 lfo moves the ring
+pop_check: {off: "notes sound and the note dots move throughout"}
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-held-notes.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsNotes > By hand"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > C2: no snapshot"}
+  - wait: {settleMs: 300}
+  - click: {id: "snapshotsPanel > morphStripX"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - key: {keys: return}                                 # Snap X is the first row
+  - expect: {id: "card:Noise", contains: {cabledTargets: Snap X}, within_ms: 3000}
+  - hover: {id: window, x: 1000, y: 20}
+  - wait: {settleMs: 700}
+  - screenshot: {id: screen, name: cable-on-snap-x}
+  - key: {keys: space}
+  - expect: {id: statusBar, above: {voices: 0}, within_ms: 3000}
+  - wait: {ms: 800}
+  - glide: {name: lfo-moves-the-free-note, frames: 40, do: {getState: {id: "snapshotsPanel > snapshotMap"}}}
+  - mark: {check: 6, name: lfo-moves-the-free-note, before_s: 6}
+  - screenshot: {id: screen, scale: 2, name: lfo-panel}
+  - key: {keys: space}
