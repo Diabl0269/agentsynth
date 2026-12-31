@@ -67,7 +67,7 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     };
 
     if (onApply)
-        setUpApply(std::move(onApply), data.planApplied);
+        setUpApply(std::move(onApply), data.planApplied, data.planUndone);
 
     // Before Apply in child order, so Tab goes Details, Save as preset, Apply, then the thumbs (the order they sit in
     // the row); Enter or Space presses it.
@@ -142,7 +142,7 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
 }
 
 // Apply, the Undo that takes its place, the status beside them and the Undo question.
-void AIChatComponent::EditPlanCard::setUpApply(std::function<bool()> onApply, bool planApplied) {
+void AIChatComponent::EditPlanCard::setUpApply(std::function<bool()> onApply, bool planApplied, bool planUndone) {
     applyButton = std::make_unique<juce::TextButton>("Apply");
     applyButton->setTitle("Apply edit plan");
     applyButton->setTooltip("Apply this answer to your project. One Undo takes it back.");
@@ -174,8 +174,8 @@ void AIChatComponent::EditPlanCard::setUpApply(std::function<bool()> onApply, bo
     conflict.onUndoAll = [this] { finishUndo(false); };
     conflictFade_.onFrame = [this] { relayout(); };
     if (planApplied) {
-        restoredApplied = !undoAvailable();
-        phase = CardPhase::applied;
+        restoredApplied = !planUndone && !undoAvailable();
+        phase = planUndone ? CardPhase::undone : CardPhase::applied;
         showPhase();
     }
 }
@@ -202,7 +202,7 @@ void AIChatComponent::EditPlanCard::showPreview(const MessageData& data) {
     const juce::String sentences = previewLines.joinIntoString("\n");
     const bool hasRows = showsPlan && !data.planRows.empty();
     groups_.setRows(hasRows ? data.planRows : std::vector<PlanChangeRow>{}, hasRows ? data.planNotDone : juce::String(),
-                    data.planApplied);
+                    data.planApplied && !data.planUndone);
     if (hasRows) {
         for (int i = 0; i < data.planPatchLines && !previewLines.isEmpty(); ++i)
             previewLines.remove(0);
@@ -223,7 +223,8 @@ void AIChatComponent::EditPlanCard::showPreview(const MessageData& data) {
             auto icon = std::make_unique<synth::ui::StepIconView>();
             icon->setKind(kindForPlanLine(line));
             // Still until Apply, which plays each once in order and settles it into a check.
-            icon->setState(data.planApplied ? synth::ui::StepIconState::done : synth::ui::StepIconState::still);
+            icon->setState(data.planApplied && !data.planUndone ? synth::ui::StepIconState::done
+                                                                : synth::ui::StepIconState::still);
             addAndMakeVisible(*icon);
             rowIcons.push_back(std::move(icon));
         }

@@ -228,6 +228,16 @@ points), and cuts the old routing (`removeModulator(..., removeLonelySource=fals
 confirm dialog because nothing is deleted: the old source stays on the canvas, even when this was its last cable.
 Cmd+Z restores the old source, the lane's old key and the old order together, and the same row swaps back.
 
+### Move to another control
+
+On an amount lane, the choose button of a "Missing module" row and the header's name button and **Change parameter**
+open a picker of CV jacks the routing's source can be cabled to (`TrackHeaderHost::getModulationLaneChoices`:
+every module but the source and Attenuverters, minus jacks this source already drives), never the ordinary parameter
+picker. A pick calls `MainComponent::moveModulationLane`, ONE `recordGraphTimelineAndMacroChange` step: the source is
+cabled into the new jack at the old depth, the drawn curve and bypass are carried over, the amount lane is re-keyed
+(same id, track, points and range) and the old routing removed. **Duplicate** does the same but keeps the old routing
+and writes a copy of the lane.
+
 **Remove modulator** (`GraphEditor::removeModulator`) removes the routing (the attenuverter chain as a
 whole, or a direct cable's edges), sweeps the macro ports the cable leaves empty, and removes the LFO too when
 no other cable leaves it, through `requestDeleteModule(..., recordUndo=false)` so every pre-removal unbind

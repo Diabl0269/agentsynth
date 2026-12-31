@@ -5,6 +5,7 @@
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/RenameKey.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/SelectedValueEntry.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
 
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FocusRing.h"
@@ -101,8 +102,9 @@ void AutomationLaneHeaderComponent::refreshFromDoc() {
     strip_.refresh();
     marker_.setKind(labels.modulation ? LaneMarkerIcon::Kind::Mod : LaneMarkerIcon::Kind::Automation);
     setTooltip(labels.full + " lane: right-click, Shift+F10 or Return for the lane menu. Drag to reorder");
-    applyTargetGone(labels.targetGone, !labels.modulation); // an amount has no other control to move to
-    resized();                                              // the name button is as wide as the name
+    // A modulation whose source is gone has nothing to move, so it offers delete only.
+    applyTargetGone(labels.targetGone, lane->paramId != kAmountParamId || canPickParameter());
+    resized(); // the name button is as wide as the name
     repaint();
 }
 
@@ -125,7 +127,9 @@ void AutomationLaneHeaderComponent::applyTargetGone(bool gone, bool canChoose) {
         deleteChip_.reset();
         return;
     }
-    if (deleteChip_ != nullptr)
+    if (!canChoose)
+        chooseChip_.reset(); // the source went after the target
+    if (deleteChip_ != nullptr && (chooseChip_ != nullptr) == canChoose)
         return;
     const auto colour = synth::theme::themeOf(*this).colors.warning;
     const auto make = [this, colour](LaneControl control, const juce::String& name, std::function<void()> click) {
