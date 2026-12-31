@@ -15,6 +15,7 @@
 #include "AIIntegrationServiceInternal.h"
 #include "AppUndoManager.h"
 #include "Music/SongKey.h"
+#include "Timeline/ArrangementContext.h"
 
 #include <algorithm>
 #include <map>

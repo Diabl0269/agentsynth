@@ -12,12 +12,14 @@
 #include <set>
 #include <vector>
 
-#include "Timeline/ArrangementContext.h"
 #include "Timeline/TimelineOps.h"
-#include "Transport/TransportService.h"
 
 class AppUndoManager; // Forward declaration — the service only holds a non-owning pointer.
 
+namespace synth {
+class TempoMapData; // Transport/TempoMap.h
+class TransportService;
+} // namespace synth
 namespace synth::planrevert {
 struct PlanSnapshot;
 }
