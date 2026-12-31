@@ -41,10 +41,11 @@ Shift+Cmd+Z the card describes whichever song is in the project (`followUndo`).
 Escape closes one thing at a time: an open offer; then a field with text, which gives up the keys and keeps its text;
 then the build. It never closes the question about a changed song that is ready, because that song is paid for.
 
-A new chat, another chat, a project opening and a replaced document close every stream and offer
-(`Steer::leave`). Signing out closes the offer and the field; the build that runs is paid for and goes on. Cancel after the
-first song landed stops the change only, and says how many uses it came to.
+A new chat, another chat, a project opening and a replaced document close every stream and offer, and tell the server to
+give each running build up (`Steer::leave`, [giving a build up](song-steps.md#giving-a-build-up)). Signing out closes the offer and the field; the build that runs is paid for and goes on. Cancel after the
+first song landed stops the change only, and says how many uses it came to once the server answers.
 
 ## Tests
 
-`AIChatComponentSteerTests.cpp`, `SongChangeOfferTests.cpp`, `SongChangeTests.cpp`, `SongStepsServiceTests.cpp`.
+`AIChatComponentSteerTests.cpp`, `SongChangeOfferTests.cpp`, `SongChangeTests.cpp`, `SongStepsServiceTests.cpp`,
+`AIChatComponentSongTests.cpp` (giving a build up).

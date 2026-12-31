@@ -201,6 +201,7 @@ TEST(BuildStepsCard, ACancelledOrFailedBuildSaysSoAndTheCancelTooltipAndTheLineA
 
     session.phase = SongSession::Phase::failed;
     session.cancelled = true;
+    session.stoppedLine = "This build used 5 uses.";
     session.model.markFailed("Cancelled", false);
     BuildStepsCard cancelled(session, {});
     EXPECT_EQ(cancelled.headerText(), juce::String("Build cancelled"));
@@ -208,10 +209,6 @@ TEST(BuildStepsCard, ACancelledOrFailedBuildSaysSoAndTheCancelTooltipAndTheLineA
     EXPECT_EQ(cancelled.progressText(), juce::String("This build used 5 uses."));
     EXPECT_FALSE(cancelled.progressText().containsIgnoreCase("returned"))
         << "the card never promises a refund the tooltip denies";
-
-    session.reply.units = 1;
-    BuildStepsCard single(session, {});
-    EXPECT_EQ(single.progressText(), juce::String("This build used 1 use."));
 
     auto failed = makeSession();
     startBuild(failed);

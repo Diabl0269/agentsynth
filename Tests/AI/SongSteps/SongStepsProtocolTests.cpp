@@ -84,9 +84,10 @@ TEST(SongStepsEvents, EveryEventKindParses) {
     EXPECT_EQ(step.ms, 2100);
     EXPECT_EQ(step.stepSummary, juce::String("3 patterns"));
 
-    EXPECT_FALSE(step.spent.has_value()) << "a server that sends none means the whole price";
-    EXPECT_EQ(line(R"({"type":"step","id":"track:Kit","status":"running","spent":3})").spent, 3);
-    EXPECT_EQ(line(R"({"type":"steps","spent":1,"steps":[]})").spent, 1);
+    EXPECT_EQ(synth::songsteps::parseCancelCharge(R"({"charged":3})"), 3);
+    EXPECT_EQ(synth::songsteps::parseCancelCharge(R"({"charged":0})"), 0);
+    for (const char* unknown : {R"({"charged":null})", "{}", R"({"charged":"3"})", R"({"charged":-1})", "nonsense"})
+        EXPECT_FALSE(synth::songsteps::parseCancelCharge(unknown).has_value()) << unknown;
 
     EXPECT_EQ(line(R"({"type":"ping"})").type, EventType::ping);
 

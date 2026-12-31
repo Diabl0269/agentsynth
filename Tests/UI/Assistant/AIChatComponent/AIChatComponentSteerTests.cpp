@@ -599,7 +599,13 @@ TEST_F(AIChatComponentTest, SteerCancelDuringAChangeClosesBothStreamsAndNamesEve
     EXPECT_NE(std::find(cancelled.begin(), cancelled.end(), 9u), cancelled.end());
     EXPECT_NE(std::find(cancelled.begin(), cancelled.end(), rig.stream().id), cancelled.end());
     EXPECT_EQ(rig.session()->phase, Phase::failed);
-    EXPECT_EQ(rig.session()->usesToSay, 7);
+    EXPECT_EQ(rig.provider->cancelledBuildIds(), juce::StringArray({"b2", "b1"})) << "the change first";
+    EXPECT_EQ(rig.buildCard()->progressText(), juce::String("Stopping the build..."));
+    rig.provider->answerCancel(0, R"({"charged":1})");
+    EXPECT_EQ(rig.buildCard()->progressText(), juce::String("Stopping the build...")) << "one reply is still to come";
+    rig.provider->answerCancel(1, R"({"charged":3})");
+    rig.settle();
+    EXPECT_EQ(rig.buildCard()->progressText(), juce::String("This build used 4 uses."));
     EXPECT_FALSE(rig.offerShown());
     EXPECT_FALSE(rig.chat->isWaiting());
     EXPECT_TRUE(rig.tracks().isEmpty());
@@ -614,7 +620,11 @@ TEST_F(AIChatComponentTest, SteerCancelAfterTheFirstSongLandedKeepsThatSong) {
     rig.settle();
     EXPECT_EQ(rig.session()->phase, Phase::built);
     EXPECT_EQ(rig.tracks(), kFirst);
-    EXPECT_EQ(rig.session()->notice, juce::String("The change was stopped. It used 2 uses."));
+    EXPECT_EQ(rig.provider->cancelledBuildIds(), juce::StringArray({"b2"}));
+    EXPECT_EQ(rig.session()->notice, juce::String("The change was stopped. Stopping the build..."));
+    rig.provider->answerCancel(0, R"({"charged":1})");
+    rig.settle();
+    EXPECT_EQ(rig.session()->notice, juce::String("The change was stopped. It used 1 use."));
     EXPECT_FALSE(rig.chat->isWaiting());
 }
 
@@ -653,15 +663,49 @@ TEST_F(AIChatComponentTest, SteerASongThatFinishesBeforeTheOfferArrivesStillGets
     EXPECT_EQ(rig.tracks(), kFirst);
 }
 
-TEST_F(AIChatComponentTest, SteerAChangeThatDropsBeforeItStartsDoesNotGuessAboutTheUses) {
+TEST_F(AIChatComponentTest, SteerAChangeThatDropsBeforeItStartsSaysWhatItMayHaveCost) {
     SteerRig rig;
     rig.start();
     rig.say("no keys");
     rig.press();
     rig.stream().end(false);
     rig.settle();
-    EXPECT_FALSE(rig.offer().message.contains("returned")) << rig.offer().message;
+    EXPECT_EQ(rig.offer().message, juce::String("The change could not be made. It may have used up to 2 uses. ") +
+                                       "The song goes on as planned.");
+    EXPECT_TRUE(rig.provider->cancelBodies.empty()) << "a build that never named itself cannot be told";
     EXPECT_EQ(rig.session()->phase, Phase::building);
+}
+
+TEST_F(AIChatComponentTest, SteerADroppedChangeIsStoppedOnTheServerAndACancelAfterItNamesOnlyTheSong) {
+    SteerRig rig;
+    rig.start();
+    rig.change();
+    rig.stream().end(false);
+    rig.settle();
+    EXPECT_EQ(rig.provider->cancelledBuildIds(), juce::StringArray({"b2"}));
+    EXPECT_EQ(rig.offer().message,
+              juce::String("The change could not be made. Stopping the build... The song goes on as planned."));
+    rig.provider->answerCancel(0, R"({"charged":1})");
+    rig.settle();
+    EXPECT_EQ(rig.offer().message,
+              juce::String("The change could not be made. It used 1 use. The song goes on as planned."));
+
+    rig.chat->simulateCancelClick();
+    rig.settle();
+    rig.provider->answerCancel(1, R"({"charged":4})");
+    rig.settle();
+    EXPECT_EQ(rig.buildCard()->progressText(), juce::String("This build used 4 uses."));
+}
+
+// The older stream the server ends by itself once the changed song is in: it is closed, not cancelled.
+TEST_F(AIChatComponentTest, SteerASongThatArrivesSendsNoCancel) {
+    SteerRig rig;
+    rig.start();
+    rig.change();
+    rig.deliverChanged();
+    rig.endFirstSuperseded();
+    EXPECT_EQ(rig.session()->phase, Phase::built);
+    EXPECT_TRUE(rig.provider->cancelBodies.empty());
 }
 
 TEST_F(AIChatComponentTest, SteerAChangedSongCanBeChangedAgainWhileItBuilds) {
@@ -799,4 +843,44 @@ TEST_F(AIChatComponentTest, SteerTheScriptedServerPlaysAChangeFromTheMessageToTh
         ASSERT_TRUE(rig.host.undo.undo());
         EXPECT_TRUE(rig.tracks().isEmpty());
     }
+}
+
+TEST_F(AIChatComponentTest, SongCancelAReplyAfterBuildAgainLeavesTheNewCardAlone) {
+    CancelRig rig;
+    rig.start();
+    rig.cancel();
+    auto* again = dynamic_cast<juce::Button*>(&rig.buildCard()->buildAgainButtonForTesting());
+    ASSERT_NE(again, nullptr);
+    again->onClick();
+    ASSERT_TRUE(
+        synth::test::waitUntil([&] { return rig.chat->getLastSongSessionForTesting()->phase == Phase::building; }));
+    CancelRig::settle();
+    const auto line = rig.uses();
+    rig.answer(R"({"charged":2})");
+    EXPECT_EQ(rig.uses(), line);
+}
+
+TEST_F(AIChatComponentTest, SongCancelLeavingOrClosingBeforeTheReplyIsSafe) {
+    for (const bool closing : {false, true}) {
+        CancelRig rig;
+        rig.start();
+        if (closing) {
+            rig.chat.reset(); // quitting
+        } else {
+            rig.chat->simulateNewChatForTesting();
+        }
+        CancelRig::settle();
+        EXPECT_EQ(rig.provider->cancelledBuildIds(), juce::StringArray({"b1"})) << (int)closing;
+        EXPECT_FALSE(rig.streamOpen()) << (int)closing;
+        rig.answer(R"({"charged":2})");
+    }
+}
+
+TEST_F(AIChatComponentTest, SongCancelThenClosingWhileTheReplyIsPendingIsSafe) {
+    CancelRig rig;
+    rig.start();
+    rig.cancel();
+    rig.chat.reset();
+    rig.answer(R"({"charged":2})");
+    EXPECT_EQ(rig.provider->cancelledBuildIds(), juce::StringArray({"b1"}));
 }

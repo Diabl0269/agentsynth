@@ -279,7 +279,7 @@ private:
     RequestId enqueueRoute(const juce::String& route, const juce::var& body, CompletionCallback callback,
                            StreamLineCallback onLine);
 
-    /** True for a route answered while a song build holds the queue's worker: the ones that change that build. */
+    /** True for a route answered while a song build holds the queue's worker: the ones that change or cancel it. */
     static bool runsBesideTheQueue(const juce::String& route);
     class SideLanes;
     std::unique_ptr<SideLanes> sideLanes_; // made under queueLock on first use

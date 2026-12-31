@@ -278,11 +278,11 @@ void BuildStepsCard::refresh() {
         nowLabel.setText(cancelled ? juce::String("You cancelled this build.") : session.failureText,
                          juce::dontSendNotification);
         const int units = session.usesToSay > 0 ? session.usesToSay : session.reply.units;
-        // Cancel keeps the build's uses spent (the server stops refunding when the app leaves), and the
-        // Cancel tooltip says so; a build that failed on the server's side still says its uses were returned.
+        // A cancelled build is charged by what the server says, which may still be on its way; a build that failed
+        // on the server's side says its uses were returned.
         juce::String useLine;
         if (cancelled)
-            useLine = "This build used " + juce::String(units) + (units == 1 ? " use." : " uses.");
+            useLine = session.stoppedLine;
         else if (m.wasRefunded())
             useLine = "Your " + juce::String(units) + (units == 1 ? " use was" : " uses were") + " returned.";
         if (session.rejectedResult != nullptr)

@@ -390,7 +390,7 @@ request typed into the chat takes its real path: `ok` answers with `text` (a pla
 stays running; a `text` plan JSON with a `suggestions` list gets the follow-up row), `stall` never answers (set `settings: {aiRequestTimeoutMs: ...}` for a short wait, `scenarios/ai-notices-no-answer.yaml`), the other modes (`trial`: a 402 `TRIAL_EXHAUSTED`) fail every request that way, after 700 ms. `texts: [..]` answers request N with item N (the last repeats), counted from the call that sets it, so a refused plan can be followed by a valid one (`scenarios/ai-refused-plan-retry.yaml`). A later call changes what the next request
 gets. With `songStepMs` above 0 a build streams its steps, each that long, and ends in a song of four tracks (Kit, Bass,
 Lead, Keys); a message sent meanwhile gets the change named by `songChange`: `keys` (Keys out and darker notes, 2 uses),
-`free` (only Keys out), `nothing`, or `refused`. The change streams beside the first build, which ends `superseded`
+`free` (only Keys out), `nothing`, or `refused`. A Cancel is answered 1.5 s later than other requests, with 3 uses for the build and 1 for a change. The change streams beside the first build, which ends `superseded`
 (`Source/TestMode/TestModeScriptedSong.cpp`, `scenarios/ai-steer-song*.yaml`). Sign-in presses then open no window; `accountUsage` plays the sign-in (`Tools/ui-verify/scenarios/ai-notices-*.yaml`).
 
 ## Test account

@@ -3,7 +3,6 @@
 #include "AI/AIProvider.h"
 #include <juce_events/juce_events.h>
 #include <memory>
-#include <optional>
 #include <vector>
 
 // TestModeScriptedSong.h: the song routes of the scripted server (`aiServer {songStepMs, songChange}`,
@@ -19,6 +18,8 @@ public:
     ~ScriptedSong() override;
 
     static juce::String planAnswer();
+    /** The answer to POST /v1/song/build/cancel: fewer uses than either build's price. */
+    static juce::String cancelAnswer(const juce::String& buildId);
     /** The answer to POST /v1/song/change for the scripted `songChange`. */
     juce::String changeAnswer() const;
     void build(AIProvider::RequestId id, AIProvider::StreamLineCallback onLine,
@@ -40,13 +41,15 @@ private:
         int next = -1; // -1: nothing sent yet
         bool running = false;
     };
-    void open(std::optional<Stream>& slot, Stream stream);
-    static void sendOpening(Stream& stream);
+    // Shared, so a stream the app closes from inside one of its own lines stays alive until that line returns.
+    using Slot = std::shared_ptr<Stream>;
+    void open(Slot& slot, Stream stream);
+    static void sendOpening(const Slot& slot);
     void timerCallback() override;
-    static void finish(std::optional<Stream>& slot, const juce::String& lastLine);
+    static void finish(Slot& slot, const juce::String& lastLine);
 
     std::shared_ptr<ScriptedAnswers> answers_;
-    std::optional<Stream> first_, change_;
+    Slot first_, change_;
 };
 
 } // namespace synth::testmode

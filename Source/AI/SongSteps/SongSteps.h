@@ -157,7 +157,6 @@ struct StreamEvent {
     StepStatus status = StepStatus::running;
     int ms = -1;              // step: how long it took, when finished
     bool reused = false;      // step: taken from the song this build changes
-    std::optional<int> spent; // steps, running step: the uses a Cancel costs from here on; unset = the whole price
     juce::String stepSummary; // step: the tooltip text
     juce::var envelope;       // done: the ProjectEditEnvelope
     juce::StringArray notes;  // done: what an optional step skipped
@@ -166,6 +165,9 @@ struct StreamEvent {
     juce::String message;  // error
     bool refunded = false; // error
 };
+
+/** The `charged` of a cancel reply's data; unset when it is null, missing or not a count. */
+std::optional<int> parseCancelCharge(const juce::String& data);
 
 /** One NDJSON line, or nullopt for a blank line, bad JSON or a line that is not a known event (skipped, never fatal).
  */
@@ -189,8 +191,6 @@ public:
     void allowStepsToRunAgain() { mayRunAgain = true; }
 
     const std::vector<StepState>& steps() const { return stepStates; }
-    /** The last `spent` the server sent. */
-    std::optional<int> spent() const { return usesSpent; }
     int total() const { return (int)stepStates.size(); }
     /** Steps that are over, finished or skipped. */
     int finishedCount() const;
@@ -220,7 +220,6 @@ public:
     juce::String resultLine() const;
 
 private:
-    std::optional<int> usesSpent;
     std::vector<StepState> stepStates;
     bool mayRunAgain = false;
     bool finished = false;
