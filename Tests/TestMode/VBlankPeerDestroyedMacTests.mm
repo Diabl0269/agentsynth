@@ -1,7 +1,7 @@
 // A VBlank callback that destroys its own window must not leave the macOS peer dispatching the next queued event, or
 // repainting, on freed memory. Pins cmake/patches/juce-testmode-window-order.patch's VBlank hunks: without them
-// dispatchVBlanksForTests does not exist, and with only the seam the second case crashes (MallocScribble=1 makes
-// that certain).
+// dispatchVBlanksForTests does not exist, and with only the seam the second case reads the freed peer (it crashes under
+// DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib; a plain run can get away with the read).
 
 #include "TestModeRig.h"
 

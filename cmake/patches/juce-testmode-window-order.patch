@@ -159,8 +159,8 @@ index 0436364e9..33b97f6db 100644
 +                const std::scoped_lock lock { mutex };
 +                const auto display = ScopedDisplayLink::getDisplayIdForScreen ([[owner.view window] screen]);
 +
-+                for (int i = 0; i < numEvents; ++i)
-+                    backgroundVBlankEvents.push_back ({ display, 0.0 });
++                // Replaces anything the display link queued, so the count is exact.
++                backgroundVBlankEvents.assign ((size_t) numEvents, { display, 0.0 });
 +            }
 +
 +            handleAsyncUpdate();
