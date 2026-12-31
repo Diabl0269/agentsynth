@@ -54,8 +54,8 @@ void renumberMacroSnapshots(juce::Array<juce::var>& nodes, const std::map<int, i
             const auto now = idMap.find(id.getIntValue());
             return now != idMap.end() ? juce::String(now->second) : juce::String();
         };
-        entry->setProperty(kSnapshotsNodeKey,
-                           MacroSnapshots::withRenamedMembers(entry->getProperty(kSnapshotsNodeKey), rename));
+        const auto renamed = MacroSnapshots::withRenamedMembers(entry->getProperty(kSnapshotsNodeKey), rename);
+        entry->setProperty(kSnapshotsNodeKey, renamed);
     }
 }
 

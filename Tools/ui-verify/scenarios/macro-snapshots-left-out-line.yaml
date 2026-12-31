@@ -1,0 +1,22 @@
+# A macro with a module the ring cannot move (an LFO inside) says so in one line, and the line's tooltip names it.
+motion: true
+record: true
+save_project: Macro snapshots left out line
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/faced-macro.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Wobble Bass > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - hover: {id: "snapshotsPanel > snapshotsLeftOut"}
+  - wait: {settleMs: 1200}
+  - expect: {id: tooltipWindow, tipAtPointer: true}
+  - mark: {check: 1, name: left-out-line}
+  - screenshot: {id: screen, name: left-out-line}

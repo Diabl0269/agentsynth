@@ -4,23 +4,38 @@
 #include "MacroFaceBodyHost.h"
 #include "MacroFacePoly.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
+#include "UI/Graph/Snapshots/MacroSnapshotsHost.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include <algorithm>
 
 void MacroCardComponent::tickFace() {
-    if (faceHost_ == nullptr || !isVisible())
+    if (!isVisible())
+        return;
+    const bool halfTick = (faceTicks_++ % 2) == 0; // the module card's own 15 Hz, at half the editor's tick
+    if (halfTick)
+        snapshots_->poll();
+    snapshotsHost_->syncParkedDots();
+    snapshots_->tickRings();
+    if (faceHost_ == nullptr)
         return;
     syncPolyPill();
     faceHost_->tickRings();
-    if ((faceTicks_++ % 2) == 0) // the module card's own 15 Hz, at half the editor's tick
+    if (halfTick)
         faceHost_->refreshMarks();
     if (armedParamId_.isNotEmpty())
         faceHost_->repaintArmed(armedNode_, armedParamId_);
 }
 
-bool MacroCardComponent::tickFaceRings() { return faceHost_ != nullptr && isVisible() && faceHost_->tickRings(); }
+bool MacroCardComponent::tickFaceRings() {
+    if (!isVisible())
+        return false;
+    const bool panel = snapshots_->tickRings();
+    return (faceHost_ != nullptr && faceHost_->tickRings()) || panel;
+}
 
 void MacroCardComponent::setFaceMidiLearnArmed(juce::AudioProcessorGraph::NodeID node, const juce::String& paramId) {
     if (armedNode_ == node && armedParamId_ == paramId)
@@ -89,8 +104,10 @@ std::vector<juce::Component*> MacroCardComponent::getFaceKeyboardControls() cons
     std::stable_sort(stops.begin(), stops.end(), [](const juce::Component* a, const juce::Component* b) {
         return std::make_pair(a->getY(), a->getX()) < std::make_pair(b->getY(), b->getX());
     });
-    for (auto* button : {editButton_.get(), foldButton_.get()}) // last, so Return still lands on the first control
-        if (button != nullptr && button->isShowing())
+    // Last, so Return still lands on the first control; a chip's dot comes right after it.
+    for (juce::Component* button : std::initializer_list<juce::Component*>{
+             &snapshots_->button(), snapshotsHost_->parkedDot(), editButton_.get(), foldButton_.get()})
+        if (button != nullptr && button->isShowing() && button->isEnabled())
             stops.push_back(button);
     return stops;
 }
@@ -109,6 +126,8 @@ bool MacroCardComponent::keyPressed(const juce::KeyPress& key) {
     auto* focused = faceKeyboardFocus();
     if (focused == nullptr)
         return false;
+    if (snapshots_->handleKey(key))
+        return true;
     if (key == juce::KeyPress::escapeKey) {
         owner.grabKeyboardFocus();
         return true;

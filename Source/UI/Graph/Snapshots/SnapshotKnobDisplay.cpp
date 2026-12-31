@@ -61,9 +61,8 @@ bool canShow(const SnapshotKnobDisplay::Control& c) {
 }
 } // namespace
 
-SnapshotKnobDisplay::SnapshotKnobDisplay(juce::Component& frames, ModuleSnapshots& snapshots, Host host)
-    : snapshots_(snapshots)
-    , host_(std::move(host))
+SnapshotKnobDisplay::SnapshotKnobDisplay(juce::Component& frames, Host host)
+    : host_(std::move(host))
     , pump_(std::make_unique<MotionFramePump>(frames)) {
     pump_->onFrame = [this] { return step() || isMoving(); };
 }
@@ -74,9 +73,7 @@ double SnapshotKnobDisplay::now() const {
     return host_.nowMs ? host_.nowMs() : juce::Time::getMillisecondCounterHiRes();
 }
 
-bool SnapshotKnobDisplay::drives(const juce::AudioProcessorParameter& param) const {
-    return snapshots_.restingValue(param).has_value();
-}
+bool SnapshotKnobDisplay::drives(const juce::AudioProcessorParameter& param) { return snapshotsDrive(param); }
 
 bool SnapshotKnobDisplay::isMoving() const noexcept {
     return std::any_of(items_.begin(), items_.end(), [](const Item& item) { return item.moving || item.held; });
@@ -133,7 +130,7 @@ bool SnapshotKnobDisplay::step() {
 bool SnapshotKnobDisplay::follow(Item& item, double t) {
     const auto& param = *item.control.param;
     const double shown = shownOn(item.control);
-    if (snapshots_.isHandOn(param)) {
+    if (synth::isHandOn(param)) {
         const bool changed = std::abs(shown - item.drawn) > kSame;
         item.held = true;
         item.moving = false;

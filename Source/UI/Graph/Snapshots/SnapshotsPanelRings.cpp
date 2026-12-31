@@ -124,9 +124,9 @@ void SnapshotsPanel::paintLandingDots(juce::Graphics& g) {
     if (!owner_.isOpen())
         return;
     auto& editor = owner_.editor();
-    for (const auto& cable : editor.buildVisibleCables()) {
+    const auto paintEnd = [&](const graph_editor_types::VisibleCable& cable) {
         if (cable.destNodeId != owner_.nodeId().uid || !cable.landsOnKnob)
-            continue;
+            return;
         for (int axis = 0; axis < kAxes; ++axis) {
             if (owner_.snapshots().channelFor(axis) != cable.destChannel || !isKnobShown(axis))
                 continue;
@@ -134,7 +134,11 @@ void SnapshotsPanel::paintLandingDots(juce::Graphics& g) {
             g.setColour(SnapshotsCard::cableEndColour(editor, cable));
             g.fillEllipse(juce::Rectangle<float>(d, d).withCentre(landingPoint(axis)));
         }
-    }
+    };
+    for (const auto& cable : editor.buildVisibleCables())
+        paintEnd(cable);
+    for (const auto& cable : owner_.undrawnCables())
+        paintEnd(cable);
 }
 
 void SnapshotsPanel::refreshMarks() {

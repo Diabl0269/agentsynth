@@ -1,9 +1,16 @@
 #include "MacroSnapshots.h"
+#include "MacroSnapshotsModule.h"
 
 #include "HostedSnapshots.h"
 #include "Modules/Shapes/MorphShapes.h"
 #include <algorithm>
 #include <set>
+
+MacroSnapshotsModule::MacroSnapshotsModule()
+    : ModuleBase("Macro Snapshots", 0, 0, synth::WithSnapshots{}) {
+    addSnapshotParameters();
+    getSnapshots()->addMacro();
+}
 
 namespace synth {
 
@@ -57,6 +64,13 @@ void MacroSnapshots::unbound(const ModuleSnapshots& member) {
 void MacroSnapshots::relinkMembers() {
     for (const auto& [uuid, member] : bound_)
         member->relink(ModuleSnapshots::PutBack::Yes);
+}
+
+bool MacroSnapshots::anyMember(const std::function<bool(const ModuleSnapshots& share)>& test) const {
+    return std::any_of(bound_.begin(), bound_.end(), [&](const auto& entry) {
+        const auto* member = entry.second;
+        return member->drivingMacro() == &leader_ && test(*member->share_);
+    });
 }
 
 void MacroSnapshots::setMembers(const std::vector<juce::String>& uuids) {

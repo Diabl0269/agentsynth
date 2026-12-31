@@ -1,5 +1,6 @@
 // Cables on the snapshot ring and what the card's knobs show: where a cable ends, what a drop on the button offers, the
 // dot's depth drag, and that a knob rests under modulation and never jumps after a hand lets go.
+#include "MacroSnapshotsCardRig.h"
 #include "SnapshotsCardRig.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/PortPanel/CableCardDrop.h"
@@ -258,4 +259,32 @@ TEST(SnapshotsCables, TheWholeCardLabelStaysAwayFromTheButtonAndTheOpenPanel) {
     auto* out = rig.cardOf(kOutUuid);
     out->setTopLeftPosition(rig.panel().getPosition());
     EXPECT_TRUE(labelAt(out->getBounds().getCentre()).isEmpty()) << "the card is under the panel";
+}
+
+TEST(SnapshotsCables, ADropOnAMacrosButtonIsRefusedUntilThereAreTwoSnapshotsThenOffersTheAxes) {
+    macro_snapshot_test::FoldedMacro rig;
+    std::unique_ptr<synth::ui::ModMatrixPicker> picker;
+    const auto drop = [&] {
+        synth::ui::test_hooks::snapTargetPickerHookForTest() = [&](auto p) { picker = std::move(p); };
+        auto& button = rig.feature().button();
+        rig.dropCable(rig.lfo(), button, button.getLocalBounds().toFloat().getCentre());
+        synth::ui::test_hooks::snapTargetPickerHookForTest() = nullptr;
+    };
+    juce::StringArray said;
+    rig.editor().onDropRefused = [&](const juce::String& text) { said.add(text); };
+    drop();
+    EXPECT_EQ(picker, nullptr);
+    ASSERT_EQ(said.size(), 1);
+    EXPECT_TRUE(said[0].containsIgnoreCase("two snapshots")) << said[0];
+    EXPECT_EQ(rig.node(), nullptr) << "a refused drop makes no map";
+
+    rig.addTwo();
+    rig.click(rig.feature().button());
+    drop();
+    ASSERT_NE(picker, nullptr);
+    EXPECT_EQ(picker->getVisibleItemTextsForTest(), (std::vector<juce::String>{"Snap X", "Snap Y"}));
+    picker->chooseVisibleItemForTest(0);
+    rig.tick();
+    EXPECT_EQ(rig.feature().sourcesOn(0), 1);
+    EXPECT_EQ(rig.feature().sourcesOn(1), 0);
 }

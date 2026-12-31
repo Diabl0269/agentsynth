@@ -196,6 +196,10 @@ button as at rest, and it sits in the same place in both.
 The dot differs from a tab's in one way: a **drag sets the depth**, as on a knob's own dot, and Cmd+drag picks the cable
 up. With several ring cables the drag sets the newest one, and a click lists them all.
 
+A folded macro's button and panel take the same cables. While the macro is open they end on the left edge of its
+border, on the header line; under a folded outer macro they end on that card's edge. A source inside the folded macro has
+no wire: its dot alone shows on the button or the knob (`SnapshotsCard::undrawnCables`).
+
 A cable let go on the button, or on the open panel beside its knobs, opens a list of Snap X, Snap Y and, with 3D on,
 Snap Z. Below two snapshots the drop is [refused with the reason](#a-refused-drop-says-why). The open panel covers what
 lies under it: `SnapshotPanels::covers` keeps drops, hover targets, end dots and names off the cards behind it.

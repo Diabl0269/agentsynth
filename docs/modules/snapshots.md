@@ -5,7 +5,7 @@ the ring, by hand, by a lane or by a cable, moves every blended knob at once. Th
 the same weights (`synth::morph::blendWeights`, `blendWeights3D`), the same caps, the same colour slots.
 
 The engine is `Source/Modules/Snapshots/` and `ModuleBaseSnapshots.cpp`; the card's button and panel are
-`Source/UI/Graph/Snapshots/` ([on the card](#on-the-card)).
+`Source/UI/Graph/Snapshots/` ([on the card](#on-the-card), [on a macro's card](#on-a-macros-card)).
 
 ## Which modules
 
@@ -414,4 +414,26 @@ It is the Filter window's own `PerNoteBar` in its stacked look (`PerNoteBar::Loo
 **Cables** on Snap X, Y and Z end on the panel's knob while it shows and on the button's corner otherwise
 ([where a cable parks](../layout/cables.md#on-the-snapshots-button)).
 
-Folded macros and the other built-ins have no button. Tests: `Tests/UI/Graph/Snapshots/`.
+### On a macro's card
+
+A folded macro has the same button at the left of its header chips and the same panel, over
+[the macro's map](#one-map-for-a-whole-macro). `SnapshotsCard` knows its card only through `SnapshotsHost`: the module
+card's half is `SnapshotsCardModuleHost.cpp`, the macro's is `MacroSnapshotsHost`. An open macro's border has neither
+bypass nor mute, so it has no Snapshots button either; the ring plays on, and the panel closes with the fold. What
+differs from a module's card:
+
+- **There is no node before the first save.** Until then the panel shows an empty map of its own; Add makes the node and
+  the snapshot in one undo step (`SnapshotPanels::addToMacro`), and deleting the last one takes both away. An undo or
+  redo of either swaps the map under the open panel in place (`SnapshotsCard::rebind`).
+- **The panel holds the node it shows** (`SnapshotsHost::Map::keepAlive`), so a node that an undo or a load takes out of
+  the graph lives until the panel has let go of its parameters.
+- **Which knobs show the ring:** the face's (`MacroFaceBodyHost::snapshotControls`), and each member's own card while the
+  macro is open. An edit of either goes to the macro's snapshot that the panel names.
+- **What does not move** is one line: the modules that have no snapshots, a plugin's settings past the limit, or both.
+  Its tooltip names the modules. Modules with nothing but bypass and mute are not counted.
+- **Cables** end [on the knob or the button](../layout/cables.md#on-the-snapshots-button), as on a module's card.
+- **Its name.** The hidden node takes the macro's name (`nameMacroSnapshotNodes`), so a lane or a modulation list reads
+  "Growl, Snap X".
+- **No notes section:** notes do not move a macro's ring.
+
+The other built-ins have no button. Tests: `Tests/UI/Graph/Snapshots/`.

@@ -2,7 +2,6 @@
 
 #include "MorphMapGlide.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
-#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/UIAnimation.h"
@@ -23,6 +22,7 @@ struct MorphNoteDot;
 namespace synth::ui {
 
 class MorphMapNotes;
+struct TweenColour;
 class PointerChip;
 class ReorderFramePump;
 
@@ -138,11 +138,8 @@ public:
     juce::Point<float> getDrawnCursor() const;
     /** The colour a dot is drawn in now (its resolved colour; trails it while an undo or redo glide runs). */
     juce::Colour getDrawnDotColour(int index) const;
-    bool isMoveGliding() const noexcept { return moveTween_.isAnimating() || colourTween_.isAnimating(); }
-    void stepMoveGlideForTest(double ms) {
-        moveTween_.stepForTest(ms);
-        colourTween_.stepForTest(ms);
-    }
+    bool isMoveGliding() const noexcept;
+    void stepMoveGlideForTest(double ms);
     float getMoveAlphaForTest(bool cursor, int dot) const {
         return moveTween_.alphaFor(cursor ? kCursorKey : static_cast<KeyedPointTween::Key>(dot));
     }
@@ -533,7 +530,7 @@ private:
 
     KeyedPointTween moveTween_{*this}; // dots by index, the cursor by kCursorKey
     static constexpr KeyedPointTween::Key kCursorKey = -1;
-    KeyedColourTween colourTween_{*this}; // dot colours by index, restore only
+    std::unique_ptr<KeyedTween<TweenColour>> colourTween_; // dot colours by index, restore only
     juce::Colour resolvedDotColour(const Dot& dot, int index) const;
 
     std::unique_ptr<MorphMapNotes> notes_;

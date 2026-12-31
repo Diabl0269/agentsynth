@@ -57,7 +57,6 @@
 #include "../../Modules/VoiceMixerModule.h"
 #include "../../Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "../../Plugin/Hosting/HostedPluginModule.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
 #include <cmath>
 #include <functional> // For std::function
 #include <limits>
@@ -245,18 +244,6 @@ inline bool isInternalOnlyModule(const juce::String& typeName) { return kNonAuth
 inline bool isUnexposedParam(juce::AudioProcessor& processor, const juce::String& paramId) {
     const auto* module = dynamic_cast<const ModuleBase*>(&processor);
     return module != nullptr && !module->isParameterExposed(paramId);
-}
-
-// The snapshots a trusted node carries, applied before its params: those are the values the snapshots rest at. A node
-// without the key keeps what the live module has, unless `absentClears` (an undo snapshot says what it holds, not what
-// changed). Returns the snapshots whose edits must be held off while the params are written, or null.
-inline ModuleSnapshots* restoreSnapshots(juce::AudioProcessor* processor, const juce::DynamicObject* nodeObj,
-                                         bool trusted, bool absentClears) {
-    auto* snapshots = snapshotsOf(processor);
-    if (snapshots == nullptr || !trusted || (!absentClears && !nodeObj->hasProperty(kSnapshotsNodeKey)))
-        return nullptr;
-    snapshots->fromVar(nodeObj->getProperty(kSnapshotsNodeKey));
-    return snapshots;
 }
 
 // True for a cable a patch may not make: into a Snap channel of a module that has no snapshots (left over from a

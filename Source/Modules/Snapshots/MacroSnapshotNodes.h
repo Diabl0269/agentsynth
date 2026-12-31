@@ -31,12 +31,18 @@ juce::AudioProcessorGraph::Node* addMacroSnapshotsNode(juce::AudioProcessorGraph
 bool removeMacroSnapshots(juce::AudioProcessorGraph& graph, TimelineDoc& doc, MacroSet& macros,
                           const juce::String& macroId);
 
+/** The macro has a module a snapshot can hold. */
+bool canSaveMacroSnapshots(const juce::AudioProcessorGraph& graph, const MacroSet& macros, const juce::String& macroId);
+
 /** The modules inside the macro that a snapshot cannot hold: they stay on their own knobs. */
 std::vector<juce::AudioProcessorGraph::NodeID>
 modulesWithoutSnapshots(const juce::AudioProcessorGraph& graph, const MacroSet& macros, const juce::String& macroId);
 
 /** The hidden nodes and the attenuverters that feed nothing else: what a model is not shown. */
 std::set<juce::AudioProcessorGraph::NodeID> macroSnapshotWiring(const juce::AudioProcessorGraph& graph);
+
+/** Gives each node its macro's name; the sync below does it too. For a rename and its undo, which change no node. */
+void nameMacroSnapshotNodes(const juce::AudioProcessorGraph& graph, const MacroSet& macros);
 
 /** Every node reaches exactly its macro's modules, and a node without a macro or without a snapshot goes. The undo
     records call it after each change, so that it is part of the same step. True if anything changed. */

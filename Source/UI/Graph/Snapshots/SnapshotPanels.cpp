@@ -1,14 +1,16 @@
 // SnapshotPanels.cpp -- see SnapshotPanels.h.
 #include "SnapshotPanels.h"
+#include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "MacroSnapshotsHost.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Modules/Snapshots/SnapshotRemoval.h"
 #include "SnapshotsCard.h"
 #include "SnapshotsPanel.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/CableRetractAnimator/CableRetractAnimator.h"
-#include "UI/Graph/CardOrder.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -58,7 +60,16 @@ SnapshotsCard* SnapshotPanels::cardFor(NodeID node) const {
     for (auto* card : editor_.getModuleComponents())
         if (card != nullptr && card->getNodeId() == node)
             return card->getSnapshotsCard();
+    if (const auto macroId = macroOf(node); macroId.isNotEmpty())
+        return MacroSnapshotsHost::snapshotsOfMacro(editor_, macroId);
     return nullptr;
+}
+
+juce::String SnapshotPanels::macroOf(NodeID nodeId) const {
+    const auto* node = graphOf(editor_).getNodeForId(nodeId);
+    return node != nullptr && isMacroSnapshotsNode(node->getProcessor())
+               ? macroOfSnapshotsNode(editor_.getMacros(), node->properties["uuid"].toString())
+               : juce::String();
 }
 
 // The engine's header is wide, so only this unit of the snapshot cards includes it.
@@ -68,28 +79,24 @@ bool SnapshotPanels::isPlaying(GraphEditor& editor) {
     return editor.getAudioEngine().getTransport().getPositionSnapshot().playing;
 }
 
-juce::String SnapshotPanels::uuidOf(const SnapshotsCard& card) {
-    const auto id = card.card().getNodeId();
-    if (auto* node = graphOf(card.editor()).getNodeForId(id))
-        if (const auto uuid = node->properties["uuid"].toString(); uuid.isNotEmpty())
-            return uuid;
-    return "node:" + juce::String(id.uid);
-}
+juce::String SnapshotPanels::uuidOf(const SnapshotsCard& card) { return card.host().key(); }
 
 void SnapshotPanels::removeLanesToo(TimelineDoc& doc, AppUndoManager& undo) {
-    removeAll_ = [this, &doc, &undo](NodeID node) {
-        auto& graph = editor_.getAudioEngine().getGraph();
-        undo.recordCombinedChange(graph, doc, [&] { removeAllSnapshots(graph, doc, node); });
-    };
+    lanes_ = &doc;
+    lanesUndo_ = &undo;
 }
 
 // An editor on its own has no timeline, so no lane to look for.
 void SnapshotPanels::removeSnapshots(NodeID node) {
-    if (removeAll_) {
-        removeAll_(node);
+    if (const auto macroId = macroOf(node); macroId.isNotEmpty()) {
+        removeFromMacro(macroId);
         return;
     }
-    auto& graph = editor_.getAudioEngine().getGraph();
+    auto& graph = graphOf(editor_);
+    if (lanes_ != nullptr) {
+        lanesUndo_->recordCombinedChange(graph, *lanes_, [&] { removeAllSnapshots(graph, *lanes_, node); });
+        return;
+    }
     const auto edit = [&] {
         auto* n = graph.getNodeForId(node);
         auto* snapshots = n != nullptr ? snapshotsOf(n->getProcessor()) : nullptr;
@@ -100,6 +107,55 @@ void SnapshotPanels::removeSnapshots(NodeID node) {
     };
     if (auto* undo = editor_.getUndoManager())
         undo->recordStructuralChange(graph, edit);
+    else
+        edit();
+}
+
+// Without a timeline the emptied node goes with the record's own sync.
+void SnapshotPanels::removeFromMacro(const juce::String& macroId) {
+    auto& graph = graphOf(editor_);
+    auto& macros = editor_.getMacros();
+    if (lanes_ != nullptr) {
+        lanesUndo_->recordGraphTimelineAndMacroChange(graph, *lanes_, macros,
+                                                      [&] { removeMacroSnapshots(graph, *lanes_, macros, macroId); });
+        return;
+    }
+    const auto edit = [&] {
+        auto* node = macroSnapshotsNode(graph, macros, macroId);
+        auto* snapshots = node != nullptr ? snapshotsOf(node->getProcessor()) : nullptr;
+        if (snapshots == nullptr)
+            return;
+        removeSnapshotCables(graph, node->nodeID, *snapshots);
+        snapshots->setList({});
+        syncMacroSnapshots(graph, macros);
+    };
+    if (auto* undo = editor_.getUndoManager())
+        undo->recordGraphAndMacroChange(graph, macros, edit);
+    else
+        edit();
+}
+
+void SnapshotPanels::addToMacro(const juce::String& macroId, juce::Point<float> at) {
+    auto& graph = graphOf(editor_);
+    auto& macros = editor_.getMacros();
+    const auto edit = [&] {
+        auto* node = addMacroSnapshotsNode(graph, macros, macroId);
+        auto* snapshots = node != nullptr ? snapshotsOf(node->getProcessor()) : nullptr;
+        if (snapshots == nullptr)
+            return;
+        const float place[] = {at.x, at.y};
+        for (auto* param : node->getProcessor()->getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param))
+                for (int axis = 0; axis < 2; ++axis)
+                    if (ranged->paramID == kSnapParamIds[axis])
+                        ranged->setValueNotifyingHost(ranged->convertTo0to1(place[axis]));
+        auto first = snapshots->capture("Snapshot 1");
+        first.position = snapshots->restingRing();
+        snapshots->setList({std::move(first)});
+        snapshots->setSelected(0);
+    };
+    if (auto* undo = editor_.getUndoManager())
+        undo->recordGraphAndMacroChange(graph, macros, edit);
     else
         edit();
 }
@@ -143,6 +199,31 @@ void SnapshotPanels::cardsRebuilt() {
                 snapshots->open(false, openHadFocus_);
             return;
         }
+    for (const auto& macro : editor_.getMacros().getAll())
+        if (auto* snapshots = MacroSnapshotsHost::snapshotsOfMacro(editor_, macro.id);
+            snapshots != nullptr && uuidOf(*snapshots) == uuid) {
+            picture_ = {};
+            if (snapshots->host().card().isVisible())
+                snapshots->open(false, openHadFocus_);
+            return;
+        }
+    showLeaving();
+}
+
+void SnapshotPanels::leave(juce::Image picture, juce::Rectangle<int> bounds, juce::Point<int> button) {
+    if (open_ != nullptr) // its card is back already, or another panel took over
+        return;
+    picture_ = std::move(picture);
+    pictureBounds_ = bounds;
+    pictureAnchor_ = button;
+    showLeaving();
+}
+
+// An ungroup changes no node, so no canvas reconcile need follow it.
+void SnapshotPanels::macroGone(const juce::String& macroId) {
+    if (open_ != nullptr || openUuid_ != MacroSnapshotsHost::keyFor(macroId))
+        return;
+    openUuid_.clear();
     showLeaving();
 }
 
@@ -165,7 +246,7 @@ void SnapshotPanels::showLeaving() {
 }
 
 bool SnapshotPanels::covers(juce::Point<int> screenPos, const ModuleComponent* except) const {
-    if (open_ == nullptr || &open_->card() == except || open_->panel() == nullptr)
+    if (open_ == nullptr || (except != nullptr && open_->moduleCard() == except) || open_->panel() == nullptr)
         return false;
     const auto* canvas = open_->panel()->getParentComponent();
     return canvas != nullptr && open_->outlineOnCanvas().contains(canvas->getLocalPoint(nullptr, screenPos).toFloat());
@@ -212,29 +293,59 @@ void SnapshotPanels::paintLeavingButtonDots(juce::Graphics& g, const CableRetrac
         if (ghost.endsOnSnapshotsButton)
             paintDisc(g, ghost.p2, SnapshotsButton::kDotRadius,
                       SnapshotsCard::cableEndColour(editor_, ghost).withMultipliedAlpha(motion.opacity()));
+    for (const auto& macro : editor_.getMacros().getAll())
+        if (const auto* snapshots = MacroSnapshotsHost::snapshotsOfMacro(editor_, macro.id))
+            for (const auto& cable : snapshots->undrawnCables())
+                paintButtonDot(g, cable, motion); // draws none that ends on a panel knob
 }
 
 // The panel is a surface of its own: a cable let go on it, but on none of its knobs, is offered the ring's inputs as on
 // the button, and never reaches whatever lies under it.
 bool SnapshotPanels::offerDrop(ModuleComponent& source, int sourceJack, bool drives, juce::Point<int> screenPos) {
     if (covers(screenPos)) {
-        if (drives && &source != &open_->card())
+        if (drives && &source != open_->moduleCard() && !open_->connectAt(source.getNodeId(), sourceJack, screenPos))
             open_->takeDrop(source.getNodeId(), sourceJack, screenPos);
         return true;
     }
-    if (!drives)
+    auto* snapshots = drives ? buttonAt(screenPos, &source) : nullptr;
+    if (snapshots == nullptr)
         return false;
-    for (auto* card : cardsTopDown(editor_.getModuleComponents())) {
-        if (!card->isVisible() || card == &source ||
-            !card->getLocalBounds().contains(card->getLocalPoint(nullptr, screenPos)))
+    snapshots->takeDrop(source.getNodeId(), sourceJack, screenPos);
+    return true;
+}
+
+SnapshotsCard* SnapshotPanels::buttonAt(juce::Point<int> screenPos, const ModuleComponent* except) const {
+    for (int i = canvas_.getNumChildComponents(); --i >= 0;) {
+        auto* child = canvas_.getChildComponent(i);
+        auto* module = dynamic_cast<ModuleComponent*>(child);
+        auto* macro = module == nullptr ? MacroSnapshotsHost::snapshotsOn(*child) : nullptr;
+        const auto local = child->getLocalPoint(nullptr, screenPos);
+        if ((module == nullptr && macro == nullptr) || (module != nullptr && module == except) || !child->isVisible() ||
+            !child->getLocalBounds().contains(local))
             continue;
-        auto* snapshots = card->getSnapshotsCard();
-        if (snapshots == nullptr || !snapshots->isOverButton(card->getLocalPoint(nullptr, screenPos)))
-            return false;
-        snapshots->takeDrop(source.getNodeId(), sourceJack, screenPos);
-        return true;
+        auto* snapshots = module != nullptr ? module->getSnapshotsCard() : macro;
+        return snapshots != nullptr && snapshots->isOverButton(local) ? snapshots : nullptr;
     }
-    return false;
+    return nullptr;
+}
+
+bool SnapshotPanels::overMacroButton(juce::Point<int> screenPos) const {
+    const auto* snapshots = buttonAt(screenPos, nullptr);
+    return snapshots != nullptr && snapshots->moduleCard() == nullptr;
+}
+
+bool SnapshotPanels::dragOverMacro(juce::Point<int> screenPos, bool drives) {
+    const bool onPanel = covers(screenPos);
+    auto* target = !drives ? nullptr : onPanel ? open_ : buttonAt(screenPos, nullptr);
+    if (target != nullptr && target->moduleCard() != nullptr)
+        target = nullptr;
+    for (const auto& macro : editor_.getMacros().getAll())
+        if (auto* snapshots = MacroSnapshotsHost::snapshotsOfMacro(editor_, macro.id))
+            snapshots->setDropChannel(
+                snapshots != target ? -1
+                : onPanel ? snapshots->channelForPoint(snapshots->host().card().getLocalPoint(nullptr, screenPos))
+                          : ModuleComponent::kSnapshotsButtonDropChannel);
+    return target != nullptr;
 }
 
 bool SnapshotPanels::handleKey(const juce::KeyPress& key) { return open_ != nullptr && open_->handleKey(key); }

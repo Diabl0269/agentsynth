@@ -22,6 +22,9 @@
 
 namespace detail {
 
+// The Modulate row of a control's menu, pre-highlighted when the menu opens from the keyboard.
+inline constexpr int kModulateItemId = 0x6d0d;
+
 // The 0-based pad a "pad<N><Field>" parameter id names.
 inline int padIndexOf(const juce::String& paramId) {
     return paramId.substring(3).initialSectionContainingOnly("0123456789").getIntValue() - 1;
@@ -63,6 +66,9 @@ inline juce::Point<float> modRingPointForNorm(juce::Point<float> centre, float r
     const float angle = synth::theme::AppLookAndFeel::modRingAngleForNorm(norm);
     return {centre.x + radius * std::sin(angle), centre.y - radius * std::cos(angle)};
 }
+
+/** How far outside its ring a cable on a knob ends (ModuleComponent::knobLandingRadiusOffset). */
+float knobLandingRadiusOffsetFor(const juce::Component& component);
 
 // ---- Default body-layout metrics (see layoutDefaultContent) ----------------------------------
 // Defined once beside the card body's run layouts (UI/Graph/CardBody/CardBodyGeometry.h), which the

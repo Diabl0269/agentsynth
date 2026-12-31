@@ -1,9 +1,8 @@
 // SnapshotsPanelNotes.cpp -- the panel's last section, "Notes move the ring": the shape editor's per-note bar in rows,
 // the height it gives the panel, and why it is greyed. Also the line above it,
-// how many of a plugin's settings the ring leaves alone.
+// what the ring leaves alone.
 #include "Modules/FilterModule.h"
 #include "Modules/ModuleBase.h"
-#include "Modules/Snapshots/HostedSnapshots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "SnapshotListAdapter.h"
 #include "SnapshotsCard.h"
@@ -49,17 +48,14 @@ int SnapshotsPanel::bodyHeight() const {
            juce::roundToInt(shareShown(*notesFade_) * ((float)kNotesGap + notes_->getStackedHeight()));
 }
 
-/** One plain line while some of a plugin's settings found no room among those the ring moves. */
+/** One plain line while the ring leaves something alone: a plugin's settings past its limit, a macro's modules. */
 void SnapshotsPanel::syncLeftOut(bool animate) {
-    const auto* hosted = owner_.snapshots().hosted();
-    seenLeftOut_ = hosted != nullptr ? hosted->numLeftOut() : 0;
-    const bool shown = seenLeftOut_ > 0 && owner_.snapshots().isBlending();
+    const auto leftOut = owner_.leftOut();
+    seenLeftOut_ = leftOut.line + leftOut.tooltip;
+    const bool shown = leftOut.line.isNotEmpty() && owner_.snapshots().isBlending();
     if (shown) { // on its way out it keeps its words
-        leftOut_.setText(juce::String(seenLeftOut_) + (seenLeftOut_ == 1 ? " setting does" : " settings do") +
-                             " not move with the ring",
-                         juce::dontSendNotification);
-        leftOut_.setTooltip("The ring moves at most " + juce::String(HostedSnapshots::kMaxDriven) +
-                            " of a plugin's settings. The rest stay where the plugin has them.");
+        leftOut_.setText(leftOut.line, juce::dontSendNotification);
+        leftOut_.setTooltip(leftOut.tooltip);
     }
     if (animate)
         leftOutFade_.setShown(shown);
@@ -69,6 +65,8 @@ void SnapshotsPanel::syncLeftOut(bool animate) {
 
 /** One plain line, or empty when each note can have its own snapshot. */
 juce::String SnapshotsPanel::whyNotesShareTheRing() const {
+    if (owner_.moduleCard() == nullptr)
+        return {}; // a macro has no notes section
     if (!adapter_->hasPerNote())
         return "This module plays all notes together.";
     if (const auto* filter = dynamic_cast<const FilterModule*>(&owner_.module());
@@ -80,7 +78,7 @@ juce::String SnapshotsPanel::whyNotesShareTheRing() const {
 }
 
 void SnapshotsPanel::syncNotes(bool animate) {
-    const bool blending = owner_.snapshots().isBlending();
+    const bool blending = owner_.snapshots().isBlending() && owner_.moduleCard() != nullptr;
     const bool opening = !notesFade_->isShown();
     if (blending) {
         notesBlocked_ = whyNotesShareTheRing();

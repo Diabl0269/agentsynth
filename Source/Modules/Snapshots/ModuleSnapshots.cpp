@@ -686,4 +686,8 @@ float shownValueOf(const juce::AudioProcessorParameter& param) {
     return isHandOn(param) ? driverOf(param)->heldValue(param) : restingValueOf(param);
 }
 
+const ModuleSnapshots* snapshotsDriving(const juce::AudioProcessorParameter& param) {
+    return snapshotsDrive(param) ? driverOf(param) : nullptr;
+}
+
 } // namespace synth

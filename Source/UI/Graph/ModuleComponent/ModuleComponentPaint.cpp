@@ -559,13 +559,15 @@ int ModuleComponent::sliderIndexForModTarget(const ModulationTarget& target) con
 // KNOB-local one (wantsCablePickupGestureFor's hit-test, which compares against a MouseEvent
 // delivered to the knob itself, not the card) can add it to whichever radius they already have in
 // their own frame, rather than only being expressible in one specific frame.
-float ModuleComponent::knobLandingRadiusOffset() const {
-    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
+float detail::knobLandingRadiusOffsetFor(const juce::Component& component) {
+    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&component.getLookAndFeel());
     static const synth::theme::Metrics fallbackMetrics{};
     const float ringStroke = (lf != nullptr) ? lf->getTheme().metrics.knobRingWidth : fallbackMetrics.knobRingWidth;
     constexpr float kLandingGap = 2.0f;
-    return ringStroke * 0.5f + kKnobLandingDotDiameter * 0.5f + kLandingGap;
+    return ringStroke * 0.5f + ModuleComponent::kKnobLandingDotDiameter * 0.5f + kLandingGap;
 }
+
+float ModuleComponent::knobLandingRadiusOffset() const { return detail::knobLandingRadiusOffsetFor(*this); }
 
 std::optional<juce::Point<float>> ModuleComponent::getModTargetKnobAnchor(int destChannel) const {
     if (dynamic_cast<ModuleBase*>(module) == nullptr)

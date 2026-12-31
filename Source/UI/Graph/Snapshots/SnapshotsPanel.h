@@ -15,6 +15,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
+#include <utility>
 
 class GraphEditor;
 
@@ -45,6 +46,12 @@ public:
     explicit SnapshotsPanel(SnapshotsCard& owner);
     ~SnapshotsPanel() override;
     void detach(bool processorAlive);
+    /** Shows what `old`, the panel it replaces in place, showed: what differs then moves as in any sync(). */
+    void takeOver(const SnapshotsPanel& old);
+    /** The Tab stop with the keys: its place among tabStops() and how many there are; -1 without the keys. */
+    std::pair<int, int> focusedStop();
+    /** Gives the same stop the keys, or the map when this panel has other ones. */
+    void focusStop(std::pair<int, int> stop);
 
     /** The body's height now: it grows and shrinks with the parts under the ring's knobs, and the owner is told each
      * time. */
@@ -151,7 +158,7 @@ private:
     FadeVisibility hintFade_{&hint_};
     FadeVisibility statusFade_{&status_};
     FadeVisibility leftOutFade_{&leftOut_};
-    int seenLeftOut_ = 0;
+    juce::String seenLeftOut_;
     bool seenKnobs_ = true; // SnapshotsCard::hasKnobs() at the last sync
     std::unique_ptr<FadeVisibility> knobFade_, depthFade_;
     int seenGeneration_ = -1;

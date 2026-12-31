@@ -11,7 +11,6 @@
 #include "MacroAutoPortTestHelpers.h"
 
 #include "AppUndoManager.h"
-#include "Modules/AttenuverterModule.h"
 #include "Modules/FX/DelayModule.h"
 #include "Modules/FX/ReverbModule.h"
 #include "Modules/FilterModule.h"

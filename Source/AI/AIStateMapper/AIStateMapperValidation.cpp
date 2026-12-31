@@ -10,6 +10,7 @@
 #include "AIStateMapperInternal.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/Snapshots/MacroSnapshotNodes.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 
 #include <array>
 #include <cmath>

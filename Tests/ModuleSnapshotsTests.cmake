@@ -15,6 +15,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotStorageTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotListAdapterTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/MacroSnapshotAppTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/MacroSnapshotsCableTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/MacroSnapshotsCardTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/MacroSnapshotsKeyboardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsPanelTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsCableTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsControlKindTests.cpp

@@ -11,23 +11,23 @@
 #include <optional>
 #include <vector>
 
-namespace synth {
-class ModuleSnapshots;
-}
-
 namespace synth::ui {
 
 class MotionFramePump;
 
+/** One of the card's own controls that snapshots may drive. */
+struct SnapshotControl {
+    juce::Component* component = nullptr; // a slider, a combo box, a row of segments or a toggle
+    juce::AudioProcessorParameter* param = nullptr;
+    juce::String paramId;
+    /** A plugin's parameter: it has no range, so the control's own scale is the value's, 0..1. */
+    bool hosted = false;
+    juce::AudioProcessorGraph::NodeID node; // the module the parameter belongs to
+};
+
 class SnapshotKnobDisplay {
 public:
-    struct Control {
-        juce::Component* component = nullptr; // a slider, a combo box, a row of segments or a toggle
-        juce::AudioProcessorParameter* param = nullptr;
-        juce::String paramId;
-        /** A plugin's parameter: it has no range, so the control's own scale is the value's, 0..1. */
-        bool hosted = false;
-    };
+    using Control = SnapshotControl;
     struct Host {
         std::function<std::vector<Control>()> controls;
         /** What an automation lane is writing to the control's parameter right now, or nullopt: it wins over the
@@ -40,7 +40,7 @@ public:
     static constexpr double kRingGlideMs = 160.0;
 
     /** `frames` is the card: its display's frames drive a running glide. */
-    SnapshotKnobDisplay(juce::Component& frames, ModuleSnapshots& snapshots, Host host);
+    SnapshotKnobDisplay(juce::Component& frames, Host host);
     ~SnapshotKnobDisplay();
 
     /** Brings every driven control to what it should show now; call on the card's tick and when the ring moves.
@@ -51,8 +51,8 @@ public:
     void forgetControls() { items_.clear(); }
     /** True while a glide or a wait after a release runs. */
     bool isMoving() const noexcept;
-    /** The snapshots (or a lane over them) drive `param`, so nothing else may write its control. */
-    bool drives(const juce::AudioProcessorParameter& param) const;
+    /** A module's or a macro's snapshots (or a lane over them) drive `param`, so nothing else may write its control. */
+    static bool drives(const juce::AudioProcessorParameter& param);
     MotionFramePump& getPump() noexcept { return *pump_; }
 
 private:
@@ -77,7 +77,6 @@ private:
     bool write(Item& item, double norm);
     double now() const;
 
-    ModuleSnapshots& snapshots_;
     Host host_;
     std::vector<Item> items_;
     bool started_ = false;

@@ -1,0 +1,46 @@
+# A macro's snapshots come back with the project, and the ring still takes both modules to either one.
+motion: true
+record: true
+save_project: Macro snapshots save and reopen
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/macro-snapshots.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "macroCard:Growl > Cutoff", to: "macroCard:Growl > Cutoff", toY: 110}
+  - wait: {settleMs: 300}
+  - drag: {from: "macroCard:Growl > Mix", to: "macroCard:Growl > Mix", toY: 150}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > morphStripX"}
+  - wait: {settleMs: 600}
+  - remember: {id: "macroCard:Growl > Cutoff", as: cutoff}
+  - remember: {id: "macroCard:Growl > Mix", as: mix}
+  - screenshot: {id: screen, name: before-the-save}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - saveProject: {path: "${OUT}/reopened.agsproj"}
+  - openProject: {path: "${OUT}/reopened.agsproj"}
+  - wait: {settleMs: 1200}
+  - expect: {id: "macroCard:Growl > Cutoff", value: {remembered: cutoff}}
+  - expect: {id: "macroCard:Growl > Mix", value: {remembered: mix}}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - hover: {id: snapshotsPanel, x: 60, y: 24}           # the button's tip goes, so the still shows the whole panel
+  - wait: {settleMs: 600}
+  - expect: {id: "snapshotsPanel > morphDot1", showing: true}
+  - mark: {check: 4, name: reopened, before_s: 4}
+  - screenshot: {id: screen, name: reopened}
+  - drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}
+  - wait: {settleMs: 600}
+  - expect: {id: "macroCard:Growl > Cutoff", value: {differsFrom: cutoff}}
+  - expect: {id: "macroCard:Growl > Mix", value: {differsFrom: mix}}
+  - mark: {check: 4, name: reopened-ring-moves-both, before_s: 4}
+  - screenshot: {id: screen, name: reopened-ring-on-first}

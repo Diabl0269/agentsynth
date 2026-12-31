@@ -888,7 +888,7 @@ void ModuleComponent::showContextMenu(std::optional<juce::Rectangle<int>> screen
 
 void ModuleComponent::showRealContextMenu(juce::PopupMenu& menu) {
     const auto options = synth::ui::contextMenuOptions(menuAnchor_);
-    menu.showMenuAsync(menuAnchor_ ? options.withInitiallySelectedItem(kModulateItemId) : options);
+    menu.showMenuAsync(menuAnchor_ ? options.withInitiallySelectedItem(detail::kModulateItemId) : options);
 }
 
 void ModuleComponent::mouseUp(const juce::MouseEvent& e) {

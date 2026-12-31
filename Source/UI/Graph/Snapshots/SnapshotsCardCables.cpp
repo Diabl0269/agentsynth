@@ -2,36 +2,29 @@
 // Snapshots button otherwise; a cable let go on the button picks which of the ring's inputs it goes to. Also the rings
 // that show on the card's own knobs how far the moving ring takes them.
 #include "Modules/ModuleBase.h"
-#include "Modules/Snapshots/HostedSnapshots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
-#include "SnapshotKnobDisplay.h"
 #include "SnapshotPanels.h"
+#include "SnapshotRingMotion.h"
 #include "SnapshotsCard.h"
 #include "SnapshotsCardTestHooks.h"
 #include "SnapshotsPanel.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/ModuleComponentInternal.h"
 #include "UI/Graph/PluginKnobPicker/HostedModTargetPicker.h"
 #include "UI/Graph/PortPanel/PortConnector.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include <cmath>
 
 namespace synth::ui {
 
 namespace {
-constexpr int kRingChannelBase = 10000;         // past every real input channel
-constexpr int kHostedRingChannelBase = 1000000; // a plugin's parameters count from 0 too
-constexpr float kDotInset = 2.0f;               // the dot's centre, in from the chip's corner
-constexpr float kDiffers = 1.0e-3f;
-
-int ringChannelOf(const juce::AudioProcessorParameter& param, bool hosted) {
-    return (hosted ? kHostedRingChannelBase : kRingChannelBase) + param.getParameterIndex();
-}
+constexpr float kDotInset = 2.0f; // the dot's centre, in from the chip's corner
 } // namespace
 
 // ---- the button ----
@@ -69,7 +62,7 @@ bool SnapshotsCard::isSnapTarget(const ModulationTarget& target) { return isSnap
 
 bool SnapshotsCard::isSnapChannel(int channel) const {
     for (int axis = 0; axis < kAxes; ++axis)
-        if (snapshots_.channelFor(axis) == channel)
+        if (snapshots().channelFor(axis) == channel)
             return true;
     return false;
 }
@@ -78,7 +71,7 @@ juce::Slider* SnapshotsCard::knobForChannel(int channel) const {
     if (!open_ || panel_ == nullptr)
         return nullptr;
     for (int axis = 0; axis < kAxes; ++axis)
-        if (snapshots_.channelFor(axis) == channel && panel_->isKnobShown(axis))
+        if (snapshots().channelFor(axis) == channel && panel_->isKnobShown(axis))
             return &panel_->knob(axis);
     return nullptr;
 }
@@ -89,7 +82,7 @@ juce::Rectangle<int> SnapshotsCard::knobBoundsOnCard(const juce::Slider& knob) c
 
 juce::RangedAudioParameter* SnapshotsCard::paramForChannel(int channel) const {
     for (int axis = 0; panel_ != nullptr && axis < kAxes; ++axis)
-        if (snapshots_.channelFor(axis) == channel)
+        if (snapshots().channelFor(axis) == channel)
             return panel_->param(axis);
     return nullptr;
 }
@@ -98,30 +91,83 @@ int SnapshotsCard::newestSnapChannel() const {
     int channel = -1;
     juce::uint32 newest = 0;
     for (const auto& cable : editor().buildVisibleCables())
-        if (cable.destNodeId == card_.getNodeId().uid && isSnapChannel(cable.destChannel) &&
+        if (cable.destNodeId == map_.node.uid && isSnapChannel(cable.destChannel) &&
             (channel < 0 || cable.id.attenUid > newest)) {
             channel = cable.destChannel;
             newest = cable.id.attenUid;
         }
+    // A cable from inside a folded macro is not drawn, and moves the ring all the same.
+    if (channel < 0 && moduleCard() == nullptr)
+        for (const auto& info : editor().getCachedModDisplayInfo())
+            if (info.destNodeID == map_.node && isSnapChannel(info.destChannelIndex) &&
+                (channel < 0 || info.attenuverterNodeID.uid > newest)) {
+                channel = info.destChannelIndex;
+                newest = info.attenuverterNodeID.uid;
+            }
     return channel;
+}
+
+std::vector<int> SnapshotsCard::parkedChannels() const {
+    std::vector<int> parked;
+    for (int axis = 0; axis < kAxes; ++axis)
+        if (const int channel = snapshots().channelFor(axis); knobForChannel(channel) == nullptr && sourcesOn(axis) > 0)
+            parked.push_back(channel);
+    return parked;
 }
 
 juce::ApplicationProperties* SnapshotsCard::appProperties() const { return editor().getModDot().host.appProperties; }
 
 int SnapshotsCard::sourcesOn(int axis) const {
-    return editor().getModDot().knobSourceCount(card_.getNodeId(), snapshots_.channelFor(axis));
+    return editor().getModDot().knobSourceCount(map_.node, snapshots().channelFor(axis));
 }
 
-juce::AudioProcessorGraph::NodeID SnapshotsCard::nodeId() const { return card_.getNodeId(); }
+juce::AudioProcessorGraph::NodeID SnapshotsCard::nodeId() const { return map_.node; }
 
-juce::String SnapshotsCard::title() const { return card_.cardTitle(); }
+juce::String SnapshotsCard::title() const { return host_->title(); }
 
 juce::Point<float> SnapshotsCard::landingOnCanvas(int axis) const {
-    const auto onCard = card_.getModTargetKnobAnchor(snapshots_.channelFor(axis)).value_or(juce::Point<float>());
-    return onCard + card_.getPosition().toFloat();
+    return landingOnCard(snapshots().channelFor(axis)).value_or(juce::Point<float>()) + card_.getPosition().toFloat();
+}
+
+std::optional<juce::Point<float>> SnapshotsCard::landingOnCard(int channel) const {
+    const auto* knob = knobForChannel(channel);
+    if (knob == nullptr)
+        return std::nullopt;
+    const auto bounds = knobBoundsOnCard(*knob).toFloat();
+    return ::detail::modRingPointForNorm(
+        ::detail::modRingCentreFor(*knob, bounds),
+        ::detail::modRingRadiusFor(bounds) + ::detail::knobLandingRadiusOffsetFor(*knob), 0.0f);
 }
 
 float SnapshotsCard::landingDotDiameter() { return ModuleComponent::kKnobLandingDotDiameter; }
+
+std::vector<graph_editor_types::VisibleCable> SnapshotsCard::undrawnCables() const {
+    std::vector<graph_editor_types::VisibleCable> undrawn;
+    if (moduleCard() != nullptr || map_.node.uid == 0 || !card_.isVisible())
+        return undrawn;
+    const auto& drawn = editor().buildVisibleCables();
+    for (const auto& routing : editor().getCachedModRoutings()) {
+        if (routing.destNodeID != map_.node || !isSnapChannel(routing.destChannelIndex))
+            continue;
+        graph_editor_types::VisibleCable cable;
+        cable.id = {routing.sourceNodeID.uid, routing.sourceChannelIndex, routing.destNodeID.uid,
+                    routing.destChannelIndex, routing.attenuverterNodeID.uid};
+        if (std::any_of(drawn.begin(), drawn.end(), [&](const auto& other) { return other.id == cable.id; }))
+            continue;
+        cable.kind = graph_editor_types::VisibleCable::Kind::ModRouting;
+        cable.signal = CableSignal::ModCV;
+        cable.sourceCategory =
+            ::detail::categoryForNode(SnapshotPanels::graphOf(editor()).getNodeForId(routing.sourceNodeID));
+        cable.destNodeId = cable.id.dstUid;
+        cable.destChannel = cable.id.dstPort;
+        const auto knob = landingOnCard(cable.destChannel);
+        cable.landsOnKnob = knob.has_value();
+        cable.parkedEnd = cable.endsOnSnapshotsButton = !knob.has_value();
+        cable.p2 = card_.getPosition().toFloat() + knob.value_or(button_.getPosition().toFloat() + button_.dotCentre());
+        undrawn.push_back(cable);
+    }
+    return undrawn;
+}
 
 juce::Colour SnapshotsCard::cableEndColour(GraphEditor& editor, const graph_editor_types::VisibleCable& cable) {
     const auto focused = editor.getPortPanel().highlightedCable();
@@ -130,26 +176,26 @@ juce::Colour SnapshotsCard::cableEndColour(GraphEditor& editor, const graph_edit
 }
 
 void SnapshotsCard::stepSources(int axis, juce::Slider& knob, float delta) {
-    editor().getModDot().step(card_.getNodeId(), snapshots_.channelFor(axis), knob, delta);
+    editor().getModDot().step(map_.node, snapshots().channelFor(axis), knob, delta);
 }
 
 void SnapshotsCard::openSources(int axis, ModDotButton& dot) {
     if (auto& click = editor().getModDot().onModDotClicked)
-        click(card_.getNodeId(), snapshots_.channelFor(axis), dot);
+        click(map_.node, snapshots().channelFor(axis), dot);
 }
 
 ModDotButton* SnapshotsCard::modDotButton(int channel) const {
     for (int axis = 0; open_ && panel_ != nullptr && axis < kAxes; ++axis)
-        if (snapshots_.channelFor(axis) == channel)
+        if (snapshots().channelFor(axis) == channel)
             return panel_->modDotButton(axis);
     return nullptr;
 }
 
 int SnapshotsCard::channelForPoint(juce::Point<int> cardPoint) const {
     for (int axis = 0; axis < kAxes; ++axis)
-        if (const auto* knob = knobForChannel(snapshots_.channelFor(axis));
+        if (const auto* knob = knobForChannel(snapshots().channelFor(axis));
             knob != nullptr && knobBoundsOnCard(*knob).contains(cardPoint))
-            return snapshots_.channelFor(axis);
+            return snapshots().channelFor(axis);
     return -1;
 }
 
@@ -157,8 +203,8 @@ int SnapshotsCard::channelOfControl(const juce::Component* control) const {
     if (const auto* dot = dynamic_cast<const ModDotButton*>(control))
         control = dot->getKnob();
     for (int axis = 0; control != nullptr && axis < kAxes; ++axis)
-        if (knobForChannel(snapshots_.channelFor(axis)) == control)
-            return snapshots_.channelFor(axis);
+        if (knobForChannel(snapshots().channelFor(axis)) == control)
+            return snapshots().channelFor(axis);
     return -1;
 }
 
@@ -170,7 +216,7 @@ void SnapshotsCard::setDropChannel(int channel) {
         return;
     int over = -1;
     for (int axis = 0; axis < kAxes; ++axis)
-        if (snapshots_.channelFor(axis) == channel)
+        if (snapshots().channelFor(axis) == channel)
             over = axis;
     panel_->setDropAxis(over);
 }
@@ -185,13 +231,13 @@ std::function<void(std::unique_ptr<ModMatrixPicker>)>& snapTargetPickerHookForTe
 } // namespace test_hooks
 
 void SnapshotsCard::takeDrop(juce::AudioProcessorGraph::NodeID source, int sourceJack, juce::Point<int> screenPos) {
-    if (!snapshots_.isBlending()) {
+    if (!snapshots().isBlending()) {
         if (editor().onDropRefused)
             editor().onDropRefused("Save two snapshots first, then a cable here can move the ring between them");
         return;
     }
     std::vector<ModMatrixPicker::Item> items;
-    const int axes = snapshots_.is3D() ? kAxes : kAxes - 1;
+    const int axes = snapshots().is3D() ? kAxes : kAxes - 1;
     static constexpr const char* names[] = {"Snap X", "Snap Y", "Snap Z"};
     for (int axis = 0; axis < axes; ++axis) {
         ModMatrixPicker::Item item;
@@ -202,7 +248,7 @@ void SnapshotsCard::takeDrop(juce::AudioProcessorGraph::NodeID source, int sourc
         items.push_back(std::move(item));
     }
     const juce::Component::SafePointer<GraphEditor> safeEditor(&editor());
-    const auto nodeId = card_.getNodeId();
+    const auto nodeId = map_.node;
     auto picker = std::make_unique<ModMatrixPicker>(
         "input", std::move(items), 0, [safeEditor, nodeId, source, sourceJack](int id) {
             if (safeEditor == nullptr)
@@ -216,21 +262,31 @@ void SnapshotsCard::takeDrop(juce::AudioProcessorGraph::NodeID source, int sourc
                                         module->mapInputChannel(snapshots->channelFor(id - 1)).visibleJackIndex,
                                         /*isMidi=*/false, /*recordUndo=*/true);
         });
-    picker->setAccessibleNames("Move the snapshot ring of " + card_.cardTitle(), "Search the ring's inputs");
+    picker->setAccessibleNames("Move the snapshot ring of " + title(), "Search the ring's inputs");
     openModTargetPicker(std::move(picker), card_, screenPos, test_hooks::snapTargetPickerHookForTest());
+}
+
+bool SnapshotsCard::connectAt(juce::AudioProcessorGraph::NodeID source, int sourceJack, juce::Point<int> screenPos) {
+    const int channel = channelForPoint(card_.getLocalPoint(nullptr, screenPos));
+    if (channel < 0)
+        return false;
+    PortConnector::connectJacks(editor(), source, sourceJack, map_.node,
+                                module().mapInputChannel(channel).visibleJackIndex, /*isMidi=*/false,
+                                /*recordUndo=*/true);
+    return true;
 }
 
 // ---- moving ends ----
 
 void SnapshotsCard::cableEndsWillMove() {
     if (!detached_)
-        card_.glideCableEnds();
+        host_->glideCableEnds();
 }
 
 void SnapshotsCard::cableEndsMoved() {
     if (detached_)
         return;
-    card_.syncParkedDotButtons();
+    host_->syncParkedDots();
     editor().notifyModuleContentChanged();
 }
 
@@ -240,94 +296,30 @@ std::optional<float> SnapshotsCard::ringBase(const juce::AudioProcessorParameter
                                              const juce::Slider& knob) const {
     if (detached_)
         return std::nullopt;
-    if (param == nullptr) {
-        const auto* entry = card_.midiLearnableRegistry_->find(&knob);
-        const bool driven = entry != nullptr && entry->hosted && display_->drives(*entry->param);
-        return driven ? std::optional((float)knob.getValue()) : std::nullopt;
-    }
-    if (!display_->drives(*param))
-        return std::nullopt;
-    for (const auto& entry : card_.midiLearnableRegistry_->entries())
-        if (entry.param == param)
-            if (const auto* slider = dynamic_cast<const juce::Slider*>(entry.component))
-                return dynamic_cast<const juce::RangedAudioParameter&>(*param).convertTo0to1((float)slider->getValue());
+    for (const auto& control : host_->controls())
+        if (param != nullptr ? control.param == param : control.component == &knob && control.hosted)
+            if (const auto shown = shownWhileDriven(control); shown || param == nullptr)
+                return shown;
     return std::nullopt;
 }
 
-/** A plugin parameter's live value without what its own cable adds, which has a ring of its own. */
-float SnapshotsCard::ownLiveValue(const juce::AudioProcessorParameter& hostedParam) const {
-    return snapshots_.hosted()->playedValue(hostedParam);
-}
-
 juce::Slider* SnapshotsCard::ringKnob(int channel) const {
-    if (channel < kRingChannelBase || detached_)
+    if (channel < 0 || detached_)
         return nullptr;
-    for (const auto& entry : card_.midiLearnableRegistry_->entries())
-        if (entry.param != nullptr && ringChannelOf(*entry.param, entry.hosted) == channel)
-            if (auto* slider = dynamic_cast<juce::Slider*>(entry.component); slider != nullptr && slider->isVisible())
+    for (const auto& control : host_->controls())
+        if (ringChannelOf(*control.param, control.hosted) == channel)
+            if (auto* slider = dynamic_cast<juce::Slider*>(control.component); slider != nullptr && slider->isVisible())
                 return slider;
     return nullptr;
 }
 
-// The blend moves the live value under a knob that rests, so the ring is live minus shown. A knob with a cable of its
-// own already has a ring, and the two add up as they do in the sound. No depth band: how far the ring's travel can take
-// a knob depends on the whole map.
 const std::vector<ModulationDisplayInfo>& SnapshotsCard::ringInfos() {
     ringInfos_.clear();
-    const auto node = card_.getNodeId();
-    bool ringMoves = false;
-    for (const auto& info : editor().getCachedModDisplayInfo()) {
-        if (info.destNodeID != node)
-            continue;
-        if (isSnapChannel(info.destChannelIndex))
-            ringMoves = ringMoves || !info.isBypassed;
-        else
+    for (const auto& info : editor().getCachedModDisplayInfo())
+        if (info.destNodeID == map_.node && !isSnapChannel(info.destChannelIndex))
             ringInfos_.push_back(info);
-    }
-    if (!ringMoves || detached_ || !snapshots_.isBlending())
-        return ringInfos_;
-    const auto& list = snapshots_.list();
-    const auto& params = snapshots_.params();
-    const auto targets = module_.getModulationTargets();
-    const size_t own = ringInfos_.size();
-    const auto add = [&](int channel, float moved, const auto& isItsOwn) {
-        bool added = false;
-        for (size_t k = 0; k < own; ++k)
-            for (const auto& target : targets)
-                if (target.channelIndex == ringInfos_[k].destChannelIndex && isItsOwn(target)) {
-                    ringInfos_[k].modSignalValue += moved;
-                    added = true;
-                }
-        if (added)
-            return;
-        ModulationDisplayInfo info{};
-        info.destNodeID = node;
-        info.destChannelIndex = channel;
-        info.modSignalValue = info.modSignalPeak = moved;
-        info.amount = 0.0f;
-        ringInfos_.push_back(info);
-    };
-    for (size_t i = 0; i < params.size(); ++i) {
-        const auto& param = *params[i];
-        const auto differs = [&](const ModuleSnapshot& s) {
-            return i < s.values.size() && std::abs(s.values[i] - list.front().values[i]) > kDiffers;
-        };
-        const int channel = ringChannelOf(param, false);
-        const auto* knob = ringKnob(channel);
-        if (std::none_of(list.begin(), list.end(), differs) || !display_->drives(param) || snapshots_.isHandOn(param) ||
-            knob == nullptr)
-            continue;
-        add(channel, param.getValue() - ringBase(&param, *knob).value_or(shownValueOf(param)),
-            [&](const ModulationTarget& target) { return module_.parameterForModTarget(target) == &param; });
-    }
-    for (const auto& entry : card_.midiLearnableRegistry_->entries()) {
-        const auto* knob = entry.hosted ? dynamic_cast<const juce::Slider*>(entry.component) : nullptr;
-        if (knob == nullptr || !knob->isVisible() || snapshots_.isHandOn(*entry.param))
-            continue;
-        if (const auto base = ringBase(nullptr, *knob))
-            add(ringChannelOf(*entry.param, true), ownLiveValue(*entry.param) - *base,
-                [&](const ModulationTarget& target) { return target.paramId == entry.paramId; });
-    }
+    if (const SnapshotRingMotion motion(editor()); !detached_ && motion.movesAny())
+        motion.addTo(ringInfos_, host_->controls());
     return ringInfos_;
 }
 

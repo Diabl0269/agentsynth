@@ -23,6 +23,7 @@
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -187,6 +188,7 @@ void MacroCardComponent::dropFaceBody(bool processorsAlive) {
 void MacroCardComponent::releaseFaceBody(bool processorsAlive) {
     if (faceBody_ == nullptr)
         return;
+    snapshots_->controlsGoing();
     faceGrowth_->releaseControls();
     faceBody_->releaseViews(processorsAlive);
     if (!processorsAlive) // one member went: the marks still let go of the others

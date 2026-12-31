@@ -1,0 +1,291 @@
+{
+ "schemaVersion": 1,
+ "nodes": [
+  {
+   "id": 16,
+   "type": "Audio Output",
+   "uuid": "686634dd-216d-45c6-8151-d030d0594733",
+   "params": {},
+   "position": {
+    "x": 1500,
+    "y": 640
+   }
+  },
+  {
+   "id": 17,
+   "type": "Noise",
+   "uuid": "8074407f-b7f1-444a-8750-268c8afb4820",
+   "params": {
+    "bypassed": false,
+    "noiseType": "White",
+    "color": 0.0,
+    "level": 1.0,
+    "poly": false,
+    "muted": false
+   },
+   "position": {
+    "x": 40,
+    "y": 40
+   }
+  },
+  {
+   "id": 19,
+   "type": "LFO",
+   "uuid": "1285dd37-8fac-41f3-9cc8-b0d1083412ff",
+   "params": {
+    "bypassed": false,
+    "shape": "Sine",
+    "mode": true,
+    "bipolar": true,
+    "rateHz": 1.0,
+    "rateSync": "1/4",
+    "retrig": false,
+    "level": 1.0,
+    "glide": 0.0,
+    "phase": 0.0,
+    "fadeIn": 0.0,
+    "morphX": 0.5,
+    "morphY": 0.5,
+    "muted": false,
+    "morphZ": 0.5,
+    "morph3d": false
+   },
+   "position": {
+    "x": 40,
+    "y": 420
+   }
+  },
+  {
+   "id": 2,
+   "type": "Filter",
+   "params": {
+    "bypassed": false,
+    "dualIO": true,
+    "cutoff": 2000.0,
+    "resonance": 0.3,
+    "drive": 1.0,
+    "filterType": "LPF24",
+    "poly": false,
+    "keyTrack": 0.0,
+    "morphX": 0.5,
+    "morphY": 0.5,
+    "shift": 0.0,
+    "depth": 1.0,
+    "outputLevel": 1.0,
+    "muted": false,
+    "mix": 1.0,
+    "pan": 0.0
+   },
+   "position": {
+    "x": 620,
+    "y": 260
+   },
+   "uuid": "cccccccc-0000-4000-8000-000000000002"
+  },
+  {
+   "id": 3,
+   "type": "Distortion",
+   "uuid": "cccccccc-0000-4000-8000-000000000003",
+   "params": {
+    "bypassed": false,
+    "drive": 4.0,
+    "mix": 1.0,
+    "muted": false
+   },
+   "position": {
+    "x": 1000,
+    "y": 260
+   }
+  },
+  {
+   "id": 5,
+   "type": "Macro In",
+   "uuid": "cccccccc-0000-4000-8000-000000000005",
+   "params": {
+    "bypassed": false
+   },
+   "state": {
+    "shape": "mono",
+    "voices": 1
+   },
+   "position": {
+    "x": 440,
+    "y": 260
+   }
+  },
+  {
+   "id": 6,
+   "type": "Macro Out",
+   "uuid": "cccccccc-0000-4000-8000-000000000006",
+   "params": {
+    "bypassed": false
+   },
+   "state": {
+    "shape": "mono",
+    "voices": 1
+   },
+   "position": {
+    "x": 1360,
+    "y": 260
+   }
+  }
+ ],
+ "connections": [
+  {
+   "src": 17,
+   "srcPort": 0,
+   "dst": 5,
+   "dstPort": 0,
+   "isMidi": false
+  },
+  {
+   "src": 5,
+   "srcPort": 0,
+   "dst": 2,
+   "dstPort": 0,
+   "isMidi": false
+  },
+  {
+   "src": 2,
+   "srcPort": 0,
+   "dst": 3,
+   "dstPort": 0,
+   "isMidi": false
+  },
+  {
+   "src": 3,
+   "srcPort": 0,
+   "dst": 6,
+   "dstPort": 0,
+   "isMidi": false
+  },
+  {
+   "src": 6,
+   "srcPort": 0,
+   "dst": 16,
+   "dstPort": 0,
+   "isMidi": false
+  },
+  {
+   "src": 6,
+   "srcPort": 0,
+   "dst": 16,
+   "dstPort": 1,
+   "isMidi": false
+  }
+ ],
+ "modulations": [],
+ "timeline": {
+  "version": 1,
+  "nextTrackId": 1,
+  "nextClipId": 1,
+  "nextLaneId": 1,
+  "nextNoteId": 1,
+  "nextMarkerId": 1,
+  "tracks": [],
+  "markers": []
+ },
+ "macros": [
+  {
+   "id": "dddddddd-0000-4000-8000-000000000001",
+   "name": "Growl",
+   "colour": "ff5a7dff",
+   "collapsed": true,
+   "bounds": {
+    "x": 400,
+    "y": 40,
+    "w": 420,
+    "h": 90
+   },
+   "members": [
+    "cccccccc-0000-4000-8000-000000000002",
+    "cccccccc-0000-4000-8000-000000000003",
+    "cccccccc-0000-4000-8000-000000000005",
+    "cccccccc-0000-4000-8000-000000000006"
+   ],
+   "ports": [
+    {
+     "nodeUuid": "cccccccc-0000-4000-8000-000000000005",
+     "isInput": true,
+     "name": "In",
+     "order": 0,
+     "kind": "audioCV"
+    },
+    {
+     "nodeUuid": "cccccccc-0000-4000-8000-000000000006",
+     "isInput": false,
+     "name": "Out",
+     "order": 0,
+     "kind": "audioCV"
+    }
+   ],
+   "face": {
+    "width": 1.5,
+    "layout": {
+     "version": 2,
+     "sections": [
+      {
+       "id": "filter",
+       "title": "Filter",
+       "columns": 3,
+       "items": [
+        {
+         "paramId": "cutoff",
+         "node": "cccccccc-0000-4000-8000-000000000002"
+        },
+        {
+         "paramId": "resonance",
+         "node": "cccccccc-0000-4000-8000-000000000002"
+        }
+       ]
+      },
+      {
+       "id": "dist",
+       "title": "Distortion",
+       "columns": 3,
+       "items": [
+        {
+         "paramId": "drive",
+         "node": "cccccccc-0000-4000-8000-000000000003"
+        },
+        {
+         "paramId": "mix",
+         "node": "cccccccc-0000-4000-8000-000000000003"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "midiRemote": {
+  "version": 1,
+  "assignments": [],
+  "controllers": []
+ },
+ "mixerPanLaw": "compensated",
+ "mixerView": {
+  "zones": {
+   "master": "right"
+  },
+  "hidden": []
+ },
+ "transport": {
+  "bpm": 120.0,
+  "timeSigNum": 4,
+  "timeSigDen": 4,
+  "loopStartBeat": 0.0,
+  "loopEndBeat": 4.0,
+  "loopEnabled": false
+ },
+ "view": {
+  "zoom": 1.0,
+  "panX": 0.0,
+  "panY": 0.0
+ },
+ "knowledge": {
+  "songOn": true,
+  "notes": []
+ }
+}

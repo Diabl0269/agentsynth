@@ -27,6 +27,7 @@
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Graph/Snapshots/SnapshotPanels.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroFaceMeasure.h"
 #include <algorithm>
@@ -939,6 +940,11 @@ void GraphEditor::timerCallback() {
             if (comp->getNodeId().uid != event.nodeId)
                 continue;
             comp->reflectParameterValue(event.param, event.newNormalized);
+            return;
+        }
+        // The hidden node behind a macro's snapshots shows on the macro's card.
+        if (auto* snapshots = canvasMemo_->snapshotPanels().cardFor(juce::AudioProcessorGraph::NodeID(event.nodeId))) {
+            snapshots->reflect(event.param, event.newNormalized);
             return;
         }
         // No live component for this NodeID (module hidden mid-teardown or already deleted) —

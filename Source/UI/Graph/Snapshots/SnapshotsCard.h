@@ -1,14 +1,17 @@
 #pragma once
 
-// SnapshotsCard.h -- a module card's Snapshots button and floating panel, and what the card's own code asks about them:
-// where a cable on the ring ends, what the knobs show while snapshots drive them, which keys the panel takes. A
-// ModuleComponent has one only when its module holds snapshots. Message thread only. See docs/modules/snapshots.md.
+// SnapshotsCard.h -- a card's Snapshots button and floating panel, and what the card's own code asks about them: where
+// a cable on the ring ends, what the knobs show while snapshots drive them, which keys the panel takes. A
+// ModuleComponent has one only when its module holds snapshots, a folded macro's card always. Message thread only. See
+// docs/modules/snapshots.md.
 #include "AudioEngine/ModulationRoutingTypes.h"
+#include "SnapshotsHost.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -60,6 +63,8 @@ class SnapshotsCard final : private juce::ComponentListener {
 public:
     /** Null for a module without snapshots. */
     static std::unique_ptr<SnapshotsCard> createFor(ModuleComponent& card);
+    /** The host's card must exist, and outlive this. */
+    explicit SnapshotsCard(std::unique_ptr<SnapshotsHost> host);
     ~SnapshotsCard() override;
 
     SnapshotsButton& button() noexcept { return button_; }
@@ -67,10 +72,13 @@ public:
     static juce::Rectangle<float> titleArea(const SnapshotsCard* snapshots, juce::Rectangle<float> area);
     /** `cardPoint` is on a title the header has no room for. */
     bool cutsTitleAt(juce::Point<int> cardPoint) const;
-    ModuleComponent& card() const noexcept { return card_; }
+    juce::Component& card() const noexcept { return card_; }
+    /** Null on a macro's card. */
+    ModuleComponent* moduleCard() const noexcept { return host_->moduleCard(); }
+    SnapshotsHost& host() const noexcept { return *host_; }
     GraphEditor& editor() const noexcept;
-    ModuleBase& module() const noexcept { return module_; }
-    ModuleSnapshots& snapshots() const noexcept { return snapshots_; }
+    ModuleBase& module() const noexcept { return *map_.module; }
+    ModuleSnapshots& snapshots() const noexcept { return *map_.snapshots; }
     AppUndoManager* undo() const noexcept;
 
     // ---- the panel ----
@@ -86,6 +94,13 @@ public:
     void cardGoing();
     /** The editor is going, and the shared panel state before its cards: nothing here may reach for it again. */
     void panelsGone() { open_ = false; }
+    /** The host's map may be another one now (the first snapshot, the last one's delete, an undo): an open panel goes
+     *  over to it in place. Returns whether it was. */
+    bool rebind();
+    /** The panel shows the map as it is now: after an undo or a change made elsewhere. */
+    void syncPanel();
+    /** Draws an open panel again: what its knobs' rings point at changed. */
+    void repaintPanel();
     /** Before the card lets go of its processor, which may already be freed. */
     void detach(bool processorAlive);
     /** The card's 15 Hz tick. */
@@ -123,20 +138,32 @@ public:
     /** That knob's bounds in the card's coordinates, at rest (whatever the panel's motion shows). */
     juce::Rectangle<int> knobBoundsOnCard(const juce::Slider& knob) const;
     juce::RangedAudioParameter* paramForChannel(int channel) const;
+    /** Where a cable on that knob ends, in the card's coordinates; nullopt while it ends on the button. */
+    std::optional<juce::Point<float>> landingOnCard(int channel) const;
     /** The panel's Tab stop on that knob's modulation dot, or null. */
     ModDotButton* modDotButton(int channel) const;
     /** The snap input the newest cable goes to, or -1: the one a drag on the button's dot changes. */
     int newestSnapChannel() const;
+    /** The snap inputs whose cables end on the button now. */
+    std::vector<int> parkedChannels() const;
+    /** The slot the button's dot has in ModDotTabPanel on a macro's card, which parks nothing else. */
+    static constexpr int kMacroParkedSlot = 0;
     /** The snap input of the panel knob under `cardPoint`, or -1. */
     int channelForPoint(juce::Point<int> cardPoint) const;
     bool isOverButton(juce::Point<int> cardPoint) const;
     /** A cable was let go on the button: opens the list of the ring's inputs, or says why it cannot end here. */
     void takeDrop(juce::AudioProcessorGraph::NodeID source, int sourceJack, juce::Point<int> screenPos);
+    /** Connects a cable let go on one of the panel's knobs; false when `screenPos` is on none. A module card's own drop
+     *  rules reach its knobs first. */
+    bool connectAt(juce::AudioProcessorGraph::NodeID source, int sourceJack, juce::Point<int> screenPos);
     /** ModuleComponent::setModDropTargetChannel's channel: a panel knob's, the button's stand-in, or neither. */
     void setDropChannel(int channel);
     /** The channel of the panel knob `control` is (or, for a mod dot, belongs to), or -1. */
     int channelOfControl(const juce::Component* control) const;
 
+    /** The cables on the ring that a folded macro draws no wire for, their source being inside it: only the dot where
+     *  each would end is shown. Empty on a module's card. */
+    std::vector<graph_editor_types::VisibleCable> undrawnCables() const;
     /** The dot at a cable's end: the wire's colour, dimmed while the port panel points at another cable. */
     static juce::Colour cableEndColour(GraphEditor& editor, const graph_editor_types::VisibleCable& cable);
 
@@ -150,6 +177,12 @@ public:
     void stepSources(int axis, juce::Slider& knob, float delta);
     void openSources(int axis, ModDotButton& dot);
     void wireKnob(juce::Slider& knob, CardControlGestures& gestures, juce::RangedAudioParameter* param);
+    /** What the panel's ring does not move, in words. */
+    SnapshotsHost::LeftOut leftOut() const { return host_->leftOut(); }
+    /** The first snapshot of a map that is yet to be made; false when the panel adds it itself. */
+    bool addFirst(juce::Point<float> at);
+    void removeAll() { host_->removeAll(); }
+    const char* cannotSaveTip() const { return host_->cannotSaveTip(); }
     void showParamMenu(juce::RangedAudioParameter* param, std::optional<juce::Rectangle<int>> screenArea);
     void showMenu(juce::PopupMenu& menu, std::optional<juce::Rectangle<int>> screenArea);
     const ShortcutManager* shortcuts() const;
@@ -162,8 +195,8 @@ public:
     /** The ring moved or the list changed by hand: the card's knobs follow now, not on the next tick. */
     void followNow();
     void syncButton();
-    /** False for a plugin that is not loaded: there is nothing to save. */
-    bool hasKnobs() const;
+    /** False when there is nothing to save, as for a plugin that is not loaded. */
+    bool hasKnobs() const { return host_->canSave(); }
     /** The card is about to destroy the controls of a plugin's parameters. */
     void controlsGoing();
     /** Steps the panel's growing or shrinking to `ms` after it began: no VBlank reaches an off-screen panel. */
@@ -172,7 +205,8 @@ public:
     void focus(juce::Component& target);
 
 private:
-    SnapshotsCard(ModuleComponent& card, ModuleBase& module, ModuleSnapshots& snapshots);
+    class ModuleHost;
+    struct RetiredPanel;
     void componentMovedOrResized(juce::Component& component, bool moved, bool resized) override;
     void componentVisibilityChanged(juce::Component& component) override;
     void place(bool opening);
@@ -181,12 +215,16 @@ private:
     void finishClose();
     bool followGlide();
     bool hasFocusInPanel() const;
-    float ownLiveValue(const juce::AudioProcessorParameter& hostedParam) const;
+    void readLanes();
+    /** The value the sound has without its own cable's modulation. */
+    float liveValueOf(const SnapshotKnobDisplay::Control& control) const;
     float buttonCentreY() const;
+    juce::Point<int> buttonOnCanvas() const;
+    juce::Image pictureNow();
 
-    ModuleComponent& card_;
-    ModuleBase& module_;
-    ModuleSnapshots& snapshots_;
+    const std::unique_ptr<SnapshotsHost> host_;
+    juce::Component& card_;
+    SnapshotsHost::Map map_;
     SnapshotsButton button_;
     std::unique_ptr<SnapshotKnobDisplay> display_;
     std::unique_ptr<SnapshotsPanel> panel_;
@@ -203,7 +241,8 @@ private:
     int flashedGeneration_ = -1;
     int topOffset_ = 0; // the panel body's top against the button's middle
     int placedHeight_ = 0;
-    std::set<juce::String> automated_;
+    std::map<juce::uint32, std::set<juce::String>> automated_; // by node
+    bool rebound_ = false;                                     // since the last poll
     bool detached_ = false;
 };
 

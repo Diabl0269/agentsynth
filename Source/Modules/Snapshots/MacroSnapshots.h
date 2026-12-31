@@ -43,6 +43,9 @@ public:
     /** One that leaves keeps the knobs it rests at, and its values are forgotten. */
     void setMembers(const std::vector<juce::String>& uuids);
 
+    /** True when `test` holds for one member's share of the map; only members in the graph whose knobs follow it. */
+    bool anyMember(const std::function<bool(const ModuleSnapshots& share)>& test) const;
+
     /** Published to the members with their share of the map; the engine sets it (MacroSnapshotLatch). */
     MacroRing& ring() noexcept { return *ring_; }
     std::shared_ptr<const MacroRing> sharedRing() const noexcept { return ring_; }

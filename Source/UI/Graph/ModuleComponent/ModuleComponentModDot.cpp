@@ -340,7 +340,7 @@ void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl
     if (!target.canOpen())
         return;
     juce::PopupMenu::Item item("Modulate '" + name + "'");
-    item.itemID = kModulateItemId;
+    item.itemID = detail::kModulateItemId;
     if (const auto* shortcuts = owner.getCardKeyboard().getShortcutManager())
         if (const auto key = shortcuts->getBinding(kStepInAction); key.isValid())
             item.shortcutKeyDescription = key.getTextDescriptionWithIcons();

@@ -33,6 +33,8 @@ public:
     /** Call just before a pick moves `card`'s cable ends at once (a tab, a Drum Kit pad): each end glides from where it
      *  is drawn now to where it lands after the pick, over the fade-in time. */
     void beginMove(ModuleComponent& card) { begin(card, /*unfolding*/ true); }
+    /** The same for the cables of `node` that end on `card`, which stands for it (a folded macro's snapshots). */
+    void beginMove(juce::Component& card, juce::AudioProcessorGraph::NodeID node);
 
     /** Moves the end of every gliding cable between its recorded point and its live anchor. */
     void applyTo(std::vector<VisibleCable>& cables) const;
@@ -46,13 +48,17 @@ public:
 
 private:
     struct Entry {
-        juce::Component::SafePointer<ModuleComponent> card;
+        juce::Component::SafePointer<juce::Component> card;
+        juce::uint32 node = 0; // whose cables end on it
         graph_editor_types::CableId id;
         juce::Point<float> oldRelative; // the end's old place, relative to its card, so a moving card carries it
         // Where a cable on a knob that also has a gutter jack ends up when its row folds (card-relative): the glide
         // runs to it, since the jack only rejoins the gutter when the fade ends.
         std::optional<juce::Point<float>> foldedRelative;
     };
+
+    using FoldedEnd = std::function<std::optional<juce::Point<float>>(const VisibleCable&)>;
+    void start(juce::Component& card, juce::uint32 node, bool unfolding, const FoldedEnd& foldedEnd);
 
     juce::VBlankAnimatorUpdater& updater_;
     std::function<const std::vector<VisibleCable>&()> cablesNow_;

@@ -188,8 +188,10 @@ public:
     void pluginBound();
     /** Another plugin is coming: the macros' snapshots forget this one's values. */
     void forgetPluginInMacros();
-    /** The map that drives this module now, or null. */
+    /** The macro map that drives this module now, or null. */
     ModuleSnapshots* drivingMacro() const noexcept { return share_ != nullptr ? share_->leader_ : nullptr; }
+    /** The map with the ring this one follows: the macro's for a share that follows one, else this one. */
+    const ModuleSnapshots& map() const noexcept { return leader_ != nullptr ? *leader_ : *this; }
 
 private:
     friend class HostedSnapshots;
@@ -262,6 +264,9 @@ std::optional<float> drivenRestingValueOf(const juce::AudioProcessorParameter& p
 float shownValueOf(const juce::AudioProcessorParameter& param);
 /** Snapshots move the parameter, so its live value is the blend's. Message thread. */
 bool snapshotsDrive(const juce::AudioProcessorParameter& param);
+/** The snapshots that own the parameter while they or a macro's drive it (its module's own, or its share of the
+    macro's), or null. Message thread. */
+const ModuleSnapshots* snapshotsDriving(const juce::AudioProcessorParameter& param);
 /** ... and a hand holds it. Message thread. */
 bool isHandOn(const juce::AudioProcessorParameter& param);
 

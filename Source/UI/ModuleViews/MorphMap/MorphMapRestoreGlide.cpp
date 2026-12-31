@@ -2,6 +2,7 @@
 // were, the stored positions final at once (KeyedTween).
 #include "MorphMap.h"
 #include "MorphMapPalette.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -20,7 +21,14 @@ juce::Colour MorphMap::getDrawnDotColour(int index) const {
     if (index < 0 || index >= (int)dots_.size())
         return {};
     const auto resolved = resolvedDotColour(dots_[(size_t)index], index);
-    return colourTween_.drawnAt(index, TweenColour::from(resolved)).toColour();
+    return colourTween_->drawnAt(index, TweenColour::from(resolved)).toColour();
+}
+
+bool MorphMap::isMoveGliding() const noexcept { return moveTween_.isAnimating() || colourTween_->isAnimating(); }
+
+void MorphMap::stepMoveGlideForTest(double ms) {
+    moveTween_.stepForTest(ms);
+    colourTween_->stepForTest(ms);
 }
 
 juce::Point<float> MorphMap::getDrawnCursor() const { return moveTween_.drawnAt(kCursorKey, cursor_); }
@@ -42,14 +50,14 @@ void MorphMap::startMoveGlide(const std::vector<Dot>& before, bool glideMoved) {
             glide = before[(size_t)i].name == dots_[(size_t)i].name;
     for (int i = glide ? shared : 0; i < (int)std::max(before.size(), dots_.size()); ++i) {
         moveTween_.erase(i);
-        colourTween_.erase(i);
+        colourTween_->erase(i);
         for (int axis = 0; axis < kHiddenAxes; ++axis)
             depthTween_.erase(hiddenKey(i, axis));
     }
     if (!glide)
         return;
     moveTween_.forceAnimateForTest(animatesOffScreenForTest());
-    colourTween_.forceAnimateForTest(animatesOffScreenForTest());
+    colourTween_->forceAnimateForTest(animatesOffScreenForTest());
     depthTween_.forceAnimateForTest(animatesOffScreenForTest());
     const auto placeOf = [](const Dot& d, int axis) { return axis == 0 ? d.z : d.extra[(size_t)(axis - 1)]; };
     for (int i = 0; i < shared; ++i)
@@ -63,7 +71,7 @@ void MorphMap::startMoveGlide(const std::vector<Dot>& before, bool glideMoved) {
         const auto was = TweenColour::from(resolvedDotColour(before[(size_t)i], i));
         const auto now = TweenColour::from(resolvedDotColour(dots_[(size_t)i], i));
         if (was != now)
-            colourTween_.retarget(i, colourTween_.drawnAt(i, was), now);
+            colourTween_->retarget(i, colourTween_->drawnAt(i, was), now);
     }
     for (int i = 0; i < shared; ++i) {
         const auto& was = before[(size_t)i];

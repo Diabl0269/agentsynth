@@ -55,8 +55,11 @@ public:
     static juce::AudioProcessorGraph& graphOf(GraphEditor& editor);
     static bool isPlaying(GraphEditor& editor);
 
-    /** Takes every snapshot of a node away with the cables on its ring, as one undo step. */
+    /** Takes every snapshot of a node (a macro's too) away with the cables on its ring, as one undo step. */
     void removeSnapshots(NodeID node);
+    /** The first snapshot of a macro: the node that holds them, with the ring at `at` and the snapshot under it, as one
+     *  undo step. */
+    void addToMacro(const juce::String& macroId, juce::Point<float> at);
     /** From here on the lanes on the ring go in that step too. Both outlive this. */
     void removeLanesToo(TimelineDoc& doc, AppUndoManager& undo);
 
@@ -67,6 +70,10 @@ public:
      *  node opens it again, and a removed module's panel shrinks away. */
     void cardGone(SnapshotsCard& card, juce::Image picture, juce::Rectangle<int> bounds, juce::Point<int> button,
                   bool hadFocus);
+    /** A panel closed because its card is hidden: `picture` of it at `bounds` (canvas) shrinks away. */
+    void leave(juce::Image picture, juce::Rectangle<int> bounds, juce::Point<int> button);
+    /** The macro of a card that went with its panel open is gone: nothing is left to open it again. */
+    void macroGone(const juce::String& macroId);
     /** After every canvas reconcile. */
     void cardsRebuilt();
     SnapshotsCard* openCard() const noexcept { return open_; }
@@ -84,15 +91,26 @@ public:
     /** A cable was let go at `screenPos`; `drives` when it comes from an audio or CV output. True when a Snapshots
      *  button or the open panel was there and dealt with it, refusal included, so no other drop rule runs. */
     bool offerDrop(ModuleComponent& source, int sourceJack, bool drives, juce::Point<int> screenPos);
+    /** The macro whose folded card's Snapshots button, or open panel, a cable from an audio or CV output would land on;
+     *  it lights there, and every other macro's goes out. True when there is one. */
+    bool dragOverMacro(juce::Point<int> screenPos, bool drives);
+    /** True when a drop there is a folded macro card's Snapshots button's. */
+    bool overMacroButton(juce::Point<int> screenPos) const;
     /** Esc or Cmd+W with the keys on the canvas: closes the open panel; false when none is open. */
     bool handleKey(const juce::KeyPress& key);
-    /** The snapshots of the card showing `node`, or null. */
+    /** The snapshots of the card showing `node`, a folded macro's for the node that holds them, or null. */
     SnapshotsCard* cardFor(NodeID node) const;
 
 private:
-    std::function<void(NodeID)> removeAll_; // removeLanesToo()
+    TimelineDoc* lanes_ = nullptr; // removeLanesToo(), both
+    AppUndoManager* lanesUndo_ = nullptr;
 
     void showLeaving();
+    void removeFromMacro(const juce::String& macroId);
+    /** The macro whose snapshots `node` holds, or empty. */
+    juce::String macroOf(NodeID node) const;
+    /** The snapshots whose button is at `screenPos` on the top card there, `except` aside; null elsewhere. */
+    SnapshotsCard* buttonAt(juce::Point<int> screenPos, const ModuleComponent* except) const;
 
     static juce::String uuidOf(const SnapshotsCard& card);
 

@@ -94,6 +94,11 @@ bool removeMacroSnapshots(juce::AudioProcessorGraph& graph, TimelineDoc& doc, Ma
     return true;
 }
 
+bool canSaveMacroSnapshots(const juce::AudioProcessorGraph& graph, const MacroSet& macros,
+                           const juce::String& macroId) {
+    return !membersOf(graph, macros, macroId).empty();
+}
+
 std::vector<juce::AudioProcessorGraph::NodeID>
 modulesWithoutSnapshots(const juce::AudioProcessorGraph& graph, const MacroSet& macros, const juce::String& macroId) {
     const auto reach = reachOf(macros, macroId);
@@ -128,6 +133,13 @@ std::set<juce::AudioProcessorGraph::NodeID> macroSnapshotWiring(const juce::Audi
     return wiring;
 }
 
+void nameMacroSnapshotNodes(const juce::AudioProcessorGraph& graph, const MacroSet& macros) {
+    for (const auto* node : graph.getNodes())
+        if (auto* module = dynamic_cast<MacroSnapshotsModule*>(node->getProcessor()))
+            if (const auto* macro = macros.find(macroOfSnapshotsNode(macros, uuidOf(*node))))
+                module->setMacroName(macro->name);
+}
+
 // The list is emptied before its node goes, so the modules take back the knobs they rest at inside this same step.
 bool syncMacroSnapshots(juce::AudioProcessorGraph& graph, MacroSet& macros) {
     std::map<juce::String, juce::AudioProcessorGraph::NodeID> nodes;
@@ -154,6 +166,7 @@ bool syncMacroSnapshots(juce::AudioProcessorGraph& graph, MacroSet& macros) {
         changed = changed || members != macro.members();
         macro.setMembers(members);
     }
+    nameMacroSnapshotNodes(graph, macros);
     if (changed || !nodes.empty())
         linkMacroSnapshots(graph);
     if (changed)

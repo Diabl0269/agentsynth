@@ -800,7 +800,6 @@ private:
         juce::String slotParamId, slotParamName; // a slot knob's parameter; `channel` is -1 until it holds a slot
         bool canOpen() const { return control != nullptr && (channel >= 0 || slotParamId.isNotEmpty()); }
     };
-    static constexpr int kModulateItemId = 0x6d0d; // pre-highlighted when a menu opens from the keyboard
     ModControl modControlFor(juce::Component* component);
     void openModMenu(const ModControl& target);
     bool openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused);

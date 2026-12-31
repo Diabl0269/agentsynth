@@ -15,6 +15,7 @@
 #include "Mixer/MasterSplice.h"
 #include "Modules/ModuleFileStateKeys.h"
 #include "Modules/Snapshots/MacroSnapshotNodes.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Plugin/Hosting/PluginStateCapture.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
@@ -41,6 +42,18 @@ bool removePatchNode(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph
     if (graph.getNodeForId(id) != nullptr)
         graph.removeNode(id, juce::AudioProcessorGraph::UpdateKind::none); // the apply rebuilds once
     return true;
+}
+
+// The snapshots a trusted node carries, applied before its params: those are the values the snapshots rest at. A node
+// without the key keeps what the live module has, unless `absentClears` (an undo snapshot says what it holds, not what
+// changed). Returns the snapshots whose edits must be held off while the params are written, or null.
+ModuleSnapshots* restoreSnapshots(juce::AudioProcessor* processor, const juce::DynamicObject* nodeObj, bool trusted,
+                                  bool absentClears) {
+    auto* snapshots = snapshotsOf(processor);
+    if (snapshots == nullptr || !trusted || (!absentClears && !nodeObj->hasProperty(kSnapshotsNodeKey)))
+        return nullptr;
+    snapshots->fromVar(nodeObj->getProperty(kSnapshotsNodeKey));
+    return snapshots;
 }
 
 // Adopts a patch node's "uuid" onto the live node — trusted callers only. Untrusted input never
@@ -547,7 +560,7 @@ void AIStateMapper::applyUntrustedState(juce::AudioProcessor* processor, const j
 void AIStateMapper::applyNodeParams(juce::AudioProcessor* processor, const juce::DynamicObject* nodeObj, bool trusted,
                                     bool undoRestore) {
     const ModuleSnapshots::ScopedRestore restore(
-        detail::restoreSnapshots(processor, nodeObj, trusted, /*absentClears=*/undoRestore));
+        restoreSnapshots(processor, nodeObj, trusted, /*absentClears=*/undoRestore));
     if (const auto* paramsObj = nodeObj->getProperty("params").getDynamicObject())
         applyParamsToProcessor(processor, paramsObj, trusted, /*skipUnchanged=*/undoRestore);
 }
