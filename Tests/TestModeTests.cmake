@@ -27,7 +27,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/UiVerifyCrossTrackLanesFixtureTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Account/TestAccountStubTests.cpp
 )
-# Hidden automation windows, checked on the NSWindow itself (macOS only).
+# Hidden automation windows, checked on the NSWindow itself, and the peer-destroyed-during-VBlank crash (macOS only).
 if(APPLE)
     target_sources(Tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/AutomationHidingMacTests.mm)
+    target_sources(Tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/VBlankPeerDestroyedMacTests.mm)
 endif()
