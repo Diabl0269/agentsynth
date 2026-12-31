@@ -121,7 +121,7 @@ public:
 
     // -- the ring ---------------------------------------------------------------------------------------------
     std::array<float, kSnapAxes> restingRing() const;
-    /** With the modulation of the last block played. */
+    /** With the modulation of the last block played. Message thread; the audio thread reads blend().currentRing(). */
     std::array<float, kSnapAxes> currentRing() const;
     bool is3D() const;
     int channelFor(int axis) const noexcept { return channels_[(size_t)axis]; }

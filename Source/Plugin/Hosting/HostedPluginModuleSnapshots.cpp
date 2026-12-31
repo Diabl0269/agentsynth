@@ -59,7 +59,8 @@ void HostedPluginModule::playHostedSnapshots(juce::AudioPluginInstance& instance
             macroBlend->lookAgain();
         macroBlend->process(instance, {}, false, numSamples, slots);
     }
-    blend.process(instance, snapshots.currentRing(), snapshots.is3D(), numSamples, slots);
+    // Not ModuleSnapshots::currentRing(): with fewer than two snapshots that looks up the ring at rest, under a lock.
+    blend.process(instance, snapshots.blend().currentRing(), snapshots.is3D(), numSamples, slots);
     for (size_t k = 0; k < slots.size(); ++k)
         modSlotDriven_[k] = slots[k].driven;
 }
