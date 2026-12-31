@@ -324,6 +324,8 @@ macros, tempo and key through the host), with `aiRestoreAboutToStart` / `aiPatch
 [glide](../layout/undo-glide.md#a-new-edit-that-moves-like-an-undo). It is a new step: the card never pops the shared stack, Cmd+Z
 brings the plan back and Shift+Cmd+Z undoes it again. Apply again is the same call with before and after swapped and no
 keep-mine. `planrevert::stateOf` reads where the plan's values are (applied / undone / changed) so a card follows Cmd+Z.
+A card's undone state is kept on its message (`MessageData::planUndone`), so a transcript redrawn by a later answer
+still shows it undone.
 `PlanTrackRename` renames a plan's new tracks whose names are taken (every op field that names a track: `addTrack` and
 `addInstrumentTrack` `name`, `placeClips` and `placeMidiClip` `track`, `clearRange` `tracks`) for an Apply again with no
 snapshots. Tests: `Tests/AI/PlanRevert/`, `Tests/AI/AIIntegrationService/AIIntegrationServicePlanRevertTests.cpp`.

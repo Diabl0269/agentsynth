@@ -94,7 +94,7 @@ private:
     void setRating(AIChatComponent::PatchRatingUiState rating);
     void notifyRate();
     void applyThemeColours();
-    void setUpApply(std::function<bool()> onApply, bool planApplied);
+    void setUpApply(std::function<bool()> onApply, bool planApplied, bool planUndone);
     void pressApply();
     void pressUndo();
     void finishUndo(bool keepMine);

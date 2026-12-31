@@ -189,3 +189,27 @@ TEST_F(AIChatComponentTest, ARowNamesThePartTheSettingAndBothValues) {
     EXPECT_TRUE(row->getTitle().contains(" to ")) << row->getTitle();
     EXPECT_NE(findById(r.rig, "planRow:1"), nullptr) << "one row per changed setting";
 }
+
+// Regression test for FRO3603: every later answer redraws the chat and builds new cards; an undone card stays undone.
+TEST_F(AIChatComponentTest, AnUndoneCardStaysUndoneAfterALaterAnswer) {
+    for (const bool byKeys : {false, true}) {
+        SCOPED_TRACE(byKeys ? "Cmd+Z" : "card Undo");
+        UndoRig r;
+        r.click("Apply edit plan");
+        if (byKeys)
+            ASSERT_TRUE(r.rig.host.undo.undo());
+        else
+            r.click("Undo edit plan");
+        r.rig.provider->answer = "A filter removes frequencies.";
+        r.rig.send("what does a filter do?");
+        EXPECT_NE(r.button("Apply edit plan again"), nullptr);
+        EXPECT_EQ(r.button("Undo edit plan"), nullptr);
+        EXPECT_EQ(r.rig.findTitled("Undone").size(), 1u);
+        EXPECT_EQ(r.rig.findTitled("Applied").size(), 0u);
+
+        r.click("Apply edit plan again");
+        r.rig.send("and a resonance?");
+        EXPECT_NE(r.button("Undo edit plan"), nullptr) << "put back, it redraws Applied";
+        EXPECT_EQ(r.rig.findTitled("Undone").size(), 0u);
+    }
+}

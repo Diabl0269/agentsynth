@@ -248,7 +248,7 @@ AIChatComponent::EditVersions::Analysis AIChatComponent::EditVersions::analyse(s
             continue; // a card the user took back, leaving the project as it was before it, is not work to lose
         if (m.song != nullptr && m.song->phase == SongSession::Phase::built && !m.song->undone) {
             result.rows.push_back({"Synthy", "built " + CardReply::titleOf(m)});
-        } else if (m.song == nullptr && m.planApplied && m.planJson.isNotEmpty()) {
+        } else if (m.song == nullptr && m.planApplied && !m.planUndone && m.planJson.isNotEmpty()) {
             const int changes = (int)m.planRows.size();
             juce::String what = juce::String(changes) + (changes == 1 ? " change" : " changes");
             if (changes > 0)

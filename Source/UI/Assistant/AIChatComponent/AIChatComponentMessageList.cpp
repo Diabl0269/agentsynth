@@ -861,6 +861,8 @@ bool AIChatComponent::refreshSongBubble(size_t index) {
 
 // The plan card of message `index` follows `phase`; with none, it learns its snapshots are gone.
 void AIChatComponent::setPlanCardPhase(size_t index, std::optional<CardPhase> phase) {
+    if (phase.has_value() && index < messages.size()) // kept on the message: every redraw builds a new card
+        messages[index].planUndone = *phase == CardPhase::undone;
     auto* bubble = bubbleForMessage(index);
     if (bubble == nullptr || bubble->getPlanCard() == nullptr)
         return;
