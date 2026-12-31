@@ -107,13 +107,14 @@ TEST(AllEqsToolbar, UnderFiveHundredPixelsTheLabelsAreIconsWithTooltips) {
     EXPECT_EQ(button.getWidth(), EQSuggestButton::idealWidth());
 }
 
-TEST(AllEqsToolbar, TabGoesListButtonThenSpectrumThenSuggest) {
+TEST(AllEqsToolbar, TabGoesListButtonThenSpectrumThenScanThenSuggest) {
     ShellRig rig;
+    rig.toolbar().showScan({true, EqClashScan::State::Idle, 0, {}});
     juce::StringArray order;
     for (auto* component : juce::KeyboardFocusTraverser().getAllComponents(&rig.shell))
         if (component->getParentComponent() == &rig.toolbar())
             order.add(component->getComponentID());
-    EXPECT_EQ(order.joinIntoString(" "), "allEqsListButton eqSpectrum eqSuggest");
+    EXPECT_EQ(order.joinIntoString(" "), "allEqsListButton eqSpectrum eqScan eqSuggest");
 }
 
 TEST(AllEqsToolbar, TabGoesToolbarSuggestionRowListLineThenCurve) {

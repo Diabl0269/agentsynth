@@ -77,10 +77,13 @@ struct TrackHeaderHost {
      *  binding is included, so the menu always shows where it currently points). */
     virtual std::vector<BindingOption> getAvailableTrackInNodes(synth::TrackId forTrack) = 0;
 
-    /** Display name for a bound node's uuid, or an empty string when the uuid resolves to nothing
-     *  in the live graph (the "Missing" / orphaned case). */
+    /** Display name for a bound node's uuid; empty when nothing in the live graph has it ("Missing"). */
     virtual juce::String getNodeDisplayName(const juce::String& uuid) = 0;
 
+    /** The routing an Attenuverter carries, as {source module, output, target module, parameter}; empty if none. */
+    virtual juce::StringArray getAmountLaneName(const juce::String& /*attenuverterUuid*/) { return {}; }
+    /** True when `uuid`'s module is there but no longer has `paramId` (not merely still loading). */
+    virtual bool isLaneControlGone(const juce::String& /*uuid*/, const juce::String& /*paramId*/) { return false; }
     /** A parameter's display name, or empty when it doesn't resolve (callers fall back to paramId). */
     virtual juce::String getParameterDisplayName(const juce::String& /*uuid*/, const juce::String& /*paramId*/) {
         return {};

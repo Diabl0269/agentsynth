@@ -37,17 +37,12 @@ AllEqsShell::AllEqsShell(EqTrackListHost& host, juce::PropertiesFile* settings)
     pane_.onOccupiedWidthChanged = [this] {
         refreshEmptyText();
         resized();
+        if (onListMoved)
+            onListMoved();
     };
     pane_.onNeedsRoom = [this] { makeRoomForList(); };
     addChildComponent(pane_);
-    line_.onMenuKey = [this](const juce::KeyPress& key) {
-        if (body_ == nullptr)
-            return false;
-        // Escape ends a solo and leaves the menu open; without one the menu closes itself.
-        if (key == juce::KeyPress::escapeKey)
-            return body_->getCurve().keyPressed(key);
-        return body_->keyPressed(key);
-    };
+    line_.onMenuKey = [this](const juce::KeyPress& key) { return menuKey(key); };
     line_.fallbackFocus = [this]() -> juce::Component* { return body_ != nullptr ? &body_->getCurve() : nullptr; };
     addAndMakeVisible(line_);
     addAndMakeVisible(toolbar_);
@@ -66,6 +61,11 @@ AllEqsShell::~AllEqsShell() {
     toolbar_.getSuggestControls().onBarRoomChanged = nullptr;
     list_->getFilter().removeKeyListener(this);
     detachBody();
+}
+
+void AllEqsShell::setScanning(bool scanning) {
+    if (body_ != nullptr)
+        body_->setScanning(scanning);
 }
 
 void AllEqsShell::detachBody() {
@@ -93,6 +93,7 @@ void AllEqsShell::setBody(std::unique_ptr<EQWindow> body, juce::AudioProcessorGr
     if (body_ != nullptr)
         body_->bindControls(toolbar_.getSpectrumToggle(), suggest);
     suggest.button.setEnabled(body_ != nullptr && body_->getSuggest() != nullptr);
+    toolbar_.getScanButton().setEnabled(body_ != nullptr);
     if (body_ == nullptr)
         return;
     if (auto* compare = body_->getCompare()) {
@@ -122,6 +123,13 @@ void AllEqsShell::refreshEmptyText() {
     else if (!pane_.isShown())
         text = "No EQ yet. Show the track list to add one.";
     empty_.setText(text, juce::dontSendNotification);
+}
+
+// Escape ends a solo and leaves the menu open; without one the menu closes itself.
+bool AllEqsShell::menuKey(const juce::KeyPress& key) {
+    if (body_ == nullptr)
+        return false;
+    return key == juce::KeyPress::escapeKey ? body_->getCurve().keyPressed(key) : body_->keyPressed(key);
 }
 
 bool AllEqsShell::keyPressed(const juce::KeyPress& key) {

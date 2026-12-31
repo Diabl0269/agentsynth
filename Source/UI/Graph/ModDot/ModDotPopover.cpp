@@ -1,4 +1,5 @@
 #include "ModDotPopover.h"
+#include "AudioEngine/ModulationName.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 
@@ -38,7 +39,7 @@ ModDotPopover::ModDotPopover(GraphEditor& editor, ModDotController& controller, 
             slotParamId_ = target_.paramId;
     setComponentID("modDotPopover");
     setWantsKeyboardFocus(true); // a fallback target: keys still reach the panel when a control it held goes away
-    setTitle(target_.paramName + " modulation");
+    setTitle(synth::modJoin(target_.moduleTitle, target_.paramName) + " modulation");
     addAndMakeVisible(sourcesPage_);
     addChildComponent(addPage_);
     sourcesPage_.onAddSourceRequested = [this] { toggleList(); };

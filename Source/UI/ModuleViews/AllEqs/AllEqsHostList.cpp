@@ -89,13 +89,19 @@ void AllEqsHost::toggleEq(const juce::String& eq) {
         undo_->pushSnapshotFromCapture(graph);
 }
 
-void AllEqsHost::changeListenerCallback(juce::ChangeBroadcaster*) { refreshList(); }
+void AllEqsHost::changeListenerCallback(juce::ChangeBroadcaster* source) {
+    if (source == scan_ && scan_ != nullptr)
+        followScan();
+    else
+        refreshList();
+}
 
 void AllEqsHost::refreshList() {
     if (auto* window = getWindow()) {
         window->getShell().getList().refresh();
         window->getShell().getEditLine().refresh();
         window->getShell().refreshEmptyText();
+        followScan();
     }
 }
 

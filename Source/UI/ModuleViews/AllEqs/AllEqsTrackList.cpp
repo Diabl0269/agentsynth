@@ -3,6 +3,7 @@
 #include "AllEqsTrackListParts.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/SearchPillField.h"
+#include "UI/ModuleViews/EQScan/EqScanResultLine.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 
@@ -19,7 +20,8 @@ AllEqsTrackList::AllEqsTrackList(EqTrackListHost& host)
     , filter_(std::make_unique<SearchPillField>())
     , rows_(std::make_unique<Rows>(*this))
     , playing_(std::make_unique<EqTrackListRow>())
-    , content_(std::make_unique<KeyedRows>()) {
+    , content_(std::make_unique<KeyedRows>())
+    , scanResult_(std::make_unique<EqScanResultLine>()) {
     setComponentID("allEqsTrackList");
     filter_->setComponentID("allEqsFilter");
     filter_->setTitle("Filter tracks");
@@ -51,6 +53,8 @@ AllEqsTrackList::AllEqsTrackList(EqTrackListHost& host)
     viewport_.setWantsKeyboardFocus(false);
     rows_->addAndMakeVisible(viewport_);
     rows_->onResized = [this] { layOutRows(); };
+    scanResult_->onHeightChanged = [this] { resized(); };
+    addChildComponent(*scanResult_);
     rebuild(false);
 }
 
@@ -72,6 +76,19 @@ void AllEqsTrackList::refresh() {
     rebuild(FadeVisibility::canAnimateIn(this));
 }
 
+void AllEqsTrackList::showScan(const EqScanListLook& scan) {
+    if (scan == scan_)
+        return;
+    scan_ = scan;
+    const bool animate = FadeVisibility::canAnimateIn(this);
+    rebuild(animate);
+    scanResult_->show(scan_.result, scan_.note, animate);
+}
+
+std::vector<synth::CompareRow> AllEqsTrackList::comparableTracks() const {
+    return compare_ != nullptr ? compare_->channels().tracks : std::vector<synth::CompareRow>();
+}
+
 void AllEqsTrackList::letGo() {
     for (const auto& key : content_->order())
         if (auto* row = findRow(key))
@@ -89,6 +106,7 @@ juce::Component& AllEqsTrackList::getRowsArea() noexcept { return *rows_; }
 std::vector<juce::String> AllEqsTrackList::listedKeys() const { return content_->order(); }
 
 void AllEqsTrackList::rebuild(bool animate) {
+    const bool countHadFocus = countHasFocus();
     const bool wasEmpty = content_->order().empty();
     const auto query = filter_->getText().trim();
     const auto shown = directory_.matching(query);
@@ -113,6 +131,8 @@ void AllEqsTrackList::rebuild(bool animate) {
     if (wasEmpty != content_->order().empty())
         repaint();
     showCursor();
+    if (countHadFocus && !countHasFocus()) // its count, or its whole row, is gone
+        rows_->grabKeyboardFocus();
 }
 
 EqTrackListRow::Look AllEqsTrackList::playingLook() const {
@@ -150,6 +170,8 @@ EqTrackListRow::Look AllEqsTrackList::lookOf(const EqDirectoryRow& row) const {
             look.cannotCompare = kPlaysInto;
         }
     }
+    if (const auto found = scan_.counts.find(row.compareId()); found != scan_.counts.end() && !look.edited)
+        look.clashes = {row.channel, scan_.edited, found->second, scan_.stale};
     return look;
 }
 
@@ -179,6 +201,11 @@ void AllEqsTrackList::wire(EqTrackListRow& row, const juce::String& key) {
     row.onPower = [this, eqOf] { later([eq = eqOf()](EqTrackListHost& host) { host.toggleEq(eq); }); };
     row.onAdd = [this, key] { later([key](EqTrackListHost& host) { host.addEq(key); }); };
     row.onTick = [this, key] { toggleTick(key); };
+    row.onPlaces = [this, key] {
+        if (onShowPlaces)
+            onShowPlaces(key);
+    };
+    row.getCount().onListKey = [this](const juce::KeyPress& pressed) { return countKeyPressed(pressed); };
 }
 
 // An edit rebuilds the graph and with it these rows, one of which is still handling its press.
@@ -203,6 +230,7 @@ void AllEqsTrackList::resized() {
     auto area = getLocalBounds();
     filter_->setBounds(area.removeFromTop(kFilterHeight).reduced(EqTrackListColumns::kPadLeft, 8));
     area.removeFromTop(kHeaderHeight);
+    scanResult_->setBounds(area.removeFromBottom(scanResult_->getEasedHeight()));
     rows_->setBounds(area);
 }
 

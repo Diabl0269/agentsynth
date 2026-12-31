@@ -108,6 +108,15 @@ public:
         boundSpectrum = nullptr;
     }
 
+    /** While the whole song is scanned nothing here listens: it plays silently and far too fast. */
+    void setScanning(bool scanning) {
+        curve->setSpectrumPaused(scanning);
+        if (compare != nullptr)
+            compare->getLayer().setPaused(scanning);
+        if (suggest != nullptr)
+            suggest->setScanning(scanning);
+    }
+
     /** Fires when Escape is pressed. Left unset, Escape closes the dialog window hosting this
      *  content. */
     std::function<void()> onRequestClose;

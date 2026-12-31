@@ -1,6 +1,7 @@
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/RenameKey.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 
@@ -47,6 +48,10 @@ PatchHeadingRow::PatchHeadingRow() {
 // The tooltip tells apart two voices of one name, and says who plays a shared module.
 void PatchHeadingRow::setSection(const PatchSection& section, int laneCount, bool expanded) {
     name_ = section.name;
+    // A voice or bus is named after the module its key holds (a voice after its group, when it has one).
+    const bool named = section.key.startsWith("voice:") || (section.key.startsWith("bus:") && section.name != "Master");
+    getProperties().set(kRenameNodeProperty,
+                        named ? section.key.fromFirstOccurrenceOf(":", false, false) : juce::String());
     moduleCount_ = section.chain.size();
     laneCount_ = laneCount;
     setTitle(name_ + ", " + laneCountBadgeText(laneCount));
@@ -98,7 +103,7 @@ bool PatchHeadingRow::keyPressed(const juce::KeyPress& key) {
             onFocusMoveRequested(key.isKeyCode(juce::KeyPress::upKey) ? -1 : 1);
         return true;
     }
-    if (key.isKeyCode(juce::KeyPress::returnKey) || key.isKeyCode(juce::KeyPress::spaceKey) ||
+    if (key.isKeyCode(juce::KeyPress::returnKey) ||
         juce::CharacterFunctions::toLowerCase(key.getTextCharacter()) == 'a') {
         if (onToggle)
             onToggle();

@@ -123,6 +123,7 @@ EqTrackListRow::EqTrackListRow()
     adopt(power_, &EqTrackListRow::onPower);
     adopt(add_, &EqTrackListRow::onAdd);
     adopt(box_, &EqTrackListRow::onTick);
+    adopt(count_, &EqTrackListRow::onPlaces);
 }
 
 EqTrackListRow::~EqTrackListRow() { letGo(); }
@@ -173,6 +174,9 @@ void EqTrackListRow::setLook(const Look& look, juce::AudioProcessorGraph::Node::
     box_.setEnabled(look_.cannotCompare.isEmpty());
     const auto& colors = synth::theme::themeOf(*this).colors;
     box_.setTick(look_.tick, look_.sentence ? colors.accent : look_.row.colour, animate);
+    if (look_.clashes.count > 0) // else it leaves with the number it has
+        count_.setLook(look_.clashes, animate && countShown_.isShown());
+    show(countShown_, look_.clashes.count > 0);
     setInterceptsMouseClicks(!title, true);
     setComponentID("allEqsRow:" + look_.row.fullName()); // test mode finds the row by it
     refreshWords();
@@ -237,6 +241,10 @@ void EqTrackListRow::resized() {
     const int addWidth = add_.getIdealWidth();
     add_.setBounds(cell.getRight() - 9 + kTextLinkPadX - addWidth, 0, addWidth, getHeight());
     box_.setBounds(Columns::tickCentre(getWidth()) - Columns::kTick / 2, 0, Columns::kTick, getHeight());
+    // A pixel off the box, so the two press areas do not touch.
+    count_.setBounds(
+        juce::Rectangle<int>(box_.getRight() + 1, 0, Columns::kCount - 1, getHeight())
+            .withSizeKeepingCentre(Columns::kCount - 1, EqClashCount::kHeight + 2 * EqClashCount::kRingRoom));
 }
 
 juce::String EqTrackListRow::detail() const {

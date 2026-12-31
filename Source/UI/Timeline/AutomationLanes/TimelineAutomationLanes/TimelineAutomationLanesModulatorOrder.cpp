@@ -128,9 +128,12 @@ bool TimelineAutomationLanes::moveModulatorToNeighbourLane(synth::LaneId lane, c
         return false;
     const bool hadFocus = modulatorHasKeyboardFocus(lane, info.key());
     int fromY = 0;
+    juce::String oldSentence;
     for (int i = 0; i < modulatorCount(lane); ++i)
-        if (modulatorRowFor(lane, i)->getInfo().key() == info.key())
-            fromY = modulatorRowFor(lane, i)->getY();
+        if (auto* row = modulatorRowFor(lane, i); row->getInfo().key() == info.key()) {
+            fromY = row->getY();
+            oldSentence = row->getSentenceText();
+        }
     const int step = delta > 0 ? 1 : -1;
     for (int i = (int)(at - order.begin()) + step; i >= 0 && i < (int)order.size(); i += step) {
         const auto dest = order[(size_t)i];
@@ -138,7 +141,7 @@ bool TimelineAutomationLanes::moveModulatorToNeighbourLane(synth::LaneId lane, c
             continue;
         const int index = step > 0 ? 0 : modulatorCount(dest);
         droppedRoutingKey_ = info.key();
-        landing_ = {dest, 0.0f, 0.0f, fromY, {}, true};
+        landing_ = {dest, 0.0f, 0.0f, fromY, {}, true, oldSentence};
         const bool moved = host_->moveModulatorToLane(info, dest, index);
         droppedRoutingKey_.clear();
         const auto landing = std::exchange(landing_, {});

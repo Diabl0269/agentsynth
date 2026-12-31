@@ -23,16 +23,14 @@ namespace synth::ui {
 /** Whether `card` draws the chip stack now: its routing is hover-correlated, or a mod dot readout is up on it. */
 bool modHoverChipShows(GraphEditor& editor, juce::AudioProcessorGraph::NodeID card);
 
-/** "<sourceName> <middle-dot> <signed percent>%", e.g. "LFO 1 \xC2\xB7 +63%" / "Env 2 \xC2\xB7 -40%".
+/** "<sourceName> <signed percent>%", e.g. "LFO 1 +63%" / "Envelope 2 -40%".
  *  amount is the attenuverter's "amount" (or 1.0 for a DirectCV/PolyBus routing), real range -1..1.
  *  The percent is round(amount*100): positive gets an explicit "+" (negative already carries its
- *  own "-"; zero gets neither). juce::String::fromUTF8 avoids the non-ASCII-literal guard -- see
- *  scripts/tests/check-nonascii-literals.test.sh. */
+ *  own "-"; zero gets neither). */
 inline juce::String formatModHoverChipText(const juce::String& sourceName, float amount) {
     const int pct = juce::roundToInt(amount * 100.0f);
     const juce::String pctStr = pct > 0 ? ("+" + juce::String(pct)) : juce::String(pct);
-    static const juce::String kMiddleDot = juce::String::fromUTF8("\xC2\xB7");
-    return sourceName + " " + kMiddleDot + " " + pctStr + "%";
+    return sourceName + " " + pctStr + "%"; // a dot here would read as part of the name ("Sequencer . Mod")
 }
 
 /** The rows for `sources` (bypassed and unnamed ones skipped), at most `maxRows` sources and then one

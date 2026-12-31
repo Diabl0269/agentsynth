@@ -178,7 +178,7 @@ synth::MarkerId TimelinePanelComponent::addMarkerAtPlayhead() {
     // The transport's CURRENT position, unsnapped: a marker is a cue for something the user just
     // heard, so it belongs exactly where the playhead is rather than on the nearest grid line
     // (a drag afterwards DOES snap — see TimelineRulerComponent::mouseDrag).
-    const double beat = transport_ != nullptr ? std::max(0.0, transport_->getPositionSnapshot().ppq) : 0.0;
+    const double beat = transport_ != nullptr ? std::max(0.0, transport_->getDisplaySnapshot().ppq) : 0.0;
     // "Marker N" counted off the existing markers, the same shape createMidiClipAt's "Clip N" uses.
     // Not unique by construction (deleting #2 of three makes the next one a second "Marker 3") —
     // a marker is identified by its id and its position, and a name collision is the user's to

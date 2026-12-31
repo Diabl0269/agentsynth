@@ -16,11 +16,13 @@
 
 namespace synth {
 class SwapMotion;
-}
+struct ModulationName;
+} // namespace synth
 
 namespace synth::ui {
 
 class SelectedValueEntry;
+class NameFade;
 
 struct TrackHeaderHost;
 class ModulatorRateLine;
@@ -61,8 +63,11 @@ class ModulatorRow
     , public juce::KeyListener
     , public KeyboardContextMenuProvider {
 public:
-    // Two lines and the border under them, at 100% row zoom; scaled like a lane row.
+    // Two lines and the border under them, at 100% row zoom; scaled like a lane row. An LFO has its rate line between
+    // them (baseHeight).
     static constexpr int kBaseHeight = 40;
+    static constexpr int kSentenceHeight = 16; // "Mod -> Filter . Cutoff" and the amount
+    static constexpr int baseHeight(bool isLfo) { return isLfo ? kBaseHeight + kSentenceHeight : kBaseHeight; }
     static constexpr int kTopLineHeight = 20;
     // The top line and its border: the row never goes shorter, at any zoom.
     static constexpr int kMinHeight = 22;
@@ -100,6 +105,15 @@ public:
     void setAmount(std::optional<double> amount);
     /** The amount readout as drawn ("+72%"); empty for a direct cable. */
     juce::String getAmountText() const;
+    /** What this row says it is: its source, output and target. */
+    synth::ModulationName getName() const;
+    /** The second line as drawn at the row's width ("Mod -> Filter . Cutoff"). */
+    juce::String getSentenceLineText() const;
+    /** The whole second line, as it lands: what a row moved to another lane fades out on the row that replaces it. */
+    juce::String getSentenceText() const;
+    /** Fades from `old`, the line the row showed before a move rebuilt it, into this row's own. */
+    void fadeSentenceFrom(const juce::String& old);
+    juce::String shownSentenceForTest() const { return getSentenceLineText(); }
     /** The selected amount points' value: while set, the amount's place is a button onto the value box. */
     void setSelectedAmount(const std::optional<juce::String>& text);
     LaneValueReadout& getSelectedReadout() noexcept { return selectedReadout_; }
@@ -121,6 +135,7 @@ public:
     LaneMarkerIcon& getMarkerIcon() noexcept { return marker_; }
     /** The source name button's bounds, in this row's coordinates. */
     juce::Rectangle<int> getNameAreaForTest() const noexcept { return nameButton_.getBounds(); }
+    juce::Rectangle<int> getStripAreaForTest() const noexcept { return strip_.getBounds(); }
     /** Left (true: the smallest height) or Right (false: back to the height it had) on the row itself; returns whether
      *  the height changed. May be null. */
     std::function<bool(bool smallest)> onSmallestRequested;
@@ -194,6 +209,10 @@ private:
     LaneControlStrip::Actions controlActions();
     bool controlEnabled(LaneControl control) const;
     void applyLineOpacity();
+    void applyTooltip();
+    void paintSentence(juce::Graphics& g) const;
+    float sentenceOpacity() const;
+    int shownHeight() const { return fullHeight_ > 0 ? fullHeight_ : getHeight(); }
     juce::Colour readableTrackColour() const;
 
     ModulatorInfo info_;
@@ -215,7 +234,12 @@ private:
     LaneNameButton nameButton_;
     ModulatorOutsideMark outsideMark_;
     LaneControlStrip strip_;
-    juce::Rectangle<int> amountArea_;
+    juce::Rectangle<int> amountTopArea_;  // beside the chips, kept free on an open row too
+    juce::Rectangle<int> amountLineArea_; // at the right of the second line
+    juce::Rectangle<int> sentenceArea_;   // the second line, without the amount
+    bool amountOnSentenceLine_ = false;   // a folded row carries it beside the name instead
+    std::unique_ptr<NameFade> sentenceFade_;
+    std::unique_ptr<NameFade> amountFade_; // between its two places
     std::optional<juce::Colour> trackColour_;
     std::unique_ptr<RestoredColourGlide> colourGlide_;
     std::optional<double> amount_;

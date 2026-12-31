@@ -23,7 +23,7 @@ steps:
   - click: {id: "Show Audio 1 automation (2 lanes)"}
   - wait: {}
   - expect: {id: "Ratio automation lane", bounds: {x: 200, y: 194, w: 240, h: 40}, within_ms: 2000}
-  - expect: {id: "Attack automation lane", bounds: {x: 200, y: 288, w: 240, h: 40}, within_ms: 2000}
+  - expect: {id: "Attack automation lane", bounds: {x: 200, y: 290, w: 240, h: 40}, within_ms: 2000}
   - screenshot: {name: before}
   # 2. The lane header.
   - key: {keys: alt+down, target: Ratio automation lane}
@@ -34,14 +34,14 @@ steps:
   - key: {keys: alt+up, target: Ratio automation lane}
   - wait: {}
   - expect: {id: "Ratio automation lane", bounds: {x: 200, y: 194, w: 240, h: 40}, within_ms: 2000}
-  - expect: {id: "Attack automation lane", bounds: {x: 200, y: 288, w: 240, h: 40}, within_ms: 2000}
+  - expect: {id: "Attack automation lane", bounds: {x: 200, y: 290, w: 240, h: 40}, within_ms: 2000}
   - screenshot: {name: header-alt-up}
   # 3. The modulator row.
-  - key: {keys: alt+down, target: LFO 2 mod lane on Ratio}
+  - key: {keys: alt+down, target: LFO 2 to Compressor 1 Ratio}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Attack", showing: true, hasFocus: true, within_ms: 2000}
+  - expect: {id: "LFO 2 to Compressor 1 Attack", showing: true, hasFocus: true, within_ms: 2000}
   - screenshot: {name: row-alt-down}
   - key: {keys: alt+up}
   - wait: {}
-  - expect: {id: LFO 2 mod lane on Ratio, showing: true, hasFocus: true, within_ms: 2000}
+  - expect: {id: LFO 2 to Compressor 1 Ratio, showing: true, hasFocus: true, within_ms: 2000}
   - screenshot: {name: row-alt-up}

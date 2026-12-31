@@ -66,6 +66,25 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/EQCompare/EQCompareText.cpp
     Source/UI/ModuleViews/EQCompare/EqCompareSource.h
     Source/UI/ModuleViews/EQCompare/EqCompareSource.cpp
+    Source/UI/ModuleViews/AllEqs/AllEqsHostScan.cpp
+    Source/UI/ModuleViews/EQScan/EqClashCount.h
+    Source/UI/ModuleViews/EQScan/EqClashCount.cpp
+    Source/UI/ModuleViews/EQScan/EqClashLane.h
+    Source/UI/ModuleViews/EQScan/EqClashLane.cpp
+    Source/UI/ModuleViews/EQScan/EqClashPlacesMenu.h
+    Source/UI/ModuleViews/EQScan/EqClashPlacesMenu.cpp
+    Source/UI/ModuleViews/EQScan/EqClashPlacesPopover.h
+    Source/UI/ModuleViews/EQScan/EqClashPlacesPopover.cpp
+    Source/UI/ModuleViews/EQScan/EqClashScan.h
+    Source/UI/ModuleViews/EQScan/EqScanButton.h
+    Source/UI/ModuleViews/EQScan/EqScanButton.cpp
+    Source/UI/ModuleViews/EQScan/EqScanResultLine.h
+    Source/UI/ModuleViews/EQScan/EqScanResultLine.cpp
+    Source/UI/ModuleViews/EQScan/EqScanText.h
+    Source/UI/ModuleViews/EQScan/EqScanText.cpp
+    Source/UI/ModuleViews/EQScan/EqScanView.h
+    Source/MainComponent/MainComponentClashScan.h
+    Source/MainComponent/MainComponentClashScan.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggest.h
     Source/UI/ModuleViews/EQSuggest/EQSuggest.cpp
     Source/UI/ModuleViews/EQSuggest/EQSuggestBar.h

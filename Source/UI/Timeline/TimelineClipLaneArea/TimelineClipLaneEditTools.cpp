@@ -473,7 +473,7 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
 
     // The same cut at the playhead (Opt+X): the clicked clip, or the whole selection when it is one of several.
     // Greyed, not hidden, unless the playhead is strictly inside one of them.
-    const auto playheadBeat = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : -1.0;
+    const auto playheadBeat = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : -1.0;
     const auto playheadTargets = clipsForMenuAction(id);
     juce::PopupMenu::Item splitAtPlayhead("Split at playhead");
     splitAtPlayhead.setEnabled(!splitatplayhead::targetsAt(*doc_, playheadTargets, playheadBeat).empty());

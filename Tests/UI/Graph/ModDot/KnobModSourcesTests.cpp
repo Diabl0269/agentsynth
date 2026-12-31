@@ -23,8 +23,7 @@ TEST(KnobModSources, LooksThroughAMacroPortToTheRealSource) {
     ASSERT_EQ(sources.size(), 1u);
     EXPECT_EQ(sources.front().sourceNodeId, c.lfo);
     EXPECT_EQ(sources.front().sourceName, c.nameOf(c.lfo));
-    EXPECT_EQ(synth::ui::formatModHoverChipText(sources.front().sourceName, 0.42f),
-              c.nameOf(c.lfo) + juce::String::fromUTF8(" \xC2\xB7 +42%"));
+    EXPECT_EQ(synth::ui::formatModHoverChipText(sources.front().sourceName, 0.42f), c.nameOf(c.lfo) + " +42%");
 }
 
 TEST(KnobModSources, ShowsARenameAndTheLiveAmount) {

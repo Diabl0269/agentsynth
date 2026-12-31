@@ -3,8 +3,16 @@
 // depth, one undo step, inside the module's macro), a parameter with no CV jack, a cable patched by hand
 // showing up as a row, and "Remove modulator". The row's controls are in AutomationLanesModulatorEditTests.cpp.
 
+#include "AudioEngine/ModulationName.h"
+#include "AudioEngine/ModuleTitle.h"
 #include "AutomationLanesModulatorFixture.h"
 #include "Modules/AttenuverterModule.h"
+#include "UI/Graph/ModDot/KnobModSources.h"
+#include "UI/Graph/ModDot/ModSourceCatalog.h"
+#include "UI/Graph/ModulationNameParts.h"
+#include "UI/Layout/ModNameFit.h"
+#include "UI/Layout/NameFade.h"
+#include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 
 using namespace modulator_test;
 using namespace automation_lanes_test;
@@ -168,4 +176,275 @@ TEST_F(TimelinePanelIntegrationTest, RemoveModulatorKeepsAnLfoThatStillDrivesSom
     EXPECT_TRUE(s.chainsInto(lfoUuid, s.channelFor("cutoff")).empty());
     EXPECT_EQ(s.nodesOf<AttenuverterModule>().size(), s.baseAttenuverters + 1) << "only the other routing is left";
     EXPECT_EQ(s.row(), nullptr);
+}
+
+namespace {
+juce::String headerModule(Scene& s) {
+    s.undo().getUndoManager().dispatchPendingMessages();
+    auto* header = s.panel().laneHeaderForTest(s.lane);
+    return header != nullptr ? header->getModuleNameText() : juce::String("<no header>");
+}
+} // namespace
+
+// Regression test for FRO2731: the header kept the unnumbered name after a second module of the kind arrived.
+TEST_F(TimelinePanelIntegrationTest, ALaneHeaderFollowsASecondModuleOfItsKindAndItsUndo) {
+    Scene s("Sequencer", "gate");
+    const auto alone = headerModule(s);
+    ASSERT_EQ(alone, synth::moduleTitle(*s.target));
+
+    s.undo().recordStructuralChange(s.graph(), [&s] {
+        addNodeWithUuid(s.mc, "Sequencer");
+        s.mc.getAudioEngine().updateModuleNames();
+    });
+    EXPECT_EQ(headerModule(s), synth::moduleTitle(*s.target));
+    EXPECT_NE(headerModule(s), alone) << "the first one is numbered now";
+
+    ASSERT_TRUE(s.undo().undo());
+    s.mc.getAudioEngine().updateModuleNames();
+    EXPECT_EQ(headerModule(s), synth::moduleTitle(*s.target));
+}
+
+TEST_F(TimelinePanelIntegrationTest, ALaneHeaderFollowsALiveRenameAndItsUndo) {
+    Scene s("Sequencer", "gate");
+    const auto before = headerModule(s);
+    s.mc.getGraphEditor().setModuleDisplayName(s.target->nodeID, "Acid line");
+    EXPECT_EQ(headerModule(s), "Acid line");
+    ASSERT_TRUE(s.undo().undo());
+    EXPECT_EQ(headerModule(s), before);
+}
+
+namespace {
+void settle(Scene& s) { s.undo().getUndoManager().dispatchPendingMessages(); }
+
+// Cables `source`'s output called `output` to the scene's cutoff, as a drag onto the jack does.
+void cableToCutoff(Scene& s, const NodePtr& source, const juce::String& output) {
+    s.mc.getGraphEditor().updateComponents();
+    auto* module = dynamic_cast<ModuleBase*>(source->getProcessor());
+    int channel = -1;
+    for (const auto& o : synth::moduleModOutputs(*module))
+        if (o.label == output)
+            channel = o.channel;
+    ASSERT_GE(channel, 0);
+    const int raw = s.channelFor("cutoff");
+    s.undo().recordStructuralChange(
+        s.graph(), [&] { s.mc.getAudioEngine().addModRouting(source->nodeID, channel, s.target->nodeID, raw); });
+    for (int i = 0; i < 50 && s.row() == nullptr; ++i)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+}
+
+// No surface may fall back to the hidden helper's or a raw slot's name.
+void expectNoRawNames(const juce::String& text) {
+    EXPECT_FALSE(text.contains("Attenuverter")) << text;
+    EXPECT_FALSE(text.contains("Mod Slot")) << text;
+}
+} // namespace
+
+// The label sweep: every place a sequencer's modulation is named says which source moves which control.
+TEST_F(TimelinePanelIntegrationTest, EveryModulationNameOnALaneSaysWhichSourceMovesWhichControl) {
+    Scene s;
+    auto sequencer = addNodeWithUuid(s.mc, "Sequencer");
+    s.mc.getAudioEngine().updateModuleNames();
+    cableToCutoff(s, sequencer, "Mod");
+    auto* row = s.row();
+    ASSERT_NE(row, nullptr);
+
+    const auto name = synth::moduleTitle(*sequencer);
+    const auto filter = synth::moduleTitle(*s.target);
+    const auto source = synth::modJoin(name, "Mod");
+    const auto target = synth::modJoin(filter, "Cutoff");
+    const auto spoken = name + " Mod to " + filter + " Cutoff";
+    EXPECT_EQ(row->getName().arrow(), source + synth::modArrow() + target);
+    EXPECT_EQ(row->getTitle(), spoken);
+    EXPECT_EQ(row->getSentenceText(), "Mod" + synth::modArrow() + target)
+        << "a change fades out the line that was on screen, not the whole sentence";
+    EXPECT_TRUE(row->getTooltip().startsWith(source + " moves " + target + ". Amount "));
+    EXPECT_EQ(row->getNameButton().getTitle(), "Change source of " + source + " on " + target);
+    auto* band = s.panel().modulatorBandForTest(s.lane, 0);
+    ASSERT_NE(band, nullptr);
+    EXPECT_EQ(band->getTitle(), spoken + " amount");
+    EXPECT_TRUE(band->getTooltip().contains(source + " moves " + target));
+    for (const auto& text : {row->getTitle(), row->getTooltip(), band->getTitle(), band->getTooltip()})
+        expectNoRawNames(text);
+    const auto sources = synth::ui::enumerateModSources(s.graph());
+    EXPECT_TRUE(std::any_of(sources.begin(), sources.end(), [&](const auto& item) { return item.label() == source; }));
+
+    // A rename of the target and a second sequencer reach the row at once.
+    s.mc.getGraphEditor().setModuleDisplayName(s.target->nodeID, "Acid filter");
+    settle(s);
+    ASSERT_NE(s.row(), nullptr);
+    EXPECT_EQ(s.row()->getName().target(), synth::modJoin("Acid filter", "Cutoff"));
+    s.undo().recordStructuralChange(s.graph(), [&s] {
+        addNodeWithUuid(s.mc, "Sequencer");
+        s.mc.getAudioEngine().updateModuleNames();
+    });
+    settle(s);
+    ASSERT_NE(s.row(), nullptr);
+    EXPECT_EQ(s.row()->getName().source(), synth::modJoin(synth::moduleTitle(*sequencer), "Mod"));
+    EXPECT_TRUE(synth::moduleTitle(*sequencer).containsAnyOf("0123456789")) << "two of a kind are numbered";
+
+    // Narrowest, default and wide columns: the control's name is whole at each.
+    for (const int width : {168, 240, 420}) {
+        s.row()->setSize(width, s.row()->getHeight());
+        EXPECT_TRUE(s.row()->shownSentenceForTest().contains("Cutoff")) << width << " px";
+    }
+}
+
+TEST_F(TimelinePanelIntegrationTest, AnAmountLaneWithNoParameterLaneReadsAsItsModulation) {
+    Scene s;
+    auto sequencer = addNodeWithUuid(s.mc, "Sequencer");
+    cableToCutoff(s, sequencer, "Mod");
+    ASSERT_NE(s.row(), nullptr);
+    const auto attenuverter = s.row()->getInfo().attenuverterUuid;
+    const auto amount = s.doc().addLane(s.track, attenuverter, "amount", {-1.0f, 1.0f, 0.0f});
+    s.doc().removeLane(s.lane);
+    settle(s);
+
+    auto* header = s.panel().laneHeaderForTest(amount);
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->getNameButton().getTitle().contains("Attenuverter"), false);
+    const auto filter = synth::moduleTitle(*s.target);
+    EXPECT_EQ(header->getModuleNameText(), "Mod" + synth::modArrow() + synth::modJoin(filter, "Cutoff"));
+    EXPECT_EQ(header->getTitle(), synth::moduleTitle(*sequencer) + " Mod to " + filter + " Cutoff amount lane");
+    expectNoRawNames(header->getTooltip() + header->getTitle() + header->getModuleNameText());
+}
+
+TEST_F(TimelinePanelIntegrationTest, AnAmountLaneWhoseModuleIsDeletedSaysSoAndUndoNamesItAgain) {
+    Scene s;
+    auto sequencer = addNodeWithUuid(s.mc, "Sequencer");
+    cableToCutoff(s, sequencer, "Mod");
+    ASSERT_NE(s.row(), nullptr);
+    const auto amount = s.doc().addLane(s.track, s.row()->getInfo().attenuverterUuid, "amount", {-1.0f, 1.0f, 0.0f});
+    s.doc().removeLane(s.lane);
+    settle(s);
+    const auto filter = synth::moduleTitle(*s.target);
+    const auto targetId = s.target->nodeID;
+    s.undo().recordStructuralChange(s.graph(), [&] { s.mc.getGraphEditor().removeNodesNow({targetId}, false, false); });
+    settle(s);
+
+    auto* header = s.panel().laneHeaderForTest(amount);
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->getModuleNameText(), "Mod" + synth::modArrow() + "Missing module");
+    EXPECT_EQ(header->getChooseControlButton(), nullptr) << "an amount has no other control to move to";
+    EXPECT_NE(header->getDeleteLaneButton(), nullptr);
+    expectNoRawNames(header->getTooltip() + header->getTitle() + header->getModuleNameText());
+
+    s.undo().undo();
+    settle(s);
+    header = s.panel().laneHeaderForTest(amount);
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->getModuleNameText(), "Mod" + synth::modArrow() + synth::modJoin(filter, "Cutoff"));
+    EXPECT_EQ(header->getDeleteLaneButton(), nullptr);
+}
+
+// The mirror case: the source goes, the control it moved stays.
+TEST_F(TimelinePanelIntegrationTest, AnAmountLaneWhoseSourceIsDeletedKeepsNoAttenuverterName) {
+    Scene s;
+    auto sequencer = addNodeWithUuid(s.mc, "Sequencer");
+    cableToCutoff(s, sequencer, "Mod");
+    ASSERT_NE(s.row(), nullptr);
+    const auto amount = s.doc().addLane(s.track, s.row()->getInfo().attenuverterUuid, "amount", {-1.0f, 1.0f, 0.0f});
+    s.doc().removeLane(s.lane);
+    settle(s);
+    const auto sourceId = sequencer->nodeID;
+    s.undo().recordStructuralChange(s.graph(), [&] { s.mc.getGraphEditor().removeNodesNow({sourceId}, false, false); });
+    settle(s);
+
+    auto* header = s.panel().laneHeaderForTest(amount);
+    ASSERT_NE(header, nullptr);
+    EXPECT_TRUE(header->getTooltip().startsWith("Missing module")) << header->getTooltip();
+    EXPECT_NE(header->getDeleteLaneButton(), nullptr);
+    expectNoRawNames(header->getModuleNameText() + header->getTooltip() + header->getTitle());
+
+    s.undo().undo();
+    settle(s);
+    header = s.panel().laneHeaderForTest(amount);
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->getDeleteLaneButton(), nullptr);
+}
+
+// The same names off the lane: the knob's popover rows and label, the curve box title, and all of it after a load.
+TEST_F(TimelinePanelIntegrationTest, TheKnobAndCurveNamesSaySourceOutputAndTargetAlsoAfterALoad) {
+    Scene s;
+    auto sequencer = addNodeWithUuid(s.mc, "Sequencer");
+    s.mc.getAudioEngine().updateModuleNames();
+    cableToCutoff(s, sequencer, "Mod");
+    s.mc.getGraphEditor().setModuleDisplayName(sequencer->nodeID, "Acid bass sequencer 12");
+    settle(s);
+    const auto source = synth::modJoin("Acid bass sequencer 12", "Mod");
+    const auto target = synth::modJoin(synth::moduleTitle(*s.target), "Cutoff");
+
+    const auto expectNames = [&](const char* when) {
+        ASSERT_NE(s.row(), nullptr) << when;
+        NodePtr filter;
+        for (auto* node : s.graph().getNodes())
+            if (node->properties["uuid"].toString() == s.targetUuid)
+                filter = node;
+        ASSERT_NE(filter, nullptr) << when;
+        const auto knob = synth::ui::knobModSources(s.mc.getGraphEditor(), filter->nodeID, s.channelFor("cutoff"));
+        ASSERT_EQ(knob.size(), 1u) << when;
+        EXPECT_EQ(knob.front().sourceName, source) << when;
+        const auto attenuverter = knob.front().attenuverterId;
+        const synth::ui::ModCurveEditTarget curve(s.mc.getGraphEditor(), attenuverter);
+        EXPECT_EQ(curve.title(), "Curve: " + source + synth::modArrow() + target) << when;
+        // Narrowest, default and wide columns: the number, the output and the control survive.
+        const auto measure = [](const juce::String& t) { return (float)t.length(); };
+        for (const int width : {168, 240, 420}) {
+            s.row()->setSize(width, s.row()->getHeight());
+            EXPECT_TRUE(s.row()->shownSentenceForTest().contains("Mod")) << when << " " << width;
+            EXPECT_TRUE(s.row()->shownSentenceForTest().contains("Cutoff")) << when << " " << width;
+        }
+        EXPECT_TRUE(synth::ui::fitModuleName("Acid bass sequencer 12", 10.0f, measure).endsWith(" 12"));
+    };
+    expectNames("live");
+
+    const auto bundle = juce::File::createTempFile("names.agsproj");
+    ASSERT_TRUE(s.mc.saveProjectForTest(bundle));
+    ASSERT_TRUE(s.mc.openProjectForTest(bundle));
+    settle(s);
+    s.panel().setTrackAutomationExpanded(s.track, true);
+    settle(s);
+    expectNames("after a load");
+    bundle.deleteRecursively();
+}
+
+TEST_F(TimelinePanelIntegrationTest, ALaneThatLostItsModuleOffersANewControlAndDelete) {
+    Scene s;
+    s.mc.getGraphEditor().removeNodesNow({s.target->nodeID}, false, false);
+    for (int i = 0; i < 50; ++i) {
+        auto* header = s.panel().laneHeaderForTest(s.lane);
+        if (header != nullptr && header->getChooseControlButton() != nullptr)
+            break;
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+    }
+    auto* header = s.panel().laneHeaderForTest(s.lane);
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->getModuleNameText(), "Missing module");
+    ASSERT_NE(header->getChooseControlButton(), nullptr);
+    EXPECT_EQ(header->getChooseControlButton()->getTitle(), "Choose a new control");
+    ASSERT_NE(header->getDeleteLaneButton(), nullptr);
+    header->getDeleteLaneButton()->onClick();
+    EXPECT_EQ(s.doc().getLane(s.lane), nullptr);
+}
+
+// Regression test for FRO2731: a long name lost the number that told two sequencers apart.
+TEST(ModulationNameTest, AShortenedNameKeepsItsNumberAndItsOutput) {
+    const auto measure = [](const juce::String& t) { return (float)t.length(); };
+    const auto ellipsis = juce::String::fromUTF8("\xe2\x80\xa6");
+    EXPECT_EQ(synth::ui::fitModuleName("Sequencer 1", 8.0f, measure), "Seque" + ellipsis + " 1");
+    EXPECT_EQ(synth::ui::fitSourceName("Sequencer 1", "Mod", 14.0f, measure),
+              synth::modJoin("Seque" + ellipsis + " 1", "Mod"));
+    const synth::ModulationName name{"Sequencer", "Mod", "Filter", "Cutoff"};
+    EXPECT_EQ(synth::ui::fitTargetLine(name, 100.0f, measure), "Mod" + synth::modArrow() + name.target());
+    EXPECT_EQ(synth::ui::fitTargetLine(name, 15.0f, measure), "Mod" + synth::modArrow() + "Cutoff");
+    const synth::ModulationName lfo{"LFO", {}, "Filter", "Cutoff"};
+    EXPECT_EQ(synth::ui::fitTargetLine(lfo, 100.0f, measure), synth::modArrow().trimStart() + lfo.target());
+}
+
+TEST(ModulationNameTest, AChangedNameFadesOutBeforeTheNewOneFadesIn) {
+    EXPECT_TRUE(synth::ui::nameFadeFrame(0.0).old);
+    EXPECT_FLOAT_EQ(synth::ui::nameFadeFrame(0.0).alpha, 1.0f);
+    EXPECT_TRUE(synth::ui::nameFadeFrame(59.0).old);
+    EXPECT_FALSE(synth::ui::nameFadeFrame(60.0).old);
+    EXPECT_FLOAT_EQ(synth::ui::nameFadeFrame(60.0).alpha, 0.0f);
+    EXPECT_FLOAT_EQ(synth::ui::nameFadeFrame(160.0).alpha, 1.0f);
 }

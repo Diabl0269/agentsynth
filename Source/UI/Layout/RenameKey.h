@@ -22,4 +22,15 @@ inline bool isTextEditorFocused() {
     return dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
 }
 
+/** A row named after a module carries its node uuid in this property, for Rename while the row has the keys. */
+inline constexpr const char* kRenameNodeProperty = "renameNodeUuid";
+
+/** The node of the row holding the keys (the property above, on it or a parent); empty when none does. */
+inline juce::String focusedRowNode() {
+    for (auto* c = juce::Component::getCurrentlyFocusedComponent(); c != nullptr; c = c->getParentComponent())
+        if (const auto uuid = c->getProperties()[kRenameNodeProperty].toString(); uuid.isNotEmpty())
+            return uuid;
+    return {};
+}
+
 } // namespace synth::ui

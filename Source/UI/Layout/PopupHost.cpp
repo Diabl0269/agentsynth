@@ -210,7 +210,7 @@ private:
     void pickSide() {
         if (juce::Desktop::getInstance().getDisplays().getDisplayForRect(area_) == nullptr)
             return;
-        if (options_.preferAbove && takeRoomAbove())
+        if ((options_.preferAbove && takeRoomAbove()) || (options_.preferRight && takeRoomOn({1, 0})))
             return;
         const auto* content = dynamic_cast<const PopoverContent*>(&content_);
         const auto largest = content != nullptr ? content->largestSize() : juce::Point<int>();
@@ -231,12 +231,18 @@ private:
         auto* content = dynamic_cast<PopoverContent*>(&content_);
         if (content != nullptr)
             content->fitRoomAbove(roomOn(above).getHeight() - 2 * getBorderSize());
+        return takeRoomOn(above);
+    }
+
+    // On that side when the content fits there at its largest.
+    bool takeRoomOn(juce::Point<int> side) {
+        const auto* content = dynamic_cast<const PopoverContent*>(&content_);
         auto size = content != nullptr ? content->largestSize() : juce::Point<int>();
         if (size.isOrigin())
             size = {content_.getWidth(), content_.getHeight()};
-        if (missingRoom(above, size) != 0)
+        if (missingRoom(side, size) != 0)
             return false;
-        side_ = above;
+        side_ = side;
         place();
         return true;
     }

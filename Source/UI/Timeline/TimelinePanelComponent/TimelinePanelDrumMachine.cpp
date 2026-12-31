@@ -119,7 +119,7 @@ void TimelinePanelComponent::placeRollViewSwitch() {
 // What Play / Stop (Space, its command, a controller) does first: end a clip editor's loop instead of starting the
 // song. A loop still waiting for the song to stop is cancelled; the song was already told to stop.
 bool TimelinePanelComponent::stopClipLoopIfRunning() {
-    const bool songPlaying = transport_ != nullptr && transport_->getPositionSnapshot().playing;
+    const bool songPlaying = transport_ != nullptr && transport_->getDisplaySnapshot().playing;
     bool stopped = false;
     for (auto* loop : {&pianoRoll_.getClipLoop(), &drum_->grid.getClipLoop()}) {
         if (loop->isWaitingForSongStop())
@@ -186,7 +186,7 @@ void TimelinePanelComponent::wireClipPreview() {
         // Play clip with the song playing switches to the clip: the song stops here, and the editor starts its loop
         // from updateFromTransport once the transport reads stopped.
         editor.onStopSongForClipPreview = [this] {
-            return transport_ != nullptr && transport_->getPositionSnapshot().playing && transport_->stop();
+            return transport_ != nullptr && transport_->getDisplaySnapshot().playing && transport_->stop();
         };
     };
     wire(drum_->grid, [this] { return drum_->grid.getClipId(); });
@@ -202,7 +202,7 @@ bool TimelinePanelComponent::openDrumMachineOnTrack(synth::TrackId trackId) {
     if (track == nullptr || track->kind != synth::TrackKind::Midi ||
         TrackFreezeUi::refuseEdit(&freezeUi(), *doc_, trackId))
         return false;
-    const double playhead = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
+    const double playhead = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : 0.0;
     for (const auto& clip : track->clips)
         if (playhead >= clip.startBeat && playhead < clip.startBeat + clip.lengthBeats) {
             openDrumMachine(clip.id);

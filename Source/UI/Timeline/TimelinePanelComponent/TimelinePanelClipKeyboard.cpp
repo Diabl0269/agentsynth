@@ -117,7 +117,7 @@ bool TimelinePanelComponent::enterTrackClips(synth::ClipRow row) {
     if (clips == nullptr)
         return false;
 
-    const double playheadBeat = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
+    const double playheadBeat = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : 0.0;
     const auto clipId = clipnav::firstClipFrom(*clips, playheadBeat);
     if (!clipId.isValid())
         return false;

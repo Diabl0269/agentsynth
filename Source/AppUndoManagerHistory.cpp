@@ -41,25 +41,39 @@ struct AppUndoManager::RestoreMotion {
     std::vector<juce::String> selectedMacros;
 };
 
+// Through a copy: the render it ends takes the hook away while it runs.
+void AppUndoManager::beforeEdit() {
+    if (const auto hook = beforeEdit_)
+        hook();
+}
+
 // Undo and redo bump the edit serial for the same reason a fresh edit does: after a save, an undo moves the
 // document AWAY from what is on disk, so it has to read as modified.
 int AppUndoManager::applyHistorySteps(int count) {
+    beforeEdit();
     if (count == 0 || (undoBlocker_ && undoBlocker_()))
         return 0;
     const RestoreMotion motion(graphEditor.getComponent());
     beginRestore();
     int moved = 0;
+    bool changedSound = false;
     // One restore bracket for every step: the before/after hooks, the glide scope and the edit serial each run once.
     // JUCE's undo() clears the whole history when a step fails to undo, so the loop stops on anything but a clean step.
     for (int left = std::abs(count); left > 0; --left) {
         const bool can = count > 0 ? undoManager.canRedo() : undoManager.canUndo();
+        const auto name = count > 0 ? undoManager.getRedoDescription() : undoManager.getUndoDescription();
         if (!can || !(count > 0 ? undoManager.redo() : undoManager.undo()))
             break;
         ++moved;
+        undo_label::StepLabel label;
+        int id = 0;
+        changedSound = changedSound || !undo_label::decode(name, label, id) || silentSteps_.count(id) == 0;
     }
     const bool did = moved > 0;
     if (did)
         ++editSerial_;
+    if (changedSound)
+        ++soundSerial_;
     endRestore(did);
     if (did)
         motion.play();

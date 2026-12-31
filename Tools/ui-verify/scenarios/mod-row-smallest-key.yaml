@@ -17,26 +17,26 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", lineOpacity: 1}
+  - expect: {id: LFO 1 to Filter 2 Cutoff, bounds: {x: 200, y: 234, w: 240, h: 56}}
+  - expect: {id: "LFO 1 to Filter 2 Cutoff > modulatorRowState", lineOpacity: 1}
   - screenshot: {name: rows-before}
   # 2. The drag stops at the smallest size.
-  - drag: {from: Resize LFO 1 mod lane on Cutoff, fromX: 100, fromY: 2, to: Resize LFO 1 mod lane on Cutoff, toX: 100, toY: -200}
+  - drag: {from: Resize LFO 1 mod lane on Filter 2 · Cutoff, fromX: 100, fromY: 2, to: Resize LFO 1 mod lane on Filter 2 · Cutoff, toX: 100, toY: -200}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 22}}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", lineOpacity: 0}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 256, w: 240, h: 40}}
-  - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", lineOpacity: 1}
+  - expect: {id: LFO 1 to Filter 2 Cutoff, bounds: {x: 200, y: 234, w: 240, h: 22}}
+  - expect: {id: "LFO 1 to Filter 2 Cutoff > modulatorRowState", lineOpacity: 0}
+  - expect: {id: LFO 2 to Filter 2 Cutoff, bounds: {x: 200, y: 256, w: 240, h: 56}}
+  - expect: {id: "LFO 2 to Filter 2 Cutoff > modulatorRowState", lineOpacity: 1}
   - screenshot: {name: lfo1-smallest}
   # 3. The key stops where the drag does.
-  - key: {keys: "alt+-", target: LFO 2 mod lane on Cutoff}
-  - key: {keys: "alt+-", target: LFO 2 mod lane on Cutoff}
-  - key: {keys: "alt+-", target: LFO 2 mod lane on Cutoff}
-  - key: {keys: "alt+-", target: LFO 2 mod lane on Cutoff}
-  - key: {keys: "alt+-", target: LFO 2 mod lane on Cutoff}
+  - key: {keys: "alt+-", target: LFO 2 to Filter 2 Cutoff}
+  - key: {keys: "alt+-", target: LFO 2 to Filter 2 Cutoff}
+  - key: {keys: "alt+-", target: LFO 2 to Filter 2 Cutoff}
+  - key: {keys: "alt+-", target: LFO 2 to Filter 2 Cutoff}
+  - key: {keys: "alt+-", target: LFO 2 to Filter 2 Cutoff}
   - wait: {}
-  - expect: {id: LFO 2 mod lane on Cutoff, bounds: {x: 200, y: 256, w: 240, h: 22}}
-  - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", lineOpacity: 0}
+  - expect: {id: LFO 2 to Filter 2 Cutoff, bounds: {x: 200, y: 256, w: 240, h: 22}}
+  - expect: {id: "LFO 2 to Filter 2 Cutoff > modulatorRowState", lineOpacity: 0}
   - screenshot: {name: both-smallest}
   # 4. Back to full size.
   - key: {keys: cmd+z}
@@ -46,6 +46,6 @@ steps:
   - key: {keys: cmd+z}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", lineOpacity: 1}
+  - expect: {id: LFO 1 to Filter 2 Cutoff, bounds: {x: 200, y: 234, w: 240, h: 56}}
+  - expect: {id: "LFO 1 to Filter 2 Cutoff > modulatorRowState", lineOpacity: 1}
   - screenshot: {name: back-to-full}

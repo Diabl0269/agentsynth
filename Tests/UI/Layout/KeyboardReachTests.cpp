@@ -134,20 +134,20 @@ bool mixerKeysReach(juce::Component& control, juce::Component& root) {
 }
 
 // The EQ window's track list is one stop: Home, then Down until the cursor is on the control's row. There Return
-// presses its name or Add EQ, P its power button, Right and Left its box.
+// presses its name or Add EQ, P its power button, Right and Left its box, and Tab goes on to its clash count.
 bool eqListKeysReach(juce::Component& control, juce::Component&) {
     auto* row = dynamic_cast<synth::ui::EqTrackListRow*>(control.getParentComponent());
     auto* list = control.findParentComponentOfClass<synth::ui::AllEqsTrackList>();
     if (row == nullptr || list == nullptr || !list->getRowsArea().getWantsKeyboardFocus())
         return false;
     if (&control != &row->getNameButton() && &control != &row->getPowerButton() && &control != &row->getAddButton() &&
-        &control != &row->getTickBox())
+        &control != &row->getTickBox() && &control != &row->getCount())
         return false;
     const auto press = [list](int code) { return list->getRowsArea().keyPressed(juce::KeyPress(code)); };
     press(juce::KeyPress::homeKey);
     for (size_t guard = 0; guard <= list->listedKeys().size(); ++guard) {
         if (list->findRow(list->getCursor()) == row)
-            return true;
+            return &control != &row->getCount() || row->getCount().getWantsKeyboardFocus();
         press(juce::KeyPress::downKey);
     }
     return false;
@@ -170,7 +170,7 @@ const std::vector<Adapter> kAdapters = {
      nullptr, nullptr},
     {"EQ window",
      "the track list is one stop: Up/Down/Home/End pick a row, Return edits or adds its EQ, P is its power, "
-     "Right/Left tick its box",
+     "Right/Left tick its box, Tab goes on to its clash count",
      false, nullptr, eqListKeysReach},
     {"Settings", "the tab strip is one stop; Left/Right/Home/End switch tabs", false, nullptr,
      [](juce::Component& control, juce::Component&) { return dynamic_cast<juce::TabBarButton*>(&control) != nullptr; }},

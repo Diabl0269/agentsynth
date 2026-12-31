@@ -5,6 +5,7 @@
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/SidePane/SidePane.h"
 #include "UI/Layout/SidePane/SidePaneToggleButton.h"
+#include "UI/ModuleViews/EQScan/EqScanButton.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 
@@ -12,8 +13,8 @@ namespace synth::ui {
 
 struct EQSuggestControls;
 
-/** Track list, then at the right end the spectrum toggle and Suggest. Narrower than kCaptionFrom the buttons show
- *  their icons alone. */
+/** Track list, then at the right end the spectrum toggle, Scan song and Suggest. Narrower than kCaptionFrom
+ *  the buttons show their icons alone. */
 class AllEqsToolbar : public juce::Component {
 public:
     explicit AllEqsToolbar(SidePane& list);
@@ -21,6 +22,8 @@ public:
 
     SidePaneToggleButton& getListButton() noexcept { return listButton_; }
     CardIconToggle& getSpectrumToggle() noexcept { return spectrum_; }
+    EqScanButton& getScanButton() noexcept { return scan_; }
+    void showScan(const EqScanButtonLook& look);
     /** Its button is a child of this; its row is for the owner to add, under this. */
     EQSuggestControls& getSuggestControls() noexcept { return *suggest_; }
 
@@ -38,6 +41,7 @@ private:
     };
     ListButton listButton_;
     CardIconToggle spectrum_;
+    EqScanButton scan_;
     std::unique_ptr<EQSuggestControls> suggest_;
     juce::Rectangle<int> separator_;
 

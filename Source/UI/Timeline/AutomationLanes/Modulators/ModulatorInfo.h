@@ -14,6 +14,8 @@ namespace synth::ui {
 struct ModulatorInfo {
     juce::String sourceUuid;       // the module driving the jack (an LFO, an envelope, a macro port...)
     juce::String sourceTitle;      // its card title
+    juce::String sourceOutput;     // the output part of its name (synth::modOutputName); empty for an LFO or envelope
+    juce::String targetTitle;      // the card title of the module the lane's parameter is on
     juce::String sourcePlace;      // where the source lives when that is outside the lane's macro; empty when inside
     int sourceChannel = 0;         // raw output channel of the source
     bool isLfo = false;            // an LFO gets the full row; anything else is read-only

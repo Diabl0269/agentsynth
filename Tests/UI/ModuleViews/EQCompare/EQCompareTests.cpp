@@ -2,9 +2,9 @@
 // list by mouse and keyboard, the clash labels and their band, and the project behind it all.
 
 #include "../../../TestWait.h"
+#include "../../Layout/NativeWindowTestGuard.h"
 #include "FakeEqCompareSource.h"
 #include "ShortcutManager/ShortcutManager.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/EQCompare/EQClashLabel.h"
 #include "UI/ModuleViews/EQCompare/EQCompareLayer.h"
@@ -384,6 +384,21 @@ TEST(EQCompareWindow, AStopTakesTheLabelsWithTheSpectraAndNamesNothingNew) {
     }
     EXPECT_TRUE(rig.layer().getLabels().empty());
     EXPECT_TRUE(rig.model().isTicked("Vocal"));
+}
+
+class EQCompareWindowOnScreen : public NeedsDisplayTest {};
+
+TEST_F(EQCompareWindowOnScreen, NothingIsListenedToWhileTheSongIsScanned) {
+    WindowRig rig;
+    rig.window->addToDesktop(0);
+    rig.window->setVisible(true);
+    rig.model().toggle({"Vocal"});
+    ASSERT_TRUE(synth::test::waitUntil([&] { return rig.model().isListening(); }));
+    rig.window->setScanning(true);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return !rig.model().isListening(); }));
+    EXPECT_FALSE(rig.model().compared().empty()) << "the ticks stay";
+    rig.window->setScanning(false);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return rig.model().isListening(); }));
 }
 
 TEST(EQCompareWindow, UntickingEverythingEmptiesThePlot) {

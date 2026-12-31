@@ -8,6 +8,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/ModuleViews/EQCompare/EQCompareModel.h"
+#include "UI/ModuleViews/EQScan/EqClashCount.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -22,7 +23,7 @@ struct EqTrackListColumns {
     static constexpr int kEdit = 220;
     static constexpr int kPower = 26;
     static constexpr int kTick = 42;
-    static constexpr int kCount = 26; // kept free
+    static constexpr int kCount = 26; // how often the track clashes, once the song was scanned
     static constexpr int kPadLeft = 12;
     /** Where the tick boxes of a list `width` wide are centred. */
     static int tickCentre(int width) { return kEdit + (width - kEdit - kTick - kCount) / 2 + kTick / 2; }
@@ -76,6 +77,7 @@ public:
         juce::String cannotCompare; // why the box is disabled; empty: it is not
         juce::String cannotAdd;     // why Add EQ is disabled; empty: it is not
         juce::String query;         // the filter's text, marked in the name
+        EqClashCount::Look clashes; // no count while it is 0
 
         bool operator==(const Look&) const = default;
     };
@@ -100,11 +102,15 @@ public:
     std::function<void()> onPower;
     std::function<void()> onAdd;
     std::function<void()> onTick;
+    std::function<void()> onPlaces;
 
     juce::Button& getNameButton() noexcept { return name_; }
     juce::Button& getPowerButton() noexcept { return power_; }
     juce::Button& getAddButton() noexcept { return add_; }
     EqTickBox& getTickBox() noexcept { return box_; }
+    EqClashCount& getCount() noexcept { return count_; }
+    /** The count is there to press; false while it fades out. */
+    bool showsCount() const { return countShown_.isShown(); }
     MixerEqThumbnail& getCurve() noexcept { return *curve_; }
     bool isEqOff() const;
 
@@ -141,6 +147,7 @@ private:
     EqTrackListPart<Area> power_;
     EqTrackListPart<TextLinkButton> add_{"Add EQ", juce::Justification::centredRight, TextLinkRole::Link};
     EqTrackListPart<EqTickBox> box_;
+    EqTrackListPart<EqClashCount> count_;
     bool cursor_ = false;
     FadeAmount hover_{*this};
     FadeAmount wash_{*this};
@@ -149,6 +156,7 @@ private:
     FadeAmount curveShown_{*this};
     FadeVisibility addShown_{&add_};
     FadeVisibility boxShown_{&box_};
+    FadeVisibility countShown_{&count_};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EqTrackListRow)
 };
