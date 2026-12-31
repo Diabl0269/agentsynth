@@ -45,7 +45,7 @@ class ModulatorBand
 public:
     static constexpr float kBandAlpha = 0.28f;
     static constexpr double kNudgeStep = 0.01;      // Up/Down
-    static constexpr double kLargeNudgeStep = 0.10; // Shift+Up/Down
+    static constexpr double kFineNudgeStep = 0.001; // Shift+Up/Down
 
     explicit ModulatorBand(TimelineViewState& viewState);
     ~ModulatorBand() override;

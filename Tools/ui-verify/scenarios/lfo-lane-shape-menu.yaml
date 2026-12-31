@@ -15,8 +15,8 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {settleMs: 600}
-  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: before}
-  - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
+  - screenshot: {id: "LFO 1 to Filter 2 Cutoff", scale: 4, name: before}
+  - click: {id: "LFO 1 to Filter 2 Cutoff > Cutoff LFO shape"}
   - wait: {settleMs: 500}
   - screenshot: {id: screen, name: menu-open}
   - mark: {check: 1, name: menu-names-every-shape}
@@ -24,5 +24,5 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 500}
-  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: after}
+  - screenshot: {id: "LFO 1 to Filter 2 Cutoff", scale: 4, name: after}
   - mark: {check: 2, name: another-shape-picked}

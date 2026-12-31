@@ -22,20 +22,20 @@ KnobModSource source(juce::uint32 id, const juce::String& name, float amount, bo
 } // namespace
 
 TEST(ModHoverChipTextTest, PositiveAmountGetsAnExplicitPlusSign) {
-    EXPECT_EQ(formatModHoverChipText("LFO", 0.63f), juce::String::fromUTF8("LFO \xC2\xB7 +63%"));
+    EXPECT_EQ(formatModHoverChipText("LFO", 0.63f), juce::String::fromUTF8("LFO +63%"));
 }
 
 TEST(ModHoverChipTextTest, NegativeAmountKeepsItsOwnMinusSign) {
-    EXPECT_EQ(formatModHoverChipText("Env 2", -0.40f), juce::String::fromUTF8("Env 2 \xC2\xB7 -40%"));
+    EXPECT_EQ(formatModHoverChipText("Env 2", -0.40f), juce::String::fromUTF8("Env 2 -40%"));
 }
 
 TEST(ModHoverChipTextTest, ZeroAmountHasNoSign) {
-    EXPECT_EQ(formatModHoverChipText("LFO", 0.0f), juce::String::fromUTF8("LFO \xC2\xB7 0%"));
+    EXPECT_EQ(formatModHoverChipText("LFO", 0.0f), juce::String::fromUTF8("LFO 0%"));
 }
 
 TEST(ModHoverChipTextTest, RoundsToTheNearestPercent) {
     // 0.126 -> 12.6% rounds to 13%.
-    EXPECT_EQ(formatModHoverChipText("LFO", 0.126f), juce::String::fromUTF8("LFO \xC2\xB7 +13%"));
+    EXPECT_EQ(formatModHoverChipText("LFO", 0.126f), juce::String::fromUTF8("LFO +13%"));
 }
 
 TEST(ModHoverChipRowsTest, OneRowPerSourceWithTheChosenOneBold) {

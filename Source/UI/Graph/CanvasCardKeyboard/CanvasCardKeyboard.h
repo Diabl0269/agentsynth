@@ -81,6 +81,11 @@ public:
 
     /** Open the selected card's (or macro's) inline title editor / "Replace with..." picker. False when not allowed. */
     bool renameSelectedModule();
+
+    /** Rename for a timeline row holding the keys: its module's card, or the named group around it. */
+    bool renameNode(const juce::String& nodeUuid);
+    /** True when Rename can act: on a focused row's node, else on the selection. */
+    bool canRename(const juce::String& rowNode) const;
     bool replaceSelectedModule();
 
     /** Whether "cardOpenEditor" can act with keyboard focus on `focused` (null: none): focus must be on the canvas,

@@ -35,7 +35,7 @@ TEST(AutomationLanesModulatorRowTest, ModulatorRowsSitUnderTheirLaneAndCountInTh
     f.panel.setTrackAutomationExpanded(bass, true);
 
     const int laneHeight = 40;
-    const int modHeight = synth::ui::ModulatorRow::kBaseHeight;
+    const int modHeight = synth::ui::ModulatorRow::baseHeight(true);
     const int addRowHeight = 0; // the "+" button sits in the last lane header's gutter
     const auto layout = f.panel.getClipLaneArea().getRowLayout();
     EXPECT_EQ(layout.trackExtraHeight(0), 2 * (laneHeight + 2 * modHeight) + addRowHeight);
@@ -86,7 +86,7 @@ TEST(AutomationLanesModulatorRowTest, RefreshAddsAndDropsRowsWhenTheGraphChanges
     auto* row = f.panel.modulatorRowForTest(cutoff, 0);
     ASSERT_NE(row, nullptr);
     EXPECT_EQ(f.panel.getClipLaneArea().getRowLayout().trackExtraHeight(0),
-              extraBefore + synth::ui::ModulatorRow::kBaseHeight);
+              extraBefore + synth::ui::ModulatorRow::baseHeight(true));
 
     h.host.modulators[0].sourceTitle = "Wobble";
     f.panel.refreshModulators();
@@ -130,7 +130,7 @@ TEST(AutomationLanesModulatorRowTest, EveryControlIsANamedTabStopAndADragIsOneGe
     // The amount is the band's: a real downward drag on its flat line is Begin, then Change per move, then End.
     auto* band = f.panel.modulatorBandForTest(cutoff, 0);
     ASSERT_NE(band, nullptr);
-    EXPECT_EQ(band->getTitle(), "Cutoff LFO 1 amount");
+    EXPECT_EQ(band->getTitle(), "LFO 1 to Cutoff amount");
     EXPECT_TRUE(band->getWantsKeyboardFocus());
     EXPECT_TRUE(band->getTooltip().startsWith("Drag to set how much LFO 1 moves Cutoff; draw to change it over time"));
     const auto mid = band->getLocalBounds().getCentre().toFloat();
@@ -174,7 +174,7 @@ TEST(AutomationLanesModulatorRowTest, ANonLfoSourceGetsAReadOnlyRowWithItsTitleA
     auto* band = f.panel.modulatorBandForTest(cutoff, 0);
     ASSERT_NE(band, nullptr);
     EXPECT_TRUE(band->isEditable()) << "its amount is edited on the band, like an LFO's";
-    EXPECT_EQ(band->getTitle(), "Cutoff Filter Env amount");
+    EXPECT_EQ(band->getTitle(), "Filter Env to Cutoff amount");
     EXPECT_FALSE(row->getShapeCombo().isVisible());
     EXPECT_FALSE(row->getRateLine().isVisible()) << "a source that is not an LFO has no second line";
 }
@@ -385,4 +385,28 @@ TEST(AutomationLanesModulatorRowTest, ANewModulatorRowAndItsBandFadeInTogether) 
     EXPECT_EQ(second->getAlpha(), 0.0f);
     EXPECT_EQ(f.panel.modulatorRowForTest(cutoff, 0)->getAlpha(), 1.0f) << "a routing that was there stays whole";
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
+}
+
+// Folding moves the amount from the second line to the first; the buttons and the name must not shift to make room.
+TEST(AutomationLanesModulatorRowTest, FoldingARowMovesNoButton) {
+    HostedLanes h;
+    auto envelope = lfoInfo("2");
+    envelope.isLfo = false;
+    h.host.modulators = {lfoInfo("1"), envelope};
+    auto& f = h.f;
+    const auto bass = f.doc.addTrack(TrackKind::Midi, "Bass");
+    const auto cutoff = f.addLane(bass, "cutoff");
+    f.panel.setTrackAutomationExpanded(bass, true);
+    for (int i = 0; i < 2; ++i) {
+        auto* row = f.panel.modulatorRowForTest(cutoff, i);
+        ASSERT_NE(row, nullptr);
+        const auto strip = row->getStripAreaForTest();
+        const auto name = row->getNameAreaForTest();
+        for (const int height : {33, 27, synth::ui::ModulatorRow::kMinHeight}) {
+            row->setFullHeight(height);
+            row->setSize(row->getWidth(), height);
+            EXPECT_EQ(row->getStripAreaForTest(), strip) << "row " << i << " at " << height;
+            EXPECT_EQ(row->getNameAreaForTest().getX(), name.getX()) << "row " << i << " at " << height;
+        }
+    }
 }

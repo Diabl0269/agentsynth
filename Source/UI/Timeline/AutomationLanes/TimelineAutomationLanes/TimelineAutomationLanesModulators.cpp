@@ -55,13 +55,15 @@ bool hasKey(const std::vector<ModulatorInfo>& infos, const juce::String& key) {
 // an index past the rows reads the lane's default for a row with no entry.
 int TimelineAutomationLanes::modulatorRowHeight(synth::LaneId lane, int index) const {
     double scale = 1.0;
+    bool isLfo = false;
     const auto it = modulators_.find(lane);
-    if (it != modulators_.end() && index >= 0 && index < (int)it->second.infos.size())
+    if (it != modulators_.end() && index >= 0 && index < (int)it->second.infos.size()) {
         scale = modulatorHeightScale(lane, modulatorOrderKey(it->second.infos[(size_t)index]));
-    else if (const auto* l = doc_ != nullptr ? doc_->getLane(lane) : nullptr)
+        isLfo = it->second.infos[(size_t)index].isLfo;
+    } else if (const auto* l = doc_ != nullptr ? doc_->getLane(lane) : nullptr)
         scale = l->modulatorHeightScale;
     return std::max(ModulatorRow::kMinHeight,
-                    (int)std::llround((double)ModulatorRow::kBaseHeight * viewState_.rowHeightScale * scale));
+                    (int)std::llround((double)ModulatorRow::baseHeight(isLfo) * viewState_.rowHeightScale * scale));
 }
 
 // Asks the graph, once per sync, what routes into every lane's CV jack, and from that which lanes are only
@@ -396,6 +398,8 @@ void TimelineAutomationLanes::refreshModulators() {
             onLayoutChanged();
         return;
     }
+    for (auto& [id, header] : headers_)
+        header->refreshNames();
     refreshSharedMarks();
     // A cable patched or removed by hand can turn an amount lane back into a lane row (or the reverse),
     // which the lane pools and the track's lane count must follow.

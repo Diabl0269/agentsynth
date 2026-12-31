@@ -60,7 +60,7 @@ TEST(ModMatrixPicker, ClickingTheComboOpensAPickerGroupedUnderCategoryHeaders) {
     const auto names = f.source->getVisibleRowNamesForTest();
     EXPECT_TRUE(anyStartsWith(names, "LFOs")) << "category header";
     EXPECT_TRUE(anyStartsWith(names, "Wobble")) << "the renamed module, by its card title";
-    EXPECT_TRUE(anyStartsWith(f.dest->getVisibleRowNamesForTest(), "FilterIn - Cutoff"));
+    EXPECT_TRUE(anyStartsWith(f.dest->getVisibleRowNamesForTest(), juce::String::fromUTF8("FilterIn \xC2\xB7 Cutoff")));
 }
 
 TEST(ModMatrixPicker, TypingFiltersCaseInsensitivelyAndHidesEmptyCategories) {
@@ -110,7 +110,7 @@ TEST(ModMatrixPicker, ChoosingARowRepointsTheRoutingThroughThePortSeam) {
     f.source->chooseVisibleItemForTest(0);
     f.c.matrix().updateRowsFromGraph();
     f.source.reset();
-    f.dest->setSearchTextForTest("filterin - cutoff");
+    f.dest->setSearchTextForTest("filterin cutoff");
     ASSERT_EQ(f.dest->getVisibleItemTextsForTest().size(), 1u);
     f.dest->chooseVisibleItemForTest(0);
     f.dest.reset();
@@ -308,7 +308,7 @@ TEST(ModMatrixPicker, SearchMatchesWordByWordInAnyOrder) {
     PickerFixture f;
     f.dest->setSearchTextForTest("cut filterin");
     ASSERT_EQ(f.dest->getVisibleItemTextsForTest().size(), 1u);
-    EXPECT_EQ(f.dest->getVisibleItemTextsForTest().front(), "FilterIn - Cutoff");
+    EXPECT_EQ(f.dest->getVisibleItemTextsForTest().front(), juce::String::fromUTF8("FilterIn \xC2\xB7 Cutoff"));
     EXPECT_EQ(f.dest->getHighlightedItemIndexForTest(), 0) << "the one match is ready for Return";
 }
 

@@ -327,6 +327,26 @@ bool CanvasCardKeyboard::canReplaceSelectedModule() const {
     return card != nullptr && card->isVisible() && card->canReplace();
 }
 
+bool CanvasCardKeyboard::canRename(const juce::String& rowNode) const {
+    return rowNode.isNotEmpty() || canRenameSelectedModule();
+}
+
+bool CanvasCardKeyboard::renameNode(const juce::String& uuid) {
+    // A voice is named after its group when it has a name, so that is what Rename edits.
+    if (const auto* macro = editor_.getMacros().findByMember(uuid); macro != nullptr && macro->name.isNotEmpty()) {
+        editor_.promptRenameMacro(macro->id);
+        return true;
+    }
+    for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
+        if (node->properties["uuid"].toString() == uuid)
+            for (auto* card : editor_.getModuleComponents())
+                if (card != nullptr && card->getNodeId() == node->nodeID && card->canRename()) {
+                    card->beginTitleRename();
+                    return true;
+                }
+    return false;
+}
+
 bool CanvasCardKeyboard::renameSelectedModule() {
     auto* card = getSingleSelectedCard();
     if (card != nullptr && card->isVisible() && card->canRename()) {

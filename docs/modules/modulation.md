@@ -568,8 +568,8 @@ the ring/knob highlights the cable. The ring's highlight is `AppLookAndFeel::dra
 the same `brighter(0.3)` treatment a hovered cable already gets, no new colour token.
 
 While either side of that correlation is hovered, a stack of small chips appears just under the knob's value
-box, one row per modulation source on it: `"<source module name> · <signed percent>"`, e.g. `"LFO 1 · +63%"` then
-`"Env 2 · -40%"`, each row with a small swatch dot (`modRingPositive` or `modRingNegative` by the amount's sign). The
+box, one row per modulation source on it: `"<source name> <signed percent>"` (the source name as in [names](../timeline/modulators.md#what-a-modulation-is-called)), e.g. `"LFO 1 +63%"` then
+`"Sequencer · Mod -40%"`, each row with a small swatch dot (`modRingPositive` or `modRingNegative` by the amount's sign). The
 percent is the attenuverter's `amount` (`ModulationDisplayInfo::amount`) rounded to the nearest
 whole number; the source name is the routing's source node's `getName()` (the same identity the mod
 matrix labels a source with, looking through macro ports: `synth::ui::knobModSources`, `UI/Graph/ModDot/KnobModSources.h`).
@@ -600,7 +600,7 @@ The small dot where a modulation cable lands on a knob or fader is a handle. Pre
 down: the amount of the source chosen last changes live (up is more, down is less, one pixel is one
 percent, from where the press started, clamped to -100..+100 percent) and the ring and depth band
 follow. The readout is the [chip stack under the knob](#hover-highlight-and-the-chip): the dragged source's row
-(bold, `"LFO 1 · +42%"` with its colour swatch) shows the live amount, and it fades out when you let go. The value
+(bold, `"LFO 1 +42%"` with its colour swatch) shows the live amount, and it fades out when you let go. The value
 stays; the whole drag is **one** undo step ("Change modulation amount", Cmd+Z). Esc during the drag
 puts the starting amount back and leaves no undo step. A press that moves under 3 px is a click, which
 opens the dot's panel ([below](#the-mod-dot-menu)) through `ModDotController::onModDotClicked`, and only that panel: the
@@ -629,7 +629,7 @@ on releases in its own space), so it can never also read it as a click on a jack
 
 ### The mod dot menu
 
-(A click on a plain jack opens the sibling [port connections panel](../layout/cables.md#port-connections-panel), built from the same parts. A modulation cable listed there, from the jack it lands on or the jack it leaves, is this panel's own row with the same amount bar, typed percent, curve chip and show in timeline, laid out on one line like this panel's, and both panels wire them through one helper, `wireModSourceRow` in `ModSourceRowWiring.cpp`. Tab walks a row in reading order, set explicitly by `ModDotSourceRow`: bar, percent, curve chip, show in timeline, then remove, on both panels. A destination reads "Module · Control Name" with every word capitalised (e.g. "Drum Kit · Pad 1 Level"; the module is left out only on the panel of the card the control belongs to). A name too long for its area is shortened on one line, least important first: the control name in the middle ("Pad…vel"), then the module name at its end; the module is never dropped before the control. The full name is the tooltip and the screen-reader title.)
+(A click on a plain jack opens the sibling [port connections panel](../layout/cables.md#port-connections-panel), built from the same parts. A modulation cable listed there, from the jack it lands on or the jack it leaves, is this panel's own row with the same amount bar, typed percent, curve chip and show in timeline, laid out on one line like this panel's, and both panels wire them through one helper, `wireModSourceRow` in `ModSourceRowWiring.cpp`. Tab walks a row in reading order, set explicitly by `ModDotSourceRow`: bar, percent, curve chip, show in timeline, then remove, on both panels. A destination reads "Module · Control Name" with every word capitalised (e.g. "Drum Kit · Pad 1 Level"; the module is left out only on the panel of the card the control belongs to). A name too long for its area is shortened on one line, least important first. A source row of a knob's panel cuts the source module at its end, keeping its number ("Sequ… 1 · Mod"), and cuts the output's middle only when nothing else is left; a port panel row cuts the control name in the middle ("Pad…vel"), then the module name at its end, and never drops the module before the control. The full name is the tooltip and the screen-reader title.)
 
 A click on a knob's mod dot (or Return/Space on its Tab stop) opens a small panel beside the dot, with an arrow on its
 edge pointing at the dot; a second click on the dot closes it. While it is open the dot carries the `accent` ring. The
@@ -665,6 +665,7 @@ the arrows keep working.
   right end of the panel's title row, shown from two sources up and aligned with the rows' remove column. It removes every
   source of the knob as one undo step through `ModDotController::removeAllSources`; the source modules stay and no "Remove
   LFO" question is asked, like the port panel's Disconnect all. It is a focus stop after the Add source split button.
+* With its last source gone the panel reads **Nothing moves this control yet.** above Add source; the words fade in as the last row shrinks away.
 * **Add source** is a split button under the rows, after a divider (`SplitButton`, `Source/UI/Layout/SplitButton.h`, shared with the hosted plugin card's add-controls button). The left half (list icon,
   "Add source", tooltip "Add source from a list") unfolds the source list in the same panel, directly under the rows,
   which stay visible above it; a second click or Esc folds it back. The right half (crosshair icon, "Pick on canvas")

@@ -530,6 +530,7 @@ private:
         int fromY = 0;
         juce::String newKey; // the routing that arrived in `lane`, set by the rebuild
         bool active = false;
+        juce::String oldSentence{}; // the second line before the move: it fades out on the arriving row
     };
     Landing landing_;
     std::set<juce::String> travellingRows_; // rows gliding to another lane: drawn whole while their slot grows
@@ -557,6 +558,7 @@ private:
     double heightScaleToStore(const RowKey& row, double scale) const;
     double storedHeightScale(const RowKey& row) const;
     double smallestHeightScale(const RowKey& row) const;
+    int modulatorBaseHeight(const RowKey& row) const;
     bool controlTakesClick(const RowKey& row, juce::Point<int> point) const;
     double rowHeightScale(const RowKey& row) const;
     int rowFullHeight(const RowKey& row) const;

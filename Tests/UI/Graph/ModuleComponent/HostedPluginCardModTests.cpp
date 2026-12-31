@@ -501,7 +501,7 @@ TEST(HostedPluginCardModTest, EveryPortPanelRowNamesItsDestinationLikeTheModMatr
             const auto listed =
                 matrixLabel(canvas, juce::AudioProcessorGraph::NodeID{row.cable.destNodeId}, row.farRawChannel);
             ASSERT_TRUE(listed.isNotEmpty()) << row.label;
-            EXPECT_EQ(row.label.replace(juce::String::fromUTF8(" \xC2\xB7 "), " - "), listed);
+            EXPECT_EQ(row.label, listed);
             ++compared;
         }
     }

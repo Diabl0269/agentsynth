@@ -21,7 +21,8 @@ Under it the lanes sit under **headings** (`PatchHeadingRow`, 24 px), one per ho
 A heading shows its fold arrow, name, module count and lane count. Its tooltip lists the module chain
 (for Shared, who uses them). Headings start open, cannot be dragged, and follow a rename. A voice with
 no lanes has no heading. The rows are keyboard stops like the section header and track folds: Up/Down
-move, Return and Space fold, and the accessible name is "<name>, N lanes".
+move, Return folds (Space stays the transport's), Rename (F2 or Option+R) renames the module or group the heading is
+named after, and the accessible name is "<name>, N lanes".
 
 A lane whose module was deleted is kept, above the headings, reading "Missing module".
 

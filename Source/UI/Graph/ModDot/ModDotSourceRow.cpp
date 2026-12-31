@@ -1,5 +1,6 @@
 #include "ModDotSourceRow.h"
 #include "ModDotAmountBar.h"
+#include "UI/Layout/ModNameFit.h"
 
 #include "ModDotPalette.h"
 #include "UI/Layout/FocusRing.h"
@@ -201,14 +202,25 @@ constexpr int kPortFloor = 4; // characters of the port kept while the module is
 
 } // namespace
 
-// A name too wide for its area gives up its control name first (middle ellipsis), then its module name (end
-// ellipsis): the module is the last thing to go, since the same control name exists on every module of its kind. The
-// tooltip still says the whole name.
+// A port panel's row, a name too wide for its area gives up its control name first (middle ellipsis), then its module
+// name (end ellipsis): the module is the last thing to go, since the same control name exists on every module of its
+// kind. The tooltip still says the whole name.
 juce::String ModDotSourceRow::shownName() const {
     const auto& name = source_.sourceName;
     const float room = (float)nameArea_.getWidth();
     if (textWidth(name) <= room)
         return name;
+    if (source_.moduleTitle.isNotEmpty()) { // a knob's source: the module gives way, the output stays whole
+        const auto fitted = fitSourceName(source_.moduleTitle, source_.output, room, textWidth);
+        // Only an output too long for the row beside the shortest module name loses its middle.
+        const auto shortest = fitModuleName(source_.moduleTitle, 0.0f, textWidth);
+        for (int keep = source_.output.length() - 1; keep >= 2 && textWidth(fitted) > room; --keep) {
+            const auto shown = synth::modJoin(shortest, middleEllipsis(source_.output, keep));
+            if (textWidth(shown) <= room)
+                return shown;
+        }
+        return fitted;
+    }
     const auto separator = juce::String::fromUTF8(" \xC2\xB7 ");
     const int at = name.indexOf(separator);
     if (at < 0)

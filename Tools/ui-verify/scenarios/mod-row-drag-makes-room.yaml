@@ -22,10 +22,10 @@ steps:
   - click: {id: "Show Audio 2 automation (1 lane)"}
   - click: {id: "Show Audio 3 automation (1 lane)"}
   - wait: {}
-  - expect: {id: LFO 2 mod lane on Ratio, showing: true}
+  - expect: {id: LFO 2 to Compressor 1 Ratio, showing: true}
   - screenshot: {name: before}
   # 2. Held over the bottom of Audio 2's Threshold lane header, then Esc.
-  - mouseDown: {id: LFO 2 mod lane on Ratio, x: 60, y: 8}
+  - mouseDown: {id: LFO 2 to Compressor 1 Ratio, x: 60, y: 8}
   - mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 150}
   - mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 230}
   - mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 278}
@@ -36,10 +36,10 @@ steps:
   - screenshot: {name: after-escape}
   - mouseUp: {id: timelineTrackHeaderViewport, x: 100, y: 278}
   - wait: {}
-  - expect: {id: LFO 2 mod lane on Ratio, showing: true, within_ms: 2000}
+  - expect: {id: LFO 2 to Compressor 1 Ratio, showing: true, within_ms: 2000}
   - screenshot: {name: escape-released}
   # 3. The same drag, released.
-  - mouseDown: {id: LFO 2 mod lane on Ratio, x: 60, y: 8}
+  - mouseDown: {id: LFO 2 to Compressor 1 Ratio, x: 60, y: 8}
   - mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 150}
   - mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 230}
   - mouseMoveHeld: {id: timelineTrackHeaderViewport, x: 100, y: 278}
@@ -48,6 +48,6 @@ steps:
   - mouseUp: {id: timelineTrackHeaderViewport, x: 100, y: 278}
   - screenshot: {name: just-dropped}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", showing: true, within_ms: 2000}
-  - expect: {id: LFO 2 mod lane on Ratio, exists: false}
+  - expect: {id: "LFO 2 to Compressor 2 Threshold, from Audio 1", showing: true, within_ms: 2000}
+  - expect: {id: LFO 2 to Compressor 1 Ratio, exists: false}
   - screenshot: {name: dropped}

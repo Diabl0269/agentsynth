@@ -19,7 +19,9 @@ struct KnobModSource {
     juce::AudioProcessorGraph::NodeID attenuverterId;
     juce::AudioProcessorGraph::NodeID sourceNodeId; // the real modulator, behind any macro ports
     int sourceChannel = 0;                          // the raw output channel of it the routing reads
-    juce::String sourceName;                        // its title (a rename shows), empty if the node is gone
+    juce::String output;                            // the output part of sourceName; empty for an LFO or envelope
+    juce::String sourceName;                        // "Sequencer . Mod" (a middle dot), empty if the node is gone
+    juce::String moduleTitle;                       // the module part of sourceName
     juce::String fullName; // the unshortened name for a tooltip / screen reader; empty = sourceName
     float amount = 1.0f;   // the attenuverter's live "amount", -1..1
     bool bypassed = false;
@@ -52,8 +54,9 @@ std::map<std::pair<juce::uint32, int>, int> countKnobModSources(GraphEditor& edi
 
 /** The knob a destination channel drives, as the mod dot's menu words it. */
 struct KnobModTarget {
-    juce::String paramId;   // the bound parameter's id (what a timeline lane is keyed by)
-    juce::String paramName; // its display name ("Cutoff"); the jack's name when it binds to no parameter
+    juce::String paramId;     // the bound parameter's id (what a timeline lane is keyed by)
+    juce::String paramName;   // its display name ("Cutoff"); the jack's name when it binds to no parameter
+    juce::String moduleTitle; // the module that knob is on ("Filter")
     bool valid() const { return paramName.isNotEmpty(); }
 };
 KnobModTarget knobModTarget(GraphEditor& editor, juce::AudioProcessorGraph::NodeID card, int destChannel);

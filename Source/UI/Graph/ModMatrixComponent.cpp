@@ -1,5 +1,6 @@
 #include "ModMatrixComponent.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/ModulationName.h"
 #include "AudioEngine/ModuleTitle.h"
 #include "Modules/AttenuverterModule.h"
 #include "Modules/MacroInletModule.h"
@@ -643,6 +644,11 @@ void ModMatrixComponent::ModRow::paint(juce::Graphics& g) {
     g.setFont(12.0f);
     g.drawText(juce::String(rowIndex + 1), 0, 0, ModMatrixComponent::kRowNumColW, getHeight(),
                juce::Justification::centred);
+    // The arrow between the two menus: what is on the left moves what is on the right.
+    const juce::Rectangle<int> between(sourceCombo.getRight() - 1, 0, destCombo.getX() - sourceCombo.getRight() + 2,
+                                       getHeight());
+    g.setFont(11.0f);
+    g.drawText(synth::modArrow().trim(), between, juce::Justification::centred, false);
 
     // --- Bottom hairline separator ---
     g.setColour(lf != nullptr ? lf->getTheme().colors.border : juce::Colours::white.withAlpha(0.08f));
@@ -833,7 +839,7 @@ void ModMatrixComponent::ModRow::refresh(const AudioEngine::ModRoutingInfo& info
     auto sourceLabel = owner.lists_->sourceLabel(sourceId);
     if (sourceLabel.isEmpty() && source.valid())
         if (auto* node = owner.audioEngine.getGraph().getNodeForId(source.node))
-            sourceLabel = synth::moduleTitle(*node) + " - Out " + juce::String(source.channel + 1);
+            sourceLabel = synth::modJoin(synth::moduleTitle(*node), "Out " + juce::String(source.channel + 1));
     showSelection(sourceCombo, sourceId, sourceLabel);
     const int destId = dest.valid() ? (int)((dest.node.uid << 8) | (uint32_t)dest.channel) : 0;
     showSelection(destCombo, destId, owner.lists_->destinationLabel(destId));

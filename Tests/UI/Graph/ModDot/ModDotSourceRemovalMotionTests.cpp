@@ -225,3 +225,22 @@ TEST_F(ModuleComponentTest, SourcesDisconnectAllRemovesEverySourceAndOneUndoBrin
     f.refresh();
     EXPECT_EQ(synth::ui::knobModSources(*f.editor, f.vcaId, f.gainChannel).size(), 2u) << "one undo restores both";
 }
+
+// Regression test for FRO2731: a panel left with no source was a bare title; it says so, and the words never sit over
+// the row that is still shrinking.
+TEST_F(ModuleComponentTest, TheLastSourceGoneLeavesALineThatSaysNothingMovesTheControl) {
+    ReducedMotionGuard guard(false);
+    TwoSources s;
+    clickNow(s.page->rowAt(0)->removeButton());
+    s.page->applyTimelineAtMs(s.page->timeline().totalMs());
+    EXPECT_EQ(s.page->emptyTextAlpha(), 0.0f);
+    const int oneSource = s.page->preferredHeight();
+
+    clickNow(s.page->rowAt(0)->removeButton());
+    s.page->applyTimelineAtMs(ExitEnterTimeline::kExitMs * 0.5);
+    EXPECT_EQ(s.page->emptyTextAlpha(), 0.0f) << "the row still stands there";
+
+    s.page->applyTimelineAtMs(s.page->timeline().totalMs());
+    EXPECT_EQ(s.page->emptyTextAlpha(), 1.0f);
+    EXPECT_EQ(s.page->preferredHeight(), oneSource - ModDotSourceRow::kHeight + ModDotSourcesPage::kEmptyHeight);
+}
