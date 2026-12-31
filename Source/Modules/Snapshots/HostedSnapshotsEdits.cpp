@@ -20,6 +20,24 @@ bool HostedSnapshots::blendWroteLately() const noexcept {
            (int)(juce::Time::getMillisecondCounter() - blend_.lastWriteMs()) < echoWindowMs_.load();
 }
 
+// A lone snapshot read back from storage leaves out what equals the plugin's own values, and a plugin may restore those
+// after its setStateInformation has returned.
+void HostedSnapshots::startSettling() noexcept { stateRestoredMs_ = juce::Time::getMillisecondCounter(); }
+
+bool HostedSnapshots::isSettling() const noexcept {
+    return (int)(juce::Time::getMillisecondCounter() - stateRestoredMs_.load()) < settleWindowMs_.load();
+}
+
+bool HostedSnapshots::isWatching() const noexcept {
+    return instance_ != nullptr && (owner_.isBlending() || (sparse_ && owner_.list_.size() == 1));
+}
+
+void HostedSnapshots::timerCallback() {
+    collectEdits();
+    if (!isWatching())
+        stopTimer();
+}
+
 // Any thread. Only a hand's value on the message thread is taken at once: a gesture has to reach the snapshot before
 // the undo step around it is recorded. The first value of a gesture may still be the echo of the blend it stopped.
 void HostedSnapshots::parameterValueChanged(int index, float newValue) {
@@ -49,6 +67,7 @@ void HostedSnapshots::parameterValueChanged(int index, float newValue) {
         reported.byHand.store(true, std::memory_order_relaxed);
     if (blendWroteLately()) // judged now: the message thread may take this in much later
         reported.nearWrite.store(true, std::memory_order_relaxed);
+    reported.settling.store(isSettling(), std::memory_order_relaxed);
     reported.moved.store(true, std::memory_order_release);
     anyReported_.store(true, std::memory_order_release);
 }
@@ -78,7 +97,8 @@ void HostedSnapshots::parameterGestureChanged(int index, bool starting) {
 
 // Without a gesture, one parameter moving on its own is an edit, unless the blend or a lane wrote lately (it may be an
 // echo, or something the write set off inside the plugin) or a cable moves it. Several at once, or a program change,
-// are the plugin's doing: those the snapshots move return to the blend, the others are the plugin's own.
+// are the plugin's doing: those the snapshots move return to the blend, the others are the plugin's own. Right after
+// its state was put back they are that state arriving, which a lone snapshot's left-out values stand for.
 void HostedSnapshots::collectEdits() {
     if (collecting_ || !listening_ || !juce::MessageManager::existsAndIsCurrentThread())
         return;
@@ -105,6 +125,13 @@ void HostedSnapshots::collectEdits() {
         const float value = reported.value.load(std::memory_order_relaxed);
         const bool byHand = reported.byHand.exchange(false, std::memory_order_relaxed);
         const bool nearWrite = reported.nearWrite.exchange(false, std::memory_order_relaxed) || lately;
+        if (sparse_ && !byHand && reported.settling.load(std::memory_order_relaxed)) {
+            if (modSlotBase_(i) == nullptr && value != ownValue(i)) {
+                ownValue_[(size_t)i] = value;
+                ++changes_;
+            }
+            continue;
+        }
         const auto resting = restingValue(params_[(size_t)i].id);
         if (byHand || (resting.has_value() ? !isSame(value, *resting) : value != ownValue(i)))
             moves.push_back({i, value, byHand, nearWrite});

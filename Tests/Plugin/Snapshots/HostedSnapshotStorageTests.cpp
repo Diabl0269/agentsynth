@@ -47,6 +47,66 @@ TEST(HostedSnapshotStorageTest, OneSnapshotSavedAndReopenedStillKnowsItsValues) 
     EXPECT_FLOAT_EQ(again.stored(1, "reso"), 0.9f);
 }
 
+namespace {
+/** A project with one snapshot at 0.2 / 0.5, saved with the plugin's knobs at 0.7 / 0.9. */
+juce::var savedWithOneSnapshot() {
+    Rig rig(patch(false, {}));
+    rig.turn(kCutoff, 0.7f);
+    rig.turn(kReso, 0.9f);
+    rig.snapshots().setList({rig.snapshots().capture("One")});
+    return rig.json();
+}
+
+void addSecond(Rig& rig) {
+    auto list = rig.snapshots().list();
+    ASSERT_EQ(list.size(), 1u);
+    list.push_back(rig.snapshots().capture("Two"));
+    list[0].position = {0.0f, 0.5f, 0.5f};
+    list[1].position = {1.0f, 0.5f, 0.5f};
+    rig.snapshots().setList(list);
+}
+} // namespace
+
+// The plugin's values arrive after its load is done: they are what the snapshot left out, not a change since.
+TEST(HostedSnapshotStorageTest, OneSnapshotReopenedWithAPluginThatRestoresLateKeepsItsValues) {
+    const auto saved = savedWithOneSnapshot();
+    ParamStatePlugin::restoresLate() = true;
+    const juce::ScopeGuard restore{[] { ParamStatePlugin::restoresLate() = false; }};
+    for (const bool all : {true, false}) {
+        SCOPED_TRACE(all ? "several at once" : "one alone");
+        Rig rig(saved);
+        ASSERT_FLOAT_EQ(rig.live(kCutoff), 0.2f) << "not restored yet";
+        if (!all) // the others already hold what was saved
+            for (int i = 0; i < rig.plugin().getParameters().size(); ++i)
+                if (i != kCutoff) {
+                    rig.param(i).setValueNotifyingHost(rig.plugin().arriving[(size_t)i].second);
+                    rig.hosted().collectEdits();
+                }
+        rig.plugin().finishRestoring();
+        rig.hosted().collectEdits();
+        rig.turn(kReso, 0.3f);
+        addSecond(rig);
+        EXPECT_EQ(rig.hosted().differing(), std::vector<juce::String>{"reso"});
+        EXPECT_FLOAT_EQ(rig.stored(0, "reso"), 0.9f);
+        EXPECT_FLOAT_EQ(rig.stored(1, "reso"), 0.3f);
+    }
+}
+
+// Once the plugin has settled, a preset picked in its window is a change, and the snapshot keeps what it was saved
+// with.
+TEST(HostedSnapshotStorageTest, OneSnapshotReopenedKeepsItsValuesThroughALaterPreset) {
+    Rig rig(savedWithOneSnapshot());
+    HostedSnapshots::setSettleWindowMs(0);
+    const juce::ScopeGuard restore{[] { HostedSnapshots::setSettleWindowMs(5000); }};
+    rig.param(kCutoff).setValueNotifyingHost(0.1f);
+    rig.param(kReso).setValueNotifyingHost(0.2f);
+    addSecond(rig);
+    EXPECT_FLOAT_EQ(rig.stored(0, "cutoff"), 0.7f);
+    EXPECT_FLOAT_EQ(rig.stored(1, "cutoff"), 0.1f);
+    EXPECT_FLOAT_EQ(rig.stored(0, "reso"), 0.9f);
+    EXPECT_FLOAT_EQ(rig.stored(1, "reso"), 0.2f);
+}
+
 TEST(HostedSnapshotStorageTest, PastTheCapParametersStayOnThePluginsKnobAndAreNamed) {
     constexpr int kExtra = HostedSnapshots::kMaxDriven + 5;
     std::vector<StubParamSpec> many;

@@ -114,6 +114,7 @@ void HostedSnapshots::bind(juce::AudioPluginInstance& instance) {
     if (owner_.list_.empty() && owed_.empty())
         return;
     readParameters();
+    startSettling();
     if (!owner_.list_.empty()) {
         listen(true);
         auto list = owner_.list_;
@@ -420,11 +421,10 @@ void HostedSnapshots::publish() {
             owed_[id] = value;
     }
 
-    const bool watching = instance_ != nullptr && owner_.isBlending();
-    if (watching && !isTimerRunning())
-        startTimerHz(kCollectHz);
-    else if (!watching)
+    if (!isWatching())
         stopTimer();
+    else if (!isTimerRunning())
+        startTimerHz(kCollectHz);
     if (list.empty() && listening_)
         listen(false);
 }
@@ -585,6 +585,7 @@ void HostedSnapshots::stateRestored() {
         reported_[i].moved.store(false, std::memory_order_relaxed);
     programChanged_.store(false, std::memory_order_relaxed);
     ++changes_;
+    startSettling();
     fillFrom_ = {};
     if (asStored_.has_value()) {
         auto list = *std::exchange(asStored_, std::nullopt);

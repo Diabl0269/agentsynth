@@ -10,6 +10,8 @@
 #include "Transport/OfflineTransportDriver.h"
 #include <gtest/gtest.h>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace hosted_snapshot_test {
 
@@ -41,15 +43,26 @@ public:
     void setStateInformation(const void* data, int size) override {
         juce::MemoryInputStream stream(data, (size_t)size, false);
         hidden = stream.readInt();
-        for (auto* p : getParameters())
-            if (!stream.isExhausted())
-                p->setValueNotifyingHost(stream.readFloat());
+        for (int i = 0; i < getParameters().size() && !stream.isExhausted(); ++i)
+            arriving.emplace_back(i, stream.readFloat());
+        if (!restoresLate())
+            finishRestoring();
+    }
+    /** Some plugins take their state in later than asked, and report it then. */
+    static bool& restoresLate() {
+        static bool late = false;
+        return late;
+    }
+    void finishRestoring() {
+        for (const auto& [index, value] : std::exchange(arriving, {}))
+            getParameters()[index]->setValueNotifyingHost(value);
     }
     static int& stateReads() {
         static int count = 0;
         return count;
     }
     int hidden = 0; // state with no parameter for it
+    std::vector<std::pair<int, float>> arriving;
 };
 
 inline std::vector<StubParamSpec> specs() {

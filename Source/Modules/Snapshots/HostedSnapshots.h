@@ -79,10 +79,12 @@ public:
     bool onlyBlendMovedSince(const StateStamp& stamp);
 
     /** Takes in what the plugin reported since the last time. Runs by itself 30 times a second while two snapshots or
-        more are stored. */
+        more are stored, or a lone one that was read back. */
     void collectEdits();
     /** How long after the blend's last write a value the plugin reports counts as its echo. */
     static void setEchoWindowMs(int ms) noexcept { echoWindowMs_ = ms; }
+    /** How long after its state was put back a plugin may still report the values it restored. */
+    static void setSettleWindowMs(int ms) noexcept { settleWindowMs_ = ms; }
 
 private:
     friend class ModuleSnapshots;
@@ -100,6 +102,7 @@ private:
         std::atomic<bool> moved{false};
         std::atomic<bool> byHand{false};
         std::atomic<bool> nearWrite{false}; // the blend had just written: it may be the echo
+        std::atomic<bool> settling{false};  // the plugin's state had just been put back: it may be part of it
         std::atomic<int> gesture{None};
         std::atomic<float> before{0.0f}; // its own value when the gesture began
         bool handMoved = false;          // message thread: this gesture has given a value
@@ -150,7 +153,10 @@ private:
     // -- edits (HostedSnapshotsEdits.cpp)
     void parameterValueChanged(int parameterIndex, float newValue) override;
     void parameterGestureChanged(int parameterIndex, bool gestureIsStarting) override;
-    void timerCallback() override { collectEdits(); }
+    void timerCallback() override;
+    bool isWatching() const noexcept;
+    void startSettling() noexcept;
+    bool isSettling() const noexcept;
     void edit(int index, float value, float before);
     bool blendWroteLately() const noexcept;
     void overlayWindowEdits(List& list) const;
@@ -172,6 +178,8 @@ private:
     bool collecting_ = false;
     unsigned changes_ = 0; // of the plugin's state by anything but the blend
     inline static std::atomic<int> echoWindowMs_{500};
+    std::atomic<juce::uint32> stateRestoredMs_{0};
+    inline static std::atomic<int> settleWindowMs_{5000};
 
     std::vector<juce::String> ids_; // see differing()
     SnapshotTable core_;            // the blend over ids_, as last sent
