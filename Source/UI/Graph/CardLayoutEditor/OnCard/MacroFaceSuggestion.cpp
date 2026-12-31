@@ -92,7 +92,8 @@ std::vector<FaceControl> controlsOf(const ModuleComponent* card, ModuleBase& mod
     std::vector<Listed> units;
     std::map<int, size_t> unitOfSwap;
     for (const auto& item : plan.items) {
-        if (item.param == nullptr || item.consumed || item.isLaneSync(plan) || !macroFaceDraws(module, *item.param))
+        if (item.param == nullptr || item.consumed || item.pitchKey || item.isLaneSync(plan) ||
+            !macroFaceDraws(module, *item.param))
             continue;
         const auto swap = item.swapGroup >= 0 ? unitOfSwap.find(item.swapGroup) : unitOfSwap.end();
         if (swap != unitOfSwap.end()) {

@@ -36,7 +36,7 @@ void SequencerKeyField::runEdit(const std::function<void()>& edit) {
 // The values are written without a change gesture, so the card's per-parameter undo stays out of it and the caller's
 // one snapshot covers all of them. A scale the Scale list does not hold goes in as Custom with its mask.
 void SequencerKeyField::pickOwn(const std::optional<MusicalScale>& key) {
-    const auto values = SequencerModuleBase::ownKeyValuesFor(key);
+    const auto values = sequencerOwnKeyValues(key);
     runEdit([this, values] {
         namespace ids = sequencer_ids;
         if (values.customMask.has_value() && module_.getPattern().customMask != *values.customMask) {

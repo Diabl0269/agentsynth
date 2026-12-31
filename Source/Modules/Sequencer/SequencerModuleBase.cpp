@@ -103,24 +103,6 @@ MusicalScale SequencerModuleBase::resolvedScale(const std::optional<MusicalScale
     return sequencerScale(0, 0, 0);
 }
 
-// A preset's own index when the mask is one; anything else (a user scale, a hand-made mask) is stored as Custom.
-SequencerModuleBase::OwnKeyValues SequencerModuleBase::ownKeyValuesFor(const std::optional<MusicalScale>& key) {
-    OwnKeyValues values;
-    if (!key.has_value())
-        return values;
-    values.root = ((key->rootPitchClass % 12) + 12) % 12;
-    const auto mask = (std::uint16_t)(key->mask & 0xFFF);
-    const auto& presets = builtInScalePresets();
-    for (size_t i = 0; i < presets.size(); ++i)
-        if (presets[i].mask == mask) {
-            values.scaleIndex = (int)i + 1;
-            return values;
-        }
-    values.scaleIndex = sequencerCustomScaleIndex();
-    values.customMask = mask;
-    return values;
-}
-
 bool SequencerModuleBase::isLegacyParamId(const juce::String& id) const { return isLegacyStepParamId(id, poly_); }
 
 void SequencerModuleBase::prepareToPlay(double sampleRate, int samplesPerBlock) {

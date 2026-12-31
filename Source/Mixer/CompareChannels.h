@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Timeline/TimelineDoc/TimelineTypes.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <optional>
 #include <vector>

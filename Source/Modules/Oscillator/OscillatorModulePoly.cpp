@@ -3,6 +3,7 @@
 
 #include "Modules/ModulationLaws.h"
 #include "Modules/OscillatorModule.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 
 // Copies every CV this mode reads out of the buffer BEFORE the buffer is cleared: ch0-7 carry both
 // the per-voice pitch CV (in) and the voice audio (out), and the shared mod CVs sit on channels the
@@ -128,6 +129,8 @@ void OscillatorModule::processPolyMode(juce::AudioBuffer<float>& buffer, int num
         // Gate edge is one more new note, handled per sample in the render loops, so a voice whose
         // pitch CV never drops (Poly MIDI holds it after a note-off) still restarts on the next note.
         const bool wasActive = voices[v].active;
+        if (!wasActive)
+            getPitchKey()->heldOn(v).start(basePitchHz);
         // A voice whose pitch CV only starts sounding inside the block has nothing to fade out of: what it played
         // before was the MIDI-pitch fallback tone, whose phase moves only on the samples a block renders, so
         // fading it in would make the note's first 64 samples depend on the block size.
@@ -231,6 +234,7 @@ void OscillatorModule::renderPolyVoiceModulated(int v, float* output, float* out
     const bool hasLevelCV = polyCV.level;
     const float minHz = minRenderHz();
     const float knobShift = polyKnobSemitones();
+    const synth::PitchKey* key = movementKey();
 
     // Each unison voice's detune ratio is a block constant, so never per sample
     float ratios[MAX_UNISON];
@@ -239,20 +243,29 @@ void OscillatorModule::renderPolyVoiceModulated(int v, float* output, float* out
     if (hasWaveCV)
         voices[v].previousWaveform = wf;
 
+    if (key != nullptr && v == 0)
+        getPitchKey()->noteHeld(getPitchKey()->heldOn(v).follow(basePitchHz, 0));
+
     for (int s = set.firstSample; s < numSamples; ++s) {
         if (voices[v].gateEdges.firesAt(s))
             restartVoice(voices[v], /*fadeFromOld*/ true, voices[v].gateEdges.firedLead, s);
         const int idx = std::min(s, ns - 1);
 
+        const float cvHz = set.pitchHz != nullptr ? set.pitchHz[idx] : basePitchHz;
         float extraPitchShift = knobShift;
-        if (polyCV.octave)
-            extraPitchShift += std::round(octaveCVCache[idx] * synth::modlaw::kOctavesPerCv) * 12.0f;
-        if (polyCV.coarse)
-            extraPitchShift += std::round(coarseCVCache[idx] * synth::modlaw::kSemitonesPerCv);
+        if (key != nullptr) {
+            extraPitchShift += synth::tuneMovementInKey(polyCV.octave ? octaveCVCache[idx] : 0.0f,
+                                                        polyCV.coarse ? coarseCVCache[idx] : 0.0f,
+                                                        getPitchKey()->heldOn(v).follow(cvHz, 1), *key);
+        } else {
+            if (polyCV.octave)
+                extraPitchShift += std::round(octaveCVCache[idx] * synth::modlaw::kOctavesPerCv) * 12.0f;
+            if (polyCV.coarse)
+                extraPitchShift += std::round(coarseCVCache[idx] * synth::modlaw::kSemitonesPerCv);
+        }
         if (polyCV.fine)
             extraPitchShift += fineCVCache[idx]; // cvFine * 100 / 100 == cvFine
 
-        const float cvHz = set.pitchHz != nullptr ? set.pitchHz[idx] : basePitchHz;
         const float baseHz = gliding ? voices[v].glide.nextFrequency() : cvHz;
         float freqS = (extraPitchShift != 0.0f) ? baseHz * std::pow(2.0f, extraPitchShift / 12.0f) : baseHz;
         freqS = juce::jlimit(minHz, 20000.0f, freqS);

@@ -32,6 +32,7 @@ struct LaneShape {
     bool titled = false;
     int titleWidth = 0;                    ///< With the room its button needs, if it holds one.
     bool titleButton = false;              ///< Its title holds a button, so the whole grid's title strip is higher.
+    bool titleKey = false;                 ///< Its title holds the Song key switch, so the whole grid's titles lift.
     std::vector<std::vector<int>> columns; ///< Cell indices per column, top to bottom.
     std::vector<int> columnWidths;
     std::vector<int> underCells; ///< Indices of the `under` cells, top to bottom.
@@ -44,6 +45,7 @@ struct LaneGridShape {
     int band = kLaneStackBand;
     bool titled = false;
     bool titleButton = false;
+    bool titleKey = false;
     /** The height of the title strip over the band: none, the titles, or the titles with a button. */
     int titleBand() const { return !titled ? 0 : titleButton ? kLaneTitleButtonBand : kLaneTitleBand; }
 };
@@ -71,6 +73,7 @@ struct LaneCellPlace {
 /** Every lane's slot and every cell's place for a grid whose top-left is (contentX, y) in `contentW`. */
 struct LaneGridPlace {
     int titleBand = 0;
+    bool titleKey = false; ///< LaneGridShape::titleKey.
     int band = 0;
     std::vector<juce::Rectangle<int>> slots;       ///< Each lane's width and full height, hairline excluded.
     std::vector<juce::Rectangle<int>> usable;      ///< Each slot less the clear space beside its hairlines.

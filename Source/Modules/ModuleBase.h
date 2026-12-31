@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
@@ -23,6 +24,11 @@ namespace synth {
 class ModuleSnapshots;
 /** Constructor tag: the module opts in to snapshots, so its input bus gets the three Snap channels on top. */
 struct WithSnapshots {};
+struct PitchKey;      // Music/PitchMovementSnap.h
+class PitchKeySwitch; // Modules/PitchKey/PitchKeySwitch.h
+struct PitchKeySwitchDelete {
+    void operator()(PitchKeySwitch* pitchKey) const noexcept;
+};
 } // namespace synth
 
 /** One CV jack that modulates a parameter. `name` is the jack label the mod matrix, the AI schema
@@ -842,7 +848,10 @@ public:
         return false;
     }
     // False for a parameter it keeps (saved, loaded, played) but no surface may offer yet: card, automation, AI, diff.
-    virtual bool isParameterExposed(const juce::String& id) const { return hasSnapshots() || !isSnapParam(id); }
+    // A pitch key's custom note mask is one: only the key picker writes it.
+    virtual bool isParameterExposed(const juce::String& id) const {
+        return (hasSnapshots() || !isSnapParam(id)) && (pitchKey_ == nullptr || id != "scaleNotes");
+    }
 
     // -- Snapshots (docs/modules/snapshots.md): null for a type that did not opt in ------------------------------
     synth::ModuleSnapshots* getSnapshots() noexcept { return snapshots_.get(); }
@@ -852,6 +861,9 @@ public:
     bool isSnapParam(const juce::String& id) const;
     /** A Snap channel while the module has no snapshots: nothing may be cabled to it. */
     bool isHiddenSnapChannel(int rawChannel) const noexcept;
+
+    /** The Song key switch of a module whose pitch has one, else null. docs/modules/pitch-in-key.md. */
+    synth::PitchKeySwitch* getPitchKey() const noexcept { return pitchKey_.get(); }
     // True while a switch on the module keeps the parameter from doing anything: a list that adds automation skips it.
     virtual bool isParameterIdle(const juce::String&) const { return false; }
 
@@ -879,6 +891,11 @@ protected:
     std::optional<LogicalPort> snapInputPort(int raw, int firstJack) const;
     std::optional<juce::String> snapInputLabel(int visibleJack, int firstJack) const;
     std::vector<ModulationTarget> withSnapTargets(std::vector<ModulationTarget> targets) const;
+
+    /** Constructor only, after the module's own parameters: a Song key switch (PitchKeySwitch) for `pitchParamId`. */
+    void addPitchKey(const char* pitchParamId, float semitonesPerCv);
+    /** After a load: what a state stored without the switch means (PitchKeySwitch::restoreMissing). */
+    void restorePitchKey(const std::function<bool(const char* id)>& stored);
 
     /** Call from prepareToPlay() when the module uses addOutputLevelParameter(); also prepares the output stage. */
     void prepareOutputLevel(double sampleRate);
@@ -919,6 +936,7 @@ private:
     std::atomic<bool> normalLeftToRight_{false};
     std::atomic<std::uint64_t> inputDownMixMask_{0}; // See setInputDownMixMask().
     std::unique_ptr<VisualBuffer> visualBuffer;
+    std::unique_ptr<synth::PitchKeySwitch, synth::PitchKeySwitchDelete> pitchKey_;
     synth::NoteInbox::Ptr noteInboxOwner_;
     std::atomic<synth::NoteInbox*> noteInbox_{nullptr};
     synth::CardViewState cardViewState_;

@@ -7,6 +7,7 @@
 #include "Modules/Sampler/SamplerGrainFeed.h"
 #include "Modules/Sampler/SamplerSampleData.h"
 #include "Modules/Sampler/SamplerUnison.h"
+#include "Music/PitchMovementSnap.h"
 
 namespace synth::sampler {
 
@@ -106,8 +107,11 @@ void GrainCloud::spawn(const GrainSpawn& next, double sampleRate, juce::Random& 
         start += span;
 
     double increment = next.increment;
-    if (next.pitchSpread > 0.0f) {
-        const float semis = next.pitchSpread * ((motion.nextFloat() * 2.0f) - 1.0f);
+    if (next.pitchSpread > 0.0f || next.cableSemis != 0.0f) {
+        // The same draw whether or not a key is on, so the switch never changes the random sequence.
+        const float drawn = next.pitchSpread > 0.0f ? next.pitchSpread * ((motion.nextFloat() * 2.0f) - 1.0f) : 0.0f;
+        const float semis =
+            next.key != nullptr ? snapPitchMovement(next.heldNote, next.cableSemis + drawn, *next.key) : drawn;
         increment *= std::pow(2.0, (double)semis / 12.0);
     }
     const bool spread = next.stereoSpread > 0.0f;

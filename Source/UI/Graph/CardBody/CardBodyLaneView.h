@@ -39,6 +39,7 @@ struct LaneChromeRects {
     juce::Rectangle<int> header;
     juce::Rectangle<int> titleRule;
     juce::Rectangle<int> titleSync; ///< The Sync button on the title (laneTitleSyncOf).
+    juce::Rectangle<int> titleKey;  ///< The Song key switch on the title (CardBodyPlan::Section::titlePitchKey).
 };
 
 struct LaneGridView {

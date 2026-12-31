@@ -5,6 +5,7 @@
 // docs/layout/module-card-layout.md#rendering.
 #include "CardBodyPlan.h"
 #include "CardBodyGeometry.h"
+#include "CardBodyLaneTitle.h"
 #include "CardBodyViews.h"
 #include "CardItemKey.h"
 #include "Modules/DrumKit/DrumKitModule.h"
@@ -12,6 +13,7 @@
 #include "Modules/MacroControlModule.h"
 #include "Modules/MidiKeyboardModule.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
@@ -32,6 +34,13 @@ ModuleType typeOf(juce::AudioProcessor& module) {
 bool isAdsr(juce::AudioProcessor& module) { return typeOf(module) == ModuleType::ADSR; }
 
 bool isSequencer(juce::AudioProcessor& module) { return dynamic_cast<SequencerModuleBase*>(&module) != nullptr; }
+
+bool isPitchKeyParam(juce::AudioProcessor& module, const juce::String& id) {
+    const auto* base = dynamic_cast<const ModuleBase*>(&module);
+    return base != nullptr && base->getPitchKey() != nullptr &&
+           (id == pitch_key_ids::kSwitch || id == pitch_key_ids::kFollow || id == pitch_key_ids::kRoot ||
+            id == pitch_key_ids::kScale || id == pitch_key_ids::kCustomMask);
+}
 
 // Parameters with no widget of their own. bypassed/muted/dualIO are the header buttons. The ADSR's
 // three curve amounts are edited on the envelope graph's bend handles, and the Wavetable's Table choice
@@ -69,6 +78,8 @@ bool isEditedElsewhere(juce::AudioProcessor& module, const juce::RangedAudioPara
         return true; // the handles on the waveform edit them
     if (isSequencer(module) && (id == sequencer_ids::kScale || id == sequencer_ids::kFollowSongKey))
         return true;
+    if (id != pitch_key_ids::kSwitch && isPitchKeyParam(module, id))
+        return true; // the Song key switch's picker sets the key behind it
     if (const auto* threshold = findCardViewFactory(CardView::Threshold);
         threshold != nullptr && cardViewAvailableFor(CardView::Threshold, module))
         return id.isNotEmpty() && id == threshold->ownedParamId(module);
@@ -126,6 +137,7 @@ void addParameterItems(juce::AudioProcessor& module, CardBodyPlan& plan) {
             item.param = param;
             item.module = &module;
             item.keyField = isSequencer(module) && param->paramID == sequencer_ids::kScaleRoot;
+            item.pitchKey = param->paramID == pitch_key_ids::kSwitch && isPitchKeyParam(module, param->paramID);
             plan.items.push_back(item);
         }
     }
@@ -448,6 +460,27 @@ void bindSyncHosts(CardBodyPlan& plan) {
     }
 }
 
+// The Song key switch is part of the pitch control: it stands on the title of whichever lane holds that control, so a
+// layout saved before the switch existed has it too. With no title to stand on (or a Sync button already there) it is
+// an ordinary control: where the layout names it, else in the More row.
+void attachPitchKey(CardBodyPlan& plan) {
+    const auto at = std::find_if(plan.items.begin(), plan.items.end(), [](const auto& item) { return item.pitchKey; });
+    if (at == plan.items.end())
+        return;
+    const int index = (int)(at - plan.items.begin());
+    const int pitch = plan.findParam(dynamic_cast<ModuleBase&>(*at->module).getPitchKey()->pitchParamId());
+    const int home = pitch >= 0 ? plan.items[(size_t)pitch].section : -1;
+    if (home < 0 || !plan.sections[(size_t)home].lane || !plan.sections[(size_t)home].hasHeader() ||
+        cardbody::laneTitleSyncOf(plan, home) >= 0)
+        return;
+    if (at->section >= 0) {
+        auto& cells = plan.sections[(size_t)at->section].items;
+        cells.erase(std::remove(cells.begin(), cells.end(), index), cells.end());
+    }
+    at->section = home;
+    plan.sections[(size_t)home].titlePitchKey = index;
+}
+
 // A Choice in a swap group beside a vertical fader (the Shared ADSR's division in its time's cell) draws as a stepped
 // fader of its own, whatever the layout's widget says short of an explicit Menu: the Tempo look is then the same
 // faders as the Separate look. Decided from the group, so a layout saved with Auto divisions gets them too.
@@ -548,6 +581,7 @@ void placeFromLayout(juce::AudioProcessor* module, const CardLayout& layout, Car
     settleSwapFaders(plan);
     groupAlternatives(plan);
     bindSyncHosts(plan);
+    attachPitchKey(plan);
     for (int i = 0; i < (int)plan.items.size(); ++i)
         if (plan.items[(size_t)i].kind != CardBodyItem::Kind::View && named.count(i) == 0 &&
             plan.items[(size_t)i].section < 0 && !plan.items[(size_t)i].consumed)

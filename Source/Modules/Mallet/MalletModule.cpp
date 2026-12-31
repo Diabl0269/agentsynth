@@ -3,6 +3,7 @@
 
 #include "MalletModule.h"
 #include "Modules/ParameterText.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 
 namespace {
 
@@ -40,8 +41,19 @@ MalletModule::MalletModule()
     velBrightParam = addFloat("velBright", "Velocity Brightness", 0.0f, 1.0f, 0.5f);
     levelParam = addFloat("level", "Level", 0.0f, 1.0f, 0.8f);
     addMuteParameter();
+    addPitchKey("tune", 48.0f); // the knob's -24..24 span
     mods_.bind(*this);
     enableVisualBuffer(true);
+}
+
+void MalletModule::applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool /*trusted*/) {
+    restorePitchKey([&](const char* id) { return storedParams.contains(id); });
+}
+
+void MalletModule::setStateInformation(const void* data, int sizeInBytes) {
+    ModuleBase::setStateInformation(data, sizeInBytes);
+    if (auto xml = getXmlFromBinary(data, sizeInBytes); xml != nullptr && xml->hasTagName("ModuleState"))
+        restorePitchKey([&](const char* id) { return xml->hasAttribute(id); });
 }
 
 void MalletModule::prepareToPlay(double sampleRate, int /*samplesPerBlock*/) {
@@ -84,7 +96,7 @@ void MalletModule::noteOn(int note, float velocity, const juce::AudioBuffer<floa
     const float shift = at(velBrightParam) * (vel - 0.5f);
     synth::mallet::Strike s;
     s.material = materialParam->getIndex();
-    s.hz = synth::voices::noteHz(note, at(tuneParam), at(fineParam));
+    s.hz = synth::voices::noteHz(note, getPitchKey()->landStrike(note, tuneParam->get(), at(tuneParam)), at(fineParam));
     s.velocity = vel;
     s.decay = at(decayParam);
     s.damping = at(dampingParam);
@@ -153,6 +165,7 @@ void MalletModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::Mi
     float* left = buffer.getWritePointer(0);
     float* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
 
+    getPitchKey()->beginBlock(getPlayHead());
     int position = 0;
     const auto renderTo = [&](int end) {
         for (int i = position; i < end; ++i) {

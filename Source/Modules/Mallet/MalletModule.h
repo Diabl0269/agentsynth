@@ -46,6 +46,8 @@ public:
 
     MalletModule();
 
+    void applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
 
