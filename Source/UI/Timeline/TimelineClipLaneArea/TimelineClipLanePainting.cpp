@@ -64,7 +64,7 @@ float TimelineClipLaneArea::getCopyGhostFadeForTest() const noexcept { return co
 
 std::vector<juce::Rectangle<int>> TimelineClipLaneArea::getDragGhostRectsForTest() const {
     std::vector<juce::Rectangle<int>> rects;
-    if (dragMode_ != DragMode::Move || !copyDrag_ || renderDrop_->active())
+    if (dragMode_ != DragMode::Move || !copyDrag_ || frozenDropTrack_.isValid() || renderDrop_->active())
         return rects;
     const auto layout = getRowLayout();
     rects.reserve(dragClips_.size());

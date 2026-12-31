@@ -19,6 +19,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/EditTool.h"
 #include "UI/Timeline/FrozenTrackLook.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
@@ -543,4 +544,111 @@ TEST(RefusalToastGuard, TheFrozenEditMessageRoutesThroughRefuse) {
     const auto body = setup.substr(at, 200);
     EXPECT_NE(body.find("MainComponentRenderToAudio::refuse"), std::string::npos);
     EXPECT_EQ(body.find("statusBar"), std::string::npos);
+}
+
+// Regression test for FRO3426: an Option-drag onto a frozen row used to leave a copy behind beside its source.
+TEST_F(TrackFreezeUiTest, AnOptionDragOntoAFrozenRowCopiesNothing) {
+    const auto lead = addLead();
+    const auto other = addLead();
+    markFrozen(other);
+    auto& lane = panel->getClipLaneArea();
+    const auto from = lane.getClipRect(clipOf(lead)).getCentre();
+    const auto to = juce::Point<int>(from.x + 120, lane.getClipRect(clipOf(other)).getCentreY());
+    const auto before = docState();
+    const juce::ModifierKeys option(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+
+    panel->freezeUi().forgetRefusalForTest();
+    lane.mouseDown(makeClickEvent(lane, from.toFloat(), option));
+    lane.mouseDrag(makeDragEvent(lane, to.toFloat(), from.toFloat(), option));
+    EXPECT_TRUE(lane.getDragGhostRectsForTest().empty()) << "no copy is offered over a frozen row";
+    EXPECT_EQ(refusal(), "Unfreeze " + track(other)->name + " to edit it") << "said during the drag";
+    lane.mouseUp(makeClickEvent(lane, to.toFloat(), option));
+
+    EXPECT_EQ(track(lead)->clips.size(), 1u) << "no stray copy beside the source";
+    EXPECT_EQ(docState(), before);
+}
+
+TEST_F(TrackFreezeUiTest, ADragOntoAFrozenRowHoldsStillAndCarriesOnWhenItLeaves) {
+    const auto lead = addLead();
+    const auto other = addLead();
+    markFrozen(other);
+    auto& lane = panel->getClipLaneArea();
+    const auto from = lane.getClipRect(clipOf(lead)).getCentre();
+    const auto frozenRow = juce::Point<int>(from.x + 120, lane.getClipRect(clipOf(other)).getCentreY());
+    const auto back = juce::Point<int>(from.x + 120, from.y);
+    const auto before = docState();
+    const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+
+    panel->freezeUi().forgetRefusalForTest();
+    lane.mouseDown(makeClickEvent(lane, from.toFloat(), left));
+    lane.mouseDrag(makeDragEvent(lane, frozenRow.toFloat(), from.toFloat(), left));
+    EXPECT_EQ(lane.getEffectiveGeometryForTest(clipOf(lead)), std::make_optional(std::make_pair(0.0, 8.0)))
+        << "held where it was, sideways too";
+    EXPECT_EQ(refusal(), "Unfreeze " + track(other)->name + " to edit it");
+    lane.mouseUp(makeClickEvent(lane, frozenRow.toFloat(), left));
+    EXPECT_EQ(docState(), before) << "a release over the frozen row moves nothing";
+
+    lane.mouseDown(makeClickEvent(lane, from.toFloat(), left));
+    lane.mouseDrag(makeDragEvent(lane, frozenRow.toFloat(), from.toFloat(), left));
+    lane.mouseDrag(makeDragEvent(lane, back.toFloat(), from.toFloat(), left));
+    EXPECT_GT(lane.getEffectiveGeometryForTest(clipOf(lead))->first, 0.0) << "off the frozen row the drag carries on";
+    lane.mouseUp(makeClickEvent(lane, back.toFloat(), left));
+    EXPECT_GT(track(lead)->clips.front().startBeat, 0.0);
+}
+
+TEST_F(TrackFreezeUiTest, OneSelectedClipLandingOnAFrozenRowHoldsTheWholeSelection) {
+    const auto first = addLead();
+    const auto second = addLead();
+    const auto frozen = addLead();
+    markFrozen(frozen);
+    auto& lane = panel->getClipLaneArea();
+    const auto from = lane.getClipRect(clipOf(first)).getCentre();
+    const auto oneDown = juce::Point<int>(from.x + 120, lane.getClipRect(clipOf(second)).getCentreY());
+    const auto before = docState();
+    const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+
+    panel->getClipSelection().setSelection({clipOf(first), clipOf(second)});
+    dragLane(from, oneDown);
+    EXPECT_EQ(docState(), before) << "the second clip would land on the frozen track";
+
+    panel->getClipSelection().setSelection({clipOf(first), clipOf(frozen)});
+    lane.mouseDown(makeClickEvent(lane, from.toFloat(), left));
+    lane.mouseDrag(makeDragEvent(lane, juce::Point<float>(from.x + 120.0f, (float)from.y), from.toFloat(), left));
+    lane.mouseUp(makeClickEvent(lane, juce::Point<float>(from.x + 120.0f, (float)from.y), left));
+    EXPECT_EQ(docState(), before) << "a selected frozen clip holds a sideways move too";
+}
+
+TEST_F(TrackFreezeUiTest, ATakeLaneClipAndAFrozenTracksTakeLaneAreRefusedTheSameWay) {
+    const auto lead = addLead();
+    const auto other = addLead();
+    const auto ownLane = doc().addTakeLane(lead);
+    const auto take = doc().addClip(synth::ClipRow{lead, ownLane}, 0.0, 4.0, "Take");
+    const auto otherLane = doc().addTakeLane(other);
+    const auto otherTake = doc().addClip(synth::ClipRow{other, otherLane}, 8.0, 4.0, "Other take");
+    ASSERT_TRUE(take.isValid() && otherTake.isValid());
+    panel->takeLanes().setExpanded(lead, true);
+    panel->takeLanes().setExpanded(other, true);
+    markFrozen(other);
+    auto& lane = panel->getClipLaneArea();
+    const auto from = lane.getClipRect(take).getCentre();
+    const auto to = juce::Point<int>(from.x + 120, lane.getClipRect(otherTake).getCentreY());
+    const auto before = docState();
+
+    dragLane(from, to);
+
+    EXPECT_EQ(docState(), before);
+}
+
+TEST_F(TrackFreezeUiTest, AFileHeldOverAFrozenRowSaysWhyBeforeTheDrop) {
+    const auto lead = addLead();
+    markFrozen(lead);
+    auto& lane = panel->getClipLaneArea();
+    const auto over = lane.getClipRect(clipOf(lead)).getCentre();
+    const juce::StringArray files{bundleDir.getSiblingFile("part.mid").getFullPathName()};
+
+    panel->freezeUi().forgetRefusalForTest();
+    lane.fileDragMove(files, over.x, over.y);
+
+    EXPECT_EQ(refusal(), "Unfreeze " + track(lead)->name + " to edit it");
+    lane.fileDragExit(files);
 }

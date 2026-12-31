@@ -695,6 +695,9 @@ private:
     void updateMoveCursor();
     // Option pressed or released mid-drag: switches a Move drag between copy and move (DragGlide.cpp).
     void setCopyDrag(bool copy);
+    // A Move drag never lands on a frozen track: while any dragged clip would, nothing moves or is copied
+    // (DragGlide.cpp). `rowStep` is how many rows the pointer has moved, before any clip kind holds it back.
+    bool refuseFrozenDrop(const TimelineRowLayout& layout, int rowStep);
     // Where each clip a drag shows moving rests now.
     std::map<std::int64_t, juce::Rectangle<float>> dragRestRects() const;
 
@@ -846,8 +849,9 @@ private:
     int previewRowDelta_ = 0;
     // Alt held NOW (re-read every drag event) — see mouseDown (TimelineClipLaneMouse.cpp) for the copy-drag contract.
     bool copyDrag_ = false;
-    std::unique_ptr<FadeAmount> copyGhostFade_;    // the copy ghosts' fade
-    std::unique_ptr<ClipRenderDrop> renderDrop_;   // a MIDI drag over an audio track renders there
+    synth::TrackId frozenDropTrack_;             // the frozen track refusing the Move drag now; invalid when none does
+    std::unique_ptr<FadeAmount> copyGhostFade_;  // the copy ghosts' fade
+    std::unique_ptr<ClipRenderDrop> renderDrop_; // a MIDI drag over an audio track renders there
     std::unique_ptr<ClipFadeGainHandles> handles_; // an audio clip's fade and gain handles
     std::unique_ptr<juce::Component> liveMidi_;    // the LiveMidiTakeLayer, created at first use
 

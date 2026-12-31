@@ -94,6 +94,13 @@ the lane agree. The hatch is drawn by `paintAnchoredHatch` (the missing-audio ha
 `refuseClipEdit`), which says "Unfreeze <track> to edit it" once per 1.5 s per track, as a warning toast over the timeline. Every refusal (a freeze or unfreeze that cannot start, a render that is refused or fails, an edit of a frozen track) goes through `MainComponentRenderToAudio::refuse`; only the success and cancel lines ("Froze ...", "Unfroze ...", "Rendered ...", "Render cancelled") stay on the status bar, and `RefusalToastGuard` scans the render and freeze files so a new refusal cannot call the status bar directly. The design card is `TrackFreeze` in the design
 system.
 
+## Dragging clips onto a frozen track
+
+A frozen track takes no clips. While any clip of a dragged selection would land on a frozen track's row or take lane,
+or the pointer is over one, the whole selection stays where it was: no sideways move, no Option copy, no render drop.
+The same warning toast says why as the pointer arrives, and dragging off the frozen row carries the drag on. A selected
+clip that is itself frozen holds the selection the same way. A file held over a frozen row says the same while it hovers.
+
 ## Save format
 
 `freeze` is written on a track only while it is frozen, so a project that never froze anything is byte-identical to one saved
