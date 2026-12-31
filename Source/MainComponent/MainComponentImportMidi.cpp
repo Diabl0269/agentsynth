@@ -4,6 +4,7 @@
 #include "MainComponent.h"
 #include "MainComponentInternal.h"
 #include "MainComponentMidiImport.h"
+#include "MainComponentRenderToAudio.h"
 #include "Timeline/MidiClipFile.h"
 #include "Timeline/TimelineValidator.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
@@ -71,7 +72,7 @@ void MainComponentMidiImport::importFile(MainComponent& mc, const juce::File& fi
 
     auto imported = synth::MidiClipFile::importFromFile(file);
     const auto refuse = [&mc, &file](const juce::String& why) {
-        mc.statusBar.showMessage("Could not import " + file.getFileName() + ": " + why);
+        MainComponentRenderToAudio::refuse(mc, "Could not import " + file.getFileName() + ": " + why);
     };
     if (const auto why = refusalFor(imported, startBeat); why.isNotEmpty())
         return refuse(why);
