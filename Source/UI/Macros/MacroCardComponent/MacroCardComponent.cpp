@@ -1,6 +1,7 @@
 #include "MacroCardComponent.h"
 #include "MacroCardFaceGrowth.h"
 #include "MacroCardInk.h"
+#include "MacroFace.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardOrder.h"

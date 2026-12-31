@@ -2,7 +2,6 @@
 
 // MacroSnapshotsCardRig.h -- the app's macro folded to its card, with the card's Snapshots button and panel.
 #include "AI/AIStateMapper/AIStateMapper.h"
-#include "MacroFace.h"
 #include "MacroSnapshotAppRig.h"
 #include "SnapshotsCardInput.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -127,24 +126,6 @@ struct FoldedMacro : MacroApp {
             if (node() != nullptr && cable.destNodeId == node()->nodeID.uid)
                 return cable;
         return {};
-    }
-    /** Filter cutoff and Distortion mix on the macro's own face. */
-    void giveFace() {
-        synth::MacroFace face;
-        face.widthStep = 1.5;
-        synth::CardSection section;
-        section.id = "tone";
-        section.title = "Tone";
-        section.columns = 2;
-        for (const auto& [type, param] : {std::pair{"Filter", "cutoff"}, std::pair{"Distortion", "mix"}}) {
-            synth::CardParamItem item;
-            item.paramId = param;
-            item.node = member(macro, type)->properties["uuid"].toString();
-            section.items.push_back(item);
-        }
-        face.layout.sections.push_back(section);
-        editor().getMacroController().setMacroFace(macro, face);
-        tick();
     }
     juce::Slider& faceKnob(const juce::RangedAudioParameter& param) {
         for (const auto& control : feature().host().controls())

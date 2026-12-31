@@ -1,6 +1,7 @@
 #include "SnippetManager.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/ConnectionIndex.h"
+#include "MacroFace.h"
 #include "MacroFaceSnippet.h"
 #include "Modules/AttenuverterModule.h"
 #include "Modules/AudioInputModule.h"

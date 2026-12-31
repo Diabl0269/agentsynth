@@ -2,6 +2,7 @@
 
 #include "MacroFaceSuggestion.h"
 #include "AudioEngine/AudioEngine.h"
+#include "MacroFace.h"
 #include "MacroFaceArrangement.h"
 #include "MacroPortRepair.h"
 #include "Modules/MacroControlModule.h"

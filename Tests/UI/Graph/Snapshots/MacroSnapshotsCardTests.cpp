@@ -1,5 +1,6 @@
 // A folded macro's Snapshots button and panel: what the first save makes, where a knob edit goes, and that an undo, an
 // ungroup, a delete, an unfold and a project load each leave the panel on a live map or take it away.
+#include "MacroFace.h"
 #include "MacroSnapshotsCardRig.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/ActionTexts.h"
@@ -7,6 +8,27 @@
 #include "UI/ModuleViews/ShapeEditor/PerNoteBar.h"
 
 using macro_snapshot_test::FoldedMacro;
+
+namespace {
+/** Filter cutoff and Distortion mix on the macro's own face. */
+void giveFace(FoldedMacro& rig) {
+    synth::MacroFace face;
+    face.widthStep = 1.5;
+    synth::CardSection section;
+    section.id = "tone";
+    section.title = "Tone";
+    section.columns = 2;
+    for (const auto& [type, param] : {std::pair{"Filter", "cutoff"}, std::pair{"Distortion", "mix"}}) {
+        synth::CardParamItem item;
+        item.paramId = param;
+        item.node = rig.member(rig.macro, type)->properties["uuid"].toString();
+        section.items.push_back(item);
+    }
+    face.layout.sections.push_back(section);
+    rig.editor().getMacroController().setMacroFace(rig.macro, face);
+    rig.tick();
+}
+} // namespace
 
 TEST(MacroSnapshotsCard, TheButtonOpensAnEmptyPanelAndMakesNothingUntilTheFirstSave) {
     FoldedMacro rig;
@@ -257,7 +279,7 @@ TEST(MacroSnapshotsCard, OneLineNamesTheModulesTheRingLeavesAlone) {
 
 TEST(MacroSnapshotsCard, TheFacesKnobsShowTheRingAndTheirEditGoesToTheSnapshot) {
     FoldedMacro rig;
-    rig.giveFace();
+    giveFace(rig);
     rig.addTwo();
     auto& cutoff = rig.knob(rig.macro, "Filter", "cutoff");
     auto& mix = rig.knob(rig.macro, "Distortion", "mix");
@@ -287,7 +309,7 @@ TEST(MacroSnapshotsCard, TheButtonStandsLeftOfTheHeadersChipsAndCoversNothing) {
     for (const bool faced : {false, true}) {
         SCOPED_TRACE(faced);
         if (faced)
-            rig.giveFace();
+            giveFace(rig);
         auto& card = dynamic_cast<MacroCardComponent&>(rig.card());
         const auto button = card.getSnapshotsCard().button().getBounds();
         const auto fold = card.getFoldButton()->getBounds();
