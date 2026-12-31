@@ -5,7 +5,6 @@
 # back (check 3). Asking for "my knobs" on a module with none says why, in the Header panel's words (check 4).
 record: true
 motion: true
-pop_check: {off: "the chat is built whole by the chat redraw; the proofs are the rows, the card and the undo"}
 save_project: card-header
 save_project_chat: true
 settings:
@@ -26,10 +25,12 @@ steps:
   - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: header-changes-named}
-  - glide: {name: header-applied, frames: 14, do: {click: {id: "Apply edit plan"}}}
+  - slow_motion: {factor: 2}
+  - glide: {name: header-applied, frames: 40, crop: {x: 200, y: 100, w: 700, h: 400}, do: {click: {id: "Apply edit plan"}}}
   - wait: {settleMs: 1200}
   - mark: {check: 2, name: large-title-and-wave, before_s: 4}
-  - glide: {name: header-undone, frames: 14, do: {click: {id: undoButton}}}
+  - expect: {id: "macroCard:Wobble Bass > liveWave", showing: true}
+  - glide: {name: header-undone, frames: 40, crop: {x: 200, y: 100, w: 700, h: 400}, do: {click: {id: undoButton}}}
   - wait: {settleMs: 1200}
   - mark: {check: 3, name: one-undo-takes-it-back, before_s: 4}
   - aiAnswer: {text: '{"mode":"merge","nodes":[],"connections":[],"macroHeader":{"sound":"Wobble Bass","between":"knobs"}}'}

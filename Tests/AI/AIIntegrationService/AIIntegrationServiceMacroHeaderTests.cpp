@@ -206,4 +206,19 @@ TEST_F(ChannelFlowTest, AHeaderFromTheAssistantIsOneUndoStepOnTheRealCard) {
     EXPECT_EQ(macro->face->header.title, synth::MacroFaceHeader::Title::Large);
     EXPECT_EQ(macro->face->header.icon, synth::MacroFaceHeader::Icon::Bolt);
     expectOneUndoStepCFT(mc, before);
+
+    // A later knobs edit puts new controls on the same card and keeps the header it already has.
+    auto emptied = *macros.find(id)->face;
+    emptied.layout.sections.clear(); // so the knobs plan below has something to add
+    controller.setMacroFace(id, synth::MacroFaceRef(emptied), /*recordUndo=*/false);
+    const auto more = ai.applyProjectEdit(juce::JSON::parse(
+        R"({"mode": "merge", "nodes": [], "connections": [], "quickControls": {"sound": "Wobble Bass",
+            "members": [)" +
+        members + R"(], "controls": [{"node": )" + filter + R"(, "param": "resonance"}]}})"));
+    ASSERT_TRUE(more.ok) << more.message;
+    ASSERT_FALSE(more.changesNothing);
+    macro = macros.find(id);
+    ASSERT_TRUE(macro != nullptr && macro->face.has_value());
+    EXPECT_EQ(macro->face->header.title, synth::MacroFaceHeader::Title::Large);
+    EXPECT_EQ(macro->face->header.icon, synth::MacroFaceHeader::Icon::Bolt);
 }
