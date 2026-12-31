@@ -12,6 +12,10 @@
 namespace synth {
 
 namespace {
+// With the ring on a snapshot that one plays as it was saved: adding a snapshot puts the ring on it and may not change
+// the sound. The shared floor of a morph map leaves its neighbours a share there, about 2 % a tenth of the map away.
+constexpr float kMinDistance = 1.0e-4f;
+
 float clampUnit(float v) noexcept { return std::isfinite(v) ? juce::jlimit(0.0f, 1.0f, v) : 0.5f; }
 } // namespace
 
@@ -36,9 +40,9 @@ void blendSnapshots(const SnapshotTable& table, const std::array<float, 3>& ring
     const int count = std::min(table.count(), morph::kMaxShapes);
     if (threeD)
         morph::blendWeights3D(table.xs.data(), table.ys.data(), table.zs.data(), count, ring[0], ring[1], ring[2],
-                              weights.data());
+                              weights.data(), kMinDistance);
     else
-        morph::blendWeights(table.xs.data(), table.ys.data(), count, ring[0], ring[1], weights.data());
+        morph::blendWeights(table.xs.data(), table.ys.data(), count, ring[0], ring[1], weights.data(), kMinDistance);
     const size_t numParams = table.stepped.size();
     const float* nearest = table.values.data() + (size_t)nearestSnapshot(table, ring, threeD) * numParams;
     for (size_t p = 0; p < numParams; ++p) {

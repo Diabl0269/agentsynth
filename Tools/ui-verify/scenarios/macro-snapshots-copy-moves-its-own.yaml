@@ -46,12 +46,10 @@ steps:
   - wait: {settleMs: 600}
   - drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}
   - wait: {settleMs: 600}
+  - hover: {id: snapshotsPanel, x: 60, y: 24} # off the ring
+  - wait: {settleMs: 600}
   - expect: {id: "macroCard:Growl > Cutoff", value: {remembered: firstCutoff}}
   - expect: {id: "macroCard:Growl > Mix", value: {remembered: firstMix}}
-  # The pointer goes off the ring, which also keeps the checks above out of the reopen check: once a second snapshot is
-  # saved, a dragged knob reads under 0.1 % off its stored value (213.32 and 213.42 Hz), on module cards too.
-  - hover: {id: snapshotsPanel, x: 60, y: 24}
-  - wait: {settleMs: 600}
   - expect: {id: "macroCard:Growl copy > Cutoff", value: {differsFrom: copyCutoff}}
   - expect: {id: "macroCard:Growl copy > Mix", value: {differsFrom: copyMix}}
   - screenshot: {id: screen, name: only-the-copy-moved}
