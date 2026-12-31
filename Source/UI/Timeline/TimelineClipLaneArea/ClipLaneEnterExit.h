@@ -69,6 +69,8 @@ public:
         std::optional<float> anchorX;
         float from = 1.0f;
         bool cover = false;                           // a split's old picture, fading off the clips that replaced it
+        float alphaFrom = 1.0f;                       // the opacity it starts at
+        bool selected = false;                        // drawn with the selected look it had when it was removed
         std::optional<juce::Rectangle<float>> toward; // a rect it shrinks into instead: the button it grew out of
         float anchor() const { return anchorX.value_or(rect.toFloat().getCentreX()); }
     };
@@ -84,8 +86,17 @@ public:
     /** The clip `id` as remembered at the last sync, or null. */
     const Ghost* remembered(std::int64_t id) const;
     /** Starts `leaving` shrinking toward their origins (Reduce Motion: a fade; Animations Off or not showing:
-     *  nothing), replacing any still on screen. */
+     *  nothing). Exits still on screen carry on from where they are, so removals that arrive one refresh at a time
+     *  leave together; with nothing new they are left alone. */
     void startExits(std::vector<Ghost> leaving);
+    /** Drops the running pictures that `taken` says a clip now lies over (never a split's cover). */
+    template <typename Taken>
+    void dropCovered(Taken&& taken) {
+        std::erase_if(ghosts_, [&](const Ghost& g) { return !g.cover && taken(g); });
+        stopIfEmpty();
+    }
+    /** Ends every exit at once: the doc was replaced. */
+    void dropExits();
     /** A split (a clip cut short, its rest now a new clip up to the old end) fades the old picture off the two halves.
      *  Call before remember(), on a change that does not otherwise animate. `rectOf` is where a clip rests. */
     void coverSplitClips(const synth::TimelineDoc& doc,
@@ -101,6 +112,7 @@ public:
                 returning_[g.clip.id.value] = scaleOf(g);
             return back;
         });
+        stopIfEmpty();
     }
     /** A clip that is leaving while it still grows in was drawn at `scale` (0..1) of its size: its exit starts there.
      */
@@ -127,10 +139,13 @@ public:
     const std::vector<Ghost>& ghosts() const noexcept { return ghosts_; }
     /** The scale (toward the picture's origin) one picture is drawn at now, the first picture's, and the opacity. */
     float scaleOf(const Ghost& ghost) const {
-        return fade_ ? 1.0f : std::max(0.0f, ghost.from * (1.0f - exitProgress(ghost.origin, t_)));
+        return fades(ghost) ? 1.0f : std::max(0.0f, ghost.from * (1.0f - exitProgress(ghost.origin, t_)));
+    }
+    float alphaOf(const Ghost& ghost) const noexcept {
+        return ghost.alphaFrom * (fades(ghost) ? 1.0f - easeInCubic(t_) : 1.0f);
     }
     float scale() const { return ghosts_.empty() ? 1.0f : scaleOf(ghosts_.front()); }
-    float alpha() const noexcept { return fade_ ? 1.0f - easeInCubic(t_) : 1.0f; }
+    float alpha() const noexcept { return ghosts_.empty() ? 1.0f : alphaOf(ghosts_.front()); }
 
     void forceAnimateForTest(bool force) noexcept { forceAnimateForTest_ = force; }
     void stepForTest(double ms) { driver_.stepForTest(ms); }
@@ -138,6 +153,11 @@ public:
 
 private:
     bool canAnimate() const;
+    bool fades(const Ghost& ghost) const noexcept { return fade_ || ghost.cover; }
+    void stopIfEmpty() {
+        if (ghosts_.empty())
+            driver_.stop();
+    }
     void repaintGhosts() const;
 
     juce::Component& owner_;

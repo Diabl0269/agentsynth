@@ -2,10 +2,11 @@
 // (gridLineAlphaFor/gridLineColourFor/gridLevelIsReadable) both TimelinePanelComponent and PianoRollComponent read.
 
 #include "TimelineClipEditingToolTestHelpers.h"
+#include "UI/Timeline/TimelineGridLines.h"
 
 // ---------------------------------------------- the shared time-grid colour policy --
 //
-// synth::ui::gridLineAlphaFor / gridLineColourFor / gridLevelIsReadable (TimelineClipLaneArea.h) are
+// synth::ui::gridLineAlphaFor / gridLineColourFor / gridLevelIsReadable (TimelineGridLines.h) are
 // the ONE policy both grid painters read — TimelinePanelComponent for the lanes and
 // PianoRollComponent for the roll. They are pure, so the two properties that actually matter (a
 // monotonic hierarchy and the density guard) are asserted directly here rather than screenshotted.

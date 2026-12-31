@@ -157,16 +157,38 @@ void ClipLaneEnterExit::repaintGhosts() const {
         repaintMotionArea(owner_, area.expanded(3));
 }
 
-void ClipLaneEnterExit::startExits(std::vector<Ghost> leaving) {
-    leavingScale_.clear();
+void ClipLaneEnterExit::dropExits() {
     driver_.stop();
     if (!ghosts_.empty())
         repaintGhosts();
     ghosts_.clear();
-    if (leaving.empty() || !canAnimate())
+}
+
+// A split's cover and a real exit over the same beats of one row would show the removed part twice, so the exit wins.
+void ClipLaneEnterExit::startExits(std::vector<Ghost> leaving) {
+    leavingScale_.clear();
+    if (leaving.empty())
+        return; // whatever is still leaving carries on
+    const auto replaces = [&](const Ghost& old) {
+        return std::any_of(leaving.begin(), leaving.end(), [&](const Ghost& g) {
+            return g.clip.id == old.clip.id || (old.cover && !g.cover && g.home == old.home &&
+                                                g.clip.startBeat < old.clip.startBeat + old.clip.lengthBeats &&
+                                                g.clip.startBeat + g.clip.lengthBeats > old.clip.startBeat);
+        });
+    };
+    if (driver_.isRunning())
+        for (const auto& old : ghosts_)
+            if (!replaces(old)) {
+                auto carried = old;
+                carried.from = scaleOf(old);
+                carried.alphaFrom = alphaOf(old);
+                leaving.push_back(std::move(carried));
+            }
+    dropExits();
+    if (!canAnimate() || (int)leaving.size() > kMaxEnterExit)
         return; // nothing to show: the clips are simply gone
     ghosts_ = std::move(leaving);
-    fade_ = prefersReducedMotion() || ghosts_.front().cover;
+    fade_ = prefersReducedMotion();
     t_ = 0.0f;
     repaintGhosts();
     // Linear time: each picture eases it by its origin (scaleOf), like the strip's block above it.
@@ -211,8 +233,7 @@ void ClipLaneEnterExit::coverSplitClips(
             }
             covering.back().cover = true;
         }
-    if (!covering.empty() && (int)covering.size() <= kMaxEnterExit)
-        startExits(std::move(covering));
+    startExits(std::move(covering));
 }
 
 } // namespace synth::ui

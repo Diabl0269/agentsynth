@@ -206,7 +206,7 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   line, a later one between, it settles on the new line, and Reduce Motion lands it at once.
   A finished section edit and a repeat stamp glide clips too (a stamp only those in the placements it rewrote), and a
   clip that arrives on a known track or leaves grows from and shrinks toward its section block's origin (a clip with
-  no arriving or leaving block: its own left edge in, its centre out;
+  no arriving or leaving block: its own centre both ways, so a redo is the undo played backwards;
   [sections](../timeline/sections.md#motion)): `ClipLaneEnterExit` keeps a copy of every clip at each sync and draws the leaving ones with the real `paintClip`
   under a scale (180 ms; Reduce Motion an 80 ms fade; Off nothing), repainting through `repaintMotionArea` so the
   frame guard below sees those repaints too. Mechanism: [sections](../timeline/sections.md#motion).
@@ -354,3 +354,14 @@ drop from the Add panel) holds `GlideHold` so the glide is not started twice. Un
 canvas that is not on screen the write lands at once. `OnCardWriteGlide` (`OnCardControlMotionTests.cpp`) pins one
 write kind per case, with motion (first frame is where it was, a glide is in flight, the end is where it landed) and
 under Reduce Motion (landed at once). A width change (the card's edge stepped between its width steps by key, or fitted to a control added or removed) is one more write of this kind; a drag of the edge has already shown its width by the release, which moves nothing: the card's right edge and every control glide on the same 160 ms frames ([card-width-steps.md](card-width-steps.md#motion), `OnCardWidth.TheWidthChangeGlidesOnTheCardsEdgeAndLandsOnTheStep`).
+
+## Clips that are removed
+
+A clip that is removed, by Delete or Backspace, the clip menu, the Erase tool, Cut, a range delete, the audio editor or
+the assistant, shrinks toward its own middle where it rested (180 ms; a fade under Reduce Motion, nothing with
+Animations Off), and Cmd+Z grows it back (`ClipLaneEnterExit`, `TimelineClipLaneArea::exitRemovedClips`). The lane
+decides this in its one refresh from the document, not per delete path, so a new path gets the motion without doing
+anything. A clip that a range delete's close-gap slides into the hole glides over the same time. Removals that arrive
+one notification at a time leave together, and a second delete lets the first carry on from where it is drawn. Nothing
+is pictured where nothing was left empty (a glue, a recording or a rewrite lies over the old clip), for clips that go
+with a removed track or take lane, for clips on a shut lane or folder, or on a load. A split or a trim removes no clip.

@@ -139,6 +139,10 @@ void TimelineClipLaneArea::refreshFromDoc() {
             for (const auto& clip : *row.clips)
                 alive.push_back(clip.id);
     }
+    removedSelected_.clear();
+    for (const auto id : selection_.getSelected())
+        if (std::find(alive.begin(), alive.end(), id) == alive.end())
+            removedSelected_.insert(id.value);
     selection_.retainOnly(alive);
     refreshKeyboardClip();
     // A range whose corner track was removed has no rows left to cover — drop it rather than keep
@@ -372,7 +376,7 @@ void TimelineClipLaneArea::paintRow(juce::Graphics& g, const ClipRowView& row, c
 }
 
 void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip, const ClipRowView& row,
-                                     const TimelineRowLayout& layout) {
+                                     const TimelineRowLayout& layout, bool leavingSelected) {
     const auto& track = *row.track;
     const auto geometry = effectiveGeometryFor(clip);
     auto rect =
@@ -390,7 +394,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // Shapes are drawn through `shown`; `rect` keeps the clip's true extent for what maps time to pixels.
     const auto shown = paintableRect(rect, g.getClipBounds());
 
-    const bool selected = selection_.contains(clip.id);
+    const bool selected = leavingSelected || selection_.contains(clip.id);
     // A clip is dimmed when EITHER its track or the clip itself is muted — the two flags are
     // independent in the model (see synth::Clip::muted) and OR together here for the same reason
     // they OR by omission at flatten time: both mean "you will not hear this". Read from the DOC,
@@ -414,7 +418,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
 
     g.setColour(selected ? base.brighter(0.6f) : base.darker(0.3f));
     g.drawRoundedRectangle(bodyBounds, 3.0f, selected ? 2.0f : 1.0f);
-    paintFrozenClipOverlay(g, bodyBounds, 3.0f, themeColours.textPrimary, frozen);
+    paintFrozenClipOverlay(g, bodyBounds, rect.toFloat().reduced(1.0f), 3.0f, themeColours.textPrimary, frozen);
 
     // assetRef is the MIDI-vs-audio discriminator (see synth::Clip's own comment) — an
     // audio clip gets a waveform instead of the note preview below (its notes vector is empty in
@@ -426,7 +430,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
             process_->paintWaveform(g, clip, rect, restingRect,
                                     synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
         } else
-            paintMissingAssetPlaceholder(g, clip, shown);
+            paintMissingAssetPlaceholder(g, clip, rect, shown);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {
         // Fixed white, not a theme token: these lines sit on `fill`, which is resolveTrackColour's
         // arbitrary per-track/per-user hue, not a theme colour — the contrast they need to read

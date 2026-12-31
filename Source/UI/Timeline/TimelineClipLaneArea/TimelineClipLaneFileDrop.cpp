@@ -130,6 +130,14 @@ void TimelineClipLaneArea::fileDragMove(const juce::StringArray& files, int x, i
         }
     }
     setFileDropRows(row, std::move(others));
+    // A frozen row under the pointer takes nothing: say why once on arriving, not only after the drop.
+    const auto under = rowAt({x, y});
+    const auto frozen = file != juce::File() && under && under->track->freeze.active() && !isBelowTracks({x, y})
+                            ? under->track->id
+                            : synth::TrackId();
+    if (frozen.isValid() && frozen != frozenDropTrack_)
+        TrackFreezeUi::refuseEdit(freezeUi_, *doc_, frozen);
+    frozenDropTrack_ = frozen;
     const bool below = takes && isBelowTracks({x, y});
     setBelowTracksHint(below || overflows, (below && midi) || overflows);
 }
@@ -139,6 +147,7 @@ void TimelineClipLaneArea::fileDragExit(const juce::StringArray& files) {
     setFileDropRows({}, {});
     setBelowTracksHint(false, false);
     draggedMidi_ = juce::File();
+    frozenDropTrack_ = {};
 }
 
 void TimelineClipLaneArea::filesDropped(const juce::StringArray& files, int x, int y) {
@@ -148,6 +157,7 @@ void TimelineClipLaneArea::filesDropped(const juce::StringArray& files, int x, i
     setFileDropRows({}, {});
     setBelowTracksHint(false, false);
     draggedMidi_ = juce::File();
+    frozenDropTrack_ = {};
     if (file == juce::File() || doc_ == nullptr)
         return;
 

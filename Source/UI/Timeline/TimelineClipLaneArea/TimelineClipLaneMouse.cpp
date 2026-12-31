@@ -153,6 +153,7 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
         // change, see modifierKeysChanged), so pressing or releasing it mid-drag flips copy <-> move
         // in place; the value read here only covers a press that never becomes a drag.
         dragMode_ = DragMode::Move;
+        frozenDropTrack_ = {};
         copyDrag_ = e.mods.isAltDown();
         copyGhostFade_->snapTo(copyDrag_);
         dragClips_.clear();
@@ -211,6 +212,7 @@ void TimelineClipLaneArea::mouseDrag(const juce::MouseEvent& e) {
         limitHint_->hide();
         previewDeltaBeats_ = 0.0;
         previewRowDelta_ = 0;
+        frozenDropTrack_ = {};
         setCopyDrag(false);
         renderDrop_->end();
         renderDrop_->press();
@@ -305,6 +307,8 @@ void TimelineClipLaneArea::stepDragPreview() {
         const int destPressRow =
             pressRow < 0 ? -1 : layout.rowIndexNearestTop(pressRow, lastDragPointer_.y - mouseDownPos_.y);
         int rowDelta = (pressRow < 0 || destPressRow < 0) ? 0 : destPressRow - pressRow;
+        if (refuseFrozenDrop(layout, rowDelta))
+            return;
         if (rowDelta != 0) {
             const auto& tracks = doc_->getTracks();
             for (const auto& origin : dragClips_) {
@@ -418,6 +422,7 @@ bool TimelineClipLaneArea::cancelDrag() {
     previewDeltaBeats_ = 0.0;
     previewRowDelta_ = 0;
     copyDrag_ = false;
+    frozenDropTrack_ = {};
     copyGhostFade_->snapTo(false);
     renderDrop_->end();
     stretchOnce_ = false;
@@ -606,6 +611,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     previewDeltaBeats_ = 0.0;
     previewRowDelta_ = 0;
     copyDrag_ = false;
+    frozenDropTrack_ = {};
     copyGhostFade_->snapTo(false);
     renderDrop_->end();
     stretchOnce_ = false;

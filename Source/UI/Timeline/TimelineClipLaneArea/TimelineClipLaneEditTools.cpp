@@ -107,7 +107,7 @@ void TimelineClipLaneArea::updateMoveCursor() {
     if (renderDrop_->active()) // a render adds a clip and keeps the dragged ones, so it reads as a copy
         showDragCursor(*this, renderDrop_->state() == ClipRenderDrop::State::Render);
     else if (std::abs(previewDeltaBeats_) > 1e-9 || previewRowDelta_ != 0 || getMouseCursor() == dragCopyCursor())
-        showDragCursor(*this, copyDrag_);
+        showDragCursor(*this, copyDrag_ && !frozenDropTrack_.isValid());
 }
 
 // Split/Glue/Erase/Mute act immediately on press (a DAW's tool click is expected to land under

@@ -60,10 +60,27 @@ inline void paintSnowflake(juce::Graphics& g, juce::Rectangle<float> area, juce:
     g.strokePath(flake, juce::PathStrokeType(1.2f, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
 }
 
+/** Diagonal hatch lines (rising to the right) over `visible`, with their phase anchored to `anchorX`, the true left
+ *  edge of the clip, never to `visible`. A repaint of a narrow strip (the playhead's) therefore draws the same stripes
+ *  the whole clip would; a phase taken from the repainted area shifts per strip and shows as upright bands. The line
+ *  offset is reduced modulo `gap` in double, so a very wide clip at deep zoom keeps its precision. */
+inline void paintAnchoredHatch(juce::Graphics& g, juce::Rectangle<float> visible, double anchorX, float gap) {
+    if (visible.isEmpty() || gap <= 0.0f)
+        return;
+    const double height = (double)visible.getHeight();
+    const double first = std::ceil(((double)visible.getX() - height - anchorX) / (double)gap);
+    const double firstX = anchorX + first * (double)gap;
+    // Lines start at their bottom end; the stripe at `x` runs up to `x + height`.
+    for (double x = firstX; x < (double)visible.getRight(); x += (double)gap)
+        g.drawLine((float)x, visible.getBottom(), (float)(x + height), visible.getY(), 1.0f);
+}
+
 /** What a frozen clip carries over its body: a diagonal hatch and, when it is wide enough, a snowflake in its lower
- *  right corner, both `amount` of the way in. `ink` is a theme text colour. */
-inline void paintFrozenClipOverlay(juce::Graphics& g, juce::Rectangle<float> body, float corner, juce::Colour ink,
-                                   float amount) {
+ *  right corner, both `amount` of the way in. `body` is the visible span of the clip's body and `whole` all of it (the
+ *  same when it is all showing): the hatch phase, the snowflake's place and whether it fits follow `whole`, so a
+ *  repaint of a narrow strip draws what one whole paint does. `ink` is a theme text colour. */
+inline void paintFrozenClipOverlay(juce::Graphics& g, juce::Rectangle<float> body, juce::Rectangle<float> whole,
+                                   float corner, juce::Colour ink, float amount) {
     if (amount <= 0.0f)
         return;
     constexpr float kHatchGap = 7.0f;
@@ -73,14 +90,13 @@ inline void paintFrozenClipOverlay(juce::Graphics& g, juce::Rectangle<float> bod
         shape.addRoundedRectangle(body, corner);
         g.reduceClipRegion(shape);
         g.setColour(frozenHatchColour(ink, amount));
-        for (float x = body.getX() - body.getHeight(); x < body.getRight(); x += kHatchGap)
-            g.drawLine(x, body.getBottom(), x + body.getHeight(), body.getY(), 1.0f);
+        paintAnchoredHatch(g, body, whole.getX(), kHatchGap);
     }
     constexpr float kMarkSize = 9.0f;
-    if (body.getWidth() >= 4.0f * kMarkSize && body.getHeight() >= 2.0f * kMarkSize)
+    if (whole.getWidth() >= 4.0f * kMarkSize && whole.getHeight() >= 2.0f * kMarkSize)
         paintSnowflake(g,
                        juce::Rectangle<float>(kMarkSize, kMarkSize)
-                           .withCentre({body.getRight() - kMarkSize, body.getBottom() - kMarkSize}),
+                           .withCentre({whole.getRight() - kMarkSize, whole.getBottom() - kMarkSize}),
                        ink.withAlpha(0.7f * juce::jlimit(0.0f, 1.0f, amount)));
 }
 
