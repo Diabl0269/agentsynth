@@ -106,8 +106,9 @@ public:
     const std::vector<ModulationDisplayInfo>& ringInfos();
     /** The knob a stand-in channel of ringInfos() rings, or null. */
     juce::Slider* ringKnob(int channel) const;
-    /** The value a blended knob rests at, 0..1; nullopt when snapshots do not drive it. */
-    std::optional<float> ringBase(const juce::AudioProcessorParameter& param) const;
+    /** The value a blended knob rests at, 0..1; nullopt when snapshots do not drive it. `param` is null for a plugin's,
+     *  whose `knob` says which it is. */
+    std::optional<float> ringBase(const juce::AudioProcessorParameter* param, const juce::Slider& knob) const;
     /** One ring frame of the panel; true when it repainted. */
     bool tickRings();
 
@@ -161,6 +162,10 @@ public:
     /** The ring moved or the list changed by hand: the card's knobs follow now, not on the next tick. */
     void followNow();
     void syncButton();
+    /** False for a plugin that is not loaded: there is nothing to save. */
+    bool hasKnobs() const;
+    /** The card is about to destroy the controls of a plugin's parameters. */
+    void controlsGoing();
     /** Steps the panel's growing or shrinking to `ms` after it began: no VBlank reaches an off-screen panel. */
     void stepMotionForTest(double ms) { motion_.stepForTest(ms); }
     /** Moves the keys to `target` (a card in a headless test records it instead). */
@@ -176,6 +181,7 @@ private:
     void finishClose();
     bool followGlide();
     bool hasFocusInPanel() const;
+    float ownLiveValue(const juce::AudioProcessorParameter& hostedParam) const;
     float buttonCentreY() const;
 
     ModuleComponent& card_;

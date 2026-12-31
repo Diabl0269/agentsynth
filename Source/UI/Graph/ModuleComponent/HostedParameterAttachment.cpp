@@ -3,6 +3,7 @@
 // cannot be used here because a hosted parameter is not a RangedAudioParameter.
 // See docs/control/plugin-card-layout.md#card-rendering-as-built-fro128.
 #include "HostedParameterAttachment.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include <cmath>
 
@@ -23,6 +24,11 @@ int indexForValue(float normalized, int count) {
 
 float valueForIndex(int index, int count) {
     return count > 1 ? static_cast<float>(index) / static_cast<float>(count - 1) : 0.0f;
+}
+
+// Under snapshots the live value may pass through the one just set, which is still an edit of the snapshot.
+bool isAlready(const juce::AudioProcessorParameter& param, float value) {
+    return juce::approximatelyEqual(param.getValue(), value) && juce::approximatelyEqual(shownValueOf(param), value);
 }
 } // namespace
 
@@ -60,7 +66,7 @@ HostedParameterAttachment::HostedParameterAttachment(juce::AudioProcessorParamet
     // that does not glide ignores this.
     refreshBeforeGlide(slider, [this] {
         if (param_ != nullptr && !isBeingEdited())
-            showValue(restingValue ? restingValue().value_or(param_->getValue()) : param_->getValue());
+            showValue(valueToShow());
     });
 }
 
@@ -102,7 +108,14 @@ HostedParameterAttachment::~HostedParameterAttachment() {
 
 void HostedParameterAttachment::bind() {
     param_->addListener(this);
-    showValue(param_->getValue());
+    showValue(valueToShow());
+}
+
+// What the snapshots rest at or a hand holds, else where a cable on it rests, else its own value.
+float HostedParameterAttachment::valueToShow() const {
+    if (snapshotsDrive(*param_))
+        return shownValueOf(*param_);
+    return restingValue ? restingValue().value_or(param_->getValue()) : param_->getValue();
 }
 
 // A gesture our own widget opened is closed first, on the still-valid parameter: a hosted parameter asserts
@@ -139,13 +152,26 @@ void HostedParameterAttachment::parameterValueChanged(int, float newValue) {
 // while it rebuilds), so a report from another thread is dropped here BEFORE the std::function is read. The
 // only consumer is undo bookkeeping, which only the message thread can do anyway.
 void HostedParameterAttachment::parameterGestureChanged(int, bool starting) {
-    if (juce::MessageManager::existsAndIsCurrentThread() && onGestureChanged)
+    if (!juce::MessageManager::existsAndIsCurrentThread())
+        return;
+    // A turn that began and ended in one call (a click in the plugin's window) is over before its update arrives: shown
+    // now, so the widget eases back from it as from any hand.
+    if (!starting && param_ != nullptr && isUpdatePending() && snapshotsDrive(*param_)) {
+        cancelPendingUpdate();
+        showValue(pendingValue_.load(std::memory_order_relaxed));
+    }
+    if (onGestureChanged)
         onGestureChanged(starting);
 }
 
 void HostedParameterAttachment::handleAsyncUpdate() {
     if (param_ == nullptr)
         return;
+    if (snapshotsDrive(*param_)) { // the blend's own writes come here too
+        if (isHandOn(*param_))
+            showValue(shownValueOf(*param_));
+        return;
+    }
     float value = pendingValue_.load(std::memory_order_relaxed);
     // A modulated parameter's own value moves with the modulation; the widget shows where it rests instead.
     // Not while the user is turning this widget: the value they set becomes the resting value a block later, and
@@ -156,7 +182,7 @@ void HostedParameterAttachment::handleAsyncUpdate() {
 }
 
 void HostedParameterAttachment::reflectRestingValue() {
-    if (param_ == nullptr || !restingValue || isBeingEdited())
+    if (param_ == nullptr || !restingValue || isBeingEdited() || snapshotsDrive(*param_))
         return;
     if (const auto resting = restingValue())
         showValue(*resting);
@@ -202,7 +228,7 @@ void HostedParameterAttachment::closeGesture() {
 // A change that is not part of a drag (typed text, a click, a wheel notch) is its own begin/end pair, so
 // one user action is always one gesture and, through the card's bookkeeping, one undo step.
 void HostedParameterAttachment::writeComplete(float normalized) {
-    if (param_ == nullptr || juce::approximatelyEqual(param_->getValue(), normalized))
+    if (param_ == nullptr || isAlready(*param_, normalized))
         return;
     openGesture();
     param_->setValueNotifyingHost(normalized);
@@ -218,7 +244,7 @@ void HostedParameterAttachment::sliderValueChanged(juce::Slider*) {
 
     const auto value = static_cast<float>(slider_->getValue());
     if (gestureOpen_) {
-        if (!juce::approximatelyEqual(param_->getValue(), value))
+        if (!isAlready(*param_, value))
             param_->setValueNotifyingHost(value);
     } else {
         writeComplete(value);

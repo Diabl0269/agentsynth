@@ -19,6 +19,7 @@ public:
     /** The most plugin parameters the snapshots move. Each is written up to once a block, and an Audio Unit takes a
        lock for every write; 512 also bounds what a project stores per snapshot. */
     static constexpr int kMaxDriven = 512;
+    static constexpr int kMaxLeftOutStored = 16384;     // of a damaged file; more than any plugin has
     static constexpr const char* kValuesKey = "plugin"; // in a stored snapshot, beside "values"
     static constexpr const char* kLeftOutKey = "leftOut";
 
@@ -37,6 +38,13 @@ public:
     /** Ids that differ too but found no room (kMaxDriven): they stay on the plugin's own knob, and a snapshot does not
         store them. Show the user when it is not empty. Saved with the snapshots. */
     juce::StringArray leftOut() const;
+    int numLeftOut() const noexcept { return (int)leftOut_.size(); }
+    /** A plugin is loaded, so its values can be saved. */
+    bool isBound() const noexcept { return instance_ != nullptr; }
+    /** A hand holds one of the plugin's parameters, on the card or in the plugin's window. */
+    bool isAnyHandOn() const;
+    /** What the blend or a lane has the parameter at now, before a cable on it adds to it. */
+    float playedValue(const juce::AudioProcessorParameter& param) const;
     /** Where the parameter rests while the snapshots move it. */
     std::optional<float> restingValue(const juce::String& paramId) const;
     /** restingValue, or the hand's value while one holds it. */

@@ -1,0 +1,27 @@
+# With its plugin not installed, a card's Snapshots button is greyed and its tooltip says why, in the four themes.
+motion: true
+record: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-audelay.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:AUDelay > snapshotsButton", enabled: false}
+  - hover: {id: "card:AUDelay > snapshotsButton"}
+  - wait: {ms: 1200}
+  - screenshot: {id: screen, name: tooltip}
+  - mark: {check: 1, name: greyed-without-the-plugin, before_s: 3}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:AUDelay", scale: 3, name: button-off-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:AUDelay", scale: 3, name: button-off-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:AUDelay", scale: 3, name: button-off-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:AUDelay", scale: 3, name: button-off-daylight}

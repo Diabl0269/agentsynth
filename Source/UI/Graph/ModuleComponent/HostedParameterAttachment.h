@@ -12,6 +12,8 @@ namespace synth::ui {
  * Binds ONE hosted-plugin parameter (a juce::HostedAudioProcessorParameter, never a RangedAudioParameter,
  * so juce::SliderParameterAttachment cannot be used) to one widget, live in both directions.
  * Bound by a Slider (0..1), a ToggleButton (on = value >= 0.5) or a ComboBox (item = value string).
+ * While module snapshots drive the parameter their display writes the widget (SnapshotKnobDisplay), and this shows only
+ * what a hand sets elsewhere, in the plugin's own window.
  * Message thread only, except parameterValueChanged/parameterGestureChanged, which may arrive on any thread.
  * The widget must outlive the attachment; the parameter must outlive it OR be released with detach() first.
  * See docs/control/plugin-card-layout.md#card-rendering-as-built-fro128.
@@ -72,6 +74,7 @@ private:
 
     void bind();
     bool isBeingEdited() const;
+    float valueToShow() const;
     void showValue(float normalized);
     void writeComplete(float normalized);
     void openGesture();

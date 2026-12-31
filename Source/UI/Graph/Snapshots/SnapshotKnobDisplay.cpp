@@ -15,13 +15,32 @@ namespace synth::ui {
 namespace {
 constexpr double kSame = 1.0e-4;
 
+// The control's own scale against the parameter's 0..1: the parameter's range, or for a plugin's the slider's own 0..1
+// and an even spread over a list's entries (HostedParameterAttachment).
+double lastChoice(const SnapshotKnobDisplay::Control& c) {
+    const auto* combo = dynamic_cast<const juce::ComboBox*>(c.component);
+    return combo != nullptr ? (double)juce::jmax(1, combo->getNumItems() - 1) : 1.0;
+}
+
+double toNormalised(const SnapshotKnobDisplay::Control& c, double onControl) {
+    if (c.hosted)
+        return onControl / lastChoice(c);
+    return dynamic_cast<const juce::RangedAudioParameter&>(*c.param).convertTo0to1((float)onControl);
+}
+
+double fromNormalised(const SnapshotKnobDisplay::Control& c, double norm) {
+    if (c.hosted)
+        return norm * lastChoice(c);
+    return dynamic_cast<const juce::RangedAudioParameter&>(*c.param).convertFrom0to1((float)norm);
+}
+
 double shownOn(const SnapshotKnobDisplay::Control& c) {
     if (const auto* slider = dynamic_cast<const juce::Slider*>(c.component))
-        return c.param->convertTo0to1((float)slider->getValue());
+        return toNormalised(c, slider->getValue());
     if (const auto* combo = dynamic_cast<const juce::ComboBox*>(c.component))
-        return c.param->convertTo0to1((float)juce::jmax(0, combo->getSelectedItemIndex()));
+        return toNormalised(c, juce::jmax(0, combo->getSelectedItemIndex()));
     if (const auto* segments = dynamic_cast<const CardSegmentedSwitch*>(c.component))
-        return c.param->convertTo0to1((float)juce::jmax(0, segments->getSelectedIndex()));
+        return toNormalised(c, juce::jmax(0, segments->getSelectedIndex()));
     if (const auto* button = dynamic_cast<const juce::Button*>(c.component))
         return button->getToggleState() ? 1.0 : 0.0;
     return 0.0;
@@ -121,9 +140,9 @@ bool SnapshotKnobDisplay::follow(Item& item, double t) {
         item.written = item.drawn = item.target = shown;
         return changed;
     }
-    if (host_.laneDrives && drives(param) && host_.laneDrives(param)) {
+    if (const auto lane = host_.laneValue && drives(param) ? host_.laneValue(item.control) : std::optional<float>()) {
         item.held = item.moving = false;
-        const bool wrote = write(item, param.getValue());
+        const bool wrote = write(item, *lane);
         item.drawn = item.target = item.written;
         return wrote;
     }
@@ -173,7 +192,7 @@ bool SnapshotKnobDisplay::advance(Item& item, double t) {
 bool SnapshotKnobDisplay::write(Item& item, double norm) {
     const auto& c = item.control;
     const double before = shownOn(c);
-    const float value = c.param->convertFrom0to1((float)juce::jlimit(0.0, 1.0, norm));
+    const double value = fromNormalised(c, juce::jlimit(0.0, 1.0, norm));
     if (auto* lengths = dynamic_cast<NoteLengthKnob*>(c.component))
         lengths->showWithoutEdit(juce::roundToInt(value));
     else if (auto* slider = dynamic_cast<juce::Slider*>(c.component))
@@ -183,7 +202,7 @@ bool SnapshotKnobDisplay::write(Item& item, double norm) {
     else if (auto* segments = dynamic_cast<CardSegmentedSwitch*>(c.component))
         segments->setSelectedIndex(juce::roundToInt(value), juce::dontSendNotification);
     else if (auto* button = dynamic_cast<juce::Button*>(c.component))
-        button->setToggleState(value >= 0.5f, juce::dontSendNotification);
+        button->setToggleState(value >= 0.5, juce::dontSendNotification);
     item.written = shownOn(c);
     const bool changed = std::abs(item.written - before) > 1.0e-7;
     stepped_ = stepped_ || (changed && isStepped(c));

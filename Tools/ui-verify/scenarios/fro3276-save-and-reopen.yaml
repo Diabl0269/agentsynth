@@ -1,0 +1,48 @@
+# A plugin's snapshots come back with the project: two saved, the ring half way, saved, opened again, and the ring still
+# takes the plugin's knobs to either one.
+motion: true
+record: true
+save_project: FRO3276 save and reopen
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
+settings:
+  pluginScanList: '<KNOWNPLUGINS><PLUGIN name="AUDelay" descriptiveName="AUDelay" format="AudioUnit" category="Effect" manufacturer="Apple" version="1" file="AudioUnit:Effects/aufx,dely,appl" uniqueId="0" isInstrument="0" numInputs="2" numOutputs="2" isShell="0" hasARA="0" uid="0"/></KNOWNPLUGINS>'
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-audelay.agsproj"}
+  - expect: {count: {prefix: "hostedKnob:", equals: 3}, within_ms: 10000}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - glide: {name: panel-opens, frames: 16, do: {click: {id: "card:AUDelay > snapshotsButton"}}}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "hostedKnob:0", to: "hostedKnob:0", toY: 100}
+  - wait: {settleMs: 300}
+  - drag: {from: "hostedKnob:2", to: "hostedKnob:2", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > morphStripX"}
+  - wait: {settleMs: 600}
+  - remember: {id: "hostedKnob:0", as: mix}
+  - remember: {id: "hostedKnob:2", as: feedback}
+  - screenshot: {id: screen, name: before-the-save}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - saveProject: {path: "${OUT}/reopened.agsproj"}
+  - openProject: {path: "${OUT}/reopened.agsproj"}
+  - expect: {count: {prefix: "hostedKnob:", equals: 3}, within_ms: 10000}
+  - wait: {settleMs: 1200}
+  - expect: {id: "hostedKnob:0", value: {remembered: mix}}
+  - expect: {id: "hostedKnob:2", value: {remembered: feedback}}
+  - click: {id: "card:AUDelay > snapshotsButton"}
+  - wait: {settleMs: 600}
+  - expect: {id: "snapshotsPanel > morphDot1", showing: true}
+  - mark: {check: 6, name: reopened, before_s: 4}
+  - screenshot: {id: screen, name: reopened}
+  - drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}
+  - wait: {settleMs: 600}
+  - expect: {id: "hostedKnob:0", value: {differsFrom: mix}}
+  - expect: {id: "hostedKnob:2", value: {differsFrom: feedback}}
+  - mark: {check: 6, name: reopened-ring-moves-the-knobs, before_s: 4}

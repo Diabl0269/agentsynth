@@ -158,7 +158,7 @@ does not let a host automate. A switch, a choice or a parameter of 32 steps or f
 
 **At most 512 parameters** (`HostedSnapshots::kMaxDriven`): an Audio Unit takes a lock for every write, and a project
 stores each one per snapshot. Those past it, the last in the plugin's own order, stay on the plugin's knob. They are
-never dropped in silence: `leftOut()` names them and is saved.
+never dropped in silence: `leftOut()` names them and is saved, and the panel says how many there are.
 
 **Writing.** `HostedSnapshotBlend` runs in `HostedPluginModule::processBlock` with the instance that block renders. The
 table names the instance it was made for and is skipped for any other, so an index never reaches a plugin it was not
@@ -188,7 +188,8 @@ the plugin's window) is not noticed by the undo history while the ring moves; th
 
 **For the card**, on `getSnapshots()->hosted()`: `differing()`, `drives(id)`, `restingValue(id)`, `shownValue(id)` and
 `leftOut()`. `params()` and `values` are empty for a plugin; `ModuleSnapshot::plugin` holds its values by id. Kept-out
-names are plugin parameter ids. A plugin has no voices here, so `canPlayPerNote()` is false.
+names are plugin parameter ids. A plugin has no voices here, so `canPlayPerNote()` is false. The
+[card's part](#a-hosted-plugins-card) is below.
 
 Tests: `Tests/Plugin/Snapshots/`.
 
@@ -275,6 +276,23 @@ cable on the ring the knobs rest and each one's modulation ring shows how far th
 (`SnapshotsCard::ringInfos`: live minus shown). No depth band is drawn: how far a knob can travel depends on the whole
 map.
 
+### A hosted plugin's card
+
+The same button, panel and knobs; `SnapshotKnobDisplay` drives a plugin's knob, switch or menu through
+`HostedParameterAttachment`, which stops writing while the snapshots drive the parameter and shows only what a hand set
+in the plugin's window. What differs:
+
+- **With no plugin loaded** (missing, asleep, still loading) the button is off and its tooltip says why. A panel that is
+  open then stays open, since the snapshots are the project's: its Add is off with the same reason, and the
+  button still closes it. Closed without a plugin, it gives the keys to the card, as a button that is off takes none.
+- **Knobs come and go with the instance.** The card's display drops them before they are deleted
+  (`SnapshotsCard::controlsGoing`), and new ones show the blend at once.
+- **Rings.** A plugin's parameters have no channel of their own, so a ring made by the moving snapshots alone gets a
+  channel from `kHostedRingChannelBase` up, and a knob with a cable keeps its one ring on that cable's channel.
+- **What does not move.** With parameters past the limit of 512, a line under the ring's knobs says how many settings do
+  not move with the ring. It comes and goes with the panel's height, like the notes' keys.
+- **The notes' section** is always greyed: "This module plays all notes together."
+
 ### The notes' section
 
 Under the knobs, with the ring (two snapshots or more): **Notes move the ring**, Smoothness, and with By hand the keys.
@@ -297,4 +315,4 @@ It is the Filter window's own `PerNoteBar` in its stacked look (`PerNoteBar::Loo
 **Cables** on Snap X, Y and Z end on the panel's knob while it shows and on the button's corner otherwise
 ([where a cable parks](../layout/cables.md#on-the-snapshots-button)).
 
-Folded macros and the other built-ins have no button.
+Folded macros and the other built-ins have no button. Tests: `Tests/UI/Graph/Snapshots/`.

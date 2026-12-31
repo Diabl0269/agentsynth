@@ -195,5 +195,9 @@ float restingValueOf(const juce::AudioProcessorParameter& param);
 
 /** restingValueOf, or the hand's value while a hand holds the parameter: what a control shows. Message thread. */
 float shownValueOf(const juce::AudioProcessorParameter& param);
+/** Snapshots move the parameter, so its live value is the blend's. Message thread. */
+bool snapshotsDrive(const juce::AudioProcessorParameter& param);
+/** ... and a hand holds it. Message thread. */
+bool isHandOn(const juce::AudioProcessorParameter& param);
 
 } // namespace synth

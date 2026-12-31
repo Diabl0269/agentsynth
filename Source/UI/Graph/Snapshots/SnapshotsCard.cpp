@@ -2,6 +2,7 @@
 // a cable on the ring ends is in SnapshotsCardCables.cpp.
 #include "SnapshotsCard.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/HostedSnapshots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "SnapshotKnobDisplay.h"
@@ -13,6 +14,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ActionTexts.h"
+#include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
@@ -47,12 +49,14 @@ SnapshotsCard::SnapshotsCard(ModuleComponent& card, ModuleBase& module, ModuleSn
     host.controls = [this] {
         std::vector<SnapshotKnobDisplay::Control> controls;
         for (const auto& entry : card_.midiLearnableRegistry_->entries())
-            if (auto* param = dynamic_cast<juce::RangedAudioParameter*>(entry.param); param != nullptr && !entry.hosted)
-                controls.push_back({entry.component, param});
+            if (entry.param != nullptr)
+                controls.push_back({entry.component, entry.param, entry.paramId, entry.hosted});
         return controls;
     };
-    host.laneDrives = [this](const juce::RangedAudioParameter& param) {
-        return automated_.count(param.paramID) != 0 && SnapshotPanels::isPlaying(editor());
+    host.laneValue = [this](const SnapshotKnobDisplay::Control& control) -> std::optional<float> {
+        if (automated_.count(control.paramId) == 0 || !SnapshotPanels::isPlaying(editor()))
+            return std::nullopt;
+        return control.hosted ? ownLiveValue(*control.param) : control.param->getValue();
     };
     host.steppedChanged = [this] {
         if (!card_.updateLayoutGliding())
@@ -132,8 +136,12 @@ void SnapshotsCard::close(bool animated, bool returnFocus) {
         panels->closed(*this);
     panel_->setInterceptsMouseClicks(false, false);
     syncButton();
-    if (returnFocus || hadFocus) // never leave the keys on something that is going
-        focus(button_);
+    if (returnFocus || hadFocus) { // never leave the keys on something that is going, or that is off
+        if (button_.isEnabled())
+            focus(button_);
+        else
+            card_.focusForKeyboard(&card_);
+    }
     cableEndsMoved();
     if (animated)
         animate(false);
@@ -364,7 +372,9 @@ void SnapshotsCard::poll() {
     panel_->poll();
     if (snapshots_.selected() < 0 && snapshots_.isBlending() && flashedGeneration_ != seenGeneration_) {
         const auto& params = snapshots_.params();
-        if (std::any_of(params.begin(), params.end(), [this](const auto* p) { return snapshots_.isHandOn(*p); }))
+        const auto* hosted = snapshots_.hosted();
+        if ((hosted != nullptr && hosted->isAnyHandOn()) ||
+            std::any_of(params.begin(), params.end(), [this](const auto* p) { return snapshots_.isHandOn(*p); }))
             panel_->flash(snapshots_.editTarget());
         flashedGeneration_ = seenGeneration_;
     }
@@ -372,11 +382,23 @@ void SnapshotsCard::poll() {
 
 void SnapshotsCard::syncButton() {
     button_.setGlyphFilled(!snapshots_.isEmpty());
+    // As the plugin card's own Open Editor: nothing to save while no plugin is loaded. An open panel can be closed.
+    if (const bool usable = open_ || hasKnobs(); usable != button_.isEnabled()) {
+        button_.setEnabled(usable);
+        setButtonTooltip(button_, usable ? actiontext::kSnapshotsTip : actiontext::kSnapshotsNoPluginTip);
+    }
     if (button_.getToggleState() != open_)
         button_.setToggleState(open_, juce::dontSendNotification);
 }
 
 void SnapshotsCard::followNow() { display_->step(); }
+
+bool SnapshotsCard::hasKnobs() const {
+    const auto* hosted = snapshots_.hosted();
+    return hosted == nullptr || hosted->isBound();
+}
+
+void SnapshotsCard::controlsGoing() { display_->forgetControls(); }
 
 bool SnapshotsCard::reflect(const juce::AudioProcessorParameter* param, float normalized) {
     if (param == nullptr || detached_)

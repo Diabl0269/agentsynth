@@ -309,8 +309,8 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         // A plugin parameter's own value moves with the modulation; the ring starts from its resting value.
         if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(mod); hosted != nullptr && target != nullptr)
             baseNorm = hosted->modSlotBase(target->paramId).value_or(baseNorm);
-        if (snapshotsCard_ != nullptr && param != nullptr)
-            baseNorm = snapshotsCard_->ringBase(*param).value_or(baseNorm);
+        if (snapshotsCard_ != nullptr && target != nullptr)
+            baseNorm = snapshotsCard_->ringBase(param, *ringKnob).value_or(baseNorm);
         auto shown = info;
         if (target != nullptr) {
             shown.modSignalValue = synth::ui::landedModSignal(*this, target->paramId, info.modSignalValue);

@@ -1,0 +1,88 @@
+# The snapshots of a hosted plugin's card by keyboard alone: Return opens the panel, Tab walks it (the greyed notes are no
+# stop), arrows move the ring and the plugin's knobs with it, Esc goes back to the button.
+motion: true
+record: true
+save_project: FRO3276 keys
+pop_check: {ignore: ["card:LFO", statusBarStrip], undo: false}      # a running LFO and its toast move on their own
+settings:
+  pluginScanList: '<KNOWNPLUGINS><PLUGIN name="AUDelay" descriptiveName="AUDelay" format="AudioUnit" category="Effect" manufacturer="Apple" version="1" file="AudioUnit:Effects/aufx,dely,appl" uniqueId="0" isInstrument="0" numInputs="2" numOutputs="2" isShell="0" hasARA="0" uid="0"/></KNOWNPLUGINS>'
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-audelay.agsproj"}
+  - expect: {count: {prefix: "hostedKnob:", equals: 3}, within_ms: 10000}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "card:AUDelay > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "hostedKnob:0", to: "hostedKnob:0", toY: 100}
+  - wait: {settleMs: 300}
+  - drag: {from: "hostedKnob:2", to: "hostedKnob:2", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: snapshotsPanel, x: 60, y: 24}           # the title: the keys go into the panel
+  - wait: {settleMs: 300}
+  - key: {keys: "escape"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:AUDelay > snapshotsButton", hasFocus: true}
+  - screenshot: {id: screen, name: keys-back-on-button}
+  - glide: {name: return-opens, frames: 14, do: {key: {keys: return}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 5, name: return-opens}
+  - expect: {id: "snapshotsPanel > morphDot1", hasFocus: true}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: screen, name: key-ring}
+  - remember: {id: "hostedKnob:0", as: mix}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - key: {keys: "left"}
+  - wait: {settleMs: 250}
+  - expect: {id: "hostedKnob:0", value: {differsFrom: mix}}
+  - mark: {check: 5, name: arrows-move-the-plugin, before_s: 3}
+  - screenshot: {id: screen, name: key-ring-moved}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-slider-x}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-slider-y}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-snap-x}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-snap-y}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-3d}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsPanel > snapshotsClose", hasFocus: true}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-close}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsPanel > snapshotsAdd", hasFocus: true}
+  - glide: {name: esc-closes, frames: 14, do: {key: {keys: escape}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 5, name: esc-closes}
+  - expect: {id: "card:AUDelay > snapshotsButton", hasFocus: true}

@@ -2,6 +2,7 @@
 // Snapshots button otherwise; a cable let go on the button picks which of the ring's inputs it goes to. Also the rings
 // that show on the card's own knobs how far the moving ring takes them.
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/HostedSnapshots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "SnapshotKnobDisplay.h"
 #include "SnapshotPanels.h"
@@ -23,9 +24,14 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kRingChannelBase = 10000; // past every real input channel
-constexpr float kDotInset = 2.0f;       // the dot's centre, in from the chip's corner
+constexpr int kRingChannelBase = 10000;         // past every real input channel
+constexpr int kHostedRingChannelBase = 1000000; // a plugin's parameters count from 0 too
+constexpr float kDotInset = 2.0f;               // the dot's centre, in from the chip's corner
 constexpr float kDiffers = 1.0e-3f;
+
+int ringChannelOf(const juce::AudioProcessorParameter& param, bool hosted) {
+    return (hosted ? kHostedRingChannelBase : kRingChannelBase) + param.getParameterIndex();
+}
 } // namespace
 
 // ---- the button ----
@@ -230,21 +236,34 @@ void SnapshotsCard::cableEndsMoved() {
 
 // ---- the rings on the card's knobs ----
 
-std::optional<float> SnapshotsCard::ringBase(const juce::AudioProcessorParameter& param) const {
-    if (detached_ || !display_->drives(param))
+std::optional<float> SnapshotsCard::ringBase(const juce::AudioProcessorParameter* param,
+                                             const juce::Slider& knob) const {
+    if (detached_)
+        return std::nullopt;
+    if (param == nullptr) {
+        const auto* entry = card_.midiLearnableRegistry_->find(&knob);
+        const bool driven = entry != nullptr && entry->hosted && display_->drives(*entry->param);
+        return driven ? std::optional((float)knob.getValue()) : std::nullopt;
+    }
+    if (!display_->drives(*param))
         return std::nullopt;
     for (const auto& entry : card_.midiLearnableRegistry_->entries())
-        if (entry.param == &param)
+        if (entry.param == param)
             if (const auto* slider = dynamic_cast<const juce::Slider*>(entry.component))
-                return dynamic_cast<const juce::RangedAudioParameter&>(param).convertTo0to1((float)slider->getValue());
+                return dynamic_cast<const juce::RangedAudioParameter&>(*param).convertTo0to1((float)slider->getValue());
     return std::nullopt;
+}
+
+/** A plugin parameter's live value without what its own cable adds, which has a ring of its own. */
+float SnapshotsCard::ownLiveValue(const juce::AudioProcessorParameter& hostedParam) const {
+    return snapshots_.hosted()->playedValue(hostedParam);
 }
 
 juce::Slider* SnapshotsCard::ringKnob(int channel) const {
     if (channel < kRingChannelBase || detached_)
         return nullptr;
     for (const auto& entry : card_.midiLearnableRegistry_->entries())
-        if (entry.param != nullptr && entry.param->getParameterIndex() == channel - kRingChannelBase)
+        if (entry.param != nullptr && ringChannelOf(*entry.param, entry.hosted) == channel)
             if (auto* slider = dynamic_cast<juce::Slider*>(entry.component); slider != nullptr && slider->isVisible())
                 return slider;
     return nullptr;
@@ -271,32 +290,43 @@ const std::vector<ModulationDisplayInfo>& SnapshotsCard::ringInfos() {
     const auto& params = snapshots_.params();
     const auto targets = module_.getModulationTargets();
     const size_t own = ringInfos_.size();
-    for (size_t i = 0; i < params.size(); ++i) {
-        const auto& param = *params[i];
-        const auto differs = [&](const ModuleSnapshot& s) {
-            return i < s.values.size() && std::abs(s.values[i] - list.front().values[i]) > kDiffers;
-        };
-        const int channel = kRingChannelBase + param.getParameterIndex();
-        if (std::none_of(list.begin(), list.end(), differs) || !display_->drives(param) || snapshots_.isHandOn(param) ||
-            ringKnob(channel) == nullptr)
-            continue;
-        const float moved = param.getValue() - ringBase(param).value_or(shownValueOf(param));
+    const auto add = [&](int channel, float moved, const auto& isItsOwn) {
         bool added = false;
         for (size_t k = 0; k < own; ++k)
             for (const auto& target : targets)
-                if (target.channelIndex == ringInfos_[k].destChannelIndex &&
-                    module_.parameterForModTarget(target) == &param) {
+                if (target.channelIndex == ringInfos_[k].destChannelIndex && isItsOwn(target)) {
                     ringInfos_[k].modSignalValue += moved;
                     added = true;
                 }
         if (added)
-            continue;
+            return;
         ModulationDisplayInfo info{};
         info.destNodeID = node;
         info.destChannelIndex = channel;
         info.modSignalValue = info.modSignalPeak = moved;
         info.amount = 0.0f;
         ringInfos_.push_back(info);
+    };
+    for (size_t i = 0; i < params.size(); ++i) {
+        const auto& param = *params[i];
+        const auto differs = [&](const ModuleSnapshot& s) {
+            return i < s.values.size() && std::abs(s.values[i] - list.front().values[i]) > kDiffers;
+        };
+        const int channel = ringChannelOf(param, false);
+        const auto* knob = ringKnob(channel);
+        if (std::none_of(list.begin(), list.end(), differs) || !display_->drives(param) || snapshots_.isHandOn(param) ||
+            knob == nullptr)
+            continue;
+        add(channel, param.getValue() - ringBase(&param, *knob).value_or(shownValueOf(param)),
+            [&](const ModulationTarget& target) { return module_.parameterForModTarget(target) == &param; });
+    }
+    for (const auto& entry : card_.midiLearnableRegistry_->entries()) {
+        const auto* knob = entry.hosted ? dynamic_cast<const juce::Slider*>(entry.component) : nullptr;
+        if (knob == nullptr || !knob->isVisible() || snapshots_.isHandOn(*entry.param))
+            continue;
+        if (const auto base = ringBase(nullptr, *knob))
+            add(ringChannelOf(*entry.param, true), ownLiveValue(*entry.param) - *base,
+                [&](const ModulationTarget& target) { return target.paramId == entry.paramId; });
     }
     return ringInfos_;
 }

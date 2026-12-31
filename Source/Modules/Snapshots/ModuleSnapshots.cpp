@@ -590,11 +590,17 @@ float restingValueOf(const juce::AudioProcessorParameter& param) {
     return driver != nullptr ? driver->restingValue(param).value_or(param.getValue()) : param.getValue();
 }
 
-float shownValueOf(const juce::AudioProcessorParameter& param) {
+bool snapshotsDrive(const juce::AudioProcessorParameter& param) {
     const auto* driver = driverOf(param);
-    if (driver != nullptr && driver->isHandOn(param) && driver->restingValue(param).has_value())
-        return driver->heldValue(param);
-    return restingValueOf(param);
+    return driver != nullptr && driver->restingValue(param).has_value();
+}
+
+bool isHandOn(const juce::AudioProcessorParameter& param) {
+    return snapshotsDrive(param) && driverOf(param)->isHandOn(param);
+}
+
+float shownValueOf(const juce::AudioProcessorParameter& param) {
+    return isHandOn(param) ? driverOf(param)->heldValue(param) : restingValueOf(param);
 }
 
 } // namespace synth

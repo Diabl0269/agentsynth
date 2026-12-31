@@ -18,6 +18,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedSnapshotPlaybackTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedSnapshotStorageTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedSnapshotRestingTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedSnapshotsAudioUnitTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/HostedSnapshotsCardRig.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/HostedSnapshotsCardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabPluginSleepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/HostedPluginCardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/HostedPluginCardModTests.cpp

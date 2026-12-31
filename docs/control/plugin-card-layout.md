@@ -171,6 +171,8 @@ with `label` or the parameter's name, and binds it with a **`HostedParameterAtta
   `ModuleComponent::onChooseKnobsRequested`, which opens the picker; its hand half (id
   `addControlsByMoving`) toggles [Add by moving a control in the plugin](#add-by-moving-a-control-in-the-plugin).
   With no automatable parameters the two controls are the whole body.
+- **Snapshots.** The header has the [Snapshots button](../modules/snapshots.md#a-hosted-plugins-card), off while no plugin
+  is loaded. While snapshots drive a parameter, `SnapshotKnobDisplay` writes its control and the attachment does not.
 - **Rebuild triggers.** The instance going live (a card is built before an async load publishes, so it
   starts with the buttons only), the per-instance override changing (`HostedPluginModule::onCardLayoutChanged`,
   a single slot the card owns), and `PluginCardLayoutStore::Listener::layoutChangedForPlugin` for this
@@ -200,7 +202,7 @@ fired from the same two sites as `onInstanceChanged` and with the same ordering 
 fires while the instance is still alive and before `reapRetired()` can free it, and the module's
 destructor fires it too, before it frees the instance. A poll could not win that race. The card is the
 observer (`ModuleComponent::HostedCardBinding`): gone unbinds every attachment synchronously and empties
-the body (the re-measure is deferred one loop turn, because a node delete fires this edge from the
+the body, the snapshots' display included (the re-measure is deferred one loop turn, because a node delete fires this edge from the
 module's destructor with the node already out of the graph); live rebuilds from `resolveHostedCardLayout`.
 
 `detachFromProcessor` leaves the observers first and unbinds, reaching the module only through a

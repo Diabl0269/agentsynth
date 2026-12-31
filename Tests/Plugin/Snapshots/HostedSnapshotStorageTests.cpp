@@ -48,7 +48,7 @@ TEST(HostedSnapshotStorageTest, OneSnapshotSavedAndReopenedStillKnowsItsValues) 
 }
 
 TEST(HostedSnapshotStorageTest, PastTheCapParametersStayOnThePluginsKnobAndAreNamed) {
-    constexpr int kExtra = 5;
+    constexpr int kExtra = HostedSnapshots::kMaxDriven + 5;
     std::vector<StubParamSpec> many;
     for (int i = 0; i < HostedSnapshots::kMaxDriven + kExtra; ++i)
         many.push_back({"p" + juce::String(i).paddedLeft('0', 4), "P", 0.5f});
@@ -170,16 +170,26 @@ TEST(HostedSnapshotStorageTest, SleepAndWakeKeepTheSnapshotsAndTheirBlend) {
     EXPECT_NEAR(rig.live(kCutoff), 0.875f, kFloor);
 }
 
-// A model may not name a Hosted Plugin node at all, and that check comes first; its snapshots never get further.
+// A Hosted Plugin node is refused for its type, before its snapshots are looked at. One that borrows the node's id
+// under a type a model may use gets as far as the snapshot rule, and no further.
 TEST(HostedSnapshotStorageTest, UntrustedSnapshotsAreRefused) {
-    Rig rig(patch(false, {}));
-    const auto json = juce::JSON::parse(
-        R"({"mode": "merge", "nodes": [{"id": )" + juce::String((int)rig.node()->nodeID.uid) +
-        R"(, "type": "Hosted Plugin", "snapshots": )" + snapshotsJson() + R"(}], "connections": []})");
-    ASSERT_TRUE(json.isObject());
-    EXPECT_FALSE(AIStateMapper::validatePatch(json, rig.engine.getGraph(), false, /*trusted=*/false).ok);
-    AIStateMapper::applyJSONToGraph(json, rig.engine.getGraph(), false, /*trusted=*/false);
-    EXPECT_FALSE(rig.module().hasSnapshots());
+    const std::pair<const char*, synth::PatchValidationError> cases[] = {
+        {"Hosted Plugin", synth::PatchValidationError::InternalModuleNotAllowed},
+        {"Delay", synth::PatchValidationError::SnapshotsNotAllowed}};
+    for (const auto& [type, error] : cases) {
+        SCOPED_TRACE(type);
+        Rig rig(patch(false, {}));
+        const auto json = juce::JSON::parse(R"({"mode": "merge", "nodes": [{"id": )" +
+                                            juce::String((int)rig.node()->nodeID.uid) + R"(, "type": ")" + type +
+                                            R"(", "snapshots": )" + snapshotsJson() + R"(}], "connections": []})");
+        ASSERT_TRUE(json.isObject());
+        auto& graph = rig.engine.getGraph();
+        EXPECT_EQ(AIStateMapper::validatePatch(json, graph, false, /*trusted=*/false).error, error);
+        const int nodes = graph.getNumNodes();
+        AIStateMapper::applyJSONToGraph(json, graph, false, /*trusted=*/false);
+        EXPECT_EQ(graph.getNumNodes(), nodes);
+        EXPECT_FALSE(rig.module().hasSnapshots());
+    }
 }
 
 // The Snap jacks sit at 64 to 66, which the app's own files may name and a model may not, on any module.

@@ -1,5 +1,6 @@
 // SnapshotsPanelEdit.cpp -- what the snapshots panel does to the list, and how it follows the list and the ring.
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/HostedSnapshots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
 #include "SnapshotListAdapter.h"
 #include "SnapshotPanels.h"
@@ -8,6 +9,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModuleComponent/MorphStripModulation.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
@@ -144,6 +146,11 @@ juce::Point<float> SnapshotsPanel::placeForNew() const {
     one snapshot nothing blends yet, so the ring moves first: moved afterwards it would start from the first dot. */
 int SnapshotsPanel::addSnapshot(std::optional<juce::Point<float>> at) {
     const auto place = at.value_or(placeForNew());
+    if (!owner_.hasKnobs()) {
+        if (map_.onNotice)
+            map_.onNotice(actiontext::kSnapshotsNoPluginTip);
+        return -1;
+    }
     const float depth = owner_.snapshots().restingRing()[2];
     const bool blending = owner_.snapshots().isBlending();
     if ((int)adapter_->getShapes().size() >= adapter_->getMaxShapes()) {
@@ -207,15 +214,18 @@ void SnapshotsPanel::sync(bool animate) {
     show(*knobFade_, blending);
     show(*depthFade_, depthShown);
     const bool full = (int)count >= adapter_->getMaxShapes();
-    add_.setEnabled(!full);
-    setButtonTooltip(add_, full ? "The map holds no more snapshots: delete one first"
-                                : "Save the knobs as they are now as a dot on the map");
+    seenKnobs_ = owner_.hasKnobs();
+    add_.setEnabled(!full && seenKnobs_);
+    setButtonTooltip(add_, !seenKnobs_ ? actiontext::kSnapshotsNoPluginTip
+                           : full      ? "The map holds no more snapshots: delete one first"
+                                       : "Save the knobs as they are now as a dot on the map");
     syncStatus();
     pushStripModulation();
     if (ends) {
         syncModDots();
         owner_.cableEndsMoved();
     }
+    syncLeftOut(animate);
     syncNotes(animate);
     if (hadKeys)
         rescueKeys(held);
@@ -247,7 +257,9 @@ void SnapshotsPanel::poll() {
     if (!alive_)
         return;
     const auto& snapshots = owner_.snapshots();
-    if (snapshots.generation() != seenGeneration_ || snapshots.is3D() != seen3D_)
+    const int leftOut = snapshots.hosted() != nullptr ? snapshots.hosted()->numLeftOut() : 0;
+    if (snapshots.generation() != seenGeneration_ || snapshots.is3D() != seen3D_ || leftOut != seenLeftOut_ ||
+        owner_.hasKnobs() != seenKnobs_)
         sync();
     if (whyNotesShareTheRing() != notesBlocked_)
         sync(); // Poly or the Filter's type changed: no part of the list

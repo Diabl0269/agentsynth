@@ -221,6 +221,18 @@ float HostedSnapshots::heldValue(const juce::AudioProcessorParameter& param) con
     return slot != nullptr ? slot->noted.load(std::memory_order_relaxed) : param.getValue();
 }
 
+bool HostedSnapshots::isAnyHandOn() const {
+    return std::any_of(slots_.begin(), slots_.end(),
+                       [](const auto& slot) { return slot.second->handDown.load(std::memory_order_relaxed); });
+}
+
+float HostedSnapshots::playedValue(const juce::AudioProcessorParameter& param) const {
+    if (const auto* base = modSlotBase_(param.getParameterIndex()))
+        if (const float value = base->load(std::memory_order_relaxed); value >= 0.0f)
+            return value;
+    return param.getValue();
+}
+
 // Any parameter of the instance, driven or not: a lane is bound once, and its parameter may start to differ later.
 std::atomic<bool>* HostedSnapshots::laneStampFor(const juce::AudioProcessorParameter& param) {
     const int index = param.getParameterIndex();
@@ -549,7 +561,7 @@ void HostedSnapshots::leftOutToVar(juce::DynamicObject& root) const {
         return;
     names.sort(false);
     juce::Array<juce::var> ids;
-    for (int i = 0; i < juce::jmin(kMaxDriven, names.size()); ++i)
+    for (int i = 0; i < juce::jmin(kMaxLeftOutStored, names.size()); ++i)
         ids.add(names[i]);
     root.setProperty(kLeftOutKey, ids);
 }
@@ -559,7 +571,7 @@ void HostedSnapshots::beginRestore(const juce::var& stored) {
     restoring_ = true;
     leftOut_.clear();
     if (const auto* ids = stored.getProperty(kLeftOutKey, {}).getArray())
-        for (int i = 0; i < juce::jmin(kMaxDriven, ids->size()); ++i)
+        for (int i = 0; i < juce::jmin(kMaxLeftOutStored, ids->size()); ++i)
             if (const auto id = (*ids)[i].toString(); id.isNotEmpty())
                 leftOut_.insert(id);
 }

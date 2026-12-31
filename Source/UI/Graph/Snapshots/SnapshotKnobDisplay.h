@@ -8,6 +8,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace synth {
@@ -22,12 +23,16 @@ class SnapshotKnobDisplay {
 public:
     struct Control {
         juce::Component* component = nullptr; // a slider, a combo box, a row of segments or a toggle
-        juce::RangedAudioParameter* param = nullptr;
+        juce::AudioProcessorParameter* param = nullptr;
+        juce::String paramId;
+        /** A plugin's parameter: it has no range, so the control's own scale is the value's, 0..1. */
+        bool hosted = false;
     };
     struct Host {
         std::function<std::vector<Control>()> controls;
-        /** An automation lane is writing `param` right now: it wins over the snapshots. */
-        std::function<bool(const juce::RangedAudioParameter& param)> laneDrives;
+        /** What an automation lane is writing to the control's parameter right now, or nullopt: it wins over the
+         *  snapshots. */
+        std::function<std::optional<float>(const Control& control)> laneValue;
         /** A control with nothing between two choices changed: the card's layout may depend on it. */
         std::function<void()> steppedChanged;
         std::function<double()> nowMs; // unset: the system clock
@@ -41,6 +46,9 @@ public:
     /** Brings every driven control to what it should show now; call on the card's tick and when the ring moves.
      *  Repeating it changes nothing. Returns whether a control moved. */
     bool step();
+    /** The controls are about to be destroyed: what they showed is forgotten, so one built at the same address is new.
+     */
+    void forgetControls() { items_.clear(); }
     /** True while a glide or a wait after a release runs. */
     bool isMoving() const noexcept;
     /** The snapshots (or a lane over them) drive `param`, so nothing else may write its control. */
