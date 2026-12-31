@@ -3,6 +3,7 @@
 // check that the live engine is itself again and that the press did what it does without a scan. The app runs on the
 // silent audio device, so a device left detached shows.
 
+#include "../../TestEnv.h"
 #include "../../TestWait.h"
 #include "../../UI/ModuleViews/AllEqs/AllEqsAppRig.h"
 #include "AppUndoManager.h"
@@ -32,8 +33,7 @@ using Panel = synth::ui::TimelinePanelComponent;
 
 /** For the app's launch: the engine then runs on a silent device's own thread, which a test may detach and attach. */
 struct SilentDeviceLaunch {
-    SilentDeviceLaunch() { setenv(synth::kNoAudioDeviceEnvVar, "1", 1); }
-    ~SilentDeviceLaunch() { unsetenv(synth::kNoAudioDeviceEnvVar); }
+    synth::test::ScopedEnv silentDevice{synth::kNoAudioDeviceEnvVar, "1"};
 };
 
 /** Two oscillator tracks, each with an EQ on its channel, holding the same low note over bars 5 to 8 of a longer song.

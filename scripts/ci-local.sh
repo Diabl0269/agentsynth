@@ -375,7 +375,7 @@ guard_specs=()
 for g in utf8-literal-check check-file-sizes check-unity-clashes ci-cache-budget check-function-sizes \
     check-header-comments check-comment-provenance check-fixed-waits check-block-loops check-child-mouse-listeners \
     check-header-reach check-incomplete-unique-ptr check-wording check-docs check-doc-paths check-tests-in-cmake \
-    check-timer-gates; do
+    check-timer-gates check-portable-env; do
     if [ "$FAST" = true ] && [[ "$SLOW_GUARDS" == *" $g "* ]]; then continue; fi
     guard_specs+=("$g::bash scripts/$g.sh")
 done

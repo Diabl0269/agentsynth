@@ -2,6 +2,7 @@
 // #scanning-the-whole-song), in the whole app with a scan that answers what the test tells it: which rows get a count,
 // the lines at the foot, what a press on the button does, every way the popover closes, and the keys.
 
+#include "../../../TestEnv.h"
 #include "../../Graph/CardBody/CardCanvas.h"
 #include "../../Layout/RealKeyDelivery.h"
 #include "../AllEqs/AllEqsAppRig.h"
@@ -451,7 +452,7 @@ protected:
         NeedsDisplayTest::SetUp();
         if (IsSkipped())
             return;
-        setenv(synth::kNoAudioDeviceEnvVar, "1", 1); // the transport runs on a silent device's thread
+        synth::test::setEnv(synth::kNoAudioDeviceEnvVar, "1"); // the transport runs on a silent device's thread
         rig = std::make_unique<ScanRig>(/*native*/ true);
         rig->app->getAudioEngine().resumeDeviceCallback();
         rig->finish();
@@ -464,7 +465,7 @@ protected:
     }
     void TearDown() override {
         rig.reset();
-        unsetenv(synth::kNoAudioDeviceEnvVar);
+        synth::test::clearEnv(synth::kNoAudioDeviceEnvVar);
     }
 
     static juce::Component* focused() { return juce::Component::getCurrentlyFocusedComponent(); }
