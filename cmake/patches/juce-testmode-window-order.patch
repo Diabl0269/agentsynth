@@ -1,5 +1,6 @@
 JUCE patch: two process-wide flags that let an app's in-app test mode (--automation) and the test suite run without
-touching the user's screen or window order.
+touching the user's screen or window order; and a macOS VBlank crash fix (it shares the peer's .mm file,
+and patches must not share files).
 
 ignoreWindowOrderForHitTests (macOS, Windows)
 Why: JUCE decides which component a mouse event reaches with ComponentPeer::contains(), and on macOS and Windows that asks
@@ -25,13 +26,19 @@ Also while the flag is true (macOS): NSViewComponentPeer::sendMouseEnterExit ret
 crossing the edge of a hidden window (a tracking-area enter/exit event, which a window that ignores mouse events still
 gets) cannot send JUCE a mouse exit that ends a synthetic press early; test-mode input goes to the peer directly.
 
-With both flags false JUCE behaves exactly as stock.
+With both flags false the above behaves exactly as stock.
+
+VBlank dispatch after a window is destroyed (macOS; always on)
+Why: NSViewComponentPeer's AsyncRepainter loops over the queued VBlank events (one per display) and read the peer again
+after each callback. A callback that destroyed the window left the next iteration reading freed memory (SIGSEGV), and
+onVBlank() itself touched the peer after its listeners ran. Both now check ComponentPeer::isValidPeer and read only
+locals. ComponentPeer::dispatchVBlanksForTests is the seam that reproduces it (VBlankPeerDestroyedMacTests).
 
 Applied by cmake/ApplyJucePatch.cmake (FetchContent PATCH_COMMAND); mechanism and how to update it for a new
 JUCE tag: docs/development/juce-patches.md. The JUCE files use CRLF line endings.
 
 diff --git a/modules/juce_gui_basics/detail/juce_TopLevelWindowManager.h b/modules/juce_gui_basics/detail/juce_TopLevelWindowManager.h
-index a461c65..a241110 100644
+index a461c65b2..a24111012 100644
 --- a/modules/juce_gui_basics/detail/juce_TopLevelWindowManager.h
 +++ b/modules/juce_gui_basics/detail/juce_TopLevelWindowManager.h
 @@ -119,7 +119,7 @@ private:
@@ -44,7 +51,7 @@ index a461c65..a241110 100644
              auto* focusedComp = Component::getCurrentlyFocusedComponent();
              auto* w = dynamic_cast<TopLevelWindow*> (focusedComp);
 diff --git a/modules/juce_gui_basics/detail/juce_WindowingHelpers.h b/modules/juce_gui_basics/detail/juce_WindowingHelpers.h
-index 543d23a..3a5ce86 100644
+index 543d23a66..3a5ce8657 100644
 --- a/modules/juce_gui_basics/detail/juce_WindowingHelpers.h
 +++ b/modules/juce_gui_basics/detail/juce_WindowingHelpers.h
 @@ -54,7 +54,9 @@ struct WindowingHelpers
@@ -59,7 +66,7 @@ index 543d23a..3a5ce86 100644
  
      template <typename Value>
 diff --git a/modules/juce_gui_basics/native/juce_NSViewComponentPeer_mac.mm b/modules/juce_gui_basics/native/juce_NSViewComponentPeer_mac.mm
-index 0436364..833a9b9 100644
+index 0436364e9..33b97f6db 100644
 --- a/modules/juce_gui_basics/native/juce_NSViewComponentPeer_mac.mm
 +++ b/modules/juce_gui_basics/native/juce_NSViewComponentPeer_mac.mm
 @@ -279,6 +279,15 @@ static void setOwner (id self, Callback* newOwner)
@@ -111,7 +118,26 @@ index 0436364..833a9b9 100644
              if (insideToFrontCall <= 1)
              {
                  Desktop::getInstance().getMainMouseSource().forceMouseCursorUpdate();
-@@ -1582,7 +1601,9 @@ void viewFocusLoss()
+@@ -1096,8 +1115,17 @@ static bool shouldThrottleRepaint()
+ 
+     void onVBlank (double timestampSec)
+     {
++        ComponentPeer* const self = this;
+         callVBlankListeners (timestampSec);
+-        setNeedsDisplayRectangles();
++
++        // A listener can destroy this window.
++        if (isValidPeer (self))
++            setNeedsDisplayRectangles();
++    }
++
++    void dispatchVBlanksForTests (int numEvents) override
++    {
++        asyncRepainter.dispatchForTests (numEvents);
+     }
+ 
+     void setNeedsDisplayRectangles()
+@@ -1582,7 +1610,9 @@ void viewFocusLoss()
  
      bool isFocused() const override
      {
@@ -122,7 +148,65 @@ index 0436364..833a9b9 100644
                      ? this == currentlyFocusedPeer
                      : [window isKeyWindow];
      }
-@@ -1881,6 +1902,11 @@ static NSWindow* createWindowInstance();
+@@ -1809,21 +1839,43 @@ void markUpdated (const CGDirectDisplayID x, double timestampSec)
+             triggerAsyncUpdate();
+         }
+ 
++        // Queues several events for the window's own display, as two displays can, and dispatches them now.
++        void dispatchForTests (int numEvents)
++        {
++            {
++                const std::scoped_lock lock { mutex };
++                const auto display = ScopedDisplayLink::getDisplayIdForScreen ([[owner.view window] screen]);
++
++                for (int i = 0; i < numEvents; ++i)
++                    backgroundVBlankEvents.push_back ({ display, 0.0 });
++            }
++
++            handleAsyncUpdate();
++        }
++
+     private:
+         void handleAsyncUpdate() override
+         {
++            // A VBlank callback can destroy the window, and this repainter with it, so after the first
++            // callback only these locals may be read.
++            std::vector<VBlankEvent> events;
++
+             {
+                 const std::scoped_lock lock { mutex };
+-                mainThreadVBlankEvents = backgroundVBlankEvents;
+-                backgroundVBlankEvents.clear();
++                events.swap (backgroundVBlankEvents);
+             }
+ 
+-            for (const auto& event : mainThreadVBlankEvents)
++            auto* const peer = &owner;
++
++            for (const auto& event : events)
+             {
+-                if (auto* peerView = owner.view)
++                if (! ComponentPeer::isValidPeer (peer))
++                    return;
++
++                if (auto* peerView = peer->view)
+                     if (auto* peerWindow = [peerView window])
+                         if (event.display == ScopedDisplayLink::getDisplayIdForScreen ([peerWindow screen]))
+-                            owner.onVBlank (event.timeSec);
++                            peer->onVBlank (event.timeSec);
+             }
+         }
+ 
+@@ -1835,7 +1887,7 @@ void handleAsyncUpdate() override
+ 
+         NSViewComponentPeer& owner;
+         std::mutex mutex;
+-        std::vector<VBlankEvent> backgroundVBlankEvents, mainThreadVBlankEvents;
++        std::vector<VBlankEvent> backgroundVBlankEvents;
+     };
+ 
+     AsyncRepainter asyncRepainter { *this };
+@@ -1860,6 +1912,11 @@ void handleAsyncUpdate() override
  
      void sendMouseEnterExit (NSEvent* ev)
      {
@@ -134,7 +218,7 @@ index 0436364..833a9b9 100644
          if (auto* area = [ev trackingArea])
              if (! [[view trackingAreas] containsObject: area])
                  return;
-@@ -1896,7 +1922,7 @@ static void appFocusChanged()
+@@ -1896,7 +1953,7 @@ static void appFocusChanged()
  
          if (isValidPeer (currentlyFocusedPeer))
          {
@@ -143,7 +227,7 @@ index 0436364..833a9b9 100644
              {
                  currentlyFocusedPeer->handleFocusGain();
                  ModalComponentManager::getInstance()->bringModalComponentsToFront();
-@@ -1999,7 +2025,7 @@ static bool checkEventBlockedByModalComps (NSEvent* e)
+@@ -1999,7 +2056,7 @@ static bool checkEventBlockedByModalComps (NSEvent* e)
  
          if (isInputAttempt)
          {
@@ -153,7 +237,7 @@ index 0436364..833a9b9 100644
  
              if (auto* modal = Component::getCurrentlyModalComponent())
 diff --git a/modules/juce_gui_basics/native/juce_Windowing_windows.cpp b/modules/juce_gui_basics/native/juce_Windowing_windows.cpp
-index 083ade1..e9f7a90 100644
+index 083ade163..e9f7a90ac 100644
 --- a/modules/juce_gui_basics/native/juce_Windowing_windows.cpp
 +++ b/modules/juce_gui_basics/native/juce_Windowing_windows.cpp
 @@ -1542,6 +1542,9 @@ public:
@@ -167,10 +251,10 @@ index 083ade1..e9f7a90 100644
          const auto w = WindowFromPoint (D2DUtilities::toPOINT (screenPos));
  
 diff --git a/modules/juce_gui_basics/windows/juce_ComponentPeer.h b/modules/juce_gui_basics/windows/juce_ComponentPeer.h
-index fba1b36..0076696 100644
+index fba1b36a0..15c70827a 100644
 --- a/modules/juce_gui_basics/windows/juce_ComponentPeer.h
 +++ b/modules/juce_gui_basics/windows/juce_ComponentPeer.h
-@@ -480,6 +480,18 @@ public:
+@@ -480,6 +480,22 @@ public:
      */
      static bool isValidPeer (const ComponentPeer* peer) noexcept;
  
@@ -185,6 +269,10 @@ index fba1b36..0076696 100644
 +        so a script that drives them through the ComponentPeer and reads their pixels works unchanged. Set once at
 +        startup by an app's (or the test suite's) automation mode, before the first window; false otherwise. */
 +    static inline bool hideWindowsForAutomation = false;
++
++    /** Test seam (macOS only; a no-op elsewhere): queues this many VBlank events for the window's display and
++        dispatches them on the calling (message) thread. A callback may destroy the peer. */
++    virtual void dispatchVBlanksForTests (int /*numEvents*/) {}
 +
      //==============================================================================
      virtual StringArray getAvailableRenderingEngines() = 0;

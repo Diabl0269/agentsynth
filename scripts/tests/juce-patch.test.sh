@@ -132,6 +132,11 @@ if [ -n "$juce_src" ]; then
     fi
 fi
 
+# FRO3595 (crash): a VBlank callback may destroy its window, so the macOS peer re-checks it before every queued event
+# and before repainting. Behaviour is covered by VBlankPeerDestroyedMacTests; this names a lost hunk on every platform.
+check "the window-order patch re-checks the peer between VBlank events" \
+    bash -c 'tr -d "\r" <"$1" | grep -q "^+ *if (! ComponentPeer::isValidPeer (peer))"' _ "$patch_text"
+
 # FRO3042: scripts/refresh-juce-patches.sh repairs a long-lived checkout (FetchContent never re-patches one), and
 # ci-local.sh runs it before the script tests, so the nightly's build dir cannot keep an older revision of a patch.
 REFRESH="$ROOT/scripts/refresh-juce-patches.sh"
