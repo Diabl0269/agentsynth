@@ -22,33 +22,33 @@ steps:
   - click: {id: "Show Audio 3 automation (1 lane)"}
   - wait: {}
   - screenshot: {name: before}
-  - key: {keys: alt+down, target: LFO 2 mod lane on Ratio}
+  - key: {keys: alt+down, target: LFO 2 to Compressor 1 Ratio}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Attack", showing: true, hasFocus: true, within_ms: 2000}
-  - expect: {id: LFO 2 mod lane on Ratio, exists: false}
+  - expect: {id: "LFO 2 to Compressor 1 Attack", showing: true, hasFocus: true, within_ms: 2000}
+  - expect: {id: LFO 2 to Compressor 1 Ratio, exists: false}
   - screenshot: {name: on-attack}
   - key: {keys: alt+down}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", showing: true, hasFocus: true, within_ms: 2000}
-  - expect: {id: "LFO 2 mod lane on Attack", exists: false}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 370, w: 240, h: 54}, within_ms: 2000}
+  - expect: {id: "LFO 2 to Compressor 2 Threshold, from Audio 1", showing: true, hasFocus: true, within_ms: 2000}
+  - expect: {id: "LFO 2 to Compressor 1 Attack", exists: false}
+  - expect: {id: "LFO 2 to Compressor 2 Threshold, from Audio 1", bounds: {x: 200, y: 370, w: 240, h: 56}, within_ms: 2000}
   - screenshot: {name: on-audio-2}
   - key: {keys: alt+down}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 466, w: 240, h: 54}, within_ms: 2000}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", hasFocus: true}
+  - expect: {id: "LFO 2 to Compressor 3 Threshold, from Audio 1", bounds: {x: 200, y: 466, w: 240, h: 56}, within_ms: 2000}
+  - expect: {id: "LFO 2 to Compressor 3 Threshold, from Audio 1", hasFocus: true}
   - screenshot: {name: on-audio-3}
   - key: {keys: alt+down}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 466, w: 240, h: 54}}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", hasFocus: true}
+  - expect: {id: "LFO 2 to Compressor 3 Threshold, from Audio 1", bounds: {x: 200, y: 466, w: 240, h: 56}}
+  - expect: {id: "LFO 2 to Compressor 3 Threshold, from Audio 1", hasFocus: true}
   - screenshot: {name: last-lane-stays}
   - key: {keys: alt+up}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 370, w: 240, h: 54}, within_ms: 2000}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", hasFocus: true}
+  - expect: {id: "LFO 2 to Compressor 2 Threshold, from Audio 1", bounds: {x: 200, y: 370, w: 240, h: 56}, within_ms: 2000}
+  - expect: {id: "LFO 2 to Compressor 2 Threshold, from Audio 1", hasFocus: true}
   - screenshot: {name: back-up}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: "LFO 2 mod lane on Threshold, from Audio 1", bounds: {x: 200, y: 466, w: 240, h: 54}, within_ms: 2000}
+  - expect: {id: "LFO 2 to Compressor 3 Threshold, from Audio 1", bounds: {x: 200, y: 466, w: 240, h: 56}, within_ms: 2000}
   - screenshot: {name: undo}

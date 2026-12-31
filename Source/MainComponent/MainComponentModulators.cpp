@@ -14,6 +14,7 @@
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModDot/ModSourceCatalog.h"
 #include "UI/Graph/ModMatrixEndpoints.h"
+#include "UI/Graph/ModulationNameParts.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ParameterHand.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
@@ -86,7 +87,7 @@ juce::String placeOutsideMacro(const synth::MacroSet& macros, const synth::Macro
     return at != nullptr ? at->name : juce::String("the main canvas");
 }
 
-// "<module title> <parameter>" for a routing's real destination ("Pad oscillator detune").
+// "<module title> . <parameter>" (a middle dot) for a routing's real destination.
 juce::String destinationName(juce::AudioProcessorGraph& graph, const synth::ui::RoutingEndpoint& dest) {
     auto* node = graph.getNodeForId(dest.node);
     if (node == nullptr)
@@ -95,7 +96,7 @@ juce::String destinationName(juce::AudioProcessorGraph& graph, const synth::ui::
     if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor()))
         for (const auto& t : module->getModulationTargets())
             if (t.channelIndex == dest.channel && t.name.isNotEmpty())
-                return title + " " + t.name;
+                return synth::modJoin(title, synth::modTargetName(*module, t));
     return title;
 }
 // What the lane's "Change source..." can re-point a routing at: an LFO or an envelope, decided by the shared source
@@ -146,6 +147,33 @@ std::optional<AudioEngine::ModulationRouting> findAttenuverterRouting(AudioEngin
     return std::nullopt;
 }
 } // namespace
+
+juce::StringArray MainComponent::getAmountLaneName(const juce::String& attenuverterUuid) {
+    auto& graph = audioEngine.getGraph();
+    for (const auto& r : audioEngine.getModulationRoutings()) {
+        if (r.kind != AudioEngine::RoutingKind::AttenuverterChain ||
+            uuidOf(graph.getNodeForId(r.attenuverterNodeID)) != attenuverterUuid)
+            continue;
+        const synth::ui::ConnectionIndex cables(graph);
+        const auto real = resolveThroughPorts(cables, PortNodes(graph, graphEditor.getMacros()), r);
+        auto* source = graph.getNodeForId(real.source.node);
+        auto* target = graph.getNodeForId(real.dest.node);
+        // A deleted module leaves its side empty: no source name, or no target module.
+        const bool hasSource = r.hasSource && source != nullptr;
+        const auto from = hasSource ? synth::moduleTitle(*source) : juce::String();
+        const auto output =
+            hasSource ? synth::modOutputName(source->getProcessor(), real.source.channel) : juce::String();
+        if (!r.hasDest || target == nullptr)
+            return {from, output, juce::String(), "Missing module"};
+        juce::String parameter;
+        if (auto* module = dynamic_cast<ModuleBase*>(target->getProcessor()))
+            for (const auto& t : module->getModulationTargets())
+                if (t.channelIndex == real.dest.channel && t.name.isNotEmpty())
+                    parameter = synth::modTargetName(*module, t);
+        return {from, output, synth::moduleTitle(*target), parameter};
+    }
+    return {};
+}
 
 // Every routing whose destination is the lane's node and whose destination channel is the parameter's
 // CV channel, however it got there (the lane menu or a cable patched by hand). Only ModCV routings
@@ -201,6 +229,8 @@ MainComponent::getModulatorsForLanes(const std::vector<std::pair<juce::String, j
             synth::ui::ModulatorInfo info;
             info.sourceUuid = uuidOf(source);
             info.sourceTitle = synth::moduleTitle(*source);
+            info.sourceOutput = synth::modOutputName(source->getProcessor(), real.source.channel);
+            info.targetTitle = synth::moduleTitle(*target);
             info.sourcePlace = placeOutsideMacro(graphEditor.getMacros(), owners, info.sourceUuid, nodeUuid);
             info.sourceChannel = real.source.channel;
             info.isLfo = dynamic_cast<LFOModule*>(source->getProcessor()) != nullptr;

@@ -5,7 +5,7 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModMatrixEndpoints.h"
-#include "UI/MidiRemote/NodeParamMenu.h"
+#include "UI/Graph/ModulationNameParts.h"
 
 namespace synth::ui {
 
@@ -54,8 +54,11 @@ std::vector<KnobModChain> knobModChains(GraphEditor& editor, bool fresh) {
             }
         source.sourceNodeId = real.source.node;
         source.sourceChannel = real.source.channel;
-        if (auto* node = graph.getNodeForId(source.sourceNodeId))
-            source.sourceName = synth::moduleTitle(*node);
+        if (auto* node = graph.getNodeForId(source.sourceNodeId)) {
+            source.moduleTitle = synth::moduleTitle(*node);
+            source.output = synth::modOutputName(node->getProcessor(), source.sourceChannel);
+            source.sourceName = synth::modJoin(source.moduleTitle, source.output);
+        }
         out.push_back(std::move(chain));
     }
     return out;
@@ -100,8 +103,8 @@ KnobModTarget knobModTarget(GraphEditor& editor, juce::AudioProcessorGraph::Node
         if (target.channelIndex != destChannel)
             continue;
         if (const auto* param = module->parameterForModTarget(target))
-            return {param->paramID, midilearn::paramMenuName(module, *param)};
-        return {target.paramId, target.name};
+            return {param->paramID, synth::modParameterName(module, *param), synth::moduleTitle(*node)};
+        return {target.paramId, target.name, synth::moduleTitle(*node)};
     }
     return {};
 }

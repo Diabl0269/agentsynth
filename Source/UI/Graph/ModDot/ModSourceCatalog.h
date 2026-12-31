@@ -31,15 +31,15 @@ struct ModSourceItem {
     juce::AudioProcessorGraph::NodeID node;
     int channel = 0;          // the raw output channel a routing reads
     juce::String moduleTitle; // the card's title (a rename shows)
-    juce::String outputLabel; // the jack's name; empty when the module offers a single entry
+    juce::String outputLabel; // the output part of the name (synth::modOutputName); empty when the module is its own
     ModulationCategory category = ModulationCategory::Other;
     ModSourceGroup group = ModSourceGroup::Other;
     juce::String aliases; // other names the module goes by ("env" for an ADSR); searched, never shown
 
     /** The Mod Matrix's combo id for this source: node id and channel packed together. */
     int itemId() const noexcept { return (int)((node.uid << 8) | (juce::uint32)channel); }
-    /** "LFO 1", or "Envelope 1 - Env" for a module with several outputs. */
-    juce::String label() const { return outputLabel.isEmpty() ? moduleTitle : moduleTitle + " - " + outputLabel; }
+    /** "LFO 1", or "Sequencer 1 . Mod" (a middle dot) for a module whose output is named. */
+    juce::String label() const;
     /** What a search matches: the label plus the aliases. */
     juce::String searchText() const { return aliases.isEmpty() ? label() : label() + " " + aliases; }
 };

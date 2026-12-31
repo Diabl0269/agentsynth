@@ -6,6 +6,7 @@
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/LaneValueReadout.h"
+#include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlChip.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlStrip.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneMarkerIcon.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneNameButton.h"
@@ -70,6 +71,8 @@ public:
 
     /** Re-reads names, colour and record mode. A no-op once the lane is gone. */
     void refreshFromDoc();
+    /** Re-reads the lane's names, which come from the graph and can change with no edit to the doc. */
+    void refreshNames();
     /** Re-evaluates the value readout at `beat`; repaints only when the text changed. */
     void setReadoutBeat(double beat);
     /** The stripe's undo glide: drawn colour, running state and (tests) the clock. */
@@ -78,6 +81,11 @@ public:
     juce::Colour getDrawnColour() const;
     /** The colour the row rests in, whatever a glide is drawing. */
     juce::Colour getRestingColour() const { return trackColour_; }
+    /** The module's name as the header's second line shows it. */
+    juce::String getModuleNameText() const { return moduleName_; }
+    /** The buttons a lane whose target is gone offers: choose a new control, delete. Null otherwise. */
+    LaneControlChip* getChooseControlButton() const noexcept { return chooseChip_.get(); }
+    LaneControlChip* getDeleteLaneButton() const noexcept { return deleteChip_.get(); }
     /** The value text at the playhead, whatever the slot is showing. */
     juce::String getValueText() const { return valueText_; }
     /** The selected point's value text in the accent colour, or an empty optional for the playhead
@@ -190,6 +198,7 @@ private:
     void showHandAmount();
     juce::String handWords() const;
     juce::String spokenDescription() const;
+    void applyTargetGone(bool gone, bool canChoose);
 
     synth::TimelineDoc& doc_;
     synth::LaneId laneId_;
@@ -198,6 +207,8 @@ private:
 
     juce::String parameterName_;
     juce::String moduleName_;
+    bool targetGone_ = false;
+    std::unique_ptr<LaneControlChip> chooseChip_, deleteChip_;
     juce::String valueText_;
     juce::String sharedWith_;
     juce::Rectangle<int> sharedArea_;

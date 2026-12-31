@@ -506,7 +506,6 @@ private:
     void installHostedPluginObservers();
     void removeUnresolvedHostedModCables(juce::AudioProcessorGraph::NodeID node, const juce::StringArray& paramIds);
     void commitMidiRecording();
-
     // ---- Audio recording ----
     using AudioTake = synth::maincomponent::AudioTake;
     juce::AudioProcessorGraph::Node* ensureMasterRecordTap();
@@ -516,7 +515,6 @@ private:
     bool startAudioTakes(std::vector<AudioTake>& takes, double punchInBeat, double sampleRate, double bpm);
     void commitAudioRecording();
     void updateLiveRecordingStrips(double currentBeat);
-
     /** RAII suspension of automation capture for the duration of a programmatic rewrite. */
     struct ProgrammaticApplyScope {
         explicit ProgrammaticApplyScope(MainComponent& owner)
@@ -529,6 +527,8 @@ private:
     std::vector<BindingOption> getAvailableTrackInNodes(synth::TrackId forTrack) override;
     juce::String getNodeDisplayName(const juce::String& uuid) override;
     juce::String getParameterDisplayName(const juce::String& uuid, const juce::String& paramId) override;
+    juce::StringArray getAmountLaneName(const juce::String& attenuverterUuid) override;
+    bool isLaneControlGone(const juce::String& uuid, const juce::String& paramId) override;
     juce::String getParameterValueText(const juce::String& uuid, const juce::String& paramId, double value) override;
     std::optional<double> getParameterValueFromText(const juce::String& uuid, const juce::String& paramId,
                                                     const juce::String& text) override;

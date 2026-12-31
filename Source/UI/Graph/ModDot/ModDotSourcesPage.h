@@ -31,6 +31,7 @@ public:
     static constexpr int kSplitRowHeight = 32;
     static constexpr int kHeadingHeight = 26; // a group's heading (useAsGroup)
     static constexpr double kGrowMs = 160.0;  // a source the user adds
+    static constexpr int kEmptyHeight = 28;   // the "nothing moves this" line, when the last source is gone
 
     ModDotSourcesPage(GraphEditor& editor, ModDotController& controller, juce::AudioProcessorGraph::NodeID card,
                       int destChannel, KnobModTarget target);
@@ -69,6 +70,7 @@ public:
     SplitButton& splitButton() noexcept { return split_; }
     juce::Button& addButton() noexcept { return split_.leftHalf(); }
     juce::String titleText() const;
+    float emptyTextAlpha() const noexcept { return emptyAlpha_; } // 1 once no source is listed
     juce::Button& disconnectAllButton() noexcept;
     bool isDisconnectAllShown() const noexcept { return disconnectFade_.to > 0.0f; }
     bool isAnimating() const noexcept { return anim_.isRunning(); }
@@ -125,6 +127,7 @@ private:
     Fade disconnectFade_;
     juce::VBlankAnimatorUpdater updater_;
     AnimationDriver anim_;
+    float emptyAlpha_ = 0.0f;
     int dividerY_ = 0;
     bool removeHighlighted_ = false;
     synth::ui::ExitEnterTimeline timeline_;

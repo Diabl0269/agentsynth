@@ -31,7 +31,7 @@ steps:
   - wait: {settleMs: 600}
   - expect: {count: {prefix: "card:LFO", equals: 2}, within_ms: 2000}
   - screenshot: {name: after-create}
-  - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", nameFits: true, within_ms: 2000}
+  - expect: {id: "LFO 2 to Filter Cutoff > modulatorRowState", nameFits: true, within_ms: 2000}
   # Undo removes the row, redo brings it back: the name is whole again at once.
   - key: {keys: cmd+z}
   - expect: {count: {prefix: "card:LFO", equals: 1}, within_ms: 2000}
@@ -40,5 +40,5 @@ steps:
   - key: {keys: cmd+shift+z}
   - expect: {count: {prefix: "card:LFO", equals: 2}, within_ms: 2000}
   - wait: {settleMs: 600}
-  - expect: {id: "LFO 2 mod lane on Cutoff > modulatorRowState", nameFits: true, within_ms: 2000}
+  - expect: {id: "LFO 2 to Filter Cutoff > modulatorRowState", nameFits: true, within_ms: 2000}
   - screenshot: {name: after-redo}

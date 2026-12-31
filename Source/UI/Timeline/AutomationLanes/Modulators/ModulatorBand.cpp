@@ -2,6 +2,7 @@
 // accessible value, its picture, and the knob gestures (drag, Up/Down, double-click) while no amount lane
 // exists. The proxy doc behind the curve editor lives in ModulatorBandEdits.cpp.
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorBand.h"
+#include "AudioEngine/ModulationName.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 
@@ -230,19 +231,19 @@ void ModulatorBand::updateClickRouting() {
 void ModulatorBand::applyNames() {
     if (!isEditable())
         return;
-    setTitle(parameterName_ + " " + info_.sourceTitle + " amount");
+    const synth::ModulationName name{info_.sourceTitle, info_.sourceOutput, info_.targetTitle, parameterName_};
+    setTitle(name.spoken() + " amount");
     setDescription(amountText(readout_));
 }
 
 juce::String ModulatorBand::getTooltip() {
     if (!isEditable())
         return {};
-    const auto who = info_.sourceTitle;
+    const synth::ModulationName name{info_.sourceTitle, info_.sourceOutput, info_.targetTitle, parameterName_};
     if (amountLane() != nullptr)
-        return "Draw to change how much " + who + " moves " + parameterName_ +
-               " over time; erase every point to go back to one amount";
-    return "Drag to set how much " + who + " moves " + parameterName_ +
-           "; draw to change it over time. Up/Down nudges it (Shift: by 10%)";
+        return "Draw to change how much " + name.sentence() + " over time; erase every point to go back to one amount";
+    return "Drag to set how much " + name.sentence() +
+           "; draw to change it over time. Up/Down nudges it (Shift: fine steps)";
 }
 
 std::unique_ptr<juce::AccessibilityHandler> ModulatorBand::createAccessibilityHandler() {
@@ -363,7 +364,7 @@ bool ModulatorBand::keyPressed(const juce::KeyPress& key) {
     const int code = key.getKeyCode();
     if (code != juce::KeyPress::upKey && code != juce::KeyPress::downKey)
         return false;
-    const double step = key.getModifiers().isShiftDown() ? kLargeNudgeStep : kNudgeStep;
+    const double step = key.getModifiers().isShiftDown() ? kFineNudgeStep : kNudgeStep;
     setKnobAmount(knobAmount() + (code == juce::KeyPress::upKey ? step : -step));
     return true;
 }

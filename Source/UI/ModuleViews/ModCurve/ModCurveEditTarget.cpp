@@ -9,6 +9,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/KnobModSources.h"
 #include "UI/Graph/ModMatrixEndpoints.h"
+#include "UI/Graph/ModulationNameParts.h"
 #include <algorithm>
 #include <vector>
 
@@ -147,7 +148,11 @@ juce::String ModCurveEditTarget::sourceName() const {
         return editor_->getMacroController().nodeIsMacroPort(id);
     };
     const auto end = realEndpointBehindPorts(editor_->getAudioEngine().getGraph(), atten_, true, isPort);
-    return end.valid() ? nodeName(*editor_, end.node) : juce::String();
+    if (!end.valid())
+        return {};
+    auto* node = editor_->getAudioEngine().getGraph().getNodeForId(end.node);
+    const auto output = node != nullptr ? synth::modOutputName(node->getProcessor(), end.channel) : juce::String();
+    return synth::modJoin(nodeName(*editor_, end.node), output);
 }
 
 juce::String ModCurveEditTarget::destinationName() const {
@@ -161,7 +166,7 @@ juce::String ModCurveEditTarget::destinationName() const {
         return {};
     const auto param = knobModTarget(*editor_, end.node, end.channel).paramName;
     const auto card = nodeName(*editor_, end.node);
-    return param.isNotEmpty() ? card + " " + param : card;
+    return synth::modJoin(card, param);
 }
 
 juce::String ModCurveEditTarget::title() const {
@@ -171,7 +176,7 @@ juce::String ModCurveEditTarget::title() const {
     }
     const auto from = sourceName();
     const auto to = destinationName();
-    return "Curve: " + (from.isNotEmpty() ? from : juce::String("source")) + " to " +
+    return "Curve: " + (from.isNotEmpty() ? from : juce::String("source")) + synth::modArrow() +
            (to.isNotEmpty() ? to : juce::String("destination"));
 }
 

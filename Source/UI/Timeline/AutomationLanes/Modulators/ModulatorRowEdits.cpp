@@ -1,6 +1,7 @@
 // Concern: the modulator row's edits -- every control writes its parameter through the host's undoable
 // parameter path -- the live-value refresh that keeps the controls in step with the canvas card, and the
 // "..." menu (Show on canvas, Change source..., Remove modulator).
+#include "AudioEngine/ModulationName.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/RowTabWalk.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h"
@@ -75,7 +76,7 @@ void ModulatorRow::openFormulaBox() {
         formulaBox_ = std::make_unique<FormulaPopover>();
     FormulaSetup setup;
     setup.target = FormulaTarget::Lfo;
-    setup.place = info_.sourceTitle;
+    setup.place = getName().source();
     setup.sketch = curves->getShape(info_.sourceUuid);
     setup.onUse = [curves, uuid = info_.sourceUuid](const wavetable::TableSketch& sketch) {
         curves->setShape(uuid, sketch.shape().getWave());
@@ -190,7 +191,8 @@ void ModulatorRow::openChangeSourcePicker() {
         else
             host->changeModulatorSource(info, pick.lfoUuid, pick.sourceChannel);
     });
-    picker->setAccessibleNames("Change source of " + info.sourceTitle + " on " + name, "Search modulators for " + name);
+    picker->setAccessibleNames("Change source of " + getName().source() + " on " + getName().target(),
+                               "Search modulators for " + name);
     picker->setSearchPlaceholder("Search or create a source");
     if (auto& hook = test_hooks::changeSourcePickerHookForTest()) {
         hook(std::move(picker));
