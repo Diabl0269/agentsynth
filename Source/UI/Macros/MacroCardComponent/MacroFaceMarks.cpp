@@ -2,7 +2,6 @@
 // modulation rings (UI/Graph/ModuleComponent/ModRingPaint.h), MIDI badges, the armed outline and automated markers
 // (UI/MidiRemote/MidiLearnableRegistry.h). The card has no picture cache, so its rings are drawn in its paint and a
 // ring step repaints only the ring's own box. docs/layout/macro-cards.md#a-folded-macro-with-a-face.
-#include "AudioEngine/AudioEngine.h"
 #include "MacroCardComponent.h"
 #include "MacroFaceBodyHost.h"
 #include "Modules/ModuleBase.h"
@@ -10,6 +9,7 @@
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModRingPaint.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Graph/Snapshots/SnapshotRingMotion.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -19,7 +19,7 @@ namespace synth {
 namespace {
 
 ModuleBase* moduleAt(GraphEditor& editor, juce::AudioProcessorGraph::NodeID id) {
-    auto* node = editor.getAudioEngine().getGraph().getNodeForId(id);
+    auto* node = ui::SnapshotPanels::graphOf(editor).getNodeForId(id);
     return node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
 }
 
