@@ -44,9 +44,8 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
     };
     const auto anchorX = [&](double beat) { return (float)TimelineViewState::pixelOf(viewState_.beatToX(beat)); };
     const auto& tracks = doc_->getTracks();
-    const bool anyLeaving = std::any_of(clipPlaces_.begin(), clipPlaces_.end(), [&](const auto& kv) {
-        return now.find(kv.first) == now.end() && change.covers(kv.second.start);
-    });
+    const bool anyLeaving = std::any_of(clipPlaces_.begin(), clipPlaces_.end(),
+                                        [&](const auto& kv) { return now.find(kv.first) == now.end(); });
     const double glideMs = anyLeaving                      ? ClipLaneEnterExit::kExitMs
                            : enterExit_->rowsMovingByKey() ? ReorderDragAnimator::kSettleMs
                                                            : KeyedRectTween::kMs;
@@ -106,10 +105,13 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
     std::vector<ClipLaneEnterExit::Ghost> leaving;
     std::vector<ClipPlace> leftFrom;
     for (const auto& [id, place] : clipPlaces_) {
-        if (now.find(id) != now.end() || !change.covers(place.start) ||
-            std::find(landed.begin(), landed.end(), place) != landed.end())
+        if (now.find(id) != now.end() || std::find(landed.begin(), landed.end(), place) != landed.end())
             continue;
         const auto* ghost = enterExit_->remembered(id);
+        // Outside the bars a repeat stamp rewrote, what left is what the user removed or glued.
+        if (ghost != nullptr && !change.covers(place.start) &&
+            spaceWasTaken(ghost->home, place.start, place.length, now))
+            continue;
         if (ghost == nullptr || layout.rowHeight(rowRefOf(*doc_, ghost->home)) <= 0)
             continue;
         leaving.push_back(*ghost);
@@ -152,8 +154,58 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
                                      : scaledTowardOrigin(to, from, MotionOrigin::Centre, to.getCentreX()),
                                  to, true, glideMs);
         }
-    if ((int)leaving.size() <= ClipLaneEnterExit::kMaxEnterExit)
-        enterExit_->startExits(std::move(leaving));
+    enterExit_->startExits(std::move(leaving));
+}
+
+bool TimelineClipLaneArea::spaceWasTaken(synth::ClipRow home, double start, double length,
+                                         const std::map<std::int64_t, ClipPlace>& now) const {
+    constexpr double kEps = 1.0e-6;
+    const auto row = rowRefOf(*doc_, home);
+    return std::any_of(now.begin(), now.end(), [&](const auto& kv) {
+        const auto& place = kv.second;
+        if (!(place.row == row) || place.start >= start + length - kEps || place.start + place.length <= start + kEps)
+            return false;
+        const auto was = clipPlaces_.find(kv.first);
+        return was == clipPlaces_.end() || place.length > was->second.length + kEps;
+    });
+}
+
+// A delete, a cut, an erase, a range delete: whichever path removed it, a clip that is gone from the document shrinks
+// into its own middle where it rested, and a clip that slid to close the gap glides over the same time. Not shown: a
+// removed track's or lane's clips (they go with the row), a clip on a shut lane or folder, and one whose place a glue,
+// a recording or a rewrite has filled. A split or a trim keeps its ids, so nothing leaves.
+void TimelineClipLaneArea::exitRemovedClips(const std::map<std::int64_t, ClipPlace>& now) {
+    enterExit_->dropCovered([&](const ClipLaneEnterExit::Ghost& g) {
+        return spaceWasTaken(g.home, g.clip.startBeat, g.clip.lengthBeats, now);
+    });
+    const auto layout = getRowLayout();
+    std::vector<ClipLaneEnterExit::Ghost> leaving;
+    for (const auto& [id, place] : clipPlaces_) {
+        const auto* was = now.find(id) == now.end() ? enterExit_->remembered(id) : nullptr;
+        if (was == nullptr || spaceWasTaken(was->home, place.start, place.length, now))
+            continue;
+        const auto row = rowRefOf(*doc_, was->home);
+        if (!row.isValid() || layout.rowHeight(row) <= 0)
+            continue;
+        leaving.push_back(*was);
+        leaving.back().row = row;
+        leaving.back().rect = computeClipRect(viewState_, layout, row, place.start, place.length);
+        leaving.back().from = enterExit_->leavingScale(id);
+        leaving.back().toward = enterExit_->growOrigin(id);
+    }
+    if (leaving.empty())
+        return;
+    for (const auto& [id, place] : now) {
+        const auto was = clipPlaces_.find(id);
+        if (was == clipPlaces_.end() || was->second.start == place.start || was->second.length != place.length ||
+            !(was->second.row == place.row))
+            continue;
+        const auto from = computeClipRect(viewState_, layout, was->second.row, was->second.start, was->second.length);
+        const auto to = computeClipRect(viewState_, layout, place.row, place.start, place.length).toFloat();
+        noteGlide_[id] = synth::ClipNoteGlide::Shift;
+        clipGlide_->retarget(id, clipGlide_->drawnAt(id, from.toFloat()), to, true, ClipLaneEnterExit::kExitMs);
+    }
+    enterExit_->startExits(std::move(leaving));
 }
 
 // A folder row has no clips, so its preview glides under a key no clip has: the track's id, negative.
@@ -174,13 +226,13 @@ void TimelineClipLaneArea::glideFolderPreviews(const ClipRowShift& rows, double 
 // Motion) where they rested at the last sync. Nothing is drawn once the exit has landed.
 void TimelineClipLaneArea::paintClipGhosts(juce::Graphics& g, const TimelineRowLayout& layout) {
     const auto& ghosts = enterExit_->ghosts();
-    const float alpha = enterExit_->alpha();
-    if (ghosts.empty() || doc_ == nullptr || alpha <= 0.01f)
+    if (ghosts.empty() || doc_ == nullptr)
         return;
     for (const auto& ghost : ghosts) {
+        const float alpha = enterExit_->alphaOf(ghost);
         const auto row = clipRowAt(*doc_, ghost.row);
         const float scale = enterExit_->scaleOf(ghost);
-        if (!row || scale <= 0.01f)
+        if (!row || scale <= 0.01f || alpha <= 0.01f)
             continue;
         const auto rest = ghost.rect.toFloat();
         const auto drawn = ghost.toward ? scaledTowardRect(rest, scale, *ghost.toward)

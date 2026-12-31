@@ -782,6 +782,11 @@ private:
     void glideChangedClips(const ClipLaneChange& change, const std::map<std::int64_t, ClipPlace>& now,
                            const NoteStartsById& noteStartsNow);
     void glideFolderPreviews(const ClipRowShift& rows, double glideMs);
+    // Clips gone from the doc by an edit that animates nothing else: they shrink away (SectionGlide.cpp).
+    void exitRemovedClips(const std::map<std::int64_t, ClipPlace>& now);
+    // True when a clip that is new or longer now lies over these beats of `home`'s row: nothing was left empty.
+    bool spaceWasTaken(synth::ClipRow home, double start, double length,
+                       const std::map<std::int64_t, ClipPlace>& now) const;
     // The notes' relative starts at the same sync, and how a restore's glide moves each clip's notes (ClipNoteGlide).
     std::map<std::int64_t, std::vector<synth::ClipNoteStart>> clipNoteStarts_;
     std::map<std::int64_t, synth::ClipNoteGlide> noteGlide_;

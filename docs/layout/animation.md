@@ -243,7 +243,7 @@ the math (`Layout/PointEditing/LineMorph.h`) is shared with the lanes ([automati
 Deleting a canvas card shrinks it away and Cmd+Z grows it back. The model change (delete, undo, redo) is still
 instant and one undo step; the animation is a paint-only layer in `CardGlideAnimator` (`CardGlideAnimatorGhosts.cpp`),
 drawn by the same overlay as the glide. `Source/UI/Layout/ExitEnterTimeline.h` is the shared, pure phase timeline for
-every surface that animates a delete: Piano-roll notes grow and shrink on undo and redo only ([piano roll](../timeline/piano-roll.md)).
+every surface that animates a delete: Piano-roll notes grow and shrink on undo and redo only ([piano roll](../timeline/piano-roll.md)). Timeline clips: [clips that are removed](undo-glide.md#clips-that-are-removed).
 
 - **Delete:** exit (the item shrinks toward its centre, 180 ms) THEN gap (the cards that moved close up, 200 ms).
 - **Cmd+Z / redo:** gap (neighbours make room, 200 ms) THEN grow (the item grows back from its centre, 180 ms) THEN a

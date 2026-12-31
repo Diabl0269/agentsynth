@@ -1,0 +1,42 @@
+# Feature: deleting a timeline clip shrinks it away instead of popping it off, and undo grows it back.
+#
+# What a user does: opens a project with a MIDI clip, shows the timeline (Cmd+J) and clicks the clip.
+#   1. Presses Delete: the clip shrinks into its middle. Cmd+Z grows it back.
+#   2. Right-clicks it and picks Delete: the same motion.
+#   3. Duplicates it (Cmd+D), Cmd+clicks the first so both are selected and presses Delete: both shrink away together.
+record: true
+motion: true
+save_project: clip-delete-motion
+steps:
+  - copyFixture: {name: fro830-test.agsproj}
+  - openProject: {path: "${SCRATCH}/fro830-test.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineClipLaneArea, x: 40, y: 28}
+  - wait: {}
+  - glide: {name: delete-key, frames: 14, do: {key: {keys: delete}}}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipPitches: ""}
+  - mark: {check: 1, name: delete-key-shrinks-the-clip}
+  - glide: {name: undo-grows-it-back, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  - mark: {check: 2, name: undo-grows-it-back}
+  - click: {id: timelineClipLaneArea, x: 40, y: 28, button: right}
+  - wait: {settleMs: 500}
+  - hover: {id: "menu > Delete"}
+  - glide: {name: menu-delete, frames: 14, do: {key: {keys: return}}}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipPitches: ""}
+  - mark: {check: 3, name: context-menu-delete-shrinks-the-clip}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 40, y: 28}
+  - key: {keys: cmd+d, instant: "set-up: a second clip to delete with the first"}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 40, y: 28, mods: cmd}
+  - wait: {}
+  - glide: {name: delete-both, frames: 14, do: {key: {keys: delete}}}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipPitches: ""}
+  - mark: {check: 4, name: two-clips-shrink-together}

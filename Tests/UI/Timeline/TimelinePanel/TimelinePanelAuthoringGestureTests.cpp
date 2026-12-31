@@ -2,7 +2,10 @@
 //
 // Authoring gestures reaching the panel: a double-click on empty MIDI lane space creates a
 // clip and opens the piano roll on it; panel-scoped keys (J snap toggle, L loop toggle, P loop
-// the selection) and the ruler's piano-roll mapping override.
+// the selection) and the ruler's piano-roll mapping override; and removing clips: a clip removed by any editing path
+// shrinks away instead of popping out, and an undo grows it back (docs/layout/animation.md "Delete and undo
+// animation"). Every delete path runs on a MIDI and an audio clip, and what must not leave a picture behind (a glue, a
+// split, a trim, a removed track, a load) is here too.
 
 #include "AI/AIProvider.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -11,14 +14,20 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "TimelinePanelTestEvents.h"
 #include "Transport/TransportService.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
+#include "UI/Timeline/EditTool.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
+#include <set>
 
 // ============================================================================
 // 6. Authoring gestures reaching the panel. The lane-area half of the gesture (snapping, length,
@@ -273,4 +282,300 @@ TEST(TimelinePanelComponentTest, PianoRollOpenTracksTheScalePanelWidthInTheRuler
     ASSERT_FALSE(roll.getScaleAssistPanel().isVisible());
     EXPECT_EQ(panel.getRuler().getMappingOverrideOffsetForTest(), synth::ui::PianoRollComponent::kKeysColumnWidth)
         << "closing the panel must restore the narrower offset";
+}
+
+// ============================================================================
+// Removing clips: the picture each delete path leaves behind.
+// ============================================================================
+using synth::ClipId;
+using synth::TimelineDoc;
+using synth::TrackId;
+using synth::TrackKind;
+using synth::ui::AnimationMode;
+using synth::ui::TimelineClipLaneArea;
+
+namespace {
+
+constexpr double kSpb = 0.5;
+
+struct ModeGuard {
+    explicit ModeGuard(AnimationMode mode) { synth::ui::setAnimationMode(mode); }
+    ~ModeGuard() { synth::ui::setAnimationMode(AnimationMode::followSystem); }
+};
+
+// One track with a clip over [0,4) and one over [8,12).
+struct DeleteRig {
+    TimelineDoc doc;
+    AppUndoManager undo;
+    std::unique_ptr<synth::ui::TimelinePanelComponent> panel;
+    TrackId track;
+    ClipId first, second;
+
+    explicit DeleteRig(bool audio = false) {
+        track = doc.addTrack(audio ? TrackKind::Audio : TrackKind::Midi, "A");
+        first = addClip(0.0, audio);
+        second = addClip(8.0, audio);
+        panel = std::make_unique<synth::ui::TimelinePanelComponent>();
+        panel->setSize(1400, 500);
+        panel->setUndoManager(&undo);
+        panel->setTimelineDoc(&doc);
+        lane().refreshFromDoc();
+        lane().getClipGlideForTest().forceAnimateForTest(true);
+        exits().forceAnimateForTest(true);
+    }
+    ~DeleteRig() {
+        panel.reset();
+        undo.clearUndoHistory();
+    }
+    ClipId addClip(double start, bool audio = false) {
+        const auto id = doc.addClip(track, start, 4.0, "clip");
+        if (audio)
+            EXPECT_TRUE(doc.setClipAsset(id, "Audio/take.wav", 0.0));
+        return id;
+    }
+    TimelineClipLaneArea& lane() { return panel->getClipLaneArea(); }
+    synth::ui::ClipLaneEnterExit& exits() { return lane().getEnterExitForTest(); }
+    std::set<std::int64_t> ghostIds() {
+        std::set<std::int64_t> ids;
+        for (const auto& ghost : exits().ghosts())
+            ids.insert(ghost.clip.id.value);
+        return ids;
+    }
+    void select(std::vector<ClipId> ids) { panel->getClipSelection().setSelection(ids); }
+    juce::Point<float> centre(ClipId id) { return lane().getClipRect(id).getCentre().toFloat(); }
+    void edit(const std::function<void()>& mutation) { undo.recordTimelineChange(doc, mutation); }
+};
+
+enum class Path { DeleteKey, Backspace, PanelKey, ContextMenu, EraseTool, Cut, Range, RangeCloseGap, ClearBars };
+
+void removeFirst(DeleteRig& r, Path path) {
+    const juce::KeyPress del(juce::KeyPress::deleteKey);
+    switch (path) {
+    case Path::DeleteKey:
+        r.select({r.first});
+        EXPECT_TRUE(r.lane().keyPressed(del));
+        break;
+    case Path::Backspace:
+        r.select({r.first});
+        EXPECT_TRUE(r.lane().keyPressed(juce::KeyPress(juce::KeyPress::backspaceKey)));
+        break;
+    case Path::PanelKey:
+        r.select({r.first});
+        r.panel->addToDesktop(juce::ComponentPeer::windowIsTemporary);
+        r.panel->setVisible(true);
+        r.panel->grabKeyboardFocus(); // the root forwards Delete only while the keys are on it
+        EXPECT_TRUE(r.panel->keyPressed(del));
+        break;
+    case Path::ContextMenu:
+        r.lane().applyClipContextChoice(r.first, TimelineClipLaneArea::ClipContextChoice::Delete, 0.0);
+        break;
+    case Path::EraseTool: {
+        r.panel->setActiveTool(synth::ui::EditTool::Erase);
+        const auto at = r.centre(r.first);
+        const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+        r.lane().mouseDown(makeClickEvent(r.lane(), at, left));
+        r.lane().mouseUp(makeClickEvent(r.lane(), at, left));
+        break;
+    }
+    case Path::Cut:
+        r.select({r.first});
+        EXPECT_TRUE(r.panel->cutSelectedClips());
+        break;
+    case Path::Range:
+    case Path::RangeCloseGap:
+        r.lane().setRange(r.track, 0.0, r.track, 4.0);
+        EXPECT_TRUE(r.lane().keyPressed(juce::KeyPress(
+            juce::KeyPress::deleteKey,
+            path == Path::RangeCloseGap ? juce::ModifierKeys::shiftModifier : juce::ModifierKeys::noModifiers, 0)));
+        break;
+    case Path::ClearBars: // the assistant's "clear bars": the same range delete, straight on the doc
+        r.edit([&] { r.doc.deleteRange({r.track}, 0.0, 4.0, false, kSpb); });
+        break;
+    }
+}
+
+struct DeletePathCase {
+    Path path;
+    const char* name;
+    bool audio;
+};
+
+class ClipDeletePaths : public ::testing::TestWithParam<DeletePathCase> {};
+
+std::vector<DeletePathCase> deletePathCases() {
+    std::vector<DeletePathCase> cases;
+    const std::pair<Path, const char*> paths[] = {
+        {Path::DeleteKey, "DeleteKey"}, {Path::Backspace, "Backspace"},
+        {Path::PanelKey, "PanelKey"},   {Path::ContextMenu, "Menu"},
+        {Path::EraseTool, "Erase"},     {Path::Cut, "Cut"},
+        {Path::Range, "Range"},         {Path::RangeCloseGap, "RangeCloseGap"},
+        {Path::ClearBars, "ClearBars"}};
+    for (const auto& [path, name] : paths)
+        for (const bool audio : {false, true})
+            cases.push_back({path, name, audio});
+    return cases;
+}
+
+} // namespace
+
+// Regression test for FRO3429: a deleted clip was gone on the next frame; only its undo moved.
+TEST_P(ClipDeletePaths, TheClipShrinksAwayAndUndoGrowsItBack) {
+    ModeGuard full(AnimationMode::full);
+    DeleteRig r(GetParam().audio);
+    const auto resting = r.lane().getClipRect(r.first);
+    ASSERT_FALSE(resting.isEmpty());
+
+    removeFirst(r, GetParam().path);
+
+    ASSERT_EQ(r.doc.getClip(r.first), nullptr);
+    EXPECT_EQ(r.ghostIds(), std::set<std::int64_t>{r.first.value});
+    ASSERT_TRUE(r.exits().isExitingForTest()) << "running on the first frame after the delete";
+    EXPECT_EQ(r.exits().ghosts().front().rect, resting) << "it leaves from where it rested";
+    EXPECT_FLOAT_EQ(r.exits().scale(), 1.0f);
+    r.exits().stepForTest(90.0);
+    EXPECT_GT(r.exits().scale(), 0.0f);
+    EXPECT_LT(r.exits().scale(), 1.0f);
+
+    ASSERT_TRUE(r.undo.undo());
+    ASSERT_NE(r.doc.getClip(r.first), nullptr);
+    EXPECT_TRUE(r.exits().ghosts().empty()) << "an undo mid-exit takes the picture back";
+    EXPECT_FALSE(r.exits().isExitingForTest());
+    EXPECT_TRUE(r.lane().getClipGlideForTest().isAnimating()) << "and the clip grows back";
+    EXPECT_LT(r.lane().getDrawnClipRectForTest(r.first).getWidth(), resting.getWidth());
+}
+
+INSTANTIATE_TEST_SUITE_P(EveryDeletePath, ClipDeletePaths, ::testing::ValuesIn(deletePathCases()),
+                         [](const ::testing::TestParamInfo<DeletePathCase>& info) {
+                             return std::string(info.param.name) + (info.param.audio ? "Audio" : "Midi");
+                         });
+
+TEST(ClipDeleteExit, EveryClipOfAMultiSelectionShrinksAwayByKeyAndByCut) {
+    ModeGuard full(AnimationMode::full);
+    for (const bool cut : {false, true}) {
+        DeleteRig r;
+        r.select({r.first, r.second});
+        if (cut)
+            ASSERT_TRUE(r.panel->cutSelectedClips());
+        else
+            ASSERT_TRUE(r.lane().keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
+        EXPECT_EQ(r.ghostIds(), (std::set<std::int64_t>{r.first.value, r.second.value})) << (cut ? "cut" : "delete");
+    }
+}
+
+TEST(ClipDeleteExit, ASecondDeleteMidExitLetsTheFirstCarryOnFromWhereItIs) {
+    ModeGuard full(AnimationMode::full);
+    DeleteRig r;
+    removeFirst(r, Path::ContextMenu);
+    r.exits().stepForTest(90.0);
+    const float half = r.exits().scale();
+
+    r.lane().applyClipContextChoice(r.second, TimelineClipLaneArea::ClipContextChoice::Delete, 8.0);
+
+    ASSERT_EQ(r.ghostIds(), (std::set<std::int64_t>{r.first.value, r.second.value}));
+    for (const auto& ghost : r.exits().ghosts())
+        EXPECT_FLOAT_EQ(r.exits().scaleOf(ghost), ghost.clip.id == r.first ? half : 1.0f) << "no jump";
+}
+
+TEST(ClipDeleteExit, ClosingTheGapGlidesTheLaterClipIntoTheHoleAsTheDeletedOneShrinks) {
+    ModeGuard full(AnimationMode::full);
+    DeleteRig r;
+    const auto from = r.lane().getClipRect(r.second);
+    removeFirst(r, Path::RangeCloseGap);
+    ASSERT_LT(r.lane().getClipRect(r.second).getX(), from.getX());
+    EXPECT_EQ(r.lane().getDrawnClipRectForTest(r.second), from) << "it starts where it was";
+    EXPECT_EQ(r.ghostIds(), std::set<std::int64_t>{r.first.value});
+}
+
+// The audio clip editor's "delete selection": two splits, then the middle piece is removed, each its own notification.
+TEST(ClipDeleteExit, RemovingThePieceASplitMadeShowsThatPieceAndNotTheSplitsOldPicture) {
+    ModeGuard full(AnimationMode::full);
+    DeleteRig r(true);
+    ClipId middle;
+    r.edit([&] {
+        middle = r.doc.splitClipAtTempo(r.first, 1.0, kSpb).second;
+        r.doc.splitClipAtTempo(middle, 1.0, kSpb);
+        r.doc.removeClip(middle);
+    });
+    EXPECT_EQ(r.ghostIds(), std::set<std::int64_t>{middle.value});
+    EXPECT_FALSE(r.exits().ghosts().front().cover);
+}
+
+TEST(ClipDeleteExit, AGlueASplitATrimARemovedTrackAShutLaneARewriteAndALoadLeaveNoPicture) {
+    ModeGuard full(AnimationMode::full);
+    {
+        DeleteRig r;
+        ASSERT_TRUE(r.doc.joinClips(r.first, r.second));
+        EXPECT_TRUE(r.exits().ghosts().empty()) << "glue: the survivor grew over the clip it took in";
+    }
+    {
+        DeleteRig r;
+        ASSERT_TRUE(r.doc.splitClip(r.first, 2.0).second.isValid());
+        for (const auto& ghost : r.exits().ghosts())
+            EXPECT_TRUE(ghost.cover) << "split: only the old picture fading off its halves";
+    }
+    {
+        DeleteRig r;
+        ASSERT_TRUE(r.doc.resizeClip(r.first, 2.0));
+        EXPECT_TRUE(r.exits().ghosts().empty()) << "trim";
+    }
+    {
+        DeleteRig r;
+        ASSERT_TRUE(r.doc.removeTrack(r.track));
+        EXPECT_TRUE(r.exits().ghosts().empty()) << "the clips go with their row";
+    }
+    {
+        DeleteRig r(true); // only an audio track has take lanes
+        const auto lane = r.doc.addTakeLane(r.track);
+        ASSERT_TRUE(lane.isValid());
+        const auto take = r.doc.addClip(synth::ClipRow{r.track, lane}, 0.0, 4.0, "take");
+        ASSERT_TRUE(r.doc.removeClip(take));
+        EXPECT_TRUE(r.exits().ghosts().empty()) << "a clip nobody could see";
+    }
+    {
+        DeleteRig r; // a recording or a generated part writing over a clip
+        {
+            const TimelineDoc::NotificationBatch oneRefresh(r.doc);
+            r.doc.removeClip(r.first);
+            r.addClip(0.0);
+        }
+        EXPECT_TRUE(r.exits().ghosts().empty()) << "the new clip lies where the old one was";
+    }
+    {
+        DeleteRig r;
+        TimelineDoc other;
+        other.addTrack(TrackKind::Midi, "Other");
+        ASSERT_TRUE(r.doc.fromVar(other.toVar()));
+        EXPECT_TRUE(r.exits().ghosts().empty()) << "a load";
+    }
+}
+
+TEST(ClipDeleteExit, ADeleteInsideARepeatedSectionShrinksAway) {
+    ModeGuard full(AnimationMode::full);
+    DeleteRig r;
+    const auto verse = r.doc.makeSection(0.0, 4.0, "Verse", 0, kSpb);
+    ASSERT_TRUE(r.doc.placeSection(verse, 16.0, synth::SectionDropMode::MakeRoom, kSpb).isValid());
+    r.lane().getClipGlideForTest().stepForTest(600.0);
+    r.exits().stepForTest(600.0);
+
+    r.lane().applyClipContextChoice(r.first, TimelineClipLaneArea::ClipContextChoice::Delete, 0.0);
+
+    ASSERT_EQ(r.doc.getClip(r.first), nullptr);
+    EXPECT_EQ(r.ghostIds().count(r.first.value), 1u);
+}
+
+TEST(ClipDeleteExit, UnderReduceMotionADeletedClipFadesAndWithAnimationsOffItIsSimplyGone) {
+    {
+        ModeGuard reduced(AnimationMode::reduced);
+        DeleteRig r;
+        removeFirst(r, Path::DeleteKey);
+        ASSERT_TRUE(r.exits().isExitingForTest());
+        r.exits().stepForTest(40.0);
+        EXPECT_FLOAT_EQ(r.exits().scale(), 1.0f);
+        EXPECT_LT(r.exits().alpha(), 1.0f);
+    }
+    ModeGuard off(AnimationMode::off);
+    DeleteRig r;
+    removeFirst(r, Path::DeleteKey);
+    EXPECT_FALSE(r.exits().isExitingForTest());
+    EXPECT_TRUE(r.exits().ghosts().empty());
 }
