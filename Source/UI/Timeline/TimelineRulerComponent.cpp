@@ -665,7 +665,7 @@ void TimelineRulerComponent::setHoveredZone(std::optional<Zone> zone) {
 }
 
 void TimelineRulerComponent::postSeekIfChanged(double x) {
-    if (transport_ != nullptr && transport_->isDisplayHeld())
+    if (transport_ != nullptr && transport_->refusesUser())
         return; // a seek would steer the offline render
     // Clamped the same way TransportService::locateBeat clamps, so the dedupe below can't be
     // fooled into re-posting identical seeks while the pointer drags left of beat 0.

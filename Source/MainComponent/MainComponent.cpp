@@ -25,6 +25,7 @@
 #include "UI/Layout/TextFieldKeys.h"
 #include "UI/Mixer/MeterColourStops.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include "UI/Settings/SettingsWindow.h"
 // Generated at CMake CONFIGURE time from local git history — see the root CMakeLists.txt's
@@ -300,6 +301,8 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
 }
 
 MainComponent::~MainComponent() {
+    if (auto* scan = graphEditor.getCardKeyboard().getEqClashScan()) // it borrows the engine
+        scan->cancel();
     synth::ui::asksynthy::setHandler(nullptr);   // the menu items hold the AI panel, which goes with this
     touchedControl_.reset();                     // it listens to the whole desktop and reads the canvas
     nameLinks_.reset();                          // its hooks hold the canvas and the timeline

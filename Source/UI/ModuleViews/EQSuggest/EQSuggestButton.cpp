@@ -117,7 +117,9 @@ void EQSuggestButton::paintButton(juce::Graphics& g, bool highlighted, bool down
     const auto& theme = synth::theme::themeOf(*this);
     const auto& colors = theme.colors;
     const auto ease = ButtonStateEase::update(*this, highlighted, down);
-    const auto box = getLocalBounds().toFloat().reduced(0.5f);
+    const auto whole = getLocalBounds().toFloat();
+    // Lit, the edge is the accent too, so it steps in and leaves the focus ring a band of its own.
+    const auto box = focusSteppedFill(*this, theme, whole.reduced(0.5f), whole, ease.on);
     const float corner = juce::jmin(7.0f, theme.metrics.cornerRadius);
     g.setColour(colors.surfaceHi);
     g.fillRoundedRectangle(box, corner);

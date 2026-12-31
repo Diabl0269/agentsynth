@@ -17,6 +17,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedSnapshotRig.h
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedSnapshotPlaybackTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedSnapshotStorageTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedMacroLoneSnapshotTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedMacroSnapshotTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedSnapshotRestingTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Plugin/Snapshots/HostedSnapshotsAudioUnitTests.cpp

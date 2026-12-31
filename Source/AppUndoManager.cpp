@@ -448,8 +448,12 @@ bool AppUndoManager::recordUiAction(std::unique_ptr<juce::UndoableAction> action
 // wins over any of them.
 bool AppUndoManager::performAction(juce::UndoableAction* action) { return performAction(action, {}); }
 
-bool AppUndoManager::performAction(juce::UndoableAction* action, const undo_label::StepLabel& label) {
+bool AppUndoManager::performAction(juce::UndoableAction* action, const undo_label::StepLabel& label,
+                                   bool changesSound) {
+    beforeEdit();
     ++editSerial_;
+    if (changesSound)
+        ++soundSerial_;
     const undo_size::KnownSizes known([this](const void* id) { return graphSnapshots_.knownSize(id); });
     if (!undoManager.perform(action))
         return false;
@@ -459,9 +463,13 @@ bool AppUndoManager::performAction(juce::UndoableAction* action, const undo_labe
     const bool ours = undo_label::decode(name, current, id);
     if (!ours) {
         id = ++stepSerial_;
+        if (!changesSound)
+            silentSteps_.insert(id);
         current = name.isNotEmpty() ? undo_label::fixed(name, undo_label::kNamed) : undo_label::fixed("Edit");
         current.weight = name.isNotEmpty() ? undo_label::kNamed : -1;
     }
+    if (changesSound)
+        silentSteps_.erase(id); // it joined a step that was silent until now
     if (label.text.isNotEmpty() && label.weight > current.weight) {
         current = label;
         // A channel's mute or solo says the channel's name, which is its macro's ("Audio 1"), not the strip's own.
@@ -626,6 +634,7 @@ bool AppUndoManager::recordTimelineChange(synth::TimelineDoc& doc, const std::fu
     if (!mutation)
         return false;
 
+    beforeEdit();
     const juce::var beforeState = doc.toVar();
 
     doc.takeRefusal(); // drop one left by an edit made outside this seam

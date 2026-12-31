@@ -287,6 +287,8 @@ void ModuleSnapshots::setList(std::vector<ModuleSnapshot> list) {
     if (macro_ != nullptr)
         macro_->collectEdits();
     sanitise(list);
+    if (macro_ != nullptr && restoring_ == 0)
+        macro_->prepareList(list);
     if (hosted_ != nullptr)
         hosted_->prepareList(list);
     if (list == list_)
@@ -605,8 +607,10 @@ juce::var ModuleSnapshots::toVar() const {
         kept.add(id);
     root->setProperty("keptOut", kept);
     root->setProperty("items", items);
-    if (hosted_ != nullptr)
+    if (hosted_ != nullptr) {
         hosted_->leftOutToVar(*root);
+        hosted_->wholeKeyToVar(*root);
+    }
     if (macro_ != nullptr)
         macro_->toVar(*root);
     if (!perNote_->isDefault())

@@ -244,7 +244,8 @@ field hands them on instead of typing the bracket.
   its own.
 - `AllEqsShell` is the window's content and holds one body, an `EQWindow`. A switch **destroys** the old body before it
   makes the new one, which ends a solo its curve started. The spectrum choice carries over, the band selection does not.
-- `AllEqsToolbar` holds the list button, the spectrum toggle (the card's glyph) and Suggest. They outlive every body:
+- `AllEqsToolbar` holds the list button, the spectrum toggle (the card's glyph), [Scan song](#scanning-the-whole-song)
+  and Suggest. They outlive every body:
   `AllEqsShell::setBody` binds them to the new one, `detachBody` lets go before the old one goes, and with no EQ they are
   disabled. Under 500 px the captions give way to icons with tooltips. A suggestion's row slides out under the toolbar.
 - `EqBodyState` is what a rebuilt body gets back: selection and the control of the body that had the keyboard.
@@ -377,6 +378,38 @@ The Parametric EQ card has the same Compare in the row above its curve, left of 
   listening. With no project to compare with there is no button.
 
 Guards: `EqCardCompare*` in `Tests/UI/Graph/ModuleComponent/`; the `eq-card-compare-*` scenarios.
+
+### Scanning the whole song
+
+**Scan song** in the toolbar plays the whole song silently, faster than realtime, and counts where each track clashes
+with the edited one. What a scan is, what ends it and what makes it out of date:
+[channel-listening.md](../architecture/channel-listening.md#scanning-the-whole-song). The window's side is in
+`Source/UI/ModuleViews/EQScan/`; `AllEqsHost` alone listens to the scan (`AllEqsHostScan.cpp`) and hands every part a
+plain value to show:
+
+| Part | Shows |
+|---|---|
+| `EqScanButton` | "Scan song", the percent over a fill while it runs, "Scan again" once the song has changed. As wide as its longest words, so nothing beside it moves |
+| `EqClashCount` | how many places a track clashes in, on its row of [the list](#the-track-list) |
+| `EqScanResultLine` | what the scan found, at the foot of the list; also said to a screen reader when a scan ends |
+| `EqClashPlacesPopover`, `EqClashPlacesMenu` | a track's places, right of its count: a lane of the song with its sections and the playhead, and a row per place |
+| `EqScanText` | every word of it |
+
+- **Pressing** Scan song opens a hidden list, since the counts are there; a press while it runs stops it. While no scan
+  can start (recording, an empty song) the button is dim, its tooltip says why, and a press says it under the list too.
+- **While it runs** the sound is not at its usual speed, so Compare, Suggest and the spectrum hold still. The counts of
+  the scan before stay until the new ones are there.
+- **Only single tracks have a count**: not the edited one, not a folder or a bus. A track that never clashes has none.
+- **Out of date**, the counts are dashed and grey, never red, and still open; the popover says so in its foot.
+- **A place** says its bars, where in the spectrum it is loudest, and Go. Going there loops those bars and moves the
+  playhead; playback neither starts nor stops. "Playing here" marks the place gone to for as long as its loop is set.
+- **Keys**: Tab goes from the rows to the count of the cursor's row; Return opens it. In the popover Up, Down, Home and
+  End walk, Return goes, Left and Right step to the place before or after and go. Escape closes only the popover and
+  gives the count the keys back. Space stays play and stop.
+- **The popover closes** when the list hides, another EQ is edited, a scan starts, or its track or the window goes.
+- **Animations**: the counts, the words and the popover's marks fade; at once under Reduce Motion.
+
+Guards: `EqScan*` and `AllEqsScan*` in `Tests/UI/ModuleViews/EQScan/`; the `eq-scan-*` scenarios.
 
 ### Suggesting bands
 

@@ -1,0 +1,40 @@
+# Scan song when there is nothing to show, on songs written for it.
+#
+# What a user does: scans a song in which nothing clashes with the Bass: the list says so and no row has a count.
+# Opens the song of eq-scan-mouse, solos the Bass in the timeline and scans: nothing clashes, and a second line says
+# that only soloed tracks were scanned.
+motion: true
+record: true
+save_project: eq-scan-quiet
+skip_reopen_check: "a scan and its counts are never saved"
+pop_check: {undo: false}   # its undo and redo are clicks in the main window, which would close the popover
+steps:
+  - copyFixture: {name: eq-scan-calm.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-scan-calm.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 1 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqScan}
+  - expect: {id: eqScan, scan: done, within_ms: 60000}
+  - wait: {settleMs: 500}
+  - expect: {id: allEqsScanResult, text: "Nothing clashes with Bass", note: ""}
+  - expect: {id: "eqClashCount:Hats", exists: false}
+  - mark: {check: 1, name: nothing-clashes}
+  - key: {keys: escape, target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - copyFixture: {name: eq-scan-song.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-scan-song.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
+  - click: {id: timelineTrackHeaderViewport, x: 161, y: 72}   # the Bass's S
+  - wait: {settleMs: 500}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqScan}
+  - expect: {id: eqScan, scan: done, within_ms: 60000}
+  - expect: {id: allEqsScanResult, text: "Nothing clashes with Bass", note: "Solo is on: only soloed tracks were scanned", within_ms: 1500}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: solo-is-on}

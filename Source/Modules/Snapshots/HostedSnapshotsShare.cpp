@@ -14,6 +14,7 @@ std::unique_ptr<HostedSnapshots> HostedSnapshots::makeShare(ModuleSnapshots& sha
     made->sibling_ = this;
     if (instance_ != nullptr)
         made->bindSelf(*instance_);
+    made->stateRestoredMs_ = stateRestoredMs_.load();
     sibling_.store(made.get(), std::memory_order_release);
     return made;
 }
@@ -69,6 +70,8 @@ bool HostedSnapshots::isSettled(bool ownerIsSame, bool moves, const juce::String
 void HostedSnapshots::takeShare(List& list, bool moves, const juce::StringArray& keptOut, ModuleSnapshots* leader) {
     if (leader != nullptr && leader->restoring_ > 0)
         beginRestore(MacroSnapshots::ofMember(leader->macro()->leftOut(), owner_.own().uuid_));
+    else
+        completeLones();
     prepareList(list);
     rememberResting();
     moves_ = moves;
@@ -79,13 +82,34 @@ void HostedSnapshots::setWatching(bool on) {
     if (on == watching_)
         return;
     watching_ = on;
+    if (!on)
+        awaitingLone_ = false;
     if (instance_ != nullptr && (on || owner_.list_.empty()))
         listen(on);
 }
 
 void HostedSnapshots::fillLone() {
-    if (sparse_ && instance_ != nullptr && owner_.list_.size() == 1 && owner_.restoring_ == 0)
+    if (!isSparse() || instance_ == nullptr || owner_.restoring_ > 0)
+        return;
+    if (isSettling())
+        fillIn(owner_.list_[0].plugin, /*whenKnown*/ true);
+    else
         fillOne(owner_.list_[0]);
+}
+
+void HostedSnapshots::awaitLone() {
+    awaitingLone_ = true;
+    if (needsTimer() && !isTimerRunning())
+        startTimerHz(kCollectHz);
+}
+
+void HostedSnapshots::completeMacroLones() {
+    auto* share = shareHalf() != nullptr ? shareHalf() : this;
+    if (!std::exchange(share->awaitingLone_, false))
+        return;
+    share->collectEdits();
+    for (auto* leader : owner_.own().leaders_)
+        leader->macro()->completeLone(owner_.own());
 }
 
 bool HostedSnapshots::holdsAll(const SnapshotIdValues& values) {

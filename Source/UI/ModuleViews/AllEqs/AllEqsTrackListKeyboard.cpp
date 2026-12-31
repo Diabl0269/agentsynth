@@ -1,5 +1,6 @@
 // AllEqsTrackListKeyboard.cpp -- the row cursor: Up, Down, Home and End walk it, Return edits, Right ticks, Left
-// unticks, P switches the EQ on or off. Every other key goes on to the window, Space and Escape included.
+// unticks, P switches the EQ on or off. Tab goes on to the row's clash count, when it has one. Every other key goes on
+// to the window, Space and Escape included.
 #include "AllEqsTrackListParts.h"
 #include <algorithm>
 
@@ -91,6 +92,27 @@ bool AllEqsTrackList::rowKeyPressed(const juce::KeyPress& key) {
     return false;
 }
 
+// Walking on from a count walks the rows; the keys that act on the row leave the count focused.
+bool AllEqsTrackList::countKeyPressed(const juce::KeyPress& key) {
+    const bool walks = key.isKeyCode(juce::KeyPress::upKey) || key.isKeyCode(juce::KeyPress::downKey) ||
+                       key.isKeyCode(juce::KeyPress::homeKey) || key.isKeyCode(juce::KeyPress::endKey);
+    if (walks && !key.getModifiers().isAnyModifierKeyDown())
+        rows_->grabKeyboardFocus();
+    return rowKeyPressed(key);
+}
+
+bool AllEqsTrackList::countHasFocus() const {
+    for (const auto& key : content_->order())
+        if (findRow(key)->getCount().hasKeyboardFocus(false))
+            return true;
+    return false;
+}
+
+EqClashCount* AllEqsTrackList::findCount(const juce::String& strip) const {
+    auto* row = findRow(strip);
+    return row != nullptr && row->showsCount() ? &row->getCount() : nullptr;
+}
+
 void AllEqsTrackList::setTicked(const EqTrackListRow& row, bool ticked) {
     const auto strips = stripsOf(row.getLook().row.key);
     if (!strips.has_value() || row.getLook().cell != EqTrackListRow::Cell::Box)
@@ -126,8 +148,11 @@ void AllEqsTrackList::showCursor() {
     if (focused && rowUnderCursor() == nullptr)
         cursor_ = startRow();
     playing_->setCursor(focused && cursor_ == kPlayingKey);
-    for (const auto& key : content_->order())
-        findRow(key)->setCursor(focused && cursor_ == key);
+    for (const auto& key : content_->order()) {
+        auto* row = findRow(key);
+        row->setCursor(focused && cursor_ == key);
+        row->getCount().setWantsKeyboardFocus(cursor_ == key && row->showsCount());
+    }
 }
 
 } // namespace synth::ui

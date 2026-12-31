@@ -76,6 +76,7 @@ bool MacroSnapshots::anyMember(const std::function<bool(const ModuleSnapshots& s
 void MacroSnapshots::setMembers(const std::vector<juce::String>& uuids) {
     if (uuids == members_)
         return;
+    completeLones();
     members_ = uuids;
     const std::set<juce::String> stay(uuids.begin(), uuids.end());
     const auto left = [&stay](const auto& entry) { return stay.count(entry.first) == 0; };
@@ -88,6 +89,7 @@ void MacroSnapshots::setMembers(const std::vector<juce::String>& uuids) {
         }
     for (auto& snapshot : leader_.list_)
         std::erase_if(snapshot.members, left);
+    std::erase_if(sparse_, left);
     for (auto* ids : {&keptOut_, &leftOut_})
         eraseIds(*ids, [&stay](const juce::String& id) { return stay.count(memberOf(id)) == 0; });
     ++leader_.generation_;
@@ -108,6 +110,7 @@ void MacroSnapshots::capture(ModuleSnapshot& into) const {
 // Every snapshot holds every parameter it moves, so a module (or a parameter an older project did not know) that joins
 // later rests where it is, in all of them, until it is edited. Not in an undo step, which says itself what they hold.
 void MacroSnapshots::fill(ModuleSnapshots& member, const std::vector<float>* released) {
+    takeWhole(member);
     if (leader_.list_.empty() || leader_.restoring_ > 0 || member.restoring_ > 0)
         return;
     const auto& params = member.share_->params_;
@@ -126,19 +129,81 @@ void MacroSnapshots::fill(ModuleSnapshots& member, const std::vector<float>* rel
             changed = true;
         }
     }
-    // Two snapshots or more store what differs only (HostedSnapshots::fillAndTrim); a lone one stores everything.
-    if (auto* plugin = member.share_->hosted_.get();
-        plugin != nullptr && leader_.list_.size() == 1 && member.macroReaches(leader_, false))
-        if (!plugin->holdsAll(leader_.list_[0].members[member.uuid_].plugin)) {
-            const auto now = plugin->capture();
-            auto& held = leader_.list_[0].members[member.uuid_].plugin;
-            for (const auto& [id, value] : now.all())
-                if (held.find(id) == nullptr)
-                    held.set(id, value);
-            changed = true;
-        }
     if (changed)
         ++leader_.generation_;
+    fillPlugin(member);
+}
+
+// Two snapshots or more store what differs only (HostedSnapshots::fillAndTrim); a lone one holds everything. A plugin
+// may report the values its state holds only some time after it was put back, so until then they are left open.
+void MacroSnapshots::fillPlugin(ModuleSnapshots& member) {
+    auto* plugin = member.share_->hosted_.get();
+    if (plugin == nullptr || leader_.list_.size() != 1 || !member.macroReaches(leader_, false))
+        return;
+    const auto& uuid = member.uuid_;
+    if (plugin->holdsAll(leader_.list_[0].members[uuid].plugin))
+        return;
+    plugin->collectEdits();
+    ++leader_.generation_;
+    if (!plugin->fillIn(leader_.list_[0].members[uuid].plugin, /*whenKnown*/ true)) {
+        if (auto& key = sparse_[uuid]; key.isEmpty())
+            key = juce::Uuid().toString();
+        plugin->awaitLone();
+        return;
+    }
+    if (const auto read = sparse_.find(uuid); read != sparse_.end()) {
+        plugin->rememberWhole(read->second, leader_.list_[0].members[uuid].plugin);
+        sparse_.erase(read);
+    }
+}
+
+void MacroSnapshots::completeLone(ModuleSnapshots& member) {
+    const auto read = sparse_.find(member.uuid_);
+    auto* plugin = member.share_ != nullptr ? member.share_->hosted_.get() : nullptr;
+    if (read == sparse_.end() || plugin == nullptr || plugin->params_.empty() || leader_.list_.size() != 1 ||
+        !member.macroReaches(leader_, false))
+        return;
+    auto& held = leader_.list_[0].members[member.uuid_].plugin;
+    plugin->fillIn(held, /*whenKnown*/ false);
+    plugin->rememberWhole(read->second, held);
+    sparse_.erase(read);
+    ++leader_.generation_;
+}
+
+void MacroSnapshots::completeLones() {
+    for (const auto& [uuid, member] : bound_)
+        if (auto* plugin = member->share_->hosted_.get(); plugin != nullptr && sparse_.contains(uuid)) {
+            plugin->collectEdits();
+            completeLone(*member);
+        }
+}
+
+// A lone snapshot that an undo step brings back has the values it had, wherever the plugin is by now.
+void MacroSnapshots::takeWhole(const ModuleSnapshots& member) {
+    const auto read = sparse_.find(member.uuid_);
+    const auto* plugin = member.share_->hosted_.get();
+    if (read == sparse_.end() || plugin == nullptr || leader_.list_.size() != 1)
+        return;
+    if (const auto* whole = plugin->wholeOf(read->second)) {
+        leader_.list_[0].members[member.uuid_].plugin = *whole;
+        sparse_.erase(read);
+        ++leader_.generation_;
+    }
+}
+
+// The caller made `list` from the present one, which may have lacked these values then.
+void MacroSnapshots::prepareList(std::vector<ModuleSnapshot>& list) {
+    completeLones();
+    const auto now = leader_.list_.size() == 1 ? leader_.list_[0] : ModuleSnapshot();
+    const auto same = std::find_if(list.begin(), list.end(), [&now](const auto& s) { return s.id == now.id; });
+    if (now.id != 0 && same != list.end())
+        for (const auto& [uuid, held] : now.members)
+            if (const auto mine = same->members.find(uuid); mine != same->members.end())
+                for (const auto& [id, value] : held.plugin.all())
+                    if (mine->second.plugin.find(id) == nullptr)
+                        mine->second.plugin.set(id, value);
+    if (list.size() != 1 || same == list.end())
+        sparse_.clear();
 }
 
 juce::StringArray MacroSnapshots::ofMember(const juce::StringArray& ids, const juce::String& uuid) {
@@ -176,6 +241,7 @@ void MacroSnapshots::forgetPlugin(const ModuleSnapshots& member) {
     for (auto& snapshot : leader_.list_)
         if (const auto held = snapshot.members.find(member.uuid_); held != snapshot.members.end())
             held->second.plugin = {};
+    sparse_.erase(member.uuid_);
     eraseIds(leftOut_, [&member](const juce::String& id) { return memberOf(id) == member.uuid_; });
     eraseIds(keptOut_, [&member](const juce::String& id) {
         const auto& own = member.share_->params_;
@@ -222,9 +288,23 @@ void MacroSnapshots::toVar(juce::DynamicObject& item, const ModuleSnapshot& snap
             hosted != nullptr ? hosted->worthStoring(held.plugin, leader_.list_.size() == 1) : held.plugin;
         if (!plugin.all().empty())
             member->setProperty(kPluginKey, toObject(plugin));
+        if (const auto key = wholeKeyFor(uuid, held.plugin); key.isNotEmpty())
+            member->setProperty(HostedSnapshots::kWholeKey, key);
         members->setProperty(uuid, juce::var(member));
     }
     item.setProperty(kMembersKey, juce::var(members));
+}
+
+juce::String MacroSnapshots::wholeKeyFor(const juce::String& uuid, const SnapshotIdValues& values) const {
+    if (leader_.list_.size() != 1)
+        return {};
+    const auto read = sparse_.find(uuid);
+    const auto readKey = read != sparse_.end() ? read->second : juce::String();
+    const auto found = bound_.find(uuid);
+    auto* hosted = found != bound_.end() ? found->second->share_->hosted_.get() : nullptr;
+    if (hosted == nullptr || values.all().empty())
+        return readKey;
+    return hosted->wholeKeyFor(values, read != sparse_.end() || !hosted->holdsAll(values), readKey);
 }
 
 void MacroSnapshots::fromVar(ModuleSnapshot& snapshot, const juce::var& item) {
@@ -235,12 +315,22 @@ void MacroSnapshots::fromVar(ModuleSnapshot& snapshot, const juce::var& item) {
 }
 
 void MacroSnapshots::membersFromVar(const juce::var& stored) {
+    std::map<juce::String, juce::String> sparse;
+    if (const auto* items = stored.getProperty(kItemsKey, {}).getArray(); items != nullptr && items->size() == 1)
+        if (const auto* members = (*items)[0].getProperty(kMembersKey, {}).getDynamicObject())
+            for (const auto& [uuid, held] : members->getProperties())
+                if (held.hasProperty(HostedSnapshots::kWholeKey) || held.hasProperty(kPluginKey))
+                    sparse[uuid.toString()] = held.getProperty(HostedSnapshots::kWholeKey, {}).toString();
+    // The plugin is still where the present one was stored. An undo step may put the same one back twice.
+    if (sparse != sparse_)
+        completeLones();
     std::vector<juce::String> uuids;
     if (const auto* list = stored.getProperty(kMembersKey, {}).getArray())
         for (const auto& uuid : *list)
             if (uuid.toString().isNotEmpty() && std::find(uuids.begin(), uuids.end(), uuid.toString()) == uuids.end())
                 uuids.push_back(uuid.toString());
     setMembers(uuids);
+    sparse_ = std::move(sparse);
     leftOut_.clear();
     if (const auto* names = stored.getProperty(kLeftOutKey, {}).getArray())
         for (const auto& id : *names)

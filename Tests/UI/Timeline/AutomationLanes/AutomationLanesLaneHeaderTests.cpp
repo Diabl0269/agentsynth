@@ -143,17 +143,17 @@ TEST(AutomationLanesLaneHeaderTest, TheNameIsAFocusableButtonWithTheActionAsItsN
     EXPECT_EQ(button.getBounds(), header->getNameAreaForTest());
 }
 
-TEST(AutomationLanesLaneHeaderTest, ReturnAndSpaceOnTheFocusedNameButtonOpenTheParameterPicker) {
+TEST(AutomationLanesLaneHeaderTest, ReturnOnTheFocusedNameButtonOpensTheParameterPickerAndSpaceIsTheTransports) {
     MenuPanel f;
     auto* header = f.header(f.lane);
     ASSERT_NE(header, nullptr);
-    for (const int code : {(int)juce::KeyPress::returnKey, (int)juce::KeyPress::spaceKey}) {
-        PickerCapture capture;
-        MenuCapture menu;
-        EXPECT_TRUE(header->getNameButton().keyPressed(plain(code)));
-        EXPECT_NE(capture.picker, nullptr) << "key " << code;
-        EXPECT_EQ(menu.count, 0) << "the lane menu is the header's Return, not the name button's";
-    }
+    PickerCapture capture;
+    MenuCapture menu;
+    EXPECT_FALSE(header->getNameButton().keyPressed(plain(juce::KeyPress::spaceKey))) << "Space plays";
+    EXPECT_EQ(capture.picker, nullptr);
+    EXPECT_TRUE(header->getNameButton().keyPressed(plain(juce::KeyPress::returnKey)));
+    EXPECT_NE(capture.picker, nullptr);
+    EXPECT_EQ(menu.count, 0) << "the lane menu is the header's Return, not the name button's";
 }
 
 TEST(AutomationLanesLaneHeaderTest, AClickOnTheNameFocusesTheHeaderAndOpensThePicker) {
@@ -231,7 +231,7 @@ TEST(AutomationLanesLaneHeaderTest, AModRowsMarkerSaysWhichKindOfSourceMovesTheP
     env.sourceTitle = "Envelope 1";
     RowFixture envelope(env);
     EXPECT_EQ(envelope.row.getMarkerIcon().getTooltip(), "Mod lane: an envelope moves this parameter");
-    EXPECT_EQ(lfo.row.getTitle(), "LFO 1 mod lane on Cutoff");
+    EXPECT_EQ(lfo.row.getTitle(), "LFO 1 to Cutoff");
     EXPECT_FALSE(lfo.row.getMarkerIcon().isAccessible());
     EXPECT_FALSE(lfo.row.getMarkerIcon().getWantsKeyboardFocus());
 }
@@ -269,17 +269,17 @@ TEST(AutomationLanesLaneHeaderTest, ADragStartedOnTheNameNeitherOpensThePickerNo
     EXPECT_EQ(f.row.getClickFocusRequestsForTest(), 0);
 }
 
-TEST(AutomationLanesLaneHeaderTest, TheModRowsNameIsAButtonThatReturnAndSpaceOpenTheSamePicker) {
+TEST(AutomationLanesLaneHeaderTest, TheModRowsNameIsAButtonThatReturnOpensAndSpaceLeavesToTheTransport) {
     RowFixture f;
     auto& button = f.row.getNameButton();
     EXPECT_TRUE(button.getWantsKeyboardFocus());
     EXPECT_EQ(button.getTitle(), "Change source of LFO 1 on Cutoff");
     EXPECT_EQ(button.getTooltip(), "Pick a different source");
-    for (const int code : {(int)juce::KeyPress::returnKey, (int)juce::KeyPress::spaceKey}) {
-        SourcePicker picker;
-        EXPECT_TRUE(button.keyPressed(plain(code)));
-        EXPECT_NE(picker.picker, nullptr) << "key " << code;
-    }
+    SourcePicker picker;
+    EXPECT_FALSE(button.keyPressed(plain(juce::KeyPress::spaceKey))) << "Space plays";
+    EXPECT_EQ(picker.picker, nullptr);
+    EXPECT_TRUE(button.keyPressed(plain(juce::KeyPress::returnKey)));
+    EXPECT_NE(picker.picker, nullptr);
 }
 
 TEST(AutomationLanesLaneHeaderTest, AModRowWhoseSourceCannotBeSwappedHasADisabledNameButton) {

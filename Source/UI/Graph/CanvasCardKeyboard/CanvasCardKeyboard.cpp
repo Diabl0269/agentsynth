@@ -17,6 +17,7 @@
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCompare/EQCardTicks.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 
 namespace {
 
@@ -62,6 +63,11 @@ void CanvasCardKeyboard::setEqCompareSource(std::unique_ptr<synth::ui::EqCompare
             card->resized();
 }
 
+void CanvasCardKeyboard::setEqClashScan(std::unique_ptr<synth::ui::EqClashScan> scan) {
+    allEqs_->close(); // it listens to the old one
+    eqClashScan_ = std::move(scan);
+}
+
 void CanvasCardKeyboard::graphSettled() {
     std::vector<juce::String> alive;
     for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
@@ -71,6 +77,8 @@ void CanvasCardKeyboard::graphSettled() {
 }
 
 void CanvasCardKeyboard::closeForAnotherProject() {
+    if (eqClashScan_ != nullptr)
+        eqClashScan_->closeForAnotherProject();
     allEqs_->close();
     eqCardTicks_->clear();
 }
@@ -317,6 +325,26 @@ juce::String CanvasCardKeyboard::selectedMacroId() const {
 bool CanvasCardKeyboard::canReplaceSelectedModule() const {
     auto* card = getSingleSelectedCard();
     return card != nullptr && card->isVisible() && card->canReplace();
+}
+
+bool CanvasCardKeyboard::canRename(const juce::String& rowNode) const {
+    return rowNode.isNotEmpty() || canRenameSelectedModule();
+}
+
+bool CanvasCardKeyboard::renameNode(const juce::String& uuid) {
+    // A voice is named after its group when it has a name, so that is what Rename edits.
+    if (const auto* macro = editor_.getMacros().findByMember(uuid); macro != nullptr && macro->name.isNotEmpty()) {
+        editor_.promptRenameMacro(macro->id);
+        return true;
+    }
+    for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
+        if (node->properties["uuid"].toString() == uuid)
+            for (auto* card : editor_.getModuleComponents())
+                if (card != nullptr && card->getNodeId() == node->nodeID && card->canRename()) {
+                    card->beginTitleRename();
+                    return true;
+                }
+    return false;
 }
 
 bool CanvasCardKeyboard::renameSelectedModule() {

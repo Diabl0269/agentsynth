@@ -52,9 +52,9 @@ colour picked by hand is kept beside the slot and wins over it.
 knobs and saves again, and the first save must keep what it was saved with. With one stored the Snap jacks exist, and
 the ring does nothing.
 
-- A float parameter blends in its normalised range. The weights have a distance floor, so with the ring exactly on a
-  snapshot the others still count a little: about 0.006 % a map-width away, 2 % a tenth of the map away. A switch, a choice or a whole number takes the nearest snapshot's
-  value.
+- A float parameter blends in its normalised range. With the ring on a snapshot it plays as saved: the distance floor of
+  the weights is 0.0001 here, not the 0.02 of the Filter's and the LFO's maps, which leaves a neighbour a tenth of the
+  map away 2 %. A switch, a choice or a whole number takes the nearest snapshot's value.
 - Never stored: `bypassed`, `muted`, `level`, `outputLevel`, `poly`, `dualIO`, `oversampling`, `importMode` and the
   Snap parameters.
   A blend may not switch the module off, jump its loudness, or change its latency or channel layout from the audio
@@ -153,8 +153,13 @@ stored. Everything above holds for the blend; this section is what differs.
 **Only what differs is stored.** With two snapshots or more, each holds the parameters that are not the same in all of
 them. The rest stay on the plugin's own knob, and the plugin's own state keeps them. One that starts to differ later is
 added with the value it had to every other snapshot, and one that becomes the same everywhere is let go. A lone snapshot
-saves only what differs from the plugin's present values. Never stored: the plugin's bypass parameter and one the plugin
-does not let a host automate. A switch, a choice or a parameter of 32 steps or fewer takes the nearest snapshot's value.
+saves only what differs from the plugin's present values. Some plugins report the state they were given only after their
+load has returned, so what one reports in the 5 seconds after a restore counts as those values, not as a change. Undo is
+another matter: a turn in the plugin's window is no step, so when a lone snapshot comes back the plugin may be elsewhere
+than when it was stored. It is therefore stored with a key (`whole`) that names its complete values, and those are kept
+for the session (`wholeSnapshots_`): undo and redo take them from there, and only a file just opened fills in from the
+plugin's state beside it. Never stored: the plugin's bypass parameter and one the plugin does not let a host automate. A
+switch, a choice or a parameter of 32 steps or fewer takes the nearest snapshot's value.
 
 **At most 512 parameters** (`HostedSnapshots::kMaxDriven`): an Audio Unit takes a lock for every write, and a project
 stores each one per snapshot. Those past it, the last in the plugin's own order, stay on the plugin's knob. They are
@@ -273,6 +278,13 @@ each takes the resting values of the other for the plugin's own. The macro's sna
 differs, 512 parameters a plugin, `MacroSnapshots::leftOut()` for the rest. Loading another plugin into the card makes the
 macro forget the old one's values.
 
+A macro's lone snapshot is stored like a module's: less what each plugin's own state says, with a `whole` key per member.
+The complete values stay with the member's share (`wholeSnapshots_`), so they outlive the hidden node, which an undo step
+takes away and makes again. Until a plugin has settled after a restore the snapshot is left as it was read
+(`MacroSnapshots::fillPlugin`, `HostedSnapshots::awaitLone`). It is completed before the first change of the plugin that
+is not part of the restore, before snapshots start to move the plugin, or when the 5 seconds are over; the share's timer
+runs until then.
+
 ### Limits
 
 - Notes do not move a macro's ring (`canPlayPerNote()` is false on its map).
@@ -290,7 +302,7 @@ a module. `params()` is empty; a kept-out id is `MacroSnapshots::keptOutId(uuid,
 
 `drivingMacro()` on a member's snapshots says which map moves it now.
 
-Tests: `Tests/Modules/Snapshots/MacroSnapshot*Tests.cpp` and `Tests/Plugin/Snapshots/HostedMacroSnapshotTests.cpp`.
+Tests: `Tests/Modules/Snapshots/MacroSnapshot*Tests.cpp` and `Tests/Plugin/Snapshots/HostedMacro*Tests.cpp`.
 
 ## The resting value
 

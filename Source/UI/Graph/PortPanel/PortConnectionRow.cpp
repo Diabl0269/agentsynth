@@ -45,6 +45,7 @@ PortConnectionRow::PortConnectionRow(const PortConnection& connection)
 KnobModSource PortConnectionRow::modSource() const {
     auto source = connection_.modSource;
     source.sourceName = connection_.label;
+    source.moduleTitle = {}; // a port row shortens its own "module · port" text, not a source's parts
     source.fullName = connection_.fullLabel;
     return source;
 }

@@ -72,7 +72,7 @@ PianoRollFixes::PianoRollFixes(PianoRollComponent& roll)
     , note_(roll)
     , amountPopover_(std::make_unique<PopoverSlot>())
     , sound_(std::make_unique<SoundPreview>(roll, *roll.clipLoop_, [&roll] {
-        return roll.transport_ != nullptr && roll.transport_->getPositionSnapshot().playing;
+        return roll.transport_ != nullptr && roll.transport_->getDisplaySnapshot().playing;
     })) {}
 
 PianoRollFixes::~PianoRollFixes() { stopTimer(); }

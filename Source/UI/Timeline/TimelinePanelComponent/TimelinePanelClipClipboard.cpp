@@ -145,7 +145,7 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
 
     double playheadBeat = 0.0;
     if (transport_ != nullptr)
-        playheadBeat = transport_->getPositionSnapshot().ppq;
+        playheadBeat = transport_->getDisplaySnapshot().ppq;
     const double snappedPlayhead = viewState_.snapBeat(playheadBeat, currentBeatsPerBarForPaste());
 
     // Resolved ONCE, before the mutation: the target row for every entry, so the loop below does

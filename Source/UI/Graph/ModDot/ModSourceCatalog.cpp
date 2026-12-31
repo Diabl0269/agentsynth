@@ -1,4 +1,5 @@
 #include "ModSourceCatalog.h"
+#include "UI/Graph/ModulationNameParts.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
@@ -18,6 +19,8 @@
 #include <typeindex>
 
 namespace synth::ui {
+
+juce::String ModSourceItem::label() const { return synth::modJoin(moduleTitle, outputLabel); }
 
 namespace {
 ModSourceGroup groupFor(const ModuleBase& module) {
@@ -63,7 +66,7 @@ std::vector<ModSourceItem> enumerateModSources(juce::AudioProcessorGraph& graph)
                 item.node = node->nodeID;
                 item.channel = output.channel;
                 item.moduleTitle = synth::moduleTitle(*node);
-                item.outputLabel = output.label;
+                item.outputLabel = synth::modOutputName(module, output.channel);
                 item.category = category;
                 item.group = groupFor(module);
                 item.aliases = moduleSearchAliases(module.getName());

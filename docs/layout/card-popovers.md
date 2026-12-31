@@ -43,6 +43,7 @@ Every popover hosts its own tooltip window (the call-out is its own native windo
 `PopoverOptions::preferAbove` (off unless asked) opens the box above what it points at whenever the content fits there,
 first letting content that scrolls shorten itself (`PopoverContent::fitRoomAbove`); where it does not fit, the usual side
 is picked. The EQ card's Compare list uses it.
+`PopoverOptions::preferRight` does the same for the right side; the clash places of the EQ window's list use it.
 
 ## A press outside what it draws
 

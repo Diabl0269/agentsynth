@@ -32,7 +32,9 @@ ModulatorInfo modulatorInfoFor(GraphEditor& editor, juce::AudioProcessorGraph::N
         return node != nullptr ? synth::AIStateMapper::ensureNodeUuid(node) : juce::String();
     };
     info.sourceUuid = uuidOf(source.sourceNodeId);
-    info.sourceTitle = source.sourceName;
+    info.sourceTitle = source.moduleTitle;
+    info.sourceOutput = source.output;
+    info.targetTitle = target.moduleTitle;
     info.sourceChannel = source.sourceChannel;
     if (auto* node = graph.getNodeForId(source.sourceNodeId))
         info.isLfo = dynamic_cast<LFOModule*>(node->getProcessor()) != nullptr;

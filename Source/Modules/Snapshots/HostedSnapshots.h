@@ -22,6 +22,7 @@ public:
     static constexpr int kMaxLeftOutStored = 16384;     // of a damaged file; more than any plugin has
     static constexpr const char* kValuesKey = "plugin"; // in a stored snapshot, beside "values"
     static constexpr const char* kLeftOutKey = "leftOut";
+    static constexpr const char* kWholeKey = "whole"; // of a lone snapshot, see wholeSnapshots_
 
     /** `modSlotBase` gives the resting value of the modulation slot on the instance's parameter at an index, or null.
      */
@@ -75,10 +76,21 @@ public:
     std::unique_ptr<HostedSnapshots> makeShare(ModuleSnapshots& share);
     /** Follow the plugin's own values although no snapshot is in the list: a macro holds one that may need them. */
     void setWatching(bool on);
-    /** The values a lone snapshot left to the plugin's own knobs, before something else moves those. */
+    /** The values the module's lone snapshot left to the plugin's own knobs, before something else moves those. */
     void fillLone();
     /** Whether `values` has every parameter a snapshot may hold; also true with no plugin to ask. */
     bool holdsAll(const SnapshotIdValues& values);
+    /** Gives `values` what it lacks: the plugin's own values. While the plugin may still be restoring them, `whenKnown`
+        leaves out all but those that snapshots move. False when some are left out. */
+    bool fillIn(SnapshotIdValues& values, bool whenKnown);
+    /** On a share: a macro's lone snapshot still lacks values fillIn left out. They are asked for (MacroSnapshots::
+        completeLone) before the plugin's own values change, or once the plugin has settled. */
+    void awaitLone();
+    /** The complete values stored under `key` in this session (kWholeKey), or null. */
+    const SnapshotIdValues* wholeOf(const juce::String& key) const;
+    void rememberWhole(const juce::String& key, const SnapshotIdValues& values);
+    /** The key to store a lone snapshot's `values` with; `readKey` while they are `sparse`, still as they were read. */
+    juce::String wholeKeyFor(const SnapshotIdValues& values, bool sparse, const juce::String& readKey);
     /** What a project keeps of them: a lone snapshot leaves out what the plugin's own state says. */
     SnapshotIdValues worthStoring(const SnapshotIdValues& values, bool alone) const;
 
@@ -94,10 +106,12 @@ public:
     bool onlyBlendMovedSince(const StateStamp& stamp);
 
     /** Takes in what the plugin reported since the last time. Runs by itself 30 times a second while two snapshots or
-        more are stored. */
+        more are stored, or a lone one that was read back and is not complete yet. */
     void collectEdits();
     /** How long after the blend's last write a value the plugin reports counts as its echo. */
     static void setEchoWindowMs(int ms) noexcept { echoWindowMs_ = ms; }
+    /** How long after its state was put back a plugin may still report the values it restored. */
+    static void setSettleWindowMs(int ms) noexcept { settleWindowMs_ = ms; }
 
 private:
     friend class MacroSnapshots;
@@ -116,6 +130,7 @@ private:
         std::atomic<bool> moved{false};
         std::atomic<bool> byHand{false};
         std::atomic<bool> nearWrite{false}; // the blend had just written: it may be the echo
+        std::atomic<bool> settling{false};  // the plugin's state had just been put back: it may be part of it
         std::atomic<int> gesture{None};
         std::atomic<float> before{0.0f}; // its own value when the gesture began
         bool handMoved = false;          // message thread: this gesture has given a value
@@ -142,6 +157,7 @@ private:
     void beginRestore(const juce::StringArray& leftOut);
     juce::var valuesToVar(const ModuleSnapshot& snapshot) const;
     void leftOutToVar(juce::DynamicObject& root) const;
+    void wholeKeyToVar(juce::DynamicObject& root);
     static SnapshotIdValues valuesFromVar(const juce::var& v);
     static void setDriver(const juce::AudioProcessorParameter& param, const ModuleSnapshots* driver);
 
@@ -168,6 +184,7 @@ private:
     const std::vector<float>& restingValues() const;
     void fillOne(ModuleSnapshot& snapshot);
     void fillAndTrim(List& list);
+    void completeStored(bool restoring, List& list);
     std::vector<std::pair<juce::String, float>> storedValues(const SnapshotIdValues& values, bool alone,
                                                              juce::StringArray* overCap) const;
     void sendTable();
@@ -176,7 +193,13 @@ private:
     // -- edits (HostedSnapshotsEdits.cpp)
     void parameterValueChanged(int parameterIndex, float newValue) override;
     void parameterGestureChanged(int parameterIndex, bool gestureIsStarting) override;
-    void timerCallback() override { collectEdits(); }
+    void timerCallback() override;
+    bool needsTimer() const noexcept;
+    bool isSparse() const noexcept { return sparse_ && owner_.list_.size() == 1; }
+    void completeLones();
+    void completeMacroLones();
+    void startSettling() noexcept;
+    bool isSettling() const noexcept;
     void edit(int index, float value, float before);
     bool blendWroteLately() const noexcept;
     void overlayWindowEdits(List& list) const;
@@ -187,7 +210,9 @@ private:
     std::atomic<HostedSnapshots*> sibling_{
         nullptr};       // the module's own and its share know each other; never two drive a parameter
     bool moves_ = true; // false on a share whose macro may not move the plugin
-    bool watching_ = false;
+    static constexpr int kCollectHz = 30;
+    bool watching_ = false;     // see setWatching
+    bool awaitingLone_ = false; // see awaitLone
     HostedSnapshotBlend blend_{kMaxDriven};
     std::map<juce::String, std::unique_ptr<HostedSlot>> slots_; // never erased, see HostedSlot
 
@@ -202,6 +227,8 @@ private:
     bool collecting_ = false;
     unsigned changes_ = 0; // of the plugin's state by anything but the blend
     inline static std::atomic<int> echoWindowMs_{500};
+    std::atomic<juce::uint32> stateRestoredMs_{0};
+    inline static std::atomic<int> settleWindowMs_{5000};
 
     std::vector<juce::String> ids_; // see differing()
     SnapshotTable core_;            // the blend over ids_, as last sent
@@ -222,6 +249,12 @@ private:
     bool exact_ = false;     // ... and is final
     // A lone snapshot is stored as what differs from the plugin's own values; true until the rest is filled in.
     bool sparse_ = false;
+
+    // The complete values of every lone snapshot stored in this session, by the key stored with it. An undo step may
+    // bring one back while the plugin is somewhere else than when it was stored.
+    std::map<juce::String, SnapshotIdValues> wholeSnapshots_;
+    juce::String sparseKey_, restoringKey_; // of the sparse one, and of what is being restored
+    bool cameWhole_ = false;                // the last one restored was found there
     SnapshotIdValues fillFrom_;
 };
 

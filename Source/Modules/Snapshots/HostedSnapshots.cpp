@@ -7,11 +7,17 @@
 namespace synth {
 
 namespace {
-constexpr int kCollectHz = 30;
 constexpr int kMaxSteps = 32; // a parameter with this many positions or fewer is a switch, not a sweep
 
 bool isStepped(const juce::AudioProcessorParameter& param) {
     return param.isBoolean() || param.isDiscrete() || param.getNumSteps() <= kMaxSteps;
+}
+
+juce::String hashOf(const void* data, size_t size) { // FNV-1a
+    juce::uint64 hash = 0xcbf29ce484222325ull;
+    for (size_t i = 0; i < size; ++i)
+        hash = (hash ^ static_cast<const juce::uint8*>(data)[i]) * 0x100000001b3ull;
+    return juce::String::toHexString((juce::int64)hash);
 }
 } // namespace
 
@@ -114,6 +120,7 @@ void HostedSnapshots::bindSelf(juce::AudioPluginInstance& instance) {
     ++binding_;
     asStored_.reset();
     params_.clear();
+    startSettling();
     if (owner_.list_.empty() && owed_.empty() && !watching_)
         return;
     readParameters();
@@ -269,16 +276,53 @@ SnapshotIdValues HostedSnapshots::capture() {
 
 // The values a snapshot read back from storage leaves out are the plugin's own.
 void HostedSnapshots::fillOne(ModuleSnapshot& snapshot) {
+    const bool isTheStoredOne =
+        sparse_ && sparseKey_.isNotEmpty() && owner_.list_.size() == 1 && snapshot.plugin == owner_.list_[0].plugin;
+    fillIn(snapshot.plugin, /*whenKnown*/ false);
+    sparse_ = params_.empty();
+    if (sparse_)
+        return;
+    fillFrom_ = {};
+    if (isTheStoredOne)
+        rememberWhole(sparseKey_, snapshot.plugin);
+    sparseKey_.clear();
+}
+
+bool HostedSnapshots::fillIn(SnapshotIdValues& values, bool whenKnown) {
+    const bool waits = whenKnown && isSettling();
+    bool all = true;
     for (size_t i = 0; i < params_.size(); ++i) {
         const auto& p = params_[i];
-        if (!p.stored || snapshot.plugin.find(p.id) != nullptr)
+        if (!p.stored || values.find(p.id) != nullptr)
             continue;
+        if (waits && !drives(p.id) && !siblingDrives(p.id)) {
+            all = false;
+            continue;
+        }
         const auto* before = fillFrom_.find(p.id);
-        snapshot.plugin.set(p.id, before != nullptr ? *before : restingValue(p.id).value_or(ownValue((int)i)));
+        values.set(p.id, before != nullptr ? *before : restingValue(p.id).value_or(ownValue((int)i)));
     }
-    sparse_ = params_.empty();
-    if (!sparse_)
-        fillFrom_ = {};
+    return all;
+}
+
+// Before a list replaces the present one: a lone snapshot that is still sparse is completed while the plugin is where
+// it was stored, so it can come back; and a lone one that comes back gets the values it had.
+void HostedSnapshots::completeStored(bool restoring, List& list) {
+    if (sparse_ && !exact_ && owner_.list_.size() == 1 && !params_.empty()) {
+        const bool same = list.size() == 1 && list[0].plugin == owner_.list_[0].plugin;
+        fillOne(owner_.list_[0]);
+        if (same && !restoring)
+            list[0].plugin = owner_.list_[0].plugin;
+    }
+    if (!restoring)
+        return;
+    sparseKey_ = std::exchange(restoringKey_, {});
+    const auto whole = wholeSnapshots_.find(sparseKey_);
+    cameWhole_ = list.size() == 1 && whole != wholeSnapshots_.end();
+    if (!cameWhole_)
+        return;
+    list[0].plugin = whole->second;
+    sparseKey_.clear();
 }
 
 // Leaves every snapshot with the same ids: those that differ, at most kMaxDriven. One that a snapshot lacks was equal
@@ -337,7 +381,10 @@ void HostedSnapshots::prepareList(List& list) {
     if (instance_ != nullptr && !list.empty())
         listen(true);
     collectEdits();
+    if (list.size() >= 2 && !exact_)
+        completeMacroLones(); // the ring is about to move what they left out
     const bool restoring = std::exchange(restoring_, false);
+    completeStored(restoring, list);
     if (restoring) {
         asStored_ = list;
         fillFrom_ = {};
@@ -351,14 +398,12 @@ void HostedSnapshots::prepareList(List& list) {
     }
     const bool stored = restoring || exact_;
     if (list.size() >= 2) {
-        if (!stored && sparse_ && owner_.list_.size() == 1)
-            fillOne(owner_.list_[0]);
         fillAndTrim(list);
         sparse_ = false;
     } else if (list.size() == 1 && !stored) {
         fillOne(list[0]);
     } else if (list.size() == 1 && (restoring || asStored_.has_value())) {
-        sparse_ = true;
+        sparse_ = !cameWhole_;
     }
     if (!stored)
         followList(list, /*takeItsValues*/ false);
@@ -411,8 +456,11 @@ void HostedSnapshots::publish() {
     std::vector<std::pair<juce::String, float>> leaving;
     for (const auto& [id, value] : before)
         if (!drives(id)) {
-            leaving.emplace_back(id, value);
-            slotFor(id).noteValue(value);
+            const int index = indexOf(id);
+            // With the plugin's own state just put back, that has the value it left the blend with.
+            const float leftAt = exact_ && instance_ != nullptr && index >= 0 ? ownValue(index) : value;
+            leaving.emplace_back(id, leftAt);
+            slotFor(id).noteValue(leftAt);
         }
     if (!leaving.empty())
         ++changes_;
@@ -431,11 +479,10 @@ void HostedSnapshots::publish() {
             owed_[id] = value;
     }
 
-    const bool collects = instance_ != nullptr && blends();
-    if (collects && !isTimerRunning())
-        startTimerHz(kCollectHz);
-    else if (!collects)
+    if (!needsTimer())
         stopTimer();
+    else if (!isTimerRunning())
+        startTimerHz(kCollectHz);
     if (list.empty() && listening_ && !watching_)
         listen(false);
 }
@@ -537,7 +584,7 @@ std::vector<std::pair<juce::String, float>> HostedSnapshots::storedValues(const 
                                                                           juce::StringArray* overCap) const {
     std::vector<std::pair<juce::String, float>> out;
     for (const auto& [id, value] : values.all()) {
-        if (const int index = indexOf(id); alone && index >= 0 && ownValue(index) == value)
+        if (const int index = indexOf(id); alone && index >= 0 && restingValue(id).value_or(ownValue(index)) == value)
             continue;
         if ((int)out.size() < kMaxDriven)
             out.emplace_back(id, value);
@@ -577,12 +624,46 @@ void HostedSnapshots::leftOutToVar(juce::DynamicObject& root) const {
     root.setProperty(kLeftOutKey, ids);
 }
 
+void HostedSnapshots::wholeKeyToVar(juce::DynamicObject& root) {
+    if (owner_.list_.size() != 1)
+        return;
+    if (const auto key = wholeKeyFor(owner_.list_[0].plugin, sparse_, sparseKey_); key.isNotEmpty())
+        root.setProperty(kWholeKey, key);
+}
+
+// The key names the values, so a snapshot that has not changed is stored the same every time.
+juce::String HostedSnapshots::wholeKeyFor(const SnapshotIdValues& values, bool sparse, const juce::String& readKey) {
+    const auto known =
+        std::find_if(wholeSnapshots_.begin(), wholeSnapshots_.end(), [&](const auto& w) { return w.second == values; });
+    if (known != wholeSnapshots_.end())
+        return known->first;
+    if (sparse)
+        return readKey;
+    juce::MemoryOutputStream bytes;
+    for (const auto& [id, value] : values.all()) {
+        bytes.writeString(id);
+        bytes.writeFloat(value);
+    }
+    return wholeSnapshots_.emplace(hashOf(bytes.getData(), bytes.getDataSize()), values).first->first;
+}
+
+const SnapshotIdValues* HostedSnapshots::wholeOf(const juce::String& key) const {
+    const auto found = wholeSnapshots_.find(key);
+    return found != wholeSnapshots_.end() ? &found->second : nullptr;
+}
+
+void HostedSnapshots::rememberWhole(const juce::String& key, const SnapshotIdValues& values) {
+    if (key.isNotEmpty())
+        wholeSnapshots_.emplace(key, values);
+}
+
 void HostedSnapshots::beginRestore(const juce::var& stored) {
     juce::StringArray names;
     if (const auto* ids = stored.getProperty(kLeftOutKey, {}).getArray())
         for (int i = 0; i < juce::jmin(kMaxLeftOutStored, ids->size()); ++i)
             names.add((*ids)[i].toString());
     beginRestore(names);
+    restoringKey_ = stored.getProperty(kWholeKey, {}).toString();
 }
 
 void HostedSnapshots::beginRestore(const juce::StringArray& leftOut) {
@@ -590,6 +671,7 @@ void HostedSnapshots::beginRestore(const juce::StringArray& leftOut) {
     restoring_ = true;
     leftOut_ = {leftOut.begin(), leftOut.end()};
     leftOut_.erase(juce::String());
+    restoringKey_.clear();
 }
 
 // The step that is undone or redone holds the plugin's state as well, so its snapshots are taken as they were stored.
@@ -601,13 +683,14 @@ void HostedSnapshots::stateRestoredSelf() {
         reported_[i].moved.store(false, std::memory_order_relaxed);
     programChanged_.store(false, std::memory_order_relaxed);
     ++changes_;
+    startSettling();
     fillFrom_ = {};
     if (asStored_.has_value()) {
         auto list = *std::exchange(asStored_, std::nullopt);
         followList(list, /*takeItsValues*/ true);
         exact_ = true;
         if (list.size() == 1)
-            sparse_ = true;
+            sparse_ = !cameWhole_;
         owner_.takeHostedList(std::move(list));
         exact_ = false;
     } else if (owner_.shareOf_ != nullptr) {

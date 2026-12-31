@@ -64,6 +64,10 @@ public:
         empty. Saved with the snapshots. */
     const juce::StringArray& leftOut() const noexcept { return leftOut_; }
 
+    /** Gives a lone snapshot the values of `member`'s plugin it was read back without: the plugin's own, as they are
+        now. */
+    void completeLone(ModuleSnapshots& member);
+
 private:
     friend class HostedSnapshots;
     friend class ModuleSnapshots;
@@ -74,6 +78,11 @@ private:
     void relinkMembers();
     void capture(ModuleSnapshot& into) const;
     void fill(ModuleSnapshots& member, const std::vector<float>* released);
+    void fillPlugin(ModuleSnapshots& member);
+    void takeWhole(const ModuleSnapshots& member);
+    void completeLones();
+    /** Before `list` replaces the present one, unless it comes from storage. */
+    void prepareList(std::vector<ModuleSnapshot>& list);
     void noteEdit(int snapshot, const juce::String& uuid, const juce::String& paramId, float value);
     bool isKeptOut(const juce::String& uuid, const juce::String& paramId) const {
         return keptOut_.contains(keptOutId(uuid, paramId));
@@ -87,6 +96,7 @@ private:
     void collectEdits();
     void toVar(juce::DynamicObject& root) const;
     void toVar(juce::DynamicObject& item, const ModuleSnapshot& snapshot) const;
+    juce::String wholeKeyFor(const juce::String& uuid, const SnapshotIdValues& values) const;
     static void fromVar(ModuleSnapshot& snapshot, const juce::var& item);
     void membersFromVar(const juce::var& stored);
 
@@ -95,6 +105,9 @@ private:
     std::vector<juce::String> members_;
     std::map<juce::String, ModuleSnapshots*> bound_; // the members that are in the graph now
     juce::StringArray keptOut_, leftOut_;            // sorted
+    // The members whose plugin values in the lone snapshot are still as they were read back, less what the plugin's own
+    // state says, and the key stored with them (HostedSnapshots::kWholeKey).
+    std::map<juce::String, juce::String> sparse_;
 };
 
 } // namespace synth

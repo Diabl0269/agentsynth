@@ -138,6 +138,7 @@ TEST(HostedSnapshotRestingTest, EachChangeOfTheListUndoesExactly) {
             ASSERT_TRUE(undo.getUndoManager().undo());
             rig.render(3);
             EXPECT_EQ(withoutChunk(rig), states[(size_t)s]) << "undo to " << s;
+            EXPECT_FLOAT_EQ(rig.live(kReso), s == 4 ? 0.7f : 0.5f) << "undo to " << s;
         }
         EXPECT_FLOAT_EQ(rig.live(kCutoff), 0.2f);
         for (int s = 1; s <= last; ++s) {
@@ -149,6 +150,77 @@ TEST(HostedSnapshotRestingTest, EachChangeOfTheListUndoesExactly) {
 }
 
 // Turns in the plugin's own window are no undo steps. Undoing something else must not throw them away.
+// One snapshot is stored as what differs from the plugin's values of that moment. A turn in the plugin's window is no
+// step, so by the time the snapshot comes back the plugin may be elsewhere.
+TEST(HostedSnapshotRestingTest, ALoneSnapshotKeepsItsValuesThroughUndoRedoAndReload) {
+    juce::var saved;
+    {
+        Rig rig(patch(false, {}));
+        rig.turn(kCutoff, 0.125f);
+        AppUndoManager undo;
+        auto& snapshots = rig.snapshots();
+        step(undo, rig, [&] { snapshots.setList({snapshots.capture("One")}); });
+        for (int round = 0; round < 2; ++round) {
+            SCOPED_TRACE(round);
+            rig.turn(kCutoff, round == 0 ? 0.875f : 0.6f);
+            ASSERT_TRUE(undo.getUndoManager().undo());
+            rig.render(3);
+            EXPECT_FALSE(rig.module().hasSnapshots());
+            rig.turn(kReso, round == 0 ? 0.8f : 0.1f);
+            ASSERT_TRUE(undo.getUndoManager().redo());
+            rig.render(3);
+            ASSERT_EQ(snapshots.list().size(), 1u);
+            EXPECT_FLOAT_EQ(rig.stored(0, "cutoff"), 0.125f);
+            EXPECT_FLOAT_EQ(rig.stored(0, "reso"), 0.5f);
+        }
+        EXPECT_FLOAT_EQ(rig.live(kCutoff), 0.6f) << "the turn in the window stays";
+        saved = rig.json();
+    }
+    Rig again(saved);
+    EXPECT_EQ(withoutChunk(again), [&] {
+        Rig same(saved);
+        return withoutChunk(same);
+    }());
+    AppUndoManager undo;
+    auto& snapshots = again.snapshots();
+    // Gone and back again after a reload, with the plugin turned in between.
+    step(undo, again, [&] { snapshots.setList({}); });
+    again.turn(kCutoff, 0.3f);
+    again.turn(kReso, 0.3f);
+    ASSERT_TRUE(undo.getUndoManager().undo());
+    again.render(3);
+    ASSERT_EQ(snapshots.list().size(), 1u);
+    const auto text = again.snapshotText();
+    auto list = snapshots.list();
+    list.push_back(snapshots.capture("Two"));
+    list[0].position = {0.0f, 0.5f, 0.5f};
+    list[1].position = {1.0f, 0.5f, 0.5f};
+    step(undo, again, [&] { snapshots.setList(list); });
+    EXPECT_FLOAT_EQ(again.stored(0, "cutoff"), 0.125f);
+    EXPECT_FLOAT_EQ(again.stored(1, "cutoff"), 0.3f);
+    EXPECT_FLOAT_EQ(again.stored(0, "reso"), 0.5f);
+    EXPECT_FLOAT_EQ(again.stored(1, "reso"), 0.3f);
+    ASSERT_TRUE(undo.getUndoManager().undo());
+    EXPECT_EQ(again.snapshotText(), text);
+}
+
+TEST(HostedSnapshotRestingTest, ALoneSnapshotStaysSmallAndTheSameThroughAReload) {
+    Rig rig(patch(false, {}));
+    rig.snapshots().setList({rig.snapshots().capture("One")});
+    EXPECT_FALSE(rig.snapshotText().contains("cutoff")) << "nothing differs from the plugin yet";
+    rig.turn(kCutoff, 0.7f);
+    const auto text = rig.snapshotText();
+    EXPECT_TRUE(text.contains("cutoff"));
+    EXPECT_FALSE(text.contains("reso"));
+    Rig again(rig.json());
+    EXPECT_EQ(again.snapshotText(), text) << "as read";
+    again.snapshots().setList({again.snapshots().list()[0]});
+    EXPECT_EQ(again.snapshotText(), text) << "and once its values are known";
+    again.turn(kReso, 0.9f);
+    again.turn(kReso, 0.5f);
+    EXPECT_EQ(again.snapshotText(), text);
+}
+
 TEST(HostedSnapshotRestingTest, UndoingAnotherStepKeepsAWindowEdit) {
     Rig rig(patch(false));
     AppUndoManager undo;
