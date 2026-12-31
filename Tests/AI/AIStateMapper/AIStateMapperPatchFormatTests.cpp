@@ -224,7 +224,7 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Gate", "attack, bypassed, dualIO, hold, mix, muted, outputLevel, pan, range, release, threshold"},
         // The host module has no parameters of its own beyond bypass/mute — the hosted
         // plugin's own parameters are exposed to the graph separately, as automation lanes.
-        {"Hosted Plugin", "bypassed, dualIO, muted"},
+        {"Hosted Plugin", "bypassed, dualIO, muted, snap3D, snapX, snapY, snapZ"},
         {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morph4, morph4d, morph5, morph5d, "
                 "morph6, morph6d, morphX, morphY, morphZ, muted, phase, rateHz, rateSync, retrig, shape"},
         {"Limiter", "bypassed, ceiling, dualIO, inputGain, muted, pan, release, threshold"},

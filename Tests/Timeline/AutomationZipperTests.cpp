@@ -97,6 +97,7 @@ struct ModuleConfig {
 //                               SamplerModuleTests covers it; its Level knob is smoothed.
 //   Drum Kit                    silent for the sweep's held note 60 (only the GM drum notes sound);
 //                               DrumKitModuleTests covers its master Level smoothing.
+//   Hosted Plugin               its floats are the snapshot ring, silent without a plugin loaded.
 //
 // Modules with no float parameters at all (Poly MIDI, MIDI Keyboard, External MIDI, Math,
 // Track In, and the three AudioGraphIOProcessor endpoints) are outside the suite by
@@ -249,6 +250,9 @@ const std::vector<ModuleConfig>& moduleConfigs() {
         {/*factoryName*/ "Drum Kit", true,
          "plays only the notes in its map (the sweep holds note 60, which is silent); its group settings are read "
          "when a drum is struck and the master Level is smoothed, covered by DrumKitModuleTests"},
+        {/*factoryName*/ "Hosted Plugin", true,
+         "its float parameters are the snapshot ring, which moves the parameters of a plugin that is not loaded here; "
+         "how smoothly those sound is the plugin's own; covered by HostedSnapshotPlaybackTests"},
     };
     return configs;
 }
