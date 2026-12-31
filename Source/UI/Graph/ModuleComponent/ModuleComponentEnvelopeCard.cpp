@@ -18,6 +18,7 @@
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ParameterHand.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/ScrolledOutOfView.h"
@@ -242,12 +243,12 @@ void ModuleComponent::wireEnvelopeGestureCallbacks() {
         if (safeThis->undoManager != nullptr && safeThis->module != nullptr)
             *gesture = safeThis->undoManager->beginGesture(safeThis->owner.getAudioEngine().getGraph());
     };
-    // One undo entry per whole drag (mirrors wireEqGestureCallbacks), not per intermediate delta:
-    // writeEnvelopeParamsFromCurve's setValueNotifyingHost calls never bracket themselves with
-    // beginChangeGesture/endChangeGesture, so parameterGestureChanged never fires for them.
+    // One undo entry per whole drag (mirrors wireEqGestureCallbacks), not per intermediate delta: the hands on the
+    // parameters the drag moved open and close gestures inside this one.
     envelopeCurveEditor->onGestureEnd = [safeThis, gesture] {
         if (safeThis == nullptr)
             return;
+        safeThis->envelopeHands_.clear();
         if (safeThis->undoManager != nullptr && safeThis->module != nullptr)
             safeThis->undoManager->endGesture(safeThis->owner.getAudioEngine().getGraph(), *gesture);
         gesture->reset();
@@ -264,10 +265,25 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
 
     const auto& model = envelopeCurveEditor->getModel();
 
+    // Each parameter the drag moves is held from its first write to the end of the drag, like its knob would be: lanes
+    // and snapshots leave a held parameter alone, so the curve stays under the pointer. The value it is moved from is
+    // read before it is held.
+    const auto write = [this](juce::RangedAudioParameter& param, float normalised) {
+        const auto hold = [&] {
+            return synth::ui::holdParameter(owner.getAudioEngine().getGraph(), nodeId, param.paramID);
+        };
+        std::shared_ptr<void> forThisWrite;
+        if (!envelopeCurveGestureActive)
+            forThisWrite = hold();
+        else if (auto& hand = envelopeHands_[param.paramID]; hand == nullptr)
+            hand = hold();
+        param.setValueNotifyingHost(normalised);
+    };
+
     // The graph shows the modulated values, so a drag writes only what it moved: the stored knob shifts by the
     // model's change since it was last drawn from the processor (the handle stays under the pointer while the
     // modulation keeps riding on top).
-    auto writeShifted = [this](const char* paramID, float modelValue, double shownValue) {
+    auto writeShifted = [this, &write](const char* paramID, float modelValue, double shownValue) {
         auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(module, paramID));
         if (p == nullptr)
             return;
@@ -275,9 +291,9 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
         const float shifted = knob + (modelValue - (float)shownValue);
         if (std::abs(knob - shifted) <= 1.0e-5f)
             return;
-        p->setValueNotifyingHost(p->convertTo0to1(shifted));
+        write(*p, p->convertTo0to1(shifted));
     };
-    auto writeParam = [this](const char* paramID, float newValue) {
+    auto writeParam = [this, &write](const char* paramID, float newValue) {
         auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(module, paramID));
         if (p == nullptr)
             return;
@@ -285,7 +301,7 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
         // unchanged value as a fresh host-automation write on every mouse-move.
         if (std::abs(shownOf(*p) - newValue) <= 1.0e-5f)
             return;
-        p->setValueNotifyingHost(p->convertTo0to1(newValue));
+        write(*p, p->convertTo0to1(newValue));
     };
 
     auto* tempoSyncParam = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(module, "tempoSync"));
@@ -297,14 +313,14 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
         double bpm = 120.0;
         if (auto* adsr = dynamic_cast<ADSRModule*>(module))
             bpm = adsr->getLastSeenBpm();
-        auto writeDivParam = [this, bpm](const char* paramID, double seconds) {
+        auto writeDivParam = [this, bpm, &write](const char* paramID, double seconds) {
             auto* p = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, paramID));
             if (p == nullptr)
                 return;
             const int newIndex = synth::nearestEnvelopeDivisionIndex(seconds, bpm, juce::roundToInt(shownOf(*p)));
             if (juce::roundToInt(shownOf(*p)) == newIndex)
                 return;
-            p->setValueNotifyingHost(p->getNormalisableRange().convertTo0to1((float)newIndex));
+            write(*p, p->getNormalisableRange().convertTo0to1((float)newIndex));
         };
         writeDivParam("attackDiv", model.segmentDuration(0));
         writeDivParam("holdDiv", model.segmentDuration(1));

@@ -6,6 +6,7 @@
 // undo-gesture bracketing, the playhead stage/segment mapping, and the time axis that holds still while a cable moves a
 // stage (the frame tests of the kind "a live display rescales its own axis").
 
+#include "../Snapshots/SnapshotsNotesCardRig.h"
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponentTestFixture.h"
 
@@ -505,4 +506,30 @@ TEST_F(ModuleComponentTest, EnvelopeGraphTimeGridHoldsStillInTempoModeUnderAStag
     for (const float cv : {0.3f, -0.3f})
         rig.frame({{kAttackCv, cv}});
     expectSameGrid(before, gridOf(*rig.curve), "attack CV in tempo mode");
+}
+
+// With the ring between two snapshots an edit is shared between them; a graph drag that did not hold its parameter
+// moved the drawn curve less than the pointer.
+TEST_F(ModuleComponentTest, AnEnvelopeGraphDragWithTheRingBetweenSnapshotsFollowsThePointer) {
+    snapshot_test::NotesRig rig("ADSR");
+    rig.param("snapX").setValueNotifyingHost(0.5f);
+    rig.param("snapY").setValueNotifyingHost(0.4f);
+    rig.tick();
+    auto* curve = findEnvelopeCurveEditor(rig.card());
+    ASSERT_NE(curve, nullptr);
+    constexpr int kSustainNode = 3; // up and down is Sustain, whose axis never rescales
+    const auto from = curve->getGeometryForTest().nodePosition(kSustainNode);
+    const auto to = from + juce::Point<float>(0.0f, 30.0f);
+    const int serial = rig.undo.getEditSerial();
+    curve->mouseDown(curveMouseEvent(*curve, from, false, from));
+    for (int i = 1; i <= 6; ++i) {
+        const auto at = from + (to - from) * ((float)i / 6.0f);
+        curve->mouseDrag(curveMouseEvent(*curve, at, true, from));
+        rig.play({}, 2); // the module blends, the card reads
+        EXPECT_NEAR(curve->getGeometryForTest().nodePosition(kSustainNode).y, at.y, 1.5f) << "step " << i;
+    }
+    curve->mouseUp(curveMouseEvent(*curve, to, true, from));
+    rig.play({}, 4);
+    EXPECT_NEAR(curve->getGeometryForTest().nodePosition(kSustainNode).y, to.y, 1.5f) << "and it stays on release";
+    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1);
 }

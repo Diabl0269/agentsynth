@@ -444,6 +444,7 @@ void ModuleComponent::detachFromProcessor() {
     thresholdControl = nullptr;
     // The envelope editor is the body's Envelope view; its gesture callbacks reach back into `module`.
     envelopeCurveEditor = nullptr;
+    envelopeHands_.clear();
     envelopeGraphToggle.reset();
     if (cardBody_ != nullptr)
         cardBody_->releaseViews(processorAlive);

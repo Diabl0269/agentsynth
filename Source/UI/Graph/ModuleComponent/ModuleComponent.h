@@ -633,6 +633,7 @@ private:
     std::unique_ptr<juce::ToggleButton> envelopeGraphToggle;
     // True during a curve drag (onGestureStart..End): the graph is the source of truth, so no sync rebuilds the model.
     bool envelopeCurveGestureActive = false;
+    std::map<juce::String, std::shared_ptr<void>> envelopeHands_; // on each parameter the drag moved, until its end
     std::array<double, 5> envelopeShown{}; // attack, hold, decay, release, sustain last handed to the graph
     double envelopeAxisSeconds = 0.0;      // the time axis grown to hold modulated stages; 0 = fit the knobs
     std::unique_ptr<synth::ui::MotionFramePump> markerPump; // display-rate frames while the marker or a stage moves
