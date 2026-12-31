@@ -14,6 +14,7 @@
 #include "UI/Layout/NameFade.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/Timeline/AutomationLanes/AddAutomation/AddAutomationPicker.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
 
 using namespace modulator_test;
 using namespace automation_lanes_test;
@@ -463,8 +464,8 @@ struct MoveScene {
     NodePtr other;
     synth::LaneId amount;
 
-    MoveScene() {
-        source = addNodeWithUuid(s.mc, "Sequencer");
+    explicit MoveScene(const juce::String& sourceType = "Sequencer") {
+        source = addNodeWithUuid(s.mc, sourceType);
         other = addNodeWithUuid(s.mc, "Filter");
         s.mc.getAudioEngine().updateModuleNames();
         s.mc.getGraphEditor().updateComponents();
@@ -606,28 +607,28 @@ TEST_F(TimelinePanelIntegrationTest, DuplicateOnAModulationCopiesItAndKeepsTheOr
     EXPECT_NE(lanes[0].second, lanes[1].second);
 }
 
-// Every state an amount lane can be in names what is left of it: never a raw id, an Attenuverter or a bare module
-// title, and a way to a new control only while there is a source to move.
+// Every state an amount lane can be in names what is left of it: never a raw id or an Attenuverter, and a way to a new
+// control only while there is a source to move.
 TEST_F(TimelinePanelIntegrationTest, EveryAmountLaneStateNamesSourceAndTarget) {
-    enum class Gone { nothing, target, source, both };
-    for (const auto gone : {Gone::nothing, Gone::target, Gone::source, Gone::both}) {
+    enum class Gone { nothing, target, source, both, attenuverter };
+    for (const auto gone : {Gone::nothing, Gone::target, Gone::source, Gone::both, Gone::attenuverter}) {
         SCOPED_TRACE((int)gone);
         MoveScene m;
         ASSERT_TRUE(m.amount.isValid());
         const auto target = synth::moduleTitle(*m.s.target);
         const auto source = synth::moduleTitle(*m.source);
         const auto targetUuid = m.s.targetUuid;
+        const auto attenuverterUuid = m.s.doc().getLane(m.amount)->nodeUuid;
         if (gone == Gone::target || gone == Gone::both)
             m.remove(m.s.target->nodeID);
         if (gone == Gone::source || gone == Gone::both)
             m.remove(m.source->nodeID);
-        const auto* lane = m.s.doc().getLane(m.amount);
-        ASSERT_NE(lane, nullptr);
-
+        if (gone == Gone::attenuverter)
+            m.remove(m.s.byUuid(attenuverterUuid)->nodeID);
         auto* header = m.header(m.amount);
         ASSERT_NE(header, nullptr);
         const auto all = header->getModuleNameText() + " | " + header->getTooltip() + " | " + header->getTitle();
-        EXPECT_FALSE(all.contains("Attenuverter") || all.contains(lane->nodeUuid.substring(0, 8)) ||
+        EXPECT_FALSE(all.contains("Attenuverter") || all.contains(attenuverterUuid.substring(0, 8)) ||
                      all.contains(targetUuid.substring(0, 8)))
             << all;
         EXPECT_TRUE(header->getModuleNameText().isNotEmpty()) << all;
@@ -635,6 +636,174 @@ TEST_F(TimelinePanelIntegrationTest, EveryAmountLaneStateNamesSourceAndTarget) {
             EXPECT_TRUE(all.contains(source) && all.contains(target) && all.contains("Cutoff")) << all;
         else
             EXPECT_TRUE(all.contains("Missing module")) << all;
+        if (gone == Gone::target)
+            EXPECT_TRUE(all.contains("Mod")) << "the source's output is still named: " << all;
+        if (gone == Gone::source)
+            EXPECT_TRUE(all.contains("Cutoff")) << "the control it moved is still named: " << all;
         EXPECT_EQ(header->getChooseControlButton() != nullptr, gone == Gone::target) << all;
+        EXPECT_EQ(header->getDeleteLaneButton() != nullptr, gone != Gone::nothing) << all;
+    }
+}
+
+namespace {
+
+// Spins the message loop until `ready` or about a second has passed.
+template <typename Ready>
+void waitFor(Ready ready) {
+    for (int i = 0; i < 50 && !ready(); ++i)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+}
+
+} // namespace
+
+// Every output the mod-source list offers, moving one control: its row says which output moves what.
+TEST_F(TimelinePanelIntegrationTest, EveryModSourceOutputIsNamedOnItsRow) {
+    Scene s;
+    int swept = 0;
+    for (const auto& type : synth::ui::newModuleSources()) {
+        auto node = addNodeWithUuid(s.mc, type.typeName);
+        s.mc.getAudioEngine().updateModuleNames();
+        for (const auto& item : synth::ui::enumerateModSources(s.graph())) {
+            if (item.node != node->nodeID)
+                continue;
+            SCOPED_TRACE(item.label().toStdString());
+            s.undo().recordStructuralChange(s.graph(), [&] {
+                s.mc.getAudioEngine().addModRouting(node->nodeID, item.channel, s.target->nodeID,
+                                                    s.channelFor("cutoff"));
+            });
+            const auto uuid = node->properties["uuid"].toString();
+            waitFor([&] { return s.row() != nullptr && s.row()->getInfo().sourceUuid == uuid; });
+            auto* row = s.row();
+            ASSERT_NE(row, nullptr);
+            const auto target = synth::modJoin(synth::moduleTitle(*s.target), "Cutoff");
+            EXPECT_EQ(row->getName().arrow(), item.label() + synth::modArrow() + target);
+            expectNoRawNames(row->getTitle() + row->getTooltip());
+            ++swept;
+            ASSERT_TRUE(s.undo().undo());
+            waitFor([&] { return s.row() == nullptr; });
+        }
+        // Removed as the canvas removes it, with its pending change messages delivered while it is still alive.
+        s.mc.getGraphEditor().removeNodesNow({node->nodeID}, false, false);
+        s.mc.getAudioEngine().updateModuleNames();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+    }
+    EXPECT_GT(swept, (int)synth::ui::newModuleSources().size() - 1);
+}
+
+// Every control with a CV jack, as a parameter lane, as a modulation's amount lane and after its module is deleted.
+TEST_F(TimelinePanelIntegrationTest, EveryModulationTargetIsNamedOnItsLanes) {
+    Scene s;
+    s.doc().removeLane(s.lane);
+    auto source = addNodeWithUuid(s.mc, "Sequencer");
+    int swept = 0;
+    for (const auto& type : synth::AIStateMapper::authorableModuleTypes()) {
+        if (GraphEditor::isSingletonIOModule(type) || type == "Attenuverter")
+            continue;
+        auto probe = synth::AIStateMapper::createModule(type);
+        auto* module = dynamic_cast<ModuleBase*>(probe.get());
+        if (module == nullptr)
+            continue;
+        for (const auto& t : module->getModulationTargets()) {
+            SCOPED_TRACE((type + " " + t.name).toStdString());
+            auto node = addNodeWithUuid(s.mc, type);
+            s.mc.getAudioEngine().updateModuleNames();
+            s.mc.getGraphEditor().updateComponents();
+            const int raw = s.mc.getGraphEditor().modulationChannelFor(node->nodeID, t.paramId);
+            auto* param = findParameterByID(node->getProcessor(), t.paramId);
+            if (raw < 0 || param == nullptr) {
+                s.mc.getGraphEditor().removeNodesNow({node->nodeID}, false, false);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+                continue;
+            }
+            const auto uuid = node->properties["uuid"].toString();
+            const auto title = synth::moduleTitle(*node);
+            const auto name = param->getName(64);
+            juce::AudioProcessorGraph::NodeID attenuverter;
+            s.undo().recordStructuralChange(s.graph(), [&] {
+                s.mc.getAudioEngine().addModRouting(source->nodeID, MoveScene::portCalled(*source, "Mod"), node->nodeID,
+                                                    raw);
+            });
+            for (const auto& r : s.mc.getAudioEngine().getModulationRoutings())
+                if (r.destNodeID == node->nodeID && r.destChannelIndex == raw)
+                    attenuverter = r.attenuverterNodeID;
+            ASSERT_NE(s.graph().getNodeForId(attenuverter), nullptr);
+            const auto attenuverterUuid = s.graph().getNodeForId(attenuverter)->properties["uuid"].toString();
+            const auto lane = s.doc().addLane(s.track, uuid, t.paramId, {0.0f, 1.0f, 0.5f});
+            const auto amount = s.doc().addLane(s.track, attenuverterUuid, "amount", {-1.0f, 1.0f, 0.0f});
+            auto header = [&](synth::LaneId id) { return s.panel().laneHeaderForTest(id); };
+            waitFor([&] { return header(lane) != nullptr; });
+            ASSERT_NE(header(lane), nullptr);
+            EXPECT_TRUE(header(lane)->getTitle().contains(name)) << header(lane)->getTitle();
+            EXPECT_EQ(header(lane)->getModuleNameText(), title);
+            s.doc().removeLane(lane);
+            waitFor([&] { return header(amount) != nullptr; });
+            ASSERT_NE(header(amount), nullptr);
+            EXPECT_TRUE(header(amount)->getTitle().contains(title) && header(amount)->getTitle().contains(name))
+                << header(amount)->getTitle();
+            EXPECT_TRUE(header(amount)->getTitle().contains("Mod to ")) << header(amount)->getTitle();
+            expectNoRawNames(header(amount)->getTitle() + header(amount)->getModuleNameText());
+
+            s.undo().recordStructuralChange(s.graph(),
+                                            [&] { s.mc.getGraphEditor().removeNodesNow({node->nodeID}, true, false); });
+            waitFor([&] { return header(amount)->getModuleNameText().contains("Missing module"); });
+            EXPECT_EQ(header(amount)->getModuleNameText(), "Mod" + synth::modArrow() + "Missing module");
+            expectNoRawNames(header(amount)->getTitle() + header(amount)->getTooltip());
+            s.doc().removeLane(amount);
+            ++swept;
+        }
+    }
+    EXPECT_GT(swept, 10);
+}
+
+// A drawn curve and bypass belong to the modulation: every way of re-pointing or copying it keeps them.
+TEST_F(TimelinePanelIntegrationTest, AModulationsCurveAndBypassSurviveEveryMoveAndCopy) {
+    enum class How { moveAmountLane, copyAmountLane, moveParameterLane, copyParameterLane, changeSource };
+    for (const auto how : {How::moveAmountLane, How::copyAmountLane, How::moveParameterLane, How::copyParameterLane,
+                           How::changeSource}) {
+        SCOPED_TRACE((int)how);
+        // Change source is offered only for an LFO's or an envelope's modulation.
+        MoveScene m(how == How::changeSource ? "LFO" : "Sequencer");
+        ASSERT_TRUE(m.amount.isValid());
+        const auto oldUuid = m.s.doc().getLane(m.amount)->nodeUuid;
+        auto* old = dynamic_cast<AttenuverterModule*>(m.s.byUuid(oldUuid)->getProcessor());
+        const auto curve = synth::ModCurve::preset(synth::ModCurve::Preset::Exp);
+        old->setCurve(curve);
+        old->setBypassed(true);
+        synth::LaneId parameterLane;
+        if (how != How::moveAmountLane && how != How::copyAmountLane) {
+            // On an Automation track, whose picker offers every control no track owns.
+            const auto automation = m.s.doc().addTrack(synth::TrackKind::Automation, "Automation");
+            parameterLane = m.s.doc().addLane(automation, m.s.targetUuid, "cutoff", {20.0f, 20000.0f, 1000.0f});
+            m.settle();
+        }
+        const auto other = synth::moduleTitle(*m.other) + " cutoff";
+        using Header = synth::ui::AutomationLaneHeaderComponent;
+        if (how == How::moveAmountLane)
+            m.pick(m.amount, other);
+        else if (how == How::copyAmountLane)
+            m.pick(m.amount, other, Header::kDuplicateMenuId);
+        else if (how == How::moveParameterLane)
+            m.pick(parameterLane, other);
+        else if (how == How::copyParameterLane)
+            m.pick(parameterLane, other, Header::kDuplicateMenuId);
+        else {
+            std::unique_ptr<synth::ui::ModMatrixPicker> picker;
+            synth::ui::test_hooks::changeSourcePickerHookForTest() = [&picker](auto p) { picker = std::move(p); };
+            auto* row = m.s.panel().modulatorRowForTest(parameterLane, 0);
+            ASSERT_NE(row, nullptr);
+            row->applyMenuChoice(synth::ui::ModulatorRow::kChangeSourceMenuId);
+            synth::ui::test_hooks::changeSourcePickerHookForTest() = nullptr;
+            ASSERT_NE(picker, nullptr);
+            picker->setSearchTextForTest("new lfo");
+            picker->sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey));
+            m.settle();
+        }
+        int carried = 0;
+        for (auto* node : m.s.nodesOf<AttenuverterModule>())
+            if (node->properties["uuid"].toString() != oldUuid) {
+                auto* module = dynamic_cast<AttenuverterModule*>(node->getProcessor());
+                carried += !module->curveIsLinear() && module->isBypassed() ? 1 : 0;
+            }
+        EXPECT_EQ(carried, 1);
     }
 }

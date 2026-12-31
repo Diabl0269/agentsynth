@@ -29,8 +29,12 @@ steps:
   - hover: {id: window, x: 700, y: 400}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: missing-module-row, before_s: 1}
-  # The LFO row's "choose a new control" button.
-  - glide: {name: choose, do: {click: {id: window, x: 338, y: 290}}}
+  # By keys from the row: Tab to the LFO row's name, Tab to "choose a new control", Return.
+  - click: {id: window, x: 410, y: 290}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - mark: {check: 1, name: choose-focused, before_s: 1}
+  - glide: {name: choose, do: {key: {keys: return}}}
   - wait: {settleMs: 600}
   - type: {text: cutoff}
   - wait: {settleMs: 600}
