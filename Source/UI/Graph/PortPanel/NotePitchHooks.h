@@ -9,8 +9,8 @@ class GraphEditor;
 
 namespace synth::ui {
 
-/** Whether `module`'s Pitch input is cabled, and a way to cable it from the Pitch source of its voice chain by the path
- *  of a hand-drawn cable. `editor` must outlive the hooks. */
+/** Whether `module`'s Pitch input is cabled, which voices are held, and a way to cable it from the Pitch source of its
+ * voice chain by the path of a hand-drawn cable. `editor` must outlive the hooks. */
 PitchHooks notePitchHooks(GraphEditor& editor, juce::AudioProcessorGraph::NodeID module);
 
 } // namespace synth::ui

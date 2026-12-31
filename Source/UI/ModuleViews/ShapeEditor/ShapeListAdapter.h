@@ -70,6 +70,9 @@ struct PitchHooks {
     std::function<PitchInput()> state;
     /** Cables the voice chain's Pitch source to the module's Pitch input; called inside the undo step. */
     std::function<void()> connect;
+    /** The voices whose keys are down (bit n for voice n); nullopt when the module hears its notes end by itself, or
+     *  nothing can tell. A pitch, and often the sound into a module, stays up after its note. */
+    std::function<std::optional<unsigned>()> held;
 };
 
 /** The grid control a shape list offers above its curve. `names` are the choices, the first being Off. */
@@ -196,6 +199,9 @@ public:
     }
     /** Where the notes sounding now are on the map; none sounds unless the module plays its notes one by one. */
     virtual std::array<MorphNoteDot, 8> noteDots() const;
+    /** Asks again which keys are down, for noteDots(). Called on the owner's tick: it walks the cables, so it is not
+     * for every display frame. */
+    virtual void pollHeldNotes() {}
     /** Applies `perNote` as ONE undo step (no beginEdit/endEdit around it). For a mode that needsPitch with the Pitch
      *  input missing, it also cables the voice chain's Pitch source to it in the same step. True when it cabled. */
     virtual bool setPerNoteConnectingPitch(const MorphPerNote& perNote) {
@@ -211,6 +217,10 @@ public:
 
     /** The curve y that is "no change" (a reference line the fill runs down to). */
     virtual float getReferenceLevel() const { return 0.5f; }
+
+protected:
+    /** `dots` with only the voices of `held` sounding; all of them when it is nullopt. */
+    static std::array<MorphNoteDot, 8> onlyHeld(std::array<MorphNoteDot, 8> dots, std::optional<unsigned> held);
 };
 
 } // namespace synth::ui

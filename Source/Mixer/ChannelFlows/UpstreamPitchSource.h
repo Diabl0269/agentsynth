@@ -34,8 +34,9 @@ std::optional<PitchSource> upstreamPitchSource(const ConnectionIndex& cables, co
 std::optional<PitchSource> voicePitchSource(const ConnectionIndex& cables, const juce::AudioProcessorGraph& graph,
                                             juce::AudioProcessorGraph::NodeID module);
 
-/** The voices held down now (bit n for voice n) at the source of `module`'s Pitch cable; nullopt without a cable, or
- *  when the source cannot tell. Its pitch outputs stay up after a note ends. Message thread only. */
+/** The voices held down now (bit n for voice n) at the source of `module`'s Pitch cable, or without one at the Pitch
+ *  source of its voice chain (voicePitchSource); nullopt without either, or when the source cannot tell. Its pitch
+ * outputs stay up after a note ends. Message thread only. */
 std::optional<unsigned> heldVoicesAt(const ConnectionIndex& cables, const juce::AudioProcessorGraph& graph,
                                      juce::AudioProcessorGraph::NodeID module);
 

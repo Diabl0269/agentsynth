@@ -26,3 +26,6 @@ steps:
   - screenshot: {id: "card:Filter", scale: 2, name: filter-card}
   - mark: {check: 4, name: filter-card-map, before_s: 3}
   - key: {keys: space}
+  - expect: {id: statusBar, voices: 0, within_ms: 3000}
+  - wait: {ms: 1000}
+  - screenshot: {id: "card:Filter", scale: 2, name: stopped-no-notes}

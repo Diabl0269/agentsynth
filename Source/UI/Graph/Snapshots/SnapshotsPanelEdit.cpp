@@ -251,7 +251,6 @@ void SnapshotsPanel::poll() {
         sync();
     if (whyNotesShareTheRing() != notesBlocked_)
         sync(); // Poly or the Filter's type changed: no part of the list
-    syncHeldVoices();
     if (flash_.isShown() && AutomatedMarkerFade::nowMs() > flashUntilMs_)
         flash_.setShown(false);
     syncStatus();

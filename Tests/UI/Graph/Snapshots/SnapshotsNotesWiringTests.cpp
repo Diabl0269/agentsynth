@@ -59,7 +59,11 @@ TEST(SnapshotsNotesWiring, HeldVoicesAreTheKeysThatAreDown) {
         const synth::ConnectionIndex cables(rig.engine.getGraph());
         return synth::heldVoicesAt(cables, rig.engine.getGraph(), rig.subject);
     };
-    EXPECT_FALSE(held().has_value()) << "no Pitch cable, so nothing to ask";
+    EXPECT_EQ(held().value_or(99u), 0u) << "no Pitch cable yet, so the voice chain's source is asked";
+    NotesRig alone("Noise", /*withKeys*/ false);
+    EXPECT_FALSE(
+        synth::heldVoicesAt(synth::ConnectionIndex(alone.engine.getGraph()), alone.engine.getGraph(), alone.subject)
+            .has_value());
     rig.open();
     rig.clickMode(Mode::ByPitch);
     EXPECT_EQ(held().value_or(99u), 0u);

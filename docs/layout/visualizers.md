@@ -825,7 +825,8 @@ small dot with the note's name ("C3") for each sounding voice, so the Filter's m
   eases as it moves in or out of the crowd. A note on a snapshot has that dot's colour; one that follows the cursor is
   hollow.
 - **Not a note.** Sound with no pitch that sits on the cursor (an Oscillator left running before the first key) has no
-  dot; one that Random sent to a snapshot has a dot with no name.
+  dot; one that Random sent to a snapshot has a dot with no name. Where only the keys can tell, a voice whose key is up
+  is no note either (`ShapeListAdapter::pollHeldNotes`).
 - **Motion.** Grows in and shrinks out with the controls' motion, glides because the voice glides. Reduce Motion fades,
   Animations Off is instant.
 - **Cost.** Fed by `ShapeMapController` on the display frames the cursor already uses; a frame that moves nothing repaints

@@ -146,7 +146,12 @@ PitchInput FilterShapesAdapter::pitchInput() const { return hooks_.state ? hooks
 
 MorphNoteDots::Dots FilterShapesAdapter::noteDots() const {
     const auto* dots = filter_.getCustomNoteDots();
-    return dots != nullptr ? dots->read() : MorphNoteDots::Dots{};
+    return dots != nullptr ? onlyHeld(dots->read(), held_) : MorphNoteDots::Dots{};
+}
+
+void FilterShapesAdapter::pollHeldNotes() {
+    const bool plays = hooks_.held && getPerNote().mode != MorphPerNote::Mode::Off;
+    held_ = plays ? hooks_.held() : std::nullopt;
 }
 
 /** The mode write and the cable are one structural undo step, so one undo takes both back. */

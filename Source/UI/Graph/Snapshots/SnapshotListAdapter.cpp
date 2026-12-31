@@ -207,12 +207,11 @@ bool SnapshotListAdapter::setPerNoteConnectingPitch(const MorphPerNote& perNote)
     return true;
 }
 
-MorphNoteDots::Dots SnapshotListAdapter::noteDots() const {
-    auto dots = snapshots_.noteDots();
-    const auto held = heldVoices ? heldVoices() : std::nullopt;
-    for (size_t v = 0; held && v < dots.size(); ++v)
-        dots[v].sounding = dots[v].sounding && (*held >> v & 1u) != 0;
-    return dots;
+MorphNoteDots::Dots SnapshotListAdapter::noteDots() const { return onlyHeld(snapshots_.noteDots(), held_); }
+
+void SnapshotListAdapter::pollHeldNotes() {
+    const bool plays = hooks_.held && snapshots_.isBlending() && getPerNote().mode != MorphPerNote::Mode::Off;
+    held_ = plays ? hooks_.held() : std::nullopt;
 }
 
 juce::String SnapshotListAdapter::getWindowTitle() const {

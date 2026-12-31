@@ -263,6 +263,7 @@ bool ShapeMapController::syncDirections(int shapeCount) {
 // The tick only notices the motion; while the frames run they do the following, and the tick leaves the cursor to
 // them. Reading the modulated cursor per display frame is smooth because automation and CV land per audio block.
 void ShapeMapController::pollCursor() {
+    adapter_.pollHeldNotes();
     if (followPump_.isRunning())
         return;
     const bool cursorMoved = syncCursor();

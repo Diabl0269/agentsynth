@@ -8,6 +8,7 @@
 #include "Music/MusicalScale.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
 #include <functional>
+#include <optional>
 
 namespace synth::ui {
 
@@ -40,6 +41,7 @@ public:
     void setPerNote(const MorphPerNote& perNote) override;
     PitchInput pitchInput() const override;
     std::array<MorphNoteDot, 8> noteDots() const override;
+    void pollHeldNotes() override;
     bool setPerNoteConnectingPitch(const MorphPerNote& perNote) override;
     float getReferenceLevel() const override;
 
@@ -55,6 +57,7 @@ private:
     AppUndoManager* undo_;
     juce::AudioProcessorGraph& graph_;
     PitchHooks hooks_;
+    std::optional<unsigned> held_;
     std::function<std::optional<MusicalScale>()> songKey_;
     FilterSpectrumAnalyser spectrum_;
 };

@@ -103,7 +103,6 @@ private:
     void wireMap();
     void buildNotes();
     void syncNotes(bool animate);
-    void syncHeldVoices();
     juce::String whyNotesShareTheRing() const;
     void syncStatus();
     void syncModDots();
@@ -134,7 +133,6 @@ private:
     std::unique_ptr<PerNoteBar> notes_;
     std::unique_ptr<FadeVisibility> notesFade_;
     RestoreWatch notesWatch_;
-    std::optional<unsigned> heldVoices_;
     juce::String notesBlocked_;
     MidiLearnableRegistry registry_;
     std::unique_ptr<AutomatedMarkerTicker> markerTicker_;

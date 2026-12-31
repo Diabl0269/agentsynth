@@ -238,9 +238,10 @@ It is the Filter window's own `PerNoteBar` in its stacked look (`PerNoteBar::Loo
   cable](../layout/cables.md#per-note-pitch-cable)). By hand and By pitch need it; Random only on a Noise, which hears
   of a note no other way. With no source to take it from the hint says to wire one. Removing the snapshots takes the
   cables on an added Pitch input with them.
-- **The map** shows each held note as a [named dot](../layout/visualizers.md#notes-on-the-map). A Noise, and an ADSR
-  with nothing in its Gate, cannot tell when a key is let go; there a dot ends with its key, read at the Pitch cable's
-  source (`heldVoicesAt`).
+- **The map** shows each held note as a [named dot](../layout/visualizers.md#notes-on-the-map). A module
+  with nothing in its Gate cannot tell when a key is let go: a pitch stays up, and an Oscillator before a Filter never
+  stops. There a dot ends with its key, not with the release after it, read at the Pitch cable's source or, with no
+  cable (Random), at the voice chain's (`heldVoicesAt`). The Filter's own map does the same.
 
 **Cables** on Snap X, Y and Z end on the panel's knob while it shows and on the button's corner otherwise
 ([where a cable parks](../layout/cables.md#on-the-snapshots-button)).

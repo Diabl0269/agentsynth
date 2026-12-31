@@ -137,6 +137,11 @@ std::optional<unsigned> heldVoicesAt(const ConnectionIndex& cables, const juce::
             base->mapInputChannel(c.destination.channelIndex).role == PortRole::Pitch)
             if (const auto* notes = dynamic_cast<const PolyMidiModule*>(moduleOf(graph, c.source.nodeID)))
                 return (unsigned)notes->getActiveVoiceMask();
+    if (hasPitchCable(cables, graph, module))
+        return std::nullopt;
+    if (const auto source = voicePitchSource(cables, graph, module))
+        if (const auto* notes = dynamic_cast<const PolyMidiModule*>(moduleOf(graph, source->node)))
+            return (unsigned)notes->getActiveVoiceMask();
     return std::nullopt;
 }
 

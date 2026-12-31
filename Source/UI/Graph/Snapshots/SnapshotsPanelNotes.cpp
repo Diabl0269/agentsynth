@@ -1,8 +1,5 @@
 // SnapshotsPanelNotes.cpp -- the panel's last section, "Notes move the ring": the shape editor's per-note bar in rows,
-// the height it gives the panel, why it is greyed, and which voices are held for the notes' dots on the map.
-#include "AudioEngine/AudioEngine.h"
-#include "AudioEngine/ConnectionIndex.h"
-#include "Mixer/ChannelFlows/UpstreamPitchSource.h"
+// the height it gives the panel, and why it is greyed.
 #include "Modules/FilterModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
@@ -17,18 +14,8 @@
 
 namespace synth::ui {
 
-namespace {
-bool hasCableInto(const ConnectionIndex& cables, juce::AudioProcessorGraph::NodeID node, int channel) {
-    for (const auto& cable : cables.into(node))
-        if (cable.destination.channelIndex == channel)
-            return true;
-    return false;
-}
-} // namespace
-
 void SnapshotsPanel::buildNotes() {
     adapter_->setPitchHooks(notePitchHooks(owner_.editor(), owner_.nodeId()));
-    adapter_->heldVoices = [this] { return heldVoices_; };
     PerNoteBar::Look look;
     look.stacked = true;
     look.stackedWidth = kBodyWidth - 2 * kPad;
@@ -80,20 +67,6 @@ void SnapshotsPanel::syncNotes(bool animate) {
     else
         notesFade_->snapTo(blending);
     owner_.panelHeightMoved();
-}
-
-/** A module with no Gate and no audio to hear (a Noise) keeps a note's pitch after the note, so its dots ask the
-    keyboard at the other end of the Pitch cable which voices are still held. */
-void SnapshotsPanel::syncHeldVoices() {
-    heldVoices_.reset();
-    const auto ports = snapshotVoicePortsFor(owner_.module().getModuleType());
-    if (!owner_.snapshots().isBlending() || !ports || ports->audio >= 0 ||
-        owner_.snapshots().perNote().mode == MorphPerNote::Mode::Off)
-        return;
-    const auto& graph = owner_.editor().getAudioEngine().getGraph();
-    const ConnectionIndex cables(graph);
-    if (ports->gate < 0 || !hasCableInto(cables, owner_.nodeId(), ports->gate))
-        heldVoices_ = heldVoicesAt(cables, graph, owner_.nodeId());
 }
 
 } // namespace synth::ui

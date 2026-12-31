@@ -64,10 +64,8 @@ public:
     bool needsPitch(MorphPerNote::Mode mode) const override;
     bool setPerNoteConnectingPitch(const MorphPerNote& perNote) override;
     std::array<MorphNoteDot, 8> noteDots() const override;
+    void pollHeldNotes() override;
     void setPitchHooks(PitchHooks hooks) { hooks_ = std::move(hooks); }
-    /** The voices held down now, a bit each, for a module that hears no note end by itself: a pitch stays up after its
-     *  note. Unset or nullopt, such a note's dot stays. */
-    std::function<std::optional<unsigned>()> heldVoices;
 
     juce::ApplicationProperties* getApplicationProperties() const override { return properties_; }
     void setApplicationProperties(juce::ApplicationProperties* properties) noexcept { properties_ = properties; }
@@ -84,6 +82,7 @@ private:
     juce::AudioProcessorGraph& graph_;
     juce::ApplicationProperties* properties_ = nullptr;
     PitchHooks hooks_;
+    std::optional<unsigned> held_;
     int editDepth_ = 0;
     bool removedAll_ = false;
     bool cursorGestureOpen_ = false;
