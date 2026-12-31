@@ -44,6 +44,7 @@ class TrackWorkerRender;   // Forward declaration (Source/AudioEngine/TrackWorke
 class MidiRecorder;        // Forward declaration (Source/Timeline/MidiRecorder.h)
 class TimelineDoc;         // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
 class DirectOutBus;        // Forward declaration (Source/AudioEngine/DirectOutBus.h)
+class MidiClockOut;        // Forward declaration (Source/AudioEngine/MidiClockOut.h)
 class MasterLoudness;      // Forward declaration (Source/Mixer/MasterLoudness.h)
 class MidiInputChoices;    // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
 struct OutputPair;         // Forward declaration (Source/Mixer/OutputPair.h)
@@ -224,8 +225,7 @@ public:
     // is the one call a UI should make. See the .cpp definitions for the recount/mask-publish
     // ordering argument.
     void refreshSoloGate();
-    /** Ties the macros' snapshot maps to their members; beside refreshSoloGate and on the graph's
-     *  change broadcast, so an edit in an undo record needs no call of its own. */
+    /** Ties the macros' snapshot maps to their members; also runs on the graph's change broadcast. */
     void refreshMacroSnapshots();
     bool setChannelStripSoloed(juce::AudioProcessorGraph::NodeID node, bool soloed);
     int getSoloedStripCount() const noexcept { return soloedStripCount_.load(std::memory_order_relaxed); }
@@ -333,6 +333,9 @@ public:
     // setForcedOn/isEnabled/isForcedOn; the audio thread only ever calls renderClicks(), from inside
     // renderPass.
     synth::Metronome& getMetronome() noexcept { return metronome_; }
+    // The MIDI clock sent to hardware outputs (docs/control/midi-clock.md). Message thread: setPorts/reopen; the audio
+    // thread only calls onBlock, from renderPass during a live device block.
+    synth::MidiClockOut& getMidiClock() noexcept { return *midiClock_; }
     const synth::Metronome& getMetronome() const noexcept { return metronome_; }
 
     // The Sounds view's preview, summed after the master at the end of renderNextBlock (see the class comment
@@ -724,6 +727,8 @@ private:
 
     void timerCallback() override;
     std::unique_ptr<synth::DirectOutBus> directOuts_; // made in the constructor, never null
+    std::unique_ptr<synth::MidiClockOut> midiClock_;  // made in the constructor, never null
+    double callbackWallMs_ = 0.0;                     // audio thread: wall time at the start of this device callback
     int deviceOutputNames_ = 0;                       // message thread: the device's physical outputs, active or not
     juce::BigInteger deviceActiveOutputs_; // message thread: the ones open now, in the order the callback gets them
     std::uint64_t outputRoutingSignature_ = 0;
@@ -953,8 +958,7 @@ private:
     int countDeviceInputs(const juce::String& deviceName);
     juce::String applyInputEnabledSetup();
     void replaceFallbackBluetoothInput();
-    // AUDIO THREAD, once per callback, BEFORE the graph runs. Copies the caller's input channels
-    // into deviceInputSnapshot_ and records how many landed there.
+    // AUDIO THREAD, once per callback, BEFORE the graph runs: fills deviceInputSnapshot_ and its channel count.
     void captureDeviceInput(const float* const* inputChannelData, int numInputChannels, int numSamples) noexcept;
     // AUDIO THREAD, once per render pass. Points the transport at this pass's slice of the capture.
     void publishDeviceInputForPass(int sampleOffset, int numSamples) noexcept;
@@ -964,15 +968,12 @@ private:
     const std::unique_ptr<synth::MasterLoudness> masterLoudness_; // fed right beside them; never null
     void measureMasterLoudness(const juce::AudioBuffer<float>& buffer, bool rolling) noexcept;
 
-    // The feedback guard itself. Called from renderPass, post-graph and pre-master-mute
-    // (beside the metronome), ungated like the monitoring flag — an input-path safety feature, not a
-    // timeline one. `monitoringEnabledThisPass` is the SAME value renderPass just published to the
-    // transport, so the guard and the module it's gating agree within one render pass.
+    // Called from renderPass, post-graph and pre-master-mute, ungated: an input-path safety feature.
+    // `monitoringEnabledThisPass` is the value renderPass just published, so guard and module agree in one pass.
     void runFeedbackGuard(juce::AudioBuffer<float>& buffer, bool monitoringEnabledThisPass) noexcept;
 
-    // Preallocated slicing scratch. `sliceChannelPointers_` backs the juce::AudioBuffer view
-    // constructed per slice (the channel-pointer ctor takes no ownership and allocates nothing);
-    // `sliceMidi_` is refilled per slice with ensureSize()'d storage that clear() keeps.
+    // Preallocated slicing scratch: the channel pointers back each slice's AudioBuffer view, and clear() keeps
+    // the MIDI buffer's ensureSize()'d storage.
     std::vector<float*> sliceChannelPointers_;
     juce::MidiBuffer sliceMidi_;
     // Scratch for processHostBlock's remote pass; see AudioEngineHostMode.cpp. Never reallocates.
