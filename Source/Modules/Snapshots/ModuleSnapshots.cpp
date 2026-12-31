@@ -129,6 +129,13 @@ std::optional<SnapshotVoicePorts> snapshotVoicePortsFor(ModuleType type) {
     }
 }
 
+bool snapshotNotesNeedPitch(ModuleType type, const MorphPerNote& perNote) {
+    const auto ports = snapshotVoicePortsFor(type);
+    if (!ports || perNote.mode == MorphPerNote::Mode::Off)
+        return false;
+    return perNote.mode != MorphPerNote::Mode::Random || (ports->gate < 0 && ports->audio < 0);
+}
+
 bool isSnapParamId(const juce::String& paramId) {
     if (!paramId.startsWith("snap"))
         return false;

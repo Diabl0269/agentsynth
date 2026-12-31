@@ -25,6 +25,7 @@ namespace {
 constexpr int kGap = 12;           // between the card and the panel's body
 constexpr int kPointerDown = 22;   // from the body's top to the pointer's tip, unless the canvas' edge is in the way
 constexpr int kPointerInset = 18;  // the closest the tip comes to the body's top or bottom
+constexpr int kViewGap = 4;        // the least left under the body, to the view's bottom edge
 constexpr float kPictureScale = 2; // of the picture a removed panel shrinks away as
 } // namespace
 
@@ -206,7 +207,8 @@ void SnapshotsCard::place(bool opening) {
     if (panel_ == nullptr)
         return;
     const auto card = card_.getBounds();
-    const int width = SnapshotsPanel::kBodyWidth, height = SnapshotsPanel::kBodyHeight;
+    const int width = SnapshotsPanel::kBodyWidth, height = panel_->bodyHeight();
+    placedHeight_ = height;
     const int middle = juce::roundToInt(buttonCentreY());
     if (opening) {
         const auto view = editor().getVisibleCanvasRect().getSmallestIntegerContainer();
@@ -214,7 +216,7 @@ void SnapshotsCard::place(bool opening) {
         const bool fitsLeft = card.getX() - kGap - width >= juce::jmax(0, view.getX());
         onRight_ = fitsRight || !fitsLeft;
         int top = middle - kPointerDown;
-        top = juce::jmin(top, view.getBottom() - height - 4);
+        top = juce::jmin(top, view.getBottom() - height - kViewGap);
         top = juce::jmax(top, middle - height + kPointerInset);
         topOffset_ = juce::jmin(top, middle - kPointerInset) - middle;
     }
@@ -223,6 +225,30 @@ void SnapshotsCard::place(bool opening) {
     panel_->setBounds(juce::Rectangle<int>(x, y, width, height).expanded(SnapshotsPanel::kMargin));
     panel_->setPointer(x > card.getX(), (float)(middle - y + SnapshotsPanel::kMargin));
     applyMotion(alpha_, scale_);
+}
+
+// The top follows the height by no more than the height itself moves, so a view that was panned meanwhile cannot make
+// the panel jump. It stays where it went when the panel shrinks again, unless the pointer would lose the button.
+void SnapshotsCard::panelHeightMoved() {
+    if (!open_ || panel_ == nullptr || panel_->bodyHeight() == placedHeight_)
+        return;
+    const int height = panel_->bodyHeight(), grown = height - placedHeight_;
+    const int before = topOffset_;
+    const int top = juce::roundToInt(buttonCentreY()) + topOffset_;
+    if (grown > 0) {
+        const auto view = editor().getVisibleCanvasRect().getSmallestIntegerContainer();
+        const int over = top + height + kViewGap - view.getBottom();
+        const int room = top - juce::jmax(0, view.getY() + kViewGap);
+        topOffset_ -= juce::jlimit(0, juce::jmax(0, juce::jmin(grown, room)), over);
+    } else {
+        topOffset_ = juce::jmax(topOffset_, kPointerInset - height);
+    }
+    place(false);
+    if (topOffset_ == before)
+        return;
+    for (int axis = 0; axis < kAxes; ++axis)
+        if (sourcesOn(axis) > 0) // its cable ends on a knob that just moved
+            return editor().notifyModuleContentChanged();
 }
 
 juce::Path SnapshotsCard::outlineOnCanvas() const {

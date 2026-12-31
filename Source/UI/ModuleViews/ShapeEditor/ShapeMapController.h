@@ -80,6 +80,8 @@ private:
     void placeOnDirections(ShapeItem& shape) const;
     bool restoreSince(RestoreWatch& watch) const;
     bool followFrame();
+    /** The sounding notes' dots; true while they move. */
+    bool syncNotes();
 
     MorphMap& map_;
     ShapeListAdapter& adapter_;

@@ -25,4 +25,18 @@ bool hasPitchCable(const ConnectionIndex& cables, const juce::AudioProcessorGrap
 std::optional<PitchSource> upstreamPitchSource(const ConnectionIndex& cables, const juce::AudioProcessorGraph& graph,
                                                juce::AudioProcessorGraph::NodeID module);
 
+/**
+ * The Pitch source that plays the voices of `module`, for a module whose own audio input may not lead to one:
+ * upstreamPitchSource first; then the Gate cables of its voice chain, whose source also carries pitch (an ADSR's or a
+ * VCA's); then, since a Noise has nothing upstream at all, the same from each module its voices feed, nearest first.
+ * Pure query, message thread only.
+ */
+std::optional<PitchSource> voicePitchSource(const ConnectionIndex& cables, const juce::AudioProcessorGraph& graph,
+                                            juce::AudioProcessorGraph::NodeID module);
+
+/** The voices held down now (bit n for voice n) at the source of `module`'s Pitch cable; nullopt without a cable, or
+ *  when the source cannot tell. Its pitch outputs stay up after a note ends. Message thread only. */
+std::optional<unsigned> heldVoicesAt(const ConnectionIndex& cables, const juce::AudioProcessorGraph& graph,
+                                     juce::AudioProcessorGraph::NodeID module);
+
 } // namespace synth

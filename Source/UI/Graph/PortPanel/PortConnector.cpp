@@ -23,10 +23,10 @@ PortConnector::Result PortConnector::connectJacks(GraphEditor& editor, NodeID sr
     std::optional<AppUndoManager::ScopedUndoGroup> group;
     if (recordUndo && editor.undoManager)
         group.emplace(*editor.undoManager);
-    const auto waiting = filtersWaitingForPitch(editor);
+    const auto waiting = modulesWaitingForPitch(editor);
     const auto result = connectJacksByRules(editor, srcId, srcJack, dstId, dstJack, isMidi, recordUndo, slideFrom);
     if (result.connected && !waiting.empty())
-        cableFiltersNowFed(editor, waiting, recordUndo);
+        cableModulesNowFed(editor, waiting, recordUndo);
     if (result.connected && isMidi)
         takeKitsNowPlayed(editor, recordUndo);
     return result;

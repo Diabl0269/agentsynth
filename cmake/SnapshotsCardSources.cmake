@@ -16,5 +16,6 @@ list(APPEND APPUI_SOURCES
     Source/UI/Graph/Snapshots/SnapshotsPanel.h
     Source/UI/Graph/Snapshots/SnapshotsPanel.cpp
     Source/UI/Graph/Snapshots/SnapshotsPanelEdit.cpp
+    Source/UI/Graph/Snapshots/SnapshotsPanelNotes.cpp
     Source/UI/Graph/Snapshots/SnapshotsPanelRings.cpp
 )

@@ -79,6 +79,8 @@ public:
     void close(bool animate = true, bool returnFocus = false);
     /** Null until the first open; hidden, not destroyed, by close(). */
     SnapshotsPanel* panel() const noexcept { return panel_.get(); }
+    /** The panel's bodyHeight() changed: it grows downwards, and up only as far as the view's bottom edge makes it. */
+    void panelHeightMoved();
     /** Before a card that is going for good hides itself: that is not a hide that closes the panel, whose cables and
      *  module may be gone; detach() takes the panel with the card. */
     void cardGoing();
@@ -194,6 +196,7 @@ private:
     bool hasInputs_ = false; // the module had its snapshot inputs at that generation
     int flashedGeneration_ = -1;
     int topOffset_ = 0; // the panel body's top against the button's middle
+    int placedHeight_ = 0;
     std::set<juce::String> automated_;
     bool detached_ = false;
 };

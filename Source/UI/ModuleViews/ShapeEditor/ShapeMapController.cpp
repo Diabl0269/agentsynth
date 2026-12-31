@@ -1,5 +1,6 @@
 // ShapeMapController.cpp -- map gestures as undoable shape-list edits.
 #include "ShapeMapController.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include "Modules/Shapes/MorphShapes.h"
 #include <algorithm>
 #include <array>
@@ -264,8 +265,13 @@ bool ShapeMapController::syncDirections(int shapeCount) {
 void ShapeMapController::pollCursor() {
     if (followPump_.isRunning())
         return;
-    if (syncCursor())
+    const bool cursorMoved = syncCursor();
+    if (syncNotes() || cursorMoved)
         followPump_.start();
+}
+
+bool ShapeMapController::syncNotes() {
+    return map_.syncNotes(adapter_.noteDots(), juce::Time::getMillisecondCounterHiRes());
 }
 
 // An undo or redo still glides (setCursor with the restore flag); every other step moves the cursor at once and
@@ -288,7 +294,7 @@ bool ShapeMapController::followFrame() {
         onFollowFrame();
     if (!moved)
         map_.flushCursorNames();
-    return moved;
+    return syncNotes() || moved; // after the cursor: the notes keep clear of the ring where it is now
 }
 
 void ShapeMapController::changed() {

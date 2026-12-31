@@ -558,15 +558,20 @@ Code: `GraphEditorCableDropMenu.cpp` (the rows, `cableDropSuggestions`, and when
 `PortConnector::addModuleAndConnect` (the pick, shared with the port panel's "New <module>" rows). A new row is one
 entry in the table; `EveryCableDropRowNamesARealJackOfItsModule` fails on a module or jack name that does not exist.
 
-## Custom filter pitch cable
+## Per-note Pitch cable
 
-A cable drop can also cable a Filter's Pitch input. `PortConnector::connectJacks` notes which Custom Filters are in By hand
-or By pitch with no Pitch cable and no pitch source upstream before the drop; if the new cable gives one of them a
-source, `connectFilterPitch` cables the Pitch input through `GraphEditor::connectPorts`, inside the same
-`ScopedUndoGroup`, so one undo takes both back. It runs only on that before/after change, never when a project loads
-(load does not go through `connectJacks`) and never for a source that was already there, so a Pitch cable the user
-deleted is not brought back. The Filter card's per-note hook (`filterPitchHooks`) calls the same `connectFilterPitch`.
-[Custom filter](../modules/custom-filter.md).
+A module whose notes each have a place of their own (a Custom Filter's [shapes](../modules/custom-filter.md#per-note-cursors),
+any module's [snapshots](../modules/snapshots.md#notes-that-move-the-ring)) needs each voice's pitch. Picking the mode
+cables the module's Pitch input itself, in the mode's own undo step (`PortConnector::connectNotePitch`, reached by the
+card through `notePitchHooks`). The source is `voicePitchSource`: what plays the chain that feeds the module, else what
+its Gate cables come from (an ADSR, a VCA), else, for a Noise, which has nothing upstream, the same from the modules it
+feeds.
+
+A cable drop can do it too. `PortConnector::connectJacks` notes which modules wait for a Pitch cable and have no source
+before the drop; if the new cable gives one of them a source, its Pitch input is cabled through `GraphEditor::connectPorts`
+inside the same `ScopedUndoGroup`, so one undo takes both back. It runs only on that before/after change, never when a
+project loads (load does not go through `connectJacks`) and never for a source that was already there, so a Pitch cable the
+user deleted is not brought back. Code: `PortConnectorNotePitch.cpp`.
 
 ## Right-click menu
 

@@ -24,6 +24,9 @@ std::optional<std::array<int, kSnapAxes>> snapshotChannelsFor(ModuleType type);
 
 /** Where a type's voices show their notes; empty for a type whose snapshots move all its voices together. */
 std::optional<SnapshotVoicePorts> snapshotVoicePortsFor(ModuleType type);
+/** Whether the notes of a `type` need its Pitch input for `mode`: By hand and By pitch pick by the note, and a module
+    with neither a Gate nor an audio input (Noise) hears of a note only through its pitch. */
+bool snapshotNotesNeedPitch(ModuleType type, const MorphPerNote& perNote);
 
 /** True for snapX, snapY, snapZ and snap3D. */
 bool isSnapParamId(const juce::String& paramId);

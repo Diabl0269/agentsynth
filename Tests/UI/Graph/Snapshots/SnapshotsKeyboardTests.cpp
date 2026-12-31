@@ -3,6 +3,7 @@
 #include "../../Layout/NativeWindowTestGuard.h"
 #include "../../Layout/RealKeyDelivery.h"
 #include "SnapshotsCardRig.h"
+#include "SnapshotsNotesCardRig.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include <algorithm>
@@ -208,6 +209,66 @@ TEST_P(SnapshotsKeys, AnUndoThatTakesTheFocusedControlAwayKeepsTheKeysInThePanel
     undoFrom(panel.knob(0), "Snap X with one snapshot left");
     undoFrom(*panel.map().getDotStop(0), "the only dot");
     EXPECT_EQ(focusedNow(), &panel.addButton());
+}
+
+// The notes' section: its stops come after the ring's knobs and before Close, every edit has a key, and the keys are
+// never left on a row that went.
+TEST_P(SnapshotsKeys, TheNotesAreSetByKeysAlone) {
+    NotesRig rig("Noise");
+    rig.editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    rig.open();
+    auto& bar = rig.bar();
+    const auto press = [&](const juce::KeyPress& key) {
+        ASSERT_NE(focusedNow(), nullptr);
+        deliver(*focusedNow(), key);
+        rig.tick();
+    };
+    NEEDS_FOCUS(rig.panel().depthToggle());
+    press(kTab);
+    ASSERT_EQ(focusedNow(), &bar.getModeSwitch());
+    press(kRight);
+    ASSERT_EQ(rig.perNote().mode, Mode::ByHand);
+    EXPECT_EQ(rig.pitchCables(), 8);
+    press(kTab);
+    ASSERT_EQ(focusedNow(), &bar.getSmoothness());
+    const float before = rig.perNote().smoothness;
+    press(kRight);
+    EXPECT_GT(rig.perNote().smoothness, before);
+    press(kTab);
+    ASSERT_EQ(focusedNow(), &bar.getOctaveDown());
+    press(kTab);
+    ASSERT_EQ(focusedNow(), &bar.getKeyStrip());
+    press(kRight);
+    press(juce::KeyPress(juce::KeyPress::spaceKey));
+    EXPECT_EQ(rig.perNote().keys[(size_t)bar.getKeyStrip().getFocusedNote()], 0);
+    press(kTab);
+    ASSERT_EQ(focusedNow(), &bar.getOctaveUp());
+    press(kTab);
+    ASSERT_EQ(focusedNow(), &rig.panel().closeButton());
+    press(kShiftTab);
+    press(kShiftTab);
+    ASSERT_EQ(focusedNow(), &bar.getKeyStrip());
+
+    // The key, Smoothness, then the mode with its row and cable: the keys go to the switch that brought the row.
+    ASSERT_TRUE(rig.undo.undo());
+    ASSERT_TRUE(rig.undo.undo());
+    ASSERT_TRUE(rig.undo.undo());
+    rig.tick();
+    ASSERT_EQ(rig.perNote().mode, Mode::Off);
+    EXPECT_EQ(focusedNow(), &bar.getModeSwitch());
+}
+
+TEST_P(SnapshotsKeys, PolyGoingOffTakesTheKeysOutOfTheGreyedNotes) {
+    NotesRig rig("Noise");
+    rig.editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+    rig.open();
+    NEEDS_FOCUS(rig.bar().getSmoothness());
+    synth::setProcessorPoly(&rig.module(), false);
+    rig.tick();
+    const auto stops = rig.panel().tabStops();
+    ASSERT_NE(focusedNow(), nullptr);
+    EXPECT_NE(std::find(stops.begin(), stops.end(), focusedNow()), stops.end())
+        << "the keys are on " << focusedNow()->getComponentID();
 }
 
 INSTANTIATE_TEST_SUITE_P(Motion, SnapshotsKeys, ::testing::Values(AnimationMode::off, AnimationMode::full),

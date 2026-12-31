@@ -2,6 +2,7 @@
 // the keyboard stops, menu, rename and screen-reader names are MorphMapKeyboard.cpp.
 #include "MorphMap.h"
 #include "MorphMapInternal.h"
+#include "MorphMapNotes.h"
 #include "MorphMapPalette.h"
 #include "MorphPlot.h"
 #include "UI/Layout/AppTooltipWindow.h"
@@ -29,7 +30,8 @@ constexpr float kMapMin = 0.0f;
 constexpr float kMapMax = 1.0f;
 } // namespace
 
-MorphMap::MorphMap() {
+MorphMap::MorphMap()
+    : notes_(std::make_unique<MorphMapNotes>()) {
     setTitle("Morph map");
     setComponentID("morphMap"); // test mode zooms a screenshot of the map
     setDescription("Shapes placed on a map; the cursor blends the shapes around it");

@@ -41,6 +41,7 @@
 // "Focus ring"). AGENTSYNTH_FOCUS_RING_VERBOSE=1 prints every measured stop.
 #include "../../TestWait.h"
 #include "../Graph/Snapshots/SnapshotsCardRig.h"
+#include "../Graph/Snapshots/SnapshotsNotesCardRig.h"
 #include "../Theme/ThemeSweep/ThemeSweepSurfaces.h"
 #include "ChipSweepSupport.h"
 #include "KeyboardReachFixture.h"
@@ -678,6 +679,19 @@ TEST_F(FocusRingSweepCards, TheSnapshotsPanelWithABlendInEveryTheme) {
         rig.panel().setLookAndFeel(&env.lookAndFeel());
         checkSurface(findings, census, "Snapshots panel", rig.panel(), [](juce::Component&) { return true; }, theme);
         rig.panel().setLookAndFeel(nullptr);
+    }
+    // The Delay plays all notes together, so its notes' section is greyed: a Noise shows it live, with the keys.
+    snapshot_test::NotesRig notes("Noise");
+    notes.setMode(snapshot_test::Mode::ByHand);
+    notes.open();
+    ASSERT_EQ(notes.bar().getTabStops().size(), 5u);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SweepEnvironment env(theme);
+        notes.panel().setLookAndFeel(&env.lookAndFeel());
+        // The key strip's ring runs round the key it is on, not round the strip.
+        const auto measured = [&](juce::Component& c) { return &c != &notes.bar().getKeyStrip(); };
+        checkSurface(findings, census, "Snapshots panel, notes by hand", notes.panel(), measured, theme);
+        notes.panel().setLookAndFeel(nullptr);
     }
     census.print();
     EXPECT_GT(census.measured, 0u);

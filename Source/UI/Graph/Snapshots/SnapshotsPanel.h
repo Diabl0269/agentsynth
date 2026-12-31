@@ -6,6 +6,7 @@
 #include "UI/Graph/ModuleComponent/ModRingFades.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
@@ -20,6 +21,7 @@ class GraphEditor;
 namespace synth::ui {
 
 class ModDotButton;
+class PerNoteBar;
 class ShapeMapController;
 class SnapshotListAdapter;
 class SnapshotsCard;
@@ -29,15 +31,22 @@ class SnapshotsPanel final
     , public KeyboardContextMenuProvider {
 public:
     static constexpr int kBodyWidth = 278;
+    /** Without the notes' section, which comes and goes with the ring. */
     static constexpr int kBodyHeight = 320;
     /** The room round the body for the pointer and the shadow. */
     static constexpr int kMargin = 14;
+    static constexpr int kPad = 10; // from the body's edge to its rows
     static constexpr int kArrow = 9;
+    /** Above the notes' section, with a line in its middle. */
+    static constexpr int kNotesGap = 12;
     static constexpr int kAxes = 3;
 
     explicit SnapshotsPanel(SnapshotsCard& owner);
     ~SnapshotsPanel() override;
     void detach(bool processorAlive);
+
+    /** The body's height now: it grows and shrinks with the notes' section, and the owner is told each time. */
+    int bodyHeight() const;
 
     /** Which side of the body the pointer is on, and how far down it points. */
     void setPointer(bool onLeftSide, float y);
@@ -69,6 +78,8 @@ public:
 
     MorphMap& map() noexcept { return map_; }
     ShapeMapController& mapController() noexcept { return *controller_; }
+    /** "Notes move the ring", under the ring's knobs. */
+    PerNoteBar& notes() noexcept { return *notes_; }
     juce::TextButton& addButton() noexcept { return add_; }
     juce::Button& closeButton() noexcept { return *close_; }
     juce::ToggleButton& depthToggle() noexcept { return depth_; }
@@ -90,6 +101,10 @@ private:
     juce::Rectangle<int> body() const;
     void buildKnobs();
     void wireMap();
+    void buildNotes();
+    void syncNotes(bool animate);
+    void syncHeldVoices();
+    juce::String whyNotesShareTheRing() const;
     void syncStatus();
     void syncModDots();
     void rescueKeys(const juce::Component* held);
@@ -116,6 +131,11 @@ private:
     std::unique_ptr<juce::ButtonParameterAttachment> depthAttachment_;
     std::array<std::unique_ptr<ModDotButton>, kAxes> dots_;
     std::unique_ptr<ShapeMapController> controller_;
+    std::unique_ptr<PerNoteBar> notes_;
+    std::unique_ptr<FadeVisibility> notesFade_;
+    RestoreWatch notesWatch_;
+    std::optional<unsigned> heldVoices_;
+    juce::String notesBlocked_;
     MidiLearnableRegistry registry_;
     std::unique_ptr<AutomatedMarkerTicker> markerTicker_;
     ModRingFades rings_{*this};

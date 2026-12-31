@@ -14,4 +14,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsControlKindTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsKeyboardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsMotionTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsNoteDotsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsNotesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/Snapshots/SnapshotsNotesWiringTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/MorphMapNotesTests.cpp
 )

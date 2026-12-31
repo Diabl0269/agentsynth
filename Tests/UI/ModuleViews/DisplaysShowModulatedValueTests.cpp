@@ -107,6 +107,8 @@ const std::map<std::string, Entry>& registeredDisplays() {
         {"Source/UI/ModuleViews/EQSuggest/EQSuggestGhost.cpp",
          {Shows::LiveFed, "the suggestion over the user's curve, which is fed from getBandSnapshots"}},
         {"Source/UI/ModuleViews/EQCurveGlide.cpp", {Shows::LiveFed, "the curve glide, fed from getBandSnapshots"}},
+        {"Source/UI/ModuleViews/MorphMap/MorphMapNotes.cpp",
+         {Shows::LiveFed, "each sounding note where its voice plays now, fed by ShapeMapController"}},
         {"Source/UI/ModuleViews/MorphMap/MorphMapPaint.cpp",
          {Shows::LiveFed, "the cursor, fed by ShapeMapController from the adapter"}},
         {"Source/UI/ModuleViews/ShapeEditor/ShapeDropCurve.cpp", {Shows::EditorData, "the drop hint over the curve"}},

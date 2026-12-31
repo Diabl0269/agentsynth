@@ -126,6 +126,36 @@ TEST(PerNoteBar, ClickingAKeyCyclesItsShapeAndEachClickIsOneUndoStep) {
     EXPECT_EQ(strip.getShapeFor(c4 + 1), -1) << "undo reaches the strip";
 }
 
+TEST(PerNoteBar, AGreyedKeyStripIsPaintedDimmed) {
+    synth::ui::NoteKeyStrip strip;
+    strip.setSize(204, 62);
+    const auto key = strip.getKeyBounds(strip.getBaseNote());
+    const auto alphaOfAWhiteKey = [&] {
+        juce::Image image(juce::Image::ARGB, 204, 62, true, juce::SoftwareImageType());
+        juce::Graphics g(image);
+        strip.paint(g);
+        return image.getPixelAt(key.getX() + 4, 20).getFloatAlpha();
+    };
+    EXPECT_GT(alphaOfAWhiteKey(), 0.95f);
+    strip.setEnabled(false);
+    EXPECT_LT(alphaOfAWhiteKey(), 0.6f);
+}
+
+// Give a key its shape with the mouse, then Space to hear it: the song plays and the key keeps its shape. Once a key
+// has walked the strip, Space is its press again.
+TEST(PerNoteBar, SpaceAfterAClickOnAKeyIsLeftForTheTransport) {
+    BarRig r;
+    clickSegment(r.bar.getModeSwitch(), (int)Mode::ByHand);
+    auto& strip = r.bar.getKeyStrip();
+    strip.setBaseNote(60);
+    clickKey(strip, 60);
+    EXPECT_FALSE(strip.keyPressed(key(juce::KeyPress::spaceKey)));
+    EXPECT_EQ(r.rig.filter->getCustomPerNote().keys[60], 0);
+    EXPECT_TRUE(strip.keyPressed(key(juce::KeyPress::rightKey)));
+    EXPECT_TRUE(strip.keyPressed(key(juce::KeyPress::spaceKey)));
+    EXPECT_EQ(r.rig.filter->getCustomPerNote().keys[61], 0);
+}
+
 TEST(PerNoteBar, TheKeyStripWorksFromTheKeyboard) {
     BarRig r;
     clickSegment(r.bar.getModeSwitch(), (int)Mode::ByHand);

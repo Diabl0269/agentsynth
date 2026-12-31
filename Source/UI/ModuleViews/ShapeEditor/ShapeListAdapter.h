@@ -6,6 +6,7 @@
 #include "Modules/Lfo/LfoCustomWave.h"
 #include "Modules/Shapes/MorphPerNote.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include <array>
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -14,7 +15,8 @@
 
 namespace synth {
 struct MusicalScale;
-}
+struct MorphNoteDot; // Modules/Shapes/MorphNoteDots.h
+} // namespace synth
 
 namespace synth::ui {
 
@@ -55,11 +57,19 @@ struct ShapeDrawRange {
     int cycles = 3;
 };
 
-/** Where the Filter's Pitch input stands, which By hand and By pitch need to tell notes apart. */
+/** Where the module's Pitch input stands, which By hand and By pitch need to tell notes apart. */
 enum class PitchInput {
     Connected,      ///< A cable feeds it (or the adapter needs none).
     Missing,        ///< No cable, but one can be made from the voice chain's Pitch source.
     MissingNoSource ///< No cable and nothing upstream carries pitch.
+};
+
+/** What an adapter cannot do itself (it knows no GraphEditor): the card supplies them (notePitchHooks). */
+struct PitchHooks {
+    /** The module's Pitch input state. Unset: Connected. */
+    std::function<PitchInput()> state;
+    /** Cables the voice chain's Pitch source to the module's Pitch input; called inside the undo step. */
+    std::function<void()> connect;
 };
 
 /** The grid control a shape list offers above its curve. `names` are the choices, the first being Off. */
@@ -180,7 +190,13 @@ public:
     virtual void setPerNote(const MorphPerNote&) {}
     /** Whether notes can be told apart: the Pitch input state. An adapter without per-note needs reports Connected. */
     virtual PitchInput pitchInput() const { return PitchInput::Connected; }
-    /** Applies `perNote` as ONE undo step (no beginEdit/endEdit around it). For By hand and By pitch with the Pitch
+    /** Whether `mode` does nothing without a Pitch cable. */
+    virtual bool needsPitch(MorphPerNote::Mode mode) const {
+        return mode == MorphPerNote::Mode::ByHand || mode == MorphPerNote::Mode::ByPitch;
+    }
+    /** Where the notes sounding now are on the map; none sounds unless the module plays its notes one by one. */
+    virtual std::array<MorphNoteDot, 8> noteDots() const;
+    /** Applies `perNote` as ONE undo step (no beginEdit/endEdit around it). For a mode that needsPitch with the Pitch
      *  input missing, it also cables the voice chain's Pitch source to it in the same step. True when it cabled. */
     virtual bool setPerNoteConnectingPitch(const MorphPerNote& perNote) {
         beginEdit();

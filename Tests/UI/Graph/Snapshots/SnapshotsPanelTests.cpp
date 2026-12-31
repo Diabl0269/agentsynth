@@ -125,7 +125,8 @@ TEST(SnapshotsPanel, TheButtonOpensAndClosesItAndTheCardKeepsItsSize) {
     EXPECT_EQ(rig.card().getBounds(), card);
     const auto body = rig.panel().getBounds().reduced(synth::ui::SnapshotsPanel::kMargin);
     EXPECT_EQ(body.getWidth(), 278);
-    EXPECT_EQ(body.getHeight(), 320);
+    EXPECT_EQ(body.getHeight(), rig.panel().bodyHeight());
+    EXPECT_GT(body.getHeight(), synth::ui::SnapshotsPanel::kBodyHeight) << "two snapshots: the notes' section too";
     EXPECT_EQ(body.getX(), card.getRight() + 12);
     rig.click(rig.feature().button());
     EXPECT_FALSE(rig.feature().isOpen());

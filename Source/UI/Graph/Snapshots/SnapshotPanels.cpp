@@ -95,10 +95,7 @@ void SnapshotPanels::removeSnapshots(NodeID node) {
         auto* snapshots = n != nullptr ? snapshotsOf(n->getProcessor()) : nullptr;
         if (snapshots == nullptr)
             return;
-        for (int axis = 0; axis < kSnapAxes; ++axis)
-            for (const auto& c : graph.getConnections())
-                if (c.destination.nodeID == node && c.destination.channelIndex == snapshots->channelFor(axis))
-                    graph.removeConnection(c);
+        removeSnapshotCables(graph, node, *snapshots);
         snapshots->setList({});
     };
     if (auto* undo = editor_.getUndoManager())

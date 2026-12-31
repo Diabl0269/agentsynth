@@ -7,11 +7,9 @@
 
 namespace synth {
 
-namespace {
-
 // A cable through an attenuverter takes the attenuverter with it, unless that one also feeds something else.
-void removeSnapCables(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID nodeId,
-                      const ModuleSnapshots& snapshots) {
+void removeSnapshotCables(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID nodeId,
+                          const ModuleSnapshots& snapshots) {
     const ConnectionIndex cables(graph);
     for (const auto& cable : cables.into(nodeId)) {
         const int channel = cable.destination.channelIndex, pitch = snapshots.addedPitchChannel();
@@ -30,14 +28,12 @@ void removeSnapCables(juce::AudioProcessorGraph& graph, juce::AudioProcessorGrap
     }
 }
 
-} // namespace
-
 bool removeAllSnapshots(juce::AudioProcessorGraph& graph, TimelineDoc& doc, juce::AudioProcessorGraph::NodeID nodeId) {
     const auto node = graph.getNodeForId(nodeId);
     auto* snapshots = node != nullptr ? snapshotsOf(node->getProcessor()) : nullptr;
     if (snapshots == nullptr || snapshots->isEmpty())
         return false;
-    removeSnapCables(graph, nodeId, *snapshots);
+    removeSnapshotCables(graph, nodeId, *snapshots);
     if (const auto uuid = node->properties["uuid"].toString(); uuid.isNotEmpty())
         for (const auto* id : {kSnapParamIds[0], kSnapParamIds[1], kSnapParamIds[2], kSnap3DParamId})
             if (const auto* lane = doc.getLaneForParam(uuid, id))

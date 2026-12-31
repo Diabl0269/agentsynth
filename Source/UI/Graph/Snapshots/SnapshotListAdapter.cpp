@@ -176,6 +176,45 @@ void SnapshotListAdapter::endDepthGesture() {
         endGesture(2, 2);
 }
 
+// ---- the notes ----
+
+namespace {
+ModuleType typeOf(const juce::AudioProcessor& module) {
+    return dynamic_cast<const ModuleBase&>(module).getModuleType();
+}
+} // namespace
+
+bool SnapshotListAdapter::hasPerNote() const { return snapshotVoicePortsFor(typeOf(module_)).has_value(); }
+MorphPerNote SnapshotListAdapter::getPerNote() const { return snapshots_.perNote(); }
+void SnapshotListAdapter::setPerNote(const MorphPerNote& perNote) { snapshots_.setPerNote(perNote); }
+
+PitchInput SnapshotListAdapter::pitchInput() const { return hooks_.state ? hooks_.state() : PitchInput::Connected; }
+
+bool SnapshotListAdapter::needsPitch(MorphPerNote::Mode mode) const {
+    synth::MorphPerNote perNote;
+    perNote.mode = mode;
+    return snapshotNotesNeedPitch(typeOf(module_), perNote);
+}
+
+/** The mode and the cable are one structural undo step, so one undo takes both back. */
+bool SnapshotListAdapter::setPerNoteConnectingPitch(const MorphPerNote& perNote) {
+    if (!needsPitch(perNote.mode) || undo_ == nullptr || !hooks_.connect || pitchInput() != PitchInput::Missing)
+        return ShapeListAdapter::setPerNoteConnectingPitch(perNote);
+    undo_->recordStructuralChange(graph_, [this, &perNote] {
+        snapshots_.setPerNote(perNote);
+        hooks_.connect();
+    });
+    return true;
+}
+
+MorphNoteDots::Dots SnapshotListAdapter::noteDots() const {
+    auto dots = snapshots_.noteDots();
+    const auto held = heldVoices ? heldVoices() : std::nullopt;
+    for (size_t v = 0; held && v < dots.size(); ++v)
+        dots[v].sounding = dots[v].sounding && (*held >> v & 1u) != 0;
+    return dots;
+}
+
 juce::String SnapshotListAdapter::getWindowTitle() const {
     return (cardName ? cardName() : module_.getName()) + " snapshots";
 }

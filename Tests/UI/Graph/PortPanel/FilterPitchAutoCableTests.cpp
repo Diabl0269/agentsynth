@@ -1,7 +1,7 @@
 // FilterPitchAutoCableTests.cpp: the Custom filter's Pitch cable that a connection event adds by itself
 // (PortConnector::connectJacks): only when the cable just dropped gave a Filter in By hand or By pitch its first Pitch
 // source, as the same undo step; never on a project load, never again for a cable the user deleted.
-// docs/layout/cables.md#custom-filter-pitch-cable.
+// docs/layout/cables.md#per-note-pitch-cable.
 
 #include "PortPanelTestFixture.h"
 

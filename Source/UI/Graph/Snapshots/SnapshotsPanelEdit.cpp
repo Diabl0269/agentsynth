@@ -9,7 +9,9 @@
 #include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModuleComponent/MorphStripModulation.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
+#include "UI/ModuleViews/ShapeEditor/PerNoteBar.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include <cmath>
 
@@ -214,6 +216,7 @@ void SnapshotsPanel::sync(bool animate) {
         syncModDots();
         owner_.cableEndsMoved();
     }
+    syncNotes(animate);
     if (hadKeys)
         rescueKeys(held);
 }
@@ -246,6 +249,9 @@ void SnapshotsPanel::poll() {
     const auto& snapshots = owner_.snapshots();
     if (snapshots.generation() != seenGeneration_ || snapshots.is3D() != seen3D_)
         sync();
+    if (whyNotesShareTheRing() != notesBlocked_)
+        sync(); // Poly or the Filter's type changed: no part of the list
+    syncHeldVoices();
     if (flash_.isShown() && AutomatedMarkerFade::nowMs() > flashUntilMs_)
         flash_.setShown(false);
     syncStatus();

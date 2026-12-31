@@ -132,6 +132,8 @@ and a VCA whose CV never rose). So three cases go unseen:
 Turning it off under held notes glides the voices back to the ring in 50 ms before the module leaves its per-voice
 path.
 
+**In the panel**: [the notes' section](#the-notes-section).
+
 **For the panel**, on `ModuleSnapshots` from the message thread: `perNote()`, `setPerNote()`, `canPlayPerNote()` (the
 module has voices and Poly is on) and `noteDots()` (each voice's place, snapshot, note number and whether it sounds,
 read without a lock). The Custom filter's map gets the same dots from `FilterModule::getCustomNoteDots()`.
@@ -188,7 +190,8 @@ with nothing saved and filled otherwise. It opens a floating panel beside the ca
 | `SnapshotsPanel` | Add snapshot, the map, the ring's knobs, their marks and dots |
 | `SnapshotPanels` | one per canvas: which panel is open, what it covers, the dot on a button, a drop on it |
 | `SnapshotKnobDisplay` | what the card's knobs show |
-| `SnapshotListAdapter` | the list as the shared morph map and `ShapeMapController` edit it |
+| `SnapshotListAdapter` | the list, and the notes' setting, as the shared morph map, `ShapeMapController` and `PerNoteBar` edit them |
+| `SnapshotsPanelNotes.cpp` | the notes' section: the bar, when it shows, why it is greyed |
 
 **The panel** is a child of the canvas, not a popover: it stays open while the card's knobs are turned, takes cables and
 moves with its card. The Snap controls live there only, never in the card's More row. The button, Esc and Cmd+W close it. One is open at a time. A module that goes takes its panel with
@@ -203,10 +206,12 @@ second dot lands across from the first; later ones land under the ring, or in a 
 the ring there in one 160 ms glide, and Snap X and Snap Y turn with it. A removed module's panel closes the same way, as
 a picture (`LeavingSnapshotsPanel`). Reduce Motion only fades the panel.
 
-**Keyboard.** The button is a Tab stop of the card; Return opens the panel with the keys on the dot the knobs edit
-(on Add while the map is empty): focus selects a dot, so any other would take the next knob turn from the sound. Tab goes round Add, the dots, the ring, the sliders, the knobs, 3D and Close; a full map turns
-Add off, which takes it out of the walk. A control that goes while it holds the keys (a knob under one snapshot, the
-last dot) hands them to the map, or to Add (`SnapshotsPanel::rescueKeys`). Esc gives them back to the button.
+**Keyboard.** The button is a Tab stop of the card; Return opens the panel with the keys on the dot the knobs edit (on
+Add while the map is empty): focus selects a dot, so any other would take the next knob turn from the sound. Tab goes
+round Add, the dots, the ring, the sliders, the knobs, 3D, the notes' section (mode, Smoothness, octave down, keys,
+octave up) and Close; a full map turns Add off, which takes it out of the walk. A control that goes while it holds the
+keys (a knob under one snapshot, the last dot) hands them to the map, or to Add (`SnapshotsPanel::rescueKeys`). Esc
+gives them back to the button.
 
 **Which snapshot a knob edits** is written beside Add snapshot. Clicking a dot selects it for editing and leaves the
 ring where it is. With none selected the nearest dot lights while a knob is turned.
@@ -218,6 +223,24 @@ in the engine's 0.3 s, follows a playing lane, and glides every knob in 160 ms w
 cable on the ring the knobs rest and each one's modulation ring shows how far the sound is from rest
 (`SnapshotsCard::ringInfos`: live minus shown). No depth band is drawn: how far a knob can travel depends on the whole
 map.
+
+### The notes' section
+
+Under the knobs, with the ring (two snapshots or more): **Notes move the ring**, Smoothness, and with By hand the keys.
+It is the Filter window's own `PerNoteBar` in its stacked look (`PerNoteBar::Look`), so the two cannot drift.
+
+- **The panel's height** follows it frame by frame (`SnapshotsPanel::bodyHeight`): the key row fades while the panel's
+  bottom edge moves, and nothing above it does. Near the bottom of the view the panel moves up only as far as it must.
+- **Greyed**, with the reason where the hint stands: "Turn Poly on so each note can have its own snapshot." with Poly off,
+  "This module plays all notes together." without voices, and the Filter's Custom type, which has its own setting. What
+  is stored stays, and shows.
+- **The Pitch cable** comes with the mode, in its undo step ([Per-note Pitch
+  cable](../layout/cables.md#per-note-pitch-cable)). By hand and By pitch need it; Random only on a Noise, which hears
+  of a note no other way. With no source to take it from the hint says to wire one. Removing the snapshots takes the
+  cables on an added Pitch input with them.
+- **The map** shows each held note as a [named dot](../layout/visualizers.md#notes-on-the-map). A Noise, and an ADSR
+  with nothing in its Gate, cannot tell when a key is let go; there a dot ends with its key, read at the Pitch cable's
+  source (`heldVoicesAt`).
 
 **Cables** on Snap X, Y and Z end on the panel's knob while it shows and on the button's corner otherwise
 ([where a cable parks](../layout/cables.md#on-the-snapshots-button)).

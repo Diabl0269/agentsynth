@@ -28,6 +28,9 @@ public:
     NoteKeyStrip();
     ~NoteKeyStrip() override;
 
+    /** What a key's notes go to, in names and tooltips: "shape" (the default) or "snapshot". */
+    void setThing(const juce::String& thing);
+
     /** Fired with the note and its new shape (-1 = none) when the user changes a key. */
     std::function<void(int note, int shape)> onKeyChanged;
 
@@ -73,6 +76,7 @@ private:
     void updateKeyNames();
 
     std::array<int8_t, 128> keys_{};
+    juce::String thing_{"shape"};
     juce::StringArray shapeNames_;
     std::vector<std::optional<juce::uint32>> shapeColours_; ///< per shape; short or empty means palette colours
     std::vector<int> shapeSlots_;                           ///< per shape palette slot; short or empty: the index
@@ -80,7 +84,8 @@ private:
     juce::Colour restingShapeColour(int shape, const std::vector<std::optional<juce::uint32>>& colours,
                                     const std::vector<int>& slots) const;
     int base_ = kDefaultBase;
-    int focused_ = 0; // 0..kNumKeys-1
+    int focused_ = 0;          // 0..kNumKeys-1
+    bool clickedLast_ = false; // a click left the keys here, so Space still plays the song
     juce::OwnedArray<KeyButton> buttons_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NoteKeyStrip)

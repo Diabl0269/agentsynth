@@ -1,6 +1,7 @@
 // FilterShapesAdapter.cpp -- the Filter's Custom shapes behind the generic shape list interface.
 #include "FilterShapesAdapter.h"
 #include "Modules/Filter/CustomFilterBlend.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "PitchGrid.h"
 #include "UI/ModuleViews/CurveEditor/CurveGrid.h"
@@ -143,10 +144,14 @@ void FilterShapesAdapter::setPerNote(const MorphPerNote& perNote) { filter_.setC
 /** Mono and Poly alike: a mono Filter's notes come from its one Pitch input (ch19). */
 PitchInput FilterShapesAdapter::pitchInput() const { return hooks_.state ? hooks_.state() : PitchInput::Connected; }
 
+MorphNoteDots::Dots FilterShapesAdapter::noteDots() const {
+    const auto* dots = filter_.getCustomNoteDots();
+    return dots != nullptr ? dots->read() : MorphNoteDots::Dots{};
+}
+
 /** The mode write and the cable are one structural undo step, so one undo takes both back. */
 bool FilterShapesAdapter::setPerNoteConnectingPitch(const MorphPerNote& perNote) {
-    const bool wantsPitch = perNote.mode == MorphPerNote::Mode::ByHand || perNote.mode == MorphPerNote::Mode::ByPitch;
-    if (!wantsPitch || undo_ == nullptr || !hooks_.connect || pitchInput() != PitchInput::Missing)
+    if (!needsPitch(perNote.mode) || undo_ == nullptr || !hooks_.connect || pitchInput() != PitchInput::Missing)
         return ShapeListAdapter::setPerNoteConnectingPitch(perNote);
     undo_->recordStructuralChange(graph_, [this, &perNote] {
         filter_.setCustomPerNote(perNote);

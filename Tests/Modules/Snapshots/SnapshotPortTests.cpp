@@ -243,7 +243,7 @@ TEST(SnapshotPortTest, AModuleWithoutSnapshotsSavesNothingNew) {
         const auto* params = json.getProperty("params", {}).getDynamicObject();
         ASSERT_NE(params, nullptr);
         for (const auto& id : ids)
-            if (id != "bypassed" && id != "muted" && id != "dualIO") // each has rules of its own
+            if (id != "bypassed" && id != "muted" && id != "dualIO" && id != "scaleNotes") // each has rules of its own
                 EXPECT_TRUE(params->hasProperty(id)) << id;
         juce::MemoryBlock state;
         node->getProcessor()->getStateInformation(state);

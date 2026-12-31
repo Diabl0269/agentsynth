@@ -4,10 +4,8 @@
 // map's sliders move the same parameters and show their modulation, read-only. ModuleComponent is declared in
 // ModuleComponent.h; the rest of its implementation lives in the sibling ModuleComponent*.cpp units.
 #include "AudioEngine/AudioEngine.h"
-#include "AudioEngine/ConnectionIndex.h"
 #include "CardKnobSlider.h"
 #include "CutoffNoteSnap.h"
-#include "Mixer/ChannelFlows/UpstreamPitchSource.h"
 #include "ModuleComponent.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
@@ -19,7 +17,7 @@
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
-#include "UI/Graph/PortPanel/PortConnector.h"
+#include "UI/Graph/PortPanel/NotePitchHooks.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/ModuleViews/ShapeEditor/FilterShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
@@ -28,25 +26,6 @@ namespace {
 bool lfoShapeIsCustom(juce::AudioProcessor* module) {
     auto* shape = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, "shape"));
     return shape != nullptr && shape->getIndex() == LFOModule::kCustomShapeIndex;
-}
-
-/** The Filter's Pitch input for the per-note modes: whether it is cabled, and a way to cable it from the Pitch source
-    of the voice chain feeding the card (by the same path as a hand-drawn cable, so a poly fan is all 8 edges). */
-synth::ui::FilterShapesAdapter::PitchHooks filterPitchHooks(GraphEditor& owner, juce::AudioProcessorGraph& graph,
-                                                            juce::AudioProcessorGraph::NodeID nodeId) {
-    synth::ui::FilterShapesAdapter::PitchHooks hooks;
-    hooks.state = [&graph, nodeId] {
-        const synth::ConnectionIndex cables(graph);
-        if (synth::hasPitchCable(cables, graph, nodeId))
-            return synth::ui::PitchInput::Connected;
-        return synth::upstreamPitchSource(cables, graph, nodeId) ? synth::ui::PitchInput::Missing
-                                                                 : synth::ui::PitchInput::MissingNoSource;
-    };
-    hooks.connect = [&owner, nodeId] {
-        if (synth::ui::PortConnector::connectFilterPitch(owner, nodeId))
-            owner.notifyModuleContentChanged();
-    };
-    return hooks;
 }
 } // namespace
 
@@ -101,7 +80,7 @@ void ModuleComponent::createMorphShapesCard() {
         host.customActive = [filter] { return filter->getCurrentFilterType() == FilterModule::kCustomTypeIndex; };
         auto adapter =
             std::make_shared<synth::ui::FilterShapesAdapter>(*filter, undoManager, graph, nodeId, cardTitle());
-        adapter->setPitchHooks(filterPitchHooks(owner, graph, nodeId));
+        adapter->setPitchHooks(synth::ui::notePitchHooks(owner, nodeId));
         auto& transport = owner.getAudioEngine().getTransport();
         const auto songKey = [&transport] { return transport.getDocumentState().songKey; };
         adapter->setSongKeySource(songKey);
