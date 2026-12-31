@@ -30,6 +30,7 @@ const std::vector<std::pair<const char*, float>> kCustom{{"filterType", 1.0f}};
 const std::map<juce::String, std::vector<Line>>& lines() {
     static const char* const voice = "read by each voice's own render";
     static const char* const mono = "only the one mono voice reads it";
+    static const char* const oneKey = "a block lands every voice on one key";
     static const char* const oneMix = "one output stage for all voices";
     static const char* const oneShape = "the shapes are one engine with notes of its own";
     static const std::map<juce::String, std::vector<Line>> all{
@@ -53,7 +54,12 @@ const std::map<juce::String, std::vector<Line>>& lines() {
           {"glideCurve", own, voice, kSlide, 0.0f, 1.0f},
           {"legato", ring, mono, kSlide, 0.0f, 1.0f},
           {"rateMode", own, voice, {}, 0.0f, 1.0f},
-          {"fixedRate", own, voice, {{"rateMode", 1.0f}}}}},
+          {"fixedRate", own, voice, {{"rateMode", 1.0f}}},
+          {"songKey", ring, oneKey, {}, 0.0f, 1.0f},
+          {"followSongKey", ring, oneKey, {{"songKey", 1.0f}}, 0.0f, 1.0f},
+          {"scaleRoot", ring, oneKey, {{"songKey", 1.0f}}},
+          {"scale", ring, oneKey, {{"songKey", 1.0f}}},
+          {"scaleNotes", ring, oneKey, {{"songKey", 1.0f}}}}},
         {"Wavetable",
          {{"table", own, voice, {{"position", 0.6f}}, 0.0f, 0.5f},
           {"position", own, voice},
@@ -77,7 +83,12 @@ const std::map<juce::String, std::vector<Line>>& lines() {
           {"syncMode", own, voice, {}, 0.0f, 0.67f},
           {"interpolation", own, voice, {{"position", 0.37f}}, 0.0f, 1.0f},
           {"fmAmount", own, voice},
-          {"fmRatio", own, voice, {{"fmAmount", 0.6f}}}}},
+          {"fmRatio", own, voice, {{"fmAmount", 0.6f}}},
+          {"songKey", ring, oneKey, {}, 0.0f, 1.0f},
+          {"followSongKey", ring, oneKey, {{"songKey", 1.0f}}, 0.0f, 1.0f},
+          {"scaleRoot", ring, oneKey, {{"songKey", 1.0f}}},
+          {"scale", ring, oneKey, {{"songKey", 1.0f}}},
+          {"scaleNotes", ring, oneKey, {{"songKey", 1.0f}}}}},
         {"Filter",
          {{"cutoff", own, voice},
           {"resonance", own, voice},

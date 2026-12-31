@@ -111,7 +111,7 @@ set starts from the shared smoother as it stands, and a voice that was silent st
 | Module | Per voice | Follows the ring |
 | --- | --- | --- |
 | Noise | Type, Color | |
-| Oscillator, Wavetable | every stored one | Oscillator's Legato (only the mono voice reads it) |
+| Oscillator, Wavetable | every stored one | Oscillator's Legato (only the mono voice reads it); the Song key switch and its key (a block lands every voice on one key) |
 | Filter | Cutoff, Resonance, Drive, Key Track | Filter Type and Resonance Mode (one engine for all voices); Mix and Pan (one output stage); Shift, Depth, Morph X to 6, 3D and the direction switches (the shapes have notes of their own) |
 | VCA | Level | |
 | ADSR | every stored one | Legato (only the mono voice reads it) |
