@@ -18,11 +18,12 @@ struct AIChatComponent::Steer {
 
     /** Starts the build of a planned song whose card is messages[index]. */
     void build(size_t index, const Session& session);
-    /** The user stopped the build: every stream closes and its uses stay spent. A song already in stays. */
+    /** The user stopped the build: the server is told to give up every running stream, and the card names what that
+     *  cost once it answers. A song already in stays. */
     void stop(const Session& session);
     /** The chat, project or account goes away: stops the build and drops the offer. */
     void leave();
-    /** The chat is being destroyed: closes the streams and touches nothing else. */
+    /** The chat is being destroyed: gives every build up, best effort, and touches nothing else. */
     void quit();
 
     /** The message field takes changes to the running song now. */
@@ -54,13 +55,18 @@ private:
     AIIntegrationService::SongArrival onArrival(const Session& session, int number) const;
     void onFinished(const Session& session, int number, const Outcome& outcome);
     void changeEnded(const Session& session, int number, const Outcome& outcome);
+    juce::String failedChangeText(const SongSteering& steering, int number, bool refunded) const;
+    AIIntegrationService::SongChargeCallback chargeFor(const Session& session, int number);
+    void onCharged(const Session& session, const std::shared_ptr<SongSteering>& keep, int number,
+                   std::optional<int> uses);
+    void giveUp(SongSteering& steering, const Session& session);
     void settle(const Session& session, const Outcome& last);
     void endWithoutSong(size_t index, const Session& session, const Outcome& outcome);
     void showBuilt(size_t index, const Session& session);
     void songIsIn(const Session& session, int number, const songsteps::StreamEvent& done,
                   const ProjectEditResult& edit);
     void adopt(MessageData& data, const Session& session, const SongSteering::Song& song);
-    void cancelStreams(SongSteering& steering);
+    void cancelStreams(SongSteering& steering); // closes them without a word: the server has ended them
     void showRunning(const Session& session);
     int indexOf(const Session& session) const;
 

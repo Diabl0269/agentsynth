@@ -166,6 +166,9 @@ struct StreamEvent {
     bool refunded = false; // error
 };
 
+/** The `charged` of a cancel reply's data; unset when it is null, missing or not a count. */
+std::optional<int> parseCancelCharge(const juce::String& data);
+
 /** One NDJSON line, or nullopt for a blank line, bad JSON or a line that is not a known event (skipped, never fatal).
  */
 std::optional<StreamEvent> parseStreamLine(const juce::String& line);

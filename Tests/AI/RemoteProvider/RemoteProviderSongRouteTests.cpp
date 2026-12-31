@@ -315,3 +315,50 @@ TEST_F(RemoteProviderTest, DestroyingTheProviderDuringAChangeAnswersBothAndDoesN
     EXPECT_EQ(answered.load(), 2);
     EXPECT_LT(tookMs, 1500.0) << "a quit during a change must not wait for the streams to end by themselves";
 }
+
+// The queue's worker is held by the build being cancelled, so a cancel must not wait behind it; and a change's cancel
+// and its song's run at once, since the server waits only seconds for the second before it settles the price.
+TEST_F(RemoteProviderTest, TwoCancelsRunAtOnceBesideTheStreamsAndSurviveTheirClose) {
+    OpenStreams streams;
+    std::atomic<int> entered{0};
+    std::atomic<bool> release{false};
+    auto plain = [&](const juce::String& url, const juce::StringPairArray&, const juce::String&, int,
+                     const std::atomic<bool>& cancelled) {
+        EXPECT_EQ(url, kMockHost + "/v1/song/build/cancel");
+        ++entered;
+        const auto until = juce::Time::getMillisecondCounter() + 5000;
+        while (!release.load() && !cancelled.load() && juce::Time::getMillisecondCounter() < until)
+            juce::Thread::sleep(2);
+        return makeSuccess(R"({"data":{"charged":2}})");
+    };
+    synth::RemoteProvider provider{kMockHost, plain, "", streams.performer()};
+    provider.setTestMode(true);
+
+    MockPromptCallback build, change, cancelChange, cancelBuild;
+    const auto buildId = provider.streamRouteRequest("/v1/song/build", songBody(), nullptr,
+                                                     [&](const synth::AIProvider::AIResponse& r) { build(r); });
+    streams.waitFor(streams.buildOpen);
+    const auto changeId = provider.streamRouteRequest("/v1/song/change/build", songBody(), nullptr,
+                                                      [&](const synth::AIProvider::AIResponse& r) { change(r); });
+    streams.waitFor(streams.changeOpen);
+
+    provider.sendRouteRequest("/v1/song/build/cancel", songBody(),
+                              [&](const synth::AIProvider::AIResponse& r) { cancelChange(r); });
+    provider.cancel(changeId);
+    provider.sendRouteRequest("/v1/song/build/cancel", songBody(),
+                              [&](const synth::AIProvider::AIResponse& r) { cancelBuild(r); });
+    provider.cancel(buildId);
+    const auto until = juce::Time::getMillisecondCounter() + 5000;
+    while (entered.load() < 2 && juce::Time::getMillisecondCounter() < until)
+        juce::Thread::sleep(2);
+    EXPECT_EQ(entered.load(), 2) << "both are on the wire before either is answered";
+    EXPECT_EQ(change.getResult().error.kind, synth::AIProvider::AIErrorKind::Cancelled);
+    EXPECT_EQ(build.getResult().error.kind, synth::AIProvider::AIErrorKind::Cancelled);
+    release = true;
+
+    for (auto* cancel : {&cancelChange, &cancelBuild}) {
+        const auto result = cancel->getResult();
+        EXPECT_TRUE(result.success);
+        EXPECT_EQ((int)juce::JSON::parse(result.content)["charged"], 2);
+    }
+}

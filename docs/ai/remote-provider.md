@@ -24,7 +24,7 @@ Why the client's already-wrapped prompt text can travel as `userPrompt` alone is
 [the engine's request flow](engine.md#request-flow).
 
 **There is no conversational mode.** The service exposes no plain-chat capability; its
-calls are the capabilities `patch.generate` and `project.generate` and the routes `/v1/song/plan`, `/v1/song/build`, `/v1/song/change` and `/v1/song/change/build`. `AIIntegrationService::sendMessage()`
+calls are the capabilities `patch.generate` and `project.generate` and the routes `/v1/song/plan`, `/v1/song/build`, `/v1/song/build/cancel`, `/v1/song/change` and `/v1/song/change/build`. `AIIntegrationService::sendMessage()`
 calls `sendPrompt()` with a void `responseSchema` for ordinary chat turns, so
 `RemoteProvider::sendPrompt()` fails fast — no network call — with `AIErrorKind::Schema` when
 `responseSchema.isVoid()`, mirroring `OllamaProvider`'s no-model-selected precedent. It fails fast
@@ -222,7 +222,8 @@ Details: [song steps](song-steps.md).
 ### Requests beside a running build
 
 A song build holds the queue's one worker for minutes, and the first build's stream has to stay open while a change to it
-is planned and built. So `/v1/song/change` and `/v1/song/change/build` never enter the queue: `RemoteProviderRoutes.cpp`
+is planned and built, and a build being cancelled is the one holding the worker. So `/v1/song/build/cancel`,
+`/v1/song/change` and `/v1/song/change/build` never enter the queue: `RemoteProviderRoutes.cpp`
 runs each on a thread of its own (`RemoteProvider::SideLanes`, at most 8 at once; one more is refused with a typed error).
 They are ordinary requests otherwise: the same `inFlight` table, so `cancel()` and the shutdown flags reach them, the same
 headers, token refresh and status mapping, and exactly one callback each. The destructor sets every `cancelled` flag

@@ -1,5 +1,5 @@
 // The song path through the chat: a song request becomes a plan card with nothing built, Length and Detail re-plan,
-// Build streams the steps card and applies the envelope, Cancel closes the stream, and a service without the routes
+// Build streams the steps card and applies the envelope, Cancel gives the build up, and a service without the routes
 // falls back to the single project request without a word about it.
 #include "../../../SoundPacks/SoundPackTestKit.h"
 #include "../../../TestWait.h"
@@ -144,31 +144,6 @@ TEST_F(AIChatComponentTest, PressingBuildTwiceSendsOneBuildRequest) {
     synth::test::waitUntil([&] { return both; });
 
     EXPECT_EQ(std::count(rig.provider->routes.begin(), rig.provider->routes.end(), juce::String("/v1/song/build")), 1);
-}
-
-TEST_F(AIChatComponentTest, CancellingABuildClosesTheStreamAndTheCardSaysTheUsesWereSpent) {
-    SongRig rig;
-    rig.send("dark drum and bass");
-    rig.planCard()->pressBuildForTesting();
-    synth::test::waitUntil([&] { return (rig.buildCard()) != (nullptr); });
-    ASSERT_NE(rig.buildCard(), nullptr);
-
-    rig.chat->simulateCancelClick();
-    synth::test::waitUntil([&] {
-        return rig.buildCard() != nullptr && rig.buildCard()->headerText() == "Build cancelled" &&
-               rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1) ==
-                   "The song was not built.";
-    });
-    EXPECT_EQ(rig.provider->cancelled, std::vector<uint64_t>{9});
-    EXPECT_EQ(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1),
-              juce::String("The song was not built."));
-    ASSERT_NE(rig.buildCard(), nullptr);
-    EXPECT_EQ(rig.buildCard()->headerText(), juce::String("Build cancelled"));
-    // Cancel keeps the use spent; the card says what the Cancel tooltip said, never "returned".
-    EXPECT_EQ(rig.buildCard()->progressText(), juce::String("This build used 5 uses."));
-    EXPECT_FALSE(rig.chat->getLastSongSessionForTesting()->model.wasRefunded());
-    EXPECT_EQ(rig.chat->getLastSongSessionForTesting()->phase, synth::SongSession::Phase::failed);
-    EXPECT_EQ(rig.engine.getGraph().getNumNodes(), 0);
 }
 
 TEST_F(AIChatComponentTest, AnErrorLineEndsTheBuildInTheCardNotInABubble) {
@@ -847,4 +822,122 @@ TEST_F(AIChatComponentTest, ProHistoryRowActionsOnALocalOnlySongChatChangeItsFil
     rig.chat->simulateClearHistoryConfirmed();
     EXPECT_EQ(pro.server->deleteAlls, 1);
     EXPECT_TRUE(synth::LocalHistoryStore::list(rig.historyDir).empty());
+}
+
+// Giving a build up tells the server which one: closing the stream alone would leave it building and charging.
+TEST_F(AIChatComponentTest, SongCancelSendsOneCancelForTheBuildAndClosesTheStream) {
+    CancelRig rig;
+    rig.start();
+    rig.cancel();
+    EXPECT_EQ(rig.provider->cancelledBuildIds(), juce::StringArray({"b1"}));
+    EXPECT_EQ(rig.provider->cancelled, std::vector<uint64_t>{9});
+    EXPECT_EQ(rig.buildCard()->headerText(), juce::String("Build cancelled"));
+    EXPECT_EQ(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1),
+              juce::String("The song was not built."));
+    EXPECT_EQ(rig.uses(), juce::String("Stopping the build..."));
+    const int height = rig.buildCard()->getHeight();
+
+    rig.answer(R"({"charged":2})");
+    EXPECT_EQ(rig.uses(), juce::String("This build used 2 uses."));
+    EXPECT_EQ(rig.buildCard()->getHeight(), height) << "the number lands on the line that was waiting for it";
+    EXPECT_EQ(rig.engine.getGraph().getNumNodes(), 0);
+}
+
+TEST_F(AIChatComponentTest, SongCancelSaysOnlyWhatTheServerAnswers) {
+    struct Reply {
+        const char* data;
+        int status;
+        juce::String line;
+    };
+    for (const auto& reply : {Reply{R"({"charged":1})", 0, "This build used 1 use."},
+                              Reply{R"({"charged":0})", 0, "This build used 0 uses."},
+                              Reply{R"({"charged":null})", 0, juce::String("This build may have used up to 5 uses.")},
+                              Reply{"", 404, juce::String("This build may have used up to 5 uses.")},
+                              Reply{"", 500, juce::String("This build may have used up to 5 uses.")},
+                              Reply{"nonsense", 0, juce::String("This build may have used up to 5 uses.")}}) {
+        CancelRig rig;
+        rig.start();
+        rig.cancel();
+        rig.answer(reply.data, reply.status);
+        EXPECT_EQ(rig.uses(), reply.line) << reply.data << " " << reply.status;
+    }
+}
+
+TEST_F(AIChatComponentTest, SongCancelBeforeTheFirstLineTellsTheServerOnceItArrives) {
+    CancelRig rig;
+    rig.press();
+    rig.cancel();
+    EXPECT_EQ(rig.buildCard()->headerText(), juce::String("Build cancelled"));
+    EXPECT_EQ(rig.uses(), juce::String("Stopping the build..."));
+    EXPECT_TRUE(rig.streamOpen()) << "the stream is what will name the build";
+    EXPECT_TRUE(rig.provider->cancelBodies.empty());
+
+    rig.provider->line(stepsLine("late"));
+    CancelRig::settle();
+    EXPECT_EQ(rig.provider->cancelledBuildIds(), juce::StringArray({"late"}));
+    EXPECT_FALSE(rig.streamOpen());
+    EXPECT_EQ(rig.buildCard()->headerText(), juce::String("Build cancelled")) << "nothing of the stream is shown";
+    rig.answer(R"({"charged":1})");
+    EXPECT_EQ(rig.uses(), juce::String("This build used 1 use."));
+}
+
+TEST_F(AIChatComponentTest, SongCancelWithNoBuildToNameSaysWhatIsKnown) {
+    { // the server cannot be told about this build
+        CancelRig rig;
+        rig.start({});
+        rig.cancel();
+        EXPECT_EQ(rig.uses(), juce::String("This build may have used up to 5 uses."));
+        EXPECT_FALSE(rig.streamOpen());
+        EXPECT_TRUE(rig.provider->cancelBodies.empty());
+    }
+    { // ... also when its first line comes after the Cancel
+        CancelRig rig;
+        rig.press();
+        rig.cancel();
+        rig.provider->line(stepsLine({}));
+        CancelRig::settle();
+        EXPECT_EQ(rig.uses(), juce::String("This build may have used up to 5 uses."));
+        EXPECT_FALSE(rig.streamOpen());
+    }
+    { // refused: nothing was charged
+        CancelRig rig;
+        rig.press();
+        rig.cancel();
+        synth::AIProvider::AIResponse refused;
+        refused.error.kind = synth::AIProvider::AIErrorKind::Quota;
+        refused.error.httpStatus = 429;
+        std::exchange(rig.provider->onFinished, nullptr)(refused);
+        CancelRig::settle();
+        EXPECT_EQ(rig.uses(), juce::String("This build used 0 uses."));
+    }
+    { // the connection went before the first line
+        CancelRig rig;
+        rig.press();
+        rig.cancel();
+        rig.provider->end(false);
+        CancelRig::settle();
+        EXPECT_EQ(rig.uses(), juce::String("This build may have used up to 5 uses."));
+    }
+}
+
+TEST_F(AIChatComponentTest, SongCancelADroppedConnectionTellsTheServerToStop) {
+    CancelRig rig;
+    rig.start();
+    rig.provider->end(false);
+    CancelRig::settle();
+    EXPECT_EQ(rig.provider->cancelledBuildIds(), juce::StringArray({"b1"}));
+    EXPECT_EQ(rig.buildCard()->headerText(), juce::String("Build stopped"));
+    rig.answer(R"({"charged":2})");
+    EXPECT_EQ(rig.buildCard()->headerText(), juce::String("Build stopped"));
+}
+
+TEST_F(AIChatComponentTest, SongCancelIsNotSentForABuildTheServerEnded) {
+    for (const char* last : {R"({"type":"error","message":"No","refunded":true})", R"({"type":"superseded"})"}) {
+        CancelRig rig;
+        rig.start();
+        rig.provider->line(last);
+        rig.provider->end();
+        CancelRig::settle();
+        EXPECT_TRUE(rig.provider->cancelBodies.empty()) << last;
+    }
 }

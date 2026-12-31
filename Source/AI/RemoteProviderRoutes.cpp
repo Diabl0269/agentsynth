@@ -1,5 +1,5 @@
 // The service routes outside /v1/capability/, and the requests that run beside the queue: a song build holds the one
-// queue worker for minutes, and the requests that change that build have to be answered while it streams.
+// queue worker for minutes, and the requests that change or cancel that build have to be answered while it streams.
 #include "../Branding.h"
 #include "RemoteProvider.h"
 #include "RemoteProviderSideLanes.h"
@@ -58,7 +58,7 @@ RemoteProvider::RequestId RemoteProvider::streamRouteRequest(const juce::String&
 }
 
 bool RemoteProvider::runsBesideTheQueue(const juce::String& route) {
-    return route == "/v1/song/change" || route.startsWith("/v1/song/change/");
+    return route == "/v1/song/change" || route.startsWith("/v1/song/change/") || route == "/v1/song/build/cancel";
 }
 
 RemoteProvider::RequestId RemoteProvider::startBesideTheQueue(Request&& request) {

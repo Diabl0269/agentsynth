@@ -50,14 +50,29 @@ chat sends the same text through `sendProjectMessage`, after one assistant line 
 - `QUOTA_EXCEEDED` (429): the existing quota bubble with the Upgrade button.
 - `BUILD_IN_PROGRESS` (409, this plan is already being built): the card shows the server's sentence, nothing was
   charged, and `Build again` asks once more.
-- An `error` line: the card shows what failed, and that the uses came back when the line says `refunded`. A stream that
-  ends without a last line (the connection dropped) returns no uses: to the server that is the app leaving, the same as
-  a cancel, so the card says what failed and nothing about uses coming back.
-- Cancel (the card's button, the input row's Cancel, Escape) closes the stream; the server aborts the remaining calls.
-  The uses of a cancelled build are **not returned**, and the card says how many it used.
+- An `error` line: the card shows what failed, and that the uses came back when the line says `refunded`.
+- A stream that ends without a last line (the connection dropped) may still be building on the server, so the app
+  cancels it (below). The card says what failed and names no uses coming back.
+- Cancel (the card's button, the input row's Cancel, Escape) gives the build up, as below.
 - A streamed build uses its own 11 minute ceiling rather than the one-answer timeout (`requestTimeoutMs`), and holds the
   provider's queue worker for the whole build. The requests that change it run beside it
   ([remote-provider.md](remote-provider.md#requests-beside-a-running-build)).
+
+## Giving a build up
+
+Closing the stream is not a cancel: the hosted server never sees it and builds, and charges, to the end. So
+`AIIntegrationService::cancelSongBuild` posts `{buildId}` to `/v1/song/build/cancel` and then closes the stream. The
+`buildId` is on the stream's first line; a Cancel before it leaves the stream open, shows nothing from it and does the
+same once the line arrives. The chat does this for every running stream (the change before the song it was made from)
+on Cancel, on leaving and on quit, and the service does it for a stream that dropped. On quit it is best effort: the
+app does not wait, and the request may be dropped with the provider before it is sent.
+
+The server answers `{charged}` once the build has stopped, up to 10 s later. The card says "Build cancelled" at once
+and its uses line waits with "Stopping the build...", then names only the answer: "This build used N uses.". With no
+number (`null`, a 404 from an expired build or an older server, any failure, no `buildId`) it says "This build may have
+used up to N uses.", N being the plan's price; a build the server refused used 0. With several streams the known
+charges are summed, and one unknown one makes it "up to", counted at its price (`SongStopCost`, `SongSteering.h`). The
+change notice and the failed-change sentence follow the same rule. The usage count is read again when the answer comes.
 
 ## Steering a build
 
@@ -71,7 +86,7 @@ as it was before.
 2. The card shows the offer. **Change it** posts `{changeId}` to `/v1/song/change/build`, which streams like a build with
    a `buildId` of its own, so a change can be changed too. A step taken from the first song arrives as `done` with
    `reused`.
-3. **The first stream stays open** until it ends by itself: closing it cancels the first build, and the change needs it.
+3. **The first stream stays open** until it ends by itself: the change takes its steps, and the song may still arrive on it.
    It ends with `superseded` once the changed song is delivered, or with its own `done` when the change failed.
 
 `songsteps::SongBuildChain` holds the builds in order and settles every race in one place. A song goes into the project
