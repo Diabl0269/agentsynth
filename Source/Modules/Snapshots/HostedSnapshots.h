@@ -22,6 +22,7 @@ public:
     static constexpr int kMaxLeftOutStored = 16384;     // of a damaged file; more than any plugin has
     static constexpr const char* kValuesKey = "plugin"; // in a stored snapshot, beside "values"
     static constexpr const char* kLeftOutKey = "leftOut";
+    static constexpr const char* kWholeKey = "whole"; // of a lone snapshot, see wholeSnapshots_
 
     /** `modSlotBase` gives the resting value of the modulation slot on the instance's parameter at an index, or null.
      */
@@ -126,6 +127,7 @@ private:
     void beginRestore(const juce::var& stored);
     juce::var valuesToVar(const ModuleSnapshot& snapshot) const;
     void leftOutToVar(juce::DynamicObject& root) const;
+    void wholeKeyToVar(juce::DynamicObject& root);
     static SnapshotIdValues valuesFromVar(const juce::var& v);
     static void setDriver(const juce::AudioProcessorParameter& param, const ModuleSnapshots* driver);
 
@@ -145,6 +147,7 @@ private:
     const std::vector<float>& restingValues() const;
     void fillOne(ModuleSnapshot& snapshot);
     void fillAndTrim(List& list);
+    void completeStored(bool restoring, List& list);
     std::vector<std::pair<juce::String, float>> storedValues(const ModuleSnapshot& snapshot,
                                                              juce::StringArray* overCap) const;
     void sendTable();
@@ -200,6 +203,12 @@ private:
     bool exact_ = false;     // ... and is final
     // A lone snapshot is stored as what differs from the plugin's own values; true until the rest is filled in.
     bool sparse_ = false;
+
+    // The complete values of every lone snapshot stored in this session, by the key stored with it. An undo step may
+    // bring one back while the plugin is somewhere else than when it was stored.
+    std::map<juce::String, SnapshotIdValues> wholeSnapshots_;
+    juce::String sparseKey_, restoringKey_; // of the sparse one, and of what is being restored
+    bool cameWhole_ = false;                // the last one restored was found there
     SnapshotIdValues fillFrom_;
 };
 

@@ -532,8 +532,10 @@ juce::var ModuleSnapshots::toVar() const {
         kept.add(id);
     root->setProperty("keptOut", kept);
     root->setProperty("items", items);
-    if (hosted_ != nullptr)
+    if (hosted_ != nullptr) {
         hosted_->leftOutToVar(*root);
+        hosted_->wholeKeyToVar(*root);
+    }
     if (!perNote_->isDefault())
         root->setProperty("perNote", perNote_->toVar());
     return juce::var(root);

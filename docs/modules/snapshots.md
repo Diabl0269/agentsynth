@@ -154,9 +154,12 @@ stored. Everything above holds for the blend; this section is what differs.
 them. The rest stay on the plugin's own knob, and the plugin's own state keeps them. One that starts to differ later is
 added with the value it had to every other snapshot, and one that becomes the same everywhere is let go. A lone snapshot
 saves only what differs from the plugin's present values. Some plugins report the state they were given only after their
-load has returned, so what one reports in the 5 seconds after a restore counts as those values, not as a change. Never
-stored: the plugin's bypass parameter and one the plugin does not let a host automate. A switch, a choice or a parameter
-of 32 steps or fewer takes the nearest snapshot's value.
+load has returned, so what one reports in the 5 seconds after a restore counts as those values, not as a change. Undo is
+another matter: a turn in the plugin's window is no step, so when a lone snapshot comes back the plugin may be elsewhere
+than when it was stored. It is therefore stored with a key (`whole`) that names its complete values, and those are kept
+for the session (`wholeSnapshots_`): undo and redo take them from there, and only a file just opened fills in from the
+plugin's state beside it. Never stored: the plugin's bypass parameter and one the plugin does not let a host automate. A
+switch, a choice or a parameter of 32 steps or fewer takes the nearest snapshot's value.
 
 **At most 512 parameters** (`HostedSnapshots::kMaxDriven`): an Audio Unit takes a lock for every write, and a project
 stores each one per snapshot. Those past it, the last in the plugin's own order, stay on the plugin's knob. They are
