@@ -540,7 +540,7 @@ void AppUndoManager::LaneRehome::push() {
 }
 
 void AppUndoManager::recordStructuralChange(juce::AudioProcessorGraph& graph, std::function<void()> mutation) {
-    auto beforeState = captureGraph(graph);
+    auto beforeState = captureBefore(graph);
 
     beginTransaction();
 
@@ -560,7 +560,7 @@ bool AppUndoManager::recordAIPatch(juce::AudioProcessorGraph& graph, const juce:
     if (!mutation)
         return false;
 
-    auto beforeState = captureGraph(graph);
+    auto beforeState = captureBefore(graph);
 
     // The mutation performs the apply itself (including its own listener notifications). If the patch is
     // rejected the graph is untouched — return without pushing so the undo stack keeps no no-op entry.
@@ -586,7 +586,7 @@ bool AppUndoManager::recordAIPatchWithMacros(juce::AudioProcessorGraph& graph, s
     if (!mutation)
         return false;
 
-    const auto graphBefore = captureGraph(graph);
+    const auto graphBefore = captureBefore(graph);
     const auto macrosBefore = macros.toVar();
 
     LaneRehome lanes(*this, macrosBefore);
@@ -666,7 +666,7 @@ bool AppUndoManager::recordCombinedChange(juce::AudioProcessorGraph& graph, synt
 
     beginTransaction();
 
-    const juce::var graphBefore = captureGraph(graph);
+    const juce::var graphBefore = captureBefore(graph);
     const juce::var timelineBefore = doc.toVar();
 
     LaneRehome lanes(*this);
@@ -713,7 +713,7 @@ bool AppUndoManager::recordGraphAndMidiRemoteChange(juce::AudioProcessorGraph& g
 
     beginTransaction();
 
-    const juce::var graphBefore = captureGraph(graph);
+    const juce::var graphBefore = captureBefore(graph);
     const juce::var midiRemoteBefore = doc.toVar();
     const juce::var macrosBefore = macros != nullptr ? macros->toVar() : juce::var();
 
@@ -803,7 +803,7 @@ bool AppUndoManager::recordGraphAndMacroChange(juce::AudioProcessorGraph& graph,
     // before this ever runs (typically ModuleComponent's own beginGesture(), handed back via
     // takeCapturedGraphBeforeState() just above — see its own comment for why a fresh capture here
     // would be too late). Every other caller passes the default and keeps today's behaviour exactly.
-    const juce::var graphBefore = graphBeforeOverride.isVoid() ? captureGraph(graph) : graphBeforeOverride;
+    const juce::var graphBefore = graphBeforeOverride.isVoid() ? captureBefore(graph) : graphBeforeOverride;
     const juce::var macrosBefore = macrosBeforeOverride.isVoid() ? macros.toVar() : macrosBeforeOverride;
 
     // A handed-over capture means the graph has already changed, so only the homes read with it can be compared.
@@ -842,7 +842,7 @@ bool AppUndoManager::recordGraphTimelineAndMacroChange(juce::AudioProcessorGraph
 
     beginTransaction();
 
-    const juce::var graphBefore = captureGraph(graph);
+    const juce::var graphBefore = captureBefore(graph);
     const juce::var timelineBefore = doc.toVar();
     const juce::var macrosBefore = macros.toVar();
     const juce::var midiRemoteBefore = midiRemoteDoc != nullptr ? midiRemoteDoc->toVar() : juce::var();

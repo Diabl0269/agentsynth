@@ -283,15 +283,22 @@ values.
 the ring](../modules/snapshots.md#notes-that-move-the-ring) or were set up to; `keys` pairs a MIDI note with a place in
 `items`. Absent means Off. An unknown mode reads as Off and a key without its snapshot is dropped.
 
+A Hosted Plugin's items also carry `"plugin": {"<parameter id>": 0.4}`, normalised, with only the parameters that
+[differ between the snapshots](../modules/snapshots.md#a-hosted-plugins-parameters); `"leftOut"` beside `items` names
+those that found no room. Ids the loaded plugin does not know are kept.
+
 It is app data. A model's patch that carries it is refused (`PatchValidationError::SnapshotsNotAllowed`), the schema
 never mentions it, and the model-bound context leaves out both the key and the Snap params. The trusted path applies
 it: undo, projects, presets, the clipboard, and also a `.agsnip` file, since it is only names and numbers. Reading
 sanitises: 64 snapshots, 64-character names, positions and values clamped to 0 to 1, unknown ids dropped, a missing or
 unreadable value read as the parameter's default.
 
+Hosted Plugin's Snap channels are 64 to 66, above the port limit of a model's patch (`kMaxPortIndex`); one that names
+a port from 64 up on a Hosted Plugin is refused, as a connection or a modulation.
+
 A cable into a Snap channel, or into a Pitch input the module has only for its snapshots, of a module that ends up without snapshots is dropped on apply.
 
-Pinned by `Tests/Modules/Snapshots/SnapshotStorageTests.cpp` and `SnapshotNotesStorageTests.cpp`.
+Pinned by `Tests/Modules/Snapshots/SnapshotStorageTests.cpp` and `SnapshotNotesStorageTests.cpp`; for plugins by `Tests/Plugin/Snapshots/HostedSnapshotStorageTests.cpp`.
 
 ## Reserved keys and forward compatibility
 

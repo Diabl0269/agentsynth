@@ -1,5 +1,6 @@
 #include "ModuleSnapshots.h"
 
+#include "HostedSnapshots.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Shapes/MorphPerNote.h"
 #include "Modules/Shapes/MorphShapes.h"
@@ -45,6 +46,20 @@ DrivenParameters& drivenParameters() {
     static DrivenParameters all;
     return all;
 }
+
+} // namespace
+
+void HostedSnapshots::setDriver(const juce::AudioProcessorParameter& param, const ModuleSnapshots* driver) {
+    auto& all = drivenParameters();
+    const juce::ScopedLock sl(all.lock);
+    if (driver != nullptr)
+        all.owners[&param] = driver;
+    else
+        all.owners.erase(&param);
+    all.count.store((int)all.owners.size(), std::memory_order_relaxed);
+}
+
+namespace {
 
 const ModuleSnapshots* driverOf(const juce::AudioProcessorParameter& param) {
     auto& all = drivenParameters();
@@ -104,6 +119,8 @@ std::optional<std::array<int, kSnapAxes>> snapshotChannelsFor(ModuleType type) {
         return std::array<int, kSnapAxes>{25, 26, 27};
     case ModuleType::ADSR:
         return std::array<int, kSnapAxes>{16, 17, 18};
+    case ModuleType::HostedPlugin:
+        return std::array<int, kSnapAxes>{64, 65, 66};
     default:
         return {};
     }
@@ -177,6 +194,8 @@ ModuleSnapshots::~ModuleSnapshots() {
         param->removeListener(this);
 }
 
+void ModuleSnapshots::addHosted(std::unique_ptr<HostedSnapshots> hosted) { hosted_ = std::move(hosted); }
+
 int ModuleSnapshots::slotOf(const juce::AudioProcessorParameter& param) const noexcept {
     const int index = param.getParameterIndex();
     if (index < 0 || index >= (int)slotOfParameter_.size())
@@ -234,8 +253,12 @@ void ModuleSnapshots::sanitise(std::vector<ModuleSnapshot>& list) {
 
 void ModuleSnapshots::setList(std::vector<ModuleSnapshot> list) {
     sanitise(list);
+    if (hosted_ != nullptr)
+        hosted_->prepareList(list);
     if (list == list_)
         return;
+    if (hosted_ != nullptr)
+        hosted_->rememberResting();
     const bool wasBlending = isBlending();
     const auto resting = wasBlending ? restingValues() : std::vector<float>();
     const int selectedId = selected_ >= 0 ? list_[(size_t)selected_].id : 0;
@@ -257,6 +280,8 @@ void ModuleSnapshots::setList(std::vector<ModuleSnapshot> list) {
     }
     if (list_.empty()) {
         keptOut_.assign(params_.size(), 0);
+        if (hosted_ != nullptr)
+            hosted_->forgetChoices();
         perNote_ = std::make_shared<const MorphPerNote>();
         // Through the base class: juce::AudioParameterFloat hides getDefaultValue().
         for (juce::RangedAudioParameter* control : std::initializer_list<juce::RangedAudioParameter*>{
@@ -265,6 +290,8 @@ void ModuleSnapshots::setList(std::vector<ModuleSnapshot> list) {
     }
     if (restoring_ > 0)
         blend_.dropHolds();
+    if (restoring_ > 0 && hosted_ != nullptr)
+        hosted_->dropHolds();
     publish();
 }
 
@@ -282,6 +309,8 @@ ModuleSnapshot ModuleSnapshots::capture(const juce::String& name) const {
     s.position = restingRing();
     for (const auto* param : params_)
         s.values.push_back(shownValueOf(*param));
+    if (hosted_ != nullptr)
+        s.plugin = hosted_->capture();
     return s;
 }
 
@@ -300,11 +329,15 @@ juce::StringArray ModuleSnapshots::keptOut() const {
     for (size_t p = 0; p < params_.size(); ++p)
         if (keptOut_[p] != 0)
             ids.add(params_[p]->paramID);
+    if (hosted_ != nullptr)
+        ids.addArray(hosted_->keptOut());
     return ids;
 }
 
 // A parameter that leaves the blend keeps the value it rested at.
 void ModuleSnapshots::setKeptOut(const juce::StringArray& paramIds) {
+    if (hosted_ != nullptr)
+        hosted_->setKeptOut(paramIds);
     std::vector<char> next(params_.size(), 0);
     if (!list_.empty())
         for (size_t p = 0; p < params_.size(); ++p)
@@ -369,6 +402,8 @@ std::vector<float> ModuleSnapshots::restingValues() const {
 
 std::optional<float> ModuleSnapshots::restingValue(const juce::AudioProcessorParameter& param) const {
     const int p = slotOf(param);
+    if (p < 0 && hosted_ != nullptr)
+        return hosted_->restingValue(param);
     if (p < 0 || !isBlending() || keptOut_[(size_t)p] != 0)
         return {};
     return restingValues()[(size_t)p];
@@ -376,22 +411,30 @@ std::optional<float> ModuleSnapshots::restingValue(const juce::AudioProcessorPar
 
 bool ModuleSnapshots::isHandOn(const juce::AudioProcessorParameter& param) const {
     const int p = slotOf(param);
+    if (p < 0 && hosted_ != nullptr)
+        return hosted_->isHandOn(param);
     return p >= 0 && blend_.isHandDown(p);
 }
 
 float ModuleSnapshots::heldValue(const juce::AudioProcessorParameter& param) const {
     const int p = slotOf(param);
+    if (p < 0 && hosted_ != nullptr)
+        return hosted_->heldValue(param);
     return p >= 0 ? blend_.notedValue(p) : param.getValue();
 }
 
 std::atomic<bool>* ModuleSnapshots::laneStampFor(const juce::AudioProcessorParameter& param) noexcept {
     const int p = slotOf(param);
+    if (p < 0 && hosted_ != nullptr)
+        return hosted_->laneStampFor(param);
     return p >= 0 ? blend_.laneStamp(p) : nullptr;
 }
 
 // A list that does not blend goes over as an empty table, and only to take back one that did.
 void ModuleSnapshots::publish() {
     ++generation_;
+    if (hosted_ != nullptr)
+        hosted_->publish();
     if (!isBlending() && table_.count() == 0)
         return;
     SnapshotTable table;
@@ -448,6 +491,8 @@ void ModuleSnapshots::parameterGestureChanged(int parameterIndex, bool gestureIs
 
 void ModuleSnapshots::prepare(double sampleRate) {
     blend_.prepare(sampleRate);
+    if (hosted_ != nullptr)
+        hosted_->prepare(sampleRate);
     if (!isBlending())
         return;
     const auto resting = restingValues();
@@ -459,6 +504,8 @@ void ModuleSnapshots::prepare(double sampleRate) {
 juce::var ModuleSnapshots::toVar() const {
     if (list_.empty())
         return {};
+    if (hosted_ != nullptr)
+        hosted_->collectEdits();
     juce::Array<juce::var> items;
     for (const auto& s : list_) {
         auto* item = new juce::DynamicObject();
@@ -474,6 +521,8 @@ juce::var ModuleSnapshots::toVar() const {
         for (size_t p = 0; p < params_.size(); ++p)
             values->setProperty(params_[p]->paramID, (double)s.values[p]);
         item->setProperty("values", juce::var(values));
+        if (hosted_ != nullptr)
+            item->setProperty(HostedSnapshots::kValuesKey, hosted_->valuesToVar(s));
         items.add(juce::var(item));
     }
     auto* root = new juce::DynamicObject();
@@ -483,6 +532,8 @@ juce::var ModuleSnapshots::toVar() const {
         kept.add(id);
     root->setProperty("keptOut", kept);
     root->setProperty("items", items);
+    if (hosted_ != nullptr)
+        hosted_->leftOutToVar(*root);
     if (!perNote_->isDefault())
         root->setProperty("perNote", perNote_->toVar());
     return juce::var(root);
@@ -508,6 +559,8 @@ void ModuleSnapshots::fromVar(const juce::var& v) {
             const auto values = item.getProperty("values", {});
             for (const auto* param : params_)
                 s.values.push_back(unitOr(values.getProperty(param->paramID, {}), param->getDefaultValue()));
+            if (hosted_ != nullptr)
+                s.plugin = HostedSnapshots::valuesFromVar(item.getProperty(HostedSnapshots::kValuesKey, {}));
             list.push_back(std::move(s));
         }
     juce::StringArray kept;
@@ -515,6 +568,8 @@ void ModuleSnapshots::fromVar(const juce::var& v) {
         for (const auto& id : *ids)
             kept.add(id.toString());
     const ScopedRestore restore(this);
+    if (hosted_ != nullptr)
+        hosted_->beginRestore(v);
     setList(std::move(list));
     setKeptOut(kept);
     setPerNote(MorphPerNote::fromVar(v.getProperty("perNote", {})));

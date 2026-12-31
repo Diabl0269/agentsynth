@@ -473,7 +473,8 @@ Any parameter of a hosted plugin can take a mod cable, up to 48 at once per plug
 ### How it works
 
 A plugin parameter has no CV input, so `HostedPluginModule` carries `kMaxModSlots` (48) extra input channels above
-its 16 audio ones (`kModChannelBase` = 16; 64 in total, the graph's port limit). A slot is claimed for a parameter
+its 16 audio ones (`kModChannelBase` = 16; 64 in total, the port limit of a model's patch). The three Snap inputs of
+[module snapshots](../modules/snapshots.md#a-hosted-plugins-parameters) sit above them, at 64 to 66. A slot is claimed for a parameter
 when a cable needs one (`bindModSlot`), and is an ordinary knob-only `ModulationTarget` from then on: the mod channel
 maps to a `ModCV` port whose visible jack index is the raw channel, so no gutter jack appears. A slot with no cable
 left is freed by `AudioEngine::releaseUnconnectedHostedModSlots`, run from `removeModRouting` and every
@@ -482,7 +483,8 @@ left is freed by `AudioEngine::releaseUnconnectedHostedModSlots`, run from `remo
 Every block, before the plugin renders, the audio thread (`applyModSlots`, no locks, no allocation) writes
 `clamp(base + blockCV)` into each bound parameter. A value different from what it read back after its own last
 write was set by something else, and becomes the new base. After any re-sync (a state restore, a new instance) the
-read-backs are unknown, so nothing is mistaken for the user turning the control.
+read-backs are unknown, so nothing is mistaken for the user turning the control. While snapshots drive the parameter
+they write `base` themselves just before, and a value from elsewhere goes to a snapshot instead.
 
 The slot table (`modSlots`: slot, paramId, base) is saved in the node's extra state, so a project reopens with the
 resting value, not wherever the LFO happened to be. Undo and redo of a cable restore a node whose plugin is already

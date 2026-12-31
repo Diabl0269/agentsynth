@@ -97,10 +97,8 @@ public:
         return static_cast<float>(from + (target - from) * eased);
     }
 
-private:
-    struct Slot {
-        juce::RangedAudioParameter* param = nullptr;
-        bool stepped = false;
+    /** Who holds one parameter, from block to block. */
+    struct Hold {
         std::atomic<bool> handDown{false};
         std::atomic<bool> touched{false}; // went down since the last block, perhaps already up again
         std::atomic<bool> laneWrote{false};
@@ -112,6 +110,17 @@ private:
         double glideLeftSec = 0.0;
         double waitLeftSec = 0.0;
         bool yielded = false;
+
+        void setHandDown(bool down) noexcept;
+        void noteValue(float normalised) noexcept;
+        void forget() noexcept;
+    };
+    enum class Owner { Lane, Hand, Blend };
+
+private:
+    struct Slot : Hold {
+        juce::RangedAudioParameter* param = nullptr;
+        bool stepped = false;
     };
 
     void retire(const SnapshotTable& table) noexcept;

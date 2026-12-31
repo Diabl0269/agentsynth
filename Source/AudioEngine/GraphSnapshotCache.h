@@ -23,8 +23,11 @@ public:
     GraphSnapshotCache();
     ~GraphSnapshotCache();
 
-    /** The graph as graphToJSON writes it (assigning missing uuids the same way). */
+    /** The graph as graphToJSON writes it (assigning missing uuids the same way). To compare: a hosted plugin's state
+     *  may be its last one while only snapshots moved the plugin (PluginStateCapture). */
     juce::var capture(juce::AudioProcessorGraph& graph);
+    /** The same to put back later: every hosted plugin's state is read now. */
+    juce::var captureFresh(juce::AudioProcessorGraph& graph);
     /** The size estimateJsonSize counts for a node object or cable list of the latest capture, else -1. */
     int knownSize(const void* objectOrArray) const;
     /** How many node objects the latest capture built afresh (test seam). */
@@ -43,6 +46,7 @@ private:
         bool sameAs(const Entry& other) const;
     };
     using Entries = std::unordered_map<juce::String, Entry>;
+    juce::var captureNow(juce::AudioProcessorGraph& graph);
     static Entry readNode(juce::AudioProcessorGraph::Node& node);
     void captureCables(juce::AudioProcessorGraph& graph, bool attenuvertersChanged);
 

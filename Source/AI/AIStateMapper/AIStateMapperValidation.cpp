@@ -28,6 +28,12 @@ bool isValidPatchPort(int port, bool appData) {
     return port >= 0 && port <= (appData ? AIStateMapper::kMaxAppDataPortIndex : AIStateMapper::kMaxPortIndex);
 }
 
+// A hosted plugin's Snap inputs start right at kMaxPortIndex, the one number its own channels never used.
+bool isPluginSnapPort(const juce::AudioProcessor* processor, int port) {
+    return port >= HostedPluginModule::kMaxPluginInputChannels + HostedPluginModule::kMaxModSlots &&
+           dynamic_cast<const HostedPluginModule*>(processor) != nullptr;
+}
+
 // Renders whatever the model put in an id field, so the rejection names the offending value even
 // when it was not a usable integer at all.
 juce::String describeId(const juce::var& value) {
@@ -211,7 +217,8 @@ PatchValidationResult checkModulationDestination(const juce::DynamicObject& mObj
         // Modulation ports are always real audio/CV channels, never MIDI — reject the -1
         // sentinel here even though it's legal for plain connections.
         destPort = static_cast<int>(mObj.getProperty("destPort"));
-        if (destPort < 0 || !isValidPatchPort(destPort, appData))
+        if (destPort < 0 || !isValidPatchPort(destPort, appData) ||
+            (!appData && isPluginSnapPort(lookup.processorFor(dest), destPort)))
             return {false, PatchValidationError::ModulationInvalidPort, "Modulation destPort out of range."};
     }
     if (!hasParam)
@@ -258,7 +265,8 @@ PatchValidationResult checkNotAppDataOnly(const juce::DynamicObject& node, const
 }
 
 PatchValidationResult checkConnectionEntries(const juce::Array<juce::var>& connList,
-                                             const std::set<juce::uint32>& knownIds, bool appData) {
+                                             const std::set<juce::uint32>& knownIds, ModulationDestLookup& lookup,
+                                             bool appData) {
     for (const auto& cVar : connList) {
         auto* cObj = cVar.getDynamicObject();
         if (!cObj)
@@ -279,7 +287,8 @@ PatchValidationResult checkConnectionEntries(const juce::Array<juce::var>& connL
 
         int srcPort = static_cast<int>(cObj->getProperty("srcPort"));
         int dstPort = static_cast<int>(cObj->getProperty("dstPort"));
-        if (!isValidPatchPort(srcPort, appData) || !isValidPatchPort(dstPort, appData))
+        if (!isValidPatchPort(srcPort, appData) || !isValidPatchPort(dstPort, appData) ||
+            (!appData && isPluginSnapPort(lookup.processorFor(dst), dstPort)))
             return {false, PatchValidationError::ConnectionInvalidPort, "Connection port index out of range."};
     }
     return {};
@@ -667,15 +676,15 @@ PatchValidationResult AIStateMapper::validatePatch(const juce::var& json, const 
     }
     knownIds.insert(patchNodeIds.begin(), patchNodeIds.end());
 
+    ModulationDestLookup lookup(liveNodesById, nodesList);
     if (connList)
-        if (const auto cables = checkConnectionEntries(*connList, knownIds, allowInternalModuleTypes); !cables.ok)
+        if (const auto cables = checkConnectionEntries(*connList, knownIds, lookup, allowInternalModuleTypes);
+            !cables.ok)
             return cables;
 
-    if (modList) {
-        ModulationDestLookup lookup(liveNodesById, nodesList);
+    if (modList)
         if (const auto mods = checkModulationEntries(*modList, knownIds, lookup, allowInternalModuleTypes); !mods.ok)
             return mods;
-    }
 
     if (removeList) {
         for (const auto& idVar : *removeList) {

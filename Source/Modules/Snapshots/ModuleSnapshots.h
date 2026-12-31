@@ -4,6 +4,7 @@
 
 #include "Modules/Shapes/MorphNoteDots.h"
 #include "SnapshotBlend.h"
+#include "SnapshotIdValues.h"
 #include <array>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
@@ -13,6 +14,8 @@
 enum class ModuleType;
 
 namespace synth {
+
+class HostedSnapshots; // HostedSnapshots.h
 
 inline constexpr int kSnapAxes = 3;
 inline constexpr const char* kSnapParamIds[kSnapAxes] = {"snapX", "snapY", "snapZ"};
@@ -37,11 +40,12 @@ struct ModuleSnapshot {
     std::array<float, kSnapAxes> position{0.5f, 0.5f, 0.5f}; // each 0..1
     std::vector<float> values;                               // normalised, in ModuleSnapshots::params() order
     std::optional<juce::uint32> colour;                      // the ARGB the user picked; empty wears the slot's
+    SnapshotIdValues plugin; // of a hosted plugin's parameters, by id: those that differ between the snapshots
     int id = 0; // names it in this session while others come and go; 0 is given a free one. Not saved, not compared
 
     bool operator==(const ModuleSnapshot& o) const {
         return name == o.name && colour == o.colour && colourIndex == o.colourIndex && position == o.position &&
-               values == o.values;
+               values == o.values && plugin == o.plugin;
     }
 };
 
@@ -77,6 +81,11 @@ public:
     /** The snapshot a knob edit goes to now: the selected one, else the nearest to the resting ring; -1 while they do
         not blend (a knob is then just a knob). */
     int editTarget() const noexcept;
+
+    /** The half that knows a hosted plugin's parameters; null for every other module. Their ids and values are not in
+        params() and ModuleSnapshot::values. */
+    HostedSnapshots* hosted() noexcept { return hosted_.get(); }
+    const HostedSnapshots* hosted() const noexcept { return hosted_.get(); }
 
     /** Parameter ids that stay on their own knob. */
     juce::StringArray keptOut() const;
@@ -144,7 +153,11 @@ public:
     /** Audio thread: the voices' own values this block, or null while every voice plays the live parameters. */
     const SnapshotVoices* playingVoices() const noexcept;
 
+    /** Once, from the constructor of the module that hosts the plugin. */
+    void addHosted(std::unique_ptr<HostedSnapshots> hosted);
+
 private:
+    friend class HostedSnapshots;
     void parameterValueChanged(int parameterIndex, float newValue) override;
     void parameterGestureChanged(int parameterIndex, bool gestureIsStarting) override;
     std::vector<float> restingValues() const;
@@ -169,6 +182,7 @@ private:
     int selected_ = -1;
     int nextId_ = 1;
     int restoring_ = 0;
+    std::unique_ptr<HostedSnapshots> hosted_;
 };
 
 /** The snapshots of a graph node's processor, or null for a type without them. */

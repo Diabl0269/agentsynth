@@ -2,6 +2,7 @@
 
 #include "Modules/Shapes/LockFreeHandoff.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include "SnapshotHold.h"
 #include "SnapshotVoices.h"
 #include <algorithm>
 #include <cmath>
@@ -83,24 +84,33 @@ void SnapshotBlend::publish(std::unique_ptr<SnapshotTable> table) {
 }
 
 // valueNoted falls before the hand goes down, so a hold never replays the value of an earlier one.
-void SnapshotBlend::setHandDown(int index, bool down) noexcept {
-    auto& slot = slots_[(size_t)index];
+void SnapshotBlend::Hold::setHandDown(bool down) noexcept {
     if (down)
-        slot.valueNoted.store(false, std::memory_order_relaxed);
-    slot.handDown.store(down, std::memory_order_release);
+        valueNoted.store(false, std::memory_order_relaxed);
+    handDown.store(down, std::memory_order_release);
     if (down)
-        slot.touched.store(true, std::memory_order_release);
+        touched.store(true, std::memory_order_release);
 }
+
+void SnapshotBlend::Hold::noteValue(float normalised) noexcept {
+    noted.store(normalised, std::memory_order_relaxed);
+    valueNoted.store(true, std::memory_order_release);
+}
+
+void SnapshotBlend::Hold::forget() noexcept {
+    laneWrote.store(false, std::memory_order_relaxed);
+    touched.store(false, std::memory_order_relaxed);
+    glideLeftSec = waitLeftSec = 0.0;
+    yielded = false;
+}
+
+void SnapshotBlend::setHandDown(int index, bool down) noexcept { slots_[(size_t)index].setHandDown(down); }
 
 bool SnapshotBlend::isHandDown(int index) const noexcept {
     return slots_[(size_t)index].handDown.load(std::memory_order_relaxed);
 }
 
-void SnapshotBlend::noteValue(int index, float normalised) noexcept {
-    auto& slot = slots_[(size_t)index];
-    slot.noted.store(normalised, std::memory_order_relaxed);
-    slot.valueNoted.store(true, std::memory_order_release);
-}
+void SnapshotBlend::noteValue(int index, float normalised) noexcept { slots_[(size_t)index].noteValue(normalised); }
 
 float SnapshotBlend::notedValue(int index) const noexcept {
     return slots_[(size_t)index].noted.load(std::memory_order_relaxed);
@@ -121,12 +131,8 @@ void SnapshotBlend::setHandWaitSeconds(double seconds) noexcept {
 
 void SnapshotBlend::prepare(double sampleRate) noexcept {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
-    for (auto& slot : slots_) {
-        slot.laneWrote.store(false, std::memory_order_relaxed);
-        slot.touched.store(false, std::memory_order_relaxed);
-        slot.glideLeftSec = slot.waitLeftSec = 0.0;
-        slot.yielded = false;
-    }
+    for (auto& slot : slots_)
+        slot.forget();
     if (voices_ != nullptr)
         voices_->prepare(sampleRate_);
 }
@@ -194,54 +200,17 @@ void SnapshotBlend::retire(const SnapshotTable& table) noexcept {
     generation_.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
 }
 
-// Who owns a parameter this block, first match wins: a hand on it (and the wait after), an automation lane, the blend.
-// Coming back to the blend is a glide from where the value was left, as AutomationApplier does for a lane; a stepped
-// parameter has nothing between its values and switches. The owner is the same for every voice; only the blend gives
-// each its own value, and after a glide back each arrives at its own.
+// The owner (playHold) is the same for every voice; only the blend gives each its own value, and after a glide back
+// each arrives at its own.
 void SnapshotBlend::play(int index, double blockSec, SnapshotVoices* voices) noexcept {
     auto& slot = slots_[(size_t)index];
-    const float target = targets_[(size_t)index];
     if (voices != nullptr)
         voices->yield(index);
-    const bool lane =
-        slot.laneWrote.load(std::memory_order_relaxed) && slot.laneWrote.exchange(false, std::memory_order_relaxed);
-    const bool down = slot.handDown.load(std::memory_order_acquire);
-    const bool touched =
-        slot.touched.load(std::memory_order_relaxed) && slot.touched.exchange(false, std::memory_order_acquire);
-    if (touched && !down) // a key or wheel step ends inside its own call; with no wait it would be undone unheard
-        slot.waitLeftSec = std::max(kMinHandHoldSec, handWaitSec_.load(std::memory_order_relaxed));
-    else if (down)
-        slot.waitLeftSec = handWaitSec_.load(std::memory_order_relaxed);
-    else
-        slot.waitLeftSec = std::max(0.0, slot.waitLeftSec - blockSec);
-    if (lane) {
-        slot.yielded = true;
+    const auto write = [&slot](float value) { slot.param->setValue(value); };
+    const auto [owner, eased] = playHold(
+        slot, slot.stepped, targets_[(size_t)index], blockSec, [&slot] { return slot.param->getValue(); }, write);
+    if (owner != Owner::Blend)
         return;
-    }
-    if (down || slot.waitLeftSec > 0.0) {
-        // Written again only when a blend this thread was finishing landed on top of the hand's value.
-        if (slot.valueNoted.load(std::memory_order_acquire)) {
-            const float held = slot.noted.load(std::memory_order_relaxed);
-            if (slot.param->getValue() != held)
-                slot.param->setValue(held);
-        }
-        slot.yielded = true;
-        return;
-    }
-    if (slot.yielded) {
-        slot.yielded = false;
-        slot.glideFrom = slot.param->getValue();
-        slot.glideLeftSec = slot.stepped ? 0.0 : kReleaseGlideSec;
-    }
-    float value = target;
-    double eased = 1.0;
-    if (slot.glideLeftSec > 0.0) {
-        slot.glideLeftSec = std::max(0.0, slot.glideLeftSec - blockSec);
-        const double t = 1.0 - slot.glideLeftSec / kReleaseGlideSec;
-        eased = t * t * (3.0 - 2.0 * t);
-        value = glided(slot.glideFrom, target, eased);
-    }
-    slot.param->setValue(value);
     slot.lastWritten = slot.param->getValue();
     if (voices != nullptr)
         voices->drive(index, slot.glideFrom, eased);

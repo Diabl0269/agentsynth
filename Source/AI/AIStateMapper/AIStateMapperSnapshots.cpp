@@ -8,6 +8,7 @@
 #include "GraphRebuildBatch.h"
 
 #include "AIStateMapperInternal.h"
+#include "Modules/Snapshots/HostedSnapshots.h"
 
 #include <functional>
 #include <map>
@@ -66,8 +67,11 @@ void applyExtraStateIfChanged(juce::AudioProcessor* processor, const juce::Dynam
         if (auto* hosted = dynamic_cast<HostedPluginModule*>(processor))
             if (hosted->applyStateKeepingPluginEdits(target))
                 return;
-    if (juce::JSON::toString(mb->getExtraState()) == juce::JSON::toString(target))
+    if (juce::JSON::toString(mb->getExtraState()) == juce::JSON::toString(target)) {
+        if (auto* snapshots = snapshotsOf(processor); snapshots != nullptr && snapshots->hosted() != nullptr)
+            snapshots->hosted()->stateRestored();
         return;
+    }
 
     mb->setExtraState(target);
 }

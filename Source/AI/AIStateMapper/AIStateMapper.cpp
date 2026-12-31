@@ -14,6 +14,7 @@
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/ModuleFileStateKeys.h"
+#include "Plugin/Hosting/PluginStateCapture.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
 #include <map>
@@ -311,7 +312,11 @@ juce::String AIStateMapper::ensureNodeUuid(juce::AudioProcessorGraph::Node* node
 // `forModel` is the compact view the model is shown (never for saving, undo or presets): a Parametric EQ's disabled
 // band still at every default is left out, so an EQ using four bands of 24 does not spend 140 entries. A patch that
 // omits a band leaves it off, so the view reads back to the same graph.
+// A plugin's state chunk may be its last one there, so a ring that a cable moves does not change the view.
 juce::var AIStateMapper::graphToJSON(juce::AudioProcessorGraph& graph, bool forModel) {
+    std::optional<PluginStateCapture> scope;
+    if (forModel)
+        scope.emplace(PluginStateCapture::Policy::MayHold);
     juce::DynamicObject::Ptr root = new juce::DynamicObject();
     root->setProperty("schemaVersion", kSchemaVersion);
 

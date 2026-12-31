@@ -9,7 +9,8 @@ The engine is `Source/Modules/Snapshots/` and `ModuleBaseSnapshots.cpp`; the car
 
 ## Which modules
 
-Noise, Oscillator, Wavetable, Filter, VCA, ADSR, Distortion, Delay, Chorus, Phaser and Flanger. `SnapshotPortTest.EveryModuleTypeHasAStanding` lists every
+Noise, Oscillator, Wavetable, Filter, VCA, ADSR, Distortion, Delay, Chorus, Phaser, Flanger and the
+Hosted Plugin card, which stores [its plugin's parameters](#a-hosted-plugins-parameters). `SnapshotPortTest.EveryModuleTypeHasAStanding` lists every
 other type as "later" or "never" with a reason, and fails for a new type until it has a line.
 
 To opt a module in:
@@ -38,6 +39,7 @@ The input channels, pinned by `SnapshotPortTests`:
 | Distortion | 6-8 | | |
 | Delay | 7-9 | | |
 | Chorus, Phaser, Flanger | 9-11 | | |
+| Hosted Plugin | 64-66, above its 16 audio and 48 modulation inputs | | |
 
 An added Pitch input is hidden and reserved like the Snap jacks while no snapshot is stored.
 
@@ -140,6 +142,55 @@ read without a lock). The Custom filter's map gets the same dots from `FilterMod
 
 `SnapshotNotesTests.cpp` holds each voice against a module resting on that voice's snapshot, and a gliding voice against
 one whose ring a lane takes the same way.
+
+## A hosted plugin's parameters
+
+A plugin's parameters belong to an instance that loads late, sleeps, may be missing, or comes back as another version.
+So its snapshots name them by id (`HostedSnapshots`; `"legacy:<index>"` for one without an id, as lanes do) and bind to
+whatever instance is there. The snapshots themselves never depend on it: with no plugin they load, save and undo as
+stored. Everything above holds for the blend; this section is what differs.
+
+**Only what differs is stored.** With two snapshots or more, each holds the parameters that are not the same in all of
+them. The rest stay on the plugin's own knob, and the plugin's own state keeps them. One that starts to differ later is
+added with the value it had to every other snapshot, and one that becomes the same everywhere is let go. A lone snapshot
+saves only what differs from the plugin's present values. Never stored: the plugin's bypass parameter and one the plugin
+does not let a host automate. A switch, a choice or a parameter of 32 steps or fewer takes the nearest snapshot's value.
+
+**At most 512 parameters** (`HostedSnapshots::kMaxDriven`): an Audio Unit takes a lock for every write, and a project
+stores each one per snapshot. Those past it, the last in the plugin's own order, stay on the plugin's knob. They are
+never dropped in silence: `leftOut()` names them and is saved.
+
+**Writing.** `HostedSnapshotBlend` runs in `HostedPluginModule::processBlock` with the instance that block renders. The
+table names the instance it was made for and is skipped for any other, so an index never reaches a plugin it was not
+looked up in. A parameter with a cable is blended through its slot's resting value and the cable adds on top; any other
+gets `setValue`. An unchanged value is not written again, so a resting ring costs the plugin nothing. An instance that
+goes is unbound first (`unbind`): no listener, driver entry or table is left with a pointer into it.
+
+**What counts as an edit.** A plugin reports every change through one callback, also the blend's own, perhaps rounded and
+late. `HostedSnapshotsEdits.cpp` decides:
+
+| Reported | Then |
+| --- | --- |
+| Inside a gesture (the card's knob, most plugin windows) | an edit, at once |
+| No gesture, one parameter alone, and the blend wrote nothing in the last 500 ms | an edit |
+| No gesture, while the blend moves | taken for an echo or a side effect: the blend goes on |
+| Several at once, or a program change | the plugin's doing: what the snapshots move returns to the blend, the rest is the plugin's |
+
+So a program change keeps the snapshots, and a plugin whose window sends no gestures can be edited only while the ring
+rests. An edit made in the plugin's own window is no undo step, as before; undoing something else keeps it.
+
+**The plugin's state chunk** is opaque and holds live values, so under a playing LFO every reading differs. What compares
+(the undo history's "after") uses the last chunk again while nothing but the blend has moved the plugin
+(`HostedPluginModule::encodedPluginState`, `PluginStateCapture`). What may be put back or leaves the app (a step's
+"before", a save, a copy, sleep) is always read fresh. After any load the driven parameters are put at their resting
+values, so it does not matter where in its sweep a chunk was taken. A change of hidden state that the plugin does not
+announce is no undo step while the ring moves, but the next save has it.
+
+**For the card**, on `getSnapshots()->hosted()`: `differing()`, `drives(id)`, `restingValue(id)`, `shownValue(id)` and
+`leftOut()`. `params()` and `values` are empty for a plugin; `ModuleSnapshot::plugin` holds its values by id. Kept-out
+names are plugin parameter ids. A plugin has no voices here, so `canPlayPerNote()` is false.
+
+Tests: `Tests/Plugin/Snapshots/`.
 
 ## The resting value
 
@@ -246,4 +297,4 @@ It is the Filter window's own `PerNoteBar` in its stacked look (`PerNoteBar::Loo
 **Cables** on Snap X, Y and Z end on the panel's knob while it shows and on the button's corner otherwise
 ([where a cable parks](../layout/cables.md#on-the-snapshots-button)).
 
-Folded macros, plugin cards and the other built-ins have no button.
+Folded macros and the other built-ins have no button.

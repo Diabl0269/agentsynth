@@ -16,7 +16,7 @@
 49 Source/Mixer/TrackPresetManager.h
 30 Source/Modules/RecordTapModule.h
 27 Source/Plugin/Hosting/HostedPluginBackend.h
-33 Source/Plugin/Hosting/HostedPluginModule.h
+20 Source/Plugin/Hosting/HostedPluginModule.h
 146 Source/Plugin/Hosting/PluginScanService.h
 53 Source/ProjectBundle.h
 52 Source/SnippetManager.h

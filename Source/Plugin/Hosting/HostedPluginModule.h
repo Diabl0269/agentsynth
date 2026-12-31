@@ -16,6 +16,7 @@
 namespace synth {
 
 class HostedPluginNotes; // HostedPluginNotes.h
+class HostedSnapshots;   // HostedSnapshots.h
 
 /**
  * Hosted Plugin — a third-party VST3 (or, on macOS, AU) instrument or effect as a graph module.
@@ -346,10 +347,7 @@ public:
      *  "Audio" jack while Dual I/O is off -- the same collapse an FX pair gets, owning both raw legs. Any other
      *  count (mono, 3+, none yet) is untouched by the toggle. Dual I/O ON (the default, and what every project
      *  saved before the toggle existed loads as) is today's separate Left/Right jacks. */
-    int getVisibleInputPortCount() const override {
-        const int raw = visibleInputs_.load(std::memory_order_relaxed);
-        return (raw == 2 && !isDualIO()) ? 1 : raw;
-    }
+    int getVisibleInputPortCount() const override { return audioInputJacks() + snapJackCount(); }
     /** One jack per shown output channel, except a joined 2-channel bus, which is one jack. Message thread. */
     int getVisibleOutputPortCount() const override;
 
@@ -490,6 +488,22 @@ private:
     /** Audio thread: writes base + CV into each bound parameter. */
     void applyModSlots(juce::AudioPluginInstance& instance, const juce::AudioBuffer<float>& buffer) noexcept;
 
+    // See HostedPluginModuleSnapshots.cpp. Message thread, except playHostedSnapshots (audio thread).
+    void addHostedSnapshots();
+    HostedSnapshots* hostedSnapshots() const noexcept;
+    void clearSnapshots();
+    void playHostedSnapshots(juce::AudioPluginInstance& instance, int numSamples) noexcept;
+    float modSlotResting(int slot) const;
+    juce::String encodedPluginState(juce::AudioPluginInstance& instance) const;
+    void notePluginChanged(bool programChanged) noexcept; // any thread
+    /** Retires the instance and forgets the plugin, but not the snapshots. */
+    void unloadKeepingSnapshots();
+
+    int audioInputJacks() const noexcept {
+        const int raw = visibleInputs_.load(std::memory_order_relaxed);
+        return (raw == 2 && !isDualIO()) ? 1 : raw;
+    }
+
     juce::var modSlotsToVar() const;
     void modSlotsFromVar(const juce::var& slots);
     void modSlotsFromVarKeepingValues(const juce::var& slots);
@@ -530,6 +544,8 @@ private:
         void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& details) override {
             if (details.parameterInfoChanged)
                 owner_.instanceParametersStale_.store(true, std::memory_order_relaxed);
+            if (details.programChanged || details.nonParameterStateChanged)
+                owner_.notePluginChanged(details.programChanged);
             if (details.latencyChanged)
                 triggerAsyncUpdate();
         }
@@ -581,6 +597,9 @@ private:
     std::atomic<std::uint32_t> modResync_{0};
     std::array<float, kMaxModSlots> modSlotReadBack_{}; // audio thread only
     std::uint32_t modResyncSeen_ = 0;                   // audio thread only
+    std::array<bool, kMaxModSlots> modSlotDriven_{};    // audio thread only: the snapshots set the base this block
+    struct HeldState;
+    mutable std::shared_ptr<HeldState> heldState_; // see encodedPluginState()
 
     // --- Message-thread state --------------------------------------------------------------
     std::unique_ptr<juce::AudioPluginInstance> ownedInstance_; // owns whatever activeInstance_ points at

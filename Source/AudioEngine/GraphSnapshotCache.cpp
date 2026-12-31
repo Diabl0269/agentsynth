@@ -8,6 +8,7 @@
 #include "Modules/CardLayout.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Plugin/Hosting/PluginStateCapture.h"
 
 #include <algorithm>
 #include <cmath>
@@ -141,6 +142,16 @@ bool GraphSnapshotCache::Entry::sameAs(const Entry& o) const {
 // A node's object is reused only when every field nodeToJSON would write for it reads the same as when that object
 // was written; anything else is written afresh by nodeToJSON itself, so the text can never drift from graphToJSON's.
 juce::var GraphSnapshotCache::capture(juce::AudioProcessorGraph& graph) {
+    const PluginStateCapture scope(PluginStateCapture::Policy::MayHold);
+    return captureNow(graph);
+}
+
+juce::var GraphSnapshotCache::captureFresh(juce::AudioProcessorGraph& graph) {
+    const PluginStateCapture scope(PluginStateCapture::Policy::Fresh);
+    return captureNow(graph);
+}
+
+juce::var GraphSnapshotCache::captureNow(juce::AudioProcessorGraph& graph) {
     if (graph_ != &graph) { // another graph: nothing from the last one applies
         entries_.clear();
         attenuverters_.clear();

@@ -97,9 +97,10 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
             binding.node = found->second; // refcounted — see AutomationApplier.h
             binding.param = resolved.rangedParam;
             binding.hostedParam = resolved.hostedParam;
-            if (auto* snapshots = synth::snapshotsOf(found->second->getProcessor());
-                snapshots != nullptr && resolved.rangedParam != nullptr)
-                binding.ownedByLane = snapshots->laneStampFor(*resolved.rangedParam);
+            const juce::AudioProcessorParameter* const written =
+                resolved.rangedParam != nullptr ? resolved.rangedParam : resolved.hostedParam;
+            if (auto* snapshots = synth::snapshotsOf(found->second->getProcessor()); snapshots != nullptr)
+                binding.ownedByLane = snapshots->laneStampFor(*written);
             binding.nodeID = found->second->nodeID; // identity for the UI feed's events
             table->bindings.push_back(std::move(binding));
         }
