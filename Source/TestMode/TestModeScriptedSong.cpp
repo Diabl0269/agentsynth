@@ -113,6 +113,10 @@ juce::String ScriptedSong::planAnswer() {
            stepsJson(stepsOf(kAllTracks)) + R"(,"token":"tok"})";
 }
 
+juce::String ScriptedSong::cancelAnswer(const juce::String& buildId) {
+    return buildId == "build-1" ? R"({"charged":3})" : R"({"charged":1})";
+}
+
 juce::String ScriptedSong::changeAnswer() const {
     const auto& change = answers_->songChange;
     if (change == "nothing")
@@ -142,17 +146,18 @@ void ScriptedSong::buildChange(AIProvider::RequestId id, AIProvider::StreamLineC
 }
 
 // Nothing is sent before the caller has the request's id, as with a real connection: the first tick opens the stream.
-void ScriptedSong::open(std::optional<Stream>& slot, Stream stream) {
-    slot = std::move(stream);
+void ScriptedSong::open(Slot& slot, Stream stream) {
+    slot = std::make_shared<Stream>(std::move(stream));
     startTimer(kOpeningMs);
 }
 
-void ScriptedSong::sendOpening(Stream& stream) {
-    stream.next = 0;
-    stream.onLine("{\"type\":\"steps\",\"buildId\":\"" + stream.buildId + "\",\"steps\":" + stepsJson(stream.steps) +
-                  "}");
-    for (; stream.next < stream.reused; ++stream.next)
-        stream.onLine(stepLine(stream.steps[stream.next], "done", true));
+void ScriptedSong::sendOpening(const Slot& slot) {
+    const auto stream = slot; // the slot empties when a line makes the app close the stream
+    stream->next = 0;
+    stream->onLine("{\"type\":\"steps\",\"buildId\":\"" + stream->buildId + "\",\"steps\":" + stepsJson(stream->steps) +
+                   "}");
+    for (; slot == stream && stream->next < stream->reused; ++stream->next)
+        stream->onLine(stepLine(stream->steps[stream->next], "done", true));
 }
 
 // The first build's own steps rest while a change of it builds, as on the server.
@@ -162,25 +167,28 @@ void ScriptedSong::timerCallback() {
         stopTimer();
         return;
     }
-    if (slot->next < 0)
-        sendOpening(*slot);
+    const auto stream = slot;
+    if (stream->next < 0)
+        sendOpening(slot);
+    if (slot != stream)
+        return;
     startTimer(answers_->songStepMs);
-    if (slot->running)
-        slot->onLine(stepLine(slot->steps[slot->next++], "done"));
-    slot->running = slot->next < slot->steps.size();
-    if (slot->running) {
-        slot->onLine(stepLine(slot->steps[slot->next], "running"));
+    if (stream->running)
+        stream->onLine(stepLine(stream->steps[stream->next++], "done"));
+    stream->running = stream->next < stream->steps.size();
+    if (stream->running) {
+        stream->onLine(stepLine(stream->steps[stream->next], "running"));
         return;
     }
-    const auto song = doneLine(slot->tracks, slot->darker);
+    const auto song = doneLine(stream->tracks, stream->darker);
     if (change_ && first_)
         finish(first_, R"({"type":"superseded"})");
     if (slot)
         finish(slot, song);
 }
 
-void ScriptedSong::finish(std::optional<Stream>& slot, const juce::String& lastLine) {
-    const auto stream = std::exchange(slot, std::nullopt); // its answer may start the next request
+void ScriptedSong::finish(Slot& slot, const juce::String& lastLine) {
+    const auto stream = std::exchange(slot, nullptr); // its answer may start the next request
     stream->onLine(lastLine);
     AIProvider::AIResponse response;
     response.success = true;

@@ -354,7 +354,7 @@ void AIChatComponent::Steer::endWithoutSong(size_t index, const Session& session
     text = kSongNotBuiltLine;
     session->phase = SongSession::Phase::failed;
     session->reply = steering.builds.front().reply;
-    session->usesToSay = outcome.kind == Kind::cancelled ? steering.usesSpent() : steering.usesReturned();
+    session->usesToSay = steering.usesReturned();
     switch (outcome.kind) {
     case Kind::quotaExceeded: {
         text = kSongPlanLine;
@@ -372,8 +372,9 @@ void AIChatComponent::Steer::endWithoutSong(size_t index, const Session& session
                         "That plan had timed out, so it was planned again. Nothing was spent. Press Build to go on.");
         chat.inputField.grabKeyboardFocus();
         return;
-    case Kind::cancelled:
+    case Kind::cancelled: // the provider went away, so the server cannot be asked what it cost
         session->cancelled = true;
+        session->stoppedLine = SongStopCost{false, true, session->reply.units}.sentence("This build");
         session->model.markFailed("Cancelled", false);
         break;
     case Kind::rejected:
@@ -483,9 +484,8 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     return hooks;
 }
 
-// The build card's Cancel, the input row's Cancel and Escape all end here: the card says so at once, every stream is
-// closed (the server aborts the remaining calls and keeps the uses charged), and the provider's own Cancelled
-// answers are then ignored.
+// The build card's Cancel, the input row's Cancel and Escape all end here: the card says so at once, the server is told
+// to give every stream up, and what the streams still say is ignored.
 void AIChatComponent::cancelSongBuild() {
     if (songBuildIndex < 0 || (size_t)songBuildIndex >= messages.size() || !messages[(size_t)songBuildIndex].song)
         return;
@@ -499,7 +499,7 @@ void AIChatComponent::cancelSongBuild() {
         messages[index].text = kSongNotBuiltLine;
     }
     cancelRequest();
-    // The use was spent when the build started and stays spent: re-read the count so the usage widget shows it.
+    // The count is read again when the server says what the build cost (Steer::onCharged).
     if (accountServicePtr != nullptr)
         accountServicePtr->refreshEntitlement();
     showEndedBuild(index, *session);

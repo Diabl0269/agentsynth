@@ -163,6 +163,8 @@ TEST_F(AIChatComponentTest, ALateAnswerFromTheCancelledStreamLeavesTheNewBuildAl
     BuildRig rig;
     rig.provider->holdCancelAnswer = true;
     rig.planAndBuild();
+    rig.provider->line(stepsLine("b1")); // a build that has named itself is closed by the Cancel
+    settle();
     rig.chat->simulateCancelClick();
     settle();
     auto late = std::move(rig.provider->lateFinished);
