@@ -97,14 +97,14 @@ void WaveformInk::applyTo(juce::Graphics& g, juce::Colour colour, float alpha) c
     g.setFillType(fill);
 }
 
-// The step nearest to the plain red that passes; on a clip near its own hue and lightness none may, and the one that
-// stands furthest apart is used.
+// The step nearest to the plain red that passes, deeper reds before paler ones: on a red clip a paler red reads as the
+// clip itself. On a clip near its own hue and lightness none may, and the one that stands furthest apart is used.
 juce::Colour overLevelInkFor(juce::Colour error, juce::Colour clipOnLane, juce::Colour wave) {
     const juce::Colour clip = clipOnLane.withAlpha(1.0f);
     juce::Colour best = error;
     float bestContrast = 0.0f;
-    for (int step = 0; step <= 16; ++step)
-        for (const auto& target : {juce::Colours::black, juce::Colours::white}) {
+    for (const auto& target : {juce::Colours::black, juce::Colours::white})
+        for (int step = 0; step <= 16; ++step) {
             const auto candidate = error.interpolatedWith(target, (float)step * 0.05f);
             const float contrast = std::min(colourContrast(candidate, clip), colourContrast(candidate, wave));
             if (contrast >= kOverLevelMinContrast)

@@ -53,7 +53,11 @@ steps:
   # Check 2: a fade drag and a volume drag, then Cmd+Z and Cmd+Shift+Z glide.
   - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 48, toY: 8}
   - wait: {}
-  - drag: {from: clipHandleGain, to: timelineClipLaneArea, toX: 48, toY: 43}
+  # The line right of the fade: the fade handle and its dot win where they cross it.
+  - mouseDown: {id: timelineClipLaneArea, x: 76, y: 19}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 76, y: 31}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 76, y: 43}
+  - mouseUp: {id: timelineClipLaneArea, x: 76, y: 43, instant: "the dB readout beside the pointer goes when the button is released"}
   - wait: {}
   - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=-6.0", within_ms: 2000}
   - hover: {id: timelineClipLaneArea, x: 150, y: 90}

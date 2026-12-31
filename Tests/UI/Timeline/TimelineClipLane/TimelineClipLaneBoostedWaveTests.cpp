@@ -228,6 +228,14 @@ TEST(BoostedWave, TheTintStandsApartFromTheClipAndTheWaveOnEveryTrackColourInEve
                 }
 }
 
+TEST(BoostedWave, OnARedClipTheMarkIsADeeperRedNotAPalerOne) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        const auto clip = theme.colors.bg1.overlaidWith(juce::Colour(0xffff6b6b).withAlpha(0.65f));
+        const auto tint = overLevelInkFor(theme.colors.error, clip, waveformInkFor(clip).outline);
+        EXPECT_LT(synth::ui::colourLuminance(tint), synth::ui::colourLuminance(clip)) << theme.name;
+    }
+}
+
 // The undo of a gain change moves the wave by its glide alone: a cross-fade on top would thin it half way.
 TEST(BoostedWave, AnUndoneGainGlidesWithoutACrossFade) {
     synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
