@@ -619,23 +619,47 @@ TEST_F(TrackFreezeUiTest, OneSelectedClipLandingOnAFrozenRowHoldsTheWholeSelecti
 }
 
 TEST_F(TrackFreezeUiTest, ATakeLaneClipAndAFrozenTracksTakeLaneAreRefusedTheSameWay) {
-    const auto lead = addLead();
-    const auto other = addLead();
+    const auto lead = doc().addTrack(synth::TrackKind::Audio, "Vox"); // only audio tracks have take lanes
+    const auto other = doc().addTrack(synth::TrackKind::Audio, "Gtr");
     const auto ownLane = doc().addTakeLane(lead);
-    const auto take = doc().addClip(synth::ClipRow{lead, ownLane}, 0.0, 4.0, "Take");
     const auto otherLane = doc().addTakeLane(other);
+    ASSERT_TRUE(ownLane.isValid() && otherLane.isValid());
+    const auto take = doc().addClip(synth::ClipRow{lead, ownLane}, 0.0, 4.0, "Take");
     const auto otherTake = doc().addClip(synth::ClipRow{other, otherLane}, 8.0, 4.0, "Other take");
     ASSERT_TRUE(take.isValid() && otherTake.isValid());
     panel->takeLanes().setExpanded(lead, true);
     panel->takeLanes().setExpanded(other, true);
     markFrozen(other);
     auto& lane = panel->getClipLaneArea();
+    ASSERT_FALSE(lane.getClipRect(take).isEmpty());
+    ASSERT_FALSE(lane.getClipRect(otherTake).isEmpty());
     const auto from = lane.getClipRect(take).getCentre();
     const auto to = juce::Point<int>(from.x + 120, lane.getClipRect(otherTake).getCentreY());
     const auto before = docState();
 
+    panel->freezeUi().forgetRefusalForTest();
     dragLane(from, to);
 
+    EXPECT_EQ(docState(), before);
+    EXPECT_EQ(refusal(), "Unfreeze Gtr to edit it");
+}
+
+TEST_F(TrackFreezeUiTest, AMidiClipDraggedOntoAFrozenAudioTrackIsRefusedNotRendered) {
+    const auto lead = addLead();
+    const auto audio = doc().addTrack(synth::TrackKind::Audio, "Vox");
+    const auto held = doc().addClip(audio, 16.0, 4.0, "Held");
+    ASSERT_TRUE(held.isValid());
+    markFrozen(audio);
+    auto& lane = panel->getClipLaneArea();
+    const auto from = lane.getClipRect(clipOf(lead)).getCentre();
+    const auto to = juce::Point<int>(from.x + 120, lane.getClipRect(held).getCentreY());
+    const auto before = docState();
+
+    panel->freezeUi().forgetRefusalForTest();
+    dragLane(from, to);
+
+    EXPECT_EQ(refusal(), "Unfreeze Vox to edit it");
+    EXPECT_TRUE(MainComponentRenderToAudio::isIdleForTest(*mc)) << "no render started";
     EXPECT_EQ(docState(), before);
 }
 

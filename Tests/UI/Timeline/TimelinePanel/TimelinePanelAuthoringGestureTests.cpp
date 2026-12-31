@@ -18,6 +18,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include "UI/Timeline/EditTool.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
@@ -436,6 +437,10 @@ TEST_P(ClipDeletePaths, TheClipShrinksAwayAndUndoGrowsItBack) {
     EXPECT_EQ(r.ghostIds(), std::set<std::int64_t>{r.first.value});
     ASSERT_TRUE(r.exits().isExitingForTest()) << "running on the first frame after the delete";
     EXPECT_EQ(r.exits().ghosts().front().rect, resting) << "it leaves from where it rested";
+    const auto path = GetParam().path;
+    const bool wasSelected =
+        path == Path::DeleteKey || path == Path::Backspace || path == Path::PanelKey || path == Path::Cut;
+    EXPECT_EQ(r.exits().ghosts().front().selected, wasSelected) << "it keeps the look it had";
     EXPECT_FLOAT_EQ(r.exits().scale(), 1.0f);
     r.exits().stepForTest(90.0);
     EXPECT_GT(r.exits().scale(), 0.0f);
@@ -544,6 +549,16 @@ TEST(ClipDeleteExit, AGlueASplitATrimARemovedTrackAShutLaneARewriteAndALoadLeave
             r.addClip(0.0);
         }
         EXPECT_TRUE(r.exits().ghosts().empty()) << "the new clip lies where the old one was";
+    }
+    {
+        DeleteRig r(true); // closing a take lane hides its clips, it removes none
+        const auto lane = r.doc.addTakeLane(r.track);
+        ASSERT_TRUE(lane.isValid());
+        ASSERT_TRUE(r.doc.addClip(synth::ClipRow{r.track, lane}, 0.0, 4.0, "take").isValid());
+        r.panel->takeLanes().setExpanded(r.track, true);
+        r.panel->takeLanes().setExpanded(r.track, false);
+        r.lane().refreshFromDoc();
+        EXPECT_TRUE(r.exits().ghosts().empty()) << "a shut lane";
     }
     {
         DeleteRig r;

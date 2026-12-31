@@ -70,6 +70,7 @@ public:
         float from = 1.0f;
         bool cover = false;                           // a split's old picture, fading off the clips that replaced it
         float alphaFrom = 1.0f;                       // the opacity it starts at
+        bool selected = false;                        // drawn with the selected look it had when it was removed
         std::optional<juce::Rectangle<float>> toward; // a rect it shrinks into instead: the button it grew out of
         float anchor() const { return anchorX.value_or(rect.toFloat().getCentreX()); }
     };

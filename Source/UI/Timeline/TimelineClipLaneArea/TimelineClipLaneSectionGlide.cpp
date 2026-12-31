@@ -154,6 +154,8 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
                                      : scaledTowardOrigin(to, from, MotionOrigin::Centre, to.getCentreX()),
                                  to, true, glideMs);
         }
+    for (auto& ghost : leaving)
+        ghost.selected = removedSelected_.count(ghost.clip.id.value) != 0;
     enterExit_->startExits(std::move(leaving));
 }
 
@@ -190,6 +192,7 @@ void TimelineClipLaneArea::exitRemovedClips(const std::map<std::int64_t, ClipPla
         leaving.push_back(*was);
         leaving.back().row = row;
         leaving.back().rect = computeClipRect(viewState_, layout, row, place.start, place.length);
+        leaving.back().selected = removedSelected_.count(id) != 0;
         leaving.back().from = enterExit_->leavingScale(id);
         leaving.back().toward = enterExit_->growOrigin(id);
     }
@@ -246,7 +249,7 @@ void TimelineClipLaneArea::paintClipGhosts(juce::Graphics& g, const TimelineRowL
                 : transformTowardOrigin(rest, scale, ghost.origin, ghost.anchor()));
         if (alpha < 1.0f)
             g.beginTransparencyLayer(alpha);
-        paintClip(g, ghost.clip, *row, layout);
+        paintClip(g, ghost.clip, *row, layout, ghost.selected);
         if (alpha < 1.0f)
             g.endTransparencyLayer();
     }

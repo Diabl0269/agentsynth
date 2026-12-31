@@ -139,6 +139,10 @@ void TimelineClipLaneArea::refreshFromDoc() {
             for (const auto& clip : *row.clips)
                 alive.push_back(clip.id);
     }
+    removedSelected_.clear();
+    for (const auto id : selection_.getSelected())
+        if (std::find(alive.begin(), alive.end(), id) == alive.end())
+            removedSelected_.insert(id.value);
     selection_.retainOnly(alive);
     refreshKeyboardClip();
     // A range whose corner track was removed has no rows left to cover — drop it rather than keep
@@ -372,7 +376,7 @@ void TimelineClipLaneArea::paintRow(juce::Graphics& g, const ClipRowView& row, c
 }
 
 void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip, const ClipRowView& row,
-                                     const TimelineRowLayout& layout) {
+                                     const TimelineRowLayout& layout, bool leavingSelected) {
     const auto& track = *row.track;
     const auto geometry = effectiveGeometryFor(clip);
     auto rect =
@@ -390,7 +394,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // Shapes are drawn through `shown`; `rect` keeps the clip's true extent for what maps time to pixels.
     const auto shown = paintableRect(rect, g.getClipBounds());
 
-    const bool selected = selection_.contains(clip.id);
+    const bool selected = leavingSelected || selection_.contains(clip.id);
     // A clip is dimmed when EITHER its track or the clip itself is muted — the two flags are
     // independent in the model (see synth::Clip::muted) and OR together here for the same reason
     // they OR by omission at flatten time: both mean "you will not hear this". Read from the DOC,

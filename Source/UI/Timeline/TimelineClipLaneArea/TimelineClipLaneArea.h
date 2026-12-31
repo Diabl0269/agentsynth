@@ -21,6 +21,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -724,7 +725,8 @@ private:
     void endMarquee();
 
     void paintRow(juce::Graphics& g, const ClipRowView& row, const TimelineRowLayout& layout);
-    void paintClip(juce::Graphics& g, const synth::Clip& clip, const ClipRowView& row, const TimelineRowLayout& layout);
+    void paintClip(juce::Graphics& g, const synth::Clip& clip, const ClipRowView& row, const TimelineRowLayout& layout,
+                   bool leavingSelected = false);
     void paintLitSpans(juce::Graphics& g, const synth::Clip& clip, const ClipRowView& row, juce::Rectangle<float> body,
                        juce::Rectangle<int> rect, juce::Colour fill);
     void paintMarquee(juce::Graphics& g);
@@ -784,6 +786,8 @@ private:
     void glideFolderPreviews(const ClipRowShift& rows, double glideMs);
     // Clips gone from the doc by an edit that animates nothing else: they shrink away (SectionGlide.cpp).
     void exitRemovedClips(const std::map<std::int64_t, ClipPlace>& now);
+    // The selected clips this refresh found gone: their leaving pictures keep the selected look.
+    std::set<std::int64_t> removedSelected_;
     // True when a clip that is new or longer now lies over these beats of `home`'s row: nothing was left empty.
     bool spaceWasTaken(synth::ClipRow home, double start, double length,
                        const std::map<std::int64_t, ClipPlace>& now) const;
