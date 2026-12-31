@@ -12,6 +12,7 @@
 #include "UI/PianoRoll/NoteGlide.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/TimelineGridLines.h"
 
 #include "PianoRollFixes.h"
 #include "PianoRollInternal.h"

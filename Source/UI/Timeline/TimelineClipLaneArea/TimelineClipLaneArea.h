@@ -10,7 +10,6 @@
 #include "UI/Timeline/EditTool.h"
 #include "UI/Timeline/RangeSelectionModel.h"
 #include "UI/Timeline/RenderSpan.h"
-#include "UI/Timeline/TimelineGridLines.h"
 #include "UI/Timeline/TimelineRowLayout.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <array>
