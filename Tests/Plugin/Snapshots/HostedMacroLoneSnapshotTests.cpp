@@ -135,6 +135,10 @@ TEST(HostedMacroLoneSnapshotTest, AfterAReloadItStillComesBackWhole) {
         ASSERT_TRUE(rig.step(false));
         ASSERT_NE(rig.mapNode(), nullptr);
         expectStored(rig, 0, 0.125f, 0.5f, kSavedDrive);
+        rig.plugin().finishRestoring();
+        rig.share().collectEdits();
+        rig.hosted().collectEdits();
+        expectStored(rig, 0, 0.125f, 0.5f, kSavedDrive);
     }
 }
 
