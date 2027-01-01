@@ -16,6 +16,8 @@ steps:
   - key: {keys: return, target: "card:LFO 1 > Edit shapes"}
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - click: {id: "Rise shape"}                                  # the blend is read only: draw on one shape
+  - wait: {settleMs: 600}
   - expect: {id: "Shape curve > curveEditorState", points: 3, within_ms: 2000}
   - glide: {name: dot-grows-in, crop: {x: 654, y: 238, w: 200, h: 120}, do: {mouseDown: {id: Shape curve, x: 120, y: 60, clicks: 2}}}
   - wait: {settleMs: 500}

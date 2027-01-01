@@ -16,7 +16,7 @@ steps:
   - wait: {}
   - click: {id: "macroCard:Drum Kit 1", x: 262, y: 18}            # the card's open chevron
   - wait: {settleMs: 1000}
-  - key: {keys: cmd+t}
+  - key: {keys: cmd+j}                                               # the bottom panel (Cmd+T is Add Track)
   - wait: {}
   - click: {id: trackDrumMachineButton}
   - wait: {}

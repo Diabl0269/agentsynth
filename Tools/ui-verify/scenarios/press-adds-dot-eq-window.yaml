@@ -18,7 +18,7 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
   - expect: {id: eqWindowStrip, bandCount: 0, within_ms: 2000}
-  - glide: {name: dot-grows-in, crop: {x: 699, y: 239, w: 200, h: 140}, do: {mouseDown: {id: eqWindowCurve, x: 400, y: 120, clicks: 2}}}
+  - glide: {name: dot-grows-in, crop: {x: 853, y: 310, w: 200, h: 140}, do: {mouseDown: {id: eqWindowCurve, x: 400, y: 120, clicks: 2}}}
   - wait: {settleMs: 500}
   - expect: {id: eqWindowStrip, bandCount: 1, selectedCount: 1, within_ms: 2000}
   - mark: {check: 1, name: dot-on-second-press}
