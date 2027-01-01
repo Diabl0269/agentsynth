@@ -9,6 +9,7 @@
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AutomationLanesAmountFixture.h"
 #include "AutomationLanesMenuFixture.h"
+#include "LanePickerCapture.h"
 #include "Modules/ADSRModule.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Theme/Theme.h"

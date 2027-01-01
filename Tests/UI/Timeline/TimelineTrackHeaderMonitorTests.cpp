@@ -202,6 +202,22 @@ TEST(TrackActivityDotTest, AFilteredNoteStaysSaidUntilOnePassesOrTheInputChanges
     EXPECT_EQ(dot.getState(), TrackActivityDot::State::Idle) << "disarming clears it";
 }
 
+// An input that is gone is said for as long as it is, and the dot starts over when it comes back.
+TEST(TrackActivityDotTest, AMissingInputIsSaidWhileArmedAndClearsWhenItIsBack) {
+    const juce::String gone = "Sequencer 2 is no longer on the canvas, so this track records nothing.";
+    TrackActivityDot dot;
+    EXPECT_FALSE(dot.tick({0, 0, 0, "deleted 2", gone}, false, 0)) << "a disarmed track says nothing";
+    EXPECT_TRUE(dot.tick({0, 0, 0, "deleted 2", gone}, true, 0));
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Missing);
+    EXPECT_EQ(dot.getTooltip(), gone);
+    EXPECT_FALSE(dot.tick({0, 0, 0, "deleted 2", gone}, true, 0)) << "no repaint while nothing changes";
+    EXPECT_TRUE(dot.tick({7, 0, 0, "midi canvas:2 0", {}}, true, 0));
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Idle) << "the notes before it came back are not news";
+    EXPECT_TRUE(dot.getTooltip().isEmpty());
+    EXPECT_TRUE(dot.tick({8, 0, 0, "midi canvas:2 0", {}}, true, 0));
+    EXPECT_EQ(dot.getState(), TrackActivityDot::State::Passing);
+}
+
 TEST(TimelineTrackHeaderInputDotTest, AnArmedRowSaysWhyItsNotesAreNotRecorded) {
     MonitorHeader f(TrackKind::Midi);
     f.doc.setTrackMidiInput(f.id, {}, {}, 1);

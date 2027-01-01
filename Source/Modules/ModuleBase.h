@@ -21,6 +21,7 @@
 #include <vector>
 
 namespace synth {
+class CanvasMidiLane;
 class ModuleSnapshots;
 class SnapshotVoices;
 /** Constructor tag: the module opts in to snapshots, so its input bus gets the three Snap channels on top, and after
@@ -652,6 +653,8 @@ public:
     /** Message thread. Where other modules post notes for this one (made on first use); drained before each block. */
     synth::NoteInbox& noteInbox();
     bool hasNoteInbox() const noexcept { return noteInbox_.load(std::memory_order_acquire) != nullptr; }
+    /** Message thread. Each block's outgoing notes are also copied into `lane`, which must outlive this; null stops. */
+    void setMidiOutLane(synth::CanvasMidiLane* lane) noexcept { midiOutLane_.store(lane, std::memory_order_release); }
     /** A downstream render thread: the next block runs the wet branch or the settled mute, with no fade or Mix/Pan. */
     bool rendersWetOnly() const noexcept;
     bool hasEditor() const override { return true; }
@@ -964,6 +967,7 @@ private:
     std::unique_ptr<synth::PitchKeySwitch, synth::PitchKeySwitchDelete> pitchKey_;
     synth::NoteInbox::Ptr noteInboxOwner_;
     std::atomic<synth::NoteInbox*> noteInbox_{nullptr};
+    std::atomic<synth::CanvasMidiLane*> midiOutLane_{nullptr};
     synth::CardViewState cardViewState_;
     std::unique_ptr<synth::ModuleSnapshots> snapshots_;
     const synth::SnapshotVoices* knobVoices_ = nullptr; // audio thread, as the next; null: no knob is per voice

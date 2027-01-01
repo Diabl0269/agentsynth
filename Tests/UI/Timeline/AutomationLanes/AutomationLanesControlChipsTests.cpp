@@ -7,6 +7,7 @@
 #include "../../../TestSettingsHelpers.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AutomationLanesMenuFixture.h"
+#include "LanePickerCapture.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControls.h"

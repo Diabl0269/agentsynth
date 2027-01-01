@@ -1,6 +1,8 @@
 // Concern: the switched-off MIDI input list and re-finding a track's saved input among the connected devices.
 #include "MidiInputChoices.h"
 
+#include "AudioEngine/CanvasMidiSources.h"
+
 namespace synth {
 
 namespace {
@@ -88,7 +90,7 @@ MidiInputPlan planMidiInputs(const juce::Array<juce::MidiDeviceInfo>& available,
 
 juce::String resolveMidiInputId(const juce::String& storedId, const juce::String& storedName,
                                 const juce::Array<juce::MidiDeviceInfo>& available) {
-    if (storedId.isEmpty() || isConnected(storedId, available))
+    if (storedId.isEmpty() || canvasMidiSourceUuid(storedId).isNotEmpty() || isConnected(storedId, available))
         return storedId;
     juce::String found;
     for (const auto& device : available)

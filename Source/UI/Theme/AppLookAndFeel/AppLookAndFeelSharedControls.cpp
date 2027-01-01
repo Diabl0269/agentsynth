@@ -62,7 +62,8 @@ juce::Colour paintChip(juce::Graphics& g, juce::Rectangle<float> bounds, const T
     }
     g.setColour(fill);
     g.fillRoundedRectangle(bounds, radius);
-    g.setColour((state.warning ? c.warning.withAlpha(kChipWarningBorderAlpha) : controlEdge(c, fill))
+    g.setColour(controlEdge(c, fill)
+                    .interpolatedWith(c.warning.withAlpha(kChipWarningBorderAlpha), state.warning)
                     .withMultipliedAlpha(1.0f - suggested));
     g.drawRoundedRectangle(bounds.reduced(0.5f), radius, theme.metrics.borderWidth);
     return fill;

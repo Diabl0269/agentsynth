@@ -4,6 +4,7 @@
 
 #include "ModMatrixPicker.h"
 #include "ModMatrixPickerRowAction.h"
+#include "UI/Graph/FamilyIcon.h"
 #include "UI/Layout/SearchMatch.h"
 #include "UI/Layout/SwitchGlide.h"
 #include "UI/Layout/TagHue.h"
@@ -32,6 +33,8 @@ constexpr int kGlyphGutter = kMarkSize + kMarkGap; // mark and the gap after it,
 constexpr int kOverscan = 4 * kRowHeight; // rows kept past each edge of the view, so a scroll never shows a gap
 constexpr int kActionSize = 20;           // a row's action button, square
 constexpr float kHintFontSize = 11.0f;
+constexpr int kFamilyIconSize = 14;
+constexpr int kFamilyIconGap = 6;
 
 struct Palette {
     juce::Colour panel = juce::Colours::darkgrey.darker(0.4f);
@@ -112,7 +115,8 @@ public:
         text_ = text;
         detail_ = {};
         tag_ = {};
-        isCurrent_ = ticked_ = isNew_ = gutter_ = backRow_ = false;
+        isCurrent_ = ticked_ = isNew_ = gutter_ = backRow_ = warning_ = false;
+        familyIcon_.set(std::nullopt);
         hint_ = {};
         switchOn_.reset();
         actionButton_.setVisible(false);
@@ -135,6 +139,8 @@ public:
         detail_ = item.detail;
         isCurrent_ = isCurrent;
         backRow_ = item.backRow;
+        warning_ = item.warning;
+        familyIcon_.set(item.familyIcon);
         ticked_ = item.ticked;
         tickGlide_.retarget(ticked_, false);
         dimmed_ = item.dimmed;
@@ -173,6 +179,7 @@ public:
         actionButton_.setColours(p.muted, p.accent);
         repaint();
     }
+    void lookAndFeelChanged() override { familyIcon_.themeChanged(); }
     void resized() override {
         auto content = getLocalBounds().reduced(12, 0);
         actionButton_.setBounds(content.removeFromRight(kActionSize).withSizeKeepingCentre(kActionSize, kActionSize));
@@ -199,7 +206,7 @@ public:
             g.fillRoundedRectangle(bounds.toFloat().reduced((float)kHighlightInset, 1.0f), 3.0f);
         }
         // The row a combo currently holds is set apart by colour and weight, not by a glyph.
-        const auto plain = isCurrent_ ? palette_.accent : palette_.text;
+        const auto plain = warning_ ? palette_.colors.warning : isCurrent_ ? palette_.accent : palette_.text;
         const auto textColour =
             !isEnabled() ? palette_.muted : plain.interpolatedWith(palette_.muted, dimGlide_.amount());
         const auto font = rowFont();
@@ -207,6 +214,10 @@ public:
         auto content = contentArea();
         if (gutter_)
             paintMark(g, content.removeFromLeft(kGlyphGutter));
+        if (familyIcon_.isSet()) {
+            familyIcon_.paint(g, *this, content.removeFromLeft(kFamilyIconSize).toFloat());
+            content.removeFromLeft(kFamilyIconGap);
+        }
         if (actionButton_.isVisible())
             content.removeFromRight(kActionSize + 6);
         if (isNew_)
@@ -268,6 +279,8 @@ public:
         auto content = contentArea();
         if (gutter_)
             content.removeFromLeft(kGlyphGutter);
+        if (familyIcon_.isSet())
+            content.removeFromLeft(kFamilyIconSize + kFamilyIconGap);
         if (actionButton_.isVisible())
             content.removeFromRight(kActionSize + 6);
         if (isNew_ || tag_.isNotEmpty())
@@ -358,6 +371,8 @@ private:
     bool gutter_ = false;
     Palette palette_;
     bool backRow_ = false;
+    bool warning_ = false;
+    FamilyIcon familyIcon_;
     bool highlighted_ = false;
 };
 

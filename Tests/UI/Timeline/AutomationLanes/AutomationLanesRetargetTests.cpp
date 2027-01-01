@@ -3,6 +3,7 @@
 // parameter that already has a lane is never offered.
 
 #include "AutomationLanesMenuFixture.h"
+#include "LanePickerCapture.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
 
 using namespace lane_menu_test;

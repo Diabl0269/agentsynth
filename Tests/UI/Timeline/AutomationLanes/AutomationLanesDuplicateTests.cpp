@@ -3,6 +3,7 @@
 // Dismissing the picker leaves the doc untouched.
 
 #include "AutomationLanesMenuFixture.h"
+#include "LanePickerCapture.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
 
 using namespace lane_menu_test;

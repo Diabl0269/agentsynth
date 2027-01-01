@@ -3,6 +3,7 @@
 #include "TimelineRoutingPane.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
+#include "UI/Timeline/TimelineRoutingPane/MidiInputPicker.h"
 
 #include "UI/Timeline/TrackRoutingMenus.h"
 
@@ -56,6 +57,24 @@ void TimelineRoutingPane::openMidiDestinationsPicker() {
         return; // no host: nothing to build a picker against
     synth::ui::launchPopover(std::move(picker), midiDestinations_.getScreenBounds(), &midiDestinations_,
                              {.closeOnUndo = true, .trigger = &midiDestinations_});
+}
+
+void TimelineRoutingPane::openMidiInputPicker() {
+    const auto* track = doc_ != nullptr ? doc_->getTrack(track_) : nullptr;
+    if (host_ == nullptr || track == nullptr)
+        return;
+    auto picker = buildMidiInputPicker(
+        collectMidiInputChoices(*track, host_->getMidiInputDevices()),
+        [safeThis = juce::Component::SafePointer<TimelineRoutingPane>(this), id = track_](const auto& input) {
+            if (safeThis != nullptr && safeThis->track_ == id)
+                safeThis->applyMidiInput(input);
+        });
+    if (openMidiInputHook_) {
+        openMidiInputHook_(*picker);
+        return;
+    }
+    synth::ui::launchPopover(std::move(picker), midiInputDevice_.getScreenBounds(), &midiInputDevice_,
+                             {.closeOnUndo = true, .trigger = &midiInputDevice_});
 }
 
 // The existing select path (a highlight of the node in the graph editor's selection, no canvas scroll), the same one

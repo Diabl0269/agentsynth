@@ -41,6 +41,7 @@ TimelineRoutingPane::TimelineRoutingPane()
             layoutSections();
             repaint();
         };
+    midiInputNoteFade_.onFrame = [this] { layoutSections(); };
     // The pane is its own focus region (Tab goes timeline -> routing pane -> scale pane): the root takes focus and
     // Up/Down step through the controls below. A click never moves keyboard focus into it.
     setWantsKeyboardFocus(true);
@@ -52,9 +53,8 @@ TimelineRoutingPane::TimelineRoutingPane()
     canvasNode_.setTriggeredByPopupMenuClicks(true);
     canvasNode_.onClick = [this] { openBindingMenu(); };
     midiInputDevice_.setDescription(
-        "The keyboard or controller this track records from. Opens a menu to choose one, or all of them.");
-    midiInputDevice_.setTriggeredByPopupMenuClicks(true);
-    midiInputDevice_.onClick = [this] { openMidiInputDeviceMenu(); };
+        "The keyboard, controller or sequencer this track records from. Opens a list to choose one, or all of them.");
+    midiInputDevice_.onClick = [this] { openMidiInputPicker(); };
     midiInputChannel_.setDescription("The MIDI channel this track records. Opens a menu to choose one, or any.");
     midiInputChannel_.setTriggeredByPopupMenuClicks(true);
     midiInputChannel_.onClick = [this] { openMidiInputChannelMenu(); };
@@ -306,6 +306,10 @@ void TimelineRoutingPane::layoutSections() {
         layout_.midiInputHeading = row(scaled(kHeadingHeight, p));
         midiInputDevice_.setBounds(row(scaled(kButtonHeight, p)));
         y += scaled(kRowGap, p);
+        if (const float n = midiInputNoteFade_.value() * p; n > 0.0f) {
+            layout_.midiInputNote = row(scaled(kNoteHeight, n));
+            y += scaled(kRowGap, n);
+        }
         midiInputChannel_.setBounds(row(scaled(kButtonHeight, p)));
         endSection(p);
     }

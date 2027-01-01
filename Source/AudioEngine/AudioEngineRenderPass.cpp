@@ -2,6 +2,7 @@
 // slicing, the device-input snapshot and the feedback guard.
 
 #include "AudioEngine.h"
+#include "AudioEngine/CanvasMidiSources.h"
 #include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/MidiClockOut.h"
 #include "AudioEngine/TrackWorkerRender.h"
@@ -328,8 +329,9 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // the in-flight guard in renderNextBlock is what makes that borrow safe against an owner
     // destroying the recorder (acquire pairs with the setter's publish).
     // The per-device notes ride along, windowed to this pass's slice of the callback.
-    if (auto* recorder = midiCaptureSink_.load(std::memory_order_acquire))
-        recorder->captureBlock(
+    auto* const recorder = midiCaptureSink_.load(std::memory_order_acquire);
+    if (recorder != nullptr)
+        recorder->captureInputs(
             midiMessages, transport.getCurrentBlockInfo(),
             {midiSourcedBlock_.events.data(), midiSourcedBlock_.count, inputSampleOffset, buffer.getNumSamples()});
 
@@ -379,6 +381,7 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // Strips routed past Main write their sound into these during the graph; silence them first so a strip that did
     // not render this pass (just removed) leaves nothing behind.
     directOuts_->beginPass(buffer.getNumSamples());
+    midiInputSources_.canvas().beginPass();
     const bool blockPlaying = transport.getCurrentBlockInfo().playing;
     const bool blockHasMidi = !midiMessages.isEmpty() || midiSourcedBlock_.count > 0;
     if (!renderingDeviceBlock_ || trackWorkers_->restGate().atRest(blockPlaying, blockHasMidi) ||
@@ -387,6 +390,13 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         // (ModuleBase::processBlock).
         const synth::RealtimePause graphIsJuces;
         mainProcessorGraph.processBlock(buffer, midiMessages);
+    }
+
+    // The notes canvas modules sent out in this pass, for the tracks that record from one: they exist only now. The
+    // recorder's block ends after them, so they are held to the same punch-in and loop pass as the inputs above.
+    if (recorder != nullptr) {
+        recorder->captureCanvas(midiInputSources_.canvas(), transport.getCurrentBlockInfo());
+        recorder->endBlock(transport.getCurrentBlockInfo());
     }
 
     // Every strip slot records what its channel strip just tapped, anchored where pushInputTakes anchored.

@@ -5,6 +5,7 @@
 // ReorderDragAnimator's.
 
 #include "AutomationLanesMenuFixture.h"
+#include "LanePickerCapture.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <algorithm>

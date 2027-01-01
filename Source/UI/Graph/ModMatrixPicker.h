@@ -12,6 +12,7 @@
 
 namespace synth::ui {
 class SearchPillField;
+enum class ModuleCategory; // UI/Graph/CableColour.h
 
 /** The Mod Matrix's source/destination picker: a search field over a list grouped under category
  *  headers. Lives in a juce::CallOutBox the caller launches (see ModMatrixComponent); it never
@@ -83,6 +84,10 @@ public:
         // The heading row of a list one level down: a back chevron and bold text. It is pickable (the way back) but the
         // highlight never starts on it.
         bool backRow = false;
+        // A module-family icon before the text, in that family's cable colour.
+        std::optional<ModuleCategory> familyIcon;
+        // The text in the warning colour: a choice that is set but gone.
+        bool warning = false;
     };
 
     /** The rows one query shows, for a caller that finds and orders them itself (setRowSource). */

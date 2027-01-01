@@ -129,6 +129,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         // components and so never reaches onGraphStructureChanged: a lane's modulator rows follow it,
         // and so do the mixer's inserts (a module patched into a track's chain shows at once).
         timelinePanel.refreshModulators();
+        timelinePanel.refreshRoutingPane(); // its Input row names canvas modules
         bottomDock.rebuildIfStaleMixerViews();
         if (auto* compare = graphEditor.getCardKeyboard().getEqCompareSource())
             compare->sendChangeMessage(); // the same cable, or a strip's mute, changes what an EQ can be compared with

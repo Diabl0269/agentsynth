@@ -72,7 +72,7 @@ juce::Colour windowBackgroundFor(const Theme& theme);
 struct ChipState {
     bool hovered = false;
     bool down = false;
-    bool warning = false;
+    float warning = 0.0f; // 0..1, so a warning can fade
     bool active = false;
     bool raised = false;
     float suggested = 0.0f;

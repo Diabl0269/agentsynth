@@ -10,6 +10,7 @@ namespace {
 constexpr int kInset = 8;
 constexpr int kSwatchWidth = 8;
 constexpr int kBadgePadding = 6;
+constexpr int kMidiInputNoteTextHeight = 42; // the note row, fully open
 
 struct PaneColours {
     juce::Colour text;
@@ -79,6 +80,14 @@ void TimelineRoutingPane::paint(juce::Graphics& g) {
     }
     if (!layout_.midiInputHeading.isEmpty())
         drawHeading(g, layout_.midiInputHeading, "Input", colours, layout_.inputAlpha);
+    if (!layout_.midiInputNote.isEmpty()) {
+        g.setColour(colours.warning.withMultipliedAlpha(layout_.inputAlpha * midiInputNoteFade_.value()));
+        g.setFont(juce::Font(juce::FontOptions(11.0f)));
+        juce::Graphics::ScopedSaveState clip(g); // at its full height, so the text does not reflow as the row opens
+        g.reduceClipRegion(layout_.midiInputNote);
+        g.drawFittedText(midiInputNote_, layout_.midiInputNote.withHeight(kMidiInputNoteTextHeight),
+                         juce::Justification::topLeft, 3);
+    }
     if (!layout_.audioInputHeading.isEmpty()) {
         drawHeading(g, layout_.audioInputHeading, "Input", colours, layout_.audioAlpha);
         drawHeading(g, layout_.monitorHeading, "Monitor", colours, layout_.audioAlpha);

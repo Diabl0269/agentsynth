@@ -2,6 +2,7 @@
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/SidePane/SidePane.h"
@@ -28,6 +29,7 @@ class AppUndoManager;
 namespace synth::ui {
 
 class BluetoothMicNote;
+class ModMatrixPicker;
 class TextLinkButton;
 class RestoredColourGlide;
 
@@ -60,12 +62,13 @@ public:
     void applyBindingMenuChoice(int menuId);
     /** Opens the MIDI-destination picker in a CallOutBox anchored on the "MIDI destinations" button. */
     void openMidiDestinationsPicker();
-    /** Menu ids of the Input row: the device menu's "All MIDI inputs", its first device (the rest follow in the host's
-     *  order) and the not-connected device it ticks; the channel menu's "Any channel" (channel N is N + 1). */
-    static constexpr int kAllInputsMenuId = 1, kFirstInputDeviceMenuId = 2, kMissingInputDeviceMenuId = 1000;
+    /** Opens the MIDI input picker (MidiInputPicker.h) anchored on the Input button. */
+    void openMidiInputPicker();
+    /** Makes `input` the track's MIDI input as one undoable track edit; an empty one is every input. */
+    void applyMidiInput(const TrackHeaderHost::MidiInputDevice& input);
+    /** Menu id of the channel menu's "Any channel" (channel N is N + 1). */
     static constexpr int kAnyChannelMenuId = 1;
-    /** Applies an Input-row menu choice as one undoable track edit; anything else is ignored. */
-    void applyMidiInputDeviceChoice(int menuId);
+    /** Applies a channel menu choice as one undoable track edit; anything else is ignored. */
     void applyMidiInputChannelChoice(int menuId);
     /** Applies an audio Input menu choice (AudioInputMenuIds): a pick is one undoable track edit. */
     void applyAudioInputChoice(int menuId);
@@ -89,14 +92,19 @@ public:
     void setShowBindingMenuHookForTest(std::function<void(juce::PopupMenu&)> hook) {
         showBindingMenuHook_ = std::move(hook);
     }
-    /** A real click on any Input button (MIDI or audio) hands its built menu here instead of showing it. */
+    /** The MIDI Input button hands its picker here instead of showing it. */
+    void setOpenMidiInputPickerHookForTest(std::function<void(ModMatrixPicker&)> hook) {
+        openMidiInputHook_ = std::move(hook);
+    }
+    /** A real click on the channel or audio Input button hands its built menu here instead of showing it. */
     void setShowInputMenuHookForTest(std::function<void(juce::PopupMenu&)> hook) {
         showInputMenuHook_ = std::move(hook);
     }
     juce::Button& getMidiInputDeviceButtonForTest() noexcept { return midiInputDevice_; }
     juce::Button& getMidiInputChannelButtonForTest() noexcept { return midiInputChannel_; }
     bool isMidiInputShownForTest() const noexcept { return midiInputDevice_.isVisible(); }
-    juce::String getMidiInputDeviceTextForTest() const { return view_.inputDeviceText; }
+    juce::String getMidiInputDeviceTextForTest() const { return view_.inputText; }
+    juce::String getMidiInputNoteForTest() const { return view_.inputNote; }
     juce::String getMidiInputChannelTextForTest() const { return view_.inputChannelText; }
     bool isMidiInputDeviceWarningForTest() const noexcept { return midiInputDevice_.isWarning(); }
     juce::Button& getAudioInputButtonForTest() noexcept { return audioInput_; }
@@ -145,9 +153,9 @@ private:
         bool bound = false;                // the binding resolves to a live node (the canvas link is offered)
         juce::String missingNote;          // the orphaned-binding explanation, or empty
         juce::String midiDestinationsText; // the connected MIDI destinations, comma-joined, or "None"
-        juce::String inputDeviceText;      // "All MIDI inputs", the device's name, or "<name> (not connected)"
-        juce::String inputDeviceName;      // the stored device's name, when there is one
-        bool inputDeviceMissing = false;
+        juce::String inputText;            // "All MIDI inputs", the input's name, or that name with why it is missing
+        juce::String inputNote;            // why the track records nothing from it; empty unless it is missing
+        bool inputOnCanvas = false;
         juce::String inputChannelText; // "Any channel" or "Channel N"
         bool isAudio = false;
         AudioInputRowText audioInput;
@@ -170,7 +178,6 @@ private:
     void computeNotesAndChannel();
     void computeMidiInput(const synth::Track& track);
     void applyMidiInputToChildren();
-    void openMidiInputDeviceMenu();
     void openMidiInputChannelMenu();
     void computeAudioInput(const synth::Track& track);
     std::vector<AudioInputTrackSource> audioInputTrackSources() const;
@@ -185,7 +192,7 @@ private:
         juce::Rectangle<int> header;
         juce::Rectangle<int> canvasNodeHeading;
         juce::Rectangle<int> missingNote;
-        juce::Rectangle<int> midiInputHeading;
+        juce::Rectangle<int> midiInputHeading, midiInputNote;
         juce::Rectangle<int> audioInputHeading, audioInputNote, monitorHeading;
         float audioAlpha = 1.0f; // the audio Input section's opacity while it fades
         juce::Rectangle<int> midiDestinationsHeading;
@@ -234,6 +241,8 @@ private:
     synth::ui::FadeVisibility canvasNodeFade_{&canvasNode_};
     synth::ui::FadeVisibility showOnCanvasFade_;
     synth::ui::FadeVisibility midiInputFade_{&midiInputDevice_, &midiInputChannel_};
+    synth::ui::FadeAmount midiInputNoteFade_{*this};
+    juce::String midiInputNote_; // what the note says, kept while it fades out
     synth::ui::FadeVisibility midiDestinationsFade_{&midiDestinations_};
     synth::ui::FadeVisibility audioInputFade_{&audioInput_, &monitorSwitch_};
     synth::ui::FadeVisibility inputMeterFade_{&inputMeter_};
@@ -243,6 +252,7 @@ private:
     std::function<void(juce::PopupMenu&)> showBindingMenuHook_;
     std::function<void()> openDestinationsHook_;
     std::function<void(juce::PopupMenu&)> showInputMenuHook_;
+    std::function<void(ModMatrixPicker&)> openMidiInputHook_;
     Scroller scroller_{*this}; // last: it views *this, so it must be destroyed first
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TimelineRoutingPane)

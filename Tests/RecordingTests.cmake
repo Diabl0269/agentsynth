@@ -11,6 +11,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/LiveSurfaceTrackColourTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderInputFilterTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/CanvasMidiRecordingTests.cpp # a track recording a sequencer or the on-screen keyboard
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentCanvasMidiInputTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/MidiInputPickerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTrackMidiInputTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTrackAudioInputTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TakeCaptureWriterTests.cpp

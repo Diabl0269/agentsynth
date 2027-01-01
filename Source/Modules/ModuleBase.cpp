@@ -1,6 +1,7 @@
 #include "ModuleBase.h"
 
 #include "AudioEngine/CableProbe.h"
+#include "AudioEngine/CanvasMidiSources.h"
 #include "AudioEngine/RealtimeScope.h"
 #include "Modules/Shapes/MorphNoteDots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
@@ -109,6 +110,16 @@ struct ListenAtReturn {
             point.capture(output, module.isDualIO() ? module.rightAudioLegChannel() : 0, module.getSampleRate());
     }
 };
+
+// Copies the notes this module sends out for the tracks that record from it, on every way out of processBlock.
+struct NotesAtReturn {
+    synth::CanvasMidiLane* lane;
+    const juce::MidiBuffer& midi;
+    ~NotesAtReturn() {
+        if (lane != nullptr)
+            lane->write(midi);
+    }
+};
 } // namespace
 
 void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -117,6 +128,7 @@ void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     const synth::RealtimeModuleScope realtimeScope; // run-rtsan build only: this module's render is checked
     const synth::CableProbeTap probeTap(outputStage_.cableProbe(), instanceSerial_, buffer); // on every way out below
     const ListenAtReturn listenAtReturn{*this, buffer};
+    const NotesAtReturn notesAtReturn{midiOutLane_.load(std::memory_order_acquire), midiMessages};
     if (outputStage_.frozen()) {
         // A frozen track's chain: no render, no output, nothing left over for the next module (a rendered copy plays
         // into the channel strip instead).

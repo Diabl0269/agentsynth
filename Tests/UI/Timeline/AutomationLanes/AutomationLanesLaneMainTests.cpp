@@ -7,6 +7,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AutomationLanesMenuFixture.h"
+#include "LanePickerCapture.h"
 #include "MainComponent/MainComponent.h"
 #include "UserSettings.h"
 

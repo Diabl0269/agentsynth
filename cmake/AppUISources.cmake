@@ -101,6 +101,10 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPane.cpp
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneActions.cpp
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneInput.cpp
+    Source/UI/Timeline/TimelineRoutingPane/MidiInputPicker.cpp
+    Source/UI/Timeline/TimelineRoutingPane/MidiInputPicker.h
+    Source/UI/Timeline/TimelineRoutingPane/MidiInputState.cpp
+    Source/UI/Timeline/TimelineRoutingPane/MidiInputState.h
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPanePaint.cpp
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneControls.h
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneControls.cpp
@@ -729,6 +733,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModMatrixEndpoints.h
     Source/UI/Graph/ModMatrixKeyboard.cpp
     Source/UI/Graph/ModMatrixKeyboard.h
+    Source/UI/Graph/FamilyIcon.cpp
+    Source/UI/Graph/FamilyIcon.h
     Source/UI/Graph/ModMatrixPicker.cpp
     Source/UI/Graph/ModMatrixPicker.h
     Source/UI/Layout/SwitchGlide.h
