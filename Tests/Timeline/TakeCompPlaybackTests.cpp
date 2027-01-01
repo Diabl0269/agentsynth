@@ -52,6 +52,7 @@ struct Rig {
     std::unique_ptr<synth::OfflineTransportDriver> driver;
     synth::TimelineDoc doc;
     synth::TrackId track;
+    int block = kBlock;
 
     bool build() {
         dir.createDirectory();
@@ -68,7 +69,7 @@ struct Rig {
             "connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0},{"src":1,"srcPort":1,"dst":2,"dstPort":1}]})");
         if (!synth::AIStateMapper::applyJSONToGraph(patch, engine.getGraph(), true, true))
             return false;
-        driver = std::make_unique<synth::OfflineTransportDriver>(engine, kRate, kBlock, 2);
+        driver = std::make_unique<synth::OfflineTransportDriver>(engine, kRate, block, 2);
         engine.getAudioClipStreamer().setAssetRoots(dir, juce::File());
         track = doc.addTrack(synth::TrackKind::Audio, "Audio 1");
         return doc.setTrackBinding(track, kUuid);
@@ -84,7 +85,7 @@ struct Rig {
         engine.publishTimeline(doc);
         engine.getAudioClipStreamer().pumpForTest();
         driver->getTransport().play();
-        return driver->renderBlocks((int)std::ceil(beats * kSamplesPerBeat / kBlock),
+        return driver->renderBlocks((int)std::ceil(beats * kSamplesPerBeat / block),
                                     [this](const juce::AudioBuffer<float>&, const synth::BlockTimeInfo&) {
                                         engine.getAudioClipStreamer().pumpForTest();
                                     });
@@ -140,40 +141,48 @@ TEST(TakeCompPlaybackTest, AButtJoinedCompositeWouldStep) {
 // Regression test for FRO3594: where a take handed over on a beat, the start of its own next note leaked past the cut
 // and the next take's first note came in at half level.
 TEST(TakeCompPlaybackTest, PastASeamOnlyTheNextTakeSoundsAtFullLevelAlsoAfterALoopWrap) {
-    Rig rig;
-    ASSERT_TRUE(rig.build());
-    const auto beat = (juce::int64)kSamplesPerBeat;
-    ASSERT_TRUE(writeDc(rig.dir.getChildFile("Audio/plucks.wav"), 10 * beat, 0.0f, 2 * beat, 0.8f));
-    ASSERT_TRUE(writeDc(rig.dir.getChildFile("Audio/keys.wav"), 10 * beat, 0.0f, 2 * beat, -0.3f));
-    const std::vector<synth::Take> takes{{"Audio/plucks.wav", 0.0, 0.0, 4.0, {}},
-                                         {"Audio/keys.wav", 0.0, 0.0, 4.0, {}}};
-    ASSERT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
-    ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 0), 0.0, 2.0, kSecondsPerBeat));
-    ASSERT_TRUE(rig.driver->getTransport().setLoop(0.0, 4.0, true));
-    const auto out = rig.renderBeats(8.0);
-    for (const int pass : {0, 1}) {
-        const float* l = out.getReadPointer(0) + pass * 4 * (int)beat;
-        for (int i = 300; i < 2 * (int)beat - 2; ++i)
-            ASSERT_NEAR(l[i], 0.0f, 1e-3f) << "before the cut, pass " << pass << " sample " << i;
-        for (int i = 2; i < (int)beat; ++i)
-            ASSERT_NEAR(l[2 * (int)beat + i], -0.3f, 1e-3f) << "past the cut, pass " << pass << " sample " << i;
+    for (const int block : {64, 128, kBlock}) {
+        SCOPED_TRACE(block);
+        Rig rig;
+        rig.block = block;
+        ASSERT_TRUE(rig.build());
+        const auto beat = (juce::int64)kSamplesPerBeat;
+        ASSERT_TRUE(writeDc(rig.dir.getChildFile("Audio/plucks.wav"), 10 * beat, 0.0f, 2 * beat, 0.8f));
+        ASSERT_TRUE(writeDc(rig.dir.getChildFile("Audio/keys.wav"), 10 * beat, 0.0f, 2 * beat, -0.3f));
+        const std::vector<synth::Take> takes{{"Audio/plucks.wav", 0.0, 0.0, 4.0, {}},
+                                             {"Audio/keys.wav", 0.0, 0.0, 4.0, {}}};
+        ASSERT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
+        ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 0), 0.0, 2.0, kSecondsPerBeat));
+        ASSERT_TRUE(rig.driver->getTransport().setLoop(0.0, 4.0, true));
+        const auto out = rig.renderBeats(8.0);
+        for (const int pass : {0, 1}) {
+            const float* l = out.getReadPointer(0) + pass * 4 * (int)beat;
+            for (int i = 300; i < 2 * (int)beat - 2; ++i)
+                ASSERT_NEAR(l[i], 0.0f, 1e-3f) << "before the cut, pass " << pass << " sample " << i;
+            for (int i = 2; i < (int)beat; ++i)
+                ASSERT_NEAR(l[2 * (int)beat + i], -0.3f, 1e-3f) << "past the cut, pass " << pass << " sample " << i;
+        }
     }
 }
 
 TEST(TakeCompPlaybackTest, NoJoinAndNoLoopWrapOfACompSteps) {
-    Rig rig;
-    ASSERT_TRUE(rig.build());
-    // As a loop recording leaves them: each take starts inside its file, so the wrap cuts into sound on both sides.
-    const std::vector<synth::Take> takes{
-        {"Audio/a.wav", 0.5, 0.0, 4.0, {}}, {"Audio/b.wav", 0.5, 0.0, 4.0, {}}, {"Audio/c.wav", 0.5, 0.0, 4.0, {}}};
-    ASSERT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
-    ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 0), 1.0, 2.0, kSecondsPerBeat));
-    ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 1), 2.0, 3.0, kSecondsPerBeat));
-    ASSERT_TRUE(rig.driver->getTransport().setLoop(0.0, 4.0, true));
-    const auto out = rig.renderBeats(12.0);
-    const float* l = out.getReadPointer(0);
-    for (int i = 1; i < (int)(12.0 * kSamplesPerBeat); ++i)
-        ASSERT_LT(std::abs(l[i] - l[i - 1]), 0.01f) << "at beat " << i / kSamplesPerBeat;
+    for (const int block : {64, 128, kBlock}) {
+        SCOPED_TRACE(block);
+        Rig rig;
+        rig.block = block;
+        ASSERT_TRUE(rig.build());
+        // As a loop recording leaves them: each take starts inside its file, so the wrap cuts into sound on both sides.
+        const std::vector<synth::Take> takes{
+            {"Audio/a.wav", 0.5, 0.0, 4.0, {}}, {"Audio/b.wav", 0.5, 0.0, 4.0, {}}, {"Audio/c.wav", 0.5, 0.0, 4.0, {}}};
+        ASSERT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
+        ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 0), 1.0, 2.0, kSecondsPerBeat));
+        ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 1), 2.0, 3.0, kSecondsPerBeat));
+        ASSERT_TRUE(rig.driver->getTransport().setLoop(0.0, 4.0, true));
+        const auto out = rig.renderBeats(12.0);
+        const float* l = out.getReadPointer(0);
+        for (int i = 1; i < (int)(12.0 * kSamplesPerBeat); ++i)
+            ASSERT_LT(std::abs(l[i] - l[i - 1]), 0.01f) << "at beat " << i / kSamplesPerBeat;
+    }
 }
 
 namespace {
