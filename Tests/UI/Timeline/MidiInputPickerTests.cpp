@@ -87,9 +87,12 @@ TEST(MidiInputPickerTest, ACanvasModulesIconKeepsItsFamilyColourInsideThePopover
         const auto wanted = synth::theme::themeOf(row).colors.cableCategory[(size_t)family].withAlpha(1.0f);
         synth::ui::FamilyIcon icon;
         icon.set(family);
-        juce::Image image(juce::Image::ARGB, 48, 48, true);
-        juce::Graphics g(image);
-        icon.paint(g, row, image.getBounds().toFloat());
+        // A software image, drawn to the end before it is read: Windows' native one fills its pixels later.
+        juce::Image image(juce::Image::ARGB, 48, 48, true, juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            icon.paint(g, row, image.getBounds().toFloat());
+        }
         bool found = false;
         for (int y = 0; y < 48; ++y)
             for (int x = 0; x < 48; ++x)
