@@ -16,7 +16,7 @@
 # checks state (the poll pattern `for (int i = 0; i < 50 && !done; ++i) pump(20);`, a `while (!x)`
 # or a `do { ... } while`), because that loop is the polling.
 #
-# ALSO FLAGGED: a short helper (a block of at most 4 lines) that calls keyPressed / triggerClick /
+# ALSO FLAGGED: a helper (the dispatch at most 20 lines above the pump, nested blocks included) that calls keyPressed / triggerClick /
 # invokeDirectly and ends with a fixed pump, e.g. `auto press = [&](auto& b) { b.triggerClick(); runDispatchLoopUntil(30); };`.
 # A call to a one-line pump wrapper (`pump()`) counts as the pump here too.
 # Those calls dispatch asynchronously, so the pump is a bet on the machine; use flushMessageQueue() from
@@ -210,7 +210,7 @@ function async_dispatch(t) { return (t ~ /(keyPressed|triggerClick|invokeDirectl
 
 function emit_helper(i) { printf "F\t%s\t%d\t%s\n", cur, i, trim(code[i]); seenline[i] = 1 }
 
-# A short helper (a block of at most 4 lines) that dispatches asynchronously and ends with a fixed pump: there is no
+# A helper (the dispatch at most 20 lines above the pump, nested blocks included) that dispatches asynchronously and ends with a fixed pump: there is no
 # assertion after the pump here, but every caller is racing the same fixed time.
 # The pump is the literal runDispatchLoopUntil( or a call to a recognised one-line pump wrapper (pump(), settle()).
 # Sets pump_len to the length of the matched "name(" text and returns its position in the line, 0 when there is none.
@@ -227,7 +227,7 @@ function pump_call_pos(line, isdef,   pos, rest, off, id) {
     return 0
 }
 
-function find_dispatch_helpers(   i, pos, rest, arg, nb, k, t, seen_open, tail) {
+function find_dispatch_helpers(   i, pos, rest, arg, nb, k, t, depth, tail) {
     for (i = 1; i <= nl; i++) {
         if (seenline[i]) continue
         pos = pump_call_pos(code[i], defline[i])
@@ -245,14 +245,15 @@ function find_dispatch_helpers(   i, pos, rest, arg, nb, k, t, seen_open, tail) 
         t = substr(code[i], 1, pos - 1)
         if (t ~ /\{/) { sub(/^[^{]*\{/, "", t); if (async_dispatch(t)) emit_helper(i); continue }
         if (async_dispatch(t)) { emit_helper(i); continue }
-        k = i - 1; seen_open = 0
-        while (k >= 1 && i - k <= 4 && !seen_open) {
+        # Walk back to the header of the block that holds the pump, over the nested blocks before it (an if/else
+        # whose branches dispatch), counting braces so a closed inner block does not end the search.
+        k = i - 1; depth = 0
+        while (k >= 1 && i - k <= 20) {
             t = code[k]
-            if (trim(t) != "") {
-                if (t ~ /\{/) { seen_open = 1; sub(/^[^{]*\{/, "", t) }
-                if (async_dispatch(t)) { emit_helper(i); break }
-                if (t ~ /\}/) break
-            }
+            if (async_dispatch(t)) { emit_helper(i); break }
+            depth += gsub(/\}/, "}", t)
+            depth -= gsub(/\{/, "{", t)
+            if (depth < 0) break
             k--
         }
     }
