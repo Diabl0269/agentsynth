@@ -19,6 +19,7 @@ TEST(TestModeCommands, TheRegistryHasEveryProtocolCommand) {
                              "list",
                              "click",
                              "wheel",
+                             "magnify",
                              "hover",
                              "resizeWindow",
                              "mouseDown",
@@ -159,6 +160,18 @@ TEST(TestModeCommands, AClickThatDestroysItsTargetStillReportsItsId) {
         ASSERT_EQ(r.state, StepResult::State::done) << (onPress ? "on press: " : "on release: ") << r.error;
         EXPECT_EQ(r.value["id"].toString(), "doomed") << (onPress ? "on press" : "on release");
     }
+}
+
+TEST(TestModeCommands, MagnifyPinchesTheComponentUnderThePointer) {
+    Rig rig;
+    if (!rig.show())
+        GTEST_SKIP() << "no native window in this environment";
+    const auto r = run("magnify", args({{"id", "left"}, {"scale", 1.25}}));
+    ASSERT_EQ(r.state, StepResult::State::done) << r.error;
+    EXPECT_EQ(rig.left.pinches, 1);
+    EXPECT_FLOAT_EQ(rig.left.lastPinch, 1.25f);
+    EXPECT_EQ(rig.right.pinches, 0);
+    EXPECT_EQ(run("magnify", args({{"id", "left"}})).state, StepResult::State::failed) << "a pinch needs its scale";
 }
 
 TEST(TestModeCommands, WheelReachesTheComponentUnderThePointerWithItsDelta) {
