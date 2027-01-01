@@ -54,7 +54,7 @@ type LFO size 316x325
   child 52 textButton id="" at 0,0 0x0 visible=0 title="Shapes" tip="Replace the curve with a ready-made wave" focusOrder=0 wantsFocus=1
   child 53 textButton id="" at 0,0 0x0 visible=0 title="Tools" tip="Invert, reverse, straighten or clear the curve" focusOrder=0 wantsFocus=1
   child 54 toggle id="modReadoutButton" at 0,0 0x0 visible=0 title="Show What This Cable Moves" tip="Show What This Cable Moves: Connect a cable to use this" focusOrder=0 wantsFocus=0
-  child 55 toggle id="modReadoutButton" at 7,72 28x28 visible=1 title="Show What This Cable Moves" tip="Show What This Cable Moves: Connect a cable to use this" focusOrder=0 wantsFocus=0
+  child 55 toggle id="modReadoutShapeRowButton" at 7,72 28x28 visible=1 title="Show What This Cable Moves" tip="Show What This Cable Moves: Connect a cable to use this" focusOrder=0 wantsFocus=0
   child 56 button id="" at 0,0 0x0 visible=0 title="Shown shape, Shape 1" tip="Shown shape: choose which shape the curve edits, or the blend" focusOrder=0 wantsFocus=1
   child 57 component id="morphMap" at 0,0 0x0 visible=0 title="Morph map" tip="" focusOrder=0 wantsFocus=1
   child 58 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window, or double-click the card  (E)" focusOrder=0 wantsFocus=1
