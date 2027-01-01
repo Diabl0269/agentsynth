@@ -352,9 +352,8 @@ int main(int argc, char** argv) {
     }
     for (const auto& name : SharedSettingsLeakCheck::leakers()) {
         std::cerr << "[  LEAKED  ] " << name
-                  << " left a Mixer section, the bottom dock or the Normalize level changed in the settings file; "
-                     "restore it with "
-                     "synth::test::PersistedKeysGuard"
+                  << " left a Mixer section, the bottom dock, the count-in or the Normalize level changed in the "
+                     "settings file; restore it with synth::test::PersistedKeysGuard"
                   << std::endl;
         result = 1;
     }

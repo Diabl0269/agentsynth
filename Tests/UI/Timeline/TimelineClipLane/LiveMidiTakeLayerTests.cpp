@@ -151,10 +151,16 @@ TEST(LiveMidiTakeLayerTest, TheTakeFadesIntoTheClipItLandsAs) {
     EXPECT_TRUE(layer.getTakes().empty());
     ASSERT_TRUE(layer.isLandingForTest());
     const auto at = juce::Point<int>(30 + body.getX() + 6, 20 + body.getBottom() - 6);
-    EXPECT_EQ(paintSoftware(ground).getPixelAt(at.x, at.y), before.getPixelAt(at.x, at.y));
+    // The most any colour channel moved there. Blending the picture back may round a shade by one.
+    const auto movedFromBefore = [&] {
+        const auto now = paintSoftware(ground).getPixelAt(at.x, at.y), was = before.getPixelAt(at.x, at.y);
+        return std::max({std::abs(now.getRed() - was.getRed()), std::abs(now.getGreen() - was.getGreen()),
+                         std::abs(now.getBlue() - was.getBlue())});
+    };
+    EXPECT_LE(movedFromBefore(), 1);
     synth::ui::FadeVisibility::stepAllForTest(1.0f);
     EXPECT_FALSE(layer.isLandingForTest());
-    EXPECT_NE(paintSoftware(ground).getPixelAt(at.x, at.y), before.getPixelAt(at.x, at.y)) << "then the clip shows";
+    EXPECT_GT(movedFromBefore(), 4) << "then the clip shows";
     ground.removeChildComponent(&f.lane);
 }
 
