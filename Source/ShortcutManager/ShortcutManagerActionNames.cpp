@@ -371,8 +371,11 @@ juce::String drawShapeActionName(const juce::String& actionId) {
     return {};
 }
 
-// The shape window's tool keys, named apart from the timeline's tools and shapes in a filtered list.
-juce::String shapeEditorToolActionName(const juce::String& actionId) {
+// The point editor windows' own keys: the shape window's tools, named apart from the timeline's tools and shapes in a
+// filtered list, and the way back from a zoom.
+juce::String pointEditorWindowActionName(const juce::String& actionId) {
+    if (actionId == "pointEditorZoomFit")
+        return "Show the Whole Curve (Curve and EQ Windows)";
     if (!actionId.startsWith("shapeEditorTool"))
         return {};
     const auto tool = actionId.fromFirstOccurrenceOf("shapeEditorTool", false, false);
@@ -676,7 +679,7 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Mute Tool";
     if (actionId == "timelineToolDraw")
         return "Draw Tool";
-    if (const auto name = shapeEditorToolActionName(actionId); name.isNotEmpty())
+    if (const auto name = pointEditorWindowActionName(actionId); name.isNotEmpty())
         return name;
     if (const auto name = drawShapeActionName(actionId); name.isNotEmpty())
         return name;

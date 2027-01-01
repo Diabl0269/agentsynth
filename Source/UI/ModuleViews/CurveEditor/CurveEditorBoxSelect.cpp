@@ -17,6 +17,13 @@ std::vector<int> CurveEditorComponent::movableNodesInBox(juce::Rectangle<float> 
     return inside;
 }
 
+void CurveEditorComponent::pressBox(const juce::MouseEvent& e) {
+    const auto axis = currentGeometry().getAxisArea();
+    boxPressPlace_ = getView().placeFor(e.position.x, axis.getX(), axis.getWidth());
+    boxSelect_.press(e.position.roundToInt(), e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown(),
+                     selection_.selected());
+}
+
 // The cursor is the dot the box took in last, whichever side it grew from (PointBoxSelect::lastEntered), so a group
 // never reads as one hovered dot at the far end; a box that took in nothing new keeps the cursor where it was.
 void CurveEditorComponent::dragBoxTo(juce::Point<float> position) {

@@ -4,6 +4,7 @@
 // follows a drag.
 
 #include "../../Graph/ModuleComponent/ModuleComponentTestFixture.h"
+#include "../../Layout/PointEditing/PointZoomKeys.h"
 #include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "../ShapeEditor/ShapeEditorTestHelpers.h"
 #include "AppUndoManager.h"
@@ -24,12 +25,14 @@
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Graph/Snapshots/SnapshotsPanel.h"
+#include "UI/Layout/PointEditing/PointZoomBar.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/ModCurve/ModCurveChip.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include <cmath>
@@ -711,4 +714,20 @@ TEST(ModCurveGlyphMorph, TheCableChipFollowsADragAndLandsUnderAnimationsOff) {
     }
     CableChipOwner o;
     o.r.checkOffLands(o.poll(), o.paint());
+}
+
+TEST_F(ModuleComponentTest, TheZoomKeysZoomTheModCurveWindowAndNotTheApp) {
+    Fixture f;
+    synth::ui::ModCurveWindowContent content(std::make_shared<synth::ui::ModCurveEditTarget>(*f.editor, f.attenId));
+    int relayed = 0;
+    content.onAppShortcut = [&](const juce::KeyPress&) { return ++relayed > 0; };
+    auto& zoom = *content.view().editor().getZoomView();
+    point_zoom_keys::expectKeysStayInTheWindow(content, zoom, relayed);
+
+    const int steps = f.undo.getEditSerial();
+    zoom.setView({0.25, 0.25});
+    EXPECT_TRUE(content.zoomBar().isShown());
+    EXPECT_EQ(f.undo.getEditSerial(), steps) << "zooming is no edit";
+    content.resetButton().onClick();
+    EXPECT_TRUE(zoom.view().isFit()) << "another curve shows whole";
 }

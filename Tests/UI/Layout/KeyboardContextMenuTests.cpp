@@ -30,6 +30,7 @@
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/MorphMap/MorphMapPalette.h"
 #include "UI/ModuleViews/ShapeEditor/PitchGridRows.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeWindowPrefs.h"

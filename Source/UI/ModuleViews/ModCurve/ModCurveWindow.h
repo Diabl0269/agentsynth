@@ -11,6 +11,7 @@
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
+#include "UI/Layout/PointEditing/PointZoomBar.h"
 #include <functional>
 #include <memory>
 
@@ -60,6 +61,8 @@ public:
     void focusFirstControl();
     /** Puts the bound key in the Snap button's tooltip; again once the anchor is known. */
     void refreshSnapTooltip();
+    /** The thin bar under the curve while it is zoomed in. */
+    PointZoomBar& zoomBar() noexcept { return zoomBar_; }
     /** The Snap key's effect: flips Snap as the button does, moves the grid, and says "Snap on" / "Snap off". */
     void flipSnapFromKey();
 
@@ -75,10 +78,12 @@ public:
 
 private:
     void close();
+    void useCurve(const synth::ModCurve& curve);
     void syncChips();
     void applyGrid();
     std::shared_ptr<ModCurveEditTarget> target_;
     ModCurveEditorView view_;
+    PointZoomBar zoomBar_; ///< After view_, whose curve it follows.
     std::vector<ModCurvePresetStore::Entry> builtIns_;
     std::vector<std::unique_ptr<juce::TextButton>> chips_;
     juce::TextButton resetButton_{"Reset"};

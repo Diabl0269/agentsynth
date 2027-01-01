@@ -18,7 +18,6 @@
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
-#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include <algorithm>
 #include <cmath>
 

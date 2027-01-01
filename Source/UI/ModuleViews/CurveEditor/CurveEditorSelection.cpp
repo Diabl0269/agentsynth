@@ -42,7 +42,7 @@ void CurveEditorComponent::setSelection(std::vector<int> indices, int cursor, in
 void CurveEditorComponent::selectionChanged() {
     if (cursorIndex() >= 0)
         topNode_ = cursorIndex();
-    repaint();
+    glideDotSizes();
     refreshAccessibilityValue();
 }
 

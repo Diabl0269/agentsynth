@@ -116,6 +116,7 @@ juce::StringArray panelActionIds() {
         "eqDuplicateBand",
         // AllEqsHost::stepKey
         "allEqsPrevious",
+        "pointEditorZoomFit",
         "allEqsNext",
         // CanvasCardKeyboard::keyPressed
         "canvasSelectCardLeft",

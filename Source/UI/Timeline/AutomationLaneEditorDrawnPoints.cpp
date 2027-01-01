@@ -6,7 +6,6 @@
 #include "AutomationLaneEditor.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PointEditing/PointStack.h"
-#include "UI/Timeline/AutomationLanes/AutomationHandleDensity.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
 
 namespace synth::ui {
@@ -85,14 +84,11 @@ void AutomationLaneEditor::paintKeyboardCursorRing(juce::Graphics& g) {
 
 // topBeat_ outlives a deselect (Escape drops the cursor), which keeps the point touched last on top.
 std::vector<int> AutomationLaneEditor::handleStackOrder(const synth::AutomationLane& lane) const {
-    const auto visible = visibleHandleMask(handleScreenPositions(lane), kHandleRadiusPx * 4.0f);
     return pointStackOrder((int)lane.points.size(), [&](int i) {
         const double beat = lane.points[(size_t)i].beat;
         if (topBeat_ == beat)
-            return 3;
-        if (selection_.contains(beat))
             return 2;
-        return visible[(size_t)i] ? 1 : 0;
+        return selection_.contains(beat) ? 1 : 0;
     });
 }
 

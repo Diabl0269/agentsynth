@@ -18,6 +18,7 @@
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include <functional>
 #include <set>

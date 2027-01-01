@@ -8,6 +8,7 @@
 #include "Modules/Filter/CustomFilterShapes.h"
 #include "ShapeEditorTestHelpers.h"
 #include "UI/ModuleViews/ShapeEditor/PitchGridRows.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeWindowPrefs.h"
 

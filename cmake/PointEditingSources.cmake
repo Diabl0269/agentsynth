@@ -36,6 +36,17 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/PointEditing/PointBoxSelect.cpp
     Source/UI/Layout/PointEditing/PointGroupMove.cpp
     Source/UI/Layout/PointEditing/DoubleClickPress.h
+    Source/UI/Layout/PointEditing/PointCrowding.h
+    Source/UI/Layout/PointEditing/PointDotSizes.h
+    Source/UI/Layout/PointEditing/PointDotSizes.cpp
+    Source/UI/Layout/PointEditing/PointViewZoom.h
+    Source/UI/Layout/PointEditing/PointZoomView.h
+    Source/UI/Layout/PointEditing/PointZoomView.cpp
+    Source/UI/Layout/PointEditing/PointZoomBar.h
+    Source/UI/Layout/PointEditing/PointZoomBar.cpp
+    Source/UI/ModuleViews/FrequencyFineGrid.h
+    Source/UI/ModuleViews/CurveEditor/CurveEditorDotSizes.cpp
+    Source/UI/ModuleViews/CurveEditor/CurveEditorZoom.cpp
     Source/UI/Layout/PointEditing/PointScale.h
     Source/UI/Layout/PointEditing/PointScale.cpp
     Source/UI/Layout/PointEditing/SegmentBendDrag.h
@@ -51,6 +62,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/PointerChip/PointerChipPlacement.h
     Source/UI/Layout/PointerChip/PointerChipPlacement.cpp
     Source/UI/Timeline/AutomationLaneEditorBendDrag.cpp
+    Source/UI/Timeline/AutomationLaneEditorDotSizes.cpp
+    Source/UI/ModuleViews/EQCurveZoom.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorBoxSelect.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorScale.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorShown.cpp

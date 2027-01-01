@@ -824,6 +824,9 @@ void ShortcutManager::addShapeEditorDefaultBindings() {
     int digit = '1';
     for (const char* tool : {"Select", "Free", "Line", "Sine", "Triangle", "Saw", "Square", "Steps"})
         bindings["shapeEditorTool" + juce::String(tool)] = juce::KeyPress(digit++, juce::ModifierKeys::noModifiers, 0);
+    // The curve and EQ windows' way back from a zoom; plain Cmd+0 focuses the main view.
+    bindings["pointEditorZoomFit"] =
+        juce::KeyPress('0', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
 }
 
 void ShortcutManager::addLayoutEditorDefaultBindings() {

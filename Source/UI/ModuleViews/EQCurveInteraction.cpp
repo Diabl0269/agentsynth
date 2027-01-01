@@ -4,6 +4,7 @@
 #include "EQCurveComponent.h"
 #include "EQCurveHoldState.h"
 #include "UI/Layout/PointEditing/DoubleClickPress.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 
 #include <algorithm>
 #include <cmath>
@@ -332,8 +333,10 @@ void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
     dragStart_.clear();
     const bool additive = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
     if (dragBand < 0) {
-        if (!e.mods.isPopupMenu() && !addBandOnPress(e))
+        if (!e.mods.isPopupMenu() && !addBandOnPress(e)) {
+            boxPressPlace_ = (e.position.x - axisArea().getX()) / axisArea().getWidth();
             hold_->box.press(e.getPosition(), additive, hold_->selection.selected());
+        }
         return;
     }
     raiseBands({}, dragBand);
@@ -382,6 +385,8 @@ void EQCurveComponent::mouseDrag(const juce::MouseEvent& e) {
     doubleClick_->drag(e);
     if (dragBand < 0) {
         dragBoxTo(e.position);
+        if (hold_->box.isActive())
+            scrollAtEdge(e);
         return;
     }
     if (doubleClick_->waitsForDrag())
@@ -399,12 +404,15 @@ void EQCurveComponent::mouseDrag(const juce::MouseEvent& e) {
         dragStart_ = placesToMove(dragged);
     }
     if (dragStart_.size() > 1)
-        dragSelectionTo(e.position);
+        dragSelectionTo(heldInView(e.position));
     else
-        dragBandTo(dragBand, e.position);
+        dragBandTo(dragBand, heldInView(e.position));
+    scrollAtEdge(e);
 }
 
 void EQCurveComponent::mouseUp(const juce::MouseEvent&) {
+    if (zoom_ != nullptr)
+        zoom_->endDrag();
     if (gestureActive) {
         endGesture();
         gestureActive = false;
@@ -430,6 +438,8 @@ void EQCurveComponent::mouseDoubleClick(const juce::MouseEvent& e) {
 }
 
 void EQCurveComponent::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
+    if (zoomFromWheel(e, wheel))
+        return;
     int band = hitTestBand(e.position);
     if (band < 0)
         band = selectedBand;

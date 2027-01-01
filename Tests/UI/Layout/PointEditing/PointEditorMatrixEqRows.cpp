@@ -47,6 +47,10 @@ public:
     double value(int point) const override { return snapshot(point).gainDb; }
     juce::Point<float> dot(int point) override { return curve_->bandPosition(snapshot(point)); }
     int editSteps() const override { return gestures_; }
+    synth::ui::PointZoomView* zoomView() override {
+        curve_->setZoomEnabled(true);
+        return curve_->getZoomView();
+    }
     std::optional<HoldHooks> hold() override {
         auto& c = *curve_;
         HoldHooks h;

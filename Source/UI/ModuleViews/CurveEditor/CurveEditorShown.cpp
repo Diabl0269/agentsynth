@@ -8,7 +8,9 @@
 #include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
+#include "UI/Layout/PointEditing/PointCrowding.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 #include <algorithm>
 
@@ -16,7 +18,6 @@ namespace synth::ui {
 
 namespace {
 constexpr double kSwitchMs = KeyedPointTween::kMs;
-constexpr float kDotRadius = CurveEditorGeometry::kNodeRadiusPx;
 
 double playheadX(const CurveModel& model, const CurvePlayhead& at) {
     if (at.segment < 0 || at.segment >= model.getNumSegments())
@@ -54,6 +55,8 @@ void CurveEditorComponent::dropPointState() {
     dragKind_ = DragKind::None;
     dragIndex_ = -1;
     dragFrozenRange_.reset();
+    if (zoom_ != nullptr)
+        zoom_->endDrag();
     boxSelect_.cancel();
     hoveredKind_ = CurveHitKind::None;
     hoveredIndex_ = -1;
@@ -112,13 +115,14 @@ void CurveEditorComponent::switchTo(CurveModel model) {
     auto before = drawnBeforeEdit();
     std::vector<LeavingDot> leaving;
     const auto drawn = getDrawnDotsForTest(); // none on a read-only curve
+    const auto sizes = drawnDotSizes(currentGeometry());
     for (int i = 0; i < (int)drawn.size(); ++i)
-        if (showsPoint(i))
-            leaving.push_back({drawn[(size_t)i].pos, dotMorphScale(i), !model_.getNode(i).smooth});
+        leaving.push_back({drawn[(size_t)i].pos, sizes[(size_t)i].radius, !model_.getNode(i).smooth});
     dropPointState();
     model_ = std::move(model);
     leavingDots_ = std::move(leaving);
     glideLineFrom(std::move(before), {false, -1, true});
+    fitView();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -171,21 +175,20 @@ void CurveEditorComponent::paintLeavingDots(juce::Graphics& g, const CurveEditor
         float y = dot.at.y;
         if (!drawn.empty())
             y += line_morph::lineYAt(drawn, dot.at.x) - line_morph::lineYAt(morphFrom_, dot.at.x);
-        const float radius = kDotRadius * dot.scale * (weight > 0.0f ? weight : 1.0f);
+        const float radius = dot.radius * (weight > 0.0f ? weight : 1.0f);
         if (corners_) {
             const juce::Point<float> at(dot.at.x, y);
-            const float size = CurveEditorGeometry::kCornerRadiusPx * radius / kDotRadius;
             g.setColour(colours.background.withMultipliedAlpha(alpha));
-            paintPoint(g, at, size, dot.square, true);
+            paintPoint(g, at, radius, dot.square, true);
             g.setColour(leavingColour_.withMultipliedAlpha(alpha));
-            paintPoint(g, at, size, dot.square, false);
+            paintPoint(g, at, radius, dot.square, false);
             continue;
         }
         const juce::Rectangle<float> box(dot.at.x - radius, y - radius, radius * 2.0f, radius * 2.0f);
         g.setColour(colours.background.withMultipliedAlpha(alpha));
         g.fillEllipse(box);
         g.setColour(leavingColour_.withMultipliedAlpha(alpha));
-        g.drawEllipse(box, 2.0f);
+        g.drawEllipse(box, point_crowding::outlineFor(2.0f, radius, CurveEditorGeometry::kNodeRadiusPx));
     }
 }
 
@@ -306,19 +309,35 @@ void CurveEditorComponent::paintReferenceLine(juce::Graphics& g, const CurveEdit
     const float alpha = referenceFade_.alpha();
     if (alpha <= 0.0f || !reference_.has_value() || reference_->getNumSegments() == 0)
         return;
+    const float dashes[] = {5.0f, 4.0f};
     juce::Path line;
-    for (int seg = 0; seg < reference_->getNumSegments(); ++seg)
-        for (int step = 0; step <= 1; ++step) { // a table: straight between its points
-            const float progress = (float)step;
-            const juce::Point<float> at(
+    bool started = false;
+    float length = 0.0f; // along the line up to the segment, so the dashes stay put when its start is out of view
+    for (int seg = 0; seg < reference_->getNumSegments(); ++seg) { // a table: straight between its points
+        const auto at = [&](float progress) {
+            return juce::Point<float>(
                 geometry.xForTime(reference_->getNode(seg).x + (double)progress * reference_->segmentDuration(seg)),
                 geometry.yForLevel(reference_->valueAt(seg, progress)));
-            if (seg == 0 && step == 0) // a path of one point still counts as empty
-                line.startNewSubPath(at);
-            else
-                line.lineTo(at);
+        };
+        const auto from = at(0.0f), to = at(1.0f);
+        const float segLength = from.getDistanceFrom(to);
+        const bool shows = geometry.isOnScreen((from.x + to.x) * 0.5f, std::abs(to.x - from.x) * 0.5f + 12.0f);
+        if (!started && shows) {
+            const float period = dashes[0] + dashes[1];
+            const float lead = std::ceil(length / period) * period - length;
+            if (lead <= segLength) {
+                line.startNewSubPath(segLength > 0.0f ? from + (to - from) * (lead / segLength) : from);
+                started = true;
+            }
         }
-    const float dashes[] = {5.0f, 4.0f};
+        length += segLength;
+        if (started && !shows)
+            break;
+        if (started)
+            line.lineTo(to);
+    }
+    if (!started)
+        return;
     juce::Path dashed;
     juce::PathStrokeType(kReferenceWidth).createDashedStroke(dashed, line, dashes, 2);
     g.setColour(colours.markerDot.withMultipliedAlpha(kReferenceAlpha * alpha));

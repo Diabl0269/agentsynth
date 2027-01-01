@@ -310,6 +310,8 @@ forgets the call still frees nothing a row listens to.
 
 ### EQ window sizes and hints
 
+**Zoom.** The window's curve zooms along the frequency axis ([keys and gestures](../control/point-editing.md#zoom)); the card's does not. `EQCurveZoom.cpp` widens the axis rectangle (`axisArea()`) that `xForFreq` and `freqAtX` map through, while `plotArea()` stays the plot on screen and clips; the dB labels stay at its left edge.
+
 Opening the window must never show less than the card. The card's curve draws at its own pixel sizes and the canvas zoom scales it on screen; the window's curve multiplies every dot size, the grab radius, the readout (offset, box, text) and the grid labels by one factor, `EQCurveComponent::dotScale()` (`EQDotMetrics.h`, turned on by `setScalesWithWindow()`). The factor is `max(1, the card's on-screen scale)` plus a growth that follows the square root of the curve's area (0 at the smallest window, about 0.3 at the opening size, at most 0.75), so a resize moves it smoothly and a zoomed-in canvas raises it. `EQDotSizeTests` holds it, and `WindowNotSmallerThanCard` lists every window the app opens: a new one is added there, checked or named as a gap.
 
 The hint line (`EQHintLine`, 22 px, the window only) says what the selection can do: nothing selected (or only an off band), add and box-select; one band, its mouse gestures and its solo and remove keys; several, move, add or drop, remove. Its words and keys come from `EQHints.h`, read from the live bindings; each part starts with a capital, a part that does not fit is left out whole, and a change cross-fades over 130 ms (at once under Reduce Motion or Animations Off). The "All keys" pill at its right end is a Tab stop (Return; Space stays play/stop) that opens `EQKeyList`, every gesture and key, in the shared popover: it grows from the pill and Esc closes it, leaving the window open.
@@ -676,6 +678,11 @@ their double-click.
 the model accepts an alternative shape function. This is deliberate: the curve the editor draws is
 exactly what the envelope's DSP plays, never a separately re-derived approximation.
 
+**Zoom.** `setZoomEnabled(true)`, which only the editor windows call, lets the x axis zoom and pan
+([`control/point-editing.md`](../control/point-editing.md#zoom)). The view is part of `CurveGeometryConfig`, so paint,
+grid, labels, hit-test and every gesture go through it; the grid gets finer while zoomed, and the line past the view is
+clipped at the plot.
+
 **Keyboard.** The editor is a Tab stop with the accent focus ring; the keys act only inside it and
 are not rebindable actions. They are the shared point-editor map ([`control/point-editing.md`](../control/point-editing.md)).
 
@@ -738,7 +745,8 @@ Five display and interaction rules:
   nearest within `kHitRadiusPx` (10 px), a tie going to the higher one (`pickStacked`, `PointStack.h`).
   The order is view state: not saved, no undo step. An automation lane follows the same rule (`handleStackOrder`,
   `hitTestHandle`): the last point under its selection cursor on top and drawn even in a crowd, then selected, then
-  drawn, then crowded-out points, later beats above earlier. Nodes take priority over bend handles, checked first and
+  drawn, later beats above earlier. Where dots crowd both take the nearest one, so every dot can be picked
+  ([crowded dots](../control/point-editing.md#crowded-dots)). Nodes take priority over bend handles, checked first and
   unconditionally, so a handle is never returned while any node is in radius. A node with neither
   axis movable — a Fixed-topology origin, for example — is never hit.
 - **No bend handle on a zero-duration segment, a non-bendable segment, or one whose start and end

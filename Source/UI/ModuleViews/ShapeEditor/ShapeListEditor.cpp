@@ -5,6 +5,7 @@
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "PitchGridRows.h"
 #include "ShapeDrawing.h"
+#include "ShapeDropCurve.h"
 #include "ShapeListEditorInternal.h"
 #include "ShownShapeCurve.h"
 #include "TestMode/TestModeStateSource.h"
@@ -14,6 +15,7 @@
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/CurveEditor/CurveGrid.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
@@ -77,7 +79,9 @@ private:
 
 ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int selected)
     : adapter_(std::move(adapter))
-    , controller_(map_, *adapter_) {
+    , controller_(map_, *adapter_)
+    , curveOwned_(std::make_unique<ShapeDropCurveEditor>())
+    , curve_(*curveOwned_) {
     setComponentID("shapeListEditor");
     setTitle(adapter_->getWindowTitle());
     setWantsKeyboardFocus(false);
@@ -93,14 +97,16 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     chips_->setExplicitFocusOrder(2);
 
     curve_.setTitle("Shape curve");
-    curve_.setTooltip("Shape curve: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
-                      ": finely)");
+    refreshCurveTooltip();
     curve_.setVisibleRangeOverride(1.0);
     curve_.setZeroSegmentPx(0.0f);
     curve_.setTimeLabelFormatter([](double) { return juce::String(); });
     curve_.setAxisGuides(adapter_->getAxisGuides());
     curve_.setFillBaselineLevel(adapter_->getReferenceLevel());
     addAndMakeVisible(curve_);
+    curve_.setZoomEnabled(true);
+    zoomBar_.attachTo(*curve_.getZoomView());
+    addAndMakeVisible(zoomBar_);
     curve_.onInsertRefused = [this](const juce::String& why) { showStatus(why); };
     shownCurve_ = std::make_unique<ShownShapeCurve>(curve_, controller_, *adapter_);
     shownCurve_->setDescription(curveDescription(*adapter_));
@@ -404,7 +410,14 @@ void ShapeListEditor::showMenuNow(juce::PopupMenu& menu, juce::Rectangle<int> sc
             contextMenuOptions(map_.menuOpenedFromKeyboard() ? std::optional(screenArea) : std::nullopt));
 }
 
+void ShapeListEditor::refreshCurveTooltip() {
+    curve_.setTooltip(withPointZoomKeys("Shape curve: double-click adds, " + moveChordLabel() + " move a point (" +
+                                            fineChordLabel() + ": finely)",
+                                        snapKey_.getShortcuts()));
+}
+
 void ShapeListEditor::refreshSnapTooltips() {
+    refreshCurveTooltip();
     if (pitchRows_ != nullptr)
         pitchRows_->refreshSnapTooltips(snapKey_);
 }
@@ -423,7 +436,7 @@ bool ShapeListEditor::flipSnapFromKey() {
 bool ShapeListEditor::keyPressed(const juce::KeyPress& key) {
     if (snapKey_.matches(key) && flipSnapFromKey())
         return true;
-    if (pickToolFromKey(key))
+    if (pickToolFromKey(key) || curve_.zoomKeyPressed(key, snapKey_.getShortcuts()))
         return true;
     if (curve_.hasCorners() && curve_.hasKeyboardFocus(true) && isMenuKeyFrom(toolKeys_.getAnchor(), key))
         return curve_.showPointMenuForKeyboard();
@@ -488,6 +501,7 @@ void ShapeListEditor::resized() {
     auto buttons = area.removeFromBottom(kButtonHeight);
     area.removeFromBottom(kGap);
     curve_.setBounds(area);
+    zoomBar_.placeUnder(area);
 
     // Delete is the destructive action: alone at the right end of the row, apart from the others. The other buttons are
     // as wide as their words (the tool button as its longest tool name and icon) plus an equal padding, the most

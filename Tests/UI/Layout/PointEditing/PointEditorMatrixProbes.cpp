@@ -455,6 +455,7 @@ const std::vector<Behaviour>& behaviours() {
                                                {"line-eases-on-add-delete", lineEasesOnAddDelete},
                                                {"right-click-menu", rightClickMenu},
                                                {"edge-scroll", edgeScroll},
+                                               {"zoom", zoomKeepsThePointerPlace},
                                                {"segment-drag-follows", segmentDragFollows},
                                                {"stop-at-neighbour", stopAtNeighbour},
                                                {"pass-neighbour", passNeighbour}};

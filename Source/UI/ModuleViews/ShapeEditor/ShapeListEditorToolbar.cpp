@@ -2,6 +2,7 @@
 // Filter's Show spectrum toggle, with the settings that remember them and the gated tick that feeds the spectrum.
 #include "Modules/Filter/CustomFilterShapes.h"
 #include "PitchGridRows.h"
+#include "ShapeDropCurve.h"
 #include "ShapeListEditor.h"
 #include "ShapeListEditorInternal.h"
 #include "ShapeWindowPrefs.h"

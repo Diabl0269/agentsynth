@@ -48,6 +48,8 @@ public:
     bool matches(const juce::KeyPress& key) const;
     /** `text` with the bound key named after it, for the Snap button's tooltip; no key named when it is unbound. */
     juce::String tooltip(const juce::String& text) const;
+    /** The app's shortcut table through the same anchor, for the window's other keys; null when none is reachable. */
+    const ShortcutManager* getShortcuts() const { return shortcutsReachableFrom(anchor_.getComponent()); }
     /** What a press says: "Snap on" or "Snap off". */
     static juce::String message(bool on) { return on ? "Snap on" : "Snap off"; }
 

@@ -273,7 +273,7 @@ verbs use, in/out factor `1.25` / `1 / 1.25` (`MainComponent::kZoomInFactor`/`kZ
 | Mixer | **Inactive** — the column strip has a fixed layout, no zoom concept at all | **Inactive** |
 
 Each keypress reports its own status-bar message ("Canvas: zoom", "Timeline: zoom" / "Timeline:
-track height", "Piano roll: zoom" / "Piano roll: vertical zoom"), so a held key's effect shows with no mouse.
+track height", "Piano roll: zoom" / "Piano roll: vertical zoom"), so a held key's effect shows with no mouse. **In a point editor's window** (Edit shapes, the enlarged mod curve, the EQ window) Cmd+= / Cmd+- zoom the focused curve instead and never the canvas too, and Cmd+Shift+0 (`pointEditorZoomFit`) shows all of it: [point-editing.md](point-editing.md#zoom).
 
 ### Transport family
 

@@ -5,6 +5,7 @@
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "PitchGrid.h"
 #include "UI/ModuleViews/CurveEditor/CurveGrid.h"
+#include "UI/ModuleViews/FrequencyFineGrid.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -81,6 +82,14 @@ std::optional<curvegrid::AxisGuides> FilterShapesAdapter::getAxisGuides() const 
                 {CustomFilterShapes::dbToY(-12.0f), "-12"},
                 {CustomFilterShapes::dbToY(-24.0f), "-24"},
                 {CustomFilterShapes::dbToY(-36.0f), "-36"}};
+    guides.fineX = [](double from, double to, double pxPerUnit) {
+        const float octave = CustomFilterShapes::hzToX(2000.0f) - CustomFilterShapes::hzToX(1000.0f);
+        std::vector<curvegrid::FineGuide> lines;
+        for (const auto& line : fineFrequencyLines(CustomFilterShapes::xToHz((float)from),
+                                                   CustomFilterShapes::xToHz((float)to), pxPerUnit * octave))
+            lines.push_back({CustomFilterShapes::hzToX(line.hz), line.label, line.alpha, line.labelAlpha});
+        return lines;
+    };
     return guides;
 }
 

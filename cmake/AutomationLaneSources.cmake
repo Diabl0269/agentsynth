@@ -8,7 +8,6 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h
     Source/UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.cpp
     Source/UI/Timeline/AutomationLanes/AutomationToolMapping.h
-    Source/UI/Timeline/AutomationLanes/AutomationHandleDensity.h
     Source/UI/Timeline/AutomationLanes/AutomationLaneActions.h
     Source/UI/Timeline/AutomationLanes/LaneMenuHook.h
     Source/UI/Timeline/AutomationLanes/LaneTarget.h

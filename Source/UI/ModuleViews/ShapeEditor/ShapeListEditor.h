@@ -2,7 +2,6 @@
 
 #include "PerNoteBar.h"
 #include "ShapeDrawPenButton.h"
-#include "ShapeDropCurve.h"
 #include "ShapeListAdapter.h"
 #include "ShapeMapController.h"
 #include "ShapeRingHelpers.h"
@@ -13,7 +12,7 @@
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
-#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/Layout/PointEditing/PointZoomBar.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include <functional>
@@ -27,12 +26,18 @@ enum class ShapeKind;
 struct LibraryShape;
 } // namespace synth::shapes
 
+namespace synth::ui::curvegrid {
+struct CurveGrid;
+}
+
 namespace synth::ui {
 
+class CurveEditorGeometry;
 class DrawShapeFlyout;
 class PitchGridRows;
 class ShapeFormulaRow;
 class PopoverSlot;
+class ShapeDropCurveEditor;
 class ShownShapeCurve;
 
 /** The content of the shape editor window: a large morph map on the left; on the right a row of shape chips, the
@@ -96,6 +101,8 @@ public:
     void setToolShortcutsForTest(const ShortcutManager* shortcuts);
     /** Names the Snap key in the Snap buttons' tooltips; again once the anchor is known. */
     void refreshSnapTooltips();
+    /** The thin bar under the curve while it is zoomed in. */
+    PointZoomBar& getZoomBar() noexcept { return zoomBar_; }
 
     /** The Pick shape menu's entries: the adapter's built-in curves, then the user's saved shapes of this kind, then
      *  the factory shapes that are not a built-in's curve. `savedCount` gets how many of the library's are the user's.
@@ -228,13 +235,14 @@ private:
     void showStatus(const juce::String& text, bool refused = true);
     void clearStatus();
     bool flipSnapFromKey();
+    void refreshCurveTooltip();
     void updateButtonStates();
     // ShapeListEditorToolbar.cpp
     bool hasToolbar() const;
     void buildToolbar(int& focusOrder);
     void layoutToolbar(juce::Rectangle<int> row);
     void applyGridChoice(const juce::String& name, bool remember);
-    void applyCurveGrid(const std::optional<CurveEditorComponent::CurveGrid>& grid);
+    void applyCurveGrid(const std::optional<curvegrid::CurveGrid>& grid);
     int toolbarHeight() const;
     void setSpectrumShown(bool shown);
     void updateSpectrumTimer();
@@ -261,7 +269,9 @@ private:
     ShapeWindowMap map_;
     ShapeMapController controller_;
     std::unique_ptr<ChipStrip> chips_;
-    ShapeDropCurveEditor curve_;
+    std::unique_ptr<ShapeDropCurveEditor> curveOwned_;
+    ShapeDropCurveEditor& curve_;
+    PointZoomBar zoomBar_; ///< After curve_, whose view it follows.
     std::unique_ptr<ShownShapeCurve> shownCurve_;
     juce::TextButton addButton_{"Add shape"};
     juce::TextButton duplicateButton_{"Duplicate"};

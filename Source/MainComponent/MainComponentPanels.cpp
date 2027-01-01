@@ -14,6 +14,7 @@
 #include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Library/LibrarySidebarViews.h"
@@ -882,16 +883,15 @@ void MainComponent::applyNaturalScrollingPreference() {
 }
 
 void MainComponent::applyZoomScrollPreference() {
-    // Same shape as applyNaturalScrollingPreference above.
-    //
-    // Phrased POSITIVELY in Preferences ("Scroll up to zoom in", default on) while the components
-    // carry the INVERSION flag, so this is the one place the polarity flips — exactly the natural-scrolling
-    // idiom next door. ONE call, to the panel: setZoomScrollInverted forwards to the piano roll
+    // Same shape as applyNaturalScrollingPreference above. Phrased POSITIVELY in Preferences ("Scroll up to zoom in",
+    // default on) while the components carry the INVERSION flag, so this is the one place the polarity flips — exactly
+    // the natural-scrolling idiom next door. ONE call, to the panel: setZoomScrollInverted forwards to the piano roll
     // itself (see its header comment), so reaching into getPianoRoll() here would be a second writer
     // for the same flag and the two could drift.
     const bool upZoomsIn = appProperties.getUserSettings() == nullptr ||
                            appProperties.getUserSettings()->getBoolValue(kZoomScrollUpZoomsInKey, true);
     timelinePanel.setZoomScrollInverted(!upZoomsIn);
+    synth::ui::setPointZoomScrollInverted(!upZoomsIn); // the curve and EQ windows
 }
 
 void MainComponent::applyTimelineTransportPreferences() {

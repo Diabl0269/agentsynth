@@ -15,6 +15,11 @@ struct Behaviour {
 std::string doubleClickAdd(PointDriver& d);
 std::string doubleClickAddThenDrag(PointDriver& d);
 
+// PointEditorMatrixZoomProbes.cpp
+std::string zoomKeepsThePointerPlace(PointDriver& d);
+/** Zooms the editor in so that its points just fill the view; false when it has no zoom. */
+bool zoomOntoThePoints(PointDriver& d);
+
 /** The columns, in the order the grid prints them. */
 const std::vector<Behaviour>& behaviours();
 

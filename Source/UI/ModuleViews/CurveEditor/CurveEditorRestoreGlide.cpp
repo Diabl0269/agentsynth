@@ -26,6 +26,7 @@ void CurveEditorComponent::glideNodesFrom(const std::vector<juce::Point<float>>&
     for (size_t i = 0; i < after.size(); ++i)
         pointTween_.retarget((KeyedPointTween::Key)i, pointTween_.drawnAt((KeyedPointTween::Key)i, before[i]), after[i],
                              true);
+    glideDotSizes();
 }
 
 float CurveEditorComponent::drawnBend(int seg) const { return model_.getBend(seg) + bendTween_.offsetFor(seg).x; }
@@ -87,6 +88,7 @@ void CurveEditorComponent::glideLineFrom(EditBefore before, EditMorph edit) {
     morphFrom(std::move(before.line));
     editMorph_ = edit;
     glideHandlesFrom(std::move(before.handles), true);
+    glideDotSizes();
 }
 
 // The weight runs 1 -> 0 on the shared glide (Animations Off lands it; Reduce Motion lands it and fades what moved in
@@ -106,7 +108,7 @@ void CurveEditorComponent::glideHandlesIfTheyChange(std::vector<DrawnHandle> bef
     const auto geometry = currentGeometry();
     std::vector<int> now;
     for (int seg = 0; seg < model_.getNumSegments(); ++seg)
-        if (geometry.bendHandlePosition(seg).has_value())
+        if (bendHandleRoom(geometry, seg) > 0.01f)
             now.push_back(seg);
     std::vector<int> drawn;
     for (const auto& h : before)
@@ -244,7 +246,10 @@ CurveEditorComponent::drawnBendHandles(const CurveEditorGeometry& geometry) cons
             continue;
         handle->y = geometry.yForLevel(shown.valueAt(seg, 0.5f));
         *handle += segmentTweenOffset(seg, 0.5f, shown);
-        handles.push_back({*handle, bendTween_.alphaFor(seg), seg});
+        // Crowded handles fade with the room they have; the pointed-at one stays.
+        const bool pointedAt = hoveredKind_ == CurveHitKind::BendHandle && hoveredIndex_ == seg;
+        const float room = pointedAt ? 1.0f : bendHandleRoom(geometry, seg);
+        handles.push_back({*handle, bendTween_.alphaFor(seg) * room, seg});
     }
     if (!handleTween_.isAnimating())
         return handles;

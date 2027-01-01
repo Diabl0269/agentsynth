@@ -1,5 +1,7 @@
 #include "CurveEditorComponent.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointEditing/PointCrowding.h"
+#include "UI/Layout/PointEditing/PointDotSizes.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -7,6 +9,7 @@ namespace synth::ui {
 namespace {
 constexpr float kNodeRadius = CurveEditorGeometry::kNodeRadiusPx;
 constexpr float kBendHandleRadius = 4.0f;
+constexpr float kHollowRadius = 3.5f; // a dot this big or bigger shows the background inside its ring
 constexpr float kCornerRadius = CurveEditorGeometry::kCornerRadiusPx;
 constexpr int kCurveStepsPerSegment = 24;
 constexpr int kTableSegments = 512; // a drawn table: its straight segments are a pixel or so, their ends are enough
@@ -15,6 +18,8 @@ constexpr float kLandmarkAlpha = 0.55f;
 constexpr float kOutOfKeyAlphaScale = 0.5f;
 constexpr float kKindHueShare = 0.35f;
 constexpr float kLabelGapPx = 3.0f;
+constexpr float kLabelEasePx = 10.0f;    // a zoomed label is whole this far clear of the next
+constexpr float kOffScreenReach = 12.0f; // a dot with its halo
 constexpr float kFillAlpha = 0.20f;
 constexpr float kReadOnlyFillAlpha = 0.09f;
 
@@ -69,6 +74,7 @@ void CurveEditorComponent::paintGridLines(juce::Graphics& g, const CurveEditorGe
         g.setColour(colours.grid);
         for (const double t : gridXPositions())
             drawGridLine(g, true, geometry.xForTime(t), h, false);
+        paintFinerGridLines(g, geometry, colours);
     }
     if (!gridHasY())
         return;
@@ -96,46 +102,30 @@ juce::Colour CurveEditorComponent::gridLineColour(const ThemeColours& colours, G
     return base.interpolatedWith(hue.withAlpha(base.getFloatAlpha()), kKindHueShare);
 }
 
-// Landmarks always draw; a fainter line closer than kMinLineGapPx to the last line drawn is skipped (it still snaps),
-// so a fine grid never turns into a solid wash. Out-of-key lines are dotted as well as dimmer: colour is never the
+// Which lines show is explicitLineStrengths' answer. Out-of-key lines are dotted as well as dimmer: colour is never the
 // only cue.
 void CurveEditorComponent::paintExplicitXLines(juce::Graphics& g, const CurveEditorGeometry& geometry,
                                                const ThemeColours& colours) const {
     const float h = plotBounds().getBottom();
-    const double minX = model_.getMinX();
-    const double maxX = model_.getMaxX();
-    std::vector<float> landmarks;
-    for (const auto& line : grid_->xLines)
-        if (line.tier == GridLine::Tier::landmark && line.x >= minX && line.x <= maxX)
-            landmarks.push_back(std::floor(geometry.xForTime(line.x)));
-    float lastDrawn = -1.0e9f;
-    std::size_t nextLandmark = 0;
-    for (const auto& line : grid_->xLines) {
-        if (line.x < minX - 1e-9 || line.x > maxX + 1e-9)
-            continue;
+    const auto strengths = explicitLineStrengths(geometry);
+    for (std::size_t i = 0; i < strengths.size(); ++i) {
+        const auto& line = grid_->xLines[i];
         const float px = std::floor(geometry.xForTime(line.x));
+        if (strengths[i] <= 0.0f || !geometry.isOnScreen(px))
+            continue;
         const bool landmark = line.tier == GridLine::Tier::landmark;
-        while (nextLandmark < landmarks.size() && landmarks[nextLandmark] < px)
-            ++nextLandmark;
-        if (!landmark) {
-            const bool crowdsLast = px - lastDrawn < kMinLineGapPx;
-            const bool crowdsLandmark = nextLandmark < landmarks.size() && landmarks[nextLandmark] - px < kMinLineGapPx;
-            if (crowdsLast || crowdsLandmark)
-                continue;
-        }
-        g.setColour(gridLineColour(colours, line.tier, line.kind));
+        g.setColour(gridLineColour(colours, line.tier, line.kind).withMultipliedAlpha(strengths[i]));
         if (line.tier == GridLine::Tier::outOfKey) {
             const float dashes[] = {2.0f, 3.0f};
             g.drawDashedLine(juce::Line<float>(px + 0.5f, 0.0f, px + 0.5f, h), dashes, 2, 1.0f);
         } else {
             drawGridLine(g, true, px, h, landmark);
         }
-        lastDrawn = px;
     }
 }
 
 // The explicit lines' labels along the top: the landmarks' first, then the rest, each skipped when it would overlap a
-// label already placed or run off the edge.
+// label already placed or run off the edge at fit. Zoomed in, that choice stands, so no label jumps in or out.
 void CurveEditorComponent::paintGridLabels(juce::Graphics& g, const CurveEditorGeometry& geometry,
                                            const ThemeColours& colours) const {
     if (!grid_.has_value() || grid_->xLines.empty())
@@ -144,26 +134,66 @@ void CurveEditorComponent::paintGridLabels(juce::Graphics& g, const CurveEditorG
     g.setFont(font);
     g.setColour(colours.mutedText);
     const auto plot = plotBounds();
-    const float w = plot.getRight();
+    const auto shown = explicitLabels(font, [&](double x) { return fitPixel(geometry, x); }, plot.getRight());
+    const auto boxFor = [&](size_t i, float px) {
+        const float textWidth = juce::GlyphArrangement::getStringWidth(font, grid_->xLines[i].label);
+        return juce::Rectangle<float>(px + 2.0f, plot.getY() + 2.0f, textWidth + 1.0f, 11.0f);
+    };
     std::vector<juce::Rectangle<float>> placed;
+    for (const size_t i : shown) {
+        placed.push_back(boxFor(i, std::floor(geometry.xForTime(grid_->xLines[i].x))));
+        g.drawText(grid_->xLines[i].label, placed.back(), juce::Justification::left, false);
+    }
+    if (geometry.getView().isFit())
+        return;
+
+    // Zoomed in, the labels that had no room at fit ease in as it opens up.
+    const auto fading = (float)juce::jlimit(0.0, 1.0, (geometry.getView().zoom() - 1.0) * 2.0);
+    for (size_t i = 0; i < grid_->xLines.size(); ++i) {
+        const auto& line = grid_->xLines[i];
+        if (line.label.isEmpty() || line.x < model_.getMinX() || line.x > model_.getMaxX() ||
+            std::find(shown.begin(), shown.end(), i) != shown.end())
+            continue;
+        const auto box = boxFor(i, std::floor(geometry.xForTime(line.x)));
+        if (!geometry.isOnScreen(box.getCentreX(), box.getWidth()))
+            continue;
+        float room = 2.0f * kLabelEasePx;
+        for (const auto& other : placed)
+            room = juce::jmin(room, juce::jmax(other.getX() - box.getRight(), box.getX() - other.getRight()));
+        const float alpha = juce::jlimit(0.0f, 1.0f, (room - kLabelGapPx) / kLabelEasePx) * fading;
+        if (alpha <= 0.0f)
+            continue;
+        placed.push_back(box);
+        g.setColour(colours.mutedText.withMultipliedAlpha(alpha));
+        g.drawText(line.label, box, juce::Justification::left, false);
+    }
+}
+
+/** The lines whose labels have room at fit, in the order they were given one: the landmarks' first. */
+std::vector<size_t> CurveEditorComponent::explicitLabels(const juce::Font& font,
+                                                         const std::function<float(double)>& pixelFor,
+                                                         float right) const {
+    std::vector<size_t> shown;
+    std::vector<juce::Range<float>> placed;
     for (const bool landmarks : {true, false}) {
-        for (const auto& line : grid_->xLines) {
+        for (size_t i = 0; i < grid_->xLines.size(); ++i) {
+            const auto& line = grid_->xLines[i];
             if (line.label.isEmpty() || (line.tier == GridLine::Tier::landmark) != landmarks)
                 continue;
             if (line.x < model_.getMinX() || line.x > model_.getMaxX())
                 continue;
-            const float px = std::floor(geometry.xForTime(line.x));
-            const float textWidth = juce::GlyphArrangement::getStringWidth(font, line.label);
-            const juce::Rectangle<float> box(px + 2.0f, plot.getY() + 2.0f, textWidth + 1.0f, 11.0f);
-            if (box.getRight() > w)
+            const float x = std::floor(pixelFor(line.x)) + 2.0f;
+            const juce::Range<float> box(x, x + juce::GlyphArrangement::getStringWidth(font, line.label) + 1.0f);
+            if (box.getEnd() > right)
                 continue;
-            const auto padded = box.expanded(kLabelGapPx, 0.0f);
+            const juce::Range<float> padded(box.getStart() - kLabelGapPx, box.getEnd() + kLabelGapPx);
             if (std::any_of(placed.begin(), placed.end(), [&](const auto& r) { return r.intersects(padded); }))
                 continue;
             placed.push_back(box);
-            g.drawText(line.label, box, juce::Justification::left, false);
+            shown.push_back(i);
         }
     }
+    return shown;
 }
 
 void CurveEditorComponent::paintGrid(juce::Graphics& g, const CurveEditorGeometry& geometry,
@@ -180,6 +210,7 @@ void CurveEditorComponent::paintGrid(juce::Graphics& g, const CurveEditorGeometr
         }
         if (!guidesVisible_)
             return;
+        paintFineGuides(g, geometry, colours);
         g.setFont(juce::Font(9.0f));
         for (const auto& guide : guides_->x) {
             const int x = (int)geometry.xForTime(guide.position);
@@ -269,10 +300,9 @@ std::vector<juce::Point<float>> CurveEditorComponent::modelCurvePoints(const Cur
     for (int seg = 0; seg < numSegments; ++seg) {
         const juce::Point<float> segStart = geometry.nodePosition(seg);
         const juce::Point<float> segEnd = geometry.nodePosition(seg + 1);
-        for (int step = 0; step <= steps; ++step) {
-            if (step == 0 && seg > 0)
+        for (const float progress : geometry.segmentSamples(segStart.x, segEnd.x, steps)) {
+            if (progress <= 0.0f && seg > 0)
                 continue; // shared with the previous segment's last point
-            const float progress = (float)step / (float)steps;
             const auto drift = segmentTweenOffset(seg, progress, shown);
             points.push_back({segStart.x + (segEnd.x - segStart.x) * progress + drift.x,
                               geometry.yForLevel(shown.valueAt(seg, progress)) + drift.y});
@@ -281,12 +311,31 @@ std::vector<juce::Point<float>> CurveEditorComponent::modelCurvePoints(const Cur
     return points;
 }
 
+// A zoomed line is mostly beyond the plot: what does not show is dropped, but for the one point each side that the line
+// leaves the plot toward.
+static void keepShownPart(std::vector<juce::Point<float>>& points, const CurveEditorGeometry& geometry) {
+    if (geometry.getView().isFit())
+        return;
+    const auto axis = geometry.getAxisArea();
+    const float left = axis.getX() - 2.0f * CurveEditorGeometry::kNodeInsetPx;
+    const float right = axis.getRight() + 2.0f * CurveEditorGeometry::kNodeInsetPx;
+    size_t first = 0;
+    while (first + 2 < points.size() && points[first + 1].x < left)
+        ++first;
+    size_t last = points.size() - 1;
+    while (last > first + 1 && points[last - 1].x > right)
+        --last;
+    points.erase(points.begin() + (std::ptrdiff_t)last + 1, points.end());
+    points.erase(points.begin(), points.begin() + (std::ptrdiff_t)first);
+}
+
 // The fill follows the drawn line, so a morphing line takes its fill with it.
 void CurveEditorComponent::buildCurvePaths(const CurveEditorGeometry& geometry, juce::Path& curvePath,
                                            juce::Path& fillPath) const {
-    const auto points = drawnCurvePoints(geometry);
+    auto points = drawnCurvePoints(geometry);
     if (points.empty())
         return;
+    keepShownPart(points, geometry);
     const float baselineY = geometry.yForLevel(fillBaselineLevel_);
     curvePath.startNewSubPath(points.front());
     fillPath.startNewSubPath(points.front().x, baselineY);
@@ -299,33 +348,23 @@ void CurveEditorComponent::buildCurvePaths(const CurveEditorGeometry& geometry, 
     fillPath.closeSubPath();
 }
 
-// Points nearer than their own size would paint the line over: then only the picked and the pointed-at ones show.
-bool CurveEditorComponent::showsPoint(int index) const {
-    return !isCrowded() || isSelected(index) || (hoveredKind_ == CurveHitKind::Node && hoveredIndex_ == index);
-}
-
-bool CurveEditorComponent::isCrowded() const {
-    return corners_ && (float)model_.getNumNodes() * kCornerRadius * 2.5f >= plotBounds().getWidth();
-}
-
 void CurveEditorComponent::paintPoint(juce::Graphics& g, juce::Point<float> at, float radius, bool square,
                                       bool filled) const {
     const auto area = juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(at);
+    const float outline = point_crowding::outlineFor(1.5f, radius, kCornerRadius);
     if (filled)
         square ? g.fillRect(area) : g.fillEllipse(area);
     else
-        square ? g.drawRect(area, 1.5f) : g.drawEllipse(area.reduced(0.75f), 1.5f);
+        square ? g.drawRect(area, outline) : g.drawEllipse(area.reduced(outline * 0.5f), outline);
 }
 
 void CurveEditorComponent::paintHandles(juce::Graphics& g, const CurveEditorGeometry& geometry,
                                         const ThemeColours& colours) const {
     for (const auto& handle : drawnBendHandles(geometry)) {
-        if (handle.alpha <= 0.0f)
+        if (handle.alpha <= 0.0f || !geometry.isOnScreen(handle.at.x, kOffScreenReach))
             continue;
         const bool active =
             handle.segment >= 0 && hoveredKind_ == CurveHitKind::BendHandle && hoveredIndex_ == handle.segment;
-        if (!active && isCrowded())
-            continue;
         const float radius = active ? kBendHandleRadius + 1.5f : kBendHandleRadius;
         g.setColour(colours.curve.withAlpha((active ? 0.9f : 0.55f) * handle.alpha));
         g.drawEllipse(handle.at.x - radius, handle.at.y - radius, radius * 2.0f, radius * 2.0f, 1.5f);
@@ -335,33 +374,37 @@ void CurveEditorComponent::paintHandles(juce::Graphics& g, const CurveEditorGeom
         return;
 
     const auto ride = dotRideOffsets(geometry);
+    const auto sizes = drawnDotSizes(geometry);
     for (const int i : stackOrder()) {
-        if (!showsPoint(i))
-            continue;
         const auto& node = model_.getNode(i);
         const juce::Point<float> pos = geometry.nodePosition(i) + pointTween_.offsetFor(i) +
                                        (ride.empty() ? juce::Point<float>() : ride[(size_t)i]);
-        const bool active = isSelected(i) || (hoveredKind_ == CurveHitKind::Node && hoveredIndex_ == i);
-        const float radius = (active ? kNodeRadius + 1.5f : kNodeRadius) * dotMorphScale(i);
+        if (!geometry.isOnScreen(pos.x, kOffScreenReach))
+            continue;
+        const auto& size = sizes[(size_t)i];
+        const float radius = size.radius;
+        const float fade = pointTween_.alphaFor(i) * dotMorphFade(i);
+        const auto ink = node.xMovable || node.yMovable ? colours.curve : colours.mutedText;
+        // A dot too small for a hole is solid, so a dense run reads as a line and not as a row of rings.
+        const auto fill =
+            colours.background.interpolatedWith(ink, juce::jlimit(0.0f, 1.0f, (kHollowRadius - radius) / 1.5f));
 
         if (corners_) {
-            const float fade = pointTween_.alphaFor(i) * dotMorphFade(i);
-            const float size = kCornerRadius * radius / kNodeRadius;
-            g.setColour(colours.background.withMultipliedAlpha(fade));
-            paintPoint(g, pos, size, !node.smooth, true);
+            g.setColour(fill.withMultipliedAlpha(fade));
+            paintPoint(g, pos, radius, !node.smooth, true);
             g.setColour(colours.curve.withMultipliedAlpha(fade));
-            paintPoint(g, pos, size, !node.smooth, isSelected(i));
+            paintPoint(g, pos, radius, !node.smooth, isSelected(i));
             continue;
         }
-        if (active) {
-            g.setColour(colours.curve.withAlpha(0.25f));
+        if (const float lit = (radius - size.crowded) / (size.active - size.crowded); lit > 0.0f) {
+            g.setColour(colours.curve.withAlpha(0.25f * juce::jmin(1.0f, lit)));
             g.fillEllipse(pos.x - radius - 4.0f, pos.y - radius - 4.0f, (radius + 4.0f) * 2.0f, (radius + 4.0f) * 2.0f);
         }
-        const float fade = pointTween_.alphaFor(i) * dotMorphFade(i);
-        g.setColour(colours.background.withMultipliedAlpha(fade));
+        g.setColour(fill.withMultipliedAlpha(fade));
         g.fillEllipse(pos.x - radius, pos.y - radius, radius * 2.0f, radius * 2.0f);
-        g.setColour((node.xMovable || node.yMovable ? colours.curve : colours.mutedText).withMultipliedAlpha(fade));
-        g.drawEllipse(pos.x - radius, pos.y - radius, radius * 2.0f, radius * 2.0f, 2.0f);
+        g.setColour(ink.withMultipliedAlpha(fade));
+        g.drawEllipse(pos.x - radius, pos.y - radius, radius * 2.0f, radius * 2.0f,
+                      point_crowding::outlineFor(2.0f, radius, kNodeRadius));
     }
 }
 
@@ -380,6 +423,7 @@ void CurveEditorComponent::paint(juce::Graphics& g) {
         juce::Graphics::ScopedSaveState plotState(g);
         g.reduceClipRegion(plotBounds().getSmallestIntegerContainer());
         const CurveEditorGeometry geometry = currentGeometry();
+        dotSizes_->follow(dotsAtRest());
         if (backdrop_)
             backdrop_(g, geometry);
         paintGrid(g, geometry, colours);

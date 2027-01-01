@@ -52,10 +52,21 @@ public:
     double value(int point) const override {
         return const_cast<CurveDriver*>(this)->curve().getModel().getNode(point + pinnedAtStart()).y;
     }
-    juce::Point<float> dot(int point) override {
+    juce::Point<float> dot(int point) override { return geometry().nodePosition(point + pinnedAtStart()); }
+    // A fixed curve keeps the range it had at the press until the release, so a held dot is asked of the editor itself.
+    juce::Point<float> heldDot(int point) override {
+        return curve().getGeometryForTest().nodePosition(point + pinnedAtStart());
+    }
+    /** The mapping the host should be drawing with, through the view the editor is zoomed to. */
+    synth::ui::CurveEditorGeometry geometry() {
         auto& c = curve();
-        return synth::ui::CurveEditorGeometry(c.getModel(), c.plotBounds(), geometryConfig())
-            .nodePosition(point + pinnedAtStart());
+        auto config = geometryConfig();
+        config.view = c.getView();
+        return synth::ui::CurveEditorGeometry(c.getModel(), c.plotBounds(), config);
+    }
+    synth::ui::PointZoomView* zoomView() override {
+        curve().setZoomEnabled(true);
+        return curve().getZoomView();
     }
     bool key(int code, int mods) override { return curve().keyPressed(keyOf(code, mods)); }
 
@@ -63,10 +74,10 @@ public:
     std::optional<SegmentProbe> segment(bool rising) override {
         auto& c = curve();
         const auto& model = c.getModel();
-        const synth::ui::CurveEditorGeometry geometry(model, c.plotBounds(), geometryConfig());
+        const auto mapping = geometry();
         for (int seg = 0; seg < model.getNumSegments(); ++seg) {
             const double start = model.getNode(seg).y, end = model.getNode(seg + 1).y;
-            const auto handle = geometry.bendHandlePosition(seg);
+            const auto handle = mapping.bendHandlePosition(seg);
             if (!handle || (end > start) != rising)
                 continue;
             return SegmentProbe{*handle, [&c, seg] { return (double)c.getModel().valueAt(seg, 0.5f); },

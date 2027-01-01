@@ -19,6 +19,8 @@ namespace {
 // Free and Steps are what the mouse went over, the other pens the box between press and pointer.
 bool followsTheMouse(DrawShape shape) { return shape == DrawShape::Free || shape == DrawShape::Steps; }
 
+constexpr float kBeyondPlotPx = 8.0f;
+
 /** How many steps the Steps pen draws across the curve while no grid says. */
 constexpr int kStepsWithoutGrid = 16;
 
@@ -63,6 +65,8 @@ void CurveDrawGesture::cancel() {
     s_->samples.clear();
     editor_.repaint();
 }
+
+void CurveDrawGesture::viewChanged(const std::function<float(float)>& moved) { glide_->mapX(moved); }
 
 bool CurveDrawGesture::press(const juce::MouseEvent& e) {
     if (!pen_.has_value() || e.mods.isPopupMenu())
@@ -291,10 +295,14 @@ juce::String CurveDrawGesture::pointerChipText() const {
 
 // A periodic shape's box spans the levels it swings between; a Line's spans the whole height.
 juce::Rectangle<float> CurveDrawGesture::boxRect(const ShapeDrawStroke& s) const {
-    const float x0 = editor_.pixelForDrawPoint({s.x0, 0.0}).x;
-    const float x1 = editor_.pixelForDrawPoint({s.x1, 0.0}).x;
+    float x0 = editor_.pixelForDrawPoint({s.x0, 0.0}).x;
+    float x1 = editor_.pixelForDrawPoint({s.x1, 0.0}).x;
     const bool periodic = isPeriodicShape(s.shape);
     const auto plot = editor_.plotBounds();
+    if (!editor_.getView().isFit()) { // an end beyond the plot is drawn just outside it
+        x0 = juce::jlimit(plot.getX() - kBeyondPlotPx, plot.getRight() + kBeyondPlotPx, x0);
+        x1 = juce::jlimit(plot.getX() - kBeyondPlotPx, plot.getRight() + kBeyondPlotPx, x1);
+    }
     const float top = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.hi}).y : plot.getY();
     const float bottom = periodic ? editor_.pixelForDrawPoint({s.x0, (double)s.lo}).y : plot.getBottom();
     return {x0, top, x1 - x0, bottom - top};
@@ -320,6 +328,9 @@ std::vector<juce::Point<float>> CurveDrawGesture::drawnPreviewLine() const {
 void CurveDrawGesture::paint(juce::Graphics& g) const {
     if (!active_ || !pen_.has_value())
         return;
+    juce::Graphics::ScopedSaveState plotState(g);
+    if (!editor_.getView().isFit())
+        g.reduceClipRegion(editor_.plotBounds().getSmallestIntegerContainer());
     const auto& colors = synth::theme::themeOf(editor_).colors;
     const auto drawn = result();
     const auto s = stroke(a_, b_);

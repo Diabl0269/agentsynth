@@ -59,7 +59,7 @@ EQSuggest::EQSuggest(EQSuggestControls& controls, EQCurveComponent& curve, EQHin
         return ghost_.presence();
     };
     compare_.getLayer().moreDots = [this] {
-        const auto plot = curve_.plotArea();
+        const auto plot = curve_.axisArea();
         auto centres = ghost_.dotCentres(plot.getWidth(), plot.getHeight(), [this](float hz) { return usersDb(hz); });
         for (auto& centre : centres)
             centre += plot.getPosition();

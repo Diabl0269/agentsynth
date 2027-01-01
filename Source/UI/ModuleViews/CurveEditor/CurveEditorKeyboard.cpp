@@ -24,7 +24,7 @@ constexpr double kFineDivisor = 5.0;
 } // namespace
 
 juce::Point<double> CurveEditorComponent::keyboardStep() const {
-    juce::Point<double> step{currentGeometry().getVisibleRange() * kTimeStepFraction, kLevelStep};
+    juce::Point<double> step{currentGeometry().getVisibleRange() * getView().span * kTimeStepFraction, kLevelStep};
     if (!snapToGrid_ || !grid_.has_value())
         return step;
     if (gridHasX() && grid_->snapX) {
@@ -67,6 +67,7 @@ bool CurveEditorComponent::moveSelectionBy(double dx, float dy, bool bypassSnap,
                 pointTween_.erase(selectedBefore[k]);
             pointTween_.retarget(selection_.selected()[k], from, positionsAfter[k], false, easeMs);
         }
+        glideDotSizes();
     };
     const auto openGesture = [&] {
         if (holdGesture && keyDrag_.gestureOpen)
@@ -92,6 +93,7 @@ bool CurveEditorComponent::moveSelectionBy(double dx, float dy, bool bypassSnap,
         commitSelectionMove(std::move(moved), changed);
         closeGesture();
         easeToResult();
+        revealDot(cursorIndex(), easeMs > 0.0);
         return true;
     }
 
@@ -108,6 +110,7 @@ bool CurveEditorComponent::moveSelectionBy(double dx, float dy, bool bypassSnap,
     applyNodeTarget(cursorIndex(), snapped, keyPass_);
     closeGesture();
     easeToResult();
+    revealDot(cursorIndex(), easeMs > 0.0);
     return true;
 }
 
@@ -185,9 +188,11 @@ bool CurveEditorComponent::keyPressed(const juce::KeyPress& key) {
         return duplicateSelection();
     case Kind::pick:
         selectNodeRelative(action.side);
+        revealDot(cursorIndex(), true);
         return true;
     case Kind::extend:
         extendSelectionRelative(action.side);
+        revealDot(cursorIndex(), true);
         return true;
     case Kind::move: {
         const auto step = keyboardStep();
@@ -204,7 +209,10 @@ bool CurveEditorComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     }
     case Kind::scale:
-        return scaleSelection(action.time, action.side, action.size == PointKeyAction::Size::fine);
+        if (!scaleSelection(action.time, action.side, action.size == PointKeyAction::Size::fine))
+            return false;
+        revealDot(cursorIndex(), true);
+        return true;
     case Kind::value:
         // Plain Up/Down move the value like Alt+Up/Down; with nothing selected the key is left to the app.
         if (action.size != PointKeyAction::Size::normal || cursorIndex() < 0)
@@ -216,6 +224,7 @@ bool CurveEditorComponent::keyPressed(const juce::KeyPress& key) {
         if (model_.getMode() != CurveMode::Free)
             return false;
         removeSelectedNodes();
+        revealDot(cursorIndex(), true);
         return true;
     default:
         return false;

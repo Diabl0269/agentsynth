@@ -71,6 +71,8 @@ namespace synth::ui {
 class DoubleClickPress;
 class LaneBendDrag;
 
+struct PointDot;
+class PointDotSizes;
 struct PointKeyAction;
 
 class LaneToolCursors; // Source/UI/Timeline/AutomationLanes/LaneToolCursors.h
@@ -286,8 +288,9 @@ public:
     // resolve — what a test uses to compute where to synthesize a mouse event, mirroring
     // TimelineClipLaneArea::getClipRect / PianoRollComponent::getNoteRect.
     juce::Rectangle<int> getHandleRectForTest(double beat) const;
-    // How many point handles are drawn at the current zoom (crowded ones are left out).
-    int visibleHandleCountForTest() const;
+    // The radius each dot is drawn with now, in beat order, and the glide of a size that jumped.
+    std::vector<float> drawnDotRadiiForTest() const;
+    PointDotSizes& getDotSizesForTest() noexcept { return *dotSizes_; }
     bool isDragActiveForTest() const noexcept { return dragMode_ != DragMode::None || shapeGesture_.isActive(); }
     // The edge scroll's timer: one tick as the timer runs it, and whether it is running.
     void tickEdgeScrollForTest();
@@ -372,7 +375,11 @@ private:
     std::vector<LaneBreakpoint> tweenedPoints(const std::vector<LaneBreakpoint>& points) const;
     void strokeCurve(juce::Graphics& g, const std::vector<LaneBreakpoint>& points, const synth::AutomationLane& lane,
                      juce::Colour colour, float thickness) const;
+    // ---- Dot sizes (AutomationLaneEditorDotSizes.cpp) ----
     std::vector<juce::Point<float>> handleScreenPositions(const synth::AutomationLane& lane) const;
+    bool isPointActive(double beat, const std::map<double, LaneBreakpoint>& moved) const;
+    std::vector<PointDot> dotsAtRest() const;
+    void glideDotSizes();
 
     // Hover/bubble: follows the point under `pos` (none = hidden), and floats over (beat, value) with its text.
     void updateHover(juce::Point<int> pos);
@@ -569,7 +576,7 @@ private:
 
     // ---- Eraser preview (beats of the handles touched so far this drag) ----
     std::set<double> erasedBeats_;
-    std::optional<double> hoveredBeat_; // the handle under the pointer, always drawn
+    std::optional<double> hoveredBeat_; // the handle under the pointer, always full size
 
     AutomationLaneShapeGesture shapeGesture_{*this, viewState_};
     PointValueBubble bubble_{*this};
@@ -604,6 +611,7 @@ private:
     LanePointGlide glide_{*this};
     std::vector<juce::Point<float>> morphFrom_; // the line a glide of points coming or going started from
     KeyedPointTween pointTween_{*this};
+    std::unique_ptr<PointDotSizes> dotSizes_;
     KeyedPointTween tensionTween_{*this};
     KeyedPointTween shapeTween_{*this};
     std::map<KeyedPointTween::Key, int> shapeFrom_;

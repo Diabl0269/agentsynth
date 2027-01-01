@@ -5,6 +5,7 @@
 #pragma once
 
 #include "DoubleClickSequence.h"
+#include <cmath>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -13,6 +14,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace synth::ui {
+class PointZoomView;
+}
 
 namespace point_matrix {
 
@@ -72,6 +77,8 @@ public:
     virtual double value(int point) const = 0;
     /** Where the point is drawn, in the surface's own coordinates. */
     virtual juce::Point<float> dot(int point) = 0;
+    /** The same while a drag holds the point (an editor may freeze its range until the release). */
+    virtual juce::Point<float> heldDot(int point) { return dot(point); }
     /** How many undo steps the edits so far made. */
     virtual int editSteps() const = 0;
     /** Cmd+Z and Cmd+Shift+Z through the editor's real undo manager; false when the host has none. */
@@ -121,8 +128,11 @@ public:
     /** The rows of the menu the last rightClick opened, when the driver can read them (a menu the editor's host owns,
      *  like the curve editor's, is not readable here: nullopt). */
     virtual std::optional<std::vector<std::string>> rightClickEntries() const { return std::nullopt; }
-    /** Drags the point to the edge of the view: "" when the view scrolled with it, else what happened. */
-    virtual std::string dragToEdge() { return "the view cannot scroll"; }
+    /** The view of an editor that can zoom in, switched on as its window does; nullptr when it has none. */
+    virtual synth::ui::PointZoomView* zoomView() { return nullptr; }
+    /** Drags the point to the edge of the view: "" when the view scrolled with it, else what happened. An editor that
+     *  zooms scrolls once it is zoomed in. */
+    virtual std::string dragToEdge();
 
     // ---- the mouse, the same for every editor ----
     /** `clicks` is JUCE's count: 2 for the second press of a double-click. */
@@ -147,6 +157,16 @@ public:
     void rightPress(juce::Point<float> p) {
         surface().mouseDown(event(p, juce::ModifierKeys::rightButtonModifier, false, p));
     }
+    void wheel(juce::Point<float> p, float dx, float dy, int mods = 0) {
+        juce::MouseWheelDetails details;
+        details.deltaX = dx;
+        details.deltaY = dy;
+        details.isReversed = false;
+        details.isSmooth = false;
+        details.isInertial = false;
+        surface().mouseWheelMove(event(p, mods, false, p), details);
+    }
+    void pinch(juce::Point<float> p, float factor) { surface().mouseMagnify(event(p, 0, false, p), factor); }
     /** Picks one point the way a click does. */
     virtual void selectPoint(int point) { click(dot(point)); }
     /** A press at `from` and a box drawn the way a hand draws it: the pointer goes to `via` (a thin box holding

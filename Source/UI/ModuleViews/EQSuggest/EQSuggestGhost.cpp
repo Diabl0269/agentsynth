@@ -3,6 +3,7 @@
 #include "UI/Layout/CentredLabel.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
+#include "UI/ModuleViews/FrequencyFineGrid.h"
 #include <algorithm>
 #include <cmath>
 
@@ -125,11 +126,10 @@ void EQSuggestGhost::paint(juce::Graphics& g, float w, float h, const Curve& use
     const float alpha = alpha_ * (kBeforeAlpha + (1.0f - kBeforeAlpha) * heard_);
 
     juce::Path curve;
-    for (int i = 0; i < kCurvePoints; ++i) {
-        const float hz = FrequencyGrid::indexToFreq(i, kCurvePoints);
-        const juce::Point<float> at(FrequencyGrid::freqToX(hz, w),
-                                    EQCurveComponent::dbToYStatic(base(hz) + addedDb(hz), h));
-        if (i == 0)
+    for (const double place : zoomedSamples(kCurvePoints, w, g.getClipBounds().toFloat().getHorizontalRange())) {
+        const float hz = FrequencyGrid::xToFreq((float)place, 1.0f);
+        const juce::Point<float> at((float)place * w, EQCurveComponent::dbToYStatic(base(hz) + addedDb(hz), h));
+        if (place <= 0.0)
             curve.startNewSubPath(at);
         else
             curve.lineTo(at);

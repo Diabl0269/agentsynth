@@ -267,11 +267,14 @@ the track recolours its lanes at once; text-muted on the Patch section). The col
 `readableOn(colour, laneBackground)` (`TrackColour.h`): a palette colour too pale for the light theme's lane
 background (amber, green) is darkened toward black, and on a dark theme lightened, until it reaches a 3:1
 contrast ratio, keeping its hue. A point being dragged is accent, one the eraser has touched is error, and
-every point has a 1 px outline in the lane background so it stays distinct where it sits on the line. Where
-points crowd (a neighbour on either side closer than two handle widths along the time axis, as in a shape stamped at a
-fine grid) their handles are not drawn, so a dense run reads as its curve; the handle under the pointer and
-the one being dragged, scrubbed or erased are always drawn, every point is still hit-tested (overlaps:
-[touched last is on top](../layout/visualizers.md#curveeditorcomponent)), and zooming in brings the handles back (`AutomationLanes/AutomationHandleDensity.h`). Under
+every point has a 1 px outline in the lane background so it stays distinct where it sits on the line. No dot
+is ever hidden: where points crowd (as in a shape stamped at a fine grid) they shrink, easing from full size toward
+2.5 px as the nearest neighbour comes closer than 7 px on screen, and on to the line's own width in a run denser than
+3 px, so it reads as its curve. Zooming changes the size smoothly; a size that jumps (an add, a stamp, an undo) glides
+(`PointCrowding.h`, `PointDotSizes.h`, shared with [the curve editor](../control/point-editing.md)). The dot under the
+pointer, a selected one and the one being dragged, scrubbed or erased are full size, and every point can be picked:
+the nearest one where they crowd, else
+[the one touched last](../layout/visualizers.md#curveeditorcomponent). Under
 the Draw tool the lane shows the pen cursor ([edit-tools](edit-tools.md#tool-cursors)).
 
 X is the SAME shared `TimelineViewState` the clip lanes use, so it lines up with the playhead
@@ -696,7 +699,7 @@ sections inside a macro migrated on load); the row's readout is in `AutomationLa
 applier driving an attenuverter's `amount` from a lane is in `AutomationApplierTests.cpp`. Draw shapes:
 `LaneShapeGeneratorTests.cpp` (points per cycle, where each shape starts, the saw's drop, the square's holds,
 partial cycles, the estimate), `AutomationLanesShapePaintTests.cpp` (the preview stroke read back from
-rendered pixels mid-drag; crowded handles hidden, the hovered one drawn, all back and grabbable zoomed in) and
+rendered pixels mid-drag; crowded dots small, the hovered one full size, all full size zoomed in) and
 `AutomationLanesPointBubbleTests.cpp` (the value bubble on hover and drag with its text and fallback, the grab
 cursor, the flat-line drag as one undo step, its clamp, and the editor's accessible name),
 `AutomationLanesPointValueFieldTests.cpp` (double-click and Return opening the field with its text selected, a typed

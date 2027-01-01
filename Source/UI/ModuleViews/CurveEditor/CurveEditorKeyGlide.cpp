@@ -71,7 +71,7 @@ bool CurveEditorComponent::beginKeyDrag(int keyCode, double dx, double dy, bool 
         return KeyAxisMotion{{pace.start, pace.max, lane_key::kTapMs, lane_key::kRampMs}, step};
     };
     keyDrag_.lastStepMs = holdClockMs(keyHold_.host);
-    auto timeMotion = motion(keyDrag_.unit.x, currentGeometry().getVisibleRange(), keyDrag_.snapsTime);
+    auto timeMotion = motion(keyDrag_.unit.x, currentGeometry().getVisibleRange() * getView().span, keyDrag_.snapsTime);
     timeMotion.joinsWithMoveChord = true;
     const auto valueMotion = motion(keyDrag_.unit.y, 1.0, keyDrag_.snapsLevel);
     keyHold_.begin(keyCode, time ? timeMotion : valueMotion, time ? valueMotion : timeMotion);
