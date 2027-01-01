@@ -30,7 +30,6 @@ constexpr float kChipEdgeAlpha = 0.55f;
 constexpr float kDashLength = 3.0f;
 constexpr float kDashSpace = 2.0f;
 constexpr double kStemContrast = 3.0;
-constexpr std::int64_t kMarkerPlaceKey = std::int64_t(1) << 50; // clear of every tempo flag's key
 
 constexpr float kChipTextPadding = kFlagStemWidth + 2.0f * kChipPadX; // all a flag takes besides its characters
 
@@ -61,6 +60,7 @@ struct TimelineRulerComponent::FlagItem {
     FlagWidths widths;
     juce::Colour colour;
     float alpha = 1.0f;
+    bool leaving = false;
 };
 
 // Every flag that stands on a beat now, in the order they are placed: by x, a tempo flag before a marker on its beat.
@@ -96,6 +96,7 @@ std::vector<TimelineRulerComponent::FlagItem> TimelineRulerComponent::flagItems(
             item.anchorX = (float)mapBeatToX(item.beat);
             item.text = marker.text;
             item.widths = markerWidths(item.text);
+            item.alpha = drawn ? markerFade_->drawnAt(marker.id.value, kFlagShown).a : 1.0f;
             item.colour = colourGlide_->drawn(marker.id.value, juce::Colour(marker.colourArgb));
             items.push_back(std::move(item));
         }
@@ -141,6 +142,7 @@ TimelineRulerComponent::FlagRow TimelineRulerComponent::layoutFlagRow(bool drawn
         }
         places = clearMovingFlags(moving, places, arriving, obstacles);
         addLeavingFlags(items, places);
+        addLeavingMarkers(items, places);
     }
     fillFlagRow(row, items, places);
     return row;
@@ -173,6 +175,27 @@ void TimelineRulerComponent::addLeavingFlags(std::vector<FlagItem>& items, std::
         add(position, text, kFlagGone);
 }
 
+// The flags of removed markers, fading out where they stood in whatever room the standing flags leave them.
+void TimelineRulerComponent::addLeavingMarkers(std::vector<FlagItem>& items, std::vector<FlagPlace>& places) const {
+    const auto standing = places;
+    for (const auto& [id, gone] : leavingMarkers_) {
+        FlagItem item;
+        item.alpha = markerFade_->drawnAt(id, kFlagGone).a;
+        if (item.alpha <= 0.0f)
+            continue;
+        item.tempo = false;
+        item.leaving = true;
+        item.marker = synth::MarkerId{id};
+        item.beat = gone.beat;
+        item.anchorX = (float)mapBeatToX(gone.beat);
+        item.text = gone.text;
+        item.widths = markerWidths(gone.text);
+        item.colour = gone.colour;
+        places.push_back(clearLeavingFlag({item.anchorX, gone.place.x, gone.place.y}, standing));
+        items.push_back(std::move(item));
+    }
+}
+
 void TimelineRulerComponent::fillFlagRow(FlagRow& row, const std::vector<FlagItem>& items,
                                          const std::vector<FlagPlace>& places) const {
     const float top = std::max(0.0f, rulerLabelRowHeight(getHeight()));
@@ -189,7 +212,8 @@ void TimelineRulerComponent::fillFlagRow(FlagRow& row, const std::vector<FlagIte
                 content == FlagContent::Marker ? juce::String()
                 : cut ? truncatedFlagText(item.text, bounds.getWidth(), 2.0f * kMarkerFlagPadX, kMarkerCharWidthPx)
                       : item.text;
-            row.markers.push_back({item.marker, item.beat, bounds, item.colour, item.text, shown, item.anchorX});
+            row.markers.push_back({item.marker, item.beat, bounds, item.colour, item.text, shown, item.anchorX,
+                                   item.alpha, item.leaving});
             continue;
         }
         TempoChip chip;

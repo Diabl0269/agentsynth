@@ -804,12 +804,11 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
     // untouched.
     if (doc_ != nullptr && !gridLanesBounds_.isEmpty() && viewState_.pixelsPerBeat > 0.0) {
         const double widthPx = (double)gridLanesBounds_.getWidth();
-        for (const auto& marker : doc_->getMarkers()) {
-            const double x = viewState_.beatToX(marker.beat);
+        for (const auto& stem : ruler_.drawnMarkerStems()) {
+            const double x = viewState_.beatToX(stem.beat);
             if (x < 0.0 || x > widthPx)
                 continue;
-            g.setColour(ruler_.getDrawnMarkerColour(marker.id, juce::Colour(marker.colourArgb))
-                            .withAlpha(kMarkerLaneStemAlpha));
+            g.setColour(stem.colour.withMultipliedAlpha(kMarkerLaneStemAlpha));
             g.fillRect((float)(gridLanesBounds_.getX() + (int)std::llround(x)), (float)gridLanesBounds_.getY(),
                        synth::ui::kMarkerStemWidth, (float)gridLanesBounds_.getHeight());
         }

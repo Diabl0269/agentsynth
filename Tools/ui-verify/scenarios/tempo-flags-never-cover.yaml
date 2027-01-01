@@ -52,7 +52,7 @@ steps:
   - click: {id: timelineAddTrackButton}
   - wait: {settleMs: 500}
   - type: {text: marker}
-  - key: {keys: return, instant: "a new song marker's flag is drawn at once"}
+  - glide: {name: marker-fades-in, frames: 10, do: {key: {keys: return}}}
   - wait: {settleMs: 800}
   # The playhead and the pointer away from the shared beat.
   - click: {id: timelineRuler, x: 6, y: 23}
@@ -60,6 +60,12 @@ steps:
   - wait: {settleMs: 600}
   - screenshot: {name: 2-marker-on-the-same-beat}
   - mark: {check: 2, name: marker-after-the-flag}
+  # Undo takes the marker away and redo brings it back: the flag and its stem fade both ways.
+  - glide: {name: marker-fades-out, frames: 10, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - glide: {name: marker-comes-back, frames: 10, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: marker-fades}
   - glide: {name: zoom-shortens, frames: 16, do: {wheel: {id: timelineRuler, x: 2, y: 9, dy: -0.25, mods: cmd, count: 2, everyMs: 40}}}
   - holdModifiers: {mods: []}
   - wait: {settleMs: 900}

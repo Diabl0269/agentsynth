@@ -52,11 +52,14 @@ TimelineRulerComponent::TimelineRulerComponent(TimelineViewState& viewState)
     punchTween_ = std::make_unique<KeyedTween<juce::Point<float>>>(*this);
     flagTween_ = std::make_unique<KeyedTween<juce::Point<float>>>(*this);
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
-    colourGlide_->setOnDirty([this](juce::Rectangle<int>) {
+    const auto markersDirty = [this](juce::Rectangle<int>) {
         repaint();
         if (onMarkerColourGlideFrame)
             onMarkerColourGlideFrame();
-    });
+    };
+    colourGlide_->setOnDirty(markersDirty);
+    markerFade_ = std::make_unique<KeyedColourTween>(*this);
+    markerFade_->onDirty = markersDirty;
 }
 
 void TimelineRulerComponent::syncMarkerColours() {
@@ -148,6 +151,12 @@ TimelineRulerComponent::BraceState TimelineRulerComponent::getBraceStateForTest(
 // ---- Markers ----
 
 std::vector<TimelineRulerComponent::MarkerFlag> TimelineRulerComponent::buildMarkerFlags() const {
+    auto flags = drawnMarkerFlags();
+    flags.erase(std::remove_if(flags.begin(), flags.end(), [](const MarkerFlag& f) { return f.leaving; }), flags.end());
+    return flags;
+}
+
+std::vector<TimelineRulerComponent::MarkerFlag> TimelineRulerComponent::drawnMarkerFlags() const {
     return layoutFlagRow(true).markers;
 }
 
@@ -399,7 +408,7 @@ void TimelineRulerComponent::applyMarkerContextChoice(synth::MarkerId id, Marker
 }
 
 void TimelineRulerComponent::paintMarkers(juce::Graphics& g) const {
-    const auto flags = buildMarkerFlags();
+    const auto flags = drawnMarkerFlags();
     if (flags.empty())
         return;
 
@@ -408,13 +417,14 @@ void TimelineRulerComponent::paintMarkers(juce::Graphics& g) const {
 
     for (const auto& flag : flags) {
         const bool lit = flag.id == hoveredMarker_ || flag.id == draggingMarker_;
-        const auto fill = lit ? flag.colour.brighter(kMarkerHoverBrighten) : flag.colour;
+        const auto fill =
+            (lit ? flag.colour.brighter(kMarkerHoverBrighten) : flag.colour).withMultipliedAlpha(flag.alpha);
 
         // Full-height stem at the marker's own beat: the tab runs to the right of it (and starts after a tempo flag
         // on the same beat), so without this the exact position would not be readable. Full opacity across the marker
         // BAND and faded above it, so the stem reads as belonging to the flag without competing with the bar numbers it
         // passes through.
-        g.setColour(fill.withAlpha(kMarkerStemAlpha));
+        g.setColour(fill.withMultipliedAlpha(kMarkerStemAlpha));
         g.fillRect(flag.anchorX, 0.0f, kMarkerStemWidth, flag.bounds.getY());
         if (flag.bounds.getX() <= flag.anchorX) {
             g.setColour(fill);
@@ -431,7 +441,7 @@ void TimelineRulerComponent::paintMarkers(juce::Graphics& g) const {
         if (flag.shown.isNotEmpty()) {
             // Contrast against the USER'S colour, not a theme text token: a marker colour is
             // arbitrary, so a fixed token would go invisible over half the palette.
-            g.setColour(markerLabelColourFor(fill));
+            g.setColour(markerLabelColourFor(fill.withAlpha(1.0f)).withMultipliedAlpha(flag.alpha));
             g.drawText(flag.shown, flag.bounds.reduced(kMarkerFlagPadX, 0.0f).toNearestInt(),
                        juce::Justification::centredLeft, false);
         }

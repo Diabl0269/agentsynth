@@ -207,6 +207,8 @@ for where each goes; `TimelineRulerComponent::layoutFlagRow()` is what paint, hi
   one (`"140 7/8"`). Its stem is dashed when the tempo glides there and solid when it jumps.
 - Hovering a tempo flag shows the whole story in the tooltip (`"200 bpm · glides here from 92.24"`); hovering a
   shortened marker shows its full name.
+- A marker's flag and its stem through the lanes fade in when the marker appears (added, redone, brought back by an
+  undo) and out when it goes (`TimelineRulerMarkerFades.cpp`). A leaving flag takes no click.
 
 ## The marker band
 

@@ -210,3 +210,49 @@ TEST(TimelineRulerFlagTest, AFlagKeepsOutOfThePunchTabs) {
         for (const auto& flag : rig.flags())
             EXPECT_FALSE(flag.getWidth() > 0.0f && flag.intersects(punch.bounds)) << flag.toString();
 }
+
+// Regression test for FRO3491: a song marker's flag popped in and out; it fades through painted in-between steps.
+TEST(TimelineRulerFlagTest, ASongMarkersFlagFadesInAndOutThroughPaintedSteps) {
+    Rig rig;
+    const auto sync = [&] {
+        rig.ruler.syncMarkerFades();
+        rig.ruler.viewChanged();
+    };
+    sync();
+    rig.ruler.stepMarkerFadesForTest(1000.0);
+    rig.ruler.stepMarkerFadesForTest(0.0); // forced to animate before the edit
+    const juce::Point<int> inside((int)rig.view.beatToX(48.0) + 4, 23);
+    const auto painted = [&] {
+        juce::Image image(juce::Image::ARGB, rig.ruler.getWidth(), rig.ruler.getHeight(), true);
+        juce::Graphics g(image);
+        rig.ruler.paintEntireComponent(g, true);
+        return image.getPixelAt(inside.x, inside.y);
+    };
+    const auto bare = painted().getRed();
+    const auto id = rig.doc.addMarker(48.0, "New", 0xffE0A33D);
+    sync();
+    std::vector<int> in{painted().getRed()};
+    for (const double ms : {30.0, 90.0}) { // the clock is time since the edit, not a step
+        rig.ruler.stepMarkerFadesForTest(ms);
+        in.push_back(painted().getRed());
+    }
+    rig.ruler.stepMarkerFadesForTest(500.0);
+    const auto full = painted().getRed();
+    EXPECT_NEAR(in[0], bare, 2) << "it starts from nothing";
+    EXPECT_GT(in[1], in[0]);
+    EXPECT_GT(in[2], in[1]);
+    EXPECT_GT(full, in[2]);
+
+    rig.doc.removeMarker(id);
+    sync();
+    EXPECT_NEAR(painted().getRed(), full, 2) << "it is still there when the removal lands";
+    EXPECT_FALSE(rig.ruler.markerAt(inside.toFloat()).isValid()) << "a leaving flag takes no click";
+    rig.ruler.stepMarkerFadesForTest(50.0);
+    const auto leaving = painted().getRed();
+    EXPECT_LT(leaving, full);
+    EXPECT_GT(leaving, bare);
+    EXPECT_EQ(rig.ruler.drawnMarkerStems().size(), 4u) << "its lane stem fades with it";
+    rig.ruler.stepMarkerFadesForTest(500.0);
+    EXPECT_NEAR(painted().getRed(), bare, 2);
+    EXPECT_EQ(rig.ruler.drawnMarkerStems().size(), 3u);
+}

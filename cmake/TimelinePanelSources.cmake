@@ -86,6 +86,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelineRulerEdgeScroll.cpp
     Source/UI/Timeline/TimelineRulerPunch.cpp
     Source/UI/Timeline/TimelineRulerFlagLayout.cpp
+    Source/UI/Timeline/TimelineRulerMarkerFades.cpp
     Source/UI/Timeline/TimelineRulerFlags.cpp
     Source/UI/Timeline/TimelineRulerTempo.cpp
     Source/UI/Timeline/TimelineViewStateMeter.cpp
