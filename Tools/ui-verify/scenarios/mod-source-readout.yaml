@@ -1,0 +1,112 @@
+# Reading what a modulation source moves, in the knob's own units.
+#
+# What a user does:
+#   1. Opens a project where LFO 1 moves a Filter's Cutoff, LFO 2 (a drawn shape) its Drive and an envelope its Resonance.
+#   2. Presses the button on LFO 1: a panel lists "Filter Cutoff" with its value in Hz, moving while the LFO runs.
+#   3. Closes it; opens it by keyboard and closes it with Escape.
+#   4. Does the same on the drawn LFO, on the envelope card (at rest, then with a note held) and in the enlarged curve window, then in four themes.
+motion: true
+record: true
+save_project: fro2747-sources
+skip_reopen_check: "the values exist only while the LFOs run, and the panel is not saved"
+steps:
+  - openProject: {path: "${FIXTURES}/fro2747-sources.agsproj"}
+  - wait: {settleMs: 800}
+  - screenshot: {id: window, name: rest}
+  - mark: {check: 1, name: card-shows-no-value}
+  # The button's own tip is up under a resting pointer; opening the panel takes it down.
+  - hover: {id: "card:LFO 1 > modReadoutShapeRowButton"}
+  - expect: {id: tooltipWindow, contains: {tipText: "Each knob it moves"}, within_ms: 3000}
+  - glide: {name: open, frames: 14, do: {click: {id: "card:LFO 1 > modReadoutShapeRowButton"}}}
+  - expect: {id: modReadoutPanel, contains: {rows: "Filter Cutoff="}, within_ms: 2000}
+  - expect: {id: modReadoutPanel, contains: {rows: "Hz"}}
+  - expect: {id: tooltipWindow, tipText: ""}
+  - remember: {id: modReadoutPanel, field: rows, as: first}
+  - expect: {id: modReadoutPanel, rows: {differsFrom: first}, within_ms: 4000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: value-1}
+  - mark: {check: 2, name: value-in-hertz}
+  - glide: {name: moving, frames: 20, do: {hover: {id: window, x: 520, y: 560}}}
+  - screenshot: {id: screen, name: value-2}
+  - glide: {name: close, frames: 14, do: {click: {id: "card:LFO 1 > modReadoutShapeRowButton"}}}
+  - expect: {id: modReadoutPanel, exists: false, within_ms: 2000}
+  - mark: {check: 3, name: closed-value-gone}
+  # By keyboard: Return on the focused button opens with the first row focused, Escape closes.
+  - key: {keys: return, target: "card:LFO 1 > modReadoutShapeRowButton"}
+  - expect: {id: modReadoutPanel, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: keyboard-open}
+  - mark: {check: 4, name: opened-by-keyboard}
+  - key: {keys: escape, target: modReadoutRow}
+  - expect: {id: modReadoutPanel, exists: false, within_ms: 2000}
+  - expect: {id: "card:LFO 1 > modReadoutShapeRowButton", hasFocus: true, within_ms: 2000}
+  - wait: {settleMs: 500}
+  - screenshot: {id: window, name: keyboard-closed}
+  - mark: {check: 5, name: escape-closed}
+  # The drawn LFO: the button ends its curve toolbar.
+  - click: {id: "card:LFO 2 > modReadoutButton"}
+  - expect: {id: modReadoutPanel, contains: {rows: "Filter Drive="}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: custom-lfo}
+  - mark: {check: 6, name: drawn-lfo-panel}
+  - click: {id: "card:LFO 2 > modReadoutButton"}
+  - expect: {id: modReadoutPanel, exists: false, within_ms: 2000}
+  # The envelope card, at rest: the resting value, dimmed.
+  - click: {id: "card:Amp Env > modReadoutButton"}
+  - expect: {id: modReadoutPanel, contains: {rows: "(resting)"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: envelope}
+  - mark: {check: 7, name: envelope-panel-resting}
+  # A held note: the value climbs with the envelope's 5 s attack, no longer marked resting.
+  - remember: {id: modReadoutPanel, field: rows, as: resting}
+  - audioPump: {run: true}
+  - audioPump: {note: 60, down: true}
+  - expect: {id: modReadoutPanel, rows: {differsFrom: resting}, within_ms: 2000}
+  - expect: {id: modReadoutPanel, contains: {rows: "Filter Resonance="}}
+  - remember: {id: modReadoutPanel, field: rows, as: held}
+  - wait: {settleMs: 300}
+  - screenshot: {id: screen, name: envelope-held-1}
+  - glide: {name: held, frames: 20, do: {hover: {id: window, x: 520, y: 560}}}
+  - expect: {id: modReadoutPanel, rows: {differsFrom: held}, within_ms: 3000}
+  - screenshot: {id: screen, name: envelope-held-2}
+  - mark: {check: 9, name: envelope-held-moving}
+  - audioPump: {note: 60, down: false}
+  - expect: {id: modReadoutPanel, contains: {rows: "(resting)"}, within_ms: 4000}
+  - click: {id: "card:Amp Env > modReadoutButton"}
+  - expect: {id: modReadoutPanel, exists: false, within_ms: 2000}
+  # The four themes.
+  - click: {id: "card:LFO 1 > modReadoutShapeRowButton"}
+  - expect: {id: modReadoutPanel, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: theme-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: theme-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: theme-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: theme-daylight}
+  - look: {theme: obsidian}
+  - click: {id: "card:LFO 1 > modReadoutShapeRowButton"}
+  - expect: {id: modReadoutPanel, exists: false, within_ms: 2000}
+  # The enlarged curve window: only that cable's knob.
+  - click: {id: toggleModMatrix}
+  - wait: {}
+  - click: {id: modCurve}
+  - wait: {}
+  - click: {id: "Enlarge curve editor"}
+  - expect: {id: modCurveWindow, showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - click: {id: "modCurveWindow > modReadoutButton"}
+  - expect: {id: modReadoutPanel, above: {rowCount: 0}, within_ms: 2000}
+  - expect: {id: modReadoutPanel, rowCount: 1}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: curve-window}
+  - mark: {check: 8, name: curve-window-one-knob}
+  - key: {keys: escape, target: modCurveWindow}
+  - expect: {id: modReadoutPanel, exists: false, within_ms: 2000}
+  - expect: {id: modCurveWindow, showing: true}

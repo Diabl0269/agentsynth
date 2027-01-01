@@ -7,6 +7,7 @@
 #include "Timeline/TimelineDoc/ClipVar.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/ModuleViews/StepGrid/StepGridPageStrip.h"
 #include <algorithm>
@@ -185,7 +186,7 @@ void DrumSequencerCardView::poll() {
     const auto playback = module_.getPlayback();
     patterns_.setState(shown_, playback.playing ? playback.pattern : -1, filledMask());
     if (playback.playing || playingStep_ >= 0)
-        frames_.start();
+        frames_->start();
 }
 
 //==============================================================================

@@ -35,6 +35,9 @@ namespace synth::ui {
 enum class VoiceGlyph { mono, poly, mixed };
 enum class SeverityGlyph { info, warning, error, question };
 
+/** "Show what this moves": a source dot with three lines fanning out of it. */
+void paintMovesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
+
 void paintShowOnCanvasGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
 
 void paintVoiceGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, VoiceGlyph voice,

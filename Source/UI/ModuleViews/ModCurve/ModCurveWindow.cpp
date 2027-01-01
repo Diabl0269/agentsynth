@@ -1,6 +1,7 @@
 #include "ModCurveWindow.h"
 
 #include "ModCurveChip.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPalette.h"
@@ -11,12 +12,14 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveGridNoteLength.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutTrigger.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
 
 namespace {
 constexpr int kWindowPad = 12;
+constexpr int kChipSide = kCardChipComponentSide;
 constexpr int kWindowRowH = 26;
 // The bottom row is as tall as its Snap chip needs (the 24 px chip plus its focus ring room); the other controls stay
 // kWindowRowH tall, centred in it. The hint sits 2 px above it (6 less the 4 px the centred controls stand in).
@@ -126,11 +129,30 @@ ModCurveWindowContent::ModCurveWindowContent(std::shared_ptr<ModCurveEditTarget>
     changeHandle_ = target_->watchChanges([this] { syncChips(); });
     restoreHandle_ = target_->watchRestore([this] { syncChips(); });
     syncChips();
+    if (auto* canvas = target_->editor(); canvas != nullptr && !target_->isMacroKnob()) {
+        readoutButton_ = std::make_unique<ModReadoutTrigger>(*canvas, "Show What This Cable Moves");
+        readoutButton_->query = [cable = target_->attenuverterId()] { return ModReadoutQuery{{}, cable}; };
+        readoutButton_->keepOpenAt = [this](juce::Point<int> point) {
+            return view_.editor().getScreenBounds().contains(point);
+        };
+        // Beside the window on either side, not over it: the panel's arrow starts at the window's edge.
+        readoutButton_->anchorArea = [this] {
+            const auto button = readoutButton_->getScreenBounds();
+            return button.withX(getScreenBounds().getX()).withWidth(getScreenBounds().getWidth());
+        };
+        readoutButton_->onAppShortcut = [this](const juce::KeyPress& key) {
+            return onAppShortcut && onAppShortcut(key);
+        };
+        addAndMakeVisible(*readoutButton_);
+        readoutButton_->syncAvailability();
+    }
     for (auto* fade : {&messageFade_, &swapFade_})
         fade->repaintArea = [this] { return hintArea(); };
     swapFade_.snapTo(true);
     setSize(580, 445); // 5 more than 440: the chip row below it grew by 9, its gap shrank by 4
 }
+
+ModCurveWindowContent::~ModCurveWindowContent() = default;
 
 void ModCurveWindowContent::refreshSnapTooltip() {
     snapButton_.setTooltip(
@@ -249,6 +271,10 @@ void ModCurveWindowContent::resized() {
     doneButton_.setBounds(bottom.removeFromRight(90));
     bottom.removeFromRight(8);
     resetButton_.setBounds(bottom.removeFromRight(90));
+    if (readoutButton_ != nullptr) {
+        bottom.removeFromRight(8);
+        readoutButton_->setBounds(bottom.removeFromRight(kChipSide)); // on the row's own line, so Tab reads it there
+    }
     // The two chips paint their 24 px in the middle of the whole bottom row.
     snapButton_.setBounds(
         bottom.removeFromLeft(snapButton_.getPreferredWidth()).withY(bottomRow.getY()).withHeight(kBottomRowH));
@@ -263,6 +289,10 @@ void ModCurveWindowContent::resized() {
 
 bool ModCurveWindowContent::keyPressed(const juce::KeyPress& key) {
     if (key == juce::KeyPress::escapeKey) {
+        if (readoutButton_ != nullptr && readoutButton_->isOpen()) {
+            readoutButton_->close(); // the panel first, the window on the next Escape
+            return true;
+        }
         close();
         return true;
     }

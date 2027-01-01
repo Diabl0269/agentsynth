@@ -149,6 +149,26 @@ void paintEnvelopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Co
                                                juce::PathStrokeType::rounded));
 }
 
+// A filled dot at the left, one straight line to the right edge and two curving out above and below.
+void paintMovesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    juce::Path lines;
+    lines.startNewSubPath(at(4.0f, 6.0f));
+    lines.lineTo(at(11.25f, 6.0f));
+    for (const float side : {-1.0f, 1.0f}) {
+        lines.startNewSubPath(at(3.25f, 6.0f + side * 1.25f));
+        lines.cubicTo(at(5.0f, 6.0f + side * 4.25f), at(7.0f, 6.0f + side * 4.25f), at(11.25f, 6.0f + side * 4.25f));
+    }
+    g.setColour(ink);
+    g.strokePath(lines, juce::PathStrokeType(kRingThickness * unit * strokeScale, juce::PathStrokeType::curved,
+                                             juce::PathStrokeType::rounded));
+    g.fillEllipse(juce::Rectangle<float>(3.5f * unit, 3.5f * unit).withCentre(at(2.25f, 6.0f)));
+}
+
 // Four bars of different heights standing on a baseline.
 void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
     const auto glyph = squareIn(area);

@@ -24,6 +24,7 @@
 #include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutCard.h"
 #include <array>
 #include <cmath>
 #include <limits>
@@ -209,6 +210,8 @@ void ModuleComponent::createEnvelopeCardControls() {
         cardBody_->setViewOpen(synth::CardView::Envelope, envelopeGraphToggle->getToggleState());
     };
     addAndMakeVisible(envelopeGraphToggle.get());
+    modReadout_ =
+        std::make_unique<synth::ui::ModReadoutCard>(*this, owner, nodeId, envelopeCurveEditor, /*hasToolbar*/ false);
 
     // Builds the curve's initial model (MS- or tempo-shaped) and time-label formatter, since the editor has
     // no model yet at this point.
@@ -228,6 +231,9 @@ void ModuleComponent::placeEnvelopeGraphToggle(int bodyTop, int contentX, int co
     envelopeGraphToggle->setBounds(
         juce::Rectangle<int>(contentX + contentW - kSize, bodyTop - kGapToGraph - kSize, kSize, kSize)
             .expanded(synth::ui::kCardChipRoom));
+    if (modReadout_ != nullptr) // beside it, and like it in place while the graph folds away
+        modReadout_->toolButton().setBounds(
+            envelopeGraphToggle->getBounds().translated(-synth::ui::ModReadoutCard::kSide, 0));
 }
 
 void ModuleComponent::wireEnvelopeGestureCallbacks() {

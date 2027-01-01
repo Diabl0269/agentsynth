@@ -100,6 +100,12 @@ public:
         }
     }
 
+    /** The sample pushed last, sign kept. */
+    float latest() const {
+        return buffer[(writePos.load(std::memory_order_acquire) + bufferSize - 1) % bufferSize].load(
+            std::memory_order_relaxed);
+    }
+
     /** The largest absolute sample in the ring, read in place (no copy, no allocation). */
     float peakAbs() const {
         float peak = 0.0f;

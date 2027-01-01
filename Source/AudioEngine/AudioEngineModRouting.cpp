@@ -11,6 +11,13 @@
 #include <set>
 #include <utility>
 
+namespace {
+// A direct modulator's reading, taken from its visual ring in place (no copy).
+float readVisualPeak(const VisualBuffer* vb) { return vb != nullptr ? vb->peakAbs() : 0.0f; }
+// The ring sits at the sample as it is now, sign and all, like an attenuverter's; the peak only lights the cable.
+float readVisualNow(const VisualBuffer* vb) { return vb != nullptr ? vb->latest() : 0.0f; }
+} // namespace
+
 // The cables are taken once (synth::ConnectionIndex): a scan of getConnections() per attenuverter made every caller --
 // the canvas tick, the timeline's modulator rows, each edit's track-ownership pass -- O(routings x cables log cables).
 std::vector<AudioEngine::ModulationRouting> AudioEngine::getModulationRoutings() const {
@@ -60,8 +67,6 @@ std::vector<AudioEngine::ModulationRouting> AudioEngine::getModulationRoutings()
     }
 
     // --- Pass 2: DirectCV / PolyBus routings ---
-    // Helper: read a peak value from a VisualBuffer (in place, no copy)
-    auto readVisualPeak = [](VisualBuffer* vb) -> float { return vb != nullptr ? vb->peakAbs() : 0.0f; };
 
     // Collect candidate direct edges: connections where neither endpoint is an AttenuverterModule
     // and the destination channel maps to role == ModCV on the dest module.
@@ -177,7 +182,7 @@ std::vector<AudioEngine::ModulationRouting> AudioEngine::getModulationRoutings()
                         r.role = dstPort.role; // Pitch, Gate, or ModCV depending on dest fan type
                         float peak = readVisualPeak(srcModule->getVisualBuffer());
                         r.modSignalPeak = peak;
-                        r.modSignalValue = peak;
+                        r.modSignalValue = readVisualNow(srcModule->getVisualBuffer());
                         routings.push_back(r);
                         for (int i = 0; i < N; ++i)
                             consumed.insert({Hs + i * srcStride, Hd + i});
@@ -210,7 +215,7 @@ std::vector<AudioEngine::ModulationRouting> AudioEngine::getModulationRoutings()
             r.role = dstPort.role; // Pitch, Gate, or ModCV depending on dest port type
             float peak = readVisualPeak(srcModule->getVisualBuffer());
             r.modSignalPeak = peak;
-            r.modSignalValue = peak;
+            r.modSignalValue = readVisualNow(srcModule->getVisualBuffer());
             routings.push_back(r);
         }
     }
@@ -317,8 +322,9 @@ AudioEngine::getModulationDisplayInfo(const std::vector<ModulationRouting>& allR
     return result;
 }
 
-// The values a ring draws, from the same atomics getModulationRoutings reads: an attenuverter's last reading, or the
-// peak of a direct modulator's visual ring. Structure (amount, polarity, which routings exist) is the 30 Hz rebuild's.
+// The values a ring draws, from the same atomics getModulationRoutings reads: an attenuverter's last reading, or a
+// direct modulator's latest sample (and peak) from its visual ring. Structure (amount, polarity, which routings exist)
+// is the 30 Hz rebuild's.
 void AudioEngine::refreshModulationDisplayValues(std::vector<ModulationDisplayInfo>& infos) const {
     for (auto& info : infos) {
         if (info.attenuverterNodeID.uid != 0) {
@@ -332,8 +338,10 @@ void AudioEngine::refreshModulationDisplayValues(std::vector<ModulationDisplayIn
         }
         auto* node = mainProcessorGraph.getNodeForId(info.sourceNodeID);
         auto* source = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
-        if (const auto* buffer = source != nullptr ? source->getVisualBuffer() : nullptr)
-            info.modSignalValue = info.modSignalPeak = buffer->peakAbs();
+        if (const auto* buffer = source != nullptr ? source->getVisualBuffer() : nullptr) {
+            info.modSignalValue = buffer->latest();
+            info.modSignalPeak = buffer->peakAbs();
+        }
     }
 }
 

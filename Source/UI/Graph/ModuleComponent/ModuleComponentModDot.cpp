@@ -24,6 +24,7 @@
 #include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/MidiRemote/NodeParamMenu.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutCard.h"
 #include <algorithm>
 #include <set>
 
@@ -95,6 +96,8 @@ synth::ui::ModDotButton* ModuleComponent::getModDotButton(int destChannel) const
 // they showed, without reading their targets (an EQ allocates a name per band parameter). The targets are read
 // through the open JackLayoutPass when there is one, so each knob's anchor lookup does not read them again.
 void ModuleComponent::syncModDotButtons() {
+    if (modReadout_ != nullptr) // the same moments: the cables changed, or the card was laid out
+        modReadout_->syncAvailability();
     auto* mb = dynamic_cast<ModuleBase*>(module);
     if (mb == nullptr)
         return;

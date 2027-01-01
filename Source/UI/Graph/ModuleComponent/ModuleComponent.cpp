@@ -54,6 +54,7 @@
 #include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutCard.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
@@ -418,6 +419,7 @@ void ModuleComponent::detachFromProcessor() {
     scopeComponent.reset();
     scopeToggle.reset();
     // After the morph card, which edits through it.
+    modReadout_.reset(); // it listens for Esc on the curve
     lfoCurveEditor.reset();
     lfoGridCombo.reset();
     lfoShapesButton.reset();
@@ -443,6 +445,7 @@ void ModuleComponent::detachFromProcessor() {
     envelopeCurveEditor = nullptr;
     envelopeHands_.clear();
     envelopeGraphToggle.reset();
+    modReadout_.reset(); // after the curves it listens on are let go
     if (cardBody_ != nullptr)
         cardBody_->releaseViews(processorAlive);
 

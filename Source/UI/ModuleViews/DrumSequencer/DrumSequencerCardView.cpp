@@ -8,6 +8,7 @@
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/ModuleViews/StepGrid/StepGridPageStrip.h"
 #include "UI/ModuleViews/StepGrid/StepGridTools.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -43,7 +44,7 @@ DrumSequencerCardView::DrumSequencerCardView(DrumSequencerModule& module)
     , grid_(std::make_unique<DrumMachineComponent>())
     , pages_(std::make_unique<StepGridPageStrip>())
     , marks_(*this)
-    , frames_(*this) {
+    , frames_(std::make_unique<MotionFramePump>(*this)) {
     setTitle("Drum pattern card");
     addAndMakeVisible(*grid_);
     setupTools();
@@ -137,7 +138,7 @@ void DrumSequencerCardView::setupHost() {
     host_.hitShare = [this](int pitch, int step) { return marks_.hitShare(pitch, step); };
     host_.addedHits = [this]() -> const std::vector<DrumPatternHost::AddedHit>& { return marks_.addedHits(); };
     marks_.repaintCell = [this](DrumPassMarks::Cell cell) { grid_->repaintStep(cell.first, cell.second); };
-    frames_.onFrame = [this] { return followFrame(); };
+    frames_->onFrame = [this] { return followFrame(); };
     grid_->setPatternHost(&host_);
     grid_->kitRowsProvider = [this](KitRows& rows) { return hooks_.kitRows && hooks_.kitRows(rows); };
     grid_->onToggleShowAllKitPads = [this] {

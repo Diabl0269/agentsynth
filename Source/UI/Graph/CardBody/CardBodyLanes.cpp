@@ -714,11 +714,12 @@ int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor*, int s
         }
         if (selector) {
             const auto& item = plan.items[(size_t)row.selector];
-            const int width = g.contentW - (row.right.empty() ? 0 : row.rightWidth + kFooterGap);
+            const int x = g.contentX + g.modeSelectorLead;
+            const int width = g.contentW - g.modeSelectorLead - (row.right.empty() ? 0 : row.rightWidth + kFooterGap);
             if (item.label != nullptr)
-                item.label->setBounds(g.contentX, y, width, kCaptionBoxHeight);
+                item.label->setBounds(x, y, width, kCaptionBoxHeight);
             if (item.widget != nullptr)
-                item.widget->setBounds(g.contentX, widgetY, width, kRowHeight);
+                item.widget->setBounds(x, widgetY, width, kRowHeight);
         }
     }
     return widgetY + kRowHeight;

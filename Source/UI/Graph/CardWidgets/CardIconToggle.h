@@ -14,7 +14,7 @@ namespace synth::ui {
  * size focused or not. */
 class CardIconToggle : public juce::ToggleButton {
 public:
-    enum class Glyph { response, spectrum, detach, scope, edit, envelope, fold, snapshots };
+    enum class Glyph { response, spectrum, detach, scope, edit, envelope, fold, snapshots, moves };
     static constexpr int kSize = 18; ///< The chip's side, in card pixels (kCardChipSide).
 
     /** `name` is the action ("Show Response"), `explanation` the tooltip's words after it. */

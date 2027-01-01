@@ -7,7 +7,6 @@
 #include "UI/DrumMachine/DrumPatternHost.h"
 #include "UI/Graph/CardBody/CardBodyViews.h"
 #include "UI/Layout/FadeAmount.h"
-#include "UI/Layout/MotionFramePump.h"
 #include "UI/ModuleViews/DrumSequencer/DrumPassMarks.h"
 #include "UI/ModuleViews/DrumSequencer/DrumPatternRow.h"
 #include <cstdint>
@@ -23,6 +22,7 @@ namespace synth::ui {
 class CardStepper;
 class DrumMachineComponent;
 class StepGridPageStrip;
+class MotionFramePump;
 
 /** What the card gives the view. Every hook is optional: without them the grid still edits the module. */
 struct DrumSequencerCardHooks {
@@ -173,7 +173,7 @@ private:
         bool operator==(const MarksKey&) const = default;
     };
     MarksKey marksKey_;
-    MotionFramePump frames_;
+    std::unique_ptr<MotionFramePump> frames_;
     bool followsPages_ = true;
     int playingStep_ = -1;
     bool stepsHeld_ = false; // the Steps field is being dragged

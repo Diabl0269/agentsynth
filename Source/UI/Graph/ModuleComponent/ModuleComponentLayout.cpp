@@ -16,6 +16,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
+#include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
@@ -31,6 +32,7 @@
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutCard.h"
 
 using namespace detail;
 
@@ -376,8 +378,23 @@ int ModuleComponent::layoutBodyControls(int y, int width, bool apply) {
     auto g = BodyGeometry::forCardWidth(width, getType(module) == ModuleType::MacroControl ? kMacroJackGutter : 0);
     if (apply)
         g.freeArea = freePlaceArea();
-    if (cardBody_ != nullptr)
-        return cardBody_->layout(y, g, apply);
+    // The LFO's Shape row button takes its room in step with the custom curve's fade: none while the toolbar shows.
+    const bool shapeRowButton = modReadout_ != nullptr && modReadout_->shapeRowButton() != nullptr;
+    constexpr int kLead = synth::ui::kCardChipSide + synth::ui::kCardChipRoom;
+    if (shapeRowButton)
+        g.modeSelectorLead = kLead - blockHeight(lfoFade_, kLead);
+    if (cardBody_ != nullptr) {
+        const int bottom = cardBody_->layout(y, g, apply);
+        const auto band = synth::cardBodyModeRowBand(*cardBody_);
+        if (apply && shapeRowButton && band.has_value()) {
+            auto& button = *modReadout_->shapeRowButton();
+            button.setBounds(g.contentX - synth::ui::kCardChipRoom,
+                             band->getEnd() - kRowHeight / 2 - synth::ui::ModReadoutCard::kSide / 2,
+                             synth::ui::ModReadoutCard::kSide, synth::ui::ModReadoutCard::kSide);
+            modReadout_->setShapeRowAlpha((float)g.modeSelectorLead / (float)kLead);
+        }
+        return bottom;
+    }
 
     std::vector<CaptionedWidget> combos, knobs;
     for (int i = 0; i < comboBoxes.size(); ++i)

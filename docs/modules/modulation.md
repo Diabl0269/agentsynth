@@ -224,7 +224,7 @@ struct ModulationRouting {
     bool   isBypassed;
     bool   hasSource;
     bool   hasDest;
-    float  modSignalValue;      // last mid-block sample (UI display)
+    float  modSignalValue;      // signed: mid-block (attenuverter) or latest (direct) sample (UI display)
     float  modSignalPeak;       // peak over last block (UI display)
     PortRole role;
 };
@@ -632,6 +632,11 @@ on releases in its own space), so it can never also read it as a click on a jack
 
 A click on a knob's mod dot (or Return on the knob) opens a small panel beside it: its sources with their amounts, Add
 source, Pick on canvas, Remove and Show in timeline. How it looks and works: [mod-dot-menu.md](mod-dot-menu.md).
+
+### Reading what a source moves
+
+The card of an LFO or an envelope, and the enlarged curve window, list the knobs their cables drive with each knob's
+value now ([visualizers](../layout/visualizers.md#what-a-source-moves)).
 
 ## Drag-to-knob modulation
 
