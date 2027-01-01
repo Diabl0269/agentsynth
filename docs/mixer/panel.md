@@ -685,7 +685,7 @@ rows (clamped, an accent outline, and the screen reader's cursor moves with it),
 the cursor's channel (not Master), **Alt+Up / Alt+Down** move it to the previous or next group (the
 keyboard twin of dragging it across one heading), and **Esc** or **Right** hands focus back to the mixer (to the strip it came from). Tab stays the region cycle: the pane is not a region of its own. Keys the list
 does not use (M/S/R, the section toggles) fall through to the mixer panel, so they still act on the
-focused column. Closing the pane with Cmd+Shift+B while it has focus returns focus to the mixer.
+focused column. Closing the pane with Cmd+Shift+B while it has focus returns focus to the mixer, on the strip it came from. The key works the same in every placement ([which pane it acts on](../layout/side-pane.md#the-shortcut)).
 
 ## Shared sections
 

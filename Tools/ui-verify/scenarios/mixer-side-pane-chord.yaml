@@ -1,0 +1,68 @@
+# Gap: Cmd+Shift+B toggled only the bottom panel's active tab, so with the Mixer anywhere else (main area, own
+# panel, own window) the press moved nothing and only lit the focus ring on the strip. The pane of the view holding
+# the keys is the one that must open and close, and closing it puts the keys back on the same strip.
+# This file: the Mixer as a bottom tab, the panel closed, the Mixer in the main area, then the Timeline.
+motion: true
+record: true
+save_project: mixer-side-pane-chord
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - click: {id: mixerPanel, x: 294, y: 38}   # empty space in the strip's header
+  - wait: {}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: false, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "", focusedColumn: "Oscillator 1", within_ms: 2000}
+  - mark: {check: 1, name: tab-closed}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: true, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "Oscillator 1", focusedColumn: "", within_ms: 2000}
+  - mark: {check: 1, name: tab-open}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: false, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "", focusedColumn: "Oscillator 1", within_ms: 2000}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: true, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "Oscillator 1", focusedColumn: "", within_ms: 2000}
+  - mark: {check: 1, name: panel-closed-opens}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: false, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "", focusedColumn: "Oscillator 1", within_ms: 2000}
+  - key: {keys: cmd+alt+2}   # the Mixer swaps into the main area
+  - wait: {}
+  - click: {id: mixerPanel, x: 294, y: 38}   # empty space in the strip's header
+  - wait: {}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: true, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "Oscillator 1", focusedColumn: "", within_ms: 2000}
+  - mark: {check: 1, name: main-open}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: false, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "", focusedColumn: "Oscillator 1", within_ms: 2000}
+  - mark: {check: 1, name: main-closed}
+  - click: {id: Timeline}
+  - wait: {}
+  - click: {id: timelinePanel, instant: "a press gives the timeline the keys at once, set-up for the key press"}
+  - wait: {}
+  - expect: {id: timelineRoutingPane, showing: false}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: timelineRoutingPane, showing: true, within_ms: 2000}
+  - mark: {check: 1, name: timeline-open}
