@@ -7,9 +7,10 @@
 
 // Take comping (docs/timeline/take-comping.md). An audio track has take lanes, rows of ordinary clips that are heard
 // only when picked. The COMP is the track's own clips: picking a stretch of a lane cuts those bars out of the track and
-// puts the lane's audio there, overlapping a little at every seam so the clip crossfade (`synth::crossfadedFades`)
-// joins them without a click. Nothing else records what was picked, so the lit parts of a lane are read back from the
-// track's clips and can never disagree with the sound.
+// puts the lane's audio there, the later clip starting a little early at every seam so the clip crossfade
+// (`synth::crossfadedFades`) joins them without a click. The lit parts of a lane are read back from the track's clips,
+// so they can never disagree with the sound; `Clip::pickedLane` only says which of two lanes with the same sound it
+// was.
 namespace synth {
 
 class TempoMapData; // Source/Transport/TempoMap.h
@@ -20,7 +21,7 @@ struct TakeTime {
     const TempoMapData* map = nullptr;
 };
 
-/** The crossfade between two comp stretches, in beats, split across the seam. */
+/** The crossfade between two comp stretches, in beats; it ends at the seam. */
 inline constexpr double kCompCrossfadeBeats = 1.0 / 64.0;
 
 struct LitSpan {
@@ -29,12 +30,18 @@ struct LitSpan {
     bool operator==(const LitSpan&) const = default;
 };
 
-/** Makes `played` (a track's clips) play the audio `lane` has in [fromBeat, toBeat); where the lane is empty nothing
- *  changes. Other clips keep their moves, gains and fades outside that stretch. True when something changed. */
-bool compInto(std::vector<Clip>& played, const std::vector<Clip>& lane, double fromBeat, double toBeat,
-              const TakeTime& time, const std::function<ClipId()>& freshId);
+/** Makes `played` (a track's clips) play the audio `lane`, the clips of `laneId`, has in [fromBeat, toBeat); where the
+ *  lane is empty nothing changes. Other clips keep their moves, gains and fades outside that stretch. True when
+ * something changed. */
+bool compInto(std::vector<Clip>& played, const std::vector<Clip>& lane, TakeLaneId laneId, double fromBeat,
+              double toBeat, const TakeTime& time, const std::function<ClipId()>& freshId);
 
-/** The stretches of `clip`, a clip of `lane`, that the track plays now. */
+/** Gives every clip of `played` whose picked lane is unset, gone or no longer holds its sound the lane litSpansOf
+ * lights for it, so a comp from before lanes were remembered is edited as it looks. */
+void settlePickedLanes(const Track& track, std::vector<Clip>& played, const TakeTime& time);
+
+/** The stretches of `clip`, a clip of `lane`, that the track plays now. Of lanes holding the same sound one is lit: the
+ *  one it was picked from, else the first. */
 std::vector<LitSpan> litSpansOf(const Track& track, const TakeLane& lane, const Clip& clip, const TakeTime& time);
 
 /** True when a lane of the track holds the clip's file in the same bars (it needs no tempo, so a tempo change made

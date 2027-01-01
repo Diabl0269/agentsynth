@@ -3,6 +3,7 @@
 // "takeLanes": [{"id","name","clips"}] with the clips in the tracks' own dialect, plus "soloLane" (a lane's id) while
 // one plays alone. The earlier form, "takeSets", listed whole passes and the stretches of the comp; it loads as lanes,
 // pass i of every set on lane i. The comp needs nothing: its clips were always saved as the track's own.
+#include "Timeline/TakeComp.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 #include "TimelineVarReaders.h"
@@ -129,7 +130,30 @@ bool readTakeLanes(const juce::DynamicObject& trackObj, Track& track, std::set<s
                        [&](const TakeLane& lane) { return lane.id == track.soloLane; });
 }
 
-void settleTakeLaneIds(std::vector<Track>& tracks, std::int64_t& nextLaneId, std::int64_t& nextClipId) {
+namespace {
+// Comps were once saved with a seam's crossfade straddling the cut; the earlier clip is trimmed back to it. Both clips
+// have to be takes nobody has picked since (a pick stores its lane), overlapping by exactly the old seam, so a
+// crossfade the user made by hand is left alone.
+void endOldCompSeamsAtTheCut(std::vector<Track>& tracks) {
+    constexpr double kEps = 1e-9;
+    for (auto& track : tracks) {
+        if (track.takeLanes.empty())
+            continue;
+        for (size_t i = 0; i + 1 < track.clips.size(); ++i) {
+            auto& out = track.clips[i];
+            const auto& in = track.clips[i + 1];
+            const double overlap = out.startBeat + out.lengthBeats - in.startBeat;
+            if (out.pickedLane.isValid() || in.pickedLane.isValid() || std::abs(overlap - kCompCrossfadeBeats) > kEps ||
+                out.lengthBeats <= kCompCrossfadeBeats || !comesFromTakeLane(track, out) ||
+                !comesFromTakeLane(track, in))
+                continue;
+            out.lengthBeats -= kCompCrossfadeBeats / 2.0;
+        }
+    }
+}
+} // namespace
+
+void settleTakeLanes(std::vector<Track>& tracks, std::int64_t& nextLaneId, std::int64_t& nextClipId) {
     for (const auto& track : tracks)
         for (const auto& lane : track.takeLanes) {
             nextLaneId = std::max(nextLaneId, lane.id.value + 1);
@@ -149,6 +173,17 @@ void settleTakeLaneIds(std::vector<Track>& tracks, std::int64_t& nextLaneId, std
             std::stable_sort(lane.clips.begin(), lane.clips.end(), clipLess);
         }
     }
+    endOldCompSeamsAtTheCut(tracks);
+}
+
+void writeClipPickedLane(juce::DynamicObject& clipObj, const Clip& clip) {
+    if (clip.pickedLane.isValid())
+        clipObj.setProperty("pickedLane", static_cast<juce::int64>(clip.pickedLane.value));
+}
+
+bool readClipPickedLane(const juce::DynamicObject& clipObj, Clip& clip) {
+    const auto v = clipObj.getProperty("pickedLane");
+    return v.isVoid() || readId(v, clip.pickedLane.value);
 }
 
 } // namespace synth::detail

@@ -55,8 +55,23 @@ const char* waveformSourceName(WaveformSource source) {
     return "none";
 }
 
+// "Take 1:0.0-2.0,4.0-8.0;Take 2:": the lit stretches of every take lane, in song beats.
+juce::String litTakesText(const synth::TimelineDoc& doc, const synth::TakeTime& time) {
+    juce::StringArray lanes;
+    for (const auto& track : doc.getTracks())
+        for (const auto& lane : track.takeLanes) {
+            juce::StringArray lit;
+            for (const auto& clip : lane.clips)
+                for (const auto& span : synth::litSpansOf(track, lane, clip, time))
+                    lit.add(juce::String(span.startBeat, 1) + "-" + juce::String(span.endBeat, 1));
+            lanes.add(lane.name + ":" + lit.joinIntoString(","));
+        }
+    return lanes.joinIntoString(";");
+}
+
 } // namespace
 
+// `litTakes`: litTakesText.
 // `clipAudio`, "Clip 1:Audio/a.wav,0.000,4.000,Audio/orig.wav@0.000*1.500;...": every audio clip's asset, source start
 // in seconds, length in beats and stretch origin ("-" when none), so a scenario can tell which file a clip plays.
 // `clipWaveform`, "Clip 1:columns;Clip 2:summary": what each audio clip's waveform is drawn as (none, summary,
@@ -112,6 +127,7 @@ void TimelineClipLaneArea::addTestModeProbe() {
             }
         into.setProperty("clipLabels", labels.joinIntoString(";"));
         into.setProperty("clipPlayed", played.joinIntoString(";"));
+        into.setProperty("litTakes", doc_ != nullptr ? litTakesText(*doc_, {secondsPerBeat(), songTempo().map}) : "");
         // `clipStarts`, "Beat:0.000;Beat:4.000": where every clip starts, in beats; `mutedClips`: the muted ones by
         // name.
         juce::StringArray starts;

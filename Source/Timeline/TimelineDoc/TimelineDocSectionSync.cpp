@@ -55,7 +55,7 @@ bool sameClipContent(const Clip& a, const Clip& b) {
            a.humaniseStep == b.humaniseStep && a.mutedPitches == b.mutedPitches && a.soloPitches == b.soloPitches &&
            a.scale == b.scale && a.scaleVisible == b.scaleVisible && a.noteRange == b.noteRange &&
            a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm && a.pitchSemitones == b.pitchSemitones &&
-           a.ccLanes == b.ccLanes && melody::sameTake(a.humTake, b.humTake);
+           a.pickedLane == b.pickedLane && a.ccLanes == b.ccLanes && melody::sameTake(a.humTake, b.humTake);
 }
 
 bool samePlacementContent(const PlacementContent& a, const PlacementContent& b) {

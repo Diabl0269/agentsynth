@@ -461,6 +461,7 @@ public:
     bool setClipFades(ClipId id, double fadeInBeats, double fadeOutBeats);
     // Fade curves, each -1..1 (synth::isValidFadeCurve); rejects anything else. The fade lengths are untouched.
     bool setClipFadeCurves(ClipId id, double fadeInCurve, double fadeOutCurve);
+    bool setClipPickedLane(ClipId id, TakeLaneId lane); // Clip::pickedLane; refused for a clip on a take lane
     // A drag's live values for one clip, played in place of the stored ones (ClipMixPreview.h); nullopt ends it. Not
     // a mutation: no revision bump, no Listener call, never saved or undone. Calls onMixPreviewChanged when it changes.
     void setClipMixPreview(const std::optional<ClipMixPreview>& preview);
@@ -887,8 +888,8 @@ private:
     std::vector<Clip>* editableRow(ClipRow row);                       // null for no such row and for a frozen track
     TakeLane* findTakeLane(TakeLaneId id, Track** ownerOut = nullptr); // likewise
     bool replacePlayedClips(Track& track, const std::vector<Clip>& kept, std::vector<Clip> played,
-                            const std::vector<Clip>& takes, double fromBeat, double toBeat, double secondsPerBeat,
-                            const TempoMapData* map);
+                            const std::vector<Clip>& takes, TakeLaneId lane, double fromBeat, double toBeat,
+                            double secondsPerBeat, const TempoMapData* map);
     std::vector<ClipRow> allRows() const; // every track and every take lane
     MidiNote* findNote(NoteId id, Clip** ownerOut = nullptr);
     AutomationLane* findLane(LaneId id, Track** ownerOut = nullptr);

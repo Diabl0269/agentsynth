@@ -100,6 +100,7 @@ bool TimelineDoc::moveClipToTrack(ClipId id, ClipRow destRow, double newStartBea
     if (static_cast<int>(dest->size()) >= kMaxClipsPerTrack)
         return false;
 
+    const auto sourceRow = getRowForClip(id);
     return applyMutation([&] {
         // Same lift-and-re-insert as moveClip, just landing in a different row's vector. `dest`
         // is another vector, which erasing from `owner` cannot invalidate, and notes ride
@@ -107,6 +108,9 @@ bool TimelineDoc::moveClipToTrack(ClipId id, ClipRow destRow, double newStartBea
         const auto index = clip - owner->data();
         Clip moved = std::move(*clip);
         moved.startBeat = newStartBeat;
+        // A take dragged onto a track remembers its lane; a clip on a lane has none of its own to remember.
+        if (sourceRow.isLane() || destRow.isLane())
+            moved.pickedLane = destRow.isLane() ? TakeLaneId{} : sourceRow.lane;
         owner->erase(owner->begin() + index);
         const auto pos = std::lower_bound(dest->begin(), dest->end(), moved, clipLess);
         dest->insert(pos, std::move(moved));
@@ -502,6 +506,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, c
         right.sourceStartSeconds = clip->sourceStartSeconds;
         right.sourceBpm = clip->sourceBpm;
         right.pitchSemitones = clip->pitchSemitones;
+        right.pickedLane = clip->pickedLane;
         // A warped clip knows its own beat length, so it advances even without a song tempo.
         if (clip->assetRef.isNotEmpty() && (song != nullptr || clip->sourceBpm > 0.0))
             right.sourceStartSeconds +=
@@ -626,6 +631,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.sourceStartSeconds = clip->sourceStartSeconds;
         dup.sourceBpm = clip->sourceBpm;
         dup.pitchSemitones = clip->pitchSemitones;
+        dup.pickedLane = clip->pickedLane;
         // Copied field by field rather than by struct assignment (the ids must not be), so `muted`
         // has to be listed here explicitly — a duplicate of a muted clip is muted.
         dup.muted = clip->muted;
