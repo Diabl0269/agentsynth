@@ -3,7 +3,7 @@
 // reason while the map has too few shapes for it to count. docs/layout/module-card-layout.md#default-layouts.
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 
 namespace synth {

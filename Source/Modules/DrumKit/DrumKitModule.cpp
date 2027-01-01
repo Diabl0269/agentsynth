@@ -45,7 +45,8 @@ juce::AudioParameterFloat* DrumKitModule::addFloat(const char* id, const char* n
 }
 
 DrumKitModule::DrumKitModule()
-    : ModuleBase("Drum Kit", kClipModBase + (int)kClipModTargets.size(), kNumChannels, StereoAudio::Declared)
+    : ModuleBase("Drum Kit", kClipModBase + (int)kClipModTargets.size(), kNumChannels,
+                 synth::WithSnapshots{.splitStereo = true})
     , clipControls_(new synth::DrumClipControls()) {
     // Tune is in semitones around the drum's own pitch; decay is the time the drum takes to fall 60 dB. These are the
     // group parameters: each one writes its value to its group's pads (see addGroupLink).
@@ -88,6 +89,7 @@ DrumKitModule::DrumKitModule()
                                  synth::fractionPercentAttributes());
     clipVariationParam_ =
         addFloat(kClipVariationId, "Clip Variation", 0.0f, 1.0f, 0.0f, synth::fractionPercentAttributes()); // last
+    addSnapshotParameters();
     mods_.bind(*this);
     clipMods_.bind(*this);
     modSlotKeys_.fill(-1);
@@ -106,6 +108,7 @@ DrumKitModule::~DrumKitModule() {
 }
 
 void DrumKitModule::prepareToPlay(double sampleRate, int /*samplesPerBlock*/) {
+    prepareSnapshots(sampleRate);
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
     smoothedLevel_.reset(sampleRate_, 0.01);
     smoothedLevel_.setCurrentAndTargetValue(levelParam->get());
@@ -166,13 +169,13 @@ void DrumKitModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
     // A pure source has no dry signal to pass through, so bypass and mute both clear. They stay two
     // branches, and either one cuts every drum that is still ringing.
     if (isBypassed()) {
-        buffer.clear();
+        clearOutputs(buffer);
         stopAll();
         releaseKit();
         return;
     }
     if (isMuted()) {
-        buffer.clear();
+        clearOutputs(buffer);
         stopAll();
         releaseKit();
         return;
@@ -216,9 +219,6 @@ void DrumKitModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
     }
     renderTo(numSamples);
     advanceAuditionReleases(numSamples);
-    // The cables are spent: none leaves the module on a channel beyond the audio pair.
-    for (int ch = kNumChannels; ch < buffer.getNumChannels(); ++ch)
-        buffer.clear(ch, 0, numSamples);
 
     if (auto* vb = getVisualBuffer())
         vb->pushBlock(left, numSamples);

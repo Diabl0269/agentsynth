@@ -3,7 +3,7 @@
 #include "AudioEngine/ModulationRoutingTypes.h"
 #include "ModuleComponentModBand.h"
 #include "Modules/ModuleBase.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
 namespace synth::ui {

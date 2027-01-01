@@ -50,7 +50,7 @@ juce::AudioParameterFloat* PluckModule::addFloat(const char* id, const char* nam
 }
 
 PluckModule::PluckModule()
-    : ModuleBase("Pluck", (int)kModTargets.size(), kNumChannels, StereoAudio::Declared) {
+    : ModuleBase("Pluck", (int)kModTargets.size(), kNumChannels, synth::WithSnapshots{.splitStereo = true}) {
     tuneParam = addFloat("tune", "Tune", -24.0f, 24.0f, 0.0f, 1.0f, synth::semitonesAttributes());
     fineParam = addFloat("fine", "Fine", -100.0f, 100.0f, 0.0f, 1.0f, synth::centsAttributes());
     decayParam = addFloat("decay", "Decay", 0.1f, 20.0f, 3.0f, 0.4f, synth::secondsAttributes());
@@ -66,6 +66,7 @@ PluckModule::PluckModule()
     levelParam = addFloat("level", "Level", 0.0f, 1.0f, 0.8f);
     addMuteParameter();
     addPitchKey("tune", 48.0f); // the knob's -24..24 span
+    addSnapshotParameters();
     mods_.bind(*this);
     enableVisualBuffer(true);
 }
@@ -81,6 +82,7 @@ void PluckModule::setStateInformation(const void* data, int sizeInBytes) {
 }
 
 void PluckModule::prepareToPlay(double sampleRate, int /*samplesPerBlock*/) {
+    prepareSnapshots(sampleRate);
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
     for (auto& v : voices_)
         v.prepare(sampleRate_); // the only allocation: one delay line per voice, sized for the lowest pitch
@@ -183,12 +185,12 @@ void PluckModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     // A pure source has no dry signal to pass through, so bypass and mute both clear. They stay two
     // branches, and either one cuts every string that is still ringing.
     if (isBypassed()) {
-        buffer.clear();
+        clearOutputs(buffer);
         stopAll();
         return;
     }
     if (isMuted()) {
-        buffer.clear();
+        clearOutputs(buffer);
         stopAll();
         return;
     }
@@ -224,9 +226,6 @@ void PluckModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
     renderTo(numSamples);
-    // The cables are spent: none leaves the module on a channel beyond the audio pair.
-    for (int ch = kNumChannels; ch < buffer.getNumChannels(); ++ch)
-        buffer.clear(ch, 0, numSamples);
     if (activeVoiceCount() > 0)
         bodyTail_ = std::max(bodyTail_, static_cast<int>(sampleRate_));
 

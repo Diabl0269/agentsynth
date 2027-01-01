@@ -1,12 +1,14 @@
 // Snapshots on a hosted plugin's card: the button's states, the plugin's knobs following the ring, and the panel
 // through undo, copies, deletion and the plugin going to sleep.
 #include "HostedSnapshotsCardRig.h"
+#include "KeepOutMenuRig.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include <algorithm>
 
+using namespace keep_out_test;
 using namespace hosted_snapshot_test;
 using synth::ui::FadeVisibility;
 using synth::ui::SnapshotsPanel;
@@ -385,4 +387,22 @@ TEST(HostedSnapshotsPanel, TheLineGrowsInAndShrinksOut) {
     EXPECT_EQ(line.getHeight(), 0);
     FadeVisibility::setAnimateOffScreenForTest(false);
     synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+}
+
+// ---- "Keep out of snapshots" in the knobs' menus ----
+
+TEST(KeepOutMenu, APluginsKnobHasIt) {
+    hosted_snapshot_test::HostedCardRig rig(
+        hosted_snapshot_test::patch(false, hosted_snapshot_test::snapshotsJson(), 0.0f));
+    rig.playFor(60);
+    auto* cutoff = rig.plugin().getParameters()[0];
+    const float still = cutoff->getValue();
+    EXPECT_FALSE(pick(menuOf(rig.card(), rig.knob("cutoff"))));
+    EXPECT_EQ(rig.snapshots().keptOut(), juce::StringArray{"cutoff"});
+    findParameterByID(&rig.module(), "snapX")->setValueNotifyingHost(1.0f);
+    rig.playFor(80);
+    EXPECT_NEAR(cutoff->getValue(), still, 1e-3f);
+    EXPECT_TRUE(pick(menuOf(rig.card(), rig.knob("cutoff"))));
+    rig.playFor(80);
+    EXPECT_GT(cutoff->getValue(), still + 0.1f);
 }

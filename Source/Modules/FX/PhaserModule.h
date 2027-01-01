@@ -65,10 +65,7 @@ public:
         // both see a filled Right leg exactly as if the user had cabled it.
         applyLeftRightNormalling(buffer);
 
-        if (isBypassed()) {
-            // Pass dry audio through; clear CV channels so mod signals don't leak downstream
-            for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-                buffer.clear(ch, 0, buffer.getNumSamples());
+        if (isBypassed()) { // dry audio passes through untouched
             return;
         }
         if (isMuted()) {
@@ -128,10 +125,6 @@ public:
         phaser.process(context);
 
         applyOutputLevel(buffer, 2);
-
-        // Clear CV channels to prevent leaking to downstream modules
-        for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, numSamples);
 
         smoothedRate.skip(numSamples);
         smoothedDepth.skip(numSamples);

@@ -1,7 +1,7 @@
 // MacroFaceBodyHost.cpp -- the macro card answering for its face's card body.
 #include "MacroFaceBodyHost.h"
 #include "MacroCardComponent.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/PolarityMenuItem.h"

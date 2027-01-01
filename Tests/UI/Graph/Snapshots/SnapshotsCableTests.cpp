@@ -10,7 +10,6 @@
 using namespace snapshot_test;
 
 namespace {
-constexpr const char* kOutUuid = "b0510000-0000-0000-0000-000000000003";
 
 std::unique_ptr<synth::ui::ModMatrixPicker> dropOnButton(CardRig& rig) {
     std::unique_ptr<synth::ui::ModMatrixPicker> picker;

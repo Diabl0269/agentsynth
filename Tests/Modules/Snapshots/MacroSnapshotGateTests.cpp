@@ -3,6 +3,7 @@
 #include "../../FakeAudioIODevice.h"
 #include "../../TestWait.h"
 #include "MacroSnapshotTestRig.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include <bit>
 #include <cstdint>
 #include <map>

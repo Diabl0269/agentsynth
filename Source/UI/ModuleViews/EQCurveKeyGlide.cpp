@@ -64,9 +64,7 @@ bool EQCurveComponent::beginKeyHold(int keyCode, bool fine) {
     const auto bands = movableSelection();
     if (bands.empty() || dragBand >= 0)
         return false;
-    hold_->start.clear();
-    for (const int band : bands)
-        hold_->start.push_back({band, {lastBands[(size_t)band].freqHz, lastBands[(size_t)band].gainDb}});
+    hold_->start = placesToMove(bands);
     const float scale = fine ? kFineFactor : 1.0f;
     hold_->unitOctaves = kTapOctaves * scale;
     hold_->unitDb = kTapGainDb * scale;

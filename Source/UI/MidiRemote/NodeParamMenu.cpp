@@ -8,6 +8,7 @@
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/Snapshots/KeepOutMenuItem.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <functional>
 
@@ -103,9 +104,11 @@ void appendMidiBlock(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioProc
 
 } // namespace
 
-// The control's own "Ask Synthy about this" item follows the MIDI block, named after the card it sits on.
+// Keep out of snapshots comes first: it acts on the card itself, like Modulate and Automate above it. The control's own
+// "Ask Synthy about this" item follows the MIDI block, named after the card it sits on.
 void appendNodeMidiLearnItems(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioProcessorGraph::NodeID node,
                               const juce::String& paramId, const juce::String& displayName, StillThere stillThere) {
+    synth::ui::appendKeepOutItem(menu, editor, node, paramId, stillThere);
     appendMidiBlock(menu, editor, node, paramId, displayName, stillThere);
     if (!synth::ui::asksynthy::isWired() || paramId.isEmpty())
         return;

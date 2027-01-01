@@ -43,7 +43,8 @@ public:
     static constexpr int kCustomShapeIndex = 5;
 
     LFOModule()
-        : ModuleBase("LFO", kNumInputs, kNumOutputs) { // Rate/Level/Smooth/Phase/Fade In CV in, 1 Control Output
+        : ModuleBase("LFO", kNumInputs, kNumOutputs,
+                     synth::WithSnapshots{}) { // Rate/Level/Smooth/Phase/Fade In CV in, 1 Control Output
         // Enable visual buffer for scope display
         enableVisualBuffer(true);
 
@@ -104,9 +105,11 @@ public:
                                                        0.5f, synth::fractionPercentAttributes()));
         addParameter(morph3dParam = new juce::AudioParameterBool("morph3d", "3D", false));
         directions_.addTo(*this, synth::fractionPercentAttributes());
+        addSnapshotParameters();
     }
 
     void prepareToPlay(double sampleRate, int /*samplesPerBlock*/) override {
+        prepareSnapshots(sampleRate);
         currentSampleRate = sampleRate;
         shSmoother.reset(sampleRate, 0.05); // 50ms default ramp for smooth glide
         // Level scales the emitted CV directly, so an automated step steps every destination
@@ -127,14 +130,14 @@ public:
         // source has no dry audio path to pass through, so bypass clears here rather than
         // returning early — but it stays its own branch so the two cases can never be conflated.
         if (isBypassed()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
         }
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
@@ -311,8 +314,7 @@ public:
 
         // ch1-4 (Level/Glide/Phase/Fade In CV in) are silent pass-throughs on the way out, same as Sample &
         // Hold's ch1-6 — clearing them stops the raw CV values leaking downstream as output.
-        for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, buffer.getNumSamples());
+        clearOutputsFrom(1, buffer);
 
         // Once per block, not per sample -- the same convention ADSRModule's own
         // playheadProgress uses (ADSRModule.h) -- for the card's curve and the shapes window to
@@ -340,11 +342,14 @@ public:
     juce::String getInputPortLabel(int i) const override {
         const juce::String labels[] = {"Rate",    "Level",   "Smooth",  "Phase",   "Fade In", "Morph X",
                                        "Morph Y", "Morph Z", "Morph 4", "Morph 5", "Morph 6"};
+        if (const auto snap = snapInputLabel(i, kNumInputs))
+            return *snap;
         return (i >= 0 && i < kNumInputs) ? labels[i] : ModuleBase::getInputPortLabel(i);
     }
 
     // Only ch0 (CV out) is visible; ch1-6 are silent pass-throughs (see class comment).
     int getVisibleOutputPortCount() const override { return 1; }
+    int getVisibleInputPortCount() const override { return kNumInputs + snapJackCount(); }
 
     // Every raw input channel this module declares must be claimed here, or an unclaimed one
     // below getVisibleInputPortCount() becomes a phantom poly-group head
@@ -358,7 +363,7 @@ public:
             p.polyVoiceSpan = 1;
             return p;
         }
-        return ModuleBase::mapInputChannel(raw);
+        return snapInputPort(raw, kNumInputs).value_or(ModuleBase::mapInputChannel(raw));
     }
 
     LogicalPort mapOutputChannel(int raw) const override {
@@ -378,17 +383,17 @@ public:
     // jack to its knob; a jack name need not equal its knob name, so it would not match without it. The three Morph
     // targets are knob-only (no gutter row): a cable lands on the knob's ring, so the LFO card keeps its jack column.
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Rate", 0, "rateHz"},
-                {"Level", 1, "level"},
-                {"Smooth", 2, "glide"},
-                {"Phase", kPhaseChannel, "phase"},
-                {"Fade In", kFadeInChannel, "fadeIn"},
-                {"Morph X", kMorphXChannel, "morphX", true},
-                {"Morph Y", kMorphYChannel, "morphY", true},
-                {"Morph Z", kMorphZChannel, "morphZ", true},
-                {"Morph 4", kMorph4Channel, "morph4", true},
-                {"Morph 5", kMorph4Channel + 1, "morph5", true},
-                {"Morph 6", kMorph4Channel + 2, "morph6", true}};
+        return withSnapTargets({{"Rate", 0, "rateHz"},
+                                {"Level", 1, "level"},
+                                {"Smooth", 2, "glide"},
+                                {"Phase", kPhaseChannel, "phase"},
+                                {"Fade In", kFadeInChannel, "fadeIn"},
+                                {"Morph X", kMorphXChannel, "morphX", true},
+                                {"Morph Y", kMorphYChannel, "morphY", true},
+                                {"Morph Z", kMorphZChannel, "morphZ", true},
+                                {"Morph 4", kMorph4Channel, "morph4", true},
+                                {"Morph 5", kMorph4Channel + 1, "morph5", true},
+                                {"Morph 6", kMorph4Channel + 2, "morph6", true}});
     }
 
     // ---- Custom waveform (message thread only, except where noted) ------------

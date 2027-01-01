@@ -1,6 +1,7 @@
 // A hosted plugin inside a macro that has snapshots: the macro's map moves the plugin's own parameters.
 #include "../../Modules/Filter/AllocationCounter.h"
 #include "HostedMacroSnapshotRig.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include <set>
 
 using namespace hosted_snapshot_test;

@@ -34,8 +34,10 @@ class SampleHoldModule
     : public ModuleBase
     , public ThresholdMeterSource {
 public:
+    static constexpr int kNumInputs = 7;
+
     SampleHoldModule()
-        : ModuleBase("Sample & Hold", 7, 7) {
+        : ModuleBase("Sample & Hold", kNumInputs, kNumInputs, synth::WithSnapshots{}) {
         addParameter(sourceParam = new juce::AudioParameterChoice("source", "Source", {"Input", "Random"}, 1));
         // `holdMode`, not `mode`: LFOModule already declares a boolean `mode`, and the AI patch
         // schema constrains choice parameters globally by id. Reusing `mode` would publish an
@@ -61,10 +63,12 @@ public:
                          new juce::AudioParameterFloat("offset", "Offset", juce::NormalisableRange<float>(-1.0f, 1.0f),
                                                        0.0f, synth::fractionPercentAttributes()));
         addMuteParameter();
+        addSnapshotParameters();
         enableVisualBuffer(true);
     }
 
     void prepareToPlay(double sampleRate, int /*samplesPerBlock*/) override {
+        prepareSnapshots(sampleRate);
         currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
         // Start "past" the end of a cycle so the internal clock latches a value on the very
         // first sample instead of sitting at 0 until the first wrap.
@@ -97,8 +101,7 @@ public:
 
         if (isBypassed()) {
             // Dry pass-through on ch0; clear trigger + CV channels so they don't leak downstream.
-            for (int ch = 1; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
+            clearOutputsFrom(1, buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushBlock(buffer.getReadPointer(0), buffer.getNumSamples());
             resetMeters();
@@ -106,7 +109,7 @@ public:
         }
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             resetMeters();
@@ -217,8 +220,7 @@ public:
         }
 
         // Silence the trigger + CV channels so they don't leak downstream as output.
-        for (int ch = 1; ch < numChannels; ++ch)
-            buffer.clear(ch, 0, numSamples);
+        clearOutputsFrom(1, buffer);
 
         lastValue.store(out[numSamples - 1], std::memory_order_relaxed);
         triggerLevel.store(meterPeak, std::memory_order_relaxed);
@@ -235,20 +237,23 @@ public:
     float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
 
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Rate", 2, "rate"},
-                {"Slew", 3, "slew"},
-                {"Level", 4, "level"},
-                {"Offset", 5, "offset"},
-                {"Threshold", 6, "trigThreshold"}};
+        return withSnapTargets({{"Rate", 2, "rate"},
+                                {"Slew", 3, "slew"},
+                                {"Level", 4, "level"},
+                                {"Offset", 5, "offset"},
+                                {"Threshold", 6, "trigThreshold"}});
     }
 
     juce::String getInputPortLabel(int i) const override {
         const juce::String labels[] = {"Signal", "Trigger", "Rate", "Slew", "Level", "Offset", "Threshold"};
-        return (i >= 0 && i < 7) ? labels[i] : ModuleBase::getInputPortLabel(i);
+        if (const auto snap = snapInputLabel(i, kNumInputs))
+            return *snap;
+        return (i >= 0 && i < kNumInputs) ? labels[i] : ModuleBase::getInputPortLabel(i);
     }
 
     juce::String getOutputPortLabel(int) const override { return "CV"; }
 
+    int getVisibleInputPortCount() const override { return kNumInputs + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return 1; }
     // Pure audio/CV utility — processBlock never touches the MIDI buffer.
     bool acceptsMidi() const override { return false; }
@@ -258,7 +263,7 @@ public:
     ModuleType getModuleType() const override { return ModuleType::SampleHold; }
 
     LogicalPort mapInputChannel(int raw) const override {
-        if (raw >= 0 && raw < 7) {
+        if (raw >= 0 && raw < kNumInputs) {
             LogicalPort p;
             p.visibleJackIndex = raw;
             p.role = (raw == 0) ? PortRole::Audio : (raw == 1 ? PortRole::Gate : PortRole::ModCV);
@@ -266,7 +271,7 @@ public:
             p.polyVoiceSpan = 1;
             return p;
         }
-        return ModuleBase::mapInputChannel(raw);
+        return snapInputPort(raw, kNumInputs).value_or(ModuleBase::mapInputChannel(raw));
     }
 
     LogicalPort mapOutputChannel(int raw) const override {

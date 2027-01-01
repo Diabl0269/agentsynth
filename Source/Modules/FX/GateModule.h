@@ -23,8 +23,8 @@ public:
     static constexpr int kKeyBase = sidechainKeyBase(kNumCvInputs); // Key L = 7, Key R = 8
 
     GateModule()
-        : ModuleBase("Gate", 12,
-                     2) { // 2 audio + 5 CV (Threshold, Attack, Hold, Release, Range) + Key L/R + Level, Mix, Pan
+        : ModuleBase("Gate", 12, 2, synth::WithSnapshots{}) { // 2 audio + 5 CV (Threshold, Attack, Hold, Release,
+                                                              // Range) + Key L/R + Level, Mix, Pan
         addParameter(thresholdParam = new juce::AudioParameterFloat("threshold", "Threshold",
                                                                     juce::NormalisableRange<float>(-80.0f, 0.0f),
                                                                     -40.0f, synth::decibelsAttributes()));
@@ -51,9 +51,11 @@ public:
         addMuteParameter();
         addMixParameter(kMixCvChannel); // shared output stage: added after Mute so no existing index moves
         addPanParameter(kPanCvChannel);
+        addSnapshotParameters();
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         juce::ignoreUnused(samplesPerBlock);
         sampleRate_ = sampleRate;
 
@@ -78,13 +80,11 @@ public:
         applyLeftRightNormalling(buffer);
 
         if (isBypassed()) {
-            // Pass dry audio through; clear CV channels so mod signals don't leak downstream
-            for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-                buffer.clear(ch, 0, buffer.getNumSamples());
+            // Dry audio passes through untouched.
             return;
         }
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             return;
         }
 
@@ -174,13 +174,11 @@ public:
         smoothedRange.skip(numSamples);
 
         applyOutputLevel(buffer, 2);
-
-        // Clear CV and key channels (read above) to prevent leaking to downstream modules
-        for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, numSamples);
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, stereoKeyVisibleInputCount(kNumCvInputs) + 3))
+            return *snap;
         const juce::String cv[] = {"Threshold", "Attack", "Hold", "Release", "Range"};
         const juce::String appended[] = {"Level", "Mix", "Pan"};
         const int extra = i - stereoKeyVisibleInputCount(kNumCvInputs);
@@ -189,9 +187,13 @@ public:
         return stereoKeyInputLabel(i, kNumCvInputs, cv);
     }
     juce::String getOutputPortLabel(int i) const override { return stereoOutputLabel(i); }
-    int getVisibleInputPortCount() const override { return stereoKeyVisibleInputCount(kNumCvInputs) + 3; }
+    int getVisibleInputPortCount() const override {
+        return stereoKeyVisibleInputCount(kNumCvInputs) + 3 + snapJackCount();
+    }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
     LogicalPort mapInputChannel(int raw) const override {
+        if (const auto snap = snapInputPort(raw, stereoKeyVisibleInputCount(kNumCvInputs) + 3))
+            return *snap;
         if (raw < kLevelCvChannel)
             return mapStereoKeyInput(raw, kNumCvInputs);
         LogicalPort p;
@@ -209,14 +211,14 @@ public:
     // Level, Mix and Pan are appended last and reached through their knobs (paramId binds "Threshold" to the "Threshold
     // (dB)" knob, and so on). These are parameter CVs; the Key pair is not a modulation target.
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Threshold", 2, "threshold"},
-                {"Attack", 3, "attack"},
-                {"Hold", 4, "hold"},
-                {"Release", 5, "release"},
-                {"Range", 6, "range"},
-                {"Level", kLevelCvChannel, "outputLevel", true},
-                {"Mix", kMixCvChannel, "mix", true},
-                {"Pan", kPanCvChannel, "pan", true}};
+        return withSnapTargets({{"Threshold", 2, "threshold"},
+                                {"Attack", 3, "attack"},
+                                {"Hold", 4, "hold"},
+                                {"Release", 5, "release"},
+                                {"Range", 6, "range"},
+                                {"Level", kLevelCvChannel, "outputLevel", true},
+                                {"Mix", kMixCvChannel, "mix", true},
+                                {"Pan", kPanCvChannel, "pan", true}});
     }
     // Pure audio FX — processBlock never touches the MIDI buffer.
     bool acceptsMidi() const override { return false; }

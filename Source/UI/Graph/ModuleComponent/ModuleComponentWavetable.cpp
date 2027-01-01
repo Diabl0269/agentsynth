@@ -6,7 +6,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaField.h"
 #include "WavetableTable/WavetableTableBox.h"

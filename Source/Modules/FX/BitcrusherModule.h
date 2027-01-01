@@ -9,7 +9,8 @@ public:
     static constexpr int kPanCvChannel = 7;
 
     BitcrusherModule()
-        : ModuleBase("Bitcrusher", 8, 2) // 2 Audio + 6 CV (Rate, Depth, Mix, Dither, Level, Pan)
+        : ModuleBase("Bitcrusher", 8, 2,
+                     synth::WithSnapshots{}) // 2 Audio + 6 CV (Rate, Depth, Mix, Dither, Level, Pan)
     {
         addParameter(rateParam = new juce::AudioParameterFloat("rate", "Rate Reduction",
                                                                juce::NormalisableRange<float>(1.0f, 50.0f), 1.0f,
@@ -25,10 +26,12 @@ public:
         addOutputLevelParameter(1.0f, kLevelCvChannel);
         addMuteParameter();
         addPanParameter(kPanCvChannel); // shared output stage: this module keeps its own Mix
+        addSnapshotParameters();
         enableVisualBuffer(true);
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         currentSampleRate = (sampleRate > 0.0) ? sampleRate : 44100.0;
 
         dryBuffer.setSize(2, samplesPerBlock);
@@ -64,15 +67,13 @@ public:
             return;
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
         }
 
-        if (isBypassed()) {
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
+        if (isBypassed()) { // dry audio passes through untouched
             if (auto* vb = getVisualBuffer())
                 vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                              isDualIO() ? rightAudioLegChannel() : 0, buffer.getNumSamples());
@@ -80,8 +81,6 @@ public:
         }
 
         if (numChannels < 2 || dryBuffer.getNumSamples() < numSamples) {
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
             return;
         }
 
@@ -151,19 +150,20 @@ public:
             vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                          isDualIO() ? rightAudioLegChannel() : 0, numSamples);
         }
-
-        for (int ch = 2; ch < numChannels; ++ch)
-            buffer.clear(ch, 0, numSamples);
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, stereoVisibleInputCount(6)))
+            return *snap;
         const juce::String cv[] = {"Rate", "Depth", "Mix", "Dither", "Level", "Pan"};
         return stereoInputLabel(i, 6, cv);
     }
     juce::String getOutputPortLabel(int i) const override { return stereoOutputLabel(i); }
-    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(6); }
+    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(6) + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
-    LogicalPort mapInputChannel(int raw) const override { return mapStereoPairInput(raw, 6); }
+    LogicalPort mapInputChannel(int raw) const override {
+        return snapInputPort(raw, stereoVisibleInputCount(6)).value_or(mapStereoPairInput(raw, 6));
+    }
     // This module reads its audio input through mapStereoPairInput/mapStereoKeyInput
     // above -- a genuine stereo pair, eligible for render-time L->R normalling.
     bool hasStereoAudioInputPair() const override { return true; }
@@ -172,12 +172,12 @@ public:
     float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
 
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Rate", 2, "rate"},
-                {"Depth", 3, "depth"},
-                {"Mix", 4, "mix"},
-                {"Dither", 5, "dither"},
-                {"Level", kLevelCvChannel, "outputLevel", true},
-                {"Pan", kPanCvChannel, "pan", true}};
+        return withSnapTargets({{"Rate", 2, "rate"},
+                                {"Depth", 3, "depth"},
+                                {"Mix", 4, "mix"},
+                                {"Dither", 5, "dither"},
+                                {"Level", kLevelCvChannel, "outputLevel", true},
+                                {"Pan", kPanCvChannel, "pan", true}});
     }
 
     // Pure audio FX — processBlock never touches the MIDI buffer.

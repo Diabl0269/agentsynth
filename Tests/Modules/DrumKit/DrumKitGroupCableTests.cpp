@@ -106,8 +106,10 @@ TEST(DrumKitGroupCable, EveryGroupKnobIsATargetOnItsOwnChannelAfterLevel) {
     EXPECT_EQ(targets[1].channelIndex, 1);
     EXPECT_EQ(targets[groups - 1].paramId, "cowbellDecay");
     EXPECT_EQ(targets.back().paramId, DrumKitModule::kClipVariationId) << "the clip knobs come last";
-    EXPECT_EQ(kit.getTotalNumInputChannels(), DrumKitModule::kClipModBase + (int)DrumKitModule::kClipModTargets.size());
-    EXPECT_EQ(kit.getInputPortLabel(DrumKitModule::kPadModSlotBase), "") << "the pad slots are not labelled yet";
+    EXPECT_EQ(kit.getTotalNumInputChannels(),
+              DrumKitModule::kClipModBase + (int)DrumKitModule::kClipModTargets.size() + synth::kSnapJacks);
+    EXPECT_EQ(kit.getInputPortLabel(kit.mapInputChannel(DrumKitModule::kPadModSlotBase).visibleJackIndex), "")
+        << "the pad slots are not labelled yet";
     for (const auto& t : targets) {
         SCOPED_TRACE(t.paramId.toStdString());
         EXPECT_TRUE(t.knobOnly);

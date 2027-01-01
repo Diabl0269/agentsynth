@@ -21,7 +21,7 @@ constexpr std::array<float, 3> kBaseReleaseMs{60.0f, 30.0f, 20.0f};
 } // namespace
 
 MultibandCompressorModule::MultibandCompressorModule()
-    : ModuleBase("Multiband Compressor", kNumInputChannels, 2) {
+    : ModuleBase("Multiband Compressor", kNumInputChannels, 2, synth::WithSnapshots{}) {
     // Depth blends the whole band processing (both directions and the band gains) in from none to all of it.
     addParameter(depthParam = synth::newFractionParameter("depth", "Depth", 1.0f));
     juce::NormalisableRange<float> timeRange(0.1f, 10.0f);
@@ -48,9 +48,12 @@ MultibandCompressorModule::MultibandCompressorModule()
     addOutputLevelParameter(1.0f, kLevelCvChannel);
     addMuteParameter();
     addPanParameter(kPanCvChannel);
+    addSnapshotParameters();
 }
 
 juce::String MultibandCompressorModule::getInputPortLabel(int i) const {
+    if (const auto snap = snapInputLabel(i, ownJackCount()))
+        return *snap;
     const juce::String cv[] = {"Depth", "Time", "Threshold"};
     const juce::String appended[] = {"Upward",   "Downward",  "Low Split", "High Split", "Low Gain",
                                      "Mid Gain", "High Gain", "Level",     "Pan"};
@@ -60,11 +63,15 @@ juce::String MultibandCompressorModule::getInputPortLabel(int i) const {
     return stereoInputLabel(i, kNumCvInputs, cv);
 }
 
-int MultibandCompressorModule::getVisibleInputPortCount() const {
+int MultibandCompressorModule::ownJackCount() const {
     return stereoVisibleInputCount(kNumCvInputs) + (kNumInputChannels - kUpwardCvChannel);
 }
 
+int MultibandCompressorModule::getVisibleInputPortCount() const { return ownJackCount() + snapJackCount(); }
+
 LogicalPort MultibandCompressorModule::mapInputChannel(int raw) const {
+    if (const auto snap = snapInputPort(raw, ownJackCount()))
+        return *snap;
     if (raw < kUpwardCvChannel)
         return mapStereoPairInput(raw, kNumCvInputs);
     LogicalPort p;
@@ -77,18 +84,18 @@ LogicalPort MultibandCompressorModule::mapInputChannel(int raw) const {
 
 // Depth, Time and Threshold have gutter jacks; the rest are reached through their knobs, like the Compressor's Mix.
 std::vector<ModulationTarget> MultibandCompressorModule::getModulationTargets() const {
-    return {{"Depth", 2, "depth"},
-            {"Time", 3, "time"},
-            {"Threshold", 4, "threshold"},
-            {"Upward", kUpwardCvChannel, "upward", true},
-            {"Downward", kDownwardCvChannel, "downward", true},
-            {"Low Split", kLowSplitCvChannel, "lowSplit", true},
-            {"High Split", kHighSplitCvChannel, "highSplit", true},
-            {"Low Gain", kLowGainCvChannel, "lowGain", true},
-            {"Mid Gain", kLowGainCvChannel + 1, "midGain", true},
-            {"High Gain", kLowGainCvChannel + 2, "highGain", true},
-            {"Level", kLevelCvChannel, "outputLevel", true},
-            {"Pan", kPanCvChannel, "pan", true}};
+    return withSnapTargets({{"Depth", 2, "depth"},
+                            {"Time", 3, "time"},
+                            {"Threshold", 4, "threshold"},
+                            {"Upward", kUpwardCvChannel, "upward", true},
+                            {"Downward", kDownwardCvChannel, "downward", true},
+                            {"Low Split", kLowSplitCvChannel, "lowSplit", true},
+                            {"High Split", kHighSplitCvChannel, "highSplit", true},
+                            {"Low Gain", kLowGainCvChannel, "lowGain", true},
+                            {"Mid Gain", kLowGainCvChannel + 1, "midGain", true},
+                            {"High Gain", kLowGainCvChannel + 2, "highGain", true},
+                            {"Level", kLevelCvChannel, "outputLevel", true},
+                            {"Pan", kPanCvChannel, "pan", true}});
 }
 
 float MultibandCompressorModule::getGainReductionDb() const {

@@ -5,7 +5,7 @@
 // lane, and the picture on top (the Filter's response view is card chrome, the dynamics cards' gain-reduction meter is
 // a view). docs/layout/module-card-layout.md#default-layouts.
 #include "Modules/ModuleBase.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 
 namespace synth {

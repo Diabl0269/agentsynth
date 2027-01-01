@@ -5,7 +5,7 @@
 #include "MacroCardComponent.h"
 #include "MacroFaceBodyHost.h"
 #include "Modules/ModuleBase.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModRingPaint.h"

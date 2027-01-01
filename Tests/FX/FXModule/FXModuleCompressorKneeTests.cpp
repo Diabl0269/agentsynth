@@ -1,5 +1,6 @@
 // FXModuleCompressorKneeTests.cpp -- Compressor Knee and the gain-reduction meter source.
 #include "Modules/FX/CompressorModule.h"
+#include "Modules/ModTargetList.h"
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -114,7 +115,7 @@ TEST(CompressorKnee, ParameterAndCvJackExistWithAHardKneeDefault) {
     EXPECT_FLOAT_EQ(actual(*module, "knee"), 0.0f);
     EXPECT_FLOAT_EQ(param(*module, "knee")->convertFrom0to1(1.0f), 24.0f);
 
-    EXPECT_EQ(module->getTotalNumInputChannels(), kChannels);
+    EXPECT_EQ(module->getTotalNumInputChannels(), kChannels + synth::kSnapJacks);
     EXPECT_EQ(module->getInputPortLabel(module->mapInputChannel(CompressorModule::kKneeCvChannel).visibleJackIndex),
               "Knee");
     EXPECT_EQ(module->mapInputChannel(CompressorModule::kKneeCvChannel).role, PortRole::ModCV);

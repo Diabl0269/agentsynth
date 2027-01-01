@@ -32,6 +32,21 @@ inline juce::var cardPatch(bool bare, bool withLfo) {
     return patch;
 }
 
+inline constexpr const char* kOutUuid = "b0510000-0000-0000-0000-000000000003";
+
+// One module of `type` with two snapshots that differ in the choice `paramId`, into the output.
+inline juce::var choicePatch(const char* type, const char* paramId) {
+    const auto item = [&](const char* name, const char* x, const char* value) {
+        return juce::String(R"({"name": ")") + name + R"(", "position": [)" + x + R"(, 0.5, 0.5], "values": {")" +
+               paramId + "\": " + value + "}}";
+    };
+    return juce::JSON::parse(juce::String(R"({"nodes": [{"id": 2, "type": ")") + type + R"(", "uuid": ")" + kDelayUuid +
+                             R"(", "params": {"snapX": 0.0, "snapY": 0.5}, "snapshots": {"version": 1, "keptOut": [],
+        "items": [)" + item("A", "0.0", "0.0") +
+                             ", " + item("B", "1.0", "1.0") + R"(]}}, {"id": 3, "type": "Audio Output", "uuid": ")" +
+                             kOutUuid + R"("}], "connections": [{"src": 2, "srcPort": 0, "dst": 3, "dstPort": 0}]})");
+}
+
 struct CardRig : Rig {
     AppUndoManager undo;
     std::unique_ptr<GraphEditor> editor;

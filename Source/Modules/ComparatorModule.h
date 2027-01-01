@@ -33,17 +33,19 @@ public:
         // StereoAudio::Auto by accident: ch0/ch1 in are Signal and Threshold CV, and ch0/ch1 out are
         // Gate and its inverse. There is no stereo pair to split (and no audio output at all — see
         // the bypass/mute note above), so the toggle must not appear.
-        : ModuleBase("Comparator", 2, 2, StereoAudio::None) {
+        : ModuleBase("Comparator", 2, 2, synth::WithSnapshots{.noStereoPair = true}) {
         // `trigThreshold`, not `threshold`: Compressor and Limiter both own a `threshold`
         // float meaning dB. Same id as Sample & Hold because both mean a bipolar CV slice.
         addParameter(thresholdParam = new juce::AudioParameterFloat("trigThreshold", "Threshold",
                                                                     juce::NormalisableRange<float>(-1.0f, 1.0f), 0.5f,
                                                                     synth::fractionPercentAttributes()));
         addMuteParameter();
+        addSnapshotParameters();
         enableVisualBuffer(true);
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         juce::ignoreUnused(sampleRate, samplesPerBlock);
         trigger.reset();
         resetMeters();
@@ -60,12 +62,12 @@ public:
 
         // Audio-in / CV-out tap: no dry path. Two separate branches so the intent is explicit.
         if (isBypassed()) {
-            buffer.clear();
+            clearOutputs(buffer);
             resetMeters();
             return;
         }
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             resetMeters();
             return;
         }
@@ -102,9 +104,6 @@ public:
                 inverseOut[s] = 1.0f - gate;
         }
 
-        for (int ch = 2; ch < numChannels; ++ch)
-            buffer.clear(ch, 0, numSamples);
-
         meterLevel.store(meterPeak, std::memory_order_relaxed);
         effectiveThreshold.store(lastThreshold, std::memory_order_relaxed);
         overThreshold.store(trigger.high, std::memory_order_relaxed);
@@ -117,9 +116,13 @@ public:
 
     float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
 
-    std::vector<ModulationTarget> getModulationTargets() const override { return {{"Threshold", 1, "trigThreshold"}}; }
+    std::vector<ModulationTarget> getModulationTargets() const override {
+        return withSnapTargets({{"Threshold", 1, "trigThreshold"}});
+    }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, 2))
+            return *snap;
         return i == 0 ? "Signal" : i == 1 ? "Threshold" : ModuleBase::getInputPortLabel(i);
     }
 
@@ -127,7 +130,7 @@ public:
         return i == 0 ? "Gate" : i == 1 ? "Inverse" : ModuleBase::getOutputPortLabel(i);
     }
 
-    int getVisibleInputPortCount() const override { return 2; }
+    int getVisibleInputPortCount() const override { return 2 + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return 2; }
     // Pure audio/CV utility — processBlock never touches the MIDI buffer.
     bool acceptsMidi() const override { return false; }
@@ -145,7 +148,7 @@ public:
             p.polyVoiceSpan = 1;
             return p;
         }
-        return ModuleBase::mapInputChannel(raw);
+        return snapInputPort(raw, 2).value_or(ModuleBase::mapInputChannel(raw));
     }
 
     LogicalPort mapOutputChannel(int raw) const override {

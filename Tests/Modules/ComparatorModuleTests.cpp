@@ -1,4 +1,5 @@
 #include "Modules/ComparatorModule.h"
+#include "Modules/ModTargetList.h"
 #include "Modules/ModuleBase.h"
 #include <gtest/gtest.h>
 
@@ -35,7 +36,7 @@ TEST_F(ComparatorModuleTest, NameAndTypeAreCorrect) {
 }
 
 TEST_F(ComparatorModuleTest, ChannelLayoutIsSignalAndThreshold) {
-    EXPECT_EQ(module->getTotalNumInputChannels(), 2);
+    EXPECT_EQ(module->getTotalNumInputChannels(), 2 + synth::kSnapJacks);
     EXPECT_EQ(module->getTotalNumOutputChannels(), 2);
     EXPECT_EQ(module->getVisibleInputPortCount(), 2);
     EXPECT_EQ(module->getVisibleOutputPortCount(), 2);

@@ -84,32 +84,33 @@ float SamplerModule::cvForModulatedValue(const juce::RangedAudioParameter& param
 std::vector<ModulationTarget> SamplerModule::getModulationTargets() const {
     // Trigger (ch 0) is deliberately absent: a gate must arrive un-attenuated, so it must not be auto-wrapped in an
     // attenuverter.
-    return {{"Pitch", kPitchCVCh},
-            {"Start", kPositionCVCh},
-            {"Grain Size", kGrainSizeCVCh},
-            {"Density", kDensityCVCh},
-            {"Spray", kSprayCVCh},
-            {"Level", kLevelCVCh},
-            {"Root Note", kRootNoteCVCh, "rootNote"},
-            {"End", kEndCVCh, "end"},
-            {"Fine", kFineCVCh, "fine"},
-            // Reached through their knobs only: the knobs show in Instrument mode, so no gutter jacks.
-            {"Attack", kAttackCVCh, "attack", true},
-            {"Release", kReleaseCVCh, "release", true},
-            {"Tone", kToneCVCh, "tone", true},
-            {"Feel", kFeelCVCh, "feel", true},
-            {"Voices", kVoicesCVCh, "voices", true},
-            {"Glide", kGlideCVCh, "glide", true},
-            // The Granular motion knobs are on the card in every mode (dimmed outside Granular): reached through them.
-            {"Pitch Spread", kPitchSpreadCVCh, "pitchSpread", true},
-            {"Stereo Spread", kStereoSpreadCVCh, "stereoSpread", true},
-            {"Scan", kScanCVCh, "scan", true},
-            // Unison and Note Glide live in the More row: reached through their knobs only.
-            {"Unison", kUnisonCVCh, "unison", true},
-            {"Detune", kDetuneCVCh, "detune", true},
-            {"Blend", kBlendCVCh, "blend", true},
-            {"Width", kWidthCVCh, "width", true},
-            {"Note Glide", kNoteGlideCVCh, "sampleGlide", true}};
+    return withSnapTargets(
+        {{"Pitch", kPitchCVCh},
+         {"Start", kPositionCVCh},
+         {"Grain Size", kGrainSizeCVCh},
+         {"Density", kDensityCVCh},
+         {"Spray", kSprayCVCh},
+         {"Level", kLevelCVCh},
+         {"Root Note", kRootNoteCVCh, "rootNote"},
+         {"End", kEndCVCh, "end"},
+         {"Fine", kFineCVCh, "fine"},
+         // Reached through their knobs only: the knobs show in Instrument mode, so no gutter jacks.
+         {"Attack", kAttackCVCh, "attack", true},
+         {"Release", kReleaseCVCh, "release", true},
+         {"Tone", kToneCVCh, "tone", true},
+         {"Feel", kFeelCVCh, "feel", true},
+         {"Voices", kVoicesCVCh, "voices", true},
+         {"Glide", kGlideCVCh, "glide", true},
+         // The Granular motion knobs are on the card in every mode (dimmed outside Granular): reached through them.
+         {"Pitch Spread", kPitchSpreadCVCh, "pitchSpread", true},
+         {"Stereo Spread", kStereoSpreadCVCh, "stereoSpread", true},
+         {"Scan", kScanCVCh, "scan", true},
+         // Unison and Note Glide live in the More row: reached through their knobs only.
+         {"Unison", kUnisonCVCh, "unison", true},
+         {"Detune", kDetuneCVCh, "detune", true},
+         {"Blend", kBlendCVCh, "blend", true},
+         {"Width", kWidthCVCh, "width", true},
+         {"Note Glide", kNoteGlideCVCh, "sampleGlide", true}});
 }
 
 juce::String SamplerModule::getInputPortLabel(int i) const {
@@ -118,6 +119,8 @@ juce::String SamplerModule::getInputPortLabel(int i) const {
                                          "Tone",  "Feel",      "Voices", "Glide",      "Pitch Spread", "Stereo Spread",
                                          "Scan",  "Unison",    "Detune", "Blend",      "Width",        "Note Glide"};
     static_assert(std::size(labels) == kNumChannels, "one label per input channel");
+    if (const auto snap = snapInputLabel(i, kNumChannels))
+        return *snap;
     return (i >= 0 && i < kNumChannels) ? juce::String(labels[i]) : ModuleBase::getInputPortLabel(i);
 }
 
@@ -130,7 +133,7 @@ LogicalPort SamplerModule::mapInputChannel(int raw) const {
         p.polyVoiceSpan = 1;
         return p;
     }
-    return ModuleBase::mapInputChannel(raw);
+    return snapInputPort(raw, kNumChannels).value_or(ModuleBase::mapInputChannel(raw));
 }
 
 // A file still decoding (a project opening) is what the module holds: a save or undo snapshot taken before it lands

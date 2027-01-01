@@ -8,6 +8,7 @@
 #include "Modules/CardLayout.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "Plugin/Hosting/PluginStateCapture.h"
 
 #include <algorithm>

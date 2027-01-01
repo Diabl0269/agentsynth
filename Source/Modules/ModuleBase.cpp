@@ -4,6 +4,7 @@
 #include "AudioEngine/RealtimeScope.h"
 #include "Modules/Shapes/MorphNoteDots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "RenderShortcuts.h"
 
 ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, StereoAudio stereo)
@@ -33,7 +34,10 @@ ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, 
 
 ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, synth::WithSnapshots with)
     : ModuleBase(name, numInputs + synth::kSnapAxes + (with.addsPitchInput ? synth::MorphNoteDots::kVoices : 0),
-                 numOutputs, with.splitStereo ? StereoAudio::Declared : StereoAudio::Auto) {}
+                 numOutputs,
+                 with.splitStereo    ? StereoAudio::Declared
+                 : with.noStereoPair ? StereoAudio::None
+                                     : StereoAudio::Auto) {}
 
 ModuleBase::~ModuleBase() = default;
 

@@ -1,0 +1,107 @@
+# Snapshots on an effect, an EQ and a synth voice, and "Keep out of snapshots" in a knob's menu.
+#
+# What a user does:
+#   1. On a Reverb saves a snapshot, turns Size, saves again and moves the ring to the first dot: Size turns back by itself.
+#   2. Right-clicks Size and picks Keep out of snapshots, then moves the ring to the other dot: Size stands still while
+#      Mix moves. Undo gives Size back to the ring in one step.
+#   3. Does the same with the keyboard: Shift+F10 on the knob opens the menu, Return picks the item.
+#   4. On a Parametric EQ saves two settings of a band and moves the ring: the band's knob and the curve follow.
+#   5. On a Wavetable saves two positions and moves the ring: Position follows.
+motion: true
+record: true
+save_project: fro3274 snapshots on effects
+pop_check: {ignore: [statusBarStrip], undo: false}      # undo is a step of its own below
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-effects.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: start}
+  # 1. Reverb: save, turn Room Size and Mix, save, ring back to the first dot.
+  - click: {id: "card:Reverb > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Reverb > Room Size", to: "card:Reverb > Room Size", toY: -40}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Reverb > Mix", to: "card:Reverb > Mix", toY: -40}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - remember: {id: "card:Reverb > Room Size", as: big}
+  - remember: {id: "card:Reverb > Mix", as: wet}
+  - screenshot: {id: screen, name: reverb-two-saved}
+  - drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Reverb > Room Size", value: {differsFrom: big}}
+  - expect: {id: "card:Reverb > Mix", value: {differsFrom: wet}}
+  - mark: {check: 1, name: reverb-blends, before_s: 3}
+  - screenshot: {id: screen, name: reverb-ring-on-first}
+  - remember: {id: "card:Reverb > Mix", as: dry}
+  # 2. Keep Room Size out, then the ring to the other dot.
+  - glide: {name: knob-menu, frames: 12, do: {click: {id: "card:Reverb > Room Size", button: right}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: knob-menu}
+  - hover: {id: "menu > Keep out of snapshots"}
+  - key: {keys: return, instant: "a context menu closes in one step"}
+  - wait: {settleMs: 600}
+  - remember: {id: "card:Reverb > Room Size", as: small}
+  - glide: {name: ring-to-second, frames: 16, do: {drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot1"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Reverb > Room Size", value: {remembered: small}}
+  - expect: {id: "card:Reverb > Mix", value: {differsFrom: dry}}
+  - mark: {check: 2, name: kept-out-stands-still, before_s: 5}
+  - screenshot: {id: screen, name: kept-out}
+  # 3. The keyboard: the knob's menu opens on Shift+F10 with the item ticked; picking it gives the knob back.
+  - click: {id: "card:Reverb > Room Size"}
+  - wait: {settleMs: 300}
+  - key: {keys: shift+f10}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: knob-menu-ticked}
+  - hover: {id: "menu > Keep out of snapshots"}
+  - key: {keys: return, instant: "a context menu closes in one step"}
+  - wait: {settleMs: 700}
+  - expect: {id: "card:Reverb > Room Size", value: {differsFrom: small}}
+  - mark: {check: 3, name: keyboard-gives-it-back, before_s: 3}
+  - screenshot: {id: screen, name: given-back}
+  - key: {keys: cmd+z}                                    # one undo step: out again
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: undo-keep-out}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  # 4. The EQ: a band's knob and the curve follow.
+  - click: {id: "card:Parametric EQ > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Parametric EQ > B1 Gain", to: "card:Parametric EQ > B1 Gain", toY: -50}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - remember: {id: "card:Parametric EQ > B1 Gain", as: loud}
+  - screenshot: {id: screen, name: eq-two-saved}
+  - glide: {name: eq-curve-follows, frames: 20, do: {drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ > B1 Gain", value: {differsFrom: loud}}
+  - mark: {check: 4, name: eq-blends, before_s: 3}
+  - screenshot: {id: screen, name: eq-ring-on-first}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  # 5. The Wavetable, scrolled up so that its Position knob shows.
+  - wheel: {id: window, x: 1200, y: 700, dy: -1.6}
+  - wait: {settleMs: 700}
+  - click: {id: "card:Wavetable > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Wavetable > Position", to: "card:Wavetable > Position", toY: -50}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - remember: {id: "card:Wavetable > Position", as: late}
+  - glide: {name: wavetable-follows, frames: 20, do: {drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Wavetable > Position", value: {differsFrom: late}}
+  - mark: {check: 5, name: wavetable-blends, before_s: 3}
+  - screenshot: {id: screen, name: wavetable-ring-on-first}

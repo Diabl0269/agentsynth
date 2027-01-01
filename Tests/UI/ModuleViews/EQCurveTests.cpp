@@ -8,8 +8,10 @@
 //     (exercised through the same methods the mouse handlers call)
 //   • EQCurveComponent / EQWindow — paint smoke tests including the empty state and FFT overlay
 
+#include "../Graph/Snapshots/SnapshotsCardRig.h"
 #include "EqControlsRig.h"
 #include "Modules/FX/ParametricEQModule.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/ModuleViews/FrequencyGrid.h"
@@ -781,4 +783,33 @@ TEST(EQCurveDotEdgesTest, AMidAxisDotStaysWhereItsFrequencyIs) {
     eq.setBandFreq(0, 1000.0f);
     eq.setBandEnabled(0, true);
     EXPECT_FLOAT_EQ(curve.bandPosition(eq.getBandSnapshots()[0]).x, curve.xForFreq(1000.0f));
+}
+
+// ---- under a module's snapshots ----
+
+TEST(EQCurveSnapshots, ABandDraggedOnTheCurveStaysUnderThePointerWhileItIsHeld) {
+    snapshot_test::CardRig rig(snapshot_test::choicePatch("Parametric EQ", "band2Gain"));
+    auto& eq = dynamic_cast<ParametricEQModule&>(rig.delay());
+    eq.setBandEnabled(1, true);
+    rig.playFor(40);
+    EQCurveComponent* curve = nullptr;
+    for (auto* child : rig.card().getChildren())
+        if (auto* c = dynamic_cast<EQCurveComponent*>(child))
+            curve = c;
+    ASSERT_NE(curve, nullptr);
+    static_cast<juce::Timer*>(curve)->timerCallback();
+    const auto& gain = rig.param("band2Gain");
+    const float before = gain.getValue();
+    float atStop = 0.0f;
+    rig.drag(*curve, curve->getDrawnBandPosition(1), {0.0f, -40.0f}, [&] {
+        atStop = gain.getValue();
+        rig.playFor(600); // longer than a knob let go of waits before it glides back
+        EXPECT_FLOAT_EQ(gain.getValue(), atStop);
+    });
+    EXPECT_GT(atStop, before + 0.05f);
+    EXPECT_FALSE(synth::isHandOn(gain)) << "let go with the pointer";
+    EXPECT_TRUE(rig.undo.undo());
+    EXPECT_FALSE(rig.undo.canUndo()) << "the whole drag is one step";
+    rig.playFor(600);
+    EXPECT_NEAR(gain.getValue(), before, 1e-3f);
 }

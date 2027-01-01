@@ -1,6 +1,7 @@
 // Where snapshots are stored, who may write them, and what an unreadable value turns into.
 #include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AppUndoManager.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "PatchDocument.h"
 #include "ProjectBundle.h"
 #include "SnapshotTestRig.h"

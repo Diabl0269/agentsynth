@@ -3,6 +3,7 @@
 #include "../../UniqueTempDir.h"
 #include "MacroSnapshotTestRig.h"
 #include "MainComponent/LaneHomeModel.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "ProjectBundle.h"
 #include <set>
 

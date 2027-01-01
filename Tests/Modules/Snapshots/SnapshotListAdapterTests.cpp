@@ -2,6 +2,7 @@
 // finds its snapshot by identity rather than by place or name.
 
 #include "AppUndoManager.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "SnapshotTestRig.h"
 #include "UI/Graph/Snapshots/SnapshotListAdapter.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"

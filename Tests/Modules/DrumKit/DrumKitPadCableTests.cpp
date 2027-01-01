@@ -161,12 +161,12 @@ TEST(DrumKitPadCable, ASlotIsAKnobOnlyTargetNamedAfterItsPadAndNeverAutoPromoted
     EXPECT_EQ(targets.back().paramId, "pad2Level");
     EXPECT_EQ(targets.back().name, "Pad 2 Level");
     EXPECT_TRUE(targets.back().knobOnly);
-    EXPECT_EQ(kit->getInputPortLabel(kBase), "Pad 2 Level");
+    EXPECT_EQ(kit->getInputPortLabel(kBase + synth::kSnapJacks), "Pad 2 Level");
     EXPECT_EQ(kit->modulationChannelForParam("pad2Level"), kBase);
 
     EXPECT_FALSE(kit->isAutoPromotableModTarget(kBase));
     EXPECT_TRUE(kit->isAutoPromotableModTarget(1)) << "a group knob still is";
-    EXPECT_EQ(kit->mapInputChannel(kBase).visibleJackIndex, kBase);
+    EXPECT_EQ(kit->mapInputChannel(kBase).visibleJackIndex, kBase + synth::kSnapJacks) << "past the Snap jacks";
     EXPECT_TRUE(kit->mapInputChannel(kBase).isPolyGroupHead);
 }
 

@@ -9,9 +9,11 @@ The engine is `Source/Modules/Snapshots/` and `ModuleBaseSnapshots.cpp`; the car
 
 ## Which modules
 
-Noise, Oscillator, Wavetable, Filter, VCA, ADSR, Distortion, Delay, Chorus, Phaser, Flanger and the
-Hosted Plugin card, which stores [its plugin's parameters](#a-hosted-plugins-parameters). `SnapshotPortTest.EveryModuleTypeHasAStanding` lists every
-other type as "later" or "never" with a reason, and fails for a new type until it has a line.
+Every sound source, effect and modulation source, and the Hosted Plugin card, which stores
+[its plugin's parameters](#a-hosted-plugins-parameters). Never: plumbing (attenuverters, macro jacks, device inputs,
+Poly MIDI, MIDI CC), what plays or records a track, the mixer, the sequencers, the Macros bank, and the Voice Mixer,
+whose one knob is a level. `SnapshotPortTest.EveryModuleTypeHasAStanding` lists every type with its reason, and fails
+for a new type until it has a line.
 
 To opt a module in:
 
@@ -25,6 +27,11 @@ To opt a module in:
 6. A module with voices of its own also gets [notes that move the ring](#notes-that-move-the-ring): name its Pitch,
    Gate and audio inputs in `snapshotVoicePortsFor`, pass `addsPitchInput` when it has no Pitch input, read each
    voice's knobs with `knob()`, and give every stored parameter a line in `SnapshotNotesTests.cpp`.
+7. Check that `processBlock` clears or writes output channels only. A channel at or above the output count is the
+   source's own buffer, not a copy, so writing there changes what every other module on that cable reads.
+   `NoModuleWritesIntoAnInputOnlyChannel` fails for one that does.
+8. Read the module's own drawing code: whatever it shows or starts an edit from takes [the resting or the shown
+   value](#the-resting-value).
 
 The input channels, pinned by `SnapshotPortTests`:
 
@@ -39,7 +46,23 @@ The input channels, pinned by `SnapshotPortTests`:
 | Distortion | 6-8 | | |
 | Delay | 7-9 | | |
 | Chorus, Phaser, Flanger | 9-11 | | |
+| Reverb, Pitch Shifter | 10-12 | | |
+| Compressor, Gate | 12-14 | | |
+| Multiband Compressor | 14-16 | | |
+| Limiter, Ring Modulator, Sample & Hold | 7-9 | | |
+| Bitcrusher | 8-10 | | |
+| Parametric EQ | 93-95 | | |
+| Math | 5-7 | | |
+| Comparator | 2-4 | | |
+| Envelope Follower | 4-6 | | |
+| LFO, Mallet | 11-13 | | |
+| Pluck | 12-14 | | |
+| Sampler | 24-26 | | |
+| Drum Kit | 57-59 | | |
 | Hosted Plugin | 64-66, above its 16 audio and 48 modulation inputs | | |
+
+Pluck, Mallet, Sampler and Drum Kit sound several notes but have no Pitch and Gate per voice to tell them apart, so
+all their notes follow the ring.
 
 An added Pitch input is hidden and reserved like the Snap jacks while no snapshot is stored.
 
@@ -59,10 +82,25 @@ the ring does nothing.
   Snap parameters.
   A blend may not switch the module off, jump its loudness, or change its latency or channel layout from the audio
   thread.
-- The kept-out list names stored parameters that stay on their own knob.
+- Never stored on one type (`neverBlendsIn`): the Parametric EQ's band On switches, since a switch also claims or frees
+  its band's slot; and the Drum Kit's group knobs (Kick Level, Hat Tune), since each writes every pad of its group, and
+  the pads' own values are stored. An automated group knob takes its pads from the ring while it moves
+  (`pollGroupLinks`), and the ring glides them back.
+- The kept-out list names stored parameters that [stay on their own knob](#keeping-a-knob-out).
 
 A module with no snapshots is exactly what it was: the Snap parameters are not exposed, their channels are hidden and
 reserved, its saved JSON is byte-identical, and a block costs one relaxed load.
+
+## Keeping a knob out
+
+Right-click a knob, switch or menu and pick **Keep out of snapshots**: the blend leaves it alone in every snapshot, and
+it stays where it rests. The item is ticked while the knob is out; picking it again gives the knob back with the values
+it had. One pick is one undo step, and it is saved with the snapshots.
+
+- It is in every menu that has the MIDI Learn items, because `appendNodeMidiLearnItems` adds it
+  (`KeepOutMenuItem.cpp`). No control menu adds it itself.
+- It shows only for a knob that a saved snapshot holds. Under a macro's map the same item keeps the knob out of that
+  map: `ModuleSnapshots::keepOutFor` names the map that moves the knob, or would with a second snapshot.
 
 ## The ring
 
@@ -321,6 +359,10 @@ and screen read the shown value too.
 **A new message-thread reader that saves, compares or starts an edit uses `restingValueOf` or `shownValueOf`.**
 `SnapshotRestingValueTest` captures 50 times under a playing LFO and requires one identical text.
 
+A drawing that is dragged (a band on the EQ's curve, a pad's controls) holds the parameters it moves with a gesture for
+as long as the pointer is down, so the blend leaves them under it, and starts each move from the shown value.
+`restingValueOf` and its siblings live in `RestingValue.h`, apart from `ModuleSnapshots.h`, which few files need.
+
 ## Edits
 
 A parameter change on the message thread goes to the selected snapshot, or with none selected to the nearest one.
@@ -448,4 +490,4 @@ differs from a module's card:
   "Growl, Snap X".
 - **No notes section:** notes do not move a macro's ring.
 
-The other built-ins have no button. Tests: `Tests/UI/Graph/Snapshots/`.
+Tests: `Tests/UI/Graph/Snapshots/`.

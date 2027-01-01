@@ -2,6 +2,7 @@
 #include "SnapshotKnobDisplay.h"
 
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
 #include "UI/Layout/MotionFramePump.h"

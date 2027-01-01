@@ -13,6 +13,7 @@
 // CV modulation lives in ParametricEQCVTests.cpp; shared helpers in
 // ParametricEQTestHelpers.h.
 
+#include "Modules/ModTargetList.h"
 #include "ParametricEQTestHelpers.h"
 #include <gtest/gtest.h>
 
@@ -31,8 +32,9 @@ TEST(ParametricEQModuleTest, NameTypeAndCategory) {
 
 TEST(ParametricEQModuleTest, ChannelLayoutIsStereoPlusThirteenCV) {
     ParametricEQModule eq;
-    // 17 original channels, three knob-only CV channels for each of bands 5-24, then eight stereo keys.
-    EXPECT_EQ(eq.getTotalNumInputChannels(), 17 + 20 * 3 + 8 * 2);
+    // 17 original channels, three knob-only CV channels for each of bands 5-24, then eight stereo keys and the
+    // Snap inputs.
+    EXPECT_EQ(eq.getTotalNumInputChannels(), 17 + 20 * 3 + 8 * 2 + synth::kSnapJacks);
     EXPECT_EQ(eq.getTotalNumOutputChannels(), 2);
     EXPECT_EQ(eq.getVisibleInputPortCount(), 17) << "audio, 15 CV and Key 1";
     EXPECT_EQ(eq.getVisibleOutputPortCount(), 1);
@@ -285,7 +287,7 @@ TEST(ParametricEQModuleTest, MuteSilencesOutput) {
     juce::MidiBuffer midi;
     eq.processBlock(buffer, midi);
 
-    for (int ch = 0; ch < 6; ++ch)
+    for (int ch = 0; ch < eq.getTotalNumOutputChannels(); ++ch)
         for (int i = 0; i < kBlockSize; ++i)
             EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "Ch" << ch << " sample " << i;
 }

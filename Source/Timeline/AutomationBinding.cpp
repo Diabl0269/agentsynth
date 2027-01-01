@@ -2,7 +2,7 @@
 
 #include "../Modules/ModuleBase.h" // the global findParameterByID(), non-plugin path
 #include "../Plugin/Hosting/HostedPluginModule.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 namespace synth {
 

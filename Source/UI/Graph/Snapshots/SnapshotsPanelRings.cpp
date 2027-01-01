@@ -2,6 +2,7 @@
 // Tab stops, the landing dots of their cables, MIDI badges and automated markers, all drawn as on a card's knobs.
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "SnapshotsCard.h"
 #include "SnapshotsPanel.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"

@@ -263,8 +263,8 @@ TEST(MacroSnapshotsCard, OneLineNamesTheModulesTheRingLeavesAlone) {
     EXPECT_TRUE(rig.panel().leftOutText().isEmpty());
     std::vector<juce::AudioProcessorGraph::NodeID> all{rig.member(rig.macro, "Filter")->nodeID,
                                                        rig.member(rig.macro, "Distortion")->nodeID};
-    for (const auto& [type, line] : {std::pair{"LFO", "1 module does not move with the ring"},
-                                     std::pair{"Reverb", "2 modules do not move with the ring"}}) {
+    for (const auto& [type, line] : {std::pair{"Voice Mixer", "1 module does not move with the ring"},
+                                     std::pair{"Sequencer", "2 modules do not move with the ring"}}) {
         rig.selectMacro(rig.macro);
         rig.editor().getMacroController().ungroupSelection();
         all.push_back(rig.add(type));

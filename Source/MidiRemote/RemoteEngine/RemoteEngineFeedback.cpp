@@ -32,7 +32,7 @@
 
 #include "MidiRemote/RemoteEngine/RemoteEngine.h"
 
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 namespace synth::midi {
 

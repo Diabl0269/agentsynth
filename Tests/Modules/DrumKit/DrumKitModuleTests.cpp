@@ -104,8 +104,9 @@ TEST(DrumKitModule, IsRegisteredAsAMidiInstrumentWithAStereoPairAndOnlyTheLevelC
     EXPECT_TRUE(isMidiInstrumentType(ModuleType::DrumKit));
     EXPECT_TRUE(kit->acceptsMidi());
     EXPECT_FALSE(kit->producesMidi());
-    EXPECT_EQ(kit->getTotalNumInputChannels(), DrumKitModule::kClipModBase + (int)DrumKitModule::kClipModTargets.size())
-        << "the Level, group and clip knobs' mod cables and the pad slots, no jack";
+    EXPECT_EQ(kit->getTotalNumInputChannels(),
+              DrumKitModule::kClipModBase + (int)DrumKitModule::kClipModTargets.size() + synth::kSnapJacks)
+        << "the Level, group and clip knobs' mod cables, the pad slots and the Snap inputs, no jack";
     EXPECT_EQ(kit->getTotalNumOutputChannels(), 2);
     EXPECT_EQ(synth::AIStateMapper::getFactoryTypeName(kit), "Drum Kit");
 }

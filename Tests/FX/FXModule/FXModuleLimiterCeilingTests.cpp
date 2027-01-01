@@ -1,6 +1,7 @@
 // FXModuleLimiterCeilingTests.cpp -- Limiter Ceiling and the gain-reduction meter source.
 #include "../../ClickBoundHelpers.h"
 #include "Modules/FX/LimiterModule.h"
+#include "Modules/ModTargetList.h"
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -95,7 +96,7 @@ TEST(LimiterCeiling, ParameterAndCvJackExistAndDefaultToTheUntouchedSetting) {
     EXPECT_NEAR(param(*module, "ceiling")->convertFrom0to1(0.0f), -24.0f, 1.0e-4f);
     EXPECT_NEAR(param(*module, "ceiling")->convertFrom0to1(1.0f), 0.0f, 1.0e-4f);
 
-    EXPECT_EQ(module->getTotalNumInputChannels(), kChannels);
+    EXPECT_EQ(module->getTotalNumInputChannels(), kChannels + synth::kSnapJacks);
     EXPECT_EQ(module->getInputPortLabel(module->mapInputChannel(LimiterModule::kCeilingCvChannel).visibleJackIndex),
               "Ceiling");
     const auto targets = module->getModulationTargets();

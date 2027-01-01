@@ -20,7 +20,7 @@ void SamplerModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
 
     // Pure source (CV/gate inputs only): no dry signal, so both branches clear, as OscillatorModule.
     if (isBypassed() || isMuted()) {
-        buffer.clear();
+        clearOutputs(buffer);
         instrumentPlayer.release();
         playingFlag.store(false);
         voiceCountLatch.reset();
@@ -447,6 +447,7 @@ void SamplerModule::processInstrumentMode(juce::AudioBuffer<float>& buffer, cons
     p.fineCvChannel = kFineCVCh;
     p.levelCvChannel = kLevelCVCh;
     instrumentPlayer.process(buffer, midiMessages, p);
+    clearOutputsFrom(2, buffer);
     playingFlag.store(instrumentPlayer.getSoundingNotes().any());
     if (auto* vb = getVisualBuffer())
         vb->pushBlock(buffer.getReadPointer(0), buffer.getNumSamples());

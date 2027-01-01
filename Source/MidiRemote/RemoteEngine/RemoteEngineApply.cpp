@@ -6,7 +6,7 @@
 #include "MidiRemote/ContinuousTarget.h"
 #include "MidiRemote/RemoteEngine/RemoteEngine.h"
 #include "MidiRemote/RemoteEngine/RemoteEngineInternal.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 #include <algorithm>
 

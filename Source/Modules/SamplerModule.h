@@ -145,7 +145,7 @@ public:
     SamplerModule()
         // StereoAudio::Declared: its legs ARE the contiguous ch0/ch1 pair, but the module declares
         // kNumChannels channels (CV inputs), so the Auto shape test cannot see it. Ships SPLIT.
-        : ModuleBase("Sampler", kNumChannels, kNumChannels, StereoAudio::Declared) {
+        : ModuleBase("Sampler", kNumChannels, kNumChannels, synth::WithSnapshots{.splitStereo = true}) {
         addParameter(playModeParam =
                          new juce::AudioParameterChoice("playMode", "Mode", {"Sample", "Granular", "Instrument"}, 0));
         addParameter(pitchParam = synth::newRangedParameter("pitch", "Pitch", -24.0f, 24.0f, 0.0f,
@@ -174,6 +174,7 @@ public:
         addGranularMotionParameters();
         addUnisonParameters();
         addPitchKey("pitch", 48.0f);
+        addSnapshotParameters();
         enableVisualBuffer(true);
     }
 
@@ -337,6 +338,7 @@ public:
     // =========================================================================
 
     void prepareToPlay(double sampleRate, int /*samplesPerBlock*/) override {
+        prepareSnapshots(sampleRate);
         currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
         // Level multiplies the rendered output, so a per-block automation write is a click.
         // Snapped to the knob at prepare so a static render is unchanged.
@@ -361,7 +363,7 @@ public:
         return isDualIO() ? (i == 1 ? "Audio R" : "Audio L") : "Audio";
     }
 
-    int getVisibleInputPortCount() const override { return kNumChannels; }
+    int getVisibleInputPortCount() const override { return kNumChannels + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
     // processBlock consumes note-on/off (see "MIDI: note-on retriggers and transposes" above)
     // but never writes to the MIDI buffer.

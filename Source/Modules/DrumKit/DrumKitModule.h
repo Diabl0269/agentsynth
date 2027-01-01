@@ -95,7 +95,7 @@ public:
     juce::String getOutputPortLabel(int i) const override {
         return isDualIO() ? (i == 1 ? "Audio R" : "Audio L") : "Audio";
     }
-    int getVisibleInputPortCount() const override { return 0; }
+    int getVisibleInputPortCount() const override { return snapJackCount(); }
     juce::String getInputPortLabel(int i) const override;
     LogicalPort mapInputChannel(int raw) const override;
     std::vector<ModulationTarget> getModulationTargets() const override;
@@ -320,8 +320,8 @@ private:
     bool hasSongKey_ = false;     // audio thread: the kit follows and the song has a key
     std::array<juce::AudioParameterBool*, kNumGroups> recorded_{};
     std::array<bool, kNumGroups> lastRecorded_{}; // message thread
-    synth::ModTargetList mods_{kModTargets};
-    synth::ModTargetList clipMods_{kClipModTargets, kClipModBase};
+    synth::ModTargetList mods_{kModTargets, 0, synth::kSnapJacks};
+    synth::ModTargetList clipMods_{kClipModTargets, kClipModBase, synth::kSnapJacks};
     std::array<GroupLink, 22> links_;
     int numLinks_ = 0;
     std::array<PadParams, synth::drums::kMaxPads> padParams_{};

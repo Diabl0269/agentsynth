@@ -12,7 +12,7 @@
 #include "Modules/Envelope/EnvelopeGenerator.h"
 #include "Modules/Envelope/EnvelopeTempoSync.h"
 #include "Modules/LFOModule.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"

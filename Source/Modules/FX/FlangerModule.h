@@ -62,9 +62,6 @@ public:
         applyLeftRightNormalling(buffer);
 
         if (isBypassed()) {
-            // Pass dry audio through; clear CV channels so mod signals don't leak downstream
-            for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-                buffer.clear(ch, 0, buffer.getNumSamples());
             lineStale_ = true; // the delay line is not run while bypassed
             return;
         }
@@ -137,10 +134,6 @@ public:
         });
 
         applyOutputLevel(buffer, 2);
-
-        // Clear CV channels to prevent leaking to downstream modules
-        for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, numSamples);
 
         smoothedRate.skip(numSamples);
         smoothedDepth.skip(numSamples);

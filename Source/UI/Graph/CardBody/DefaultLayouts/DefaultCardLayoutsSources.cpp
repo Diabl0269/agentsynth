@@ -9,7 +9,7 @@
 // that already draws where the design puts them, so a registered copy would be a second, unbound panel.
 // docs/layout/module-card-layout.md#default-layouts.
 #include "Modules/ModuleBase.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 
 namespace synth {
@@ -100,41 +100,37 @@ CardLayout samplerLayout() {
     return layout;
 }
 
+// Only asked of a Sampler, which always has the parameter.
+juce::String playModeOf(juce::AudioProcessor& module) {
+    auto* mode = findParameterByID(&module, "playMode");
+    return mode != nullptr ? mode->getText(restingValueOf(*mode), 64) : juce::String();
+}
+
 CardDimRule dimUnlessGranular(const juce::String& paramId) {
-    return CardDimRule{paramId, {"playMode"}, [](juce::AudioProcessor& module) {
-                           auto* mode =
-                               dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "playMode"));
-                           return mode != nullptr && mode->getCurrentChoiceName() == "Sample";
-                       }};
+    return CardDimRule{
+        paramId, {"playMode"}, [](juce::AudioProcessor& module) { return playModeOf(module) == "Sample"; }};
 }
 
 // Grain Shape and Stereo Spread are not placed (More row), so their dim cannot be a layout condition.
 CardDimRule dimOutsideGranular(const juce::String& paramId) {
-    return CardDimRule{paramId, {"playMode"}, [](juce::AudioProcessor& module) {
-                           auto* mode =
-                               dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "playMode"));
-                           return mode != nullptr && mode->getCurrentChoiceName() != "Granular";
-                       }};
+    return CardDimRule{
+        paramId, {"playMode"}, [](juce::AudioProcessor& module) { return playModeOf(module) != "Granular"; }};
 }
 
 // Note Glide slides between the notes of the single cloud or read head: not in Instrument mode, which has its own
 // Glide on the card, and it does nothing while Granular plays chords.
 CardDimRule hideNoteGlideInInstrument() {
-    CardDimRule rule{"sampleGlide", {"playMode"}, [](juce::AudioProcessor& module) {
-                         auto* mode = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "playMode"));
-                         return mode != nullptr && mode->getCurrentChoiceName() == "Instrument";
-                     }};
+    CardDimRule rule{
+        "sampleGlide", {"playMode"}, [](juce::AudioProcessor& module) { return playModeOf(module) == "Instrument"; }};
     rule.hides = true;
     return rule;
 }
 
 CardDimRule dimNoteGlideUnderChords() {
     return CardDimRule{"sampleGlide", {"playMode", "chords"}, [](juce::AudioProcessor& module) {
-                           auto* mode =
-                               dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "playMode"));
                            auto* chords = findParameterByID(&module, "chords");
-                           return mode != nullptr && chords != nullptr && mode->getCurrentChoiceName() == "Granular" &&
-                                  chords->getValue() > 0.5f;
+                           return chords != nullptr && playModeOf(module) == "Granular" &&
+                                  restingValueOf(*chords) > 0.5f;
                        }};
 }
 
@@ -227,7 +223,7 @@ CardLayout wavetableLayout() {
 CardDimRule lfoDepthRule() {
     CardDimRule rule{"morphZ", {"morph3d"}, [](juce::AudioProcessor& module) {
                          auto* depth = findParameterByID(&module, "morph3d");
-                         return depth != nullptr && depth->getValue() < 0.5f;
+                         return depth != nullptr && restingValueOf(*depth) < 0.5f;
                      }};
     rule.hides = true;
     rule.collapses = true;

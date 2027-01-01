@@ -30,6 +30,7 @@ struct MultibandCompressorModule::Controls {
 };
 
 void MultibandCompressorModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    prepareSnapshots(sampleRate);
     juce::ignoreUnused(samplesPerBlock);
     sampleRate_ = sampleRate;
     smoothedDepth.reset(sampleRate, 0.01);
@@ -105,13 +106,11 @@ void MultibandCompressorModule::processModuleBlock(juce::AudioBuffer<float>& buf
     // Borrow Left into Right's raw channel while Dual I/O is split and only Left is patched; before both branches.
     applyLeftRightNormalling(buffer);
     if (isBypassed()) {
-        for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, buffer.getNumSamples());
         meters.clear();
         return;
     }
     if (isMuted()) {
-        buffer.clear();
+        clearOutputs(buffer);
         meters.clear();
         return;
     }
@@ -130,8 +129,6 @@ void MultibandCompressorModule::processModuleBlock(juce::AudioBuffer<float>& buf
             e = 0.0f;
 
     applyOutputLevel(buffer, 2);
-    for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-        buffer.clear(ch, 0, numSamples);
 }
 
 // Per sample: split both legs, follow each band with one linked peak detector (the louder leg), turn the band's level

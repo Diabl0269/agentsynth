@@ -2,6 +2,7 @@
 // what goes when the macro does. Each change is one undo step.
 #include "MacroSnapshotTestRig.h"
 #include "MidiRemote/RemoteModel.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 using namespace snapshot_test;
 
@@ -199,14 +200,15 @@ TEST(MacroSnapshotMembersTest, AMacroInAMacroIsMovedByItsRing) {
 }
 
 TEST(MacroSnapshotMembersTest, ModulesThatCannotTakePartAreNamedAndLeftAlone) {
-    MacroRig rig(macroPatch(), {"filter", "dist", "lfo"});
+    MacroRig rig(macroPatch(R"(, {"id": 7, "type": "Voice Mixer", "uuid": "mixer", "params": {"level": 0.3}})"),
+                 {"filter", "dist", "mixer"});
     rig.saveTwo();
     const auto without = synth::modulesWithoutSnapshots(rig.graph(), rig.macros, "macro");
     ASSERT_EQ(without.size(), 1u);
-    EXPECT_EQ(without[0], rig.node("lfo")->nodeID);
-    const float rate = rig.knob("lfo", "rateHz").getValue();
+    EXPECT_EQ(without[0], rig.node("mixer")->nodeID);
+    const float level = rig.knob("mixer", "level").getValue();
     rig.ring().setValueNotifyingHost(1.0f);
     rig.driver->renderBlocks(100);
-    EXPECT_EQ(rig.knob("lfo", "rateHz").getValue(), rate);
+    EXPECT_EQ(rig.knob("mixer", "level").getValue(), level);
     EXPECT_EQ(rig.map().list()[0].members.size(), 2u);
 }

@@ -89,38 +89,36 @@ std::vector<ModulationTarget> DrumKitModule::getModulationTargets() const {
         const auto* param = padParameter(key >> 2, (PadParam)(key & 3));
         targets.push_back({param != nullptr ? param->getName(64) : id, kPadModSlotBase + k, id, /*knobOnly*/ true});
     }
-    return targets;
+    return withSnapTargets(std::move(targets));
 }
 
+// The kit has no jack of its own: every cable's "jack" number lies past the Snap jacks (mapInputChannel).
 juce::String DrumKitModule::getInputPortLabel(int i) const {
-    if (i < kPadModSlotBase)
+    if (const auto snap = snapInputLabel(i, 0))
+        return *snap;
+    const int raw = i - synth::kSnapJacks;
+    if (raw < kPadModSlotBase)
         return mods_.label(i);
-    if (clipMods_.ownsChannel(i))
+    if (clipMods_.ownsChannel(raw))
         return clipMods_.label(i);
-    const auto id = modSlotParamId(i - kPadModSlotBase);
+    const auto id = modSlotParamId(raw - kPadModSlotBase);
     const int key = keyOfParamId(id);
     return key >= 0 ? padParameter(key >> 2, (PadParam)(key & 3))->getName(64) : juce::String();
 }
 
-// A slot is reached only through its knob; its "jack" index is the raw channel itself, so it never shares a jack.
-LogicalPort DrumKitModule::mapInputChannel(int raw) const {
-    auto port = ModuleBase::mapInputChannel(raw);
-    port.role = PortRole::ModCV;
-    if (raw >= kPadModSlotBase) {
-        port.visibleJackIndex = raw;
-        port.isPolyGroupHead = true;
-    }
-    return port;
-}
+// A knob's cable is reached only through the knob; its "jack" number is its own, so it never shares a jack.
+LogicalPort DrumKitModule::mapInputChannel(int raw) const { return snapInputPort(raw, 0).value_or(mods_.portOf(raw)); }
 
 // A pad or clip knob's cable is a UI-only binding: those parameters stay out of the AI's view.
 bool DrumKitModule::isAutoPromotableModTarget(int dstChannel) const {
-    return dstChannel < kPadModSlotBase && ModuleBase::isAutoPromotableModTarget(dstChannel);
+    const bool padOrClip = dstChannel >= kPadModSlotBase && dstChannel < kClipModBase + (int)kClipModTargets.size();
+    return !padOrClip && ModuleBase::isAutoPromotableModTarget(dstChannel);
 }
 
 bool DrumKitModule::isReservedInputChannel(int rawChannel) const {
-    return rawChannel >= kPadModSlotBase && rawChannel < kClipModBase &&
-           modSlotKeys_[(size_t)juce::jlimit(0, kMaxPadModSlots - 1, rawChannel - kPadModSlotBase)] < 0;
+    if (rawChannel >= kPadModSlotBase && rawChannel < kClipModBase)
+        return modSlotKeys_[(size_t)(rawChannel - kPadModSlotBase)] < 0;
+    return ModuleBase::isReservedInputChannel(rawChannel);
 }
 
 juce::var DrumKitModule::modSlotsToVar() const {

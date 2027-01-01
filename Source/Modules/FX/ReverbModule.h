@@ -21,7 +21,7 @@ public:
     ReverbModule()
         // 2 audio + 8 raw CV channels: Size, Damping, Mix, (retired Dry), Width, Pre-Delay, Level, Pan. The retired
         // Dry channel stays so no saved cable moves; it is reserved, never drawn as a jack.
-        : ModuleBase("Reverb", 10, 2) {
+        : ModuleBase("Reverb", 10, 2, synth::WithSnapshots{}) {
         addParameter(roomSizeParam = new juce::AudioParameterFloat("roomSize", "Room Size",
                                                                    juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f,
                                                                    synth::fractionPercentAttributes()));
@@ -43,9 +43,11 @@ public:
         addMuteParameter();
         addPanParameter(kPanCvChannel); // shared output stage: this module keeps its own Mix
         allocateBuffers(44100.0, 512);  // usable before prepareToPlay, like the juce::Reverb it wraps
+        addSnapshotParameters();
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         allocateBuffers(sampleRate, samplesPerBlock);
         prepareOutputLevel(sampleRate);
     }
@@ -59,13 +61,11 @@ public:
         if (buffer.getNumSamples() == 0 || buffer.getNumChannels() == 0)
             return;
         if (isBypassed()) {
-            // Pass dry audio through; clear CV channels so mod signals don't leak downstream
-            for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-                buffer.clear(ch, 0, buffer.getNumSamples());
+            // Dry audio passes through untouched.
             return;
         }
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             return;
         }
 
@@ -94,20 +94,20 @@ public:
 
         // Scales the crossfaded sum: Mix sets the balance, Level how loud it lands downstream.
         applyOutputLevel(buffer, 2);
-
-        // Clear CV channels to prevent leaking to downstream modules
-        for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, buffer.getNumSamples());
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, stereoVisibleInputCount(kVisibleCv)))
+            return *snap;
         const juce::String cv[] = {"Size", "Damping", "Mix", "Width", "Pre-Delay", "Level", "Pan"};
         return stereoInputLabel(i, kVisibleCv, cv);
     }
     juce::String getOutputPortLabel(int i) const override { return stereoOutputLabel(i); }
-    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(kVisibleCv); }
+    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(kVisibleCv) + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
     LogicalPort mapInputChannel(int raw) const override {
+        if (const auto snap = snapInputPort(raw, stereoVisibleInputCount(kVisibleCv)))
+            return *snap;
         // The retired Dry channel has no jack: channels past it sit one jack earlier.
         if (raw == kRetiredDryCvChannel) {
             LogicalPort p = mapStereoPairInput(kMixCvChannel, kVisibleCv);
@@ -117,7 +117,9 @@ public:
         }
         return mapStereoPairInput(raw > kRetiredDryCvChannel ? raw - 1 : raw, kVisibleCv);
     }
-    bool isReservedInputChannel(int raw) const override { return raw == kRetiredDryCvChannel; }
+    bool isReservedInputChannel(int raw) const override {
+        return raw == kRetiredDryCvChannel || ModuleBase::isReservedInputChannel(raw);
+    }
     // This module reads its audio input through mapStereoPairInput/mapStereoKeyInput
     // above -- a genuine stereo pair, eligible for render-time L->R normalling.
     bool hasStereoAudioInputPair() const override { return true; }
@@ -125,13 +127,13 @@ public:
 
     // paramId binds "Size" to the "Room Size" knob. Level and Pan are appended last and reached through their knobs.
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Size", 2, "roomSize"},
-                {"Damping", 3, "damping"},
-                {"Mix", kMixCvChannel, "mix"},
-                {"Width", 6, "width"},
-                {"Pre-Delay", 7, "preDelay"},
-                {"Level", kLevelCvChannel, "outputLevel", true},
-                {"Pan", kPanCvChannel, "pan", true}};
+        return withSnapTargets({{"Size", 2, "roomSize"},
+                                {"Damping", 3, "damping"},
+                                {"Mix", kMixCvChannel, "mix"},
+                                {"Width", 6, "width"},
+                                {"Pre-Delay", 7, "preDelay"},
+                                {"Level", kLevelCvChannel, "outputLevel", true},
+                                {"Pan", kPanCvChannel, "pan", true}});
     }
     // Pure audio FX — processBlock never touches the MIDI buffer.
     bool acceptsMidi() const override { return false; }

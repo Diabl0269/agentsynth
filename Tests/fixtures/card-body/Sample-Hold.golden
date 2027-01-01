@@ -5,34 +5,35 @@ type Sample & Hold size 372x367
   child 3 drawableButton id="" at 313,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 4 drawableButton id="" at 289,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 5 drawableButton id="" at 337,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 6 component id="Source" at 12,116 100x24 visible=1 title="Source" tip="Source" focusOrder=0 wantsFocus=1
-  child 7 label id="" at 12,94 100x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 8 combo id="Mode" at 164,116 72x24 visible=1 title="Mode" tip="Mode" focusOrder=0 wantsFocus=1
-  child 9 label id="" at 128,116 36x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 10 combo id="Clock" at 288,116 72x24 visible=1 title="Clock" tip="Clock" focusOrder=0 wantsFocus=1
-  child 11 label id="" at 252,116 36x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 12 knob id="Threshold" at 35,238 72x80 visible=0 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
-  child 13 label id="" at 35,216 72x16 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 14 knob id="Rate" at 35,238 72x80 visible=1 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
-  child 15 label id="" at 35,216 72x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 16 knob id="Slew" at 168,201 56x58 visible=1 title="Slew" tip="Slew" focusOrder=0 wantsFocus=1
-  child 17 label id="" at 166,179 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 18 knob id="Level" at 285,252 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 19 label id="" at 285,232 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 20 knob id="Offset" at 168,297 56x58 visible=1 title="Offset" tip="Offset" focusOrder=0 wantsFocus=1
-  child 21 label id="" at 166,275 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 22 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 23 component id="" at 12,172 118x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 24 label id="cardSectionHeader" at 12,156 118x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 25 component id="" at 136,156 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 26 component id="" at 143,172 106x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 27 label id="cardSectionHeader" at 143,156 106x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 28 component id="" at 255,156 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 29 component id="" at 262,172 98x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 30 label id="cardSectionHeader" at 262,156 98x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 31 component id="" at 8,52 12x12 visible=1 title="Signal input" tip="" focusOrder=0 wantsFocus=1
-  child 32 component id="" at 8,72 12x12 visible=1 title="Trigger input" tip="" focusOrder=0 wantsFocus=1
-  child 33 component id="" at 352,52 12x12 visible=1 title="CV output" tip="" focusOrder=0 wantsFocus=1
+  child 6 toggle id="snapshotsButton" at 241,0 28x28 visible=1 title="Snapshots" tip="Snapshots: Save this module's knobs as dots on a map and blend between them" focusOrder=0 wantsFocus=1
+  child 7 component id="Source" at 12,116 100x24 visible=1 title="Source" tip="Source" focusOrder=0 wantsFocus=1
+  child 8 label id="" at 12,94 100x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 9 combo id="Mode" at 164,116 72x24 visible=1 title="Mode" tip="Mode" focusOrder=0 wantsFocus=1
+  child 10 label id="" at 128,116 36x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 11 combo id="Clock" at 288,116 72x24 visible=1 title="Clock" tip="Clock" focusOrder=0 wantsFocus=1
+  child 12 label id="" at 252,116 36x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 13 knob id="Threshold" at 35,238 72x80 visible=0 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
+  child 14 label id="" at 35,216 72x16 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 15 knob id="Rate" at 35,238 72x80 visible=1 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
+  child 16 label id="" at 35,216 72x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 17 knob id="Slew" at 168,201 56x58 visible=1 title="Slew" tip="Slew" focusOrder=0 wantsFocus=1
+  child 18 label id="" at 166,179 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 19 knob id="Level" at 285,252 52x50 visible=1 title="Level" tip="Level. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 20 label id="" at 285,232 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 21 knob id="Offset" at 168,297 56x58 visible=1 title="Offset" tip="Offset" focusOrder=0 wantsFocus=1
+  child 22 label id="" at 166,275 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 23 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 24 component id="" at 12,172 118x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 25 label id="cardSectionHeader" at 12,156 118x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 26 component id="" at 136,156 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 27 component id="" at 143,172 106x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 28 label id="cardSectionHeader" at 143,156 106x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 29 component id="" at 255,156 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 30 component id="" at 262,172 98x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 31 label id="cardSectionHeader" at 262,156 98x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 32 component id="" at 8,52 12x12 visible=1 title="Signal input" tip="" focusOrder=0 wantsFocus=1
+  child 33 component id="" at 8,72 12x12 visible=1 title="Trigger input" tip="" focusOrder=0 wantsFocus=1
+  child 34 component id="" at 352,52 12x12 visible=1 title="CV output" tip="" focusOrder=0 wantsFocus=1
   in 0 14, 58
   in 1 14, 78
   in 2 48, 291

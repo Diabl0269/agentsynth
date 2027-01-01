@@ -5,20 +5,26 @@
 #include <cmath>
 
 // Channel map:
-//   Input  ch0 = A, ch1 = B
+//   Input  ch0 = A, ch1 = B, ch2-4 unused (they share the outputs' channels, so the Snap inputs start above them)
 //   Output ch0 = Sum (A+B), ch1 = Difference (A-B), ch2 = Minimum, ch3 = Maximum, ch4 = Product (A*B)
 class MathModule : public ModuleBase {
 public:
+    static constexpr int kNumInputs = 2;
+    static constexpr int kNumOutputs = 5;
+
     MathModule()
-        : ModuleBase("Math", 2, 5) // 2 inputs (A, B), 5 outputs (Sum, Diff, Min, Max, Mult)
+        : ModuleBase("Math", kNumOutputs, kNumOutputs,
+                     synth::WithSnapshots{}) // 2 inputs (A, B), 5 outputs (Sum, Diff, Min, Max, Mult)
     {
         addParameter(clipParam =
                          new juce::AudioParameterChoice("clip", "Clip", juce::StringArray{"Off", "Hard", "Soft"}, 0));
         addMuteParameter();
+        addSnapshotParameters();
         enableVisualBuffer(true);
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         juce::ignoreUnused(sampleRate, samplesPerBlock);
     }
 
@@ -35,15 +41,14 @@ public:
         // untouched. Every other channel is a *derived* output, so it is cleared — that also
         // stops input B (which aliases the Difference output) from leaking downstream.
         if (isBypassed()) {
-            for (int ch = 1; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
+            clearOutputsFrom(1, buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushBlock(buffer.getReadPointer(0), buffer.getNumSamples());
             return;
         }
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
@@ -77,10 +82,6 @@ public:
                 ch[4][s] = applyClip(a * b, clipMode);
         }
 
-        // Defensive: clear any channels beyond the 5 defined outputs so nothing stale leaks.
-        for (int c = 5; c < numChannels; ++c)
-            buffer.clear(c, 0, numSamples);
-
         // Push the Sum output into the visual buffer.
         if (auto* vb = getVisualBuffer()) {
             if (ch[0] != nullptr)
@@ -89,7 +90,18 @@ public:
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, kNumInputs))
+            return *snap;
         return i == 0 ? "A" : i == 1 ? "B" : ModuleBase::getInputPortLabel(i);
+    }
+    int getVisibleInputPortCount() const override { return kNumInputs + snapJackCount(); }
+    LogicalPort mapInputChannel(int raw) const override {
+        if (isUnusedInput(raw))
+            return {};
+        return snapInputPort(raw, kNumInputs).value_or(ModuleBase::mapInputChannel(raw));
+    }
+    bool isReservedInputChannel(int raw) const override {
+        return isUnusedInput(raw) || ModuleBase::isReservedInputChannel(raw);
     }
 
     juce::String getOutputPortLabel(int i) const override {
@@ -104,13 +116,14 @@ public:
     ModulationCategory getModulationCategory() const override { return ModulationCategory::Other; }
     ModuleType getModuleType() const override { return ModuleType::Math; }
 
-    // Note: getModulationTargets() is intentionally NOT overridden here — A and B are signal
-    // inputs, not parameter-CV mod targets. (Convention in this repo: getModulationTargets()
-    // lists only parameter-CV channels. Leaving it empty keeps AI-authored connections into
-    // A/B as raw DirectCV instead of auto-wrapping them in a 0-amount Attenuverter, which
-    // would silence them.)
+    // A and B are signal inputs, not parameter-CV mod targets, so only the Snap jacks are listed. (Convention in this
+    // repo: getModulationTargets() lists only parameter-CV channels. Leaving it empty keeps AI-authored connections
+    // into A/B as raw DirectCV instead of auto-wrapping them in a 0-amount Attenuverter, which would silence them.)
+    std::vector<ModulationTarget> getModulationTargets() const override { return withSnapTargets({}); }
 
 private:
+    static constexpr bool isUnusedInput(int raw) { return raw >= kNumInputs && raw < kNumOutputs; }
+
     // Clip modes: 0 = Off (transparent), 1 = Hard (jlimit to +/-1), 2 = Soft (tanh saturation).
     static float applyClip(float v, int mode) {
         switch (mode) {

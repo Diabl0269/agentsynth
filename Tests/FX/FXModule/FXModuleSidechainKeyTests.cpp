@@ -7,6 +7,7 @@
 //                bit-identical to the pre-key DSP even with a loud signal sitting on the key channels
 #include "Modules/FX/CompressorModule.h"
 #include "Modules/FX/GateModule.h"
+#include "Modules/ModTargetList.h"
 #include <gtest/gtest.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
@@ -65,7 +66,7 @@ template <typename Module>
 void expectKeyJacks(const juce::String& firstCv, const juce::String& lastCv, const juce::String& trailingJack = {}) {
     const int extra = 3; // Compressor: Knee, Mix, Pan. Gate: Level, Mix, Pan.
     Module module;
-    ASSERT_EQ(module.getTotalNumInputChannels(), 9 + extra);
+    ASSERT_EQ(module.getTotalNumInputChannels(), 9 + extra + synth::kSnapJacks);
     ASSERT_EQ(module.getTotalNumOutputChannels(), 2) << "output shape stays a pair, so Dual I/O still inherits";
     ASSERT_TRUE(module.hasDualIOParameter());
 
@@ -110,7 +111,7 @@ void expectKeyJacks(const juce::String& firstCv, const juce::String& lastCv, con
         setDualIO(module, dual);
         int heads = 0;
         for (int raw = 0; raw < module.getTotalNumInputChannels(); ++raw)
-            heads += module.mapInputChannel(raw).isPolyGroupHead ? 1 : 0;
+            heads += module.mapInputChannel(raw).isPolyGroupHead && !module.isReservedInputChannel(raw) ? 1 : 0;
         EXPECT_EQ(heads, module.getVisibleInputPortCount()) << (dual ? "dual" : "collapsed");
         for (int jack = 0; jack < module.getVisibleInputPortCount(); ++jack)
             EXPECT_EQ(module.getJackTargets(jack, true).size(), 1u) << "jack " << jack;

@@ -16,6 +16,7 @@
 #include "Modules/ModuleFileStateKeys.h"
 #include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "Plugin/Hosting/PluginStateCapture.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
