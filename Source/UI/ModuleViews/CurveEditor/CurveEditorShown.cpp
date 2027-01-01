@@ -5,6 +5,7 @@
 // CurveEditorComponent.h.
 #include "CurveEditorComponent.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
@@ -94,8 +95,13 @@ void CurveEditorComponent::show(Shown shown, ShowHow how) {
     }
     if (markerX.has_value())
         playhead_ = model_.playheadForX(*markerX);
-    if (const auto now = restingCurveColour(); now != restingBefore)
-        colourTween_->retarget(0, TweenColour::from(colourBefore), TweenColour::from(now));
+    const bool dragged = ColourPick::draggedSince(colourDragSeen_); // taken on every show, changed colour or not
+    if (const auto now = restingCurveColour(); now != restingBefore) {
+        if (dragged)
+            colourTween_->erase(0); // a colour dragged in the picker is followed, not trailed
+        else
+            colourTween_->retarget(0, TweenColour::from(colourBefore), TweenColour::from(now));
+    }
     repaint();
     refreshAccessibilityValue();
 }

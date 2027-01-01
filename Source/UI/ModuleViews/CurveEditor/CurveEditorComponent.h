@@ -603,6 +603,7 @@ private:
 
     std::function<juce::Colour()> curveColour_;
     std::unique_ptr<KeyedTween<TweenColour>> colourTween_; // a KeyedColourTween
+    int colourDragSeen_ = -1;                              // ColourPick::draggedSince()
     bool readOnly_ = false;
     juce::String readOnlyHint_;
     ShownFade readOnlyFade_{*this}; ///< 1 on a read-only curve: its fill is paler

@@ -6,8 +6,11 @@
 #include "UI/Layout/UIAnimation.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace synth::ui {
+
+class RestoredColourGlide; // UI/Layout/KeyGlide/RestoredColourGlide.h
 
 class ShapeNameLine : public juce::Button {
 public:
@@ -19,23 +22,30 @@ public:
     };
 
     ShapeNameLine();
+    ~ShapeNameLine() override;
 
-    /** The old name fades into the new one. */
+    /** The old name fades into the new one; a colour picked for the shown shape eases, a dragged one lands. */
     void setShown(Shown shown);
     const juce::String& getShownName() const noexcept { return shown_.name; }
     /** The note at the right end naming the dashed line, while that is drawn. */
     void setNoteShown(bool shown) { note_.setShown(shown); }
     bool isNoteShown() const noexcept { return note_.isShown(); }
 
+    /** The dot's colour as painted now, and a step of its ease (tests). */
+    juce::Colour getDrawnColourForTest() const { return drawnColour(); }
+    void stepColourGlideForTest(double ms);
+
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
 
 private:
-    void paintName(juce::Graphics& g, const Shown& shown, float alpha, bool highlighted) const;
+    void paintName(juce::Graphics& g, const Shown& shown, juce::Colour dot, float alpha, bool highlighted) const;
+    juce::Colour drawnColour() const;
 
     Shown shown_;
     Shown before_;
     ShownFade fade_{*this}; ///< 1 once `shown_` has replaced `before_`
     FadeAmount note_{*this};
+    std::unique_ptr<RestoredColourGlide> colourGlide_; ///< key 0: the shown dot's colour after a pick
 };
 
 } // namespace synth::ui
