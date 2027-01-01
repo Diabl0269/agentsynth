@@ -486,6 +486,8 @@ void TimelinePanelComponent::resized() {
     ruler_.setBounds(lanes.removeFromTop(rulerHeight));
     // The tempo lane hangs from the ruler's bottom edge across the header column and the lanes; 0 px while a clip
     // editor covers the lanes (it maps the ruler through its own zoom).
+    // Never so tall that its own resize edge or the first track row leaves the panel.
+    tempoLane_->setAvailableHeight(lanes.getHeight() - clipLaneArea_.getRowHeight());
     const int tempoHeight = rollOpen ? 0 : tempoLane_->drawnHeight();
     tempoLane_->setHeaderWidth(trackHeaderWidth);
     tempoLane_->setBounds(trackHeaderBounds_.getX(), lanes.getY(), trackHeaderWidth + lanes.getWidth(), tempoHeight);
@@ -508,14 +510,14 @@ void TimelinePanelComponent::resized() {
     // not grow. ... and stops one pixel short of the width handle that runs down the column's right edge.
     auto addArea = strip.withTrimmedTop(stripHeight).withTrimmedBottom(tempoHeight).reduced(2, 0);
     addArea.setRight(std::min(addArea.getRight(), trackHeaderWidthHandle_.getX() - 1));
-    // The Tempo button shares the Add row, left of Add, the same chip in the same row (both ToolbarButtons), so the two
-    // line up exactly; the lane grows from under this row. The two chips keep the row's 4 px apart so they never touch.
+    // Add takes the row; the icon-only Tempo button sits at its right end, the same chip in the same row (both
+    // ToolbarButtons), so the two line up exactly; the lane grows from under this row. The chips keep 4 px apart.
     auto& tempoButton = tempoLane_->toggleButton();
     tempoButton.setVisible(!rollOpen);
     if (!rollOpen) {
         tempoButton.setBounds(
-            addArea.removeFromLeft(std::min(tempoButton.getPreferredWidth(), addArea.getWidth() / 2)));
-        addArea.removeFromLeft(4);
+            addArea.removeFromRight(std::min(tempoButton.getPreferredWidth(), addArea.getWidth() / 2)));
+        addArea.removeFromRight(4);
     }
     addTrackButton_.setBounds(addArea);
     trackHeaderViewport_.setBounds(headerColumn);

@@ -1,7 +1,7 @@
 # Gap: every tempo point jumped to a bar line, whatever the timeline's Snap said.
 #
 # What a user does: starts a new project, shows the timeline in the main area and opens the tempo lane with the Tempo
-# button left of Add. Snap is at 1/4: a double-click on beat 3 of bar 3 adds a point that stays there, a drag up and
+# button right of Add. Snap is at 1/4: a double-click on beat 3 of bar 3 adds a point that stays there, a drag up and
 # down sets its tempo, and the ruler shows its flag at that beat. The BPM label reads 120 on beat 2 and the new tempo on
 # beat 3. With Snap off (its button) the point drags to a place between two beats, and the tempo changes there. One Cmd+Z
 # glides it back to beat 3. The point and its flag are then shown in each theme.

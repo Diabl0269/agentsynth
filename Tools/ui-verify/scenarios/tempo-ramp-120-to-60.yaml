@@ -1,7 +1,7 @@
 # Gap: a tempo change could only jump; a song could not slow down or speed up over some bars.
 #
 # What a user does: starts a new project, shows the timeline in the main area and opens the tempo lane with the Tempo
-# button left of Add. Clicks bar 5 in the ruler, opens "Tempo / Time Signature Change at Playhead" from the command
+# button right of Add. Clicks bar 5 in the ruler, opens "Tempo / Time Signature Change at Playhead" from the command
 # palette, types 60, turns on "Ramp into this tempo" and presses Return: the lane draws a slope from 120 at bar 1 down
 # to 60 at bar 5. A click at bar 3, halfway, reads 90 in the BPM label. With the metronome on, Play from bar 1 runs
 # through the ramp on the silent device and the label follows it down to 60. The ruler's flag at bar 5 carries a

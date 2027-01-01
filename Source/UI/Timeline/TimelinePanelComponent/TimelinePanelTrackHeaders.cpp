@@ -857,23 +857,24 @@ bool TimelinePanelComponent::isAddTrackButtonFocused() const {
 // Entered from the top, Up goes to the panel root and Down to the first row. Entered from the last row,
 // Up goes back to it (to the panel root when there are no tracks) and Down is consumed (the button is
 // the last stop). Return presses it; Space is left alone and bubbles up to toggle playback. The Tempo button shares
-// the row: Left from Add lands on it, Right from it comes back, and Up and Down from it go where they go from Add.
+// the row, right of Add: Right from Add lands on it, Left from it comes back, and Up and Down from it go where they go
+// from Add.
 bool TimelinePanelComponent::handleAddTrackButtonKey(const juce::KeyPress& key) {
     if (key.getModifiers().testFlags(juce::ModifierKeys::allKeyboardModifiers))
         return false;
     auto& tempo = tempoLane_->toggleButton();
     if (tempo.hasKeyboardFocus(false)) {
-        if (key.isKeyCode(juce::KeyPress::leftKey))
-            return true; // the row's first stop
-        if (!key.isKeyCode(juce::KeyPress::rightKey) && !key.isKeyCode(juce::KeyPress::upKey) &&
+        if (key.isKeyCode(juce::KeyPress::rightKey))
+            return true; // the row's last stop
+        if (!key.isKeyCode(juce::KeyPress::leftKey) && !key.isKeyCode(juce::KeyPress::upKey) &&
             !key.isKeyCode(juce::KeyPress::downKey))
             return false;
         focusAddTrackButton();
-        return key.isKeyCode(juce::KeyPress::rightKey) || handleAddTrackButtonKey(key);
+        return key.isKeyCode(juce::KeyPress::leftKey) || handleAddTrackButtonKey(key);
     }
     if (!isAddTrackButtonFocused())
         return false;
-    if (key.isKeyCode(juce::KeyPress::leftKey) && tempo.isShowing()) {
+    if (key.isKeyCode(juce::KeyPress::rightKey) && tempo.isShowing()) {
         tempo.grabKeyboardFocus();
         return true;
     }

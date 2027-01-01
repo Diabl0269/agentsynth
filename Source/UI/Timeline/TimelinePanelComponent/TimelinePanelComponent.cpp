@@ -357,7 +357,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     // sibling is named here (one that is missing sorts after all of these).
     synth::ui::setReadingFocusOrder({&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &snapToggleButton_,
                                      &snapCombo_, &fold_->getMoreButton(), &sidePane_, sectionStrip_.get(),
-                                     &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(),
+                                     &addTrackButton_, &tempoLane_->toggleButton(), tempoLane_.get(),
                                      &trackHeaderWidthHandle_, &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_,
                                      &drum_->grid, &audioEditor_->editor});
 }
@@ -434,6 +434,7 @@ void TimelinePanelComponent::setShortcutManager(ShortcutManager* manager) {
     shortcutsWeak_ = manager;
     automationLanes_.setShortcuts(manager);     // Move Lane Up/Down read their bindings through it
     sectionStrip_->setShortcutManager(manager); // the Make Section tooltip names the live key
+    tempoLane_->setShortcutManager(manager);    // its height keys
     if (shortcuts_ != nullptr)
         shortcuts_->addChangeListener(this);
     refreshShortcutTooltips();
@@ -489,8 +490,8 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
 
     addTrackButton_.setTooltip(synth::ui::formatShortcutHint("Add a track, module, preset or marker",
                                                              shortcutHintFor(shortcuts_, "openAddTrackMenu", {})));
-    tempoLane_->toggleButton().setTooltip(synth::ui::formatShortcutHint(
-        "Show or hide the tempo lane (jumps and ramps)", shortcutHintFor(shortcuts_, "transportToggleTempoLane", {})));
+    tempoLane_->toggleButton().setTooltip(
+        synth::ui::formatShortcutHint("Tempo", shortcutHintFor(shortcuts_, "transportToggleTempoLane", {})));
 
     const auto selectKey =
         shortcutHintFor(shortcuts_, "timelineToolSelect", juce::KeyPress('1', juce::ModifierKeys::noModifiers, 0));
