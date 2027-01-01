@@ -2,6 +2,7 @@
 // read back after each one.
 // Regression test for FRO3486: every point jumped to a bar line.
 
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "../AutomationLanes/AutomationLanesTestFixture.h"
 #include "AppUndoManager.h"
 #include "Transport/TempoMap.h"
@@ -61,7 +62,7 @@ struct SnapLane {
         ASSERT_FALSE(panel.getViewState().snapEnabled);
     }
     void add(double beat, double bpm) {
-        editor.mouseDoubleClick(makeClickEvent(editor, at(beat, bpm), leftButton()));
+        synth::ui::test::sendDoubleClick(editor, at(beat, bpm));
         lane.sync(); // the reload the lane runs once the gesture has unwound
     }
     void drag(juce::Point<float> from, juce::Point<float> to) {
