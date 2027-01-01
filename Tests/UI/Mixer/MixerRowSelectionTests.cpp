@@ -1,13 +1,18 @@
 // MixerRowSelectionTests.cpp (docs/mixer/row-selection.md): Shift+Up / Shift+Down select neighbouring
 // insert or send rows, Alt+Up / Alt+Down move them as one block, and Delete, the bypass key and a row's own buttons act
-// on all of them, each in one undo step.
+// on all of them, each in one undo step. MixerSelectionCollapse (at the end; docs/mixer/strip-focus.md): the washed
+// strips are the strips a Mute, Solo or Arm press changes, unlinking leaves only the strip acted on selected, and
+// Escape or a press on empty mixer space drop a selection.
 #include "../../TestSettingsHelpers.h"
+#include "../../TestWait.h"
 #include "Mixer/MixerSends/MixerSends.h"
 #include "MixerInsertListSplitFixture.h"
 #include "MixerRowMoveTestRig.h"
+#include "MixerZonesTestRig.h"
 #include "Modules/ChannelStripModule.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Layout/DetachablePanelHost/DetachedPanelWindow.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -502,4 +507,341 @@ TEST(MixerRowSelectionTest, TheScreenReaderHearsHowManyAndTheTooltipNamesTheKeys
         tip().contains(ShortcutManager::keyPressToDisplayString(shortcuts.getBinding("mixerMoveRowUp")) + " / "))
         << tip();
     rig.panel().setShortcutManager(nullptr);
+}
+
+// ---- Strip selection after a command ----
+
+namespace {
+namespace selection_collapse {
+
+using Set = std::set<int>;
+const juce::ModifierKeys kPlain;
+const juce::ModifierKeys kCmd(juce::ModifierKeys::commandModifier);
+const juce::ModifierKeys kShift(juce::ModifierKeys::shiftModifier);
+
+struct Rig : MixerZonesRig {
+    Rig()
+        : MixerZonesRig(4) {
+        panel->createBus();
+        panel->rebuild();
+    }
+    synth::ui::MixerColumnComponent& strip(int i) { return *panel->getStripColumnForTest(i); }
+    void key(int code, juce::ModifierKeys mods = {}) { panel->keyPressed(juce::KeyPress(code, mods, 0)); }
+    // A press on the strip's own surface, as a click on its name plate.
+    void press(int i, juce::ModifierKeys mods = {}) { panel->pressStripHeaderForTest(i, mods); }
+    void pressControl(int i, juce::Button& button) {
+        auto& column = strip(i);
+        panel->pressStripAtForTest(i, column.getLocalArea(&button, button.getLocalBounds()).getCentre(), kPlain);
+        button.onClick();
+    }
+    Set highlighted() {
+        Set out;
+        for (int i = 0; panel->getStripColumnForTest(i) != nullptr; ++i)
+            if (strip(i).isTrackSelectedForTest())
+                out.insert(i);
+        return out;
+    }
+    std::vector<bool> switches(bool solo) {
+        std::vector<bool> out;
+        for (int i = 0; panel->getStripColumnForTest(i) != nullptr; ++i)
+            out.push_back((solo ? strip(i).getSoloButtonForTest() : strip(i).getMuteButtonForTest()).getToggleState());
+        return out;
+    }
+    std::vector<bool> armed() {
+        std::vector<bool> out;
+        for (const auto& track : mc.getTimelineDoc().getTracks())
+            out.push_back(track.armed);
+        return out;
+    }
+    static Set changed(const std::vector<bool>& before, const std::vector<bool>& after) {
+        Set out;
+        for (size_t i = 0; i < before.size() && i < after.size(); ++i)
+            if (before[i] != after[i])
+                out.insert((int)i);
+        return out;
+    }
+};
+
+// `links` are the linked groups by strip index.
+Set withLinks(Set strips, const std::vector<Set>& links) {
+    for (const auto& group : links)
+        for (const int i : group)
+            if (strips.count(i) != 0) {
+                strips.insert(group.begin(), group.end());
+                break;
+            }
+    return strips;
+}
+
+// M, S and R by key on the focused strip, then M and S by mouse on a washed strip: each changes the washed strips and
+// their link partners, and nothing else. Every press is made twice, so the mixer ends as it began.
+void expectButtonsActOnTheHighlight(Rig& r, const std::vector<Set>& links = {}, bool ringOutside = false) {
+    const auto washed = r.highlighted();
+    const int focused = r.panel->getFocusedColumnIndexForTest();
+    const bool onTrackStrip = juce::isPositiveAndBelow(focused, 4);
+    if (onTrackStrip) {
+        // A key acts on the ringed strip: the washed set when the ring is in it, else that strip alone (only Cmd+Space
+        // takes the ring's own strip out of the selection).
+        const bool inSelection = washed.count(focused) != 0;
+        if (!washed.empty())
+            EXPECT_EQ(inSelection, !ringOutside) << "where the ring sits";
+        const Set acted = inSelection ? washed : Set{focused};
+        const auto expected = withLinks(acted, links);
+        auto mutes = r.switches(false);
+        r.key('m');
+        EXPECT_EQ(Rig::changed(mutes, r.switches(false)), expected) << "M key";
+        r.key('m');
+        auto solos = r.switches(true);
+        r.key('s');
+        EXPECT_EQ(Rig::changed(solos, r.switches(true)), expected) << "S key";
+        r.key('s');
+        auto arms = r.armed();
+        r.key('r');
+        EXPECT_EQ(Rig::changed(arms, r.armed()), acted) << "R key";
+        r.key('r');
+    }
+    if (!washed.empty()) {
+        const int i = *washed.begin();
+        auto mutes = r.switches(false);
+        r.pressControl(i, r.strip(i).getMuteButtonForTest());
+        EXPECT_EQ(Rig::changed(mutes, r.switches(false)), withLinks(washed, links)) << "M click";
+        r.pressControl(i, r.strip(i).getMuteButtonForTest());
+    }
+}
+
+void linkByKey(Rig& r, std::initializer_list<int> strips) {
+    bool first = true;
+    for (const int i : strips) {
+        r.press(i, first ? kPlain : kCmd);
+        first = false;
+    }
+    r.key('g');
+}
+
+struct Case {
+    const char* name;
+    std::function<void(Rig&)> act;
+    Set washed;
+    std::vector<Set> links;
+    bool ringOutside = false;
+};
+
+const std::vector<Case> kCases = {
+    {"click", [](Rig& r) { r.press(1); }, {1}, {}},
+    {"cmd+click two",
+     [](Rig& r) {
+         r.press(0);
+         r.press(1, kCmd);
+     },
+     {0, 1},
+     {}},
+    {"shift+click",
+     [](Rig& r) {
+         r.press(0);
+         r.press(2, kShift);
+     },
+     {0, 1, 2},
+     {}},
+    {"shift+right",
+     [](Rig& r) {
+         r.press(0);
+         r.key(juce::KeyPress::rightKey, kShift);
+     },
+     {0, 1},
+     {}},
+    {"arrow after two",
+     [](Rig& r) {
+         r.press(0);
+         r.press(1, kCmd);
+         r.key(juce::KeyPress::rightKey);
+     },
+     {2},
+     {}},
+    {"cmd+space takes one out",
+     [](Rig& r) {
+         r.press(0);
+         r.press(1, kCmd);
+         r.key(juce::KeyPress::spaceKey, kCmd);
+     },
+     {0},
+     {},
+     true},
+    {"linked, one clicked",
+     [](Rig& r) {
+         linkByKey(r, {0, 1});
+         r.press(0);
+     },
+     {0},
+     {{0, 1}}},
+    {"unlink by key",
+     [](Rig& r) {
+         linkByKey(r, {0, 1});
+         r.key('g');
+     },
+     {1},
+     {}},
+    {"unlink by mark, ring elsewhere",
+     [](Rig& r) {
+         linkByKey(r, {0, 1});
+         r.strip(0).onLinkChipClicked();
+     },
+     {0},
+     {}},
+    {"unlink by menu",
+     [](Rig& r) {
+         linkByKey(r, {0, 1});
+         r.hookMenuToPick("Unlink Channel");
+         r.panel->showChannelMenuForTest(r.stripId(0));
+     },
+     {0},
+     {}},
+    {"unlink one of three",
+     [](Rig& r) {
+         linkByKey(r, {0, 1, 2});
+         r.key('g');
+     },
+     {2},
+     {{0, 1}}},
+    {"undo unlink",
+     [](Rig& r) {
+         linkByKey(r, {0, 1});
+         r.key('g');
+         r.mc.getUndoManager().undo();
+     },
+     {1},
+     {{0, 1}}},
+    {"redo unlink",
+     [](Rig& r) {
+         linkByKey(r, {0, 1});
+         r.key('g');
+         r.mc.getUndoManager().undo();
+         r.mc.getUndoManager().redo();
+     },
+     {1},
+     {}},
+    {"escape after two",
+     [](Rig& r) {
+         r.press(0);
+         r.press(1, kCmd);
+         r.key(juce::KeyPress::escapeKey);
+     },
+     {1},
+     {}},
+    {"escape leaves rows first",
+     [](Rig& r) {
+         r.press(0);
+         r.press(1, kCmd);
+         r.key(juce::KeyPress::downKey);
+         r.key(juce::KeyPress::escapeKey);
+     },
+     {0, 1},
+     {}},
+    {"empty space",
+     [](Rig& r) {
+         r.press(0);
+         r.press(1, kCmd);
+         r.panel->pressEmptySpaceForTest();
+     },
+     {},
+     {}},
+    // A bus and Master have no track: a press there keeps the selection, and their own buttons act on them alone.
+    {"arrow onto the bus",
+     [](Rig& r) {
+         r.press(2);
+         r.press(3, kCmd);
+         r.key(juce::KeyPress::rightKey);
+     },
+     {2, 3},
+     {}},
+    {"press on the bus",
+     [](Rig& r) {
+         r.press(0);
+         r.press(1, kCmd);
+         r.press(4);
+     },
+     {0, 1},
+     {}},
+    {"press on master",
+     [](Rig& r) {
+         r.press(0);
+         r.press(1, kCmd);
+         r.panel->pressMasterForTest();
+     },
+     {0, 1},
+     {}},
+    {"escape with the ring on the bus",
+     [](Rig& r) {
+         r.press(0);
+         r.press(1, kCmd);
+         r.press(4);
+         r.key(juce::KeyPress::escapeKey);
+     },
+     {},
+     {}},
+};
+
+bool pressEscape(Rig& r, synth::ui::DetachedPanelWindow& window) {
+    const juce::KeyPress escape(juce::KeyPress::escapeKey);
+    return r.panel->keyPressed(escape) || window.keyPressed(escape);
+}
+
+} // namespace selection_collapse
+} // namespace
+
+using namespace selection_collapse;
+
+TEST(MixerSelectionCollapse, TheWashedStripsAreTheStripsAButtonChanges) {
+    for (const auto& c : kCases) {
+        SCOPED_TRACE(c.name);
+        Rig r;
+        c.act(r);
+        EXPECT_EQ(r.highlighted(), c.washed);
+        // The timeline's rows are the same selection.
+        EXPECT_EQ(r.mc.getTimelinePanel().selectedTracks().size(), c.washed.size());
+        expectButtonsActOnTheHighlight(r, c.links, c.ringOutside);
+    }
+}
+
+TEST(MixerSelectionCollapse, WithNothingFocusedTheKeysChangeNothingAndEscapeIsLeftAlone) {
+    Rig r;
+    const auto mutes = r.switches(false);
+    r.key('m');
+    EXPECT_EQ(r.switches(false), mutes);
+    EXPECT_FALSE(r.panel->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+}
+
+TEST(MixerSelectionCollapse, EscapeWithOneStripSelectedIsLeftAlone) {
+    Rig r;
+    r.press(0);
+    EXPECT_FALSE(r.panel->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    EXPECT_EQ(r.highlighted(), Set{0});
+}
+
+TEST(MixerSelectionCollapse, InItsOwnWindowTheFirstEscapeDropsTheSelectionAndTheSecondDocks) {
+    Rig r;
+    auto& host = r.mc.getBottomDock().getMixerHost();
+    r.mc.showBottomDockTab(synth::ui::BottomDockComponent::Tab::Mixer);
+    host.setDetached(true);
+    auto* window = host.getDetachedWindowForTest();
+    ASSERT_NE(window, nullptr);
+    r.press(0);
+    r.press(1, kCmd);
+
+    EXPECT_TRUE(pressEscape(r, *window));
+    EXPECT_TRUE(host.isDetached()) << "the window stays";
+    EXPECT_EQ(r.highlighted(), Set{1});
+    EXPECT_TRUE(pressEscape(r, *window));
+    EXPECT_TRUE(synth::test::waitUntil([&] { return !host.isDetached(); })) << "the second one docks it back";
+}
+
+TEST(MixerSelectionCollapse, EscapeDropsTheSelectionInTheMainArea) {
+    Rig r;
+    auto& dock = r.mc.getBottomDock();
+    r.mc.showBottomDockTab(synth::ui::BottomDockComponent::Tab::Mixer);
+    ASSERT_TRUE(dock.setMainView(synth::ui::BottomDockComponent::Tab::Mixer));
+    r.press(0);
+    r.press(1, kCmd);
+    EXPECT_TRUE(r.panel->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    EXPECT_EQ(r.highlighted(), Set{1});
+    dock.setMainView(synth::ui::BottomDockComponent::Tab::Canvas);
 }

@@ -76,9 +76,16 @@ selection, document and graph changes, with no timer of its own.
 ## The shortcut
 
 `toggleSidePane` (default **Cmd+Shift+B**, rebindable, View menu item "Show/Hide Side Pane") toggles the
-**active** tab's pane through `BottomDockComponent::toggleActiveSidePane()`. With the bottom panel
-hidden it first shows the panel and then makes sure the pane is open (a remembered-open pane is not
-closed as it appears). It is a no-op when the active tab has no pane. The toggle button carries the
+pane of the view you are using (`MainComponent::toggleActiveSidePane()`). The first of these that has a pane wins:
+
+1. the Mixer or Timeline holding keyboard focus, wherever it sits: bottom tab, main area, the Mixer's own
+   strip, or its own window. A view that is not showing is ignored;
+2. the view in the main area;
+3. the bottom panel's active tab, while the panel is open;
+4. the Mixer's own strip, when that is open.
+
+With the bottom panel hidden and none of the above, it shows the panel and then makes sure the active tab's
+pane is open (a remembered-open pane is not closed as it appears). Otherwise it is a no-op. The toggle button carries the
 Cmd-hold shortcut hint through `MainComponentShortcutHints`. See
 [shortcuts](../control/shortcuts.md).
 

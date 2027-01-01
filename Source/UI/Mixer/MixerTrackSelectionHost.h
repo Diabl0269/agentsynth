@@ -15,7 +15,8 @@ enum class TrackSwitch { Mute, Solo, Arm };
 
 struct MixerTrackSelectionHost {
     std::function<bool(synth::TrackId)> isSelected;
-    /** A click or key on a strip's track: plain resets the selection to it, Cmd/Ctrl toggles, Shift extends. */
+    /** A click or key on a strip's track: plain resets the selection to it, Cmd/Ctrl toggles, Shift extends.
+     *  An invalid id drops the selection. */
     std::function<void(synth::TrackId, const juce::ModifierKeys&)> select;
     /** The delete key and the menu's Delete: the selected set when `track` is one of several, else `track`. The host
      *  asks first (the timeline's question and its "ask before deleting" setting) and deletes in one undo step. */

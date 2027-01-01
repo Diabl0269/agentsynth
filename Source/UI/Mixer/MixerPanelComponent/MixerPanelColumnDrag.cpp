@@ -415,6 +415,55 @@ void MixerPanelComponent::selectFocusedStripTrack() {
         selectionHost().select(track, juce::ModifierKeys());
 }
 
+void MixerPanelComponent::dropTrackSelection() {
+    const auto& host = selectionHost();
+    if (host.select && host.selected && !host.selected().empty())
+        host.select(synth::TrackId{}, juce::ModifierKeys());
+}
+
+// The one way a command leaves a single strip selected: the ring and the wash move to it together. A column with no
+// single track (a bus, Master, Direct) has nothing to select, so nothing stays washed.
+void MixerPanelComponent::collapseSelectionTo(int columnIndex) {
+    const bool valid = juce::isPositiveAndBelow(columnIndex, (int)columnEntries_.size());
+    if (valid)
+        setFocusedColumnIndex(columnIndex);
+    const auto* entry = valid ? &columnEntries_[(size_t)columnIndex] : nullptr;
+    if (entry != nullptr && singleTrackOf(entry->feedingTracks, entry->kind == ColumnEntry::Kind::Strip).isValid())
+        selectFocusedStripTrack();
+    else
+        dropTrackSelection();
+}
+
+// Escape with several strips selected keeps only the focused one. False otherwise, so the key goes on to what it does
+// next (a detached window docks back).
+bool MixerPanelComponent::collapseMultiSelection() {
+    if (!selectionHost().selected || selectionHost().selected().size() < 2)
+        return false;
+    collapseSelectionTo(focusedColumnIndex_);
+    return true;
+}
+
+// The panel's own background and the room beside or below the columns, not the toolbar, the side pane or a scrollbar.
+bool MixerPanelComponent::isEmptyMixerSpace(const juce::Component* c) const {
+    if (c == nullptr || c == &sidePane_ || sidePane_.isParentOf(c) || c == &toolbar_ || toolbar_.isParentOf(c) ||
+        dynamic_cast<const juce::ScrollBar*>(c) != nullptr)
+        return false;
+    return c == this || c == &emptyHint_ || dynamic_cast<const ColumnsContent*>(c) != nullptr ||
+           dynamic_cast<const juce::Viewport*>(c) != nullptr ||
+           dynamic_cast<const juce::Viewport*>(c->getParentComponent()) != nullptr;
+}
+
+static juce::MouseEvent plainPressOn(juce::Component& target) {
+    const auto at = target.getLocalBounds().getCentre().toFloat();
+    return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys(), 0.0f, 0.0f,
+                            0.0f, 0.0f, 0.0f, &target, &target, juce::Time::getCurrentTime(), at,
+                            juce::Time::getCurrentTime(), 1, false);
+}
+
+void MixerPanelComponent::pressEmptySpaceForTest() { clickFocus_.mouseDown(plainPressOn(content_)); }
+
+void MixerPanelComponent::pressMasterForTest() { clickFocus_.mouseDown(plainPressOn(*masterColumn_)); }
+
 // Cmd+Space: puts the focused strip's track in or out of the selection, the timeline row's key.
 bool MixerPanelComponent::toggleFocusedTrackSelection() {
     if (!selectionHost().select || !juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))

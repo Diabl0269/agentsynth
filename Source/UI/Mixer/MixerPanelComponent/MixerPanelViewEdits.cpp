@@ -123,6 +123,12 @@ bool MixerPanelComponent::unlinkChannel(const juce::String& channelId) {
     if (!viewDoc_->isLinked(channelId))
         return false;
     applyViewEdit([&](synth::MixerViewDoc& doc) { doc.unlinkChannel(channelId); });
+    // Every unlink route (key, mark, menu) leaves only the strip acted on selected, so the next button is its own.
+    int index = -1;
+    for (size_t i = 0; i < columnEntries_.size(); ++i)
+        if (columnEntries_[i].channelId == channelId)
+            index = (int)i;
+    collapseSelectionTo(index);
     return true;
 }
 

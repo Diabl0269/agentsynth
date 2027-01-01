@@ -903,10 +903,10 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTimelineAndPanelComm
              m.showBottomDockTabFromShortcut(synth::ui::BottomDockComponent::Tab::Canvas);
              return true;
          }},
-        // A no-op (that still consumes the key) when the active tab has no side pane.
+        // A no-op (that still consumes the key) when there is no side pane to act on (toggleActiveSidePane).
         {AppCommands::toggleSidePane,
          "Show/Hide Side Pane",
-         "Show or hide the side pane of the active bottom-panel tab",
+         "Show or hide the side pane of the Mixer or Timeline you are using",
          "View",
          "toggleSidePane",
          {},
