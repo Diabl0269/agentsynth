@@ -426,10 +426,8 @@ Metronome → `"transportToggleMetronome"`, Tap → `"transportTapTempo"` — th
 so a mapping learned here and a keyboard shortcut rebind in Settings can never disagree about which
 command a button drives.
 
-`GlyphButton` is right-click-safe (`synth::ui::midilearn::RightClickSafeButton`,
-[`midi-remote-ui.md`](../control/midi-remote-ui.md)): a plain `juce::Button` fires `onClick` on any
-mouse button, so without the guard a right-click meant to open the menu would also toggle
-playback/record/loop/metronome on its way there.
+A right-click opens the menu and never toggles playback/record/loop/metronome: no `juce::Button` in the app
+acts on a popup press ([`juce-patches.md`](../development/juce-patches.md)).
 
 `TimelineTransportBar::onMidiLearnRequested`/`onMidiForgetRequested`/`onQueryMidiMappingsForActions`
 (actionId-keyed, not the `(nodeId, paramId)` shape `GraphEditor`'s module-card callbacks use) are

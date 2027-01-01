@@ -53,6 +53,7 @@ public:
         setTitle("Lane under the notes");
         setComponentID("pianoRollLaneSelector");
         setWantsKeyboardFocus(true);
+        setTriggeredByPopupMenuClicks(true);
         onClick = [this] {
             juce::Component::SafePointer<PianoRollControllerLane> safe(&owner_);
             owner_.buildMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [safe](int result) {

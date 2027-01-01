@@ -49,6 +49,7 @@ void TimelineTrackHeaderComponent::initCompact() {
     compact_->proxy.setInterceptsMouseClicks(false, false);
     addChildComponent(compact_->proxy);
     addChildComponent(compact_->mark);
+    compact_->mark.setTriggeredByPopupMenuClicks(true);
     compact_->mark.onClick = [this] { handleChipClick(true); };
     compact_->fade.onFrame = [this] { resized(); };
     compact_->badgeProxy.setInterceptsMouseClicks(false, false);

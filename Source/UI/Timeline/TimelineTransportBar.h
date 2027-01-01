@@ -304,9 +304,7 @@ private:
     // One of the five transport buttons: a neutral ToolbarButton that draws its own Path glyph, picked by the action it
     // triggers and by getToggleState() (play or stop, an outlined or a filled record dot). Lit it is the accent, the
     // record button always kRecordRedArgb.
-    // Right-click-safe (synth::ui::midilearn::RightClickSafeButton, Source/UI/MidiRemote/MidiLearnMenu.h)
-    // so a MIDI Learn menu can open on any of them without also toggling playback/record/loop/metronome.
-    class GlyphButton : public synth::ui::midilearn::RightClickSafeButton<SpaceClaimingButton<ToolbarButton>> {
+    class GlyphButton : public SpaceClaimingButton<ToolbarButton> {
     public:
         enum class Glyph { PlayStop, Record, Loop, Metronome, ReturnToStart, Tap };
         GlyphButton(const juce::String& name, Glyph glyph);

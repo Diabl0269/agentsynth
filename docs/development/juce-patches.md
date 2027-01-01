@@ -1,7 +1,7 @@
 # Patches to JUCE
 
 JUCE is fetched by `FetchContent` at a pinned tag (`cmake/DependencyVersions.cmake`) and not vendored, so
-a change to JUCE itself is a patch file applied after the fetch. There are five:
+a change to JUCE itself is a patch file applied after the fetch. There are six:
 
 | Patch | What it adds | Why |
 |---|---|---|
@@ -10,6 +10,7 @@ a change to JUCE itself is a patch file applied after the fetch. There are five:
 | `cmake/patches/juce-aggregate-null-clock.patch` | A null check in `AggregateAudioDevice::getClockingDeviceUid()` (`juce_CoreAudio_mac.cpp`, macOS) | JUCE calls `CFStringGetLength` on the aggregate's clock-device and main-sub-device properties, which are a null `CFStringRef` for an aggregate with neither (or one another process just destroyed), so `CoreAudioIODeviceType::createDevice` crashed with SIGSEGV at address 0. With the check the uid comes back empty, which `getClockingDevice()` already treats as no clocking device. Guarded by `AggregateDeviceNoClockTests` (`Tests/Engine/`). The other `CFStringProperty` reads in that file (`getUid`, `getName`, `getChannelName`, `propertyValueToString`) go through `String::fromCFString`, which accepts null, so only this one needed the patch. |
 | `cmake/patches/juce-vblank-listener-removal.patch` | `VBlankThread::handleAsyncUpdate` loops by index and the dispatcher keeps a mid-dispatch thread (`juce_VBlank_windows.cpp`, Windows) | A VBlank callback that removes a listener (a window moved, hidden or destroyed by an animation) left the loop calling a freed peer: an access violation seen when a popup fades. |
 | `cmake/patches/juce-testmode-popup-pointer.patch` | `static inline std::function<Point<float>()> juce::PopupMenu::screenPointerOverride` (empty by default) | A menu window polls the OS cursor on a 20 Hz timer, which test-mode input never moves, so a menu opened with the real pointer over it highlighted the row under the real pointer. While the function is set, every pointer position a menu reads comes from it and the real held-button state is not read. `--automation` installs it from the synthetic pointer ([`test-mode.md`](test-mode.md#pointer-state)); the `Tests` binary installs it per test. Guarded by `PopupMenuPointerTests` (`Tests/TestMode/`). |
+| `cmake/patches/juce-button-popup-press.patch` | A popup-menu press (right click, Ctrl-click on macOS) no longer works a `juce::Button`; `setTriggeredByPopupMenuClicks(true)` keeps the stock behaviour | Stock JUCE clicks a button on any mouse button, so a right click added, deleted or toggled things. The press does not draw pressed, repeat or click, and stays refused until its release even if Ctrl is let go first. Opt a button in only when its click does nothing but open a `juce::PopupMenu`. A handler that opens its own menu on a popup press (`ColourSwatchButton`, the track M/S/R) is unaffected. Guarded by `ButtonRightClick` and `ReachSweepShell.ARightPressWorksNoButtonInAnyScene` (`Tests/UI/Layout/`). |
 
 The VST3 patch changes `juce_VST3PluginFormat.cpp`/`.h` and adds one protected accessor to `juce_VST3PluginFormatImpl.h` (in the headless module), does nothing for an instance without a hook, and
 never touches AU or any other format. Items the callback adds are re-added below the plugin's own items

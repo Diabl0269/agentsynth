@@ -22,7 +22,7 @@ using Theme = synth::theme::AppLookAndFeel;
 } // namespace
 
 // Its tooltip opens with the key it lands on, which changes under it; the text the card and MIDI Learn set stays below.
-class PitchKeyPill::Switch : public midilearn::RightClickSafeButton<juce::ToggleButton> {
+class PitchKeyPill::Switch : public juce::ToggleButton {
 public:
     juce::String getTooltip() override {
         const auto rest = juce::ToggleButton::getTooltip();

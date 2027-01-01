@@ -33,6 +33,7 @@ void placeInFoldSlot(juce::Component& component, juce::Rectangle<int> slot, int 
 
 TransportMoreButton::TransportMoreButton()
     : SpaceClaimingButton<ToolbarButton>("timelineTransportMore") {
+    setTriggeredByPopupMenuClicks(true);
     setCaption({});
     setLook(ToolbarButtonLook::Neutral);
     setLayout(ToolbarButtonLayout::Inline);

@@ -218,6 +218,7 @@ void MainComponent::addFileButtons() {
 
     addAndMakeVisible(loadButton);
     loadButton.setComponentID("loadButton");
+    loadButton.setTriggeredByPopupMenuClicks(true);
     loadButton.onClick = [this] { showLoadMenu(); };
 }
 

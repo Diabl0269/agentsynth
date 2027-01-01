@@ -61,6 +61,7 @@ HeaderMoreButton::HeaderMoreButton()
     setTitle("More");
     setTooltip("More controls that do not fit in this header");
     setWantsKeyboardFocus(true);
+    setTriggeredByPopupMenuClicks(true);
     onClick = [this] { buildMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this)); };
 }
 

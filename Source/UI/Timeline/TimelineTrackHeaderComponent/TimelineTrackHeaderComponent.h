@@ -846,8 +846,7 @@ private:
         TimelineTrackHeaderComponent& owner_;
     };
 
-    // The same for M/S/R. juce::Button fires onClick from any mouse button, so a popup click must never reach the
-    // base mouseDown(): the button then stays up and its mouseUp() skips the click.
+    // The same for M/S/R: a popup press opens the row's menu and is not the button's.
     class ContextMenuForwardingButton : public juce::TextButton {
     public:
         ContextMenuForwardingButton(TimelineTrackHeaderComponent& owner, const juce::String& text)

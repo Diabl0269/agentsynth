@@ -527,6 +527,7 @@ void MixerColumnComponent::setUpOutputButton() {
     addChildComponent(outputButton_);
     outputButton_.setClickingTogglesState(false);
     outputButton_.setWantsKeyboardFocus(false);
+    outputButton_.setTriggeredByPopupMenuClicks(true);
     outputButton_.onClick = [this] { showOutputMenu(); };
 }
 

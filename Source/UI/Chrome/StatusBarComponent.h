@@ -248,8 +248,7 @@ private:
     juce::String roundTripText_;
     int roundTripRepaintCount_{0};
 
-    // An IconButton that reports a right-click instead of pressing on it (the Core twin of MidiLearnMenu.h's
-    // RightClickSafeButton, which lives in AppUI).
+    // An IconButton that reports a right-click.
     class TransportButton : public synth::ui::IconButton {
     public:
         using synth::ui::IconButton::IconButton;

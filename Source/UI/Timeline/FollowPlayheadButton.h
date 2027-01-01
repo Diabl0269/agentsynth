@@ -62,10 +62,6 @@ public:
         else
             ToolbarButton::mouseDown(e);
     }
-    void mouseUp(const juce::MouseEvent& e) override {
-        if (!e.mods.isPopupMenu())
-            ToolbarButton::mouseUp(e);
-    }
 
     static constexpr int kPageItemId = 1;
     static constexpr int kSmoothItemId = 2;

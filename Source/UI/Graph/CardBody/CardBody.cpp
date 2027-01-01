@@ -50,8 +50,6 @@ namespace synth {
 
 namespace {
 
-using LearnableToggle = synth::ui::midilearn::RightClickSafeButton<juce::ToggleButton>;
-
 // A choice whose two or three values need a sentence of explanation carries it as its tooltip; every other choice
 // is named by the accessibility pass (the parameter's name) once the card has built.
 juce::String explainedChoiceTooltip(const juce::String& paramId) {
@@ -536,13 +534,12 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     }
 }
 
-// A plain juce::ToggleButton toggles on a right click too, so a learnable toggle is right-click safe.
 void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param) {
     if (item.pitchKey) {
         createPitchKeyPill(item, param);
         return;
     }
-    auto* toggle = new LearnableToggle(item.captionText());
+    auto* toggle = new juce::ToggleButton(item.captionText());
     widgets_.add(toggle);
     host_->addToggle(*toggle, item.node);
     toggle->setComponentID(param.getName(100));

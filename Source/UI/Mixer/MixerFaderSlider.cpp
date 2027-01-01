@@ -49,8 +49,8 @@ void MixerFaderSlider::mouseDown(const juce::MouseEvent& e) {
 
     // A right-click opens the MIDI Learn menu (MixerColumnComponent::mouseDown, via a
     // MouseListener registered on this slider) rather than starting a drag -- without this guard
-    // a right-click would ALSO set dragging_/fire onDragStart, exactly the RightClickSafeButton
-    // bug (Source/UI/MidiRemote/MidiLearnMenu.h) but for a Slider instead of a Button.
+    // a right-click would ALSO set dragging_/fire onDragStart, which the patched
+    // juce::Button already refuses and juce::Slider does not.
     if (e.mods.isPopupMenu())
         return;
     landGlide();

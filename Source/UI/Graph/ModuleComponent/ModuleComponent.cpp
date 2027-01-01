@@ -284,9 +284,6 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     // Attenuverter has no header at all; a macro-port widget has no header CHROME —
     // "no module header chrome and no body" — so neither gets bypass/mute/delete/Dual I/O buttons.
     if (getType(module) != ModuleType::Attenuverter && !isMacroPortType(getType(module))) {
-        // MidiLearnableDrawableButton: plain juce::DrawableButton fires its click on a
-        // RIGHT click too (Button::mouseDown/mouseUp have no isPopupMenu() guard), which would
-        // toggle bypass/mute/Dual I/O before the addMouseListener(this) below ever sees the press.
         bypassButton = std::make_unique<detail::HeaderChipButton>("Bypass", juce::DrawableButton::ImageFitted);
         bypassButton->setClickingTogglesState(true);
         bypassButton->setTooltip("Bypass");

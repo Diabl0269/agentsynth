@@ -102,6 +102,7 @@ void FormulaPanel::buildControls() {
     grow_.onClick = [this] { setGrown(!grown_); };
     grid_.setComponentID("formulaGrid");
     grid_.setTitle("Grid");
+    grid_.setTriggeredByPopupMenuClicks(true);
     grid_.onClick = [this] { makeGridMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(grid_)); };
     setButtonTooltip(grid_, "How many cells the grid has, across and up");
 
@@ -154,6 +155,7 @@ void FormulaPanel::buildControls() {
     examples_.setButtonText(juce::String::fromUTF8("Examples \xe2\x96\xbe"));
     examples_.setTitle("Examples");
     setButtonTooltip(examples_, "Start from a ready-made formula");
+    examples_.setTriggeredByPopupMenuClicks(true);
     examples_.onClick = [this] {
         makeExamplesMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(examples_));
     };

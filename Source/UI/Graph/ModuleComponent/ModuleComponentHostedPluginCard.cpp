@@ -218,7 +218,7 @@ void ModuleComponent::HostedCardBinding::addKnob(const synth::ResolvedCardSlot& 
 }
 
 void ModuleComponent::HostedCardBinding::addToggle(const synth::ResolvedCardSlot& resolved, const juce::String& text) {
-    auto* toggle = card_.adoptBespokeWidget(new detail::MidiLearnableToggleButton(text));
+    auto* toggle = card_.adoptBespokeWidget(new juce::ToggleButton(text));
     card_.toggles.add(toggle);
     toggle->setComponentID("hostedToggle:" + resolved.slot.paramId);
     card_.addAndMakeVisible(toggle);

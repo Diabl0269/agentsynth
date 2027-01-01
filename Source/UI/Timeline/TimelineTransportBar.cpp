@@ -62,7 +62,7 @@ double beatsPerBarFrom(int numerator, int denominator) noexcept {
 
 //==============================================================================
 TimelineTransportBar::GlyphButton::GlyphButton(const juce::String& name, Glyph glyph)
-    : synth::ui::midilearn::RightClickSafeButton<SpaceClaimingButton<ToolbarButton>>(name)
+    : SpaceClaimingButton<ToolbarButton>(name)
     , glyph_(glyph) {
     setCaption({});
     setLook(ToolbarButtonLook::Neutral);
