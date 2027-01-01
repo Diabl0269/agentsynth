@@ -329,6 +329,7 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
         paintRow(g, row, layout);
 
     paintClipGhosts(g, layout);
+    handles_->paintHeldReadout(g);
 
     if (belowTracksHint_ || isShowingSoundOutline())
         paintBelowTracksStrip(g);
@@ -425,10 +426,10 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // every case this build produces, but the branch is on assetRef, not on emptiness, so intent
     // stays explicit even if that ever changes). An audio clip whose asset does not
     // currently resolve gets the missing-asset placeholder instead of an (impossible) waveform.
+    const juce::Colour onLane = themeColours.bg1.overlaidWith(bodyFill);
     if (!clip.assetRef.isEmpty()) {
         if (assetExists(clip.assetRef)) {
-            process_->paintWaveform(g, clip, rect, restingRect,
-                                    synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
+            process_->paintWaveform(g, clip, track, rect, restingRect, onLane);
         } else
             paintMissingAssetPlaceholder(g, clip, rect, shown);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {
@@ -460,6 +461,11 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         }
     }
 
+    // The fades go on before the name and the link mark, so no ramp line or shade runs over either.
+    handles_->paintOver(g, clip, track, rect);
+    if (clip.assetRef.isNotEmpty() && assetExists(clip.assetRef))
+        process_->paintLoudEdge(g, clip, track, rect, restingRect, onLane, {bodyBounds, 3.0f, selected ? 2.0f : 1.0f});
+
     const auto group = linkGroupSizes_.find(clip.linkGroup);
     const bool linked =
         (clip.linkGroup != 0 && group != linkGroupSizes_.end() && group->second > 1) || sectionFollowOf(clip).plays > 1;
@@ -470,17 +476,12 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         // which app theme is active.
         g.setColour(juce::Colours::black.withAlpha(clip.muted ? kMutedClipLabelAlpha : 0.8f));
         g.setFont(juce::Font(11.0f));
-        auto nameArea = rect.reduced(4, 2);
-        nameArea.removeFromLeft(handles_->nameInset(rect, selected, clip)); // clear of the fade-in handle
-        if (!markBounds.isEmpty())
-            nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
-        g.drawText(row.lane != nullptr ? clip.name : synth::clipLabelOf(track, clip), nameArea,
-                   juce::Justification::topLeft, true);
+        g.drawText(row.lane != nullptr ? clip.name : synth::clipLabelOf(track, clip),
+                   ClipFadeGainHandles::nameBounds(rect, markBounds), juce::Justification::topLeft, true);
         process_->paintPitchTag(g, clip, rect); // bottom right, in the name's ink
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))
         paintLinkMark(g, rect, clipColours_->muteStates.clipMuted(track.id, clip));
-    handles_->paintOver(g, clip, track, rect, selected);
     if (clip.id == activeClip_)
         paintSizingReadout(g, shown);
 }

@@ -6,6 +6,7 @@
 // directory — the class itself is declared in TimelineDoc.h.
 
 #include "../AutomationKernel.h"
+#include "Timeline/FadeCurve.h"
 #include "TimelineDoc.h"
 
 #include <algorithm>
@@ -194,6 +195,9 @@ void writeRowSteps(juce::DynamicObject& obj, const Clip::DrumRow& row, const Cli
 bool readRowSteps(const juce::DynamicObject& obj, Clip::DrumRow& row, const Clip& clip);
 void writeClipSteps(juce::DynamicObject& obj, const Clip& clip);
 bool readClipSteps(const juce::DynamicObject& obj, Clip& clip);
+// A note's per-hit settings and a clip's per-drum overrides, each written only where it is not the default.
+void writeNoteDrumFields(juce::DynamicObject& obj, const MidiNote& note);
+void writeDrumRows(juce::DynamicObject& obj, const Clip& clip);
 
 // -- track freeze (TimelineDocFreeze.cpp) ---------------------------------------
 // Writes "freeze" only for a frozen track. The reader is tolerant: a malformed freeze loads as not frozen and never

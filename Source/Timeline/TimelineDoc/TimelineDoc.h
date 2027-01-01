@@ -459,6 +459,13 @@ public:
     // Fade lengths in beats from the clip's start / end. Both must be finite and >= 0; they are
     // NOT clamped against the clip's length, so a later resize cannot silently rewrite them.
     bool setClipFades(ClipId id, double fadeInBeats, double fadeOutBeats);
+    // Fade curves, each -1..1 (synth::isValidFadeCurve); rejects anything else. The fade lengths are untouched.
+    bool setClipFadeCurves(ClipId id, double fadeInCurve, double fadeOutCurve);
+    // A drag's live values for one clip, played in place of the stored ones (ClipMixPreview.h); nullopt ends it. Not
+    // a mutation: no revision bump, no Listener call, never saved or undone. Calls onMixPreviewChanged when it changes.
+    void setClipMixPreview(const std::optional<ClipMixPreview>& preview);
+    const std::optional<ClipMixPreview>& getClipMixPreview() const noexcept { return mixPreview_; }
+    std::function<void()> onMixPreviewChanged; // message thread; the app republishes the timeline from it
 
     /** True if `ref` is a legal bundle-relative asset reference: empty (no asset), or a relative
      *  path with no `..` segment, no leading separator and no drive letter. The single predicate
@@ -864,7 +871,7 @@ private:
     std::vector<TrackId> trackIds(bool includeAutomation) const;
     bool applyTrackRows(const std::vector<TrackRow>& rows); // a plan (TrackFolderNesting.h) as one edit
     void arrangeTracks(const std::vector<TrackRow>& rows);
-    void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folder references repaired
+    void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folders repaired, preview ended
     void settleFolderMembership();
     void handMembersToParent(TrackId folder);
     void removePlacementsOverlapping(double startBeat, double endBeat, PlacementId except);
@@ -910,6 +917,7 @@ private:
     std::int64_t nextSectionId = 1; // one counter for section and placement ids
     std::int64_t revision = 0;
     std::int64_t replaceCount = 0;
+    std::optional<ClipMixPreview> mixPreview_; // runtime only, see setClipMixPreview
 
     juce::ListenerList<Listener> listeners;
 

@@ -138,6 +138,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneWaveform.cpp
     Source/UI/Timeline/TimelineClipLaneArea/WaveformDraw.h
+    Source/UI/Timeline/TimelineClipLaneArea/WaveformLevel.h
     Source/UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h
     Source/UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneMouse.cpp

@@ -197,6 +197,6 @@ void MainComponentAudioImport::normalizeClipParts(MainComponent& mc, const std::
         message +=
             " to " + juce::String(synth::kNormalizeTargetDb, 1) + " dB (gain " + juce::String(gainDb, 1) + " dB)";
     if (limited > 0)
-        message += "; held at the +12 dB gain limit";
+        message += "; held at the +" + juce::String((int)synth::kClipGainMaxDb) + " dB gain limit";
     mc.getStatusBar().showMessage(message);
 }

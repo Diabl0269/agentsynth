@@ -23,7 +23,6 @@
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
 #include "UI/PianoRoll/Groove/GroovePanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/PopoverTheme.h"
 #include "UI/Theme/ThemeLoader.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"

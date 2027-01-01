@@ -110,7 +110,9 @@ const std::vector<Row>& rows() {
         // The clip lanes answer these too, for their own selected clips, but only while they hold the keyboard.
         add({"timelineClipReverse", "timelineClipNormalize", "timelineClipKeepSelection", "timelineClipFadeInShorter",
              "timelineClipFadeInLonger", "timelineClipFadeOutLonger", "timelineClipFadeOutShorter",
-             "timelineClipGainUp", "timelineClipGainDown", "timelineClipPitchUp", "timelineClipPitchDown"},
+             "timelineClipGainUp", "timelineClipGainDown", "timelineClipPitchUp", "timelineClipPitchDown",
+             "timelineClipFadeInCurveUp", "timelineClipFadeInCurveDown", "timelineClipFadeOutCurveUp",
+             "timelineClipFadeOutCurveDown"},
             visibleEditor(KeyOwner::audioClipEditor));
         add({"timelineClipPrevious", "timelineClipNext", "timelineClipAbove", "timelineClipBelow", "timelineClipOpen"},
             panel(kNavigation));

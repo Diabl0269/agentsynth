@@ -196,7 +196,10 @@ std::optional<double> ClipProcess::zeroCrossingNear(const juce::String& assetRef
 
 void ClipProcess::sync() {
     if (lane_.doc_ != nullptr)
-        morph_.sync(*lane_.doc_);
+        morph_.sync(*lane_.doc_, [this](const synth::Clip& clip) {
+            return std::abs(lane_.handles_->valuesFor(clip).gainDb - clip.gainDb) >
+                   1.0e-4; // an undo's glide, or a drag in hand
+        });
 }
 
 // While a Reverse, Normalize or relink (or its undo) fades, the old shape is drawn over the new one at the fade's
@@ -272,39 +275,6 @@ void ClipProcess::paintPitchTag(juce::Graphics& g, const synth::Clip& clip, juce
     const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
     paintTag(from->pitchSemitones, old);
     paintTag(clip.pitchSemitones, 1.0f - old);
-}
-
-void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                juce::Rectangle<int> restingRect, juce::Colour onLane) {
-    double playRate = 1.0;
-    const auto drawn = drawnWindow(clip, rect, restingRect, playRate);
-    const auto paintLook = [&](const synth::Clip& look, double rate) {
-        juce::Graphics::ScopedSaveState state(g); // the waveform is as tall as the clip's gain makes it
-        lane_.handles_->applyWaveformGain(g, look, rect);
-        lane_.paintWaveform(g, look, rect, onLane, nullptr, rate);
-    };
-    synth::Clip noted = drawn;
-    if (lane_.dragMode_ == TimelineClipLaneArea::DragMode::Move)
-        noted.startBeat = clip.startBeat; // a drag is not yet a change of where the clip starts
-    morph_.notePainted(noted, lane_.handles_->valuesFor(clip).gainDb, playRate);
-    const auto* from = morph_.from(clip.id);
-    // A pitch-only change leaves the picture as it is: only the tag fades (paintPitchTag).
-    if (from == nullptr || (from->assetRef == drawn.assetRef && from->sourceStartSeconds == drawn.sourceStartSeconds &&
-                            from->gainDb == drawn.gainDb && from->playRate == playRate)) {
-        paintLook(drawn, playRate);
-        return;
-    }
-    const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
-    synth::Clip before = drawn;
-    before.assetRef = from->assetRef;
-    before.sourceStartSeconds = from->sourceStartSeconds;
-    before.gainDb = from->gainDb;
-    g.beginTransparencyLayer(1.0f - old);
-    paintLook(drawn, playRate);
-    g.endTransparencyLayer();
-    g.beginTransparencyLayer(old);
-    paintLook(before, from->playRate);
-    g.endTransparencyLayer();
 }
 
 float ClipProcess::oldAmountForTest(synth::ClipId id) const {

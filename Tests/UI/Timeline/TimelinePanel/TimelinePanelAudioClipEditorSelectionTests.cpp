@@ -363,7 +363,8 @@ TEST(AudioClipEditorSelection, TheMenuOffersTheSameEdits) {
     const auto menu = bed.ed().buildSelectionMenu();
     for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
         rows.add(it.getItem().text);
-    EXPECT_EQ(rows.joinIntoString(","), "Delete,Keep only this,Split at edges,Reverse,Normalize");
+    EXPECT_EQ(rows.joinIntoString(","),
+              "Delete,Keep only this,Split at edges,Reverse,Normalize,Fade in shape,Fade out shape");
 }
 
 TEST(AudioClipEditorSelection, AScreenReaderHearsWhatIsSelected) {

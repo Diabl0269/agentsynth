@@ -50,7 +50,7 @@ const std::map<std::string, std::string> kOddAllowed = {
     {"Theme/AppLookAndFeel/AlertIconBounds.h:kAlertSpacerLineHeight", "a line height, not a space"},
     {"Theme/AppLookAndFeel/AppLookAndFeelButtons.cpp:kRingGap", "ring clearance"},
     {"Theme/AppLookAndFeel/AppLookAndFeelSwitchToggle.cpp:kRingGap", "ring clearance"},
-    {"Timeline/TimelineClipLaneArea/ClipFadeGainHandles.cpp:kEdgeMargin", "handle glyph inset and hit geometry"},
+    {"Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h:kHandleMargin", "handle glyph inset and hit geometry"},
     {"Timeline/EditToolStrip.cpp:kDividerInset", "how far a divider line stops short"},
     {"Timeline/TimelineClipLaneArea/FolderRowPreview.cpp:kGap", "1 px seam"},
     {"Timeline/FrozenTrackLook.h:kHatchGap", "hatch line spacing"},

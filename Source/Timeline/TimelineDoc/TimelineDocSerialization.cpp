@@ -1,7 +1,6 @@
 // Concern: serialisation (toVar/fromVar JSON dialect).
 #include "Modules/LegacyParamIds.h"
 #include "Timeline/ClipPitch.h"
-#include "Timeline/DrumDensity.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 #include "TimelineVarReaders.h"
@@ -74,27 +73,6 @@ bool readDrumRows(const juce::var& v, Clip& clip) {
            }) == out.end();
 }
 
-void writeDrumRows(juce::DynamicObject& obj, const Clip& clip) {
-    if (clip.drumRows.empty())
-        return;
-    juce::Array<juce::var> items;
-    for (const auto& row : clip.drumRows) {
-        juce::DynamicObject::Ptr r = new juce::DynamicObject();
-        r->setProperty("pitch", row.pitch);
-        if (row.lengthSteps != 0)
-            r->setProperty("length", row.lengthSteps);
-        if (row.swing >= 0.0)
-            r->setProperty("swing", row.swing);
-        if (row.density != kDrumDensityAsDrawn)
-            r->setProperty("density", row.density);
-        if (row.chance != 1.0)
-            r->setProperty("chance", row.chance);
-        writeRowSteps(*r, row, clip);
-        items.add(juce::var(r.get()));
-    }
-    obj.setProperty("drumRows", items);
-}
-
 // "hit/of", both whole numbers, hit <= of <= 8.
 bool readCondition(const juce::var& v, int& hit, int& of) {
     juce::String text;
@@ -130,22 +108,10 @@ bool readNoteFlags(const juce::DynamicObject& obj, MidiNote& note) {
     return readOptionalBool(obj.getProperty("muted"), note.muted) && readNoteDrumFields(obj, note);
 }
 
-void writeNoteDrumFields(juce::DynamicObject& obj, const MidiNote& note) {
-    if (note.chance != 100)
-        obj.setProperty("chance", note.chance);
-    if (note.repeat != 1)
-        obj.setProperty("repeat", note.repeat);
-    if (note.flam)
-        obj.setProperty("flam", true);
-    if (note.nudge != 0.0)
-        obj.setProperty("nudge", note.nudge);
-    if (note.condHit != 1 || note.condOf != 1)
-        obj.setProperty("condition", juce::String(note.condHit) + "/" + juce::String(note.condOf));
-}
-
 bool clipAudioFieldsValid(const Clip& clip) {
     return isValidAssetRefString(clip.assetRef) && std::isfinite(clip.gainDb) &&
            isFiniteAtOrAfterZero(clip.fadeInBeats) && isFiniteAtOrAfterZero(clip.fadeOutBeats) &&
+           isValidFadeCurve(clip.fadeInCurve) && isValidFadeCurve(clip.fadeOutCurve) &&
            isFiniteAtOrAfterZero(clip.sourceStartSeconds) && std::isfinite(clip.sourceBpm) &&
            Clip::isValidSourceBpm(clip.sourceBpm) && isValidClipPitch(clip.pitchSemitones) &&
            (clip.pitchSemitones == 0.0 || !clip.assetRef.isEmpty());
@@ -481,6 +447,10 @@ juce::var writeClipVar(const Clip& clip) {
     c->setProperty("gainDb", clip.gainDb);
     c->setProperty("fadeInBeats", clip.fadeInBeats);
     c->setProperty("fadeOutBeats", clip.fadeOutBeats);
+    if (clip.fadeInCurve != 0.0) // the curves only when bent, so a project with straight fades saves as it always did
+        c->setProperty("fadeInCurve", clip.fadeInCurve);
+    if (clip.fadeOutCurve != 0.0)
+        c->setProperty("fadeOutCurve", clip.fadeOutCurve);
     c->setProperty("sourceStartSeconds", clip.sourceStartSeconds);
     if (clip.sourceBpm > 0.0)
         c->setProperty("sourceBpm", clip.sourceBpm); // only a warped clip carries it
@@ -539,6 +509,8 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
         !readOptionalDouble(cObj->getProperty("gainDb"), clip.gainDb) ||
         !readOptionalDouble(cObj->getProperty("fadeInBeats"), clip.fadeInBeats) ||
         !readOptionalDouble(cObj->getProperty("fadeOutBeats"), clip.fadeOutBeats) ||
+        !readOptionalDouble(cObj->getProperty("fadeInCurve"), clip.fadeInCurve) ||
+        !readOptionalDouble(cObj->getProperty("fadeOutCurve"), clip.fadeOutCurve) ||
         !readOptionalDouble(cObj->getProperty("sourceStartSeconds"), clip.sourceStartSeconds) ||
         !readOptionalDouble(cObj->getProperty("sourceBpm"), clip.sourceBpm) ||
         !readOptionalDouble(cObj->getProperty("pitchSemitones"), clip.pitchSemitones))

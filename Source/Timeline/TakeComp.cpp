@@ -48,10 +48,12 @@ Clip sliceOf(Clip clip, double fromBeat, double toBeat, const TakeTime& time) {
     if (toBeat < endOf(clip) - kEps) {
         clip.lengthBeats = toBeat - clip.startBeat;
         clip.fadeOutBeats = 0.0;
+        clip.fadeOutCurve = 0.0;
     }
     if (fromBeat > clip.startBeat + kEps) {
         setStart(clip, fromBeat, time);
         clip.fadeInBeats = 0.0;
+        clip.fadeInCurve = 0.0;
     }
     return clip;
 }

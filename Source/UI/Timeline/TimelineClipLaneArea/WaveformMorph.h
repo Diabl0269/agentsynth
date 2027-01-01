@@ -2,13 +2,15 @@
 // any of them) shows the old waveform fading into the new one in place, never a pop. The lane records what each audio
 // clip was last DRAWN from (a gain drag's preview included, so committing a drag changes nothing visible), and when a
 // document refresh finds a clip now rests on other audio or at another gain, the old picture fades out over the new
-// (FadeAmount: 110 ms, 80 ms under Reduce Motion, none with Animations Off). Message thread only.
+// (FadeAmount: 110 ms, 80 ms under Reduce Motion, none with Animations Off). A gain the undo glide is already easing
+// needs no fade: the drawn height moves by itself, and a cross-fade over it would thin the wave. Message thread only.
 #pragma once
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include <cmath>
+#include <functional>
 #include <map>
 #include <set>
 
@@ -42,14 +44,19 @@ public:
     }
 
     /** After a document change: every audio clip that rests on another look than the one last drawn starts a fade from
-     *  that look. A clip never drawn (off screen, new) simply appears. */
-    void sync(const synth::TimelineDoc& doc) {
+     *  that look. A clip never drawn (off screen, new) simply appears. `gainEases` says a clip's drawn gain is on its
+     *  way to the stored one by itself. */
+    void sync(
+        const synth::TimelineDoc& doc,
+        const std::function<bool(const synth::Clip&)>& gainEases = [](const synth::Clip&) { return false; }) {
         bool started = false;
         for (const auto& row : everyClipRowOf(doc))
             for (const auto& clip : *row.clips) {
                 const auto seen = drawn_.find(clip.id.value);
                 if (clip.assetRef.isEmpty() || seen == drawn_.end() || seen->second.assetRef.isEmpty())
                     continue;
+                if (gainEases(clip))
+                    seen->second.gainDb = clip.gainDb;
                 const auto& was = seen->second;
                 const bool startMoved = std::abs(was.startBeat - clip.startBeat) > 1e-9;
                 if (startMoved && was.sourceStartSeconds != clip.sourceStartSeconds)

@@ -140,7 +140,8 @@ void TimelineClipLaneArea::addTestModeProbe() {
                                        : drop == ClipRenderDrop::State::Blocked ? "blocked"
                                                                                 : "");
         into.setProperty("copyGhostFade", static_cast<double>(getCopyGhostFadeForTest()));
-        // `clipMix`, "Clip 1:fadeIn=1.000,fadeOut=0.000,gainDb=-3.0": every audio clip's stored fades (beats) and gain;
+        // `clipMix`, "Clip 1:fadeIn=1.000,fadeOut=0.000,gainDb=-3.0": every audio clip's stored fades (beats) and gain,
+        // with ",fadeInCurve=0.40" / ",fadeOutCurve=..." only when a fade is bent;
         // `handleReadout`: the value a held fade or gain handle shows, empty when none.
         juce::StringArray mix;
         // `clipEdgeRamps`, "Clip 1:in=0,out=1": which edges play the automatic ramp (AudioClipEdgeDeclick.h).
@@ -159,7 +160,11 @@ void TimelineClipLaneArea::addTestModeProbe() {
                 for (const auto& clip : *row.clips)
                     if (clip.assetRef.isNotEmpty())
                         mix.add(clip.name + ":fadeIn=" + juce::String(clip.fadeInBeats, 3) + ",fadeOut=" +
-                                juce::String(clip.fadeOutBeats, 3) + ",gainDb=" + juce::String(clip.gainDb, 1));
+                                juce::String(clip.fadeOutBeats, 3) + ",gainDb=" + juce::String(clip.gainDb, 1) +
+                                (clip.fadeInCurve != 0.0 ? ",fadeInCurve=" + juce::String(clip.fadeInCurve, 2)
+                                                         : juce::String()) +
+                                (clip.fadeOutCurve != 0.0 ? ",fadeOutCurve=" + juce::String(clip.fadeOutCurve, 2)
+                                                          : juce::String()));
         into.setProperty("clipMix", mix.joinIntoString(";"));
         // `clipPitch`, "Loop:+3 st": every shifted audio clip's pitch as the tag shows it.
         juce::StringArray pitched;

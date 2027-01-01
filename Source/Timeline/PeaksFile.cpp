@@ -544,4 +544,11 @@ bool PeaksFile::readAudioSamples(const juce::File& audioFile, std::int64_t start
     return reader->read(&out, 0, frames, startSample, true, true);
 }
 
+float PeaksFile::loudestOf(const Data& data) noexcept {
+    float loudest = 0.0f;
+    for (const auto& [lo, hi] : data.buckets)
+        loudest = std::max({loudest, std::abs(lo), std::abs(hi)});
+    return loudest;
+}
+
 } // namespace synth

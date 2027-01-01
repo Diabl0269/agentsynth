@@ -259,6 +259,10 @@ const std::vector<ValueDrag> kValueDrags = {
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
     {"GraphEditor", "Source/UI/Graph/GraphEditor/GraphEditorCanvas.cpp",
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
+    // The audio clip editor drags only the clip handles it shares with the lane: the fade lengths, the curve dots and
+    // the volume line, every one fine with Shift (the lane's own entry below is for its clip moves).
+    {"AudioClipEditorComponent", "Source/UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.cpp",
+     "ClipFadeCurveHandles.ShiftMakesAFadeDragFineAndOffTheGridAndAPlainOneStillSnaps"},
 };
 
 // Drags that move something other than a value, each with why Shift stays what it was. May only shrink: a drag that
@@ -281,7 +285,6 @@ const std::map<std::string, std::string> kNotAValue = {
     {"SelectableChatText", "a drag selects message text; no value moves"},
     {"TimelineClipLaneArea", kPoints},
     {"TakeHeader", kReorder},
-    {"AudioClipEditorComponent", "drags the clip handles the lane shares (its entry above), Shift starts none of them"},
     {"TimelineSectionStrip", kReorder},
     {"CurveEditorComponent", kPoints},
     {"MorphMap", kPoints},

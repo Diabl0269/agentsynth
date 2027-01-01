@@ -28,7 +28,8 @@ void spliceClipLevelRows(std::vector<Entry>& rows) {
     std::vector<Entry> levelRows;
     for (const char* id : {"timelineClipFadeInShorter", "timelineClipFadeInLonger", "timelineClipFadeOutLonger",
                            "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown",
-                           "timelineClipPitchUp", "timelineClipPitchDown"})
+                           "timelineClipFadeInCurveUp", "timelineClipFadeInCurveDown", "timelineClipFadeOutCurveUp",
+                           "timelineClipFadeOutCurveDown", "timelineClipPitchUp", "timelineClipPitchDown"})
         levelRows.push_back({id, ShortcutCategory::Timeline});
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "timelineClipMoveLater"; });

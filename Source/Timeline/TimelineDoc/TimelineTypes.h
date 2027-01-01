@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <juce_core/juce_core.h>
+#include <map>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -294,6 +295,9 @@ struct Clip {
     // Fades in beats from the clip's own start / end; never negative.
     double fadeInBeats = 0.0;
     double fadeOutBeats = 0.0;
+    // Each fade's bend, -1..1 (0 = straight), played and drawn by synth::fadeCurveGain. Saved only when not 0.
+    double fadeInCurve = 0.0;
+    double fadeOutCurve = 0.0;
 
     // Where inside the ASSET this clip starts reading, in seconds. Seconds rather than beats
     // because it indexes a recorded file, whose samples do not move when the tempo map does.
@@ -418,6 +422,22 @@ struct ClipRow {
     constexpr bool operator==(const ClipRow&) const = default;
     constexpr bool operator<(const ClipRow& o) const noexcept {
         return track != o.track ? track < o.track : lane < o.lane;
+    }
+};
+
+// The live values of a clip's fades, fade curves and gain while a handle is dragged. TimelineDoc holds at most one;
+// TimelineSnapshot::buildFrom plays it in place of the stored values. Never saved, undone or revisioned.
+struct ClipMixPreview {
+    ClipId clip;
+    double fadeInBeats = 0.0;
+    double fadeOutBeats = 0.0;
+    double fadeInCurve = 0.0;
+    double fadeOutCurve = 0.0;
+    double gainDb = 0.0;
+
+    bool operator==(const ClipMixPreview& o) const noexcept {
+        return clip == o.clip && fadeInBeats == o.fadeInBeats && fadeOutBeats == o.fadeOutBeats &&
+               fadeInCurve == o.fadeInCurve && fadeOutCurve == o.fadeOutCurve && gainDb == o.gainDb;
     }
 };
 

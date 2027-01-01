@@ -498,6 +498,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, c
         right.assetRef = clip->assetRef;
         right.gainDb = clip->gainDb;
         right.fadeOutBeats = clip->fadeOutBeats;
+        right.fadeOutCurve = clip->fadeOutCurve;
         right.sourceStartSeconds = clip->sourceStartSeconds;
         right.sourceBpm = clip->sourceBpm;
         right.pitchSemitones = clip->pitchSemitones;
@@ -526,6 +527,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, c
         right.noteRange = clip->noteRange;
         right.stretchOrigin = clip->stretchOrigin;
         clip->fadeOutBeats = 0.0;
+        clip->fadeOutCurve = 0.0;
 
         // `clip` (and therefore `id`, the original/left id) stays valid; only insert may
         // reallocate, and we don't dereference `clip` again after this point.
@@ -579,6 +581,7 @@ bool TimelineDoc::joinClips(ClipId a, ClipId b) {
         // untouched — the survivor's state is the one that survives — while each merged note keeps
         // its own muted flag through the struct copies above.
         clipA->fadeOutBeats = clipB->fadeOutBeats;
+        clipA->fadeOutCurve = clipB->fadeOutCurve;
         // The glued clip is new content, so it leaves its link group (b's group loses b with it).
         clipA->linkGroup = 0;
         clipA->humTake.reset();
@@ -618,6 +621,8 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.gainDb = clip->gainDb;
         dup.fadeInBeats = clip->fadeInBeats;
         dup.fadeOutBeats = clip->fadeOutBeats;
+        dup.fadeInCurve = clip->fadeInCurve;
+        dup.fadeOutCurve = clip->fadeOutCurve;
         dup.sourceStartSeconds = clip->sourceStartSeconds;
         dup.sourceBpm = clip->sourceBpm;
         dup.pitchSemitones = clip->pitchSemitones;
@@ -754,6 +759,33 @@ bool TimelineDoc::setClipFades(ClipId id, double fadeInBeats, double fadeOutBeat
         clip->fadeOutBeats = fadeOutBeats;
         return true;
     });
+}
+
+bool TimelineDoc::setClipFadeCurves(ClipId id, double fadeInCurve, double fadeOutCurve) {
+    if (!isValidFadeCurve(fadeInCurve) || !isValidFadeCurve(fadeOutCurve))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr)
+        return false;
+    if (clip->fadeInCurve == fadeInCurve && clip->fadeOutCurve == fadeOutCurve)
+        return true;
+
+    return applyMutation([&] {
+        clip->fadeInCurve = fadeInCurve;
+        clip->fadeOutCurve = fadeOutCurve;
+        return true;
+    });
+}
+
+// The preview sits beside the document, not in it: toVar never sees it, so an undo step or a save cannot capture it,
+// and it neither bumps the revision nor tells the listeners (autosave, the dirty flag and the panel's rebuilds stay
+// quiet while a handle is dragged). The one hook republishes the timeline, so the audio thread hears it at once.
+void TimelineDoc::setClipMixPreview(const std::optional<ClipMixPreview>& preview) {
+    if (preview == mixPreview_)
+        return;
+    mixPreview_ = preview;
+    if (onMixPreviewChanged)
+        onMixPreviewChanged();
 }
 
 } // namespace synth
