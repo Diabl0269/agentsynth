@@ -2,6 +2,7 @@
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusStepWithin.h"
@@ -205,19 +206,25 @@ private:
         std::vector<int> dividers;   // y of each 1 px section border
     };
 
+public:
     // Hosts the pane in a Viewport: the pane takes the viewport's width and at least its height, taller when the
-    // sections need it (docs/layout/side-pane.md: sections scroll inside the pane).
+    // sections need it (docs/layout/side-pane.md: sections scroll inside the pane). The control the keys reach is
+    // scrolled into view.
     class Scroller : public juce::Component {
     public:
         explicit Scroller(TimelineRoutingPane& pane);
         void resized() override { fit(); }
         void fit();
+        juce::Viewport& getViewportForTest() { return viewport_; }
+        ScrollIntoViewOnFocus& getFollowFocusForTest() { return followFocus_; }
 
     private:
         TimelineRoutingPane& pane_;
         juce::Viewport viewport_;
+        ScrollIntoViewOnFocus followFocus_{viewport_};
     };
 
+private:
     synth::TimelineDoc* doc_ = nullptr;
     TrackHeaderHost* host_ = nullptr;
     synth::TrackId track_;

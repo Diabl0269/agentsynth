@@ -314,3 +314,21 @@ TEST(TimelineRoutingPaneInputTest, TheInputButtonsAreKeyboardStopsAndReturnOpens
     synth::test::waitUntil([&] { return (opened) == (1); });
     EXPECT_EQ(opened, 1);
 }
+
+// In the short panel the Input channel sits below the fold: stepping to it scrolls it into view.
+TEST(TimelineRoutingPaneInputTest, AShortPaneScrollsToTheControlTheKeysReach) {
+    InputPanel f;
+    f.doc.addTrack(TrackKind::Midi, "Keys");
+    f.select(0);
+    auto* scroller = f.pane().findParentComponentOfClass<TimelineRoutingPane::Scroller>();
+    ASSERT_NE(scroller, nullptr);
+    scroller->setSize(200, 90);
+    auto& channel = f.pane().getMidiInputChannelButtonForTest();
+    auto& viewport = scroller->getViewportForTest();
+    const auto inView = [&] {
+        return viewport.getLocalBounds().contains(viewport.getLocalArea(&channel, channel.getLocalBounds()));
+    };
+    ASSERT_FALSE(inView()) << "the pane must be too short for this test to mean anything";
+    scroller->getFollowFocusForTest().reveal(&channel);
+    EXPECT_TRUE(inView());
+}

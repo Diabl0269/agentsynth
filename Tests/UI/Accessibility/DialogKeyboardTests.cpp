@@ -143,6 +143,16 @@ TEST(DialogKeyboardHelpers, ScrollIntoViewRevealsAControlBelowTheVisibleArea) {
     EXPECT_EQ(viewport.getViewPositionY(), settled);
 }
 
+TEST(DialogKeyboardHelpers, AButtonPressedWithTheMouseIsNotScrolledFromUnderThePointer) {
+    using Follow = synth::ui::ScrollIntoViewOnFocus;
+    const juce::ModifierKeys pressed(juce::ModifierKeys::leftButtonModifier);
+    juce::TextButton button;
+    juce::TextEditor field;
+    EXPECT_TRUE(Follow::isBeingPressed(&button, pressed));
+    EXPECT_FALSE(Follow::isBeingPressed(&button, {})) << "reached with the keys";
+    EXPECT_FALSE(Follow::isBeingPressed(&field, pressed)) << "a field is typed into, so it must show";
+}
+
 TEST(DialogKeyboardHelpers, EscapeFromATextEditorTravelsUpToTheDialogAround) {
     struct Dialog : juce::Component {
         bool keyPressed(const juce::KeyPress& key) override {

@@ -3,8 +3,7 @@
 #
 # What a user does:
 #   1. Adds a Sequencer that follows the song and two Oscillator tracks, opens the first track's Input and picks the
-#      Sequencer with the mouse; on the second track does it from the keyboard: Return opens the list, typing finds it,
-#      Return picks it.
+#      Sequencer with the mouse; on the second track types to find it and picks it with Return.
 #   2. Arms both and records two bars: both clips hold the Sequencer's notes, on the same beats.
 #   3. Deletes the Sequencer: the Input turns amber and says what that means, and the armed tracks show the struck ring.
 #   4. Undoes it: the input is back and the warning fades.

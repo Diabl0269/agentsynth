@@ -61,6 +61,12 @@ public:
     }
     ~ScrollIntoViewOnFocus() override { juce::Desktop::getInstance().removeFocusChangeListener(this); }
 
+    // True for a button that takes focus because the mouse is pressing it: scrolling would move it out from under the
+    // pointer before the release, and the click would be lost.
+    static bool isBeingPressed(const juce::Component* focused, juce::ModifierKeys modifiers) {
+        return modifiers.isAnyMouseButtonDown() && dynamic_cast<const juce::Button*>(focused) != nullptr;
+    }
+
     // Reveals `focused` if it is a descendant of the viewport's content. Public so a test can drive
     // it without a native window moving real focus.
     void reveal(juce::Component* focused) {
@@ -80,7 +86,10 @@ public:
     }
 
 private:
-    void globalFocusChanged(juce::Component* focused) override { reveal(focused); }
+    void globalFocusChanged(juce::Component* focused) override {
+        if (!isBeingPressed(focused, juce::ModifierKeys::currentModifiers))
+            reveal(focused);
+    }
 
     juce::Viewport& viewport_;
 };
