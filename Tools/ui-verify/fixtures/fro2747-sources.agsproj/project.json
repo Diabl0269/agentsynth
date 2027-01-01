@@ -7,7 +7,7 @@
       "uuid": "76570cc3-dac8-4c05-a025-0dbeb70c1d39",
       "params": {},
       "position": {
-        "x": 960,
+        "x": 1380,
         "y": -120
       }
     },
@@ -97,8 +97,8 @@
         "muted": false
       },
       "position": {
-        "x": 152,
-        "y": 420
+        "x": 980,
+        "y": -80
       }
     },
     {
@@ -107,7 +107,7 @@
       "uuid": "e4b147b6-63ed-5f32-ad37-6d926fcd5dda",
       "params": {},
       "position": {
-        "x": 600,
+        "x": 152,
         "y": 440
       }
     },

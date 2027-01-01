@@ -127,6 +127,9 @@ void ModReadoutTrigger::open(bool byKeyboard) {
     if (frame == nullptr)
         return panelGone();
     frame_ = frame;
+    // A button in a dialog window: with no room beside it the panel overlaps the dialog, and must stay above it.
+    if (findParentComponentOfClass<juce::DialogWindow>() != nullptr)
+        frame->setAlwaysOnTop(true);
     frame->keepOpenOnPressAt = [safe = juce::Component::SafePointer<ModReadoutTrigger>(this)](juce::Point<int> p) {
         return safe != nullptr && safe->keepOpenAt && safe->keepOpenAt(p);
     };
