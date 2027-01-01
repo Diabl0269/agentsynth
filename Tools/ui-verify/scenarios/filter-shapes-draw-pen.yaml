@@ -22,7 +22,7 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
   - screenshot: {id: "Filter shapes: Filter", name: before-draw}
-  - click: {id: Draw}
+  - click: {id: shapeToolButton}
   - wait: {settleMs: 400}
   - click: {id: Sine shape}
   - wait: {settleMs: 400}

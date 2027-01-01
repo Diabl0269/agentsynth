@@ -20,7 +20,7 @@ steps:
   - key: {keys: return, target: Edit shapes}
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
-  - click: {id: Draw}
+  - click: {id: shapeToolButton}
   - wait: {settleMs: 800}
   - expect: {id: shapeToolRowSelect, exists: true}
   - mark: {check: 1, name: themes-obsidian}

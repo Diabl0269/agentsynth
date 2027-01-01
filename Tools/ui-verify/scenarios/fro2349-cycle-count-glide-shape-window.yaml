@@ -24,7 +24,9 @@ steps:
   - key: {keys: return, target: Edit shapes}
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
-  - click: {id: Draw}
+  - click: {id: "ah shape"}                                    # the blend is read only: draw on one shape
+  - wait: {settleMs: 600}
+  - click: {id: shapeToolButton}
   - wait: {settleMs: 400}
   - click: {id: Sine shape}
   - wait: {settleMs: 400}
@@ -44,9 +46,7 @@ steps:
   - mark: {check: 2, name: sine-six-to-five}
   - mouseUp: {id: Shape curve, x: 672, y: 100}
   - wait: {settleMs: 600}
-  - click: {id: Draw}                                        # the pen is on: pressing it leaves draw mode
-  - wait: {settleMs: 400}
-  - click: {id: Draw}                                        # and again opens the pen flyout
+  - click: {id: shapeToolButton}                                          # opens the tool list
   - wait: {settleMs: 400}
   - click: {id: Square shape}
   - wait: {settleMs: 400}

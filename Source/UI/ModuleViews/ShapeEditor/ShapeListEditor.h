@@ -267,7 +267,7 @@ private:
     juce::TextButton deleteButton_{"Delete"};
     juce::TextButton renameButton_{"Rename"};
     juce::TextButton pickShapeButton_{actiontext::kPickShape};
-    ShapeDrawPenButton drawButton_{"Draw"};
+    ShapeDrawPenButton drawButton_{"Select"};
     juce::TextButton saveShapeButton_{"Save shape"};
     juce::TextButton ringButton_{"Ring helpers"};
     ringhelpers::StackOptions stackOptions_; ///< the Stack harmonics panel's last choices, for this window's life

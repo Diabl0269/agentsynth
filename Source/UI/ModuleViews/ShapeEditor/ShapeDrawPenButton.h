@@ -1,8 +1,8 @@
 #pragma once
 
-// ShapeDrawPenButton.h -- the shape window's Draw button: a text button that also shows the chosen pen's icon (the same
-// DrawShapeIcons the timeline's pen button and the flyout rows use) and lights while a pen is on. The icon and the word
-// are drawn centred together as one group. A right-click or a held press asks for the tool list while a pen is on.
+// ShapeDrawPenButton.h -- the shape window's tool button: it shows the tool you are on, as its icon and name (the arrow
+// and "Select", or the pen's DrawShapeIcons icon, the one the flyout rows use). It is never lit: the icon and the word
+// carry the state, drawn centred together as one group. A click, a right-click or a held press asks for the tool list.
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include <functional>
@@ -19,13 +19,17 @@ public:
     explicit ShapeDrawPenButton(const juce::String& name);
     ~ShapeDrawPenButton() override;
 
-    /** The pen the button shows; none is the button at rest (the last pen's icon, dimmed). A change crossfades the
-     *  icon (at once under Animations: Off or off screen). */
-    void setPen(std::optional<DrawShape> pen, DrawShape lastShape);
-    std::optional<DrawShape> getPen() const noexcept { return pen_; }
-    DrawShape getShownShape() const noexcept { return shape_; }
-    /** 0..1: how far the icon's crossfade has got (1 at rest). */
+    /** The tool the button shows; none is Select. A change crossfades the icon and the word together (at once under
+     *  Animations: Off or off screen). */
+    void setTool(std::optional<DrawShape> tool);
+    std::optional<DrawShape> getTool() const noexcept { return tool_; }
+    /** 0..1: how far the crossfade has got (1 at rest). */
     float getCrossfade() const noexcept { return crossfade_; }
+
+    /** "Select", or the pen's name. */
+    static juce::String toolName(std::optional<DrawShape> tool);
+    /** The icon, gap and word of the longest tool name: the width the button reserves, so the row never moves. */
+    float widestContentWidth();
 
     /** A right-click or a held press: the owner opens the tool list. */
     std::function<void()> onOpenMenu;
@@ -40,11 +44,11 @@ public:
     /** The least room each side of a bottom-row button's content; the row never sizes a button tighter. */
     static constexpr float kMinSidePad = 3.0f;
 
-    /** Where the icon and the word sit: one group, centred in the button; the word shrinks if it must. */
+    /** Where the shown tool's icon and word sit: one group, centred in the button; the word shrinks if it must. */
     struct ContentLayout {
         juce::Rectangle<float> icon, text;
     };
-    ContentLayout contentLayout();
+    ContentLayout contentLayout() { return contentLayoutFor(toolName(tool_)); }
 
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
     void mouseDown(const juce::MouseEvent& e) override;
@@ -53,12 +57,11 @@ public:
     void mouseExit(const juce::MouseEvent& e) override;
 
 private:
-    void paintPenIcon(juce::Graphics& g, juce::Rectangle<float> area) const;
+    ContentLayout contentLayoutFor(const juce::String& word);
+    void paintTool(juce::Graphics& g, std::optional<DrawShape> tool, float alpha);
 
-    std::optional<DrawShape> pen_;
-    DrawShape shape_ = DrawShape::Free;
-    DrawShape previousShape_ = DrawShape::Free;
-    bool previousLit_ = false;
+    std::optional<DrawShape> tool_;
+    std::optional<DrawShape> previousTool_;
     float crossfade_ = 1.0f;
     juce::VBlankAnimatorUpdater vblank_;
     AnimationDriver fade_;
