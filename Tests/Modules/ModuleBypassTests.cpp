@@ -246,7 +246,7 @@ TEST(FXBypassTest, ChorusBypassPassesDryAudio) {
     }
 }
 
-TEST(FXBypassTest, ChorusBypassClearsCVChannels) {
+TEST(FXBypassTest, ChorusBypassLeavesInputOnlyCVChannels) {
     ChorusModule module;
     module.prepareToPlay(44100.0, 512);
 
@@ -261,10 +261,9 @@ TEST(FXBypassTest, ChorusBypassClearsCVChannels) {
     juce::MidiBuffer midi;
     module.processBlock(buffer, midi);
 
-    // CV channels must be cleared to prevent leaking downstream
     for (int i = 0; i < 512; ++i) {
-        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.0f) << "CV ch2 sample " << i;
-        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.0f) << "CV ch3 sample " << i;
+        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.5f) << "CV ch2 sample " << i;
+        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.5f) << "CV ch3 sample " << i;
     }
 }
 
@@ -282,7 +281,7 @@ TEST(FXBypassTest, ChorusMuteSilencesOutput) {
     juce::MidiBuffer midi;
     module.processBlock(buffer, midi);
 
-    for (int ch = 0; ch < 4; ++ch)
+    for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < 512; ++i)
             EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "Ch" << ch << " sample " << i;
 }
@@ -394,7 +393,7 @@ TEST(FXBypassTest, PhaserBypassPassesDryAudio) {
     }
 }
 
-TEST(FXBypassTest, PhaserBypassClearsCVChannels) {
+TEST(FXBypassTest, PhaserBypassLeavesInputOnlyCVChannels) {
     PhaserModule module;
     module.prepareToPlay(44100.0, 512);
 
@@ -410,8 +409,8 @@ TEST(FXBypassTest, PhaserBypassClearsCVChannels) {
     module.processBlock(buffer, midi);
 
     for (int i = 0; i < 512; ++i) {
-        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.0f) << "CV ch2 sample " << i;
-        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.0f) << "CV ch3 sample " << i;
+        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.3f) << "CV ch2 sample " << i;
+        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.3f) << "CV ch3 sample " << i;
     }
 }
 
@@ -429,7 +428,7 @@ TEST(FXBypassTest, PhaserMuteSilencesOutput) {
     juce::MidiBuffer midi;
     module.processBlock(buffer, midi);
 
-    for (int ch = 0; ch < 4; ++ch)
+    for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < 512; ++i)
             EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "Ch" << ch << " sample " << i;
 }
@@ -457,7 +456,7 @@ TEST(FXBypassTest, FlangerBypassPassesDryAudio) {
     }
 }
 
-TEST(FXBypassTest, FlangerBypassClearsCVChannels) {
+TEST(FXBypassTest, FlangerBypassLeavesInputOnlyCVChannels) {
     FlangerModule module;
     module.prepareToPlay(44100.0, 512);
 
@@ -473,8 +472,8 @@ TEST(FXBypassTest, FlangerBypassClearsCVChannels) {
     module.processBlock(buffer, midi);
 
     for (int i = 0; i < 512; ++i) {
-        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.0f) << "CV ch2 sample " << i;
-        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.0f) << "CV ch3 sample " << i;
+        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.5f) << "CV ch2 sample " << i;
+        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.5f) << "CV ch3 sample " << i;
     }
 }
 
@@ -492,7 +491,7 @@ TEST(FXBypassTest, FlangerMuteSilencesOutput) {
     juce::MidiBuffer midi;
     module.processBlock(buffer, midi);
 
-    for (int ch = 0; ch < 4; ++ch)
+    for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < 512; ++i)
             EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "Ch" << ch << " sample " << i;
 }
@@ -646,7 +645,7 @@ TEST(FXBypassTest, BitcrusherBypassPassesDryAudio) {
     }
 }
 
-TEST(FXBypassTest, BitcrusherBypassClearsCVChannels) {
+TEST(FXBypassTest, BitcrusherBypassLeavesInputOnlyCVChannels) {
     BitcrusherModule module;
     module.prepareToPlay(44100.0, 512);
 
@@ -666,7 +665,7 @@ TEST(FXBypassTest, BitcrusherBypassClearsCVChannels) {
 
     for (int ch = 2; ch < 5; ++ch) {
         for (int i = 0; i < 512; ++i) {
-            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "CV ch" << ch << " sample " << i;
+            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.8f) << "CV ch" << ch << " sample " << i;
         }
     }
 }
@@ -685,7 +684,7 @@ TEST(FXBypassTest, BitcrusherMuteSilencesOutput) {
     juce::MidiBuffer midi;
     module.processBlock(buffer, midi);
 
-    for (int ch = 0; ch < 5; ++ch)
+    for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < 512; ++i)
             EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "Ch" << ch << " sample " << i;
 }
@@ -713,7 +712,7 @@ TEST(FXBypassTest, PitchShifterBypassPassesDryAudio) {
     }
 }
 
-TEST(FXBypassTest, PitchShifterBypassClearsCVChannels) {
+TEST(FXBypassTest, PitchShifterBypassLeavesInputOnlyCVChannels) {
     PitchShifterModule module;
     module.prepareToPlay(44100.0, 512);
 
@@ -729,7 +728,7 @@ TEST(FXBypassTest, PitchShifterBypassClearsCVChannels) {
 
     for (int ch = 2; ch < 6; ++ch)
         for (int i = 0; i < 512; ++i)
-            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "CV ch" << ch << " sample " << i;
+            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.5f) << "CV ch" << ch << " sample " << i;
 }
 
 TEST(FXBypassTest, PitchShifterMuteSilencesOutput) {
@@ -746,7 +745,7 @@ TEST(FXBypassTest, PitchShifterMuteSilencesOutput) {
     juce::MidiBuffer midi;
     module.processBlock(buffer, midi);
 
-    for (int ch = 0; ch < 6; ++ch)
+    for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < 512; ++i)
             EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "Ch" << ch << " sample " << i;
 }
@@ -810,7 +809,7 @@ TEST(FXBypassTest, ParametricEQMuteSilencesOutput) {
     juce::MidiBuffer midi;
     module.processBlock(buffer, midi);
 
-    for (int ch = 0; ch < 6; ++ch)
+    for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < 512; ++i)
             EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "Ch" << ch << " sample " << i;
 }
@@ -838,7 +837,7 @@ TEST(FXBypassTest, RingModulatorBypassPassesDryAudio) {
     }
 }
 
-TEST(FXBypassTest, RingModulatorBypassClearsCVChannels) {
+TEST(FXBypassTest, RingModulatorBypassLeavesInputOnlyCVChannels) {
     RingModulatorModule module;
     module.prepareToPlay(44100.0, 512);
 
@@ -854,7 +853,7 @@ TEST(FXBypassTest, RingModulatorBypassClearsCVChannels) {
 
     for (int ch = 2; ch < 5; ++ch)
         for (int i = 0; i < 512; ++i)
-            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "CV ch" << ch << " sample " << i;
+            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.5f) << "CV ch" << ch << " sample " << i;
 }
 
 TEST(FXBypassTest, RingModulatorMuteSilencesOutput) {
@@ -871,7 +870,7 @@ TEST(FXBypassTest, RingModulatorMuteSilencesOutput) {
     juce::MidiBuffer midi;
     module.processBlock(buffer, midi);
 
-    for (int ch = 0; ch < 5; ++ch)
+    for (int ch = 0; ch < 2; ++ch)
         for (int i = 0; i < 512; ++i)
             EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "Ch" << ch << " sample " << i;
 }

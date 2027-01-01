@@ -17,6 +17,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Graph/Snapshots/SnapshotRingMotion.h
     Source/UI/Graph/Snapshots/SnapshotRingMotion.cpp
     Source/UI/Graph/Snapshots/SnapshotsCard.h
+    Source/UI/Graph/Snapshots/KeepOutMenuItem.cpp
+    Source/UI/Graph/Snapshots/KeepOutMenuItem.h
     Source/UI/Graph/Snapshots/SnapshotsCard.cpp
     Source/UI/Graph/Snapshots/SnapshotsCardCables.cpp
     Source/UI/Graph/Snapshots/SnapshotsCardModuleHost.cpp

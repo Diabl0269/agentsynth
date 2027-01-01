@@ -11,6 +11,7 @@
 // working the way it does without a cable.
 #include "HostedPluginModule.h"
 #include "Modules/Snapshots/HostedSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include <algorithm>
 #include <cmath>
 

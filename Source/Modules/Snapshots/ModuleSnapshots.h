@@ -63,7 +63,7 @@ struct ModuleSnapshot {
 class ModuleSnapshots : private juce::AudioProcessorParameter::Listener {
 public:
     /** `controls` are the module's own Snap parameters; every other parameter is stored unless it never blends. */
-    ModuleSnapshots(juce::AudioProcessor& module, const SnapshotBlend::Controls& controls,
+    ModuleSnapshots(juce::AudioProcessor& module, ModuleType type, const SnapshotBlend::Controls& controls,
                     const std::array<int, kSnapAxes>& channels, const std::optional<SnapshotVoicePorts>& voices = {});
     ~ModuleSnapshots() override;
 
@@ -105,6 +105,16 @@ public:
     /** Parameter ids that stay on their own knob; on a macro's map MacroSnapshots::keptOutId. */
     juce::StringArray keptOut() const;
     void setKeptOut(const juce::StringArray& paramIds);
+    /** One of this module's knobs and the map that moves it, or would with a second snapshot: its own, or that of a
+        macro around it. Use at once: an edit of the graph may take the map away. */
+    struct KeepOut {
+        ModuleSnapshots* map;
+        juce::String id; // in map->keptOut()
+        bool isOut;
+        void set(bool out) const;
+    };
+    /** Empty for a knob that no saved snapshot holds. */
+    std::optional<KeepOut> keepOutFor(const juce::String& paramId);
 
     // -- the notes -------------------------------------------------------------------------------------------
     /** How each voice's note picks its own snapshot. `keys` holds indices into list(), kept on their snapshots when the
@@ -252,22 +262,5 @@ private:
 /** The snapshots of a graph node's processor, or null for a type without them. */
 ModuleSnapshots* snapshotsOf(juce::AudioProcessor* processor) noexcept;
 const ModuleSnapshots* snapshotsOf(const juce::AudioProcessor* processor) noexcept;
-
-/** The normalised value to save, compare or start an edit from: getValue(), except for a parameter snapshots drive,
-    whose live value moves with the ring. Message thread. */
-float restingValueOf(const juce::AudioProcessorParameter& param);
-
-/** Where a parameter rests while a module's or a macro's snapshots drive it; empty for any other. Message thread. */
-std::optional<float> drivenRestingValueOf(const juce::AudioProcessorParameter& param);
-
-/** restingValueOf, or the hand's value while a hand holds the parameter: what a control shows. Message thread. */
-float shownValueOf(const juce::AudioProcessorParameter& param);
-/** Snapshots move the parameter, so its live value is the blend's. Message thread. */
-bool snapshotsDrive(const juce::AudioProcessorParameter& param);
-/** The snapshots that own the parameter while they or a macro's drive it (its module's own, or its share of the
-    macro's), or null. Message thread. */
-const ModuleSnapshots* snapshotsDriving(const juce::AudioProcessorParameter& param);
-/** ... and a hand holds it. Message thread. */
-bool isHandOn(const juce::AudioProcessorParameter& param);
 
 } // namespace synth

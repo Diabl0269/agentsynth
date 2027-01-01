@@ -254,7 +254,7 @@ TEST(ParametricEQSavedModel, ParametersAreAppendedAfterPanSoOldIndicesHold) {
     for (int band = 0; band < ParametricEQModule::kMaxBands; ++band)
         for (int i = 0; i < dynamics.size(); ++i)
             EXPECT_EQ(ids[pan + 129 + band * dynamics.size() + i], bandId(band, dynamics[i]));
-    EXPECT_EQ(ids.size(), pan + 129 + 264);
+    EXPECT_EQ(ids.size(), pan + 129 + 264 + 4) << "the four Snap parameters come last";
 }
 
 TEST(ParametricEQSavedModel, EveryBandParameterIsExposedOnEverySurface) {

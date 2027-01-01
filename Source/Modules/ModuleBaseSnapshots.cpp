@@ -13,12 +13,12 @@ int ModuleBase::snapJackCount() const noexcept {
     return synth::kSnapAxes + (snapshots_->addedPitchChannel() >= 0 ? 1 : 0);
 }
 
-// Everything below the snapshot inputs. The graph gives a module a private copy of an input channel only below its
-// output count; the Snap channels and the Pitch input after them lie above it, so writing there would write into the
-// source every other listener reads.
-void ModuleBase::clearOutputs(juce::AudioBuffer<float>& buffer) const noexcept {
-    const int end = snapshots_ != nullptr ? snapshots_->channelFor(0) : buffer.getNumChannels();
-    for (int ch = 0; ch < juce::jmin(end, buffer.getNumChannels()); ++ch)
+// The graph gives a module a private copy of an input channel only below its output count. Every CV, key and Snap
+// channel above that is the source's own buffer, so clearing one would silence the other modules that read it.
+void ModuleBase::clearOutputs(juce::AudioBuffer<float>& buffer) const noexcept { clearOutputsFrom(0, buffer); }
+
+void ModuleBase::clearOutputsFrom(int first, juce::AudioBuffer<float>& buffer) const noexcept {
+    for (int ch = first; ch < juce::jmin(getTotalNumOutputChannels(), buffer.getNumChannels()); ++ch)
         buffer.clear(ch, 0, buffer.getNumSamples());
 }
 
@@ -36,7 +36,7 @@ void ModuleBase::addSnapshotParameters() {
                                                               juce::NormalisableRange<float>(0.0f, 1.0f), 0.5f,
                                                               synth::fractionPercentAttributes()));
     addParameter(controls.threeD = new juce::AudioParameterBool(synth::kSnap3DParamId, "Snap 3D", false));
-    snapshots_ = std::make_unique<synth::ModuleSnapshots>(*this, controls, *channels,
+    snapshots_ = std::make_unique<synth::ModuleSnapshots>(*this, getModuleType(), controls, *channels,
                                                           synth::snapshotVoicePortsFor(getModuleType()));
 }
 

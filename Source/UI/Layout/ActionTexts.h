@@ -24,6 +24,7 @@ inline constexpr const char* kSnapshotsTip = "Save this module's knobs as dots o
 inline constexpr const char* kMacroSnapshotsTip =
     "Save the knobs of every module in this macro as dots on a map and blend between them";
 inline constexpr const char* kMacroSnapshotsNothingTip = "No module in this macro has knobs to save";
+inline constexpr const char* kKeepOutOfSnapshots = "Keep out of snapshots";
 inline constexpr const char* kSnapshotsNoPluginTip = "The plugin is not loaded, so it has no knobs to save";
 
 inline constexpr const char* kPickShape = "Pick shape";

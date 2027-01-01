@@ -101,10 +101,8 @@ public:
             return;
         }
 
-        if (isBypassed()) {
+        if (isBypassed()) { // dry audio passes through untouched
             quietSamples = onsetGapSamples;
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
             if (auto* vb = getVisualBuffer())
                 vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                              isDualIO() ? rightAudioLegChannel() : 0, buffer.getNumSamples());
@@ -113,8 +111,6 @@ public:
 
         // Safety: ensure we have at least stereo and buffers are prepared
         if (numSamples == 0 || numChannels < 2 || dryBuffer.getNumSamples() < numSamples) {
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
             return;
         }
 
@@ -275,10 +271,6 @@ public:
             vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                          isDualIO() ? rightAudioLegChannel() : 0, numSamples);
         }
-
-        // Clear CV channels to prevent leaking to downstream modules
-        for (int ch = 2; ch < numChannels; ++ch)
-            buffer.clear(ch, 0, numSamples);
     }
 
     juce::String getInputPortLabel(int i) const override {

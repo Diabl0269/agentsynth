@@ -2,6 +2,7 @@
 // dimmed Decay of a pad that plays a recording or another instrument. The glide of the knob values and columns between
 // pads is DrumPadControlsGlide.cpp.
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadControls.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/DrumMachine/DrumLanes.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/TuneScaleSnap.h"
@@ -55,7 +56,7 @@ void DrumPadControls::PadKnob::takeHold() {
         return;
     if (onUserValue)
         onUserValue();
-    showProportion(valueToProportionOfLength(param_->convertFrom0to1(param_->getValue())));
+    showProportion(valueToProportionOfLength(param_->convertFrom0to1(synth::shownValueOf(*param_))));
     setAlpha(1.0f);
 }
 

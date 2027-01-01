@@ -10,7 +10,7 @@
 #include "MainComponentInternal.h"
 #include "MainComponentTouchedControl.h"
 #include "MidiRemote/Surface/SurfaceController.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"

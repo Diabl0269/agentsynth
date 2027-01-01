@@ -202,15 +202,15 @@ TEST(DrumKitClipLink, ABounceHearsWhatPlaybackHeard) {
     EXPECT_LT(difference(played, bounced), 1.0e-4f);
 }
 
-TEST(DrumKitClipLink, TheTwoParametersComeLastSaveAndStayOutOfTheAssistantsView) {
+TEST(DrumKitClipLink, TheTwoParametersComeLastBeforeTheRingSaveAndStayOutOfTheAssistantsView) {
     DrumKitModule kit;
     const auto& params = kit.getParameters();
-    ASSERT_GE(params.size(), 2);
+    ASSERT_GE(params.size(), 6);
     const auto idOf = [&](int fromEnd) {
         return dynamic_cast<juce::AudioProcessorParameterWithID*>(params[params.size() - fromEnd])->paramID;
     };
-    EXPECT_EQ(idOf(2), DrumKitModule::kClipDensityId);
-    EXPECT_EQ(idOf(1), DrumKitModule::kClipVariationId);
+    EXPECT_EQ(idOf(6), DrumKitModule::kClipDensityId);
+    EXPECT_EQ(idOf(5), DrumKitModule::kClipVariationId);
     EXPECT_FLOAT_EQ(findParameterByID(&kit, DrumKitModule::kClipDensityId)->getDefaultValue(), 0.5f);
     EXPECT_FLOAT_EQ(findParameterByID(&kit, DrumKitModule::kClipVariationId)->getDefaultValue(), 0.0f);
     EXPECT_TRUE(DrumKitModule::isHiddenFromModel(DrumKitModule::kClipDensityId));

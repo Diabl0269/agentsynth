@@ -67,9 +67,6 @@ public:
         applyLeftRightNormalling(buffer);
 
         if (isBypassed()) {
-            // Pass dry audio through; clear CV channels so mod signals don't leak downstream
-            for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-                buffer.clear(ch, 0, buffer.getNumSamples());
             lineStale_ = true; // the line is not written while bypassed
             return;
         }
@@ -101,10 +98,6 @@ public:
         // Output stage, deliberately outside the feedback path above — the delay line
         // stores the pre-level signal, so lowering Level does not starve the repeats.
         applyOutputLevel(buffer, 2);
-
-        // Clear CV channels to prevent leaking to downstream modules
-        for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, bufferSize);
     }
 
     juce::String getInputPortLabel(int i) const override {

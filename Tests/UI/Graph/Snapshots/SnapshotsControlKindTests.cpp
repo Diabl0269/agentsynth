@@ -1,15 +1,18 @@
 // The controls of a card that are not plain knobs, under a blend: a row of segments, and the length knob with its
 // S | T | D picker. Also a press on the panel's own controls, and the pick layer over it.
+#include "KeepOutMenuRig.h"
 #include "Modules/Envelope/EnvelopeTempoSync.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "SnapshotsCardRig.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/ModDot/ModDotCanvasPicker.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 
+using namespace keep_out_test;
 using namespace snapshot_test;
 
 namespace {
 
-constexpr const char* kOutUuid = "b0510000-0000-0000-0000-000000000003";
 constexpr int kEighth = 4, kQuarterTriplet = 13; // in synth::envelopeNoteDivisions()
 
 // The S | T | D switch under the length knob: its own component beside the knob.
@@ -40,19 +43,6 @@ juce::var syncedDelay() {
         values->setProperty("timeDiv", (i == 0 ? kEighth : kQuarterTriplet) / count);
     }
     return patch;
-}
-
-// One module of `type` with two snapshots that differ in the choice `paramId`, into the output.
-juce::var choicePatch(const char* type, const char* paramId) {
-    const auto item = [&](const char* name, const char* x, const char* value) {
-        return juce::String(R"({"name": ")") + name + R"(", "position": [)" + x + R"(, 0.5, 0.5], "values": {")" +
-               paramId + "\": " + value + "}}";
-    };
-    return juce::JSON::parse(juce::String(R"({"nodes": [{"id": 2, "type": ")") + type + R"(", "uuid": ")" + kDelayUuid +
-                             R"(", "params": {"snapX": 0.0, "snapY": 0.5}, "snapshots": {"version": 1, "keptOut": [],
-        "items": [)" + item("A", "0.0", "0.0") +
-                             ", " + item("B", "1.0", "1.0") + R"(]}}, {"id": 3, "type": "Audio Output", "uuid": ")" +
-                             kOutUuid + R"("}], "connections": [{"src": 2, "srcPort": 0, "dst": 3, "dstPort": 0}]})");
 }
 
 synth::ui::CardSegmentedSwitch* segmentsOf(CardRig& rig, const char* paramId) {
@@ -135,4 +125,113 @@ TEST(SnapshotsPanel, ThePickLayerNeverPicksTheCardUnderIt) {
     EXPECT_EQ(layer.eligibleNodeAt(onBoth).uid, 0u);
     rig.feature().close(false);
     EXPECT_EQ(layer.eligibleNodeAt(onBoth), out->getNodeId());
+}
+
+// ---- what a card draws from a choice ----
+
+TEST(SnapshotsKnobs, TheLfosCustomWaveShowsWhileTheRingRestsOnIt) {
+    CardRig rig(choicePatch("LFO", "shape"));
+    juce::Component* curve = nullptr;
+    for (auto* child : rig.card().getChildren())
+        if (child->getTitle() == "LFO custom wave")
+            curve = child;
+    ASSERT_NE(curve, nullptr);
+    rig.playFor(40);
+    EXPECT_FALSE(curve->isVisible());
+    rig.param("snapX").setValueNotifyingHost(1.0f);
+    rig.playFor(400);
+    EXPECT_TRUE(curve->isVisible());
+    rig.param("snapX").setValueNotifyingHost(0.0f);
+    rig.playFor(600);
+    EXPECT_FALSE(curve->isVisible());
+}
+
+TEST(SnapshotsKnobs, TheSamplersModeChangesItsWholeCard) {
+    CardRig rig(choicePatch("Sampler", "playMode"));
+    auto& chrome = dynamic_cast<synth::ui::SamplerChrome&>(*rig.card().getInstrumentChrome());
+    const auto onCard = [&](const char* id) {
+        for (auto* child : rig.card().getChildren())
+            if (child->isVisible() && rig.card().findMidiLearnableParamForTest(child) == &rig.param(id))
+                return true;
+        return false;
+    };
+    rig.playFor(40);
+    EXPECT_TRUE(onCard("grainSize"));
+    EXPECT_FALSE(chrome.getKeyStrip().isVisible());
+    rig.param("snapX").setValueNotifyingHost(1.0f);
+    rig.playFor(100);
+    chrome.poll();
+    rig.playFor(400);
+    EXPECT_TRUE(chrome.getKeyStrip().isVisible());
+    EXPECT_TRUE(onCard("attack"));
+    EXPECT_FALSE(onCard("grainSize"));
+}
+
+// ---- "Keep out of snapshots" in the knobs' menus ----
+
+TEST(KeepOutMenu, AKnobKeptOutStandsStillWhileTheRingMovesTheOthers) {
+    snapshot_test::CardRig rig;
+    auto& ring = rig.param("snapX");
+    ring.setValueNotifyingHost(0.0f);
+    rig.playFor(60);
+    EXPECT_FALSE(pick(menuOf(rig.card(), rig.knob("mix"))));
+    EXPECT_EQ(rig.snapshots().keptOut(), juce::StringArray{"mix"});
+    ring.setValueNotifyingHost(1.0f);
+    rig.playFor(60);
+    EXPECT_NEAR(rig.param("mix").getValue(), 0.0f, 1e-3f);
+    EXPECT_NEAR(rig.param("feedback").getValue(), 0.8f, 1e-3f);
+
+    EXPECT_TRUE(pick(menuOf(rig.card(), rig.knob("mix")))) << "ticked while it is out";
+    rig.playFor(60);
+    EXPECT_TRUE(rig.snapshots().keptOut().isEmpty());
+    EXPECT_NEAR(rig.param("mix").getValue(), 1.0f, 1e-3f) << "back in, it goes where the ring is";
+}
+
+// The ring rests between the dots, where no snapshot holds the value the knob shows.
+TEST(KeepOutMenu, APickBetweenTwoDotsLeavesTheKnobWhereItIs) {
+    snapshot_test::CardRig rig;
+    rig.param("snapX").setValueNotifyingHost(0.4f);
+    rig.playFor(400); // past the knob's own glide to the ring
+    auto& mix = rig.param("mix");
+    const float shown = mix.getValue();
+    const double onCard = rig.shown("mix");
+    ASSERT_NEAR(onCard, shown, 1e-3);
+    ASSERT_GT(shown, 0.05f);
+    ASSERT_LT(shown, 0.95f);
+    EXPECT_FALSE(pick(menuOf(rig.card(), rig.knob("mix"))));
+    EXPECT_NEAR(mix.getValue(), shown, 1e-4f) << "at the pick";
+    rig.playFor(60);
+    EXPECT_NEAR(mix.getValue(), shown, 1e-4f) << "after it";
+    EXPECT_NEAR(rig.shown("mix"), onCard, 1e-3);
+    EXPECT_TRUE(pick(menuOf(rig.card(), rig.knob("mix"))));
+    rig.playFor(60);
+    EXPECT_NEAR(mix.getValue(), shown, 1e-4f) << "given back with the ring where it was";
+}
+
+TEST(KeepOutMenu, APickIsOneUndoStepAndIsSaved) {
+    snapshot_test::CardRig rig;
+    const auto before = rig.json();
+    pick(menuOf(rig.card(), rig.knob("mix")));
+    const auto after = rig.json();
+    EXPECT_NE(after, before);
+    EXPECT_TRUE(rig.undo.undo());
+    EXPECT_EQ(rig.json(), before);
+    EXPECT_FALSE(rig.undo.canUndo());
+    EXPECT_TRUE(rig.undo.redo());
+    EXPECT_EQ(rig.json(), after);
+    snapshot_test::Rig reopened(juce::JSON::parse(after));
+    EXPECT_EQ(reopened.snapshots().keptOut(), juce::StringArray{"mix"});
+}
+
+TEST(KeepOutMenu, IsOfferedOnlyForAKnobASavedSnapshotHolds) {
+    snapshot_test::CardRig rig;
+    EXPECT_FALSE(keepOutItem(sharedItems(*rig.editor, rig.node(snapshot_test::kDelayUuid)->nodeID, "snapX")));
+    EXPECT_FALSE(keepOutItem(sharedItems(*rig.editor, rig.node(snapshot_test::kDelayUuid)->nodeID, "bypassed")));
+    rig.snapshots().setList({rig.snapshots().capture("Only")});
+    EXPECT_TRUE(keepOutItem(menuOf(rig.card(), rig.knob("mix")))) << "before the second one is saved";
+    const auto open = menuOf(rig.card(), rig.knob("mix"));
+    rig.snapshots().setList({});
+    EXPECT_FALSE(keepOutItem(menuOf(rig.card(), rig.knob("mix"))));
+    pick(open); // the last snapshot went while the menu was open
+    EXPECT_TRUE(rig.snapshots().keptOut().isEmpty());
 }

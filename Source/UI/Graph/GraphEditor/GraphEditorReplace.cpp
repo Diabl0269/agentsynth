@@ -29,6 +29,14 @@ struct ModRoutingRewire {
     juce::String hostedParamId; // the parameter a plugin's modulation slot drove, else empty
 };
 
+// A cable lands on the same raw channel, unless the new module has none there or only a spare one (its snapshot inputs
+// while it holds no snapshots), where nobody could see or remove it.
+bool takesCableOn(const juce::AudioProcessor& newModule, int channel) {
+    const auto* module = dynamic_cast<const ModuleBase*>(&newModule);
+    return channel >= 0 && channel < newModule.getTotalNumInputChannels() &&
+           (module == nullptr || !module->isReservedInputChannel(channel));
+}
+
 // A cable on a plugin's modulation slot follows its parameter, not the raw channel: a new plugin claims a slot for the
 // same parameter id (one it lacks is removed, with a toast, once it loads: onModSlotsUnresolved), and anything else
 // has no such input. -1 = drop the cable.
@@ -53,7 +61,7 @@ void rewireModRoutings(AudioEngine& engine, const std::vector<ModRoutingRewire>&
             continue;
         }
         const int channel = destChannelOnNewModule(processor, rw.channelOnOldModule, rw.hostedParamId);
-        if (channel >= 0 && channel < processor.getTotalNumInputChannels())
+        if (takesCableOn(processor, channel))
             graph.addConnection({{rw.attenuverterId, 0}, {newNodeId, channel}});
         else if (rw.hostedParamId.isNotEmpty())
             engine.removeModRouting(rw.attenuverterId);
@@ -101,7 +109,6 @@ void GraphEditor::replaceModule(ModuleComponent* moduleComp, const juce::String&
         const juce::String oldNodeUuid = oldNode->properties["uuid"].toString();
 
         // 3. Get new module capabilities before addNode moves it
-        int newNumInputs = newProcessor->getTotalNumInputChannels();
         int newNumOutputs = newProcessor->getTotalNumOutputChannels();
         bool newAcceptsMidi = newProcessor->acceptsMidi();
         bool newProducesMidi = newProcessor->producesMidi();
@@ -212,7 +219,7 @@ void GraphEditor::replaceModule(ModuleComponent* moduleComp, const juce::String&
                                          {ci.otherNodeId, juce::AudioProcessorGraph::midiChannelIndex}});
                 }
             } else {
-                if (ci.isIncoming && ci.oldChannelIndex < newNumInputs) {
+                if (ci.isIncoming && takesCableOn(*newNode->getProcessor(), ci.oldChannelIndex)) {
                     graph.addConnection({{ci.otherNodeId, ci.otherChannelIndex}, {newNodeId, ci.oldChannelIndex}});
                 } else if (!ci.isIncoming && ci.oldChannelIndex < newNumOutputs) {
                     graph.addConnection({{newNodeId, ci.oldChannelIndex}, {ci.otherNodeId, ci.otherChannelIndex}});

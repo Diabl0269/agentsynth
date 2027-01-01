@@ -12,6 +12,7 @@
 #include "../TestAudioHelpers.h"
 #include "../UniqueTempDir.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "Modules/ModTargetList.h"
 #include "Modules/SamplerModule.h"
 #include "UI/ModuleViews/SampleWaveformComponent.h"
 #include <cmath>
@@ -129,9 +130,9 @@ TEST_F(SamplerModuleTest, FactoryInitialisation) {
     // bypassed, dualIO, playMode, pitch, rootNote, loop, start, grainSize, density, spray, level,
     // end, fine, reverse, muted, attack, release, tone, feel, voices, releaseSound, glide, mono, pitchSpread,
     // stereoSpread, scan, grainShape, chords, unison, detune, blend, width, sampleGlide, then the Song key switch's
-    // five (dualIO only changes the jack layout — the module always emits a real stereo pair)
-    EXPECT_EQ(module->getParameters().size(), 38);
-    EXPECT_EQ(module->getTotalNumInputChannels(), SamplerModule::kNumChannels);
+    // five and the snapshots' four (dualIO only changes the jack layout — the module always emits a real stereo pair)
+    EXPECT_EQ(module->getParameters().size(), 42);
+    EXPECT_EQ(module->getTotalNumInputChannels(), SamplerModule::kNumChannels + synth::kSnapJacks);
     EXPECT_EQ(module->getTotalNumOutputChannels(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getVisibleInputPortCount(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getVisibleOutputPortCount(), 2);

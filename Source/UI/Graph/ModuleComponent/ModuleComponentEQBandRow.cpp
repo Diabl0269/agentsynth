@@ -4,6 +4,7 @@
 // band's parameter.
 #include "ModuleComponentEQBandRow.h"
 #include "ModuleComponentInternal.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardBody/LaneHairline.h"
@@ -147,7 +148,8 @@ void ModuleComponent::EqBandRow::bind(int band) {
         if (param == nullptr)
             continue;
         const auto* old = fieldParam(eq_, previous, f);
-        const float shown = old != nullptr ? glide_->drawnAt(f, {old->getValue(), 0.0f}).x : param->getValue();
+        const float shown =
+            old != nullptr ? glide_->drawnAt(f, {synth::shownValueOf(*old), 0.0f}).x : synth::shownValueOf(*param);
         const int index = card_.sliders.indexOf(slider);
         if (index >= 0)
             card_.sliderParams.set(index, param);
@@ -161,7 +163,7 @@ void ModuleComponent::EqBandRow::bind(int band) {
         card_.rebindMidiLearnable(*slider, param);
         wireKnobGestures(*slider, param);
         if (previous != band) {
-            glide_->retarget(f, {shown, 0.0f}, {param->getValue(), 0.0f}, false, kKnobGlideMs);
+            glide_->retarget(f, {shown, 0.0f}, {synth::shownValueOf(*param), 0.0f}, false, kKnobGlideMs);
             applyGlideFrame();
         }
     }
@@ -189,7 +191,7 @@ void ModuleComponent::EqBandRow::applyGlideFrame() {
         auto* param = fieldParam(eq_, boundBand_, f);
         if (param == nullptr)
             continue;
-        const float norm = juce::jlimit(0.0f, 1.0f, glide_->drawnAt(f, {param->getValue(), 0.0f}).x);
+        const float norm = juce::jlimit(0.0f, 1.0f, glide_->drawnAt(f, {synth::shownValueOf(*param), 0.0f}).x);
         knobs_[(size_t)f]->setValue((double)param->convertFrom0to1(norm), juce::dontSendNotification);
     }
 }

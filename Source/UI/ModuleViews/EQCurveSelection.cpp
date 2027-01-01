@@ -223,6 +223,7 @@ bool EQCurveComponent::moveBandsFrom(const std::vector<std::pair<int, juce::Poin
         const auto& now = lastBands[(size_t)band];
         if (freq == now.freqHz && gain == now.gainDb)
             continue;
+        holdBand(band);
         eqModule.setBandFreq(band, freq);
         eqModule.setBandGain(band, gain);
         moved = true;

@@ -8,6 +8,7 @@
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "Modules/LFOModule.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
@@ -111,10 +112,12 @@ void ModuleComponent::syncLfoCustomSectionVisibility() {
         return;
 
     auto* shapeParam = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, "shape"));
-    const bool isCustom = shapeParam != nullptr && shapeParam->getIndex() == LFOModule::kCustomShapeIndex;
+    const bool isCustom =
+        shapeParam != nullptr && juce::roundToInt(shapeParam->convertFrom0to1(synth::restingValueOf(*shapeParam))) ==
+                                     LFOModule::kCustomShapeIndex;
 
     auto* bipolarParam = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(module, "bipolar"));
-    const bool bipolar = bipolarParam != nullptr && bipolarParam->get();
+    const bool bipolar = bipolarParam != nullptr && synth::restingValueOf(*bipolarParam) >= 0.5f;
     lfoCurveEditor->setFillBaselineLevel(bipolar ? 0.5f : 0.0f);
 
     // The editor and its toolbar fade in and out with their height (docs/layout/animation.md#fading-things-in-and-out).

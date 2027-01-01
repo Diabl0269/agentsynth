@@ -2,7 +2,7 @@
 #include "ModuleShapesAdapter.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 namespace synth::ui {
 

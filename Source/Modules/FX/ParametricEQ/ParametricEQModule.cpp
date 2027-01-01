@@ -6,6 +6,7 @@
 #include "Modules/FX/ParametricEQ/ParametricEQPreview.h"
 #include "Modules/ModulationLaws.h"
 #include "Modules/ParameterText.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 #include <algorithm>
 #include <cmath>
@@ -60,9 +61,10 @@ void setChoice(juce::AudioParameterChoice* param, int index) {
 // Type and Slope (band1Type, band1Slope, band2Type, ...), then every band's eleven dynamic settings
 // (addDynamicsParameters), band by band. An old patch has none of the appended keys, so each keeps
 // its default: slots 1-4 default to the types they always had, so the old patch loads and sounds the same.
-// Inputs: 0-1 audio, 2-14 CV (2-5 the bells' bespoke curves), 15 Mix, 16 Pan, 17-76 bands 5-24's CV, 77-92 the keys.
+// Inputs: 0-1 audio, 2-14 CV (2-5 the bells' bespoke curves), 15 Mix, 16 Pan, 17-76 bands 5-24's CV, 77-92 the keys;
+// the Snap channels follow.
 ParametricEQModule::ParametricEQModule()
-    : ModuleBase("Parametric EQ", kTotalInputChannels, 2)
+    : ModuleBase("Parametric EQ", kTotalInputChannels, 2, synth::WithSnapshots{})
     , preview(std::make_unique<synth::eq::EqPreview>())
     , dynamics(std::make_unique<synth::eq::EqDynamics>()) {
     for (int b = 0; b < kOriginalBands; ++b)
@@ -78,6 +80,7 @@ ParametricEQModule::ParametricEQModule()
         addTypeAndSlopeParameters(b);
     for (int b = 0; b < kMaxBands; ++b)
         addDynamicsParameters(b);
+    addSnapshotParameters();
     for (auto& band : bands)
         band.on->addListener(this);
     enableVisualBuffer(true);
@@ -143,6 +146,8 @@ int ParametricEQModule::bandCvChannel(int band, int field) noexcept {
 }
 
 juce::String ParametricEQModule::getInputPortLabel(int i) const {
+    if (const auto snap = snapInputLabel(i, ownJackCount()))
+        return *snap;
     // Appended after the original four (ch2-5) so saved patches that modulate B2/B3 keep working; see
     // docs/modules/modulation.md#every-continuous-parameter-is-a-target. Bands 5-24's channels follow Pan and have no
     // jack of their own; the keys' jacks follow Pan's on the card.
@@ -192,7 +197,7 @@ std::vector<ModulationTarget> ParametricEQModule::getModulationTargets() const {
     // Channel order, as the four-band module listed them, so the lists that follow it keep their order.
     std::sort(targets.begin(), targets.end(),
               [](const ModulationTarget& a, const ModulationTarget& b) { return a.channelIndex < b.channelIndex; });
-    return targets;
+    return withSnapTargets(std::move(targets));
 }
 
 int ParametricEQModule::sidechainKeyIndexOf(int raw) const {
@@ -209,7 +214,9 @@ juce::uint32 ParametricEQModule::getShownKeys() const noexcept {
     return shown | 1u;
 }
 
-int ParametricEQModule::getVisibleInputPortCount() const {
+int ParametricEQModule::getVisibleInputPortCount() const { return ownJackCount() + snapJackCount(); }
+
+int ParametricEQModule::ownJackCount() const {
     int keys = 0;
     for (auto shown = getShownKeys(); shown != 0; shown &= shown - 1)
         ++keys;
@@ -220,6 +227,8 @@ int ParametricEQModule::getVisibleInputPortCount() const {
 // a jack index of its own past every jack, and so does a key that is not shown. The shown keys take the jacks after
 // Pan in order, with no gap, each split or joined with the Dual I/O toggle as the audio pair is.
 LogicalPort ParametricEQModule::mapInputChannel(int raw) const {
+    if (const auto snap = snapInputPort(raw, ownJackCount()))
+        return *snap;
     if (raw < kFirstBandCvChannel)
         return mapStereoPairInput(raw, kNumCvInputs);
     LogicalPort port;
@@ -270,6 +279,34 @@ ParametricEQModule::BandSnapshots ParametricEQModule::getBandSnapshots() const {
                      : band.q->get();
     }
     return out;
+}
+
+// A parameter no snapshot moves keeps its exact value: the way through 0..1 would round it.
+ParametricEQModule::BandSnapshot ParametricEQModule::getBandToEdit(int band) const {
+    auto out = getBandSnapshots()[(size_t)band];
+    const auto& from = bands[(size_t)band];
+    const auto rest = [band](const std::array<std::atomic<bool>, kMaxBands>& cvActive,
+                             const juce::AudioParameterFloat& param, float& value) {
+        if (!cvActive[(size_t)band].load(std::memory_order_relaxed) && synth::snapshotsDrive(param))
+            value = param.convertFrom0to1(synth::shownValueOf(param));
+    };
+    rest(freqCVActive, *from.freq, out.freqHz);
+    rest(gainCVActive, *from.gain, out.gainDb);
+    rest(qCVActive, *from.q, out.q);
+    return out;
+}
+
+// The module may go (an undo, a deletion) while the handle is still out.
+std::shared_ptr<void> ParametricEQModule::holdBand(int band) {
+    if (!isValidBand(band))
+        return {};
+    for (auto* param : {bands[(size_t)band].freq, bands[(size_t)band].gain, bands[(size_t)band].q})
+        param->beginChangeGesture();
+    return std::shared_ptr<void>(this, [weak = juce::WeakReference<ParametricEQModule>(this), band](void*) {
+        if (auto* eq = weak.get())
+            for (auto* param : {eq->bands[(size_t)band].freq, eq->bands[(size_t)band].gain, eq->bands[(size_t)band].q})
+                param->endChangeGesture();
+    });
 }
 
 int ParametricEQModule::getEnabledBandCount() const {

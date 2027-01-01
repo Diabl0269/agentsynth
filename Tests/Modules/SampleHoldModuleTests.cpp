@@ -9,6 +9,7 @@
 //   • Bypass (dry pass-through) / Mute (silence) contract
 //   • Edge cases: zero-length buffer, no trigger channel, prepare/reset
 
+#include "Modules/ModTargetList.h"
 #include "Modules/SampleHoldModule.h"
 #include "UI/ModuleViews/TriggerMeterComponent.h"
 #include <gtest/gtest.h>
@@ -97,8 +98,8 @@ TEST_F(SampleHoldModuleTest, NameAndTypeAreCorrect) {
 }
 
 TEST_F(SampleHoldModuleTest, ChannelCountsMatchDocumentedLayout) {
-    EXPECT_EQ(module->getTotalNumInputChannels(), 7);
-    // Outputs must cover the highest CV input channel read (ch6) so the
+    EXPECT_EQ(module->getTotalNumInputChannels(), 7 + synth::kSnapJacks);
+    // Outputs must cover the highest CV input channel the module writes over (ch6) so the
     // AudioProcessorGraph cannot alias those buffers with another node's output.
     EXPECT_EQ(module->getTotalNumOutputChannels(), 7);
     EXPECT_EQ(module->getVisibleInputPortCount(), 7);
@@ -688,12 +689,12 @@ TEST_F(SampleHoldModuleTest, BypassClearsTriggerAndCVChannels) {
 
     process(b);
 
-    for (int ch = 1; ch < b.getNumChannels(); ++ch)
+    for (int ch = 1; ch < module->getTotalNumOutputChannels(); ++ch)
         for (int i = 0; i < kBlockSize; ++i)
             EXPECT_FLOAT_EQ(b.getSample(ch, i), 0.0f) << "Bypassed channel " << ch << " must be cleared";
 }
 
-TEST_F(SampleHoldModuleTest, MuteSilencesEveryChannel) {
+TEST_F(SampleHoldModuleTest, MuteSilencesEveryOutputChannel) {
     module->setMuted(true);
 
     auto b = makeBuffer();
@@ -702,7 +703,7 @@ TEST_F(SampleHoldModuleTest, MuteSilencesEveryChannel) {
 
     process(b);
 
-    for (int ch = 0; ch < b.getNumChannels(); ++ch)
+    for (int ch = 0; ch < module->getTotalNumOutputChannels(); ++ch)
         for (int i = 0; i < kBlockSize; ++i)
             EXPECT_FLOAT_EQ(b.getSample(ch, i), 0.0f) << "Muted channel " << ch << " must be silent";
 }

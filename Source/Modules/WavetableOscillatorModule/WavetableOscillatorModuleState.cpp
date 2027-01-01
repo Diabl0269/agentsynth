@@ -3,6 +3,7 @@
 #include "Modules/ModuleFileStateKeys.h"
 #include "Modules/Shapes/ShapeFormula.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "Project/DeferredAssetLoads.h"
 #include "WavetableFormulaTable.h"
 #include "WavetableOscillatorModule.h"

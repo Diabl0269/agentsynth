@@ -3,6 +3,7 @@
 // and the chunk mix. No allocation and no locks beyond try-locks.
 #include "DrumKitModule.h"
 #include "Modules/Sampler/SamplerInstrumentPlayer.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Transport/TransportService.h"
 
 namespace synth::drums {
@@ -153,10 +154,17 @@ int DrumKitModule::shiftFor(bool padFollows, float ownNote) const noexcept {
 }
 
 // Automation writes a group parameter with setValue, which tells no listener: its new value reaches the pads here,
-// the same way the message-thread listener does it.
+// the same way the message-thread listener does it. A pad the snapshots blend is the lane's while the group moves, so
+// the blend glides it back instead of fighting the lane block by block.
 void DrumKitModule::pollGroupLinks() noexcept {
     if (heldPads_ == nullptr)
         return;
+    const auto ownByLane = [](synth::ModuleSnapshots* snapshots, const juce::AudioProcessorParameter& pad) {
+        if (auto* stamp = snapshots != nullptr ? snapshots->laneStampFor(pad) : nullptr)
+            stamp->store(true, std::memory_order_relaxed);
+    };
+    auto* const own = getSnapshots();
+    auto* const share = own != nullptr ? own->share() : nullptr;
     for (int l = 0; l < numLinks_; ++l) {
         auto& link = links_[(size_t)l];
         const float v = link.param->get();
@@ -167,6 +175,8 @@ void DrumKitModule::pollGroupLinks() noexcept {
             if (linkReaches(link, heldPads_->pads[(size_t)i].sound)) {
                 auto* p = padParameter(i, link.field);
                 static_cast<juce::AudioProcessorParameter*>(p)->setValue(p->convertTo0to1(v));
+                ownByLane(own, *p);
+                ownByLane(share, *p);
             }
     }
 }

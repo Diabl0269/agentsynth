@@ -4,6 +4,7 @@
 // in place, a value alone goes straight to its cell.
 
 #include "MidiRemotePanelComponent.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 #include "MidiRemote/Surface/SurfaceController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"

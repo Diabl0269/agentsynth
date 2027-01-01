@@ -10,7 +10,7 @@
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/ParameterText.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "PolarityChip.h"
 #include "PolarityMarks.h"
 #include "PolarityMenuItem.h"
@@ -412,6 +412,8 @@ bool CardBody::pollMacros() {
 // (the Macros count): then the knobs ride the glide, starting on its first frame and landing on its last. A change
 // during a running swap adds a wave to it instead of landing it.
 void CardBody::refreshConditions() {
+    for (auto& entry : polarity_) // a snapshot flips the switch without telling its listeners
+        entry.marks->refreshNow();
     if (watched_.empty())
         return;
     const bool animate = canAnimateSwap();

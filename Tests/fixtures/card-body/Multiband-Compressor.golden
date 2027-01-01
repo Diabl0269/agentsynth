@@ -4,47 +4,48 @@ type Multiband Compressor size 660x369
   child 2 drawableButton id="" at 577,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 3 drawableButton id="" at 625,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 4 drawableButton id="" at 553,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
-  child 5 knob id="Depth" at 12,240 72x80 visible=1 title="Depth" tip="Depth" focusOrder=0 wantsFocus=1
-  child 6 label id="" at 12,218 72x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 7 knob id="Time" at 274,251 56x58 visible=1 title="Time" tip="Time" focusOrder=0 wantsFocus=1
-  child 8 label id="" at 272,229 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 9 knob id="Threshold" at 99,203 67x58 visible=1 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
-  child 10 label id="" at 97,181 71x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 11 knob id="Upward" at 104,299 56x58 visible=1 title="Upward" tip="Upward" focusOrder=0 wantsFocus=1
-  child 12 label id="" at 102,277 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 13 knob id="Downward" at 186,251 71x58 visible=1 title="Downward" tip="Downward" focusOrder=0 wantsFocus=1
-  child 14 label id="" at 184,229 75x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 15 knob id="Low Split" at 347,299 62x58 visible=1 title="Low Split" tip="Low Split" focusOrder=0 wantsFocus=1
-  child 16 label id="" at 345,277 66x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 17 knob id="High Split" at 430,299 65x58 visible=1 title="High Split" tip="High Split" focusOrder=0 wantsFocus=1
-  child 18 label id="" at 428,277 69x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 19 knob id="Low Gain" at 347,203 63x58 visible=1 title="Low Gain" tip="Low Gain" focusOrder=0 wantsFocus=1
-  child 20 label id="" at 345,181 67x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 21 knob id="Mid Gain" at 432,203 60x58 visible=1 title="Mid Gain" tip="Mid Gain" focusOrder=0 wantsFocus=1
-  child 22 label id="" at 430,181 64x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 23 knob id="High Gain" at 515,251 66x58 visible=1 title="High Gain" tip="High Gain" focusOrder=0 wantsFocus=1
-  child 24 label id="" at 513,229 70x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 25 knob id="Level" at 596,297 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 26 label id="" at 596,277 52x16 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
-  child 27 knob id="Pan" at 596,211 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
-  child 28 label id="" at 596,191 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 29 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 30 component id="" at 12,174 72x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 31 label id="cardSectionHeader" at 12,158 72x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 32 component id="" at 90,158 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 33 component id="" at 97,174 162x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 34 label id="cardSectionHeader" at 97,158 162x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 35 component id="" at 265,158 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 36 component id="" at 272,174 60x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 37 label id="cardSectionHeader" at 272,158 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 38 component id="" at 338,158 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 39 component id="" at 345,174 238x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 40 label id="cardSectionHeader" at 345,158 238x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 41 component id="" at 589,158 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 42 component id="" at 596,174 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 43 label id="cardSectionHeader" at 596,158 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 44 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
-  child 45 component id="" at 640,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
+  child 5 toggle id="snapshotsButton" at 529,0 28x28 visible=1 title="Snapshots" tip="Snapshots: Save this module's knobs as dots on a map and blend between them" focusOrder=0 wantsFocus=1
+  child 6 knob id="Depth" at 12,240 72x80 visible=1 title="Depth" tip="Depth" focusOrder=0 wantsFocus=1
+  child 7 label id="" at 12,218 72x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 8 knob id="Time" at 274,251 56x58 visible=1 title="Time" tip="Time" focusOrder=0 wantsFocus=1
+  child 9 label id="" at 272,229 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 10 knob id="Threshold" at 99,203 67x58 visible=1 title="Threshold" tip="Threshold" focusOrder=0 wantsFocus=1
+  child 11 label id="" at 97,181 71x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 12 knob id="Upward" at 104,299 56x58 visible=1 title="Upward" tip="Upward" focusOrder=0 wantsFocus=1
+  child 13 label id="" at 102,277 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 14 knob id="Downward" at 186,251 71x58 visible=1 title="Downward" tip="Downward" focusOrder=0 wantsFocus=1
+  child 15 label id="" at 184,229 75x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 16 knob id="Low Split" at 347,299 62x58 visible=1 title="Low Split" tip="Low Split" focusOrder=0 wantsFocus=1
+  child 17 label id="" at 345,277 66x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 18 knob id="High Split" at 430,299 65x58 visible=1 title="High Split" tip="High Split" focusOrder=0 wantsFocus=1
+  child 19 label id="" at 428,277 69x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 20 knob id="Low Gain" at 347,203 63x58 visible=1 title="Low Gain" tip="Low Gain" focusOrder=0 wantsFocus=1
+  child 21 label id="" at 345,181 67x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 22 knob id="Mid Gain" at 432,203 60x58 visible=1 title="Mid Gain" tip="Mid Gain" focusOrder=0 wantsFocus=1
+  child 23 label id="" at 430,181 64x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 24 knob id="High Gain" at 515,251 66x58 visible=1 title="High Gain" tip="High Gain" focusOrder=0 wantsFocus=1
+  child 25 label id="" at 513,229 70x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 26 knob id="Level" at 596,297 52x50 visible=1 title="Level" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 27 label id="" at 596,277 52x16 visible=1 title="" tip="Level" focusOrder=0 wantsFocus=0
+  child 28 knob id="Pan" at 596,211 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
+  child 29 label id="" at 596,191 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 30 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 31 component id="" at 12,174 72x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 32 label id="cardSectionHeader" at 12,158 72x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 33 component id="" at 90,158 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 34 component id="" at 97,174 162x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 35 label id="cardSectionHeader" at 97,158 162x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 36 component id="" at 265,158 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 37 component id="" at 272,174 60x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 38 label id="cardSectionHeader" at 272,158 60x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 39 component id="" at 338,158 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 40 component id="" at 345,174 238x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 41 label id="cardSectionHeader" at 345,158 238x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 42 component id="" at 589,158 1x199 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 43 component id="" at 596,174 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 44 label id="cardSectionHeader" at 596,158 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 45 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
+  child 46 component id="" at 640,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
   in 0 14, 58
   in 1 25, 293
   in 2 285, 287

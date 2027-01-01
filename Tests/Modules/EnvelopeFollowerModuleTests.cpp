@@ -69,8 +69,8 @@ protected:
 TEST_F(EnvelopeFollowerModuleTest, FactoryInitialisation) {
     EXPECT_EQ(module->getModuleType(), ModuleType::EnvelopeFollower);
     EXPECT_EQ(module->getName(), "Envelope Follower");
-    // Bypassed, Attack, Release, Sensitivity, Detection, Muted
-    EXPECT_EQ(module->getParameters().size(), 6);
+    // Bypassed, Attack, Release, Sensitivity, Detection, Muted and the four Snap ones
+    EXPECT_EQ(module->getParameters().size(), 10);
 }
 
 TEST_F(EnvelopeFollowerModuleTest, InitialParameterValues) {

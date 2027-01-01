@@ -19,11 +19,11 @@ protected:
 TEST_F(MathModuleTest, InitialState) {
     EXPECT_EQ(module->getName(), "Math");
     EXPECT_EQ(module->getModuleType(), ModuleType::Math);
-    EXPECT_EQ(module->getTotalNumInputChannels(), 2);
+    EXPECT_EQ(module->getTotalNumInputChannels(), 8); // the two jacks, three unused, the Snap jacks
     EXPECT_EQ(module->getTotalNumOutputChannels(), 5);
     EXPECT_FALSE(module->isBypassed());
 
-    ASSERT_EQ(module->getParameters().size(), 3); // Bypassed (base), Clip (local), Muted (local)
+    ASSERT_EQ(module->getParameters().size(), 7); // bypassed, clip, muted, the four Snap ones
     auto* clip = dynamic_cast<juce::AudioParameterChoice*>(module->getParameters()[1]);
     ASSERT_NE(clip, nullptr);
     EXPECT_EQ(clip->getIndex(), 0); // Default = "Off"

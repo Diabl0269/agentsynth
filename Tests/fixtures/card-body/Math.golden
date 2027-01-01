@@ -4,18 +4,19 @@ type Math size 280x235
   child 2 drawableButton id="" at 221,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 3 drawableButton id="" at 197,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 4 drawableButton id="" at 245,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 5 component id="Clip" at 78,199 124x24 visible=1 title="Clip" tip="Clip" focusOrder=0 wantsFocus=1
-  child 6 label id="" at 78,177 124x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 7 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 8 component id="" at 12,170 256x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 9 label id="cardSectionHeader" at 12,154 256x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 10 component id="" at 8,52 12x12 visible=1 title="A input" tip="" focusOrder=0 wantsFocus=1
-  child 11 component id="" at 8,72 12x12 visible=1 title="B input" tip="" focusOrder=0 wantsFocus=1
-  child 12 component id="" at 260,52 12x12 visible=1 title="Sum output" tip="" focusOrder=0 wantsFocus=1
-  child 13 component id="" at 260,72 12x12 visible=1 title="Diff output" tip="" focusOrder=0 wantsFocus=1
-  child 14 component id="" at 260,92 12x12 visible=1 title="Min output" tip="" focusOrder=0 wantsFocus=1
-  child 15 component id="" at 260,112 12x12 visible=1 title="Max output" tip="" focusOrder=0 wantsFocus=1
-  child 16 component id="" at 260,132 12x12 visible=1 title="Mult output" tip="" focusOrder=0 wantsFocus=1
+  child 5 toggle id="snapshotsButton" at 149,0 28x28 visible=1 title="Snapshots" tip="Snapshots: Save this module's knobs as dots on a map and blend between them" focusOrder=0 wantsFocus=1
+  child 6 component id="Clip" at 78,199 124x24 visible=1 title="Clip" tip="Clip" focusOrder=0 wantsFocus=1
+  child 7 label id="" at 78,177 124x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 8 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 9 component id="" at 12,170 256x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 10 label id="cardSectionHeader" at 12,154 256x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 11 component id="" at 8,52 12x12 visible=1 title="A input" tip="" focusOrder=0 wantsFocus=1
+  child 12 component id="" at 8,72 12x12 visible=1 title="B input" tip="" focusOrder=0 wantsFocus=1
+  child 13 component id="" at 260,52 12x12 visible=1 title="Sum output" tip="" focusOrder=0 wantsFocus=1
+  child 14 component id="" at 260,72 12x12 visible=1 title="Diff output" tip="" focusOrder=0 wantsFocus=1
+  child 15 component id="" at 260,92 12x12 visible=1 title="Min output" tip="" focusOrder=0 wantsFocus=1
+  child 16 component id="" at 260,112 12x12 visible=1 title="Max output" tip="" focusOrder=0 wantsFocus=1
+  child 17 component id="" at 260,132 12x12 visible=1 title="Mult output" tip="" focusOrder=0 wantsFocus=1
   in 0 14, 58
   in 1 14, 78
   out 0 266, 58

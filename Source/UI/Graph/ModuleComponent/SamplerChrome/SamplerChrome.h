@@ -123,6 +123,7 @@ private:
     };
     LoadButton loadButton_{"Load Sample..."};
     bool built_ = false;
+    bool shownInstrument_ = false;
     juce::Label nameLabel_{"Sample", juce::String()};
     InstrumentPickerRow row_;
     std::unique_ptr<juce::TextButton> editMapButtonOwned_; // a CardEditorKeyButton, made in the .cpp

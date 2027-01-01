@@ -297,7 +297,8 @@ void checkParametersWithoutAWidget(const juce::String& typeName, const ModuleBas
         return;
     for (auto* p : mb.getParameters()) {
         const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(p);
-        if (ranged == nullptr || !isContinuous(p) || onCard.count(ranged) > 0)
+        if (ranged == nullptr || !isContinuous(p) || onCard.count(ranged) > 0 ||
+            !mb.isParameterExposed(ranged->paramID)) // the ring has no target while there are no snapshots
             continue;
         ++checked;
         if (targeted.count(ranged) == 0 && !modcable_test::slotHostTakesCable(mb, ranged->paramID) &&

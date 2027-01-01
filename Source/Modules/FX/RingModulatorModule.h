@@ -23,9 +23,11 @@ class RingModulatorModule
 public:
     static constexpr int kLevelCvChannel = 5;
     static constexpr int kPanCvChannel = 6;
+    static constexpr int kNumJacks = kPanCvChannel + 1;
 
     RingModulatorModule()
-        : ModuleBase("Ring Modulator", 7, 2) // Carrier, Modulator, Mix, Drive, Character, Level and Pan CV
+        : ModuleBase("Ring Modulator", kNumJacks, 2,
+                     synth::WithSnapshots{}) // Carrier, Modulator, Mix, Drive, Character, Level and Pan CV
     {
         addParameter(driveParam =
                          new juce::AudioParameterFloat("drive", "Drive", juce::NormalisableRange<float>(0.5f, 8.0f),
@@ -44,6 +46,7 @@ public:
         addOutputLevelParameter(1.0f, kLevelCvChannel);
         addMuteParameter();
         addPanParameter(kPanCvChannel); // shared output stage: this module keeps its own Mix
+        addSnapshotParameters();
         oversamplingParam->addListener(this);
         enableVisualBuffer(true);
     }
@@ -54,6 +57,7 @@ public:
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         oversamplers[0] = std::make_unique<juce::dsp::Oversampling<float>>(
             2, 1, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true); // 2x
         oversamplers[1] = std::make_unique<juce::dsp::Oversampling<float>>(
@@ -98,7 +102,7 @@ public:
             return;
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             return;
         }
 
@@ -111,14 +115,10 @@ public:
             // audible in a user's patch (and only on one side).
             if (numChannels > 1)
                 buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
             return;
         }
 
         if (numChannels < 2 || dryBuffer.getNumSamples() < numSamples) {
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
             return;
         }
 
@@ -218,14 +218,17 @@ public:
             vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                          isDualIO() ? rightAudioLegChannel() : 0, numSamples);
         }
-
-        for (int ch = 2; ch < numChannels; ++ch)
-            buffer.clear(ch, 0, numSamples);
     }
 
     juce::String getInputPortLabel(int i) const override {
         const juce::String labels[] = {"Carrier", "Modulator", "Mix", "Drive", "Character", "Level", "Pan"};
-        return (i >= 0 && i < 7) ? labels[i] : ModuleBase::getInputPortLabel(i);
+        if (const auto snap = snapInputLabel(i, kNumJacks))
+            return *snap;
+        return (i >= 0 && i < kNumJacks) ? labels[i] : ModuleBase::getInputPortLabel(i);
+    }
+    int getVisibleInputPortCount() const override { return kNumJacks + snapJackCount(); }
+    LogicalPort mapInputChannel(int raw) const override {
+        return snapInputPort(raw, kNumJacks).value_or(ModuleBase::mapInputChannel(raw));
     }
     // Output-only Dual I/O — and NOTHING here implements it. "Left"/"Right" when split, one "Audio"
     // jack owning raw ch0+ch1 when collapsed (both legs carry the same wet signal, so collapsing
@@ -234,17 +237,17 @@ public:
     // The INPUT side is deliberately NOT mapped through mapStereoPairInput: ch1 is the Modulator
     // jack, and calling it PortRole::Audio would make ModuleBase::rightAudioLegChannel()'s ch1 look
     // like an input right leg — GraphEditor's Dual I/O toggle would then wire a neighbour's Audio R
-    // into this module's Modulator input. The inherited input map leaves those jacks as they
-    // were, which is exactly why the base infers the output pair only.
+    // into this module's Modulator input. The inherited input map keeps those jacks one per
+    // channel, which is exactly why the base infers the output pair only.
 
     float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
 
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Mix", 2, "mix"},
-                {"Drive", 3, "drive"},
-                {"Character", 4, "character"},
-                {"Level", kLevelCvChannel, "outputLevel", true},
-                {"Pan", kPanCvChannel, "pan", true}};
+        return withSnapTargets({{"Mix", 2, "mix"},
+                                {"Drive", 3, "drive"},
+                                {"Character", 4, "character"},
+                                {"Level", kLevelCvChannel, "outputLevel", true},
+                                {"Pan", kPanCvChannel, "pan", true}});
     }
 
     // Pure audio FX — processBlock never touches the MIDI buffer.

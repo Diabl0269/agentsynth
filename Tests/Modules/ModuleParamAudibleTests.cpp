@@ -401,6 +401,8 @@ void loadGainPlugin(synth::HostedPluginModule& module) {
 void storeTwoSnapshots(juce::AudioProcessor& m) {
     auto* snapshots = synth::snapshotsOf(&m);
     set(m, "snap3D", 1);
+    if (auto* sampler = dynamic_cast<SamplerModule*>(&m))
+        sampler->loadSampleFile(testWav());
     if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(&m)) {
         loadGainPlugin(*hosted);
         auto low = snapshots->capture("Low"), high = low;
@@ -412,8 +414,11 @@ void storeTwoSnapshots(juce::AudioProcessor& m) {
         return;
     }
     const size_t n = snapshots->params().size();
-    snapshots->setList({{"Low", 0, {0.0f, 0.0f, 0.0f}, std::vector<float>(n, 0.2f)},
-                        {"High", 1, {1.0f, 1.0f, 1.0f}, std::vector<float>(n, 0.8f)}});
+    std::vector<float> low(n, 0.2f), high(n, 0.8f);
+    for (size_t i = 0; i < n; ++i) // a Sampler whose Start meets its End plays nothing
+        if (const auto& id = snapshots->params()[i]->paramID; id == "start" || id == "end")
+            low[i] = high[i] = id == "end" ? 1.0f : 0.0f;
+    snapshots->setList({{"Low", 0, {0.0f, 0.0f, 0.0f}, low}, {"High", 1, {1.0f, 1.0f, 1.0f}, high}});
 }
 
 /** The default state first, then the extra states this module needs. */

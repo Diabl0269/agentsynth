@@ -44,7 +44,10 @@ public:
         return controls;
     }
 
+    // A blend's own writes reach no parameter listener, so what the card draws from a choice or a switch follows here.
     void relayOut() override {
+        card_.refreshCardConditions();
+        card_.syncLfoCustomSectionVisibility();
         if (!card_.updateLayoutGliding())
             editor().handleModuleResized(&card_);
     }

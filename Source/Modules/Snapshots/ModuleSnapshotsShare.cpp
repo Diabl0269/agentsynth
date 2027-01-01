@@ -167,6 +167,44 @@ void ModuleSnapshots::forgetPluginInMacros() {
     share_->hosted_->forgetPlugin();
 }
 
+// The map that macroReaches() gives the knob to. Before anything blends the knob is offered by the first map that holds
+// a snapshot, the macro's before the module's own single one, which drives nothing until it gets a second.
+std::optional<ModuleSnapshots::KeepOut> ModuleSnapshots::keepOutFor(const juce::String& paramId) {
+    const auto hasId = [&paramId](const juce::AudioProcessorParameterWithID* param) {
+        return param->paramID == paramId;
+    };
+    const bool stores =
+        std::any_of(params_.begin(), params_.end(), hasId) || (hosted_ != nullptr && hosted_->indexOf(paramId) >= 0);
+    const bool isAxis = hasId(controls_.x) || hasId(controls_.y) || hasId(controls_.z);
+    if (!stores && !(isAxis && isBlending()))
+        return {};
+    ModuleSnapshots* map = nullptr;
+    if (!(stores && isBlending()))
+        for (auto* leader : leaders_) {
+            if (leader->isBlending()) {
+                map = leader;
+                break;
+            }
+            if (map == nullptr && !leader->list_.empty())
+                map = leader;
+        }
+    if (map != nullptr) {
+        const auto id = MacroSnapshots::keptOutId(uuid_, paramId);
+        return KeepOut{map, id, map->keptOut().contains(id)};
+    }
+    if (!stores || list_.empty())
+        return {};
+    return KeepOut{this, paramId, keptOut().contains(paramId)};
+}
+
+void ModuleSnapshots::KeepOut::set(bool out) const {
+    auto ids = map->keptOut();
+    ids.removeString(id);
+    if (out)
+        ids.add(id);
+    map->setKeptOut(ids);
+}
+
 void ModuleSnapshots::setMembersKeptOut(const juce::StringArray& ids) {
     juce::StringArray next;
     if (!list_.empty())

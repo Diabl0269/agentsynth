@@ -8,7 +8,7 @@ using namespace snapshot_test;
 
 namespace {
 
-enum class Standing { OptedIn, Later, Never };
+enum class Standing { OptedIn, Never };
 
 struct Row {
     Standing standing;
@@ -18,9 +18,7 @@ struct Row {
 // Every module type. A new one fails the sweep until it has a line here.
 const std::map<ModuleType, Row>& standings() {
     constexpr auto in = Standing::OptedIn;
-    constexpr auto later = Standing::Later;
     constexpr auto never = Standing::Never;
-    constexpr const char* sound = "a sound module, not opted in yet";
     static const std::map<ModuleType, Row> rows{
         {ModuleType::Noise, {in, ""}},
         {ModuleType::Distortion, {in, ""}},
@@ -32,26 +30,26 @@ const std::map<ModuleType, Row>& standings() {
         {ModuleType::Filter, {in, ""}},
         {ModuleType::VCA, {in, ""}},
         {ModuleType::ADSR, {in, ""}},
-        {ModuleType::LFO, {later, "has a map of its own"}},
-        {ModuleType::Reverb, {later, sound}},
-        {ModuleType::Compressor, {later, sound}},
-        {ModuleType::Limiter, {later, sound}},
-        {ModuleType::Gate, {later, sound}},
-        {ModuleType::ParametricEQ, {later, sound}},
-        {ModuleType::VoiceMixer, {later, sound}},
-        {ModuleType::Bitcrusher, {later, sound}},
-        {ModuleType::PitchShifter, {later, sound}},
-        {ModuleType::RingModulator, {later, sound}},
-        {ModuleType::Math, {later, sound}},
-        {ModuleType::Sampler, {later, sound}},
-        {ModuleType::DrumKit, {later, sound}},
+        {ModuleType::LFO, {in, ""}},
+        {ModuleType::Reverb, {in, ""}},
+        {ModuleType::Compressor, {in, ""}},
+        {ModuleType::Limiter, {in, ""}},
+        {ModuleType::Gate, {in, ""}},
+        {ModuleType::ParametricEQ, {in, ""}},
+        {ModuleType::VoiceMixer, {never, "its one knob is a level"}},
+        {ModuleType::Bitcrusher, {in, ""}},
+        {ModuleType::PitchShifter, {in, ""}},
+        {ModuleType::RingModulator, {in, ""}},
+        {ModuleType::Math, {in, ""}},
+        {ModuleType::Sampler, {in, ""}},
+        {ModuleType::DrumKit, {in, ""}},
         {ModuleType::Wavetable, {in, ""}},
-        {ModuleType::SampleHold, {later, sound}},
-        {ModuleType::EnvelopeFollower, {later, sound}},
-        {ModuleType::Comparator, {later, sound}},
-        {ModuleType::Pluck, {later, sound}},
-        {ModuleType::Mallet, {later, sound}},
-        {ModuleType::MultibandCompressor, {later, sound}},
+        {ModuleType::SampleHold, {in, ""}},
+        {ModuleType::EnvelopeFollower, {in, ""}},
+        {ModuleType::Comparator, {in, ""}},
+        {ModuleType::Pluck, {in, ""}},
+        {ModuleType::Mallet, {in, ""}},
+        {ModuleType::MultibandCompressor, {in, ""}},
         {ModuleType::HostedPlugin, {in, ""}},
         {ModuleType::MacroSnapshots, {in, ""}},
         {ModuleType::Attenuverter, {never, "one cable's amount, not a module on the canvas"}},
@@ -78,17 +76,78 @@ const std::map<ModuleType, Row>& standings() {
 }
 
 const std::map<juce::String, std::array<int, 3>> kPinnedChannels{
-    {"Noise", {10, 11, 12}},      {"Distortion", {6, 7, 8}},       {"Delay", {7, 8, 9}},
-    {"Chorus", {9, 10, 11}},      {"Phaser", {9, 10, 11}},         {"Flanger", {9, 10, 11}},
-    {"Filter", {39, 40, 41}},     {"Oscillator", {31, 32, 33}},    {"Wavetable", {33, 34, 35}},
-    {"VCA", {25, 26, 27}},        {"ADSR", {16, 17, 18}},          {"Amp Env", {16, 17, 18}},
-    {"Filter Env", {16, 17, 18}}, {"Hosted Plugin", {64, 65, 66}}, {"Macro Snapshots", {0, 1, 2}}};
+    {"Noise", {10, 11, 12}},
+    {"Distortion", {6, 7, 8}},
+    {"Delay", {7, 8, 9}},
+    {"Chorus", {9, 10, 11}},
+    {"Phaser", {9, 10, 11}},
+    {"Flanger", {9, 10, 11}},
+    {"Filter", {39, 40, 41}},
+    {"Oscillator", {31, 32, 33}},
+    {"Wavetable", {33, 34, 35}},
+    {"VCA", {25, 26, 27}},
+    {"ADSR", {16, 17, 18}},
+    {"Amp Env", {16, 17, 18}},
+    {"Filter Env", {16, 17, 18}},
+    {"Hosted Plugin", {64, 65, 66}},
+    {"Macro Snapshots", {0, 1, 2}},
+    {"Reverb", {10, 11, 12}},
+    {"Compressor", {12, 13, 14}},
+    {"Limiter", {7, 8, 9}},
+    {"Gate", {12, 13, 14}},
+    {"Bitcrusher", {8, 9, 10}},
+    {"Pitch Shifter", {10, 11, 12}},
+    {"Ring Modulator", {7, 8, 9}},
+    {"Multiband Compressor", {14, 15, 16}},
+    {"Parametric EQ", {93, 94, 95}},
+    {"Math", {5, 6, 7}},
+    {"Comparator", {2, 3, 4}},
+    {"Sample & Hold", {7, 8, 9}},
+    {"Envelope Follower", {4, 5, 6}},
+    {"LFO", {11, 12, 13}},
+    {"Sampler", {24, 25, 26}},
+    {"Pluck", {12, 13, 14}},
+    {"Mallet", {11, 12, 13}},
+    {"Drum Kit", {57, 58, 59}},
+};
 
 // The first of the eight Pitch channels a module has only for its snapshots.
 const std::map<juce::String, int> kPinnedPitch{
     {"Noise", 13}, {"VCA", 28}, {"ADSR", 19}, {"Amp Env", 19}, {"Filter Env", 19}};
 
 int addedPitchOf(const juce::String& type) { return kPinnedPitch.contains(type) ? kPinnedPitch.at(type) : -1; }
+
+// The Parametric EQ's 24 bands: four classic ones among the settings, then the later ones, then what was added to all.
+juce::StringArray eqParams() {
+    juce::StringArray ids{"bypassed", "dualIO"};
+    const auto bands = [&ids](int first, int last, const juce::StringArray& names) {
+        for (int band = first; band <= last; ++band)
+            for (const auto& name : names)
+                ids.add("band" + juce::String(band) + name);
+    };
+    bands(1, 4, {"On", "Freq", "Gain", "Q"});
+    ids.addArray({"outputGain", "muted", "mix", "pan"});
+    bands(5, 24, {"On", "Freq", "Gain", "Q"});
+    bands(1, 24, {"Type", "Slope"});
+    bands(1, 24,
+          {"Dyn", "Start", "Thresh", "Ratio", "Attack", "Release", "When", "Listen", "ListenRange", "KeyFreq", "KeyQ"});
+    return ids;
+}
+
+juce::StringArray drumKitParams() {
+    juce::StringArray ids{"bypassed",    "dualIO",         "kickLevel",      "kickTune",     "kickDecay",
+                          "snareLevel",  "snareTune",      "snareDecay",     "clapLevel",    "clapTune",
+                          "clapDecay",   "hatLevel",       "hatTune",        "closedDecay",  "openDecay",
+                          "tomLevel",    "tomTune",        "tomDecay",       "cymbalLevel",  "cymbalTune",
+                          "cymbalDecay", "cowbellLevel",   "cowbellTune",    "cowbellDecay", "level",
+                          "muted",       "kickRecorded",   "snareRecorded",  "clapRecorded", "hatRecorded",
+                          "tomRecorded", "cymbalRecorded", "cowbellRecorded"};
+    for (int pad = 1; pad <= 32; ++pad)
+        for (const char* name : {"Level", "Tune", "Decay", "Start"})
+            ids.add("pad" + juce::String(pad) + name);
+    ids.addArray({"followSongKey", "clipDensity", "clipVariation"});
+    return ids;
+}
 
 // Position is identity for a host, a MIDI map and any positional lookup: the Snap parameters come last.
 const std::map<juce::String, juce::StringArray> kPinnedParams{
@@ -120,6 +179,44 @@ const std::map<juce::String, juce::StringArray> kPinnedParams{
      {"bypassed", "attack", "decay", "sustain", "release", "hold", "attackCurve", "decayCurve", "releaseCurve",
       "tempoSync", "attackDiv", "holdDiv", "decayDiv", "releaseDiv", "gateThreshold", "poly", "velocity", "muted",
       "legato"}},
+    {"Reverb",
+     {"bypassed", "dualIO", "roomSize", "damping", "width", "mix", "preDelay", "outputLevel", "muted", "pan"}},
+    {"Compressor",
+     {"bypassed", "dualIO", "threshold", "ratio", "attack", "release", "makeupGain", "knee", "muted", "mix", "pan"}},
+    {"Limiter", {"bypassed", "dualIO", "threshold", "release", "inputGain", "ceiling", "muted", "pan"}},
+    {"Gate",
+     {"bypassed", "dualIO", "threshold", "attack", "hold", "release", "range", "outputLevel", "muted", "mix", "pan"}},
+    {"Bitcrusher", {"bypassed", "dualIO", "rate", "depth", "mix", "dither", "outputLevel", "muted", "pan"}},
+    {"Pitch Shifter",
+     {"bypassed", "dualIO", "shiftMode", "pitch", "fine", "shiftHz", "window", "feedback", "mix", "outputLevel",
+      "muted", "pan"}},
+    {"Ring Modulator",
+     {"bypassed", "dualIO", "drive", "mix", "character", "oversampling", "outputLevel", "muted", "pan"}},
+    {"Multiband Compressor",
+     {"bypassed", "dualIO", "depth", "time", "threshold", "upward", "downward", "lowSplit", "highSplit", "lowGain",
+      "midGain", "highGain", "outputLevel", "muted", "pan"}},
+    {"Math", {"bypassed", "clip", "muted"}},
+    {"Comparator", {"bypassed", "trigThreshold", "muted"}},
+    {"Sample & Hold",
+     {"bypassed", "source", "holdMode", "clock", "trigThreshold", "rate", "slew", "level", "offset", "muted"}},
+    {"Envelope Follower", {"bypassed", "attack", "release", "sensitivity", "detection", "muted"}},
+    {"LFO", {"bypassed", "shape",   "mode",   "bipolar", "rateHz", "rateSync", "retrig", "level",
+             "glide",    "phase",   "fadeIn", "morphX",  "morphY", "muted",    "morphZ", "morph3d",
+             "morph4",   "morph4d", "morph5", "morph5d", "morph6", "morph6d"}},
+    {"Sampler",
+     {"bypassed",     "dualIO",  "playMode",      "pitch",     "rootNote",     "loop",      "start", "grainSize",
+      "density",      "spray",   "level",         "end",       "fine",         "reverse",   "muted", "attack",
+      "release",      "tone",    "feel",          "voices",    "releaseSound", "glide",     "mono",  "pitchSpread",
+      "stereoSpread", "scan",    "grainShape",    "chords",    "unison",       "detune",    "blend", "width",
+      "sampleGlide",  "songKey", "followSongKey", "scaleRoot", "scale",        "scaleNotes"}},
+    {"Pluck", {"bypassed",     "dualIO",       "tune",          "fine",      "decay",   "decayTrack", "brightness",
+               "pickPosition", "pickHardness", "body",          "stiffness", "release", "velBright",  "level",
+               "muted",        "songKey",      "followSongKey", "scaleRoot", "scale",   "scaleNotes"}},
+    {"Mallet", {"bypassed",   "dualIO",   "material",      "tune",      "fine",    "decay",     "damping",
+                "brightness", "hardness", "resonator",     "tremolo",   "release", "velBright", "level",
+                "muted",      "songKey",  "followSongKey", "scaleRoot", "scale",   "scaleNotes"}},
+    {"Parametric EQ", eqParams()},
+    {"Drum Kit", drumKitParams()},
     {"Hosted Plugin", {"bypassed", "dualIO", "muted"}}};
 
 std::unique_ptr<ModuleBase> makeModule(const juce::String& type) {
@@ -261,6 +358,13 @@ TEST(SnapshotPortTest, AModuleWithoutSnapshotsSavesNothingNew) {
     }
 }
 
+// An EQ band's On switch also claims its slot, and a Drum Kit group knob writes the pads, which are stored themselves.
+bool neverOfType(const juce::String& type, const juce::String& id) {
+    if (type == "Parametric EQ")
+        return id.startsWith("band") && id.endsWith("On");
+    return type == "Drum Kit" && !id.startsWith("pad") && id != "followSongKey" && !id.startsWith("clip");
+}
+
 TEST(SnapshotPortTest, WhatNeverBlendsIsNotStored) {
     const juce::StringArray never{"bypassed", "muted",  "level",        "outputLevel",
                                   "poly",     "dualIO", "oversampling", "importMode"};
@@ -271,8 +375,35 @@ TEST(SnapshotPortTest, WhatNeverBlendsIsNotStored) {
         for (const auto& snapshots = *module->getSnapshots(); const auto* p : snapshots.params())
             stored.add(p->paramID);
         for (const auto& id : ids)
-            if (!never.contains(id))
+            if (!never.contains(id) && !neverOfType(type, id))
                 expected.add(id);
         EXPECT_EQ(stored.joinIntoString(" "), expected.joinIntoString(" "));
+    }
+}
+
+// An input-only channel is its source's own buffer (JUCE copies one only below the output count), so a module that
+// writes there changes what every other module on that cable reads.
+TEST(SnapshotPortTest, NoModuleWritesIntoAnInputOnlyChannel) {
+    constexpr int kBlock = 64;
+    for (const auto& [type, channels] : kPinnedChannels) {
+        if (type == "Hosted Plugin" || type == "Macro Snapshots")
+            continue; // no instance to play, and no audio
+        for (const char* state : {"", "muted", "bypassed"}) {
+            SCOPED_TRACE(type + " " + state);
+            const auto module = makeModule(type);
+            module->prepareToPlay(44100.0, kBlock);
+            module->setMuted(juce::String(state) == "muted");
+            module->setBypassed(juce::String(state) == "bypassed");
+            juce::AudioBuffer<float> buffer(
+                juce::jmax(module->getTotalNumInputChannels(), module->getTotalNumOutputChannels()), kBlock);
+            juce::MidiBuffer midi;
+            for (int k = 0; k < 40; ++k) {
+                for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                    juce::FloatVectorOperations::fill(buffer.getWritePointer(ch), 0.25f, kBlock);
+                module->processBlock(buffer, midi);
+            }
+            for (int ch = module->getTotalNumOutputChannels(); ch < buffer.getNumChannels(); ++ch)
+                EXPECT_EQ(buffer.findMinMax(ch, 0, kBlock), juce::Range<float>(0.25f, 0.25f)) << ch;
+        }
     }
 }

@@ -26,7 +26,8 @@ public:
     static constexpr int kCeilingCvChannel = 5; // appended after Input Gain
 
     LimiterModule()
-        : ModuleBase("Limiter", 7, 2) { // 2 audio + 5 CV (Threshold, Release, Input Gain, Ceiling, Pan)
+        : ModuleBase("Limiter", 7, 2,
+                     synth::WithSnapshots{}) { // 2 audio + 5 CV (Threshold, Release, Input Gain, Ceiling, Pan)
         addParameter(thresholdParam = new juce::AudioParameterFloat("threshold", "Threshold",
                                                                     juce::NormalisableRange<float>(-20.0f, 0.0f), -1.0f,
                                                                     synth::decibelsAttributes()));
@@ -41,9 +42,11 @@ public:
                                                                   synth::decibelsAttributes()));
         addMuteParameter();
         addPanParameter(kPanCvChannel); // no Mix: the lookahead latency would misalign the dry signal
+        addSnapshotParameters();
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         prepareOutputStage(sampleRate, samplesPerBlock);
         juce::dsp::ProcessSpec spec;
         spec.sampleRate = sampleRate;
@@ -73,14 +76,12 @@ public:
         applyLeftRightNormalling(buffer);
 
         if (isBypassed()) {
-            // Pass dry audio through; clear CV channels so mod signals don't leak downstream
-            for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-                buffer.clear(ch, 0, buffer.getNumSamples());
+            // Dry audio passes through untouched.
             meter.clear();
             return;
         }
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             meter.clear();
             return;
         }
@@ -125,20 +126,21 @@ public:
         const float stageReductionDb = processStages(audioBlock, inputPeak);
         const float ceilingReductionDb = applyCeiling(buffer, ceilingDb, releaseMs);
         meter.push(stageReductionDb + ceilingReductionDb, numSamples, sampleRate_);
-
-        // Clear CV channels to prevent leaking to downstream modules
-        for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, numSamples);
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, stereoVisibleInputCount(kNumCvInputs)))
+            return *snap;
         const juce::String cv[] = {"Threshold", "Release", "Input Gain", "Ceiling", "Pan"};
         return stereoInputLabel(i, kNumCvInputs, cv);
     }
     juce::String getOutputPortLabel(int i) const override { return stereoOutputLabel(i); }
-    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(kNumCvInputs); }
+    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(kNumCvInputs) + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
-    LogicalPort mapInputChannel(int raw) const override { return mapStereoPairInput(raw, kNumCvInputs); }
+    LogicalPort mapInputChannel(int raw) const override {
+        return snapInputPort(raw, stereoVisibleInputCount(kNumCvInputs))
+            .value_or(mapStereoPairInput(raw, kNumCvInputs));
+    }
     // This module reads its audio input through mapStereoPairInput/mapStereoKeyInput
     // above -- a genuine stereo pair, eligible for render-time L->R normalling.
     bool hasStereoAudioInputPair() const override { return true; }
@@ -147,11 +149,11 @@ public:
     // paramId binds each jack to its knob ("Threshold"
     // is the jack label, "Threshold (dB)" the knob) so the card rings it and accepts a drop on it.
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Threshold", 2, "threshold"},
-                {"Release", 3, "release"},
-                {"Input Gain", 4, "inputGain"},
-                {"Ceiling", kCeilingCvChannel, "ceiling"},
-                {"Pan", kPanCvChannel, "pan", true}};
+        return withSnapTargets({{"Threshold", 2, "threshold"},
+                                {"Release", 3, "release"},
+                                {"Input Gain", 4, "inputGain"},
+                                {"Ceiling", kCeilingCvChannel, "ceiling"},
+                                {"Pan", kPanCvChannel, "pan", true}});
     }
 
     float getGainReductionDb() const override { return meter.get(); }

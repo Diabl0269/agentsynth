@@ -6,6 +6,7 @@
 
 #include "HostedSnapshotBlend.h"
 #include "ModuleSnapshots.h"
+#include "RestingValue.h"
 #include <functional>
 #include <map>
 #include <set>

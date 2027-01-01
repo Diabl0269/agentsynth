@@ -9,6 +9,7 @@
 #include "ModuleComponent.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "MorphShapesCard/MorphShapesCard.h"
 #include "MorphStripModulation.h"
 #include "SamplerChrome/InstrumentChrome.h"
@@ -25,7 +26,8 @@
 namespace {
 bool lfoShapeIsCustom(juce::AudioProcessor* module) {
     auto* shape = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, "shape"));
-    return shape != nullptr && shape->getIndex() == LFOModule::kCustomShapeIndex;
+    return shape != nullptr &&
+           juce::roundToInt(shape->convertFrom0to1(synth::restingValueOf(*shape))) == LFOModule::kCustomShapeIndex;
 }
 } // namespace
 

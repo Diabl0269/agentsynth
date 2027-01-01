@@ -1,7 +1,10 @@
 #include "ModuleSnapshots.h"
+#include "RestingValue.h"
 
 #include "HostedSnapshots.h"
 #include "MacroSnapshots.h"
+#include "Modules/DrumKit/DrumKitModule.h"
+#include "Modules/ModTargetList.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Shapes/MorphPerNote.h"
 #include "Modules/Shapes/MorphShapes.h"
@@ -14,12 +17,25 @@
 
 namespace synth {
 
+static_assert(kSnapJacks == kSnapAxes);
+
 namespace {
 
 // Never blended: switches and levels of the module as a whole, and parameters whose change alters the latency or the
 // channel layout, which the audio thread may not do.
 constexpr const char* kNeverBlended[] = {"bypassed", "muted",  "level",        "outputLevel",
                                          "poly",     "dualIO", "oversampling", "importMode"};
+
+// An EQ band's On switch also claims or frees its slot. A Drum Kit group knob writes every pad of its group, so
+// blending it would fight the pads' own values, which are stored.
+bool neverBlendsIn(ModuleType type, const juce::String& id) {
+    if (type == ModuleType::ParametricEQ)
+        return id.startsWith("band") && id.endsWith("On");
+    if (type == ModuleType::DrumKit)
+        return !DrumKitModule::isPadParamId(id) && id != DrumKitModule::kFollowSongKeyId &&
+               id != DrumKitModule::kClipDensityId && id != DrumKitModule::kClipVariationId;
+    return false;
+}
 
 bool neverBlends(const juce::String& id) {
     if (isSnapParamId(id))
@@ -71,11 +87,11 @@ const ModuleSnapshots* driverOf(const juce::AudioProcessorParameter& param) {
     return found != all.owners.end() ? found->second : nullptr;
 }
 
-std::vector<juce::RangedAudioParameter*> storedParams(juce::AudioProcessor& module) {
+std::vector<juce::RangedAudioParameter*> storedParams(juce::AudioProcessor& module, ModuleType type) {
     std::vector<juce::RangedAudioParameter*> out;
     for (auto* param : module.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
-            ranged != nullptr && !neverBlends(ranged->paramID))
+            ranged != nullptr && !neverBlends(ranged->paramID) && !neverBlendsIn(type, ranged->paramID))
             out.push_back(ranged);
     return out;
 }
@@ -126,6 +142,42 @@ std::optional<std::array<int, kSnapAxes>> snapshotChannelsFor(ModuleType type) {
         return std::array<int, kSnapAxes>{25, 26, 27};
     case ModuleType::ADSR:
         return std::array<int, kSnapAxes>{16, 17, 18};
+    case ModuleType::Reverb:
+        return std::array<int, kSnapAxes>{10, 11, 12};
+    case ModuleType::Compressor:
+        return std::array<int, kSnapAxes>{12, 13, 14};
+    case ModuleType::Limiter:
+        return std::array<int, kSnapAxes>{7, 8, 9};
+    case ModuleType::Gate:
+        return std::array<int, kSnapAxes>{12, 13, 14};
+    case ModuleType::Bitcrusher:
+        return std::array<int, kSnapAxes>{8, 9, 10};
+    case ModuleType::PitchShifter:
+        return std::array<int, kSnapAxes>{10, 11, 12};
+    case ModuleType::RingModulator:
+        return std::array<int, kSnapAxes>{7, 8, 9};
+    case ModuleType::MultibandCompressor:
+        return std::array<int, kSnapAxes>{14, 15, 16};
+    case ModuleType::ParametricEQ:
+        return std::array<int, kSnapAxes>{93, 94, 95};
+    case ModuleType::Math:
+        return std::array<int, kSnapAxes>{5, 6, 7};
+    case ModuleType::Comparator:
+        return std::array<int, kSnapAxes>{2, 3, 4};
+    case ModuleType::SampleHold:
+        return std::array<int, kSnapAxes>{7, 8, 9};
+    case ModuleType::EnvelopeFollower:
+        return std::array<int, kSnapAxes>{4, 5, 6};
+    case ModuleType::LFO:
+        return std::array<int, kSnapAxes>{11, 12, 13};
+    case ModuleType::Sampler:
+        return std::array<int, kSnapAxes>{24, 25, 26};
+    case ModuleType::Pluck:
+        return std::array<int, kSnapAxes>{12, 13, 14};
+    case ModuleType::Mallet:
+        return std::array<int, kSnapAxes>{11, 12, 13};
+    case ModuleType::DrumKit:
+        return std::array<int, kSnapAxes>{57, 58, 59};
     case ModuleType::HostedPlugin:
         return std::array<int, kSnapAxes>{64, 65, 66};
     case ModuleType::MacroSnapshots:
@@ -171,10 +223,10 @@ bool isSnapParamId(const juce::String& paramId) {
     return paramId == kSnap3DParamId;
 }
 
-ModuleSnapshots::ModuleSnapshots(juce::AudioProcessor& module, const SnapshotBlend::Controls& controls,
+ModuleSnapshots::ModuleSnapshots(juce::AudioProcessor& module, ModuleType type, const SnapshotBlend::Controls& controls,
                                  const std::array<int, kSnapAxes>& channels,
                                  const std::optional<SnapshotVoicePorts>& voices)
-    : params_(storedParams(module))
+    : params_(storedParams(module, type))
     , slotOfParameter_((size_t)module.getParameters().size(), -1)
     , controls_(controls)
     , channels_(channels)

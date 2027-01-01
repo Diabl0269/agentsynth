@@ -5,6 +5,7 @@
 #include "Modules/Snapshots/HostedSnapshots.h"
 #include "Modules/Snapshots/MacroSnapshots.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "SnapshotPanels.h"
 #include "SnapshotRingMotion.h"

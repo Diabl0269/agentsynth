@@ -6,7 +6,7 @@
 #include "MidiRemote/Surface/StripActions.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/ChannelStripModule.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Mixer/MixerFaderTaper.h"
 
 #include <algorithm>

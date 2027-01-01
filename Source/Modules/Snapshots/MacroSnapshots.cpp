@@ -1,5 +1,6 @@
 #include "MacroSnapshots.h"
 #include "MacroSnapshotsModule.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 #include "HostedSnapshots.h"
 #include "Modules/Shapes/MorphShapes.h"

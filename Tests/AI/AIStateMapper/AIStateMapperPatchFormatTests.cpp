@@ -135,9 +135,10 @@ TEST(AIStateMapperTest, FilterResonanceModeRoundTripsAndAnOldSaveLoadsPeak) {
     EXPECT_EQ(modeOf(authored), "Whole Shape");
 }
 
-// The Parametric EQ's row: the same seventeen ids for each of its 24 bands, spelled once.
+// The Parametric EQ's row: the same seventeen ids for each of its 24 bands, spelled once, and the snapshots' four.
 static juce::String parametricEqParamIds() {
-    juce::StringArray ids{"bypassed", "dualIO", "mix", "muted", "outputGain", "pan"};
+    juce::StringArray ids{"bypassed", "dualIO", "mix",   "muted", "outputGain",
+                          "pan",      "snap3D", "snapX", "snapY", "snapZ"};
     for (int band = 1; band <= 24; ++band)
         for (const char* suffix : {"Attack", "Dyn", "Freq", "Gain", "KeyFreq", "KeyQ", "Listen", "ListenRange", "On",
                                    "Q", "Ratio", "Release", "Slope", "Start", "Thresh", "Type", "When"})
@@ -169,7 +170,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         // Output is still the graph's raw IO node and still has none.
         {"Audio Input", "bypassed"},
         {"Audio Output", ""},
-        {"Bitcrusher", "bypassed, depth, dither, dualIO, mix, muted, outputLevel, pan, rate"},
+        {"Bitcrusher",
+         "bypassed, depth, dither, dualIO, mix, muted, outputLevel, pan, rate, snap3D, snapX, snapY, snapZ"},
         // The mixer's strip. Solo is deliberately NOT here: it is a render-time gate kept
         // in trusted extra state, never a parameter (docs/mixer/mixer.md#solo-is-a-render-time-gate).
         {"Channel Strip",
@@ -177,11 +179,13 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
          "send4Level, send4Pan"},
         {"Chorus", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, snapX, "
                    "snapY, snapZ"},
-        {"Comparator", "bypassed, muted, trigThreshold"},
-        {"Compressor", "attack, bypassed, dualIO, knee, makeupGain, mix, muted, pan, ratio, release, threshold"},
+        {"Comparator", "bypassed, muted, snap3D, snapX, snapY, snapZ, trigThreshold"},
+        {"Compressor",
+         "attack, bypassed, dualIO, knee, makeupGain, mix, muted, pan, ratio, release, snap3D, snapX, snapY, "
+         "snapZ, threshold"},
         {"Multiband Compressor",
          "bypassed, depth, downward, dualIO, highGain, highSplit, lowGain, lowSplit, midGain, muted, "
-         "outputLevel, pan, threshold, time, upward"},
+         "outputLevel, pan, snap3D, snapX, snapY, snapZ, threshold, time, upward"},
         {"Delay", "bypassed, dualIO, feedback, mix, muted, outputLevel, pan, pingPong, snap3D, snapX, snapY, snapZ, "
                   "tempoSync, time, timeDiv"},
         {"Distortion",
@@ -189,15 +193,14 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
          "type"},
         {"Drum Kit",
          "bypassed, clapDecay, clapLevel, clapRecorded, clapTune, clipDensity, clipVariation, closedDecay, "
-         "cowbellDecay, "
-         "cowbellLevel, cowbellRecorded, cowbellTune, cymbalDecay, cymbalLevel, cymbalRecorded, "
-         "cymbalTune, dualIO, followSongKey, hatLevel, hatRecorded, hatTune, kickDecay, kickLevel, kickRecorded, "
-         "kickTune, level, muted, openDecay, pad10Decay, pad10Level, pad10Start, pad10Tune, pad11Decay, "
-         "pad11Level, pad11Start, pad11Tune, pad12Decay, pad12Level, pad12Start, pad12Tune, pad13Decay, "
-         "pad13Level, pad13Start, pad13Tune, pad14Decay, pad14Level, pad14Start, pad14Tune, pad15Decay, "
-         "pad15Level, pad15Start, pad15Tune, pad16Decay, pad16Level, pad16Start, pad16Tune, pad17Decay, "
-         "pad17Level, pad17Start, pad17Tune, pad18Decay, pad18Level, pad18Start, pad18Tune, pad19Decay, "
-         "pad19Level, pad19Start, pad19Tune, pad1Decay, pad1Level, pad1Start, pad1Tune, pad20Decay, "
+         "cowbellDecay, cowbellLevel, cowbellRecorded, cowbellTune, cymbalDecay, cymbalLevel, cymbalRecorded, "
+         "cymbalTune, dualIO, followSongKey, hatLevel, hatRecorded, hatTune, kickDecay, kickLevel, "
+         "kickRecorded, kickTune, level, muted, openDecay, pad10Decay, pad10Level, pad10Start, pad10Tune, "
+         "pad11Decay, pad11Level, pad11Start, pad11Tune, pad12Decay, pad12Level, pad12Start, pad12Tune, "
+         "pad13Decay, pad13Level, pad13Start, pad13Tune, pad14Decay, pad14Level, pad14Start, pad14Tune, "
+         "pad15Decay, pad15Level, pad15Start, pad15Tune, pad16Decay, pad16Level, pad16Start, pad16Tune, "
+         "pad17Decay, pad17Level, pad17Start, pad17Tune, pad18Decay, pad18Level, pad18Start, pad18Tune, "
+         "pad19Decay, pad19Level, pad19Start, pad19Tune, pad1Decay, pad1Level, pad1Start, pad1Tune, pad20Decay, "
          "pad20Level, pad20Start, pad20Tune, pad21Decay, pad21Level, pad21Start, pad21Tune, pad22Decay, "
          "pad22Level, pad22Start, pad22Tune, pad23Decay, pad23Level, pad23Start, pad23Tune, pad24Decay, "
          "pad24Level, pad24Start, pad24Tune, pad25Decay, pad25Level, pad25Start, pad25Tune, pad26Decay, "
@@ -205,13 +208,13 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
          "pad28Level, pad28Start, pad28Tune, pad29Decay, pad29Level, pad29Start, pad29Tune, pad2Decay, "
          "pad2Level, pad2Start, pad2Tune, pad30Decay, pad30Level, pad30Start, pad30Tune, pad31Decay, "
          "pad31Level, pad31Start, pad31Tune, pad32Decay, pad32Level, pad32Start, pad32Tune, pad3Decay, "
-         "pad3Level, pad3Start, pad3Tune, pad4Decay, pad4Level, pad4Start, pad4Tune, pad5Decay, "
-         "pad5Level, pad5Start, pad5Tune, pad6Decay, pad6Level, pad6Start, pad6Tune, pad7Decay, "
-         "pad7Level, pad7Start, pad7Tune, pad8Decay, pad8Level, pad8Start, pad8Tune, pad9Decay, "
-         "pad9Level, pad9Start, pad9Tune, snareDecay, snareLevel, snareRecorded, snareTune, tomDecay, "
-         "tomLevel, tomRecorded, tomTune"},
+         "pad3Level, pad3Start, pad3Tune, pad4Decay, pad4Level, pad4Start, pad4Tune, pad5Decay, pad5Level, "
+         "pad5Start, pad5Tune, pad6Decay, pad6Level, pad6Start, pad6Tune, pad7Decay, pad7Level, pad7Start, "
+         "pad7Tune, pad8Decay, pad8Level, pad8Start, pad8Tune, pad9Decay, pad9Level, pad9Start, pad9Tune, "
+         "snap3D, snapX, snapY, snapZ, snareDecay, snareLevel, snareRecorded, snareTune, tomDecay, tomLevel, "
+         "tomRecorded, tomTune"},
         {"Drum Sequencer", "bpm, bypassed, chance, density, pattern, run, swing, syncToTransport, variation"},
-        {"Envelope Follower", "attack, bypassed, detection, muted, release, sensitivity"},
+        {"Envelope Follower", "attack, bypassed, detection, muted, release, sensitivity, snap3D, snapX, snapY, snapZ"},
         {"External MIDI", "bypassed, channel, deviceIndex"},
         {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morph4, morph4d, "
                    "morph5, morph5d, morph6, morph6d, morphX, morphY, morphZ, muted, outputLevel, pan, poly, "
@@ -221,13 +224,16 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
          "muted, poly, release, releaseCurve, releaseDiv, snap3D, snapX, snapY, snapZ, sustain, tempoSync, velocity"},
         {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, "
                     "snapX, snapY, snapZ"},
-        {"Gate", "attack, bypassed, dualIO, hold, mix, muted, outputLevel, pan, range, release, threshold"},
+        {"Gate", "attack, bypassed, dualIO, hold, mix, muted, outputLevel, pan, range, release, snap3D, snapX, snapY, "
+                 "snapZ, threshold"},
         // The host module has no parameters of its own beyond bypass/mute — the hosted
         // plugin's own parameters are exposed to the graph separately, as automation lanes.
         {"Hosted Plugin", "bypassed, dualIO, muted, snap3D, snapX, snapY, snapZ"},
-        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morph4, morph4d, morph5, morph5d, "
-                "morph6, morph6d, morphX, morphY, morphZ, muted, phase, rateHz, rateSync, retrig, shape"},
-        {"Limiter", "bypassed, ceiling, dualIO, inputGain, muted, pan, release, threshold"},
+        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morph4, morph4d, morph5, morph5d, morph6, "
+                "morph6d, morphX, morphY, morphZ, muted, phase, rateHz, rateSync, retrig, shape, snap3D, snapX, snapY, "
+                "snapZ"},
+        {"Limiter",
+         "bypassed, ceiling, dualIO, inputGain, muted, pan, release, snap3D, snapX, snapY, snapZ, threshold"},
         {"MIDI CC", "bypassed, controller, muted"},
         {"MIDI Keyboard", "bypassed, octave"},
         // The four Macro I/O port node types: pure pass-throughs, so the inherited
@@ -250,8 +256,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Master", "bypassed, dualIO, gain, muted, safetyLimiter"},
         {"Mallet",
          "brightness, bypassed, damping, decay, dualIO, fine, followSongKey, hardness, level, material, muted, "
-         "release, resonator, scale, scaleNotes, scaleRoot, songKey, tremolo, tune, velBright"},
-        {"Math", "bypassed, clip, muted"},
+         "release, resonator, scale, scaleNotes, scaleRoot, snap3D, snapX, snapY, snapZ, songKey, tremolo, "
+         "tune, velBright"},
+        {"Math", "bypassed, clip, muted, snap3D, snapX, snapY, snapZ"},
         {"Midi Input", ""},
         {"Mod Slot", "amount, bypassed"},
         {"Noise", "bypassed, color, level, muted, noiseType, poly, snap3D, snapX, snapY, snapZ"},
@@ -262,11 +269,12 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Parametric EQ", parametricEqParamIds()},
         {"Phaser", "bypassed, centreFreq, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, "
                    "snapX, snapY, snapZ"},
-        {"Pitch Shifter", "bypassed, dualIO, feedback, fine, mix, muted, outputLevel, pan, pitch, shiftHz, "
-                          "shiftMode, window"},
-        {"Pluck",
-         "body, brightness, bypassed, decay, decayTrack, dualIO, fine, followSongKey, level, muted, pickHardness, "
-         "pickPosition, release, scale, scaleNotes, scaleRoot, songKey, stiffness, tune, velBright"},
+        {"Pitch Shifter",
+         "bypassed, dualIO, feedback, fine, mix, muted, outputLevel, pan, pitch, shiftHz, shiftMode, snap3D, "
+         "snapX, snapY, snapZ, window"},
+        {"Pluck", "body, brightness, bypassed, decay, decayTrack, dualIO, fine, followSongKey, level, muted, "
+                  "pickHardness, pickPosition, release, scale, scaleNotes, scaleRoot, snap3D, snapX, snapY, snapZ, "
+                  "songKey, stiffness, tune, velBright"},
         {"Poly MIDI", "bypassed, velToGate, voiceSteal"},
         // A pass-through has nothing to tweak: the inherited bypass is the whole parameter set
         // (and there is deliberately no mute — muting a tap would silence the patch, which is
@@ -275,14 +283,19 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Poly Sequencer",
          "bpm, bypassed, chance, followSongKey, gate, rate, run, scale, scaleRoot, steps, syncToTransport, "
          "transpose, velocity"},
-        {"Reverb", "bypassed, damping, dualIO, mix, muted, outputLevel, pan, preDelay, roomSize, width"},
-        {"Ring Modulator", "bypassed, character, drive, dualIO, mix, muted, outputLevel, oversampling, pan"},
-        {"Sample & Hold", "bypassed, clock, holdMode, level, muted, offset, rate, slew, source, trigThreshold"},
+        {"Reverb", "bypassed, damping, dualIO, mix, muted, outputLevel, pan, preDelay, roomSize, snap3D, snapX, snapY, "
+                   "snapZ, width"},
+        {"Ring Modulator",
+         "bypassed, character, drive, dualIO, mix, muted, outputLevel, oversampling, pan, snap3D, snapX, snapY, "
+         "snapZ"},
+        {"Sample & Hold",
+         "bypassed, clock, holdMode, level, muted, offset, rate, slew, snap3D, snapX, snapY, snapZ, source, "
+         "trigThreshold"},
         {"Sampler",
-         "attack, blend, bypassed, chords, density, detune, dualIO, end, feel, fine, followSongKey, glide, grainShape, "
-         "grainSize, level, loop, mono, muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, "
-         "sampleGlide, scale, scaleNotes, scaleRoot, scan, songKey, spray, start, stereoSpread, tone, unison, voices, "
-         "width"},
+         "attack, blend, bypassed, chords, density, detune, dualIO, end, feel, fine, followSongKey, glide, "
+         "grainShape, grainSize, level, loop, mono, muted, pitch, pitchSpread, playMode, release, releaseSound, "
+         "reverse, rootNote, sampleGlide, scale, scaleNotes, scaleRoot, scan, snap3D, snapX, snapY, snapZ, "
+         "songKey, spray, start, stereoSpread, tone, unison, voices, width"},
         {"Sequencer",
          "bpm, bypassed, chance, followSongKey, gate, rate, run, scale, scaleRoot, steps, syncToTransport, "
          "transpose, velocity"},

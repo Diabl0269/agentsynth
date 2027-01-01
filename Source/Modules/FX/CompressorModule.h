@@ -20,8 +20,8 @@ public:
     static constexpr int kPanCvChannel = kMixCvChannel + 1; // appended after the key pair
 
     CompressorModule()
-        : ModuleBase("Compressor", 12,
-                     2) { // 2 audio + 5 CV (Threshold, Ratio, Attack, Release, Makeup) + Key L/R + Knee, Mix, Pan
+        : ModuleBase("Compressor", 12, 2, synth::WithSnapshots{}) { // 2 audio + 5 CV (Threshold, Ratio, Attack,
+                                                                    // Release, Makeup) + Key L/R + Knee, Mix, Pan
         addParameter(thresholdParam = new juce::AudioParameterFloat("threshold", "Threshold",
                                                                     juce::NormalisableRange<float>(-60.0f, 0.0f),
                                                                     -12.0f, synth::decibelsAttributes()));
@@ -44,9 +44,11 @@ public:
         addMuteParameter();
         addMixParameter(kMixCvChannel); // shared output stage: added after Mute so no existing index moves
         addPanParameter(kPanCvChannel);
+        addSnapshotParameters();
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         prepareOutputStage(sampleRate, samplesPerBlock);
         juce::dsp::ProcessSpec spec;
         spec.sampleRate = sampleRate;
@@ -93,14 +95,12 @@ public:
         applyLeftRightNormalling(buffer);
 
         if (isBypassed()) {
-            // Pass dry audio through; clear CV channels so mod signals don't leak downstream
-            for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-                buffer.clear(ch, 0, buffer.getNumSamples());
+            // Dry audio passes through untouched.
             meter.clear();
             return;
         }
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             meter.clear();
             return;
         }
@@ -160,13 +160,11 @@ public:
             buffer.getWritePointer(0)[i] *= linearGain;
             buffer.getWritePointer(1)[i] *= linearGain;
         }
-
-        // Clear CV and key channels (read above) to prevent leaking to downstream modules
-        for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, numSamples);
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, kneeJack() + 3))
+            return *snap;
         const juce::String cv[] = {"Threshold", "Ratio", "Attack", "Release", "Makeup"};
         const juce::String appended[] = {"Knee", "Mix", "Pan"};
         const int extra = i - kneeJack();
@@ -175,9 +173,11 @@ public:
         return stereoKeyInputLabel(i, kNumCvInputs, cv);
     }
     juce::String getOutputPortLabel(int i) const override { return stereoOutputLabel(i); }
-    int getVisibleInputPortCount() const override { return kneeJack() + 3; }
+    int getVisibleInputPortCount() const override { return kneeJack() + 3 + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
     LogicalPort mapInputChannel(int raw) const override {
+        if (const auto snap = snapInputPort(raw, kneeJack() + 3))
+            return *snap;
         if (raw < kKneeCvChannel)
             return mapStereoKeyInput(raw, kNumCvInputs);
         LogicalPort p;
@@ -195,14 +195,14 @@ public:
     // Mix and Pan are appended last and reached through their knobs; paramId binds each jack to its knob ("Threshold"
     // is the jack label, "Threshold (dB)" the knob) so the card rings it and accepts a drop on it.
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Threshold", 2, "threshold"},
-                {"Ratio", 3, "ratio"},
-                {"Attack", 4, "attack"},
-                {"Release", 5, "release"},
-                {"Makeup", 6, "makeupGain"},
-                {"Knee", kKneeCvChannel, "knee"},
-                {"Mix", kMixCvChannel, "mix", true},
-                {"Pan", kPanCvChannel, "pan", true}};
+        return withSnapTargets({{"Threshold", 2, "threshold"},
+                                {"Ratio", 3, "ratio"},
+                                {"Attack", 4, "attack"},
+                                {"Release", 5, "release"},
+                                {"Makeup", 6, "makeupGain"},
+                                {"Knee", kKneeCvChannel, "knee"},
+                                {"Mix", kMixCvChannel, "mix", true},
+                                {"Pan", kPanCvChannel, "pan", true}});
     }
 
     float getGainReductionDb() const override { return meter.get(); }

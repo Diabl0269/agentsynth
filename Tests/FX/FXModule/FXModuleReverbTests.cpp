@@ -1,5 +1,6 @@
 // FXModuleReverbTests.cpp — Reverb module coverage
 #include "Modules/FX/ReverbModule.h"
+#include "Modules/ModTargetList.h"
 #include <gtest/gtest.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <vector>
@@ -331,7 +332,7 @@ TEST(ReverbMix, OldModuleStateBlobLoadsAsMixAndLevel) {
 // The retired Dry channel (raw 5) keeps every later cable where it was, has no jack and takes no cable.
 TEST(ReverbMix, RetiredDryChannelKeepsLaterChannelsAndDrawsNoJack) {
     ReverbModule m;
-    EXPECT_EQ(m.getTotalNumInputChannels(), 10);
+    EXPECT_EQ(m.getTotalNumInputChannels(), 10 + synth::kSnapJacks);
     EXPECT_TRUE(m.isReservedInputChannel(5));
     EXPECT_FALSE(m.isReservedInputChannel(4));
     EXPECT_FALSE(m.isReservedInputChannel(6));
@@ -399,7 +400,7 @@ TEST(ReverbPreDelay, TheDrySignalIsNeverDelayed) {
 
 TEST(ReverbPreDelay, ThePreDelayJackIsKnobBoundAndShiftsTheOnset) {
     ReverbModule m;
-    EXPECT_EQ(m.getTotalNumInputChannels(), 10);
+    EXPECT_EQ(m.getTotalNumInputChannels(), 10 + synth::kSnapJacks);
     EXPECT_EQ(m.getInputPortLabel(5), "Pre-Delay")
         << "jack 5 of Audio + five CVs (the retired Dry jack is gone), raw ch7";
     const auto targets = m.getModulationTargets();

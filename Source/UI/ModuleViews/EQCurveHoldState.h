@@ -7,6 +7,8 @@
 #include "UI/Layout/KeyGlide/KeyHold.h"
 #include "UI/Layout/PointEditing/PointBoxSelect.h"
 #include "UI/Layout/PointEditing/PointSelectionModel.h"
+#include <map>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -28,4 +30,6 @@ struct EQCurveComponent::HoldState {
     float unitOctaves = 0.0f;
     float unitDb = 0.0f;
     bool gestureOpen = false;
+    /** A hand on every band the open gesture has moved: lanes and snapshots leave those bands alone until its end. */
+    std::map<int, std::shared_ptr<void>> hands;
 };

@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": 16,
+      "type": "Audio Output",
+      "uuid": "686634dd-216d-45c6-8151-d030d0594733",
+      "params": {},
+      "position": {
+        "x": 1420,
+        "y": 640
+      }
+    },
+    {
+      "id": 17,
+      "type": "Noise",
+      "uuid": "8074407f-b7f1-444a-8750-268c8afb4820",
+      "params": {
+        "bypassed": false,
+        "noiseType": "White",
+        "color": 0.0,
+        "level": 1.0,
+        "poly": false,
+        "muted": false
+      },
+      "position": {
+        "x": 40,
+        "y": 40
+      }
+    },
+    {
+      "id": 18,
+      "type": "Parametric EQ",
+      "uuid": "f3274000-0000-4000-8000-000000000001",
+      "params": {
+        "band1On": true,
+        "band2On": true
+      },
+      "position": {
+        "x": 360,
+        "y": 40
+      }
+    },
+    {
+      "id": 19,
+      "type": "Reverb",
+      "uuid": "f3274000-0000-4000-8000-000000000002",
+      "params": {
+        "mix": 0.3
+      },
+      "position": {
+        "x": 940,
+        "y": 40
+      }
+    },
+    {
+      "id": 20,
+      "type": "Wavetable",
+      "uuid": "f3274000-0000-4000-8000-000000000003",
+      "params": {
+        "poly": false
+      },
+      "position": {
+        "x": 40,
+        "y": 440
+      }
+    }
+  ],
+  "connections": [
+    {
+      "src": 17,
+      "srcPort": 0,
+      "dst": 18,
+      "dstPort": 0
+    },
+    {
+      "src": 18,
+      "srcPort": 0,
+      "dst": 19,
+      "dstPort": 0
+    },
+    {
+      "src": 19,
+      "srcPort": 0,
+      "dst": 16,
+      "dstPort": 0
+    },
+    {
+      "src": 20,
+      "srcPort": 0,
+      "dst": 16,
+      "dstPort": 0
+    }
+  ],
+  "modulations": [],
+  "timeline": {
+    "version": 1,
+    "nextTrackId": 1,
+    "nextClipId": 1,
+    "nextLaneId": 1,
+    "nextNoteId": 1,
+    "nextMarkerId": 1,
+    "tracks": [],
+    "markers": []
+  },
+  "macros": [],
+  "midiRemote": {
+    "version": 1,
+    "assignments": [],
+    "controllers": []
+  },
+  "mixerPanLaw": "compensated",
+  "mixerView": {
+    "zones": {
+      "master": "right"
+    },
+    "hidden": []
+  },
+  "transport": {
+    "bpm": 120.0,
+    "timeSigNum": 4,
+    "timeSigDen": 4,
+    "loopStartBeat": 0.0,
+    "loopEndBeat": 4.0,
+    "loopEnabled": false
+  },
+  "view": {
+    "zoom": 1.0,
+    "panX": 0.0,
+    "panY": 0.0
+  },
+  "knowledge": {
+    "songOn": true,
+    "notes": []
+  }
+}

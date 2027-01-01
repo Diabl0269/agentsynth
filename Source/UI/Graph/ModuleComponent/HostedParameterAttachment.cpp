@@ -3,7 +3,7 @@
 // cannot be used here because a hosted parameter is not a RangedAudioParameter.
 // See docs/control/plugin-card-layout.md#card-rendering-as-built-fro128.
 #include "HostedParameterAttachment.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include <cmath>
 

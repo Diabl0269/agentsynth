@@ -21,11 +21,43 @@ juce::Component* named(juce::Component& root, const juce::String& id) {
             return found;
     return nullptr;
 }
+
+const juce::StringArray& typesWithSnapshots() {
+    static const juce::StringArray types{"Noise",
+                                         "Distortion",
+                                         "Delay",
+                                         "Chorus",
+                                         "Phaser",
+                                         "Flanger",
+                                         "Filter",
+                                         "Oscillator",
+                                         "Wavetable",
+                                         "VCA",
+                                         "ADSR",
+                                         "Reverb",
+                                         "Compressor",
+                                         "Limiter",
+                                         "Gate",
+                                         "Bitcrusher",
+                                         "Pitch Shifter",
+                                         "Ring Modulator",
+                                         "Multiband Compressor",
+                                         "Parametric EQ",
+                                         "Math",
+                                         "Comparator",
+                                         "Sample & Hold",
+                                         "Envelope Follower",
+                                         "LFO",
+                                         "Sampler",
+                                         "Pluck",
+                                         "Mallet",
+                                         "Drum Kit"};
+    return types;
+}
 } // namespace
 
 TEST(SnapshotsButton, IsOnTheCardsWhoseModuleHoldsSnapshotsAndOnNoOther) {
-    const juce::StringArray with{"Noise",  "Distortion", "Delay",     "Chorus", "Phaser", "Flanger",
-                                 "Filter", "Oscillator", "Wavetable", "VCA",    "ADSR"};
+    const auto& with = typesWithSnapshots();
     int found = 0;
     for (const auto& type : cardbody_test::libraryTypes()) {
         auto processor = synth::AIStateMapper::createModule(type);
@@ -49,8 +81,7 @@ TEST(SnapshotsButton, IsOnTheCardsWhoseModuleHoldsSnapshotsAndOnNoOther) {
 
 // A reopened project, a paste and an undone delete all build the card with its snapshots already there.
 TEST(SnapshotsButton, ACardBuiltWithSnapshotsLooksLikeOneWithout) {
-    for (const juce::String type : {"Noise", "Distortion", "Delay", "Chorus", "Phaser", "Flanger", "Filter",
-                                    "Oscillator", "Wavetable", "VCA", "ADSR"}) {
+    for (const auto& type : typesWithSnapshots()) {
         cardbody_test::CardCanvas canvas;
         auto bare = synth::AIStateMapper::createModule(type);
         auto saved = synth::AIStateMapper::createModule(type);

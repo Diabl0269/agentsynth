@@ -2,6 +2,7 @@
 // to a hand and to a lane.
 #include "../Filter/AllocationCounter.h"
 #include "AppUndoManager.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "Modules/Snapshots/SnapshotRemoval.h"
 #include "SnapshotTestRig.h"
 #include "Timeline/AutomationRecorder.h"
@@ -14,8 +15,43 @@ using synth::ModuleSnapshot;
 
 namespace {
 
-constexpr const char* kTypes[] = {"Noise",  "Distortion", "Delay",     "Chorus", "Phaser", "Flanger",
-                                  "Filter", "Oscillator", "Wavetable", "VCA",    "ADSR"};
+constexpr const char* kTypes[] = {"Noise",
+                                  "Distortion",
+                                  "Delay",
+                                  "Chorus",
+                                  "Phaser",
+                                  "Flanger",
+                                  "Filter",
+                                  "Oscillator",
+                                  "Wavetable",
+                                  "VCA",
+                                  "ADSR",
+                                  "Reverb",
+                                  "Compressor",
+                                  "Limiter",
+                                  "Gate",
+                                  "Bitcrusher",
+                                  "Pitch Shifter",
+                                  "Ring Modulator",
+                                  "Multiband Compressor",
+                                  "Parametric EQ",
+                                  "Math",
+                                  "Comparator",
+                                  "Sample & Hold",
+                                  "Envelope Follower",
+                                  "LFO",
+                                  "Sampler",
+                                  "Pluck",
+                                  "Mallet",
+                                  "Drum Kit"};
+
+// No twin to compare: two noise sources never match (ANoisesLevelRampsUnderAJumpingRing listens to it instead). The
+// rest need notes, or their output is a control signal.
+bool hasNoAudibleTwin(const juce::String& type) {
+    return juce::StringArray{"Noise", "Math",    "Comparator", "Sample & Hold", "Envelope Follower",
+                             "LFO",   "Sampler", "Pluck",      "Mallet",        "Drum Kit"}
+        .contains(type);
+}
 
 std::unique_ptr<ModuleBase> makePrepared(const juce::String& type) {
     auto processor = synth::AIStateMapper::createModule(type);
@@ -34,6 +70,8 @@ void storeFarPair(ModuleBase& module) {
     for (size_t p = 0; p < a.values.size(); ++p) {
         a.values[p] = 0.1f;
         b.values[p] = 0.9f;
+        if (snapshots.params()[p]->paramID == "dither") // random noise, never the same twice
+            a.values[p] = b.values[p] = 0.0f;
     }
     snapshots.setList({a, b});
 }
@@ -69,8 +107,8 @@ float wetMix(Rig& rig) { return rig.param("mix").getValue(); }
 // same values, through small moves and jumps across the whole map.
 TEST(SnapshotPlaybackTest, AMovingOrJumpingRingSoundsLikeAutomationToTheSameValues) {
     for (const juce::String type : kTypes) {
-        if (type == "Noise")
-            continue; // two noise sources never match: ANoisesLevelRampsUnderAJumpingRing listens to it instead
+        if (hasNoAudibleTwin(type))
+            continue;
         SCOPED_TRACE(type);
         auto driven = makePrepared(type), automated = makePrepared(type);
         storeFarPair(*driven);
@@ -281,6 +319,36 @@ TEST(SnapshotPlaybackTest, ALaneWinsOverTheRingAlsoWhenItIsFlat) {
 }
 
 // Two renders of the same project from the start are the same samples: the blend holds no state of its own.
+// A Drum Kit's group knob writes every pad it reaches. Automated, it takes those pads from the ring while it moves, and
+// the ring glides them back once it stands still.
+TEST(SnapshotPlaybackTest, AnAutomatedDrumGroupWinsOverTheRingWhileItMoves) {
+    synth::SnapshotBlend::setHandWaitSeconds(0.0);
+    auto kit = makePrepared("Drum Kit");
+    auto& pad = *findParameterByID(kit.get(), "pad1Level"); // a kick
+    auto& group = *findParameterByID(kit.get(), "kickLevel");
+    storeFarPair(*kit);
+    Render out(*kit);
+    setParam(*kit, "snapX", 0.0f);
+    for (int k = 0; k < 40; ++k)
+        out.block(*kit);
+    const float blended = pad.getValue();
+    for (int k = 0; k < 30; ++k) {
+        const float lane = 0.5f + (float)k * 0.01f;
+        static_cast<juce::AudioProcessorParameter&>(group).setValue(lane); // as a lane writes: nobody is told
+        out.block(*kit);
+        ASSERT_NEAR(pad.getValue(), lane, 1e-5f) << k;
+    }
+    float last = pad.getValue(), largest = 0.0f;
+    for (int k = 0; k < 80; ++k) {
+        out.block(*kit);
+        largest = juce::jmax(largest, std::abs(pad.getValue() - last));
+        last = pad.getValue();
+    }
+    EXPECT_NEAR(last, blended, 1e-4f);
+    EXPECT_LT(largest, 0.15f) << "the pad must glide back, not jump";
+    synth::SnapshotBlend::setHandWaitSeconds(0.25);
+}
+
 TEST(SnapshotPlaybackTest, BlendsAreRepeatable) {
     std::vector<float> runs[2];
     for (auto& run : runs) {

@@ -1,4 +1,5 @@
 #include "HostedSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 #include "Modules/Shapes/MorphShapes.h"
 #include "Plugin/Hosting/HostedParameterId.h"

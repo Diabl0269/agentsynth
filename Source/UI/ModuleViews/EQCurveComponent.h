@@ -385,10 +385,11 @@ private:
         if (onGestureStart)
             onGestureStart();
     }
-    void endGesture() {
-        if (onGestureEnd)
-            onGestureEnd();
-    }
+    void endGesture();
+    /** Call inside an open gesture, before the first write of the band. */
+    void holdBand(int band);
+    /** (slot, (frequency Hz, gain dB)) of each band, as a move by an amount starts from. */
+    std::vector<std::pair<int, juce::Point<float>>> placesToMove(const std::vector<int>& bands) const;
     /** Pulls fresh band values from the module and redraws at once, so a drag tracks the pointer. */
     void refreshFromModule();
     static bool bandsDiffer(const ParametricEQModule::BandSnapshots& a, const ParametricEQModule::BandSnapshots& b);

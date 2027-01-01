@@ -3,7 +3,7 @@
 // regions themselves (ControllersListComponent, ControllerSurfaceComponent, ControlInspectorComponent)
 // know nothing about RemoteEngine/MidiLearnController -- this is the one place that does.
 #include "MidiRemotePanelComponent.h"
-#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/MidiRemote/Detect/DetectTypeRow.h"
 

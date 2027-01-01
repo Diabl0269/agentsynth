@@ -99,7 +99,7 @@ bool EQCurveComponent::duplicateSelectedBand() {
     const int slot = eqModule.findFreeBand();
     if (slot < 0)
         return false;
-    const auto source = eqModule.getBandSnapshots()[(size_t)selectedBand];
+    const auto source = eqModule.getBandToEdit(selectedBand);
     beginGesture();
     eqModule.setBandType(slot, source.type);
     eqModule.setBandSlope(slot, source.slopeDbPerOct);
@@ -138,10 +138,31 @@ void EQCurveComponent::removeBand(int band) {
     }
 }
 
+void EQCurveComponent::endGesture() {
+    hold_->hands.clear(); // their own undo steps fold into the open one
+    if (onGestureEnd)
+        onGestureEnd();
+}
+
+void EQCurveComponent::holdBand(int band) {
+    if (auto& hand = hold_->hands[band]; hand == nullptr)
+        hand = eqModule.holdBand(band);
+}
+
+std::vector<std::pair<int, juce::Point<float>>> EQCurveComponent::placesToMove(const std::vector<int>& bands) const {
+    std::vector<std::pair<int, juce::Point<float>>> out;
+    for (const int band : bands) {
+        const auto now = eqModule.getBandToEdit(band);
+        out.push_back({band, {now.freqHz, now.gainDb}});
+    }
+    return out;
+}
+
 void EQCurveComponent::dragBandTo(int band, juce::Point<float> p) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
     raiseBands({}, band);
+    holdBand(band);
     eqModule.setBandFreq(band, freqAtX(p.x));
     eqModule.setBandGain(band, gainAtY(p.y));
     refreshFromModule();
@@ -152,8 +173,9 @@ void EQCurveComponent::nudgeBandQ(int band, float amount) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
     raiseBands({}, band);
-    const float updated = lastBands[(size_t)band].q * std::pow(2.0f, amount);
+    const float updated = eqModule.getBandToEdit(band).q * std::pow(2.0f, amount);
     beginGesture();
+    holdBand(band);
     eqModule.setBandQ(band, updated);
     endGesture();
     refreshFromModule();
@@ -163,10 +185,7 @@ void EQCurveComponent::nudgeBandQ(int band, float amount) {
 // Every selected band that is on moves, each stopping at its own limit; the dots ease to their new places. A press that
 // moves nothing (every band at its end) opens no undo step.
 bool EQCurveComponent::nudgeSelectedBand(float octaves, float dbDelta) {
-    const auto bands = movableSelection();
-    std::vector<std::pair<int, juce::Point<float>>> start;
-    for (const int band : bands)
-        start.push_back({band, {lastBands[(size_t)band].freqHz, lastBands[(size_t)band].gainDb}});
+    const auto start = placesToMove(movableSelection());
     bool changes = false;
     for (const auto& [band, place] : start) {
         const float freq = juce::jlimit(Module::kMinFreq, Module::kMaxFreq, place.x * std::pow(2.0f, octaves));
@@ -362,10 +381,9 @@ void EQCurveComponent::mouseDrag(const juce::MouseEvent& e) {
         beginGesture();
         gestureActive = true;
         collapseOnRelease_ = false;
-        dragStart_.clear();
-        for (const int band : hold_->selection.selected())
-            if (lastBands[(size_t)band].enabled)
-                dragStart_.push_back({band, {lastBands[(size_t)band].freqHz, lastBands[(size_t)band].gainDb}});
+        std::vector<int> dragged = hold_->selection.selected();
+        std::erase_if(dragged, [this](int band) { return !lastBands[(size_t)band].enabled; });
+        dragStart_ = placesToMove(dragged);
     }
     if (dragStart_.size() > 1)
         dragSelectionTo(e.position);
