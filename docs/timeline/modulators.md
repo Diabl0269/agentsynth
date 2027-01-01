@@ -98,7 +98,7 @@ The **top line** (20 px, `kTopLineHeight`):
   anywhere, the name included, still reorders or moves it and focuses nothing). The row is named "LFO 1 to Filter Cutoff", its description is the amount, and its tooltip says
   "LFO 1 moves Filter · Cutoff. Amount +50%" before the menu and drag hint; Rename (F2 or Option+R) renames the
   source module;
-- the **wave button** (`ModulatorShapeBox`, 32 px, a chip with the side-menu corner notch) shows the shape's picture
+- the **wave button** (`ModulatorShapeBox`, 38 px, a chip with the side-menu corner notch) shows the shape's picture, left of centre so it never runs under the notch,
   (`ModulatorShapeIcon`, which cross-fades over 160 ms on a change) and **is** the Shape menu: it opens under the button
   and names every shape beside its picture (Sine, Triangle, Sawtooth, Square, S&H, Custom), then **Draw your own...**, which opens the
   ["Draw or type" box](../layout/shape-formula.md#the-box) on the shape that plays; Use makes it the Custom shape, one undo step. The name shows only there and

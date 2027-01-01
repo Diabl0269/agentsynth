@@ -6,6 +6,7 @@
 //
 // Images use SoftwareImageType(): the default native image type reads back zeros on a Windows runner.
 
+#include "../Timeline/AutomationLanes/AutomationLanesModulatorHost.h"
 #include "../Timeline/TimelinePanel/TimelinePanelTestFixture.h" // MockProviderTL, the panel keys
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -29,6 +30,8 @@
 #include "UI/Theme/ButtonStyles.h"
 #include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/ReadableText.h"
+#include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlChip.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
 #include <cmath>
 #include <gtest/gtest.h>
 
@@ -370,6 +373,28 @@ inline int judge(juce::Component& asShipped, juce::Component& asMoved, Looks& lo
     return edges;
 }
 
+/** For an edge that is an accent, not derived from the border token (so a moved token finds none): the strongest pixel
+ *  at the middle of the top and left sides holds the floor against every ground. */
+inline void expectDrawnEdge(juce::Component& c, Looks& looks, const juce::String& state) {
+    const auto all = grounds(looks.theme.colors);
+    const bool wasEnabled = c.isEnabled(); // a disabled look is not held to the floor
+    c.setEnabled(true);
+    const auto image = render(c, looks.shipped, all[2]);
+    c.setEnabled(wasEnabled);
+    for (const bool top : {true, false}) {
+        double best = 0.0;
+        for (int depth = 0; depth < kEdgeDepth; ++depth) {
+            const auto pixel =
+                top ? image.getPixelAt(image.getWidth() / 2, depth) : image.getPixelAt(depth, image.getHeight() / 2);
+            double worst = 100.0;
+            for (const auto ground : all)
+                worst = std::min(worst, synth::theme::contrastBetween(pixel, ground));
+            best = std::max(best, worst);
+        }
+        EXPECT_GE(best, kEdgeFloor) << looks.theme.name << " " << state << (top ? " top: " : " left: ") << describe(c);
+    }
+}
+
 /** Judges a widget off and, for a button, on; a disabled or dimmed look is not judged. Returns the edges found. */
 inline int judgeStates(juce::Component& asShipped, juce::Component& asMoved, Looks& looks) {
     if (AppLookAndFeel::paintsDimmed(asShipped) && asShipped.isEnabled())
@@ -470,5 +495,41 @@ TEST_F(ControlEdgeContrastWindow, EveryButtonComboAndStripOfTheWindowHasAThreeTo
         for (auto* w : now)
             if (dynamic_cast<synth::ui::StripBackdrop*>(w) != nullptr)
                 EXPECT_GT(judge(*w, *w, looks, "strip"), 0) << theme.name << ": a strip draws no edge";
+    }
+}
+
+// The chips of an automation lane and an LFO row exist only once a lane is unfolded, so the window above has none.
+TEST(ControlEdgeContrast, EveryLaneChipAndShapeButtonHasAThreeToOneEdgeInEveryTheme) {
+    modulator_rows_test::HostedLanes h;
+    h.host.modulators = {modulator_rows_test::lfoInfo("1")};
+    const auto bass = h.f.doc.addTrack(synth::TrackKind::Midi, "Bass");
+    h.f.addLane(bass, "cutoff");
+    h.f.panel.setTrackAutomationExpanded(bass, true);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        Looks looks(theme);
+        std::vector<juce::Component*> widgets;
+        collect(h.f.panel, widgets);
+        int laneChips = 0, shapeButtons = 0;
+        for (auto* w : widgets) {
+            const int edges = judgeStates(*w, *w, looks);
+            if (auto* chip = dynamic_cast<synth::ui::LaneControlChip*>(w); chip != nullptr && edges > 0) {
+                ++laneChips;
+                // A hidden chip is still pressable, so its edge holds the same floor.
+                chip->setDimmed(true);
+                EXPECT_GT(judgeStates(*chip, *chip, looks), 0) << theme.name << ": dimmed " << describe(*chip);
+                chip->setDimmed(false);
+                // Lit (a mode is on) and pencil are painter flags of their own, not the toggle state.
+                chip->setLit(true);
+                expectDrawnEdge(*chip, looks, "lit");
+                chip->setLit(false);
+                chip->setPencil(true);
+                expectDrawnEdge(*chip, looks, "pencil");
+                chip->setPencil(false);
+            }
+            if (dynamic_cast<synth::ui::ModulatorShapeBox*>(w) != nullptr && edges > 0)
+                ++shapeButtons;
+        }
+        EXPECT_GT(laneChips, 0) << theme.name;
+        EXPECT_EQ(shapeButtons, 1) << theme.name;
     }
 }
