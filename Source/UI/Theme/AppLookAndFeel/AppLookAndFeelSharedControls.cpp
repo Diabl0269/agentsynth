@@ -35,6 +35,7 @@ constexpr float kChipLightFill = 0.7f;
 constexpr float kChipWarningBorderAlpha = 0.7f;
 constexpr float kKeyHoverWashAlpha = 0.10f;
 constexpr float kKeyPressWashAlpha = 0.20f;
+constexpr float kKeyNameMinScale = 0.5f; // how far a note name squeezes before it would be cut
 constexpr float kSwatchHoverBrighten = 0.2f;
 constexpr float kSwatchPressDarken = 0.15f;
 constexpr float kSwatchHoverRingAlpha = 0.6f;
@@ -87,14 +88,17 @@ void paintKeyToggle(juce::Graphics& g, juce::ToggleButton& button, const Theme& 
         g.setColour(c.textPrimary.withAlpha(down ? kKeyPressWashAlpha : kKeyHoverWashAlpha));
         g.fillRoundedRectangle(bounds, radius);
     }
-    g.setColour(controlEdge(c, c.surface)); // also the line between neighbouring keys
-    g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
-
     // .contrasting so the note name holds against either key fill and against the accent once on, in
     // every theme.
     g.setColour((on ? c.accent : keyFill).contrasting(0.9f));
     g.setFont(juce::Font(juce::FontOptions(juce::jlimit(7.0f, 10.0f, full.getHeight() - 6.0f))));
-    g.drawText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, false);
+    // A sharp's key is narrow: the name is squeezed inside the edge, never cut short, and the edge is stroked after it
+    // so a wider system font cannot paint over it.
+    const int inset = juce::roundToInt(std::ceil(theme.metrics.borderWidth));
+    g.drawFittedText(button.getButtonText(), button.getLocalBounds().reduced(inset, 0), juce::Justification::centred, 1,
+                     kKeyNameMinScale);
+    g.setColour(controlEdge(c, c.surface)); // also the line between neighbouring keys
+    g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
     synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat(), button, radius);
 }
 

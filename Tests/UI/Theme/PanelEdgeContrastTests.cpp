@@ -349,9 +349,11 @@ inline int judge(juce::Component& asShipped, juce::Component& asMoved, Looks& lo
             continue;
         double best = 0.0;
         juce::Colour seen;
+        juce::String samples; // what was read, for a failure seen only on another platform's fonts
         for (int depth = 0; depth < kEdgeDepth; ++depth) {
             const auto p = side.outer + side.inward * depth;
             const auto x = a.getPixelAt(p.x, p.y), y = b.getPixelAt(p.x, p.y);
+            samples << " (" << p.x << "," << p.y << ") " << x.toDisplayString(true) << "/" << y.toDisplayString(true);
             if (std::abs(x.getRed() - y.getRed()) + std::abs(x.getGreen() - y.getGreen()) +
                     std::abs(x.getBlue() - y.getBlue()) <=
                 8)
@@ -368,7 +370,9 @@ inline int judge(juce::Component& asShipped, juce::Component& asMoved, Looks& lo
             continue; // no border edge on this side
         ++edges;
         EXPECT_GE(best, kEdgeFloor) << looks.theme.name << " " << state << " " << side.name << " edge "
-                                    << seen.toDisplayString(false) << ": " << describe(asShipped);
+                                    << seen.toDisplayString(false) << ": " << describe(asShipped) << " at "
+                                    << asShipped.getBounds().toString() << " on ground "
+                                    << all[2].toDisplayString(false) << ", shipped/moved pixels:" << samples;
     }
     return edges;
 }
@@ -467,6 +471,45 @@ TEST(ControlEdgeContrast, EverySharedButtonStyleHasAThreeToOneEdgeOffAndOnInEver
         ASSERT_EQ(a.size(), b.size());
         for (size_t i = 0; i < a.size(); ++i)
             EXPECT_GT(judgeStates(*a[i], *b[i], looks), 0) << theme.name << ": no edge on " << describe(*a[i]);
+    }
+}
+
+// The Scale Assist keys are narrow and their note names are drawn in the system font, which is wider on some platforms
+// than others. Sweeping the width makes the name meet the edge on any font: it must never change the edge's pixels.
+TEST(ControlEdgeContrast, APianoKeysNameNeverPaintsOverItsSideEdgesOrLosesItsSharp) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        for (int width = 9; width <= 24; ++width) {
+            for (const bool black : {false, true}) {
+                for (const bool on : {false, true}) {
+                    const auto key = [&](const juce::String& name) {
+                        juce::ToggleButton button(name);
+                        button.setBounds(0, 0, width, 18);
+                        button.setToggleState(on, juce::dontSendNotification);
+                        juce::Image img(juce::Image::ARGB, width, 18, true, juce::SoftwareImageType());
+                        juce::Graphics g(img);
+                        synth::theme::paintKeyToggle(g, button, theme, black, false, false);
+                        return img;
+                    };
+                    const auto blank = key({});
+                    for (const auto* name : {"C#", "G#", "C"}) {
+                        const auto named = key(name);
+                        for (const int x : {0, width - 1})
+                            for (int y = 6; y <= 11; ++y)
+                                EXPECT_EQ(named.getPixelAt(x, y).toString(), blank.getPixelAt(x, y).toString())
+                                    << theme.name << " " << name << " width " << width << " on " << on << " black "
+                                    << black << " pixel " << x << "," << y;
+                    }
+                    if (width >= 13) { // the narrowest key the panel lays out
+                        const auto sharp = key("C#"), natural = key("C");
+                        int differing = 0;
+                        for (int x = 0; x < width; ++x)
+                            for (int y = 0; y < 18; ++y)
+                                differing += sharp.getPixelAt(x, y) != natural.getPixelAt(x, y) ? 1 : 0;
+                        EXPECT_GT(differing, 0) << theme.name << ": C# reads as C at width " << width;
+                    }
+                }
+            }
+        }
     }
 }
 
