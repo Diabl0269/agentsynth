@@ -37,7 +37,7 @@ void TimelinePanelComponent::wireAudioClipEditor() {
     editor.onHorizontalViewChanged = [this] {
         if (audioEditor_->editor.isOpen())
             ruler_.setMappingOverride(&audioEditor_->editor.getViewState(), audioEditor_->editor.leftGutterWidth());
-        ruler_.repaint();
+        ruler_.viewChanged();
     };
     editor.onSplitAtPlayhead = [this] { splitAtPlayhead(); };
     editor.onShowMessage = [this](const juce::String& text) {

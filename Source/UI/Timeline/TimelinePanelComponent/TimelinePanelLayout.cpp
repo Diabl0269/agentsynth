@@ -204,7 +204,7 @@ void TimelinePanelComponent::setSnapEnabled(bool enabled) {
     viewState_.snapEnabled = enabled;
     persistSnapChoice();
     snapToggleButton_.setToggleState(enabled, juce::dontSendNotification);
-    ruler_.repaint();
+    ruler_.viewChanged();
     sectionStrip_->repaint();
     tempoLane_->viewChanged();
     repaint();
@@ -386,7 +386,7 @@ void TimelinePanelComponent::zoomHorizontalAroundX(double factor, double anchorX
     }
     viewState_.maxPixelsPerBeat = synth::ui::timelineMaxPixelsPerBeat(tempo, viewState_.xToBeat(anchorX));
     viewState_.zoomAroundX(factor, anchorX);
-    ruler_.repaint();
+    ruler_.viewChanged();
     sectionStrip_->repaint();
     tempoLane_->viewChanged();
     repaint();

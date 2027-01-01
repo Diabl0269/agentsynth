@@ -55,7 +55,7 @@ removes it, the segment menu (right-click a line, or the menu key) sets its curv
 - **One gesture is one undo step**, recorded at once (`MainComponent::recordTransportStep`, not the transport's
   debounced poll), so Cmd+Z undoes exactly that edit and the next one is its own step. Undo, the ruler's popover and a
   project load reach the lane through the panel's tempo-revision poll. The panel polls only while the timeline shows,
-  so its first poll can come after a load: that poll draws the lane and the flags' ramp slopes too, at once and without
+  so its first poll can come after a load: that poll draws the lane and the flags' dashed ramp stems too, at once and without
   motion.
 - **Meter changes are kept.** Removing a tempo point at a bar that also changes the time signature clears only its
   tempo. A point whose bar a time signature has made too short is drawn where it plays, just before the bar's end, and
@@ -68,7 +68,7 @@ removes it, the segment menu (right-click a line, or the menu key) sets its curv
   drawn state, so the undo after it glides from them; a point dropped between two ticks stays where it was dropped and
   keeps its selection; the last point keeps the curve it is drawn with (no segment
   follows it), so an undo that takes away a ramp added from the ruler is a removal the editor glides, not a re-shape
-  that lands at once. The ruler's flag for a ramp carries a slope glyph ([`transport.md`](transport.md)).
+  that lands at once. The ruler's flag for a ramp has a dashed stem ([`ruler.md`](ruler.md#the-flag-row)).
 
 ## Code
 

@@ -67,7 +67,7 @@ struct FineRulerLabel {
 };
 
 /** The labels of a ruler whose left edge is at `leftBeat`, headers first; empty when not zoomed past the default
- *  ceiling. `occupied` are the x spans the labels must stay out of (the tempo flags). No two labels overlap. In Both
+ *  ceiling. `occupied` are x spans the labels must stay out of. No two labels overlap. In Both
  *  the pinned position carries its clock time, `clockAmount` of it while that fades. */
 std::vector<FineRulerLabel> layoutFineRulerLabels(const synth::TempoMapData& map, TimeDisplayMode mode,
                                                   double pixelsPerBeat, double beatsPerBar, double leftBeat,

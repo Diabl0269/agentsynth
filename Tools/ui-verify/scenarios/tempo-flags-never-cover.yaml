@@ -1,0 +1,106 @@
+# Bug: tempo flags on the ruler covered each other and the bar numbers once the changes came close together.
+#
+# What a user does: starts a new project, shows the timeline in the main area, adds a tempo change on three neighbouring
+# bars (the second one gliding in), then zooms the ruler out. Every flag starts on its bar line under the numbers, the
+# crowded ones shorten and keep their stems, hovering one tells the whole story, and a click on it opens its editor. The
+# last steps show the flags in each theme.
+record: true
+motion: true
+save_project: tempo flags never cover
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - click: {id: timelineRuler, x: 386, y: 23}
+  - wait: {}
+  - key: {keys: cmd+k}
+  - wait: {}
+  - type: {text: tempo / time}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: "92.24", target: "Tempo from this bar, in beats per minute"}
+  - key: {keys: return, target: "Tempo from this bar, in beats per minute"}
+  - wait: {settleMs: 800}
+  - click: {id: timelineRuler, x: 482, y: 23}
+  - wait: {}
+  - key: {keys: cmd+k}
+  - wait: {}
+  - type: {text: tempo / time}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: "200", target: "Tempo from this bar, in beats per minute"}
+  - click: {id: "Ramp into this tempo"}
+  - key: {keys: return, target: "Tempo from this bar, in beats per minute"}
+  - wait: {settleMs: 800}
+  - click: {id: timelineRuler, x: 578, y: 23}
+  - wait: {}
+  - key: {keys: cmd+k}
+  - wait: {}
+  - type: {text: tempo / time}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: "140", target: "Tempo from this bar, in beats per minute"}
+  - type: {text: "7/8", target: "Time signature from this bar, as N/D"}
+  - key: {keys: return, target: "Time signature from this bar, as N/D"}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 1-three-flags}
+  - mark: {check: 1, name: flags-on-their-beats}
+  # A song marker on the last change's beat stands just after its flag.
+  - click: {id: timelineAddTrackButton}
+  - wait: {settleMs: 500}
+  - type: {text: marker}
+  - key: {keys: return, instant: "a new song marker's flag is drawn at once"}
+  - wait: {settleMs: 800}
+  # The playhead and the pointer away from the shared beat.
+  - click: {id: timelineRuler, x: 6, y: 23}
+  - hover: {id: "card:Audio Output"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 2-marker-on-the-same-beat}
+  - mark: {check: 2, name: marker-after-the-flag}
+  - glide: {name: zoom-shortens, frames: 16, do: {wheel: {id: timelineRuler, x: 2, y: 9, dy: -0.25, mods: cmd, count: 2, everyMs: 40}}}
+  - holdModifiers: {mods: []}
+  - wait: {settleMs: 900}
+  - screenshot: {name: 3-shortened}
+  - mark: {check: 3, name: crowded-flags-shorten}
+  - hover: {id: timelineRuler, x: 157, y: 28}
+  - wait: {settleMs: 1500}
+  - expect: {id: timelineRuler, contains: {tooltip: "92.24 bpm"}}
+  - screenshot: {name: 4-hover-full-story}
+  - mark: {check: 4, name: hover-full-story}
+  - hover: {id: timelineRuler, x: 190, y: 28}
+  - wait: {settleMs: 1500}
+  - expect: {id: timelineRuler, contains: {tooltip: "glides here from 92.24"}}
+  - screenshot: {name: 5-hover-glide}
+  - mark: {check: 4, name: hover-glide}
+  - click: {id: timelineRuler, x: 157, y: 28}
+  - wait: {settleMs: 700}
+  - expect: {id: "Tempo and time signature change", exists: true}
+  - screenshot: {name: 6-click-opens-editor}
+  - mark: {check: 5, name: click-opens-the-editor}
+  - key: {keys: escape, target: "Tempo from this bar, in beats per minute", instant: "the ruler hover tint returns as the popover closes"}
+  - hover: {id: "card:Audio Output"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: 7-obsidian}
+  - mark: {check: 6, name: obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 700}
+  - screenshot: {name: 8-neon}
+  - mark: {check: 6, name: neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 700}
+  - screenshot: {name: 9-warm}
+  - mark: {check: 6, name: warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 700}
+  - screenshot: {name: 10-daylight}
+  - mark: {check: 6, name: daylight}
+  - look: {theme: obsidian}
+  - wheel: {id: timelineRuler, x: 2, y: 9, dy: -0.25, mods: cmd, count: 8, everyMs: 40, instant: "wheel zoom follows the wheel"}
+  - holdModifiers: {mods: []}
+  - hover: {id: window, x: 300, y: 500}
+  - wait: {settleMs: 900}
+  - screenshot: {name: 11-zoomed-far-out}
+  - mark: {check: 3, name: stems-only}

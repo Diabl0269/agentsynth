@@ -98,7 +98,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     tempoLane_->onViewScrolled = [this] {
         if (follow_.enabled)
             setFollowPlayheadEnabled(false);
-        ruler_.repaint();
+        ruler_.viewChanged();
         repaint();
     };
     tempoLane_->onMessage = [this](const juce::String& message) {
@@ -123,7 +123,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     sectionStrip_->onViewScrolledByDrag = [this] {
         if (follow_.enabled)
             setFollowPlayheadEnabled(false);
-        ruler_.repaint();
+        ruler_.viewChanged();
         repaint();
     };
     // The same for a marker, loop or scrub drag held at the ruler's edge.
@@ -248,7 +248,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     // learn its beats moved (it isn't a drag participant), so this is the one pair-of-repaints
     // seam every other viewState_ scroll/zoom writer in this class already uses.
     clipLaneArea_.onViewScrolledByDrag = [this] {
-        ruler_.repaint();
+        ruler_.viewChanged();
         sectionStrip_->repaint();
         tempoLane_->viewChanged();
         repaint();
@@ -273,7 +273,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     pianoRoll_.onHorizontalViewChanged = [this] {
         if (pianoRoll_.isOpen())
             ruler_.setMappingOverride(&pianoRoll_.getRollViewState(), pianoRoll_.leftGutterWidth());
-        ruler_.repaint();
+        ruler_.viewChanged();
     };
     wirePianoRollLoopRequest();
     // The roll's J key also says what it did, like the panel's own J.
@@ -287,7 +287,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     pianoRoll_.onSnapToggled = [this] {
         persistSnapChoice();
         snapToggleButton_.setToggleState(viewState_.snapEnabled, juce::dontSendNotification);
-        ruler_.repaint();
+        ruler_.viewChanged();
         sectionStrip_->repaint();
         tempoLane_->viewChanged();
         repaint();

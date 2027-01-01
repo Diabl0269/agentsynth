@@ -55,7 +55,7 @@ it and tells the ruler back. **The unit never changes with the zoom:**
 - **A change of mode cross-fades** labels and lines over 160 ms (90 ms with Reduce Motion): `UnitMix` holds how much of
   the bar numbers and of the times beside them shows, and the panel fades the lanes' lines by the same amounts. What two
   modes share does not dim, and a second change on the way starts from where the first got to.
-- In Time a tempo flag stands after its bar's time.
+- A tempo flag stands below the times, in the flag row ([The flag row](#the-flag-row)), so each time stays on its line.
 - A clip editor open in the lanes borrows this ruler, so it reads in the same mode.
 
 ### Labels finer than a beat
@@ -69,7 +69,7 @@ rulers, which count bars, beats and finer divisions rather than repeating a time
   carries the unit (`"1.4 · ticks"`) until it takes over the left edge. A number the pinned label
   would sit on is not drawn.
 - An offset fades out as it scrolls up to the pinned label, and is left out where it would touch a line's number, a
-  tempo flag or the label before it. The pinned label moves past a flag at the left edge.
+  label before it. Tempo flags sit in the row below and never hide a label.
 - Offsets count from the line that is drawn, so after a bar of 7/8 they start at its half beat.
 - The labels fade in over the first 64 px per beat past the ceiling, so zooming out does not pop them. In Time the times
   on the lines fade into the times on the ticks over the same stretch.
@@ -191,6 +191,22 @@ screen.
 markers with no new code, and untrusted marker data is gated by `synth::validateTimeline` — see
 [`ai/timeline-safety.md`](../ai/timeline-safety.md). The reserved-`"timeline"` refusal on the
 untrusted PATCH path is untouched.
+
+## The flag row
+
+Song markers and tempo flags share the ruler's bottom row, and `placeFlags()` (`TimelineRulerFlags.h`) is the one rule
+for where each goes; `TimelineRulerComponent::layoutFlagRow()` is what paint, hit testing and the tooltip read.
+
+- A flag starts on its beat: a 2 px stem at the beat, the body flush to it. The stem never moves for another flag.
+- A marker sharing a beat with a tempo flag stands just after it.
+- No two flags intersect, and none reaches the numbers' row or a punch tab. A flag with little room drops its glyph,
+  then cuts its text with "…", then keeps only its stem and a narrow tab. Zoom or an edit eases a flag to its new room
+  (`KeyedTween` on the body's offset and width; the beat itself is never eased), and no frame of the way overlaps.
+- A tempo flag is a pennant, square on the stem side and rounded on the other: a wash of the violet hue (stronger under
+  the pointer), the metronome button's quarter-note glyph when there is room, and the number only, with the time signature when the change has
+  one (`"140 7/8"`). Its stem is dashed when the tempo glides there and solid when it jumps.
+- Hovering a tempo flag shows the whole story in the tooltip (`"200 bpm · glides here from 92.24"`); hovering a
+  shortened marker shows its full name.
 
 ## The marker band
 

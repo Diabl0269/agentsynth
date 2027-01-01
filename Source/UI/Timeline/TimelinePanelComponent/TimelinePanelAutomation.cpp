@@ -41,7 +41,7 @@ void TimelinePanelComponent::initAutomationLanes() {
     automationLanes_.onViewScrolledByDrag = [this] {
         if (follow_.enabled)
             setFollowPlayheadEnabled(false);
-        ruler_.repaint();
+        ruler_.viewChanged();
         sectionStrip_->repaint();
         tempoLane_->viewChanged();
         repaint();
