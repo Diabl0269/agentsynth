@@ -23,6 +23,9 @@ public:
      *  inside one, or the first look since one that no drag followed. `seen` is the surface's own memory of how far it
      *  has looked; started at kNeverLooked, its first look only catches up. */
     static bool takeSince(int& seen) noexcept;
+    /** The drag half of takeSince(), for a surface that eases every other colour change (a switch of the shape it
+     *  shows) and so has to know when one was dragged and must land at once. */
+    static bool draggedSince(int& seen) noexcept;
     static constexpr int kNeverLooked = -1;
 
 private:

@@ -2,10 +2,14 @@
 // (MorphHostRigs.h): a selected dot shows and edits its own shape wherever the ring stands; the ring selected shows the
 // blend, read only.
 #include "../../Layout/FadeVisibilityTestGuard.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Lfo/LfoShapeBlender.h"
 #include "MorphHostRigs.h"
+#include "UI/Graph/ModuleComponent/MorphShapesCard/ShapeNameLine.h"
 #include "UI/Layout/IconButton.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorGeometry.h"
 #include "UI/ModuleViews/MorphMap/MorphMapPalette.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -240,6 +244,8 @@ TEST_F(ModuleComponentTest, EveryEditOfTheBlendIsRefusedWithTheHint) {
         curve.mouseDrag(curveLeftDrag(curve, centre + juce::Point<float>(20.0f, 20.0f), centre));
         curve.mouseUp(curveLeftDrag(curve, centre + juce::Point<float>(20.0f, 20.0f), centre));
         refused("a drag");
+        synth::ui::test::sendDoubleClick(curve, centre);
+        refused("a double-click");
         // Used up here: a Delete that went on would remove the module.
         EXPECT_TRUE(curve.keyPressed(key(juce::KeyPress::deleteKey)));
         refused("Delete");
@@ -335,6 +341,40 @@ TEST_F(ModuleComponentTest, TheCurveWearsTheShownShapesColour) {
             EXPECT_EQ(host.curve().getDrawnCurveColour(),
                       morphShapeColour(colors, morphColourSlot(shape.colourIndex, dot), shape.colour));
         }
+    });
+}
+
+// The curve and the card's name line show the dot's colour too.
+TEST_F(ModuleComponentTest, APickedDotColourEasesOnTheCurveAndADraggedOneLandsAtOnce) {
+    forEveryHost([](MorphHost& host) {
+        host.clickDot(0);
+        auto& curve = host.curve();
+        curve.forceShownGlideForTest(true);
+        curve.stepShownGlideForTest(1000.0);
+        RestoredColourGlide::setAnimateOffScreenForTest(true);
+        auto* nameLine = host.window == nullptr ? &host.morph().getNameLine() : nullptr;
+        const auto set = [&host](ColourPick::Kind kind, juce::Colour colour) {
+            const ColourPick scope(kind);
+            host.map().onPreviewDotColour(0, colour);
+            host.tick();
+        };
+        const auto before = curve.getDrawnCurveColour();
+
+        set(ColourPick::Kind::Pick, juce::Colour(0xff0000ff));
+        EXPECT_EQ(curve.getDrawnCurveColour(), before) << "the first frame is still the old colour";
+        curve.stepShownGlideForTest(40.0);
+        EXPECT_NE(curve.getDrawnCurveColour(), before);
+        EXPECT_NE(curve.getDrawnCurveColour(), juce::Colour(0xff0000ff));
+        if (nameLine != nullptr) {
+            nameLine->stepColourGlideForTest(40.0);
+            EXPECT_NE(nameLine->getDrawnColourForTest(), juce::Colour(0xff0000ff));
+        }
+
+        set(ColourPick::Kind::Drag, juce::Colour(0xff00ff00));
+        EXPECT_EQ(curve.getDrawnCurveColour(), juce::Colour(0xff00ff00));
+        if (nameLine != nullptr)
+            EXPECT_EQ(nameLine->getDrawnColourForTest(), juce::Colour(0xff00ff00));
+        RestoredColourGlide::setAnimateOffScreenForTest(false);
     });
 }
 

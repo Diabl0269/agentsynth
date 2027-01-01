@@ -35,4 +35,11 @@ bool ColourPick::takeSince(int& seen) noexcept {
     return isPicking() || (unseen && s.last == Kind::Pick);
 }
 
+bool ColourPick::draggedSince(int& seen) noexcept {
+    const auto& s = state();
+    const bool unseen = seen != kNeverLooked && s.serial != seen;
+    seen = s.serial;
+    return s.current == Kind::Drag || (unseen && s.last == Kind::Drag);
+}
+
 } // namespace synth::ui
