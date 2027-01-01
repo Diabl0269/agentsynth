@@ -296,6 +296,7 @@ TimelineTransportBar::TimelineTransportBar()
                                    : isRecordingWaiting()          ? "waiting"
                                                                    : "recording");
         into.setProperty("punch", punchButton_.getToggleState());
+        into.setProperty("playing", playStopButton_.getToggleState());
     });
     addChildComponent(*stateProbe_);
 }

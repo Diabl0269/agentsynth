@@ -26,7 +26,15 @@ steps:
   - click: {id: timelineTransportReturnToStart}
   - wait: {settleMs: 400}
   - screenshot: {name: punch-on}
+  # The glide's frames can take longer than the two bars before In, so it gets a pass of its own, with nothing played.
   - glide: {name: record-waits, frames: 20, do: {click: {id: timelineTransportPlayStop}}}
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineTransportState, playing: false, record: "off", within_ms: 1500}
+  - expect: {id: timelineClipPitches, clipPitches: ""}
+  - click: {id: timelineTransportReturnToStart}
+  - wait: {settleMs: 400}
+  - click: {id: timelineTransportPlayStop}
   - expect: {id: timelineTransportState, record: waiting, within_ms: 1500}
   - expect: {id: statusBar, record: waiting, within_ms: 1500}
   - expect: {id: statusBar, contains: {message: "recording starts at bar 3"}, within_ms: 1500}
@@ -47,7 +55,7 @@ steps:
   - midiInject: {source: test-keys, bytes: [0x80, 72, 0]}
   - expect: {id: timelineClipPitches, contains: {clipPitches: ":60"}, within_ms: 2000}
   - expect: {id: timelineClipPitches, contains: {clipLengths: ":4"}, within_ms: 2000}
-  - expect: {id: timelineTransportPlayStop, toggled: true}
+  - expect: {id: timelineTransportState, playing: true}
   - mark: {check: 1, name: punched-by-playing}
   - click: {id: timelineTransportPlayStop}
   - wait: {settleMs: 400}
@@ -61,9 +69,20 @@ steps:
   - click: {id: timelineTransportReturnToStart}
   - wait: {settleMs: 400}
   - click: {id: timelineTransportPlayStop}
-  - wait: {settleMs: 1000}
+  - wait: {settleMs: 4600} # past bar 3
   - expect: {id: timelineTransportState, record: "off"}
   - expect: {id: statusBar, record: "off"}
   - click: {id: timelineTransportPlayStop}
   - wait: {settleMs: 300}
   - mark: {check: 2, name: punch-off-records-nothing}
+  # The same waiting outline on the light theme.
+  - click: {id: timelineTransportPunch}
+  - click: {id: Light Mode}
+  - wait: {settleMs: 800}
+  - click: {id: timelineTransportReturnToStart}
+  - wait: {settleMs: 400}
+  - click: {id: timelineTransportPlayStop}
+  - expect: {id: timelineTransportState, record: waiting, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - screenshot: {name: waiting-light}
+  - click: {id: timelineTransportPlayStop}
