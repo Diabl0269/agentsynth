@@ -121,6 +121,11 @@ struct Rig {
                 return true;
         return false;
     }
+    // The VCA's Level with `source`'s present sample added, as a direct cable does.
+    float directLevel(NodeID source) {
+        const float sum = param(vcaId, "gain").getValue() + module(source).getVisualBuffer()->latest();
+        return juce::jlimit(0.0f, 1.0f, sum);
+    }
     synth::ui::ModReadoutTrigger* button(NodeID id) {
         for (auto* c : editor->getModuleComponents())
             if (c != nullptr && c->getNodeId() == id)
@@ -312,8 +317,26 @@ TEST(ModReadoutTests, ADirectCableIsListedAndReadsTheSameValues) {
         if (row.card == rig.filterId)
             EXPECT_EQ(row.value, cutoff.getText(cutoff.convertTo0to1(filter.getCurrentCutoff()), 64));
         else
-            EXPECT_EQ(row.value, rig.expectedLevel());
+            EXPECT_FLOAT_EQ(row.position, rig.directLevel(rig.lfoId));
     }
+}
+
+// The LFO's negative half takes the knob below its own setting: the reading keeps the sign.
+TEST(ModReadoutTests, ADirectCableInItsNegativeHalfReadsBelowTheKnob) {
+    Rig rig;
+    auto& level = rig.param(rig.vcaId, "gain");
+    level.setValueNotifyingHost(0.5f);
+    rig.engine.getGraph().addConnection({{rig.lfoId, 0}, {rig.vcaId, rig.channel(rig.vcaId, "gain")}});
+    rig.refresh();
+    auto* buffer = rig.module(rig.lfoId).getVisualBuffer();
+    for (int i = 0; i < 400 && !(buffer->latest() < -0.2f); ++i)
+        rig.process(1);
+    ASSERT_LT(buffer->latest(), -0.2f);
+
+    const auto rows = rig.rows(rig.lfoId);
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_LT(rows[0].position, level.getValue());
+    EXPECT_FLOAT_EQ(rows[0].position, rig.directLevel(rig.lfoId));
 }
 
 // A poly ADSR on the VCA's per-voice CV fan drives no knob; its cable to a shared knob is listed.
@@ -362,13 +385,9 @@ TEST(ModReadoutTests, ACableIntoAMacroNamesTheKnobBehindThePort) {
         ASSERT_EQ(rows.size(), 1u) << "direct " << (int)direct;
         EXPECT_EQ(rows[0].card, rig.vcaId) << "direct " << (int)direct;
         EXPECT_EQ(rows[0].otherCables, 0) << "direct " << (int)direct;
-        auto& level = rig.param(rig.vcaId, "gain");
-        EXPECT_GT(rows[0].position, level.getValue() - 1.0e-6f);
         if (direct) {
-            auto& lfo = rig.module(rig.lfoId);
-            const float signal = lfo.getVisualBuffer()->peakAbs();
-            EXPECT_GT(signal, 0.0f);
-            EXPECT_FLOAT_EQ(rows[0].position, juce::jlimit(0.0f, 1.0f, level.getValue() + signal));
+            EXPECT_NE(rig.module(rig.lfoId).getVisualBuffer()->latest(), 0.0f);
+            EXPECT_FLOAT_EQ(rows[0].position, rig.directLevel(rig.lfoId));
         }
     }
 }
@@ -399,10 +418,12 @@ TEST(ModReadoutTests, TheButtonsOwnTooltipStepsAsideWhileItsPanelIsOpen) {
     ASSERT_TRUE(tip.isNotEmpty());
 
     // A tip already up when the panel opens goes with it.
-    juce::Component window;
+    juce::Component window, content;
     window.setSize(400, 400);
-    window.addAndMakeVisible(*rig.editor);
-    synth::ui::AppTooltipWindow tips(&window);
+    content.setSize(400, 400);
+    window.addAndMakeVisible(content);
+    content.addAndMakeVisible(*rig.editor);
+    synth::ui::AppTooltipWindow tips(&content); // not the top level: the main component owns its window's tip
     tips.setAppInFrontForTest(true);
     tips.displayTip({10, 10}, tip);
     ASSERT_TRUE(tips.isVisible());
@@ -414,7 +435,7 @@ TEST(ModReadoutTests, TheButtonsOwnTooltipStepsAsideWhileItsPanelIsOpen) {
 
     button->toggle(false);
     EXPECT_EQ(button->getTooltip(), tip);
-    window.removeChildComponent(rig.editor.get());
+    content.removeChildComponent(rig.editor.get());
 }
 
 // The estimate that places cards must equal the height the card gets: the Shape row button takes no height.

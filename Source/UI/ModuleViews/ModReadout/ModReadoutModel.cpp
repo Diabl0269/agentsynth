@@ -87,10 +87,13 @@ std::vector<Cable> liveCables(GraphEditor& editor) {
         if (auto* source = moduleAt(editor, cable.source); source != nullptr) {
             if (source->isBypassed())
                 cable.off = true;
-            // A port keeps no reading of its own: ask the module behind it.
-            if (throughPort) {
+            // A direct cable adds the source's sample as it is now, sign and all (the ring's reading is an unsigned
+            // peak, and a Macro port keeps none).
+            if (!chain) {
                 if (const auto* buffer = source->getVisualBuffer())
-                    cable.signal = buffer->peakAbs();
+                    cable.signal = buffer->latest();
+            }
+            if (throughPort) {
                 auto* macros = dynamic_cast<MacroControlModule*>(source);
                 cable.bipolar =
                     macros != nullptr ? macros->isModSourceBipolarAt(from.channel) : source->isModSourceBipolar();

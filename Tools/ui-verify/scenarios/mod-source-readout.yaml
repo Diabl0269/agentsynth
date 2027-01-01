@@ -14,9 +14,13 @@ steps:
   - wait: {settleMs: 800}
   - screenshot: {id: window, name: rest}
   - mark: {check: 1, name: card-shows-no-value}
+  # The button's own tip is up under a resting pointer; opening the panel takes it down.
+  - hover: {id: "card:LFO 1 > modReadoutShapeRowButton"}
+  - expect: {id: tooltipWindow, contains: {tipText: "Each knob it moves"}, within_ms: 3000}
   - glide: {name: open, frames: 14, do: {click: {id: "card:LFO 1 > modReadoutShapeRowButton"}}}
   - expect: {id: modReadoutPanel, contains: {rows: "Filter Cutoff="}, within_ms: 2000}
   - expect: {id: modReadoutPanel, contains: {rows: "Hz"}}
+  - expect: {id: tooltipWindow, tipText: ""}
   - remember: {id: modReadoutPanel, field: rows, as: first}
   - expect: {id: modReadoutPanel, rows: {differsFrom: first}, within_ms: 4000}
   - wait: {settleMs: 600}

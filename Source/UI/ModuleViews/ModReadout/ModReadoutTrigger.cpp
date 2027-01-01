@@ -18,10 +18,11 @@ const char* const kNoKnobTip = "No knob to show: these cables drive no knob";
 
 // A tip already up goes at once: juce would otherwise leave it until the pointer next moves.
 void hideShownTip(juce::Component& button) {
-    auto* top = button.getTopLevelComponent();
-    for (int i = 0; i < top->getNumChildComponents(); ++i)
-        if (auto* tips = dynamic_cast<AppTooltipWindow*>(top->getChildComponent(i)))
-            tips->hideTip();
+    // Each window's tip is a child of the component that owns it (the main component, a detached panel, a dialog).
+    for (auto* parent = button.getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
+        for (auto* child : parent->getChildren())
+            if (auto* tips = dynamic_cast<AppTooltipWindow*>(child))
+                tips->hideTip();
 }
 
 // One panel at a time: opening another closes this one (a press outside the panel does too).
