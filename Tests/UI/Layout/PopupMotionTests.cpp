@@ -420,8 +420,9 @@ TEST(PopupMotionDismiss, StartsAFadeAndClosesOnlyWhenItEnds) {
 
     PopupMotion::dismiss(window, [&] { closes += 100; }); // a second dismiss is ignored
     ASSERT_TRUE(pumpUntil([&] { return closes > 0; }));
+    // The fade state is cleared one message turn after the close ran, and a pump slice can end between the two.
+    EXPECT_TRUE(pumpUntil([&] { return !PopupMotion::isDismissing(window); }));
     EXPECT_EQ(closes, 1);
-    EXPECT_FALSE(PopupMotion::isDismissing(window));
 }
 
 TEST(PopupMotionDismiss, ReduceMotionStillFadesBriefly) {
