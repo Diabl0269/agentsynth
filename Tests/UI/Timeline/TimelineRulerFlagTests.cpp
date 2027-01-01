@@ -228,9 +228,13 @@ TEST(TimelineRulerFlagTest, ASongMarkersFlagFadesInAndOutThroughPaintedSteps) {
     rig.ruler.stepMarkerFadesForTest(0.0); // forced to animate before the edit
     const juce::Point<int> inside((int)rig.view.beatToX(48.0) + 4, 23);
     const auto painted = [&] {
-        juce::Image image(juce::Image::ARGB, rig.ruler.getWidth(), rig.ruler.getHeight(), true);
-        juce::Graphics g(image);
-        rig.ruler.paintEntireComponent(g, true);
+        // A software image, read after the Graphics is gone: a native Windows image shows nothing before that.
+        juce::Image image(juce::Image::ARGB, rig.ruler.getWidth(), rig.ruler.getHeight(), true,
+                          juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            rig.ruler.paintEntireComponent(g, true);
+        }
         return image.getPixelAt(inside.x, inside.y);
     };
     const auto bare = painted().getRed();
