@@ -411,9 +411,9 @@ void ShapeListEditor::showMenuNow(juce::PopupMenu& menu, juce::Rectangle<int> sc
 }
 
 void ShapeListEditor::refreshCurveTooltip() {
-    curve_.setTooltip(withPointZoomKeys("Shape curve: double-click adds, " + moveChordLabel() + " move a point (" +
-                                            fineChordLabel() + ": finely)",
-                                        snapKey_.getShortcuts()));
+    curve_.setTooltip(withPointZoomKey("Shape curve: double-click adds, " + fineChordLabel() + " move finely",
+                                       snapKey_.getShortcuts()));
+    zoomBar_.refreshTooltip(snapKey_.getShortcuts());
 }
 
 void ShapeListEditor::refreshSnapTooltips() {

@@ -153,6 +153,7 @@ public:
     /** Resolves the curve's keys, and every tooltip that names one, through `manager`. Must outlive this window. */
     void setShortcutManager(const ShortcutManager* manager) {
         curve->setShortcutManager(manager);
+        zoomBar->refreshTooltip(manager);
         hint->followShortcuts();
     }
 

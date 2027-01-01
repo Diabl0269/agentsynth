@@ -6,6 +6,8 @@
 #include "UI/Layout/FadeVisibility.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
+class ShortcutManager;
+
 namespace synth::ui {
 
 class PointZoomView;
@@ -23,6 +25,9 @@ public:
     void attachTo(PointZoomView& view);
     /** Lays the bar under `plot` (both in the parent's coordinates), in the gap below it. */
     void placeUnder(juce::Rectangle<int> plot);
+
+    /** Names the bound zoom-out and show-all keys in the bar's tip; call again after a rebind. */
+    void refreshTooltip(const ShortcutManager* shortcuts);
 
     bool isShown() const { return fade_.isShown(); }
     juce::ScrollBar& getBar() noexcept { return bar_; }

@@ -52,15 +52,21 @@ std::optional<PointZoomKey> pointZoomKeyFor(const ShortcutManager* shortcuts, co
     return std::nullopt;
 }
 
-juce::String withPointZoomKeys(const juce::String& text, const ShortcutManager* shortcuts) {
-    const auto name = [shortcuts](const ZoomKey& key) { return shortcutHintFor(shortcuts, key.id, key.fallback); };
-    juce::String out = text;
-    const auto in = name(zoomKeys()[0]), less = name(zoomKeys()[1]), all = name(zoomKeys()[2]);
-    if (in.isNotEmpty() && less.isNotEmpty())
-        out << "; " << in << " and " << less << " zoom";
-    if (all.isNotEmpty())
-        out << (in.isNotEmpty() && less.isNotEmpty() ? ", " : "; ") << all << " shows all";
-    return out;
+namespace {
+juce::String withKey(const juce::String& text, const char* joint, const ZoomKey& key, const ShortcutManager* shortcuts,
+                     const char* does) {
+    const auto name = shortcutHintFor(shortcuts, key.id, key.fallback);
+    return name.isEmpty() ? text : text + joint + name + does;
+}
+} // namespace
+
+juce::String withPointZoomKey(const juce::String& text, const ShortcutManager* shortcuts) {
+    return withKey(text, "; ", zoomKeys()[0], shortcuts, " zooms");
+}
+
+juce::String pointZoomBarTooltip(const ShortcutManager* shortcuts) {
+    return withKey(withKey("The part on screen", "; ", zoomKeys()[1], shortcuts, " zooms out"), "; ", zoomKeys()[2],
+                   shortcuts, " shows all");
 }
 
 PointZoomView::PointZoomView(juce::Component& owner, std::function<Axis()> axis,

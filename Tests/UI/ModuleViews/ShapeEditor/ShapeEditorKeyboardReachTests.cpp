@@ -519,6 +519,9 @@ TEST(ShapeWindowZoom, AnotherShapeShowsWholeAndZoomingIsNoEdit) {
 TEST(ShapeWindowZoom, TheCurveTooltipsNameTheKeys) {
     ZoomWindow window;
     const auto tip = window.editor.getCurveEditor().getTooltip();
-    EXPECT_TRUE(tip.contains("zoom")) << tip;
-    EXPECT_TRUE(tip.contains("shows all")) << tip;
+    EXPECT_TRUE(tip.contains("zooms")) << tip;
+    EXPECT_LE(tip.length(), 90) << tip; // the theme sweep's cap, checked here without a display too
+    const auto bar = dynamic_cast<juce::SettableTooltipClient&>(window.editor.getZoomBar().getBar()).getTooltip();
+    EXPECT_TRUE(bar.contains("zooms out") && bar.contains("shows all")) << bar;
+    EXPECT_LE(bar.length(), 90) << bar;
 }

@@ -8,7 +8,7 @@ PointZoomBar::PointZoomBar() {
     setComponentID("pointZoomBar");
     setInterceptsMouseClicks(false, true); // the gap it stands in is the window's while the bar is hidden
     bar_.setTitle("Zoomed part of the curve");
-    bar_.setTooltip("The part on screen: drag to move along the curve");
+    refreshTooltip(nullptr);
     bar_.setAutoHide(false); // shown and hidden here, with the app's fade
     bar_.setRangeLimits(0.0, 1.0, juce::dontSendNotification);
     bar_.setWantsKeyboardFocus(false);
@@ -32,6 +32,8 @@ void PointZoomBar::attachTo(PointZoomView& view) {
 void PointZoomBar::placeUnder(juce::Rectangle<int> plot) {
     setBounds(plot.withY(plot.getBottom() + 1).withHeight(kHeight));
 }
+
+void PointZoomBar::refreshTooltip(const ShortcutManager* shortcuts) { bar_.setTooltip(pointZoomBarTooltip(shortcuts)); }
 
 // At fit the bar keeps its last place while it fades out.
 void PointZoomBar::sync() {

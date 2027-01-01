@@ -26,8 +26,11 @@ bool isPointZoomScrollInverted();
 enum class PointZoomKey { in, out, fit };
 /** Which one `key` is in `shortcuts`; with no table the defaults stand. */
 std::optional<PointZoomKey> pointZoomKeyFor(const ShortcutManager* shortcuts, const juce::KeyPress& key);
-/** `text` and the bound keys: "..., Cmd+= and Cmd+- zoom, Cmd+Shift+0 fits". */
-juce::String withPointZoomKeys(const juce::String& text, const ShortcutManager* shortcuts);
+/** An editor's tip with the key that zooms in: "...; Cmd+= zooms". A tip is capped at 90 characters, so the other two
+ * keys are on the scroll bar, which shows up once the view is zoomed. */
+juce::String withPointZoomKey(const juce::String& text, const ShortcutManager* shortcuts);
+/** The scroll bar's tip: what it shows, and the keys that zoom out and show all. */
+juce::String pointZoomBarTooltip(const ShortcutManager* shortcuts);
 
 class PointZoomView {
 public:

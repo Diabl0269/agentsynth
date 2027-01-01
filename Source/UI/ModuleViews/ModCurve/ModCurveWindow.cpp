@@ -167,9 +167,9 @@ void ModCurveWindowContent::useCurve(const synth::ModCurve& curve) {
 ModCurveWindowContent::~ModCurveWindowContent() = default;
 
 void ModCurveWindowContent::refreshSnapTooltip() {
-    view_.editor().setTooltip(withPointZoomKeys("Curve editor: double-click adds, " + moveChordLabel() +
-                                                    " move a point (" + fineChordLabel() + ": finely)",
-                                                snapKey_.getShortcuts()));
+    view_.editor().setTooltip(withPointZoomKey("Curve editor: double-click adds, " + fineChordLabel() + " move finely",
+                                               snapKey_.getShortcuts()));
+    zoomBar_.refreshTooltip(snapKey_.getShortcuts());
     snapButton_.setTooltip(
         snapKey_.tooltip(SnapToggleButton::tooltipLead() + ": points land on the grid lines (Shift places freely)"));
     snapModeButton_.setTooltipDecorator([this](const juce::String& text) { return snapKey_.tooltip(text); });

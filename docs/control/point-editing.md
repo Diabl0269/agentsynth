@@ -63,7 +63,8 @@ editor and not the other fails there.
 **Every point editor's tooltip shows the fine move**, built by `fineChordLabel()` in `PointEditorKeys.h` (the Mac's
 modifier glyphs, words elsewhere; `moveChordLabel()` beside it spells Alt+arrows the same way). The chord is fixed, so
 the label is too. A tip that a host sets over a curve editor's own (the shape window, the Filter card's curve) includes
-it as well (while a Draw pen is on, the tip describes the pen instead). `PointEditorTooltipTests.cpp` walks the rows of the behaviour matrix below and fails one whose tooltip
+it as well (while a Draw pen is on, the tip describes the pen instead). In a window that zooms the curve's tip also names
+the zoom-in key, and the scroll bar's tip the zoom-out and show-all keys: one tip may not pass 90 characters. `PointEditorTooltipTests.cpp` walks the rows of the behaviour matrix below and fails one whose tooltip
 lacks it; the morph map, which has no fine move, is exempt.
 
 ## The shared model
