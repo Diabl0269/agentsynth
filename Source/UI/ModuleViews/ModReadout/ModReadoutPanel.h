@@ -7,12 +7,13 @@
 #include "ModReadoutModel.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/FadeAmount.h"
-#include "UI/Layout/MotionFramePump.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 
 namespace synth::ui {
+
+class MotionFramePump;
 
 class ModReadoutPanel final
     : public juce::Component
@@ -33,8 +34,7 @@ public:
     /** The rows as they are now, for the frames drawn while the values move. */
     std::function<std::vector<ModReadoutRow>()> read;
     /** Draws on display-rate frames until the values rest; the canvas tick calls it when they change. */
-    void follow() { pump_.start(); }
-    synth::ui::MotionFramePump& pump() noexcept { return pump_; }
+    void follow();
     const std::vector<ModReadoutRow>& rows() const noexcept { return rows_; }
     juce::Button& rowButton(int index);
     void focusFirstRow();
@@ -55,7 +55,7 @@ private:
     std::vector<ModReadoutRow> rows_;
     std::vector<std::unique_ptr<Row>> buttons_;
     FadeAmount rowsFade_{*this};
-    MotionFramePump pump_{*this};
+    std::unique_ptr<MotionFramePump> pump_;
 };
 
 } // namespace synth::ui

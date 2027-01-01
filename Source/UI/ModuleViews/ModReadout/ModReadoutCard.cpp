@@ -9,8 +9,10 @@ ModReadoutCard::ModReadoutCard(juce::Component& card, GraphEditor& editor, juce:
     : curve_(curve)
     , card_(card)
     , tool_(makeButton(card, editor, source)) {
-    if (hasToolbar)
+    if (hasToolbar) {
         row_ = makeButton(card, editor, source);
+        row_->setComponentID("modReadoutShapeRowButton"); // its sibling keeps "modReadoutButton"
+    }
     // Esc on the curve or the card closes the panel opened from them, without the keys ever having left.
     card_.addKeyListener(this);
     if (curve_ != nullptr)

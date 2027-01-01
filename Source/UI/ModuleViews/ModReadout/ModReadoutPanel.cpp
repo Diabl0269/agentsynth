@@ -1,6 +1,7 @@
 #include "ModReadoutPanel.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -104,7 +105,8 @@ ModReadoutPanel::ModReadoutPanel(const juce::String& sourceTitle)
             button->setAlpha(rowsFade_.value());
     };
     rowsFade_.snapTo(true);
-    pump_.onFrame = [this] {
+    pump_ = std::make_unique<MotionFramePump>(*this);
+    pump_->onFrame = [this] {
         const auto now = read ? read() : std::vector<ModReadoutRow>();
         return !now.empty() && setRows(now); // no rows left: the tick closes the panel
     };
@@ -112,6 +114,8 @@ ModReadoutPanel::ModReadoutPanel(const juce::String& sourceTitle)
 }
 
 ModReadoutPanel::~ModReadoutPanel() = default;
+
+void ModReadoutPanel::follow() { pump_->start(); }
 
 bool ModReadoutPanel::setRows(const std::vector<ModReadoutRow>& rows) {
     bool sameKnobs = rows.size() == rows_.size();
