@@ -90,6 +90,14 @@ still the one shared set; the timeline's pick just is not "selected in the mixer
 acts on that strip's track alone (`claimTrackSelection`). Buses, Direct, Master and a strip several tracks feed are not
 selectable.
 
+**Dropping a selection.** **Escape** with several strips selected keeps only the focused one (none when the ring is on
+a bus, Master or Direct), and a plain press on empty mixer space keeps none (`isEmptyMixerSpace`). Escape acts in
+this order: a column drag or row mode ends first, then the selection collapses, and only then does the key do what it
+did before (a [detached](panel.md#keyboard-navigation-and-accessibility) Mixer window docks back). Unlinking by any
+route (G, the menu, the link chip) also leaves only the strip acted on selected, with the ring on it
+(`collapseSelectionTo`). `MixerSelectionCollapse` (`Tests/UI/Mixer/MixerRowSelectionTests.cpp`) checks after every
+step that the washed strips are the strips M, S and R change.
+
 **M**, **S** and arm (**R**) on a selected strip act on every selected strip: each takes the pressed strip's new state,
 as one undo step (the timeline rows' [rule](../timeline/tracks.md#selecting-several-tracks)); on a strip outside the
 selection they act on it alone. Faders and knobs stay single-strip (a [link](channel-link.md) moves them together).

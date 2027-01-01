@@ -28,7 +28,8 @@ one member dissolves. A project file with a malformed `"links"` entry loads with
 - Select two or more strips (Shift or Cmd click, or Shift+arrows), then press **G** (`mixerToggleChannelLink`, rebindable,
   command palette "Link or Unlink Mixer Channels") or choose **Link Selected Channels** in the strip's menu.
 - With fewer than two strips selected G shows a short hint instead of doing nothing.
-- On a linked strip G, the menu's **Unlink Channel** or the strip's link chip unlinks that strip.
+- On a linked strip G, the menu's **Unlink Channel** or the strip's link chip unlinks that strip, and leaves only it
+  selected ([dropping a selection](strip-focus.md#select-delete-and-move-strips)).
 - Linking and unlinking are one undo step each (the label is "Change mixer view").
 
 ## The link chip

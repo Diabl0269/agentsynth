@@ -341,6 +341,8 @@ public:
     /** Strip columns constructed since this panel was made (a kept column is not counted). */
     int getStripColumnsBuiltForTest() const noexcept { return stripColumnsBuilt_; }
     MixerMasterColumn* getMasterColumnForTest() const { return masterColumn_.get(); }
+    void pressEmptySpaceForTest();
+    void pressMasterForTest();
     /** True from the first drag step of a column reorder until its drop has finished settling. */
     /** A dropped send row's settle is waiting for the rebuild that will consume it. */
     bool hasPendingSendSettleForTest() const noexcept { return pendingSendSettle_.row >= 0; }
@@ -581,6 +583,10 @@ private:
     bool toggleFocusedTrackSelection(); // Cmd+Space
     bool moveSelectedStrips(int direction); // Option+Left / Option+Right
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip
+    void dropTrackSelection();              // nothing washed
+    void collapseSelectionTo(int columnIndex);
+    bool collapseMultiSelection(); // Escape
+    bool isEmptyMixerSpace(const juce::Component* pressed) const;
     std::vector<synth::TrackId> tracksToMove() const;
     void settleColumnsAfterMove(const std::vector<juce::String>& uuids);
     // A rebuild that only reorders strips (MixerPanelColumnDrag.cpp): where they stood, then their glide.

@@ -700,6 +700,11 @@ void TimelinePanelComponent::applyTrackSelectionToHeaders() {
 
 void TimelinePanelComponent::selectTrackFromMixer(synth::TrackId id, const juce::ModifierKeys& mods) {
     const juce::ScopedValueSetter<bool> fromMixer(inMixerSelect_, true);
+    if (!id.isValid()) { // the mixer drops its selection
+        trackSelection_->clear();
+        applyTrackSelectionToHeaders();
+        return;
+    }
     if (mods.isShiftDown() || mods.isCommandDown())
         selectTrackFromClick(id, mods);
     else
