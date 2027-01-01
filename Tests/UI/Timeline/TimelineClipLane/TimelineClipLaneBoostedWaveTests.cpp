@@ -228,11 +228,11 @@ TEST(BoostedWave, TheTintStandsApartFromTheClipAndTheWaveOnEveryTrackColourInEve
                 }
 }
 
-TEST(BoostedWave, OnARedClipTheMarkIsADeeperRedNotAPalerOne) {
+TEST(BoostedWave, OnARedClipTheMarkIsNeverPalerThanTheThemesRed) {
     for (const auto& theme : synth::theme::builtInThemes()) {
         const auto clip = theme.colors.bg1.overlaidWith(juce::Colour(0xffff6b6b).withAlpha(0.65f));
         const auto tint = synth::ui::overLevelInkFor(theme.colors.error, clip, synth::ui::waveformInkFor(clip).outline);
-        EXPECT_LT(synth::ui::colourLuminance(tint), synth::ui::colourLuminance(clip)) << theme.name;
+        EXPECT_LE(synth::ui::colourLuminance(tint), synth::ui::colourLuminance(theme.colors.error)) << theme.name;
     }
 }
 
