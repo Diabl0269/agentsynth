@@ -3,8 +3,10 @@
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
 #include "Modules/ADSRModule.h"
+#include "Modules/AttenuverterModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/MacroControlModule.h"
 #include "Modules/Snapshots/RestingValue.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -61,11 +63,18 @@ std::vector<Cable> liveCables(GraphEditor& editor) {
         if (!routing.hasDest || !routing.hasSource || routing.role != PortRole::ModCV)
             continue;
         const auto real = resolveRouting(index, routing, isPort);
+        const bool chain = routing.kind == ModulationRoutingKind::AttenuverterChain;
+        // A direct cable out of a Macro port belongs to whatever feeds the port. Fed by an attenuverter, it is the far
+        // end of that chain, which is already counted.
+        const auto from = chain ? real.source : realSourceBehindPorts(index, real.source, isPort);
+        const bool throughPort = !chain && from.node != real.source.node;
+        if (throughPort && dynamic_cast<AttenuverterModule*>(moduleAt(editor, from.node)) != nullptr)
+            continue;
         Cable cable;
-        cable.source = real.source.node;
+        cable.source = from.node;
         cable.dest = real.dest.node;
         cable.destChannel = real.dest.channel;
-        if (routing.kind == ModulationRoutingKind::AttenuverterChain)
+        if (chain)
             cable.attenuverter = routing.attenuverterNodeID;
         cable.off = routing.isBypassed;
         cable.amount = routing.amount;
@@ -75,8 +84,18 @@ std::vector<Cable> liveCables(GraphEditor& editor) {
             cable.bipolar = info->sourceBipolar;
             cable.off = info->isBypassed;
         }
-        if (const auto* source = moduleAt(editor, cable.source); source != nullptr && source->isBypassed())
-            cable.off = true;
+        if (auto* source = moduleAt(editor, cable.source); source != nullptr) {
+            if (source->isBypassed())
+                cable.off = true;
+            // A port keeps no reading of its own: ask the module behind it.
+            if (throughPort) {
+                if (const auto* buffer = source->getVisualBuffer())
+                    cable.signal = buffer->peakAbs();
+                auto* macros = dynamic_cast<MacroControlModule*>(source);
+                cable.bipolar =
+                    macros != nullptr ? macros->isModSourceBipolarAt(from.channel) : source->isModSourceBipolar();
+            }
+        }
         out.push_back(cable);
     }
     return out;

@@ -11,6 +11,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/AppTooltipWindow.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
 #include "UI/ModuleViews/ModReadout/ModReadoutPanel.h"
@@ -113,6 +114,12 @@ struct Rig {
         if (level.getLabel().isNotEmpty() && !text.contains(level.getLabel()))
             text << " " << level.getLabel();
         return text;
+    }
+    bool hasMacroPort() {
+        for (auto* node : engine.getGraph().getNodes())
+            if (editor->getMacroController().nodeIsMacroPort(node->nodeID))
+                return true;
+        return false;
     }
     synth::ui::ModReadoutTrigger* button(NodeID id) {
         for (auto* c : editor->getModuleComponents())
@@ -282,6 +289,129 @@ TEST(ModReadoutTests, ThePanelClosesWhenItsLastKnobGoes) {
     rig.refresh();
     EXPECT_FALSE(button->isOpen());
     EXPECT_FALSE(button->isEnabled());
+}
+
+TEST(ModReadoutTests, ADirectCableIsListedAndReadsTheSameValues) {
+    Rig rig;
+    auto& graph = rig.engine.getGraph();
+    graph.addConnection({{rig.lfoId, 0}, {rig.filterId, rig.channel(rig.filterId, "cutoff")}});
+    graph.addConnection({{rig.lfoId, 0}, {rig.vcaId, rig.channel(rig.vcaId, "gain")}});
+    rig.refresh();
+    rig.process();
+
+    const auto rows = rig.rows(rig.lfoId);
+    ASSERT_EQ(rows.size(), 2u);
+    auto& filter = static_cast<FilterModule&>(rig.module(rig.filterId));
+    auto& cutoff = rig.param(rig.filterId, "cutoff");
+    for (const auto& row : rows) {
+        EXPECT_FALSE(row.resting);
+        EXPECT_EQ(row.otherCables, 0);
+        if (row.card == rig.filterId)
+            EXPECT_EQ(row.value, cutoff.getText(cutoff.convertTo0to1(filter.getCurrentCutoff()), 64));
+        else
+            EXPECT_EQ(row.value, rig.expectedLevel());
+    }
+}
+
+// A poly ADSR on the VCA's per-voice CV fan drives no knob; its cable to a shared knob is listed.
+TEST(ModReadoutTests, APolyCableListsOnlyTheKnobsItDrives) {
+    Rig rig;
+    const auto adsr = rig.add(std::make_unique<ADSRModule>(), 40, 1000);
+    for (const auto id : {adsr, rig.vcaId, rig.filterId})
+        rig.param(id, "poly").setValueNotifyingHost(1.0f);
+    auto& graph = rig.engine.getGraph();
+    for (int voice = 0; voice < VCAModule::kNumVoices; ++voice)
+        ASSERT_TRUE(graph.addConnection({{adsr, voice}, {rig.vcaId, VCAModule::kPolyCVBase + voice}}));
+    rig.refresh();
+    const auto& routings = rig.editor->getCachedModRoutings();
+    ASSERT_TRUE(std::any_of(routings.begin(), routings.end(),
+                            [](const auto& r) { return r.kind == ModulationRoutingKind::PolyBus; }));
+    EXPECT_TRUE(rig.rows(adsr).empty());
+    auto* button = rig.button(adsr);
+    ASSERT_NE(button, nullptr);
+    EXPECT_FALSE(button->isEnabled());
+    EXPECT_TRUE(button->getTooltip().endsWith("No knob to show: these cables drive no knob")) << button->getTooltip();
+
+    graph.addConnection({{adsr, 0}, {rig.filterId, rig.channel(rig.filterId, "resonance")}});
+    rig.refresh();
+    const auto rows = rig.rows(adsr);
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].name, "Filter Resonance");
+}
+
+// A knob inside a Macro is reached through the Macro's port: the row names the knob, never the port.
+TEST(ModReadoutTests, ACableIntoAMacroNamesTheKnobBehindThePort) {
+    for (const bool direct : {false, true}) {
+        Rig rig;
+        auto& graph = rig.engine.getGraph();
+        if (direct)
+            graph.addConnection({{rig.lfoId, 0}, {rig.vcaId, rig.channel(rig.vcaId, "gain")}});
+        else
+            rig.cable(rig.lfoId, rig.vcaId, "gain");
+        rig.refresh();
+        rig.editor->setSelectedNodes({rig.filterId, rig.vcaId});
+        rig.editor->getMacroController().groupSelectionIntoMacro(true);
+        rig.refresh();
+        rig.process();
+        ASSERT_TRUE(rig.hasMacroPort()) << "the group spliced no port";
+
+        const auto rows = rig.rows(rig.lfoId);
+        ASSERT_EQ(rows.size(), 1u) << "direct " << (int)direct;
+        EXPECT_EQ(rows[0].card, rig.vcaId) << "direct " << (int)direct;
+        EXPECT_EQ(rows[0].otherCables, 0) << "direct " << (int)direct;
+        auto& level = rig.param(rig.vcaId, "gain");
+        EXPECT_GT(rows[0].position, level.getValue() - 1.0e-6f);
+        if (direct) {
+            auto& lfo = rig.module(rig.lfoId);
+            const float signal = lfo.getVisualBuffer()->peakAbs();
+            EXPECT_GT(signal, 0.0f);
+            EXPECT_FLOAT_EQ(rows[0].position, juce::jlimit(0.0f, 1.0f, level.getValue() + signal));
+        }
+    }
+}
+
+TEST(ModReadoutTests, ADirectCableOutOfAMacroBelongsToTheSourceInside) {
+    Rig rig;
+    auto& graph = rig.engine.getGraph();
+    graph.addConnection({{rig.lfoId, 0}, {rig.filterId, rig.channel(rig.filterId, "cutoff")}});
+    rig.refresh();
+    rig.editor->setSelectedNodes({rig.lfoId, rig.otherLfoId});
+    rig.editor->getMacroController().groupSelectionIntoMacro(true);
+    rig.refresh();
+    rig.process();
+    ASSERT_TRUE(rig.hasMacroPort()) << "the group spliced no port";
+
+    const auto rows = rig.rows(rig.lfoId);
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].name, "Filter Cutoff");
+    EXPECT_EQ(rows[0].otherCables, 0);
+}
+
+TEST(ModReadoutTests, TheButtonsOwnTooltipStepsAsideWhileItsPanelIsOpen) {
+    Rig rig;
+    rig.cable(rig.lfoId, rig.vcaId, "gain");
+    auto* button = rig.button(rig.lfoId);
+    ASSERT_NE(button, nullptr);
+    const auto tip = button->getTooltip();
+    ASSERT_TRUE(tip.isNotEmpty());
+
+    // A tip already up when the panel opens goes with it.
+    juce::Component window;
+    window.setSize(400, 400);
+    window.addAndMakeVisible(*rig.editor);
+    synth::ui::AppTooltipWindow tips(&window);
+    tips.setAppInFrontForTest(true);
+    tips.displayTip({10, 10}, tip);
+    ASSERT_TRUE(tips.isVisible());
+
+    button->toggle(false);
+    EXPECT_FALSE(tips.isVisible());
+    EXPECT_TRUE(button->getTooltip().isEmpty());
+    EXPECT_TRUE(tips.getTipFor(*button).isEmpty()) << "resting on the button brings no tip back";
+
+    button->toggle(false);
+    EXPECT_EQ(button->getTooltip(), tip);
+    window.removeChildComponent(rig.editor.get());
 }
 
 // The estimate that places cards must equal the height the card gets: the Shape row button takes no height.

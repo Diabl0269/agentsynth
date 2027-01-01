@@ -105,7 +105,9 @@
       "id": 21,
       "type": "Amp Env",
       "uuid": "e4b147b6-63ed-5f32-ad37-6d926fcd5dda",
-      "params": {},
+      "params": {
+        "attack": 5.0
+      },
       "position": {
         "x": 152,
         "y": 440
@@ -135,6 +137,16 @@
       "position": {
         "x": null,
         "y": null
+      }
+    },
+    {
+      "id": 24,
+      "type": "Midi Input",
+      "uuid": "2d6f0f3a-6c3e-4f8e-9b7a-2747c0de0001",
+      "params": {},
+      "position": {
+        "x": -200,
+        "y": 440
       }
     }
   ],
@@ -180,6 +192,13 @@
       "dst": 17,
       "dstPort": 2,
       "isMidi": false
+    },
+    {
+      "src": 24,
+      "srcPort": -1,
+      "dst": 21,
+      "dstPort": -1,
+      "isMidi": true
     }
   ],
   "modulations": [

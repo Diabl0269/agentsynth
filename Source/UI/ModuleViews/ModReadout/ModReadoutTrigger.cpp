@@ -5,6 +5,7 @@
 #include "UI/Graph/ModDot/ModDotPanelFrame.h"
 #include "UI/Graph/ModDot/ModDotPanelLaunch.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/ScrolledOutOfView.h"
 
@@ -14,6 +15,14 @@ namespace {
 const char* const kTip = "Each knob it moves and its value now";
 const char* const kNoCableTip = "Connect a cable to use this";
 const char* const kNoKnobTip = "No knob to show: these cables drive no knob";
+
+// A tip already up goes at once: juce would otherwise leave it until the pointer next moves.
+void hideShownTip(juce::Component& button) {
+    auto* top = button.getTopLevelComponent();
+    for (int i = 0; i < top->getNumChildComponents(); ++i)
+        if (auto* tips = dynamic_cast<AppTooltipWindow*>(top->getChildComponent(i)))
+            tips->hideTip();
+}
 
 // One panel at a time: opening another closes this one (a press outside the panel does too).
 ModReadoutTrigger* openTrigger = nullptr;
@@ -63,6 +72,8 @@ void ModReadoutTrigger::syncAvailability() {
     if (!usable)
         close();
 }
+
+juce::String ModReadoutTrigger::getTooltip() { return isOpen() ? juce::String() : CardIconToggle::getTooltip(); }
 
 // A Return press arrives as a click on the next turn, so it is told apart here.
 bool ModReadoutTrigger::keyPressed(const juce::KeyPress& key) {
@@ -117,6 +128,7 @@ void ModReadoutTrigger::open(bool byKeyboard) {
     openTrigger = this;
     openedAt_ = localPointToGlobal(juce::Point<int>());
     setToggleState(true, juce::dontSendNotification);
+    hideShownTip(*this);
 
     if (auto& launcher = test_hooks::modReadoutLauncherForTest()) {
         launcher(std::move(panel));

@@ -41,6 +41,8 @@ public:
     void sync();
 
     bool keyPressed(const juce::KeyPress& key) override;
+    /** Empty while the panel is open: the tip would sit over or behind it. */
+    juce::String getTooltip() override;
 
     GraphEditor& editor() const noexcept { return editor_; }
 

@@ -4,7 +4,7 @@
 #   1. Opens a project where LFO 1 moves a Filter's Cutoff, LFO 2 (a drawn shape) its Drive and an envelope its Resonance.
 #   2. Presses the button on LFO 1: a panel lists "Filter Cutoff" with its value in Hz, moving while the LFO runs.
 #   3. Closes it; opens it by keyboard and closes it with Escape.
-#   4. Does the same on the drawn LFO, on the envelope card and in the enlarged curve window, then in four themes.
+#   4. Does the same on the drawn LFO, on the envelope card (at rest, then with a note held) and in the enlarged curve window, then in four themes.
 motion: true
 record: true
 save_project: fro2747-sources
@@ -53,6 +53,21 @@ steps:
   - wait: {settleMs: 600}
   - screenshot: {id: screen, name: envelope}
   - mark: {check: 7, name: envelope-panel-resting}
+  # A held note: the value climbs with the envelope's 5 s attack, no longer marked resting.
+  - remember: {id: modReadoutPanel, field: rows, as: resting}
+  - audioPump: {run: true}
+  - audioPump: {note: 60, down: true}
+  - expect: {id: modReadoutPanel, rows: {differsFrom: resting}, within_ms: 2000}
+  - expect: {id: modReadoutPanel, contains: {rows: "Filter Resonance="}}
+  - remember: {id: modReadoutPanel, field: rows, as: held}
+  - wait: {settleMs: 300}
+  - screenshot: {id: screen, name: envelope-held-1}
+  - glide: {name: held, frames: 20, do: {hover: {id: window, x: 5, y: 5}}}
+  - expect: {id: modReadoutPanel, rows: {differsFrom: held}, within_ms: 3000}
+  - screenshot: {id: screen, name: envelope-held-2}
+  - mark: {check: 9, name: envelope-held-moving}
+  - audioPump: {note: 60, down: false}
+  - expect: {id: modReadoutPanel, contains: {rows: "(resting)"}, within_ms: 4000}
   - click: {id: "card:Amp Env > modReadoutButton"}
   - expect: {id: modReadoutPanel, exists: false, within_ms: 2000}
   # The four themes.
