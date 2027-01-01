@@ -271,7 +271,7 @@ CurveEditorComponent::drawnBendHandles(const CurveEditorGeometry& geometry) cons
             const auto& from = handlesBefore_[nearest];
             const bool moved = from.at.getDistanceFrom(h.at) > 0.5f;
             h.at = from.at + (h.at - from.at) * (1.0f - w);
-            h.alpha *= (from.alpha + (1.0f - from.alpha) * (1.0f - w)) * (moved ? fadeIn : 1.0f);
+            h.alpha = (h.alpha + (from.alpha - h.alpha) * w) * (moved ? fadeIn : 1.0f); // to rest, crowded or not
         }
         for (size_t i = 0; i < handlesBefore_.size(); ++i)
             if (!claimed[i])
@@ -287,7 +287,7 @@ CurveEditorComponent::drawnBendHandles(const CurveEditorGeometry& geometry) cons
         if (from == handlesBefore_.end())
             h.alpha *= (1.0f - w) * fadeIn;
         else // one still fading in when this glide began goes on from the alpha it had
-            h.alpha *= from->alpha + (1.0f - from->alpha) * (1.0f - w);
+            h.alpha += (from->alpha - h.alpha) * w;
     }
     for (const auto& b : handlesBefore_) {
         if (b.segment >= 0 && b.segment < model_.getNumSegments() && !hasHandle(b.segment)) {

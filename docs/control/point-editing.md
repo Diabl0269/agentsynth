@@ -141,8 +141,10 @@ under it. The matrix's `zoom` cell and `EveryEditorThatZoomsEditsTheSameWayZoome
 **No dot is ever hidden.** Dots with room have their full size; from 7 px to the nearest neighbour down to 3 px they
 ease to a 2.5 px radius, and a run packed closer than that on toward the line's own width, so the densest shape reads
 as its curve. The size follows the distance, so zooming in grows the dots smoothly; an add, a delete, a stamp or an undo
-glides to the new sizes (160 ms, at once under Reduce Motion). The selected, hovered and dragged dots stay full size. Bend handles,
-which are help and not data, fade out in a crowd. Where dots crowd, a press takes the nearest dot, so every one can be
+glides to the new sizes (160 ms, at once under Reduce Motion). The hovered and the dragged dot stay full size, and so does
+a selected one; only where selected dots crowd each other on both sides (a stroke just drawn is selected whole) do they
+shrink like any run, measured among themselves, so the group still reads as its curve. Bend handles,
+which are help and not data, fade out where they come near a dot of their segment or each other. Where dots crowd, a press takes the nearest dot, so every one can be
 picked at any density. `PointCrowding.h` (pure) and `PointDotSizes` (the glide) are shared by the curve editor and the
 lanes; the EQ and the morph map, with a few dots that may sit anywhere, draw them full size.
 

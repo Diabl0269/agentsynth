@@ -71,6 +71,17 @@ inline float radiusFor(Spacing spacing, float fullRadius) noexcept {
     return kLineRadius + (kSmallRadius - kLineRadius) * ease((spacing.second - 1.0f) / (kTightPx - 1.0f));
 }
 
+/** The radius of each picked dot of a group. One or two in a crowd stay at `fullRadius`; where the picked ones crowd
+ *  each other on both sides (a stroke just drawn is selected whole) they shrink like any run, not into a thick band.
+ *  `places` are the picked dots alone, left to right. */
+inline std::vector<float> groupRadii(const std::vector<juce::Point<float>>& places, float fullRadius) {
+    std::vector<float> radii;
+    radii.reserve(places.size());
+    for (const auto& spacing : spacings(places))
+        radii.push_back(radiusFor({spacing.second, spacing.second}, fullRadius));
+    return radii;
+}
+
 /** The disc of a dot of `fullRadius` a press must land in to take it ahead of a nearer one under it: the dot as drawn
  *  with `margin` to spare. Where dots crowd on both sides it is half the way to the nearest one, so there the nearest
  *  dot wins and every dot of a dense run can be picked. */

@@ -104,6 +104,38 @@ TEST(PointCrowding, EveryDotOfADenseCurveIsDrawnAndCanBePicked) {
     }
 }
 
+TEST(PointCrowding, APickedCrowdShrinksLikeAnyRunAndOnePickedDotOfItStaysFullSize) {
+    CurveRig rig(240, 400);
+    const float plain = rig.curve.getDrawnDotRadiiForTest()[100];
+    ASSERT_LT(plain, crowding::kSmallRadius + 0.5f);
+    ASSERT_TRUE(rig.curve.selectAllMovable());
+    ASSERT_GT(rig.curve.getSelectedIndices().size(), 200u);
+    EXPECT_LT(rig.curve.getDrawnDotRadiiForTest()[100], crowding::kSmallRadius + 0.5f) << "no thick band";
+    CurveRig alone(240, 400);
+    while (alone.curve.getSelectedIndex() != 100)
+        ASSERT_GE(alone.curve.selectNodeRelative(1), 0);
+    EXPECT_GE(alone.curve.getDrawnDotRadiiForTest()[100], CurveEditorGeometry::kNodeRadiusPx);
+    EXPECT_NEAR(alone.curve.getDrawnDotRadiiForTest()[60], plain, 0.5f);
+}
+
+TEST(PointCrowding, BendHandlesThatComeNearEachOtherFadeEvenOnLongSegmentsAndComeBackWithTheZoom) {
+    // A tall zigzag: every segment is 100 px long or so, yet its handle is a few pixels from the next one.
+    std::vector<CurveNode> nodes;
+    for (int i = 0; i <= 80; ++i)
+        nodes.push_back({i / 80.0, i % 2 == 0 ? 0.1f : 0.9f, i > 0 && i < 80, i > 0 && i < 80});
+    CurveModel model(CurveMode::Free);
+    model.setNodes(nodes);
+    CurveEditorComponent curve;
+    curve.setBounds(0, 0, 400, 160);
+    curve.setModel(model);
+    for (const auto& handle : curve.getDrawnBendHandlesForTest())
+        EXPECT_LT(handle.alpha, 0.01f) << handle.segment;
+    curve.setZoomEnabled(true);
+    curve.getZoomView()->setView(PointViewZoom{}.zoomedAround(0.5, 8.0));
+    for (const auto& handle : curve.getDrawnBendHandlesForTest())
+        EXPECT_FLOAT_EQ(handle.alpha, 1.0f) << handle.segment;
+}
+
 TEST(PointCrowding, ZoomingADenseCurveGrowsItsDotsBackSmoothly) {
     CurveRig rig(200, 400);
     rig.curve.setZoomEnabled(true);

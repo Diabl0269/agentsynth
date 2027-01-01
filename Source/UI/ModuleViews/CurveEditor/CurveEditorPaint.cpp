@@ -23,9 +23,13 @@ constexpr float kOffScreenReach = 12.0f; // a dot with its halo
 constexpr float kFillAlpha = 0.20f;
 constexpr float kReadOnlyFillAlpha = 0.09f;
 constexpr float kActiveGrow = 1.5f;
-// A bend handle sits in the middle of its segment: gone while it would touch the two dots, whole once it is clear.
-constexpr float kHandleGonePx = 4.0f;
-constexpr float kHandleClearPx = 9.0f;
+// A bend handle sits in the middle of its segment: gone while it would touch a dot of its own or another handle, whole
+// once it is clear of them.
+constexpr float kHandleGonePx = 8.0f;
+constexpr float kHandleClearPx = 16.0f;
+constexpr int kHandleNeighbours = 12; // how many handles each side to look at, so the cost stays linear
+// Rounded joins: a mitred one sticks out past the sharp peaks of a dense shape as a spike.
+const juce::PathStrokeType kCurveStroke(2.0f, juce::PathStrokeType::curved);
 
 /** A full-length line at pixel `position`. A landmark is 1.5 px, centred on the pixel column it shares with a 1 px line
  *  so the two stay comparable in a pixel test. */
@@ -291,7 +295,7 @@ void CurveEditorComponent::paintCurve(juce::Graphics& g, const CurveEditorGeomet
     g.setColour(colours.curve.withAlpha(fill * fade));
     g.fillPath(fillPath);
     g.setColour(colours.curve.withMultipliedAlpha(fade));
-    g.strokePath(curvePath, juce::PathStrokeType(2.0f));
+    g.strokePath(curvePath, kCurveStroke);
 }
 
 // The model's line in pixels, sampled kCurveStepsPerSegment times per segment (a table's once), with each point drawn
@@ -483,9 +487,18 @@ CurveEditorComponent::restingDotSizes(const CurveEditorGeometry& geometry) const
         const float plain = point_crowding::radiusFor(spacing, full);
         sizes.push_back({plain, plain, active});
     }
+    std::vector<int> picked;
+    std::vector<juce::Point<float>> pickedPlaces;
     for (const int i : selection_.selected())
-        if (i >= 0 && i < (int)sizes.size())
-            sizes[(size_t)i].radius = active;
+        if (i >= 0 && i < (int)sizes.size()) {
+            picked.push_back(i);
+            pickedPlaces.push_back(places[(size_t)i]);
+        }
+    const auto pickedRadii = point_crowding::groupRadii(pickedPlaces, active);
+    for (size_t k = 0; k < picked.size(); ++k)
+        sizes[(size_t)picked[k]].radius = pickedRadii[k];
+    if (dragKind_ == DragKind::Node && dragIndex_ >= 0 && dragIndex_ < (int)sizes.size())
+        sizes[(size_t)dragIndex_].radius = active;
     if (hoveredKind_ == CurveHitKind::Node && hoveredIndex_ >= 0 && hoveredIndex_ < (int)sizes.size())
         sizes[(size_t)hoveredIndex_].radius = active;
     return sizes;
@@ -513,13 +526,25 @@ void CurveEditorComponent::glideDotSizes() {
     repaint();
 }
 
-// How much room a segment's bend handle has, 0 (it would sit on its dots) to 1.
+// How much room a segment's bend handle has, 0 (it would sit on its dots or on another handle) to 1.
 float CurveEditorComponent::bendHandleRoom(const CurveEditorGeometry& geometry, int segment) const {
     const auto handle = geometry.bendHandlePosition(segment);
     if (!handle.has_value())
         return 0.0f;
-    const float room = std::min(handle->getDistanceFrom(geometry.nodePosition(segment)),
-                                handle->getDistanceFrom(geometry.nodePosition(segment + 1)));
+    float room = std::min(handle->getDistanceFrom(geometry.nodePosition(segment)),
+                          handle->getDistanceFrom(geometry.nodePosition(segment + 1)));
+    for (const int step : {-1, 1})
+        for (int i = 1; i <= kHandleNeighbours; ++i) {
+            const int other = segment + step * i;
+            if (other < 0 || other >= model_.getNumSegments())
+                break;
+            const auto place = geometry.bendHandlePosition(other);
+            if (!place.has_value())
+                continue;
+            if (std::abs(place->x - handle->x) >= kHandleClearPx)
+                break;
+            room = std::min(room, handle->getDistanceFrom(*place));
+        }
     return point_crowding::ease((room - kHandleGonePx) / (kHandleClearPx - kHandleGonePx));
 }
 

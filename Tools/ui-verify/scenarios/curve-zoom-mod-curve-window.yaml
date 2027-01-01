@@ -1,0 +1,43 @@
+# Feature: the enlarged mod curve window zooms with the keys, and the canvas behind it does not.
+#
+# What a user does: opens the Mod Matrix, the curve box and its Enlarge window, adds two dots, presses Cmd+= four times
+# (each press eases the curve open round the picked dot and the thin bar fades in), walks with Left to a dot outside the
+# view (the view glides to it), presses Cmd+- once, then Cmd+Shift+0: the whole curve again, the bar fades out.
+# Proof marks: 1 keys-zoom-in, 2 picked-dot-comes-into-view, 3 fit-shows-all.
+record: true
+motion: true
+save_project: curve-zoom-mod-curve-window
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {}
+  - click: {id: toggleModMatrix}
+  - wait: {}
+  - click: {id: modCurve}
+  - wait: {}
+  - click: {id: "Enlarge curve editor"}
+  - wait: {}
+  - expect: {id: modCurveWindow, showing: true, within_ms: 2000}
+  - click: {id: modCurveWindowEditor, x: 120, y: 120, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: modCurveWindowEditor, x: 400, y: 90, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: "modCurveWindowEditor > curveEditorState", points: 4, zoom: "1.00", within_ms: 2000}
+  - screenshot: {name: at-fit}
+  - glide: {name: key-zooms-in, frames: 20, do: {key: {keys: "cmd+=", target: modCurveWindowEditor}}}
+  - key: {keys: "cmd+=", target: modCurveWindowEditor}
+  - key: {keys: "cmd+=", target: modCurveWindowEditor}
+  - key: {keys: "cmd+=", target: modCurveWindowEditor}
+  - key: {keys: "cmd+=", target: modCurveWindowEditor}
+  - key: {keys: "cmd+=", target: modCurveWindowEditor}
+  - wait: {settleMs: 600}
+  - expect: {id: "modCurveWindowEditor > curveEditorState", zoom: "3.81", within_ms: 2000}
+  - mark: {check: 1, name: keys-zoom-in}
+  - glide: {name: left-brings-the-dot-into-view, frames: 20, do: {key: {keys: left, target: modCurveWindowEditor}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: picked-dot-comes-into-view}
+  - key: {keys: "cmd+-", target: modCurveWindowEditor}
+  - wait: {settleMs: 500}
+  - glide: {name: fit, frames: 20, do: {key: {keys: "cmd+shift+0", target: modCurveWindowEditor}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "modCurveWindowEditor > curveEditorState", zoom: "1.00", points: 4, within_ms: 2000}
+  - mark: {check: 3, name: fit-shows-all}

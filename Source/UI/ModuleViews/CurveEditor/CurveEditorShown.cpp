@@ -200,7 +200,7 @@ void CurveEditorComponent::paintLeavingLine(juce::Graphics& g) const {
     for (size_t i = 1; i < morphFrom_.size(); ++i)
         line.lineTo(morphFrom_[i]);
     g.setColour(leavingColour_.withMultipliedAlpha(1.0f - morphTween_.alphaFor(0)));
-    g.strokePath(line, juce::PathStrokeType(2.0f));
+    g.strokePath(line, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved)); // as paintCurve strokes it
 }
 
 void CurveEditorComponent::stepShownGlideForTest(double ms) {

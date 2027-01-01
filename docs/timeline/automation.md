@@ -272,7 +272,8 @@ is ever hidden: where points crowd (as in a shape stamped at a fine grid) they s
 2.5 px as the nearest neighbour comes closer than 7 px on screen, and on to the line's own width in a run denser than
 3 px, so it reads as its curve. Zooming changes the size smoothly; a size that jumps (an add, a stamp, an undo) glides
 (`PointCrowding.h`, `PointDotSizes.h`, shared with [the curve editor](../control/point-editing.md)). The dot under the
-pointer, a selected one and the one being dragged, scrubbed or erased are full size, and every point can be picked:
+pointer, the one being dragged and a selected one are full size (selected ones that crowd each other, such as a stroke just
+drawn, shrink like any run), and every point can be picked:
 the nearest one where they crowd, else
 [the one touched last](../layout/visualizers.md#curveeditorcomponent). Under
 the Draw tool the lane shows the pen cursor ([edit-tools](edit-tools.md#tool-cursors)).

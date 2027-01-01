@@ -114,16 +114,27 @@ std::vector<PointDot> AutomationLaneEditor::dotsAtRest() const {
     if (lane == nullptr)
         return dots;
     const auto moved = movedPointsByRestingBeat();
-    const auto spacings = point_crowding::spacings(handleScreenPositions(*lane));
+    const auto places = handleScreenPositions(*lane);
+    const auto spacings = point_crowding::spacings(places);
+    std::vector<std::size_t> picked;
+    std::vector<juce::Point<float>> pickedPlaces;
     dots.reserve(spacings.size());
     for (std::size_t i = 0; i < spacings.size(); ++i) {
         const auto& bp = lane->points[i];
-        const bool whole = isPointActive(bp.beat, moved) || hoveredBeat_ == bp.beat || selection_.contains(bp.beat) ||
-                           (dragMode_ == DragMode::Eraser && erasedBeats_.count(bp.beat) > 0);
+        const bool whole =
+            hoveredBeat_ == bp.beat || (dragMode_ == DragMode::MoveHandle && dragOriginalBeat_ == bp.beat);
+        if (!whole && (isPointActive(bp.beat, moved) || selection_.contains(bp.beat) ||
+                       (dragMode_ == DragMode::Eraser && erasedBeats_.count(bp.beat) > 0))) {
+            picked.push_back(i);
+            pickedPlaces.push_back(places[i]);
+        }
         dots.push_back({lane_key::tweenKey(bp.beat),
                         {bp.beat, bp.value},
                         whole ? kHandleRadiusPx : point_crowding::radiusFor(spacings[i], kHandleRadiusPx)});
     }
+    const auto pickedRadii = point_crowding::groupRadii(pickedPlaces, kHandleRadiusPx);
+    for (std::size_t k = 0; k < picked.size(); ++k)
+        dots[picked[k]].radius = pickedRadii[k];
     return dots;
 }
 
