@@ -19,7 +19,7 @@ std::pair<float, float> eqChipDashPattern(float outlineLength);
 /** The power or headphones button inside the selected EQ band chip. The chip paints the icon; this paints only its
  *  focus ring (hover thickens the chip's icon), so the button can move from chip to chip as the selection does. A right
  * click is left to the card (MIDI Learn) and never presses it. */
-class EQChipIconButton : public midilearn::RightClickSafeButton<juce::Button> {
+class EQChipIconButton : public juce::Button {
 public:
     explicit EQChipIconButton(const juce::String& name);
     void paintButton(juce::Graphics& g, bool over, bool down) override;

@@ -151,17 +151,11 @@ inline juce::String inputJackLabel(juce::AudioProcessor* module, int jack, bool 
     return "In " + juce::String(jack);
 }
 
-// RightClickSafeButton lives in Source/UI/MidiRemote/MidiLearnMenu.h -- the mixer (Mute button) and
-// the transport bar (the GlyphButtons) need the exact same right-click guard, and that header
-// (unlike this one) is meant to be included outside the ModuleComponent units.
-using MidiLearnableToggleButton = synth::ui::midilearn::RightClickSafeButton<juce::ToggleButton>;
-using MidiLearnableDrawableButton = synth::ui::midilearn::RightClickSafeButton<juce::DrawableButton>;
-
 /** The header icons' inset from their component's edge: the chip's ring room plus the glyph's inset in the chip. */
 constexpr int kHeaderIconEdgeIndent = synth::ui::kCardChipRoom + (int)synth::ui::kCardChipGlyphInset;
 
 /** The header's icon buttons are chips (CardChipPaint.h): clicks land only in their slot. */
-using HeaderChipButton = synth::ui::CardChipButton<MidiLearnableDrawableButton>;
+using HeaderChipButton = synth::ui::CardChipButton<juce::DrawableButton>;
 using HeaderChipPlainButton = synth::ui::CardChipButton<juce::DrawableButton>;
 
 /** Insets the icons of the header buttons that exist (a null entry is skipped). */

@@ -40,6 +40,7 @@ ModCurveBox::ModCurveBox(std::shared_ptr<ModCurveEditTarget> target, ModCurvePre
     }
     savedButton_.setTitle("Load a saved curve");
     savedButton_.setTooltip("Load a saved curve");
+    savedButton_.setTriggeredByPopupMenuClicks(true);
     savedButton_.onClick = [this] { showSavedMenu(); };
     saveButton_.setTitle("Save curve as preset...");
     saveButton_.setTooltip("Save curve as preset...");

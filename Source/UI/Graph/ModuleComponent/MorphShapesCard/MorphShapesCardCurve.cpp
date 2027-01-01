@@ -39,6 +39,7 @@ void MorphShapesCard::setUpShownCurve() {
     controller_->onSelect = [this](int) { curve_->sync(); };
     map_.onCursorSelected = [this](bool) { curve_->sync(); };
 
+    nameLine_.setTriggeredByPopupMenuClicks(true);
     nameLine_.onClick = [this] { openShapeList(); };
     host_.card->addChildComponent(nameLine_);
 

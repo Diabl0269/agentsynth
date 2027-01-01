@@ -128,6 +128,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     };
     pickButton_.setTitle(actiontext::kPickShape);
     setButtonTooltip(pickButton_, actiontext::kPickShapeTip);
+    pickButton_.setTriggeredByPopupMenuClicks(true);
     pickButton_.onClick = [this] { openPicker(); };
     setButtonTooltip(toggle_, "Show the map of shapes and the morph cursor " + host_.mapPlace);
     toggle_.onClick = [this] {

@@ -18,6 +18,7 @@
 #include "KeyboardSweepShell.h"
 #include "MainComponent/ToastHost.h"
 #include "ReachSweepPress.h"
+#include "ReachSweepRightClick.h"
 #include "ReachSweepWalk.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
@@ -332,6 +333,25 @@ TEST_F(ReachSweepShell, APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt) 
 // right press on something that takes no focus lights no ring anywhere else.
 TEST_F(ReachSweepShell, ARightPressShowsTheFocusRingOnWhatItPressedInEveryRegion) {
     pressEveryRegion(synth::testmode::Button::right);
+}
+
+// Regression test for FRO3618: a right click worked every plain button as a left click does. In every scene each shown
+// button gets a real right press and release: none may count it as a click, flip, or stay drawn pressed.
+TEST_F(ReachSweepShell, ARightPressWorksNoButtonInAnyScene) {
+    const synth::test::reach::IgnoreWindowOrder ignoreWindowOrder;
+    const synth::test::reach::MotionOff motionOff;
+    static const std::vector<KnownGap> kNoGaps;
+    SweepFindings findings("right click", kNoGaps);
+    std::set<std::string> done, menus;
+    for (const auto& scene : scenes()) {
+        scene.setup();
+        synth::test::flushMessageQueue();
+        synth::test::reach::RightClickWalker(*mc_, findings, scene.name, scene.setup).pressAll(done, menus);
+    }
+    findings.expectOnlyKnownGaps();
+    EXPECT_GT(done.size(), 60u) << "the scenes showed fewer buttons than the app has";
+    for (const char* name : {"ToolbarButton 'Load'", "TextButton 'trackBindingChip'"})
+        EXPECT_EQ(menus.count(name), 1u) << name << " lost its right-click menu";
 }
 
 // A scene with an action toast showing, on both toast surfaces: real Tab from each open region's root (and Shift+Tab)

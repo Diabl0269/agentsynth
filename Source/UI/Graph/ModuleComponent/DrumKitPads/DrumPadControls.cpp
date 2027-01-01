@@ -157,6 +157,7 @@ DrumPadControls::DrumPadControls(DrumKitModule& kit)
     soundLabel_.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(soundLabel_);
     sound_.setComponentID("drumPadSound");
+    sound_.setTriggeredByPopupMenuClicks(true);
     sound_.onClick = [this] {
         if (onSoundMenu)
             onSoundMenu();

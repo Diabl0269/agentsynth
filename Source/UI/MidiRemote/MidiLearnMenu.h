@@ -9,25 +9,6 @@
 
 namespace synth::ui::midilearn {
 
-/** Swallows a right-click before `ButtonBase` ever sees it; left clicks are unaffected. */
-template <typename ButtonBase>
-class RightClickSafeButton : public ButtonBase {
-public:
-    using ButtonBase::ButtonBase;
-
-    void mouseDown(const juce::MouseEvent& e) override {
-        if (e.mods.isPopupMenu())
-            return;
-        ButtonBase::mouseDown(e);
-    }
-
-    void mouseUp(const juce::MouseEvent& e) override {
-        if (e.mods.isPopupMenu())
-            return;
-        ButtonBase::mouseUp(e);
-    }
-};
-
 /** Target-kind-agnostic (caller resolves a parameter or an action's name/label). `learn` null
  *  means "nothing to append" -- the headless/host-not-wired no-op every caller needs. `forget`
  *  fires only when `mappingLabel` is non-empty; `editAssignment` omits its menu item when null. */

@@ -1,0 +1,87 @@
+A popup-menu press (right click, or Ctrl-click on macOS) no longer works a juce::Button: it does not draw
+pressed, repeat or click, and only a press that reached Button::mouseDown can click on release.
+setTriggeredByPopupMenuClicks(true) keeps the stock behaviour for a button whose click only opens a menu.
+docs/development/juce-patches.md.
+
+diff --git a/modules/juce_gui_basics/buttons/juce_Button.cpp b/modules/juce_gui_basics/buttons/juce_Button.cpp
+index bd63c29..3b04f2e 100644
+--- a/modules/juce_gui_basics/buttons/juce_Button.cpp
++++ b/modules/juce_gui_basics/buttons/juce_Button.cpp
+@@ -287,7 +287,7 @@ void Button::enablementChanged()
+ 
+ Button::ButtonState Button::updateState()
+ {
+-    return updateState (isMouseOver (true), isMouseButtonDown());
++    return updateState (isMouseOver (true), isMouseButtonDown() && pressAccepted);
+ }
+ 
+ Button::ButtonState Button::updateState (bool over, bool down)
+@@ -469,6 +469,14 @@ void Button::mouseExit (const MouseEvent&)      { updateState (false, false); }
+ 
+ void Button::mouseDown (const MouseEvent& e)
+ {
++    pressAccepted = triggerOnPopupMenuClick || ! e.mods.isPopupMenu();
++
++    if (! pressAccepted)
++    {
++        updateState (true, false); // taking the focus may already have drawn it pressed
++        return;
++    }
++
+     updateState (true, true);
+ 
+     if (isDown())
+@@ -483,6 +491,13 @@ void Button::mouseDown (const MouseEvent& e)
+ 
+ void Button::mouseUp (const MouseEvent& e)
+ {
++    // A subclass that kept the press to itself never set the latch, whatever the release's modifiers are.
++    if (! std::exchange (pressAccepted, false) || (! triggerOnPopupMenuClick && e.mods.isPopupMenu()))
++    {
++        updateState (isMouseSourceOver (e), false);
++        return;
++    }
++
+     const auto wasDown = isDown();
+     const auto wasOver = isOver();
+     updateState (isMouseSourceOver (e), false);
+@@ -503,6 +518,9 @@ void Button::mouseUp (const MouseEvent& e)
+ 
+ void Button::mouseDrag (const MouseEvent& e)
+ {
++    if (! pressAccepted)
++        return;
++
+     auto oldState = buttonState;
+     updateState (isMouseSourceOver (e), true);
+ 
+diff --git a/modules/juce_gui_basics/buttons/juce_Button.h b/modules/juce_gui_basics/buttons/juce_Button.h
+index 4b6e368..88a97fc 100644
+--- a/modules/juce_gui_basics/buttons/juce_Button.h
++++ b/modules/juce_gui_basics/buttons/juce_Button.h
+@@ -313,6 +313,16 @@ public:
+     */
+     bool getTriggeredOnMouseDown() const noexcept;
+ 
++    /** Sets whether a popup-menu press (a right click, or Ctrl-click on macOS) works the button too.
++
++        By default it doesn't: such a press asks for a menu. Set this only on a button whose click does
++        nothing but open one.
++    */
++    void setTriggeredByPopupMenuClicks (bool shouldBeTriggered) noexcept   { triggerOnPopupMenuClick = shouldBeTriggered; }
++
++    /** @see setTriggeredByPopupMenuClicks */
++    bool isTriggeredByPopupMenuClicks() const noexcept                      { return triggerOnPopupMenuClick; }
++
+     /** Returns the number of milliseconds since the last time the button
+         went into the 'down' state.
+     */
+@@ -531,6 +541,8 @@ private:
+     bool needsRepainting = false;
+     bool isKeyDown = false;
+     bool triggerOnMouseDown = false;
++    bool triggerOnPopupMenuClick = false;
++    bool pressAccepted = false; // true from a mouseDown that may click until its release
+     bool generateTooltip = false;
+ 
+     void checkToggleableState (bool wasToggleable);

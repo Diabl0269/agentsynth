@@ -27,22 +27,6 @@ bool CardIconToggle::hitTest(int x, int y) {
     return getLocalBounds().withSizeKeepingCentre(kCardChipHitSide, kCardChipHitSide).contains(x, y);
 }
 
-// juce::Button acts on either button. Taking the focus already draws it pressed (Button::focusGained reads the mouse),
-// so a right press puts the state back instead of only staying out of the way: its release would click it otherwise.
-void CardIconToggle::mouseDown(const juce::MouseEvent& e) {
-    if (e.mods.isPopupMenu())
-        setState(buttonNormal);
-    else
-        ToggleButton::mouseDown(e);
-}
-
-void CardIconToggle::mouseUp(const juce::MouseEvent& e) {
-    if (e.mods.isPopupMenu())
-        setState(isMouseOver() ? buttonOver : buttonNormal);
-    else
-        ToggleButton::mouseUp(e);
-}
-
 void CardIconToggle::setGlyphFilled(bool filled) {
     if (std::exchange(glyphFilled_, filled) != filled)
         repaint();

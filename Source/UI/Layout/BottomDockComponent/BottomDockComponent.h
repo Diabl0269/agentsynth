@@ -512,7 +512,8 @@ private:
         void paint(juce::Graphics& g) override;
         std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
         void mouseDown(const juce::MouseEvent& e) override {
-            owner_.beginTabDrag(tab_, e);
+            if (!e.mods.isPopupMenu())
+                owner_.beginTabDrag(tab_, e);
             juce::TextButton::mouseDown(e);
         }
         // The normal arrow on hover and press; the grab hand only once the press is a real drag.

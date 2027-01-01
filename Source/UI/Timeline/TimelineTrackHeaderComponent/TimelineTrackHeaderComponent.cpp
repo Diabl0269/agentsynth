@@ -207,6 +207,7 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
 
     addAndMakeVisible(bindingChip_);
     bindingChip_.setComponentID("trackBindingChip");
+    bindingChip_.setTriggeredByPopupMenuClicks(true);
     bindingChip_.onClick = [this] { handleChipClick(true); };
 
     // The channel chip. Visibility and text are doc/graph-driven (refreshFromDoc); the click

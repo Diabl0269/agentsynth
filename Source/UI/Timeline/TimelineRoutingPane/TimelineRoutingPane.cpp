@@ -49,14 +49,18 @@ TimelineRoutingPane::TimelineRoutingPane()
 
     canvasNode_.setTitle("Canvas node");
     canvasNode_.setDescription("The node that plays this track. Opens a menu to choose a different one.");
+    canvasNode_.setTriggeredByPopupMenuClicks(true);
     canvasNode_.onClick = [this] { openBindingMenu(); };
     midiInputDevice_.setDescription(
         "The keyboard or controller this track records from. Opens a menu to choose one, or all of them.");
+    midiInputDevice_.setTriggeredByPopupMenuClicks(true);
     midiInputDevice_.onClick = [this] { openMidiInputDeviceMenu(); };
     midiInputChannel_.setDescription("The MIDI channel this track records. Opens a menu to choose one, or any.");
+    midiInputChannel_.setTriggeredByPopupMenuClicks(true);
     midiInputChannel_.onClick = [this] { openMidiInputChannelMenu(); };
     audioInput_.setDescription(
         "The input this track records from. Opens a menu to choose one, the whole mix, or none.");
+    audioInput_.setTriggeredByPopupMenuClicks(true);
     audioInput_.onClick = [this] { openAudioInputMenu(); };
     monitorSwitch_.setTooltip("Hear this track's input live. Auto: while the track is armed and stopped or recording.");
     monitorSwitch_.setDescription(

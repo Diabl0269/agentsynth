@@ -11,6 +11,7 @@ AddContextButton::AddContextButton()
     setTitle("Add context");
     setWantsKeyboardFocus(true);
     setClickingTogglesState(false);
+    setTriggeredByPopupMenuClicks(true);
     onClick = [this] { showMenu(); };
     synth::testmode::setStateProvider(*this, [this](juce::DynamicObject& into) {
         juce::StringArray labels;

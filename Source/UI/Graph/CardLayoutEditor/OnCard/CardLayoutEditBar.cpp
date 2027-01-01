@@ -15,12 +15,14 @@ CardLayoutEditBar::CardLayoutEditBar() {
     setFocusContainerType(FocusContainerType::focusContainer);
     preset_.setTitle("Preset");
     preset_.setTooltip("Save, load or reset this card's layout");
+    preset_.setTriggeredByPopupMenuClicks(true);
     preset_.onClick = [this] {
         if (onPreset)
             onPreset();
     };
     applyTo_.setTitle("Apply to");
     applyTo_.setTooltip("Choose which cards this layout changes");
+    applyTo_.setTriggeredByPopupMenuClicks(true);
     applyTo_.onClick = [this] {
         if (onApplyTo)
             onApplyTo();

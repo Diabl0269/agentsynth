@@ -50,8 +50,7 @@ void TrackFoldArrow::paintButton(juce::Graphics& g, bool highlighted, bool) {
     synth::ui::paintFocusRing(g, bounds, *this, 3.0f);
 }
 
-// juce::Button fires onClick from any mouse button, so a popup click never reaches the base class:
-// the matching mouseUp then finds the button not down and fires nothing.
+// A popup press opens the row's menu and is not the button's.
 void TrackFoldArrow::mouseDown(const juce::MouseEvent& e) {
     if (e.mods.isPopupMenu()) {
         if (onPopupMenuRequested)

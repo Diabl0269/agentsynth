@@ -45,6 +45,7 @@ DetectTypeRow::DetectTypeRow()
     menuButton_.setComponentID("detectTypeMenuButton");
     menuButton_.setTitle("Control type");
     menuButton_.setTooltip("Control type: what each control you move is added as");
+    menuButton_.setTriggeredByPopupMenuClicks(true);
     menuButton_.onClick = [this] {
         makeTypeMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&menuButton_));
     };

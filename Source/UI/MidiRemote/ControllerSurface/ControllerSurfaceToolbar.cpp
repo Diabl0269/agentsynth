@@ -28,6 +28,7 @@ ControllerSurfaceToolbar::ControllerSurfaceToolbar()
     assignButton_.setButtonText("Assign...");
     assignButton_.setComponentID("assignButton");
     assignButton_.setTooltip("Choose what the selected control drives");
+    assignButton_.setTriggeredByPopupMenuClicks(true);
     assignButton_.onClick = [this] {
         if (onAssignRequested)
             onAssignRequested(assignButton_);
@@ -37,6 +38,7 @@ ControllerSurfaceToolbar::ControllerSurfaceToolbar()
     templatesButton_.setButtonText(juce::String::fromUTF8("Templates \xe2\x96\xbe"));
     templatesButton_.setComponentID("templatesButton");
     templatesButton_.setTooltip("Start from a generic layout");
+    templatesButton_.setTriggeredByPopupMenuClicks(true);
     templatesButton_.onClick = [this] {
         if (onTemplatesRequested)
             onTemplatesRequested(templatesButton_);
@@ -46,6 +48,7 @@ ControllerSurfaceToolbar::ControllerSurfaceToolbar()
     moreButton_.setButtonText("...");
     moreButton_.setComponentID("moreButton");
     moreButton_.setTooltip("Import or export this controller");
+    moreButton_.setTriggeredByPopupMenuClicks(true);
     moreButton_.onClick = [this] {
         if (onMoreRequested)
             onMoreRequested(moreButton_);

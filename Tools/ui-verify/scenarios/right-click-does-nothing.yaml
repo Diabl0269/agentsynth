@@ -1,0 +1,47 @@
+# A right click does nothing to a button that has no menu; a left click still works it.
+#
+# What a user does:
+#   1. In a card's Snapshots panel right-clicks Add snapshot: no snapshot is saved. A left click saves one.
+#   2. Right-clicks Show Matrix on the toolbar: the Mod Matrix stays shut. A left click opens it.
+#   3. Right-clicks Load, whose click only opens a menu: the menu still opens.
+record: true
+save_project: fro3618 right click does nothing
+steps:
+  - look: {theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-filter.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 600}
+  # 1. Add snapshot.
+  - expect: {id: "snapshotsPanel > snapshotMap", showing: false}
+  - click: {id: "snapshotsPanel > snapshotsAdd", button: right}
+  - wait: {settleMs: 700}
+  - expect: {id: "snapshotsPanel > snapshotMap", showing: false}
+  - screenshot: {id: screen, name: add-right-clicked}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 700}
+  - expect: {id: "snapshotsPanel > snapshotMap", showing: true}
+  - mark: {check: 1, name: right-saves-nothing-left-saves, before_s: 4}
+  - screenshot: {id: screen, name: add-left-clicked}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  # 2. A toolbar button.
+  - expect: {id: modMatrix, showing: false}
+  - click: {id: toggleModMatrix, button: right}
+  - wait: {settleMs: 700}
+  - expect: {id: modMatrix, showing: false}
+  - screenshot: {id: screen, name: matrix-right-clicked}
+  - click: {id: toggleModMatrix}
+  - wait: {settleMs: 900}
+  - expect: {id: modMatrix, showing: true}
+  - mark: {check: 2, name: right-opens-nothing-left-does, before_s: 3}
+  - screenshot: {id: screen, name: matrix-left-clicked}
+  # 3. A menu button still opens on a right click.
+  - click: {id: Load, button: right}
+  - wait: {settleMs: 700}
+  - expect: {id: "menu > Patches", showing: true}
+  - screenshot: {id: screen, name: load-menu}
+  - mark: {check: 3, name: menu-button-still-opens, before_s: 2}
+  - key: {keys: escape, instant: "a menu closes in one step"}

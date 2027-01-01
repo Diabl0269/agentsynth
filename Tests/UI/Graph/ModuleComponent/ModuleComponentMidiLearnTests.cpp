@@ -35,7 +35,7 @@ juce::MouseEvent realChildMouseEvent(juce::Component& child, juce::ModifierKeys 
 
 // Right-clicks `child` and captures whatever PopupMenu the module card builds via its
 // setShowContextMenuHookForTest() seam. Calling child.mouseDown()/mouseUp() directly invokes only
-// the CHILD's own override (proving e.g. RightClickSafeButton's popup guard works) -- it does NOT
+// the CHILD's own override (proving e.g. that juce::Button's popup guard works) -- it does NOT
 // run registered MouseListeners the way a real OS click does (that only happens inside JUCE's
 // internal dispatch, Component::internalMouseDown, which a direct virtual call bypasses). Since
 // juce::Component IS its own MouseListener implementation, ModuleComponent::mouseDown() is exactly

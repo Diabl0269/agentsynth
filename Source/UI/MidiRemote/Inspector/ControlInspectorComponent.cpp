@@ -515,6 +515,7 @@ ControlInspectorComponent::ControlInspectorComponent() {
 
     learnTargetButton_.setComponentID("learnTargetButton");
     learnTargetButton_.setTooltip("Choose what this control drives: a control on the canvas, or an action");
+    learnTargetButton_.setTriggeredByPopupMenuClicks(true);
     learnTargetButton_.onClick = [this] {
         if (model_.hasControl && onLearnTargetRequested)
             onLearnTargetRequested(learnTargetButton_);

@@ -17,7 +17,7 @@ namespace synth::ui {
  * A right-click is swallowed here and reaches the card (MIDI Learn, Automate).
  * docs/layout/module-card-layout.md#the-button.
  */
-class CardButton final : public synth::ui::midilearn::RightClickSafeButton<juce::TextButton> {
+class CardButton final : public juce::TextButton {
 public:
     static constexpr int kHeight = 28;
     static constexpr int kWidth = 56;

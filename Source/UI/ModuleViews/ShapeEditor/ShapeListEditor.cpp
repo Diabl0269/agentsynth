@@ -135,6 +135,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     duplicateButton_.onClick = [this] { controller_.duplicateShape(selected_); };
     deleteButton_.onClick = [this] { controller_.deleteShape(selected_); };
     renameButton_.onClick = [this] { map_.beginRename(selected_); };
+    pickShapeButton_.setTriggeredByPopupMenuClicks(true);
     pickShapeButton_.onClick = [this] { openPickShapeMenu(); };
     drawButton_.onClick = [this] {
         if (pen_.has_value())
@@ -152,6 +153,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     curve_.setDrawBand(adapter_->getDrawRange().lo, adapter_->getDrawRange().hi, adapter_->getDrawRange().cycles);
     restorePen();
     restoreCycleWidth();
+    ringButton_.setTriggeredByPopupMenuClicks(true);
     ringButton_.onClick = [this] { openRingMenu(); };
     saveShapeButton_.onClick = [this] { saveSelectedShape(); };
     doneButton_.onClick = [this] {

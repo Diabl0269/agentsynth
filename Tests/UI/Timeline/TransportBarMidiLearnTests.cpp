@@ -58,7 +58,7 @@ bool menuContains(const juce::PopupMenu& menu, const juce::String& text) {
 
 // ============================================================================
 // Coverage: right-click on each of the four buttons shows the MIDI block with the right action id,
-// and never also fires the button's own transport action (RightClickSafeButton's guard).
+// and never also fires the button's own transport action (juce::Button's popup guard).
 // ============================================================================
 
 TEST(TransportBarMidiLearnTests, RightClickPlayStopShowsMidiLearnAndDoesNotTogglePlayback) {

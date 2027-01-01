@@ -549,12 +549,10 @@ private:
     MixerFader fader_;
     MixerMeter meter_;
     MixerMeterReadout meterReadout_;
-    // Right-click-safe so a MIDI Learn menu can open on Mute/Solo without also
-    // toggling them -- see Source/UI/MidiRemote/MidiLearnMenu.h's RightClickSafeButton comment.
     // Solo's target is a NODE COMMAND, not a juce::RangedAudioParameter (ChannelStripModule::soloed_
     // is engine state, Source/Modules/ChannelStripModule.h) -- see MixerColumnMidiLearn.cpp.
-    synth::ui::midilearn::RightClickSafeButton<juce::TextButton> muteButton_{"M"};
-    synth::ui::midilearn::RightClickSafeButton<juce::TextButton> soloButton_{"S"};
+    juce::TextButton muteButton_{"M"};
+    juce::TextButton soloButton_{"S"};
     juce::TextButton outputButton_;
     juce::String shownOutputKey_; // what the chip last showed, so the 10 Hz tick relabels it only on a change
     std::function<void(juce::PopupMenu&)> showOutputMenuHook_;

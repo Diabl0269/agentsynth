@@ -109,6 +109,7 @@ MixerMasterColumn::MixerMasterColumn()
     addAndMakeVisible(panLawButton_);
     panLawButton_.setClickingTogglesState(false);
     panLawButton_.setWantsKeyboardFocus(false);
+    panLawButton_.setTriggeredByPopupMenuClicks(true);
     panLawButton_.onClick = [this] { showPanLawMenu(); };
     // Added once here (the fader is a persistent member, never recreated) rather than per
     // setNodeId() -- mirrors MixerColumnComponent's own "register the listener once, rebuild the

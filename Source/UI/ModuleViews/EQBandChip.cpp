@@ -38,7 +38,7 @@ constexpr float kDownStroke = 1.35f;
 } // namespace
 
 EQChipIconButton::EQChipIconButton(const juce::String& name)
-    : RightClickSafeButton<juce::Button>(name) {
+    : juce::Button(name) {
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
@@ -51,7 +51,7 @@ bool EQChipIconButton::keyPressed(const juce::KeyPress& key) {
             chip->passNextKeyOn();
         return false;
     }
-    return RightClickSafeButton<juce::Button>::keyPressed(key);
+    return juce::Button::keyPressed(key);
 }
 
 // A set tooltip (which a MIDI mapping extends) wins over the live one.
