@@ -9,6 +9,7 @@
 
 #include "MacroGroupController.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/AIStateMapper/GraphRebuildBatch.h"

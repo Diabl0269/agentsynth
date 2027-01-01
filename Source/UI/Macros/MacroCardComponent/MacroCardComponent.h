@@ -7,7 +7,6 @@
 #include "UI/Graph/GraphEditor/GraphEditorTypes.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/KeyboardContextMenu.h"
-#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -27,6 +26,8 @@ struct MacroFaceHeader;
 } // namespace synth
 namespace synth::ui {
 class FadeVisibility;
+class MacroCardPortGlide; // UI/Macros/MacroCardComponent/MacroCardPortGlide.h
+struct MacroPortRow;      // the same header
 class MacroSnapshotsHost;
 class ShownFade;
 class SnapshotsCard;
@@ -262,13 +263,13 @@ public:
      *  Otherwise it just takes the rows as they are and drops any ghost. */
     void refreshPortRows(bool animate);
     /** How many ghost rows are drawn now, and how shown they are (1 = whole, 0 = gone). */
-    int getLeavingPortRowCountForTest() const noexcept { return (int)leavingRows_.size(); }
+    int getLeavingPortRowCountForTest() const noexcept;
     float getLeavingPortShownForTest() const;
     void stepPortExitForTest(double ms);
 
     /** The glide of a port shape change (a stereo split or join): where rows and cable ends are drawn now. */
     const synth::ui::MacroCardPortGlide& portGlide() const noexcept { return *portGlide_; }
-    void stepPortGlideForTest(double ms) { portGlide_->stepForTest(ms); }
+    void stepPortGlideForTest(double ms);
     /** Leaves out of a cable retract/grow diff the cables a card's port glide moves. */
     static void dropCablesPortGlidesCarry(std::vector<graph_editor_types::VisibleCable>& cables,
                                           const juce::OwnedArray<MacroCardComponent>& cards,

@@ -39,9 +39,9 @@ struct Entry {
 const std::vector<Entry>& pickerUsers();
 
 void appendAppUsers(std::vector<Entry>& list);      // UndoGlideSurfacesColourTrack.cpp
-void appendTimelineUsers(std::vector<Entry>& list); // PickerColourSurfacesTimeline.cpp
-void appendGraphUsers(std::vector<Entry>& list);    // PickerColourSurfacesGraph.cpp
-void appendShapeUsers(std::vector<Entry>& list);    // PickerColourSurfacesShapes.cpp
+void appendTimelineUsers(std::vector<Entry>& list); // UndoGlideSurfacesColour.cpp
+void appendGraphUsers(std::vector<Entry>& list);    // UndoGlideSurfacesColourTrack.cpp
+void appendShapeUsers(std::vector<Entry>& list);    // UndoGlideSurfacesColour.cpp
 void appendDrumPadUsers(std::vector<Entry>& list);  // UndoGlideSurfacesColour.cpp
 
 /** How many pickers a Source file builds, and the entry that covers them (or why none does). */

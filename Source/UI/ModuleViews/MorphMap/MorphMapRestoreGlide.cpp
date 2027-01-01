@@ -2,8 +2,8 @@
 // were, the stored positions final at once (KeyedTween). A dot colour picked in one step eases the same way.
 #include "MorphMap.h"
 #include "MorphMapPalette.h"
-#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/ColourPick.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {

@@ -14,6 +14,7 @@
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/CardDepth.h"
 
@@ -463,3 +464,7 @@ juce::Colour MacroCardComponent::resolvePortJackColour(const juce::String& nodeU
     const auto resting = previewed ? portColourPreview_->second : stored.value_or(kindTint);
     return owner.getMacroController().drawnPortColour(macroId, nodeUuid, resting);
 }
+
+void MacroCardComponent::stepPortGlideForTest(double ms) { portGlide_->stepForTest(ms); }
+
+int MacroCardComponent::getLeavingPortRowCountForTest() const noexcept { return (int)leavingRows_.size(); }

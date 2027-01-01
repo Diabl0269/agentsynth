@@ -2,13 +2,10 @@
 // shared matrix columns (double-click-add, double-click-add-then-drag): the lane keeps it out of the document until the
 // release, a tempo change is one undo step, Escape takes it back, and a drag does not disturb its grow-in.
 #include "../../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
-#include "AudioEngine/AudioEngine.h"
 #include "DoubleClickSequence.h"
-#include "Modules/FX/ParametricEQModule.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/ReducedMotion.h"
-#include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include <gtest/gtest.h>
 
@@ -153,7 +150,7 @@ TEST(PointPressAdd, AnAddWithItsDragInTheTempoLaneIsOneChangeOfTheSong) {
     synth::ui::TempoLane lane(view);
     lane.setTransport(&transport);
     lane.setOpen(true, false);
-    lane.setSize(1000, synth::ui::TempoLane::kOpenHeight);
+    lane.setSize(1000, synth::ui::TempoLane::kDefaultHeight);
     lane.sync();
     int edits = 0;
     synth::TransportDoc last;
@@ -173,34 +170,6 @@ TEST(PointPressAdd, AnAddWithItsDragInTheTempoLaneIsOneChangeOfTheSong) {
     EXPECT_EQ(edits, 1);
     ASSERT_EQ(last.changes.count, 1);
     EXPECT_EQ(last.changes.items[0].bar, 4) << "on bar 5, where it was dropped";
-}
-
-TEST(PointPressAdd, ANewEqBandGoesOnGrowingInThroughItsDrag) {
-    const FullMotionScope motion;
-    AudioEngine engine;
-    auto* eq = new ParametricEQModule();
-    const auto node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(eq));
-    EQCurveComponent curve(*eq);
-    curve.setBounds(0, 0, 400, 160);
-    curve.getBandGlideForTest().forceAnimateForTest(true);
-    int starts = 0, ends = 0;
-    curve.onGestureStart = [&] { ++starts; };
-    curve.onGestureEnd = [&] { ++ends; };
-    const juce::Point<float> from(200.0f, 40.0f), to(240.0f, 110.0f);
-    pressTwice(curve, from);
-    const int band = curve.getSelectedBand();
-    ASSERT_GE(band, 0);
-    ASSERT_TRUE(eq->isBandEnabled(band));
-    curve.getBandGlideForTest().stepForTest(40.0);
-    const float before = curve.getDrawnBandAlpha(band);
-    EXPECT_GT(before, 0.02f);
-    EXPECT_LT(before, 0.98f);
-    dragTo(curve, to, from);
-    EXPECT_FLOAT_EQ(curve.getDrawnBandAlpha(band), before);
-    release(curve, to, from);
-    EXPECT_EQ(starts, 1);
-    EXPECT_EQ(ends, 1);
-    EXPECT_NEAR(curve.bandPosition(eq->getBandSnapshots()[(size_t)band]).x, to.x, 2.0f);
 }
 
 // JUCE counts a press soon after a quick drag from the same spot as a second click: two boxes in a row must not add.

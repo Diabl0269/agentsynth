@@ -3,14 +3,31 @@
 // (0..255) of the colour as drawn; the two colours differ in red by construction (docs/layout/undo-glide.md).
 #include "../Graph/CardBody/CardCanvas.h"
 #include "../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
+#include "../PianoRoll/PianoRollTestHelpers.h"
+#include "../Timeline/AutomationLanes/AutomationLanesModulatorHost.h"
+#include "../Timeline/TimelineSectionStrip/TimelineSectionStripFixture.h"
+#include "AppUndoManager.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "PickerColourSurfaces.h"
+#include "Transport/TransportService.h"
+#include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadColour.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/ModuleViews/ShapeEditor/PerNoteBar.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
+#include "UI/PianoRoll/NoteOverrideGlide.h"
+#include "UI/Settings/AppearanceSettingsTab.h"
+#include "UI/Theme/ThemeManager.h"
+#include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
+#include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineRoutingPane/TimelineRoutingPane.h"
+#include "UI/Timeline/TimelineRulerComponent.h"
+#include "UI/Timeline/TrackColour.h"
+#include "UI/Timeline/TrackColourPicker.h"
 #include "UndoGlideSurfaces.h"
 
 namespace undo_glide_test {
@@ -261,6 +278,255 @@ private:
 
 void appendDrumPadUsers(std::vector<Entry>& list) {
     list.push_back({"Several drum pads", [] { return std::make_unique<DrumPads>(); }});
+}
+
+namespace {
+
+using synth::ui::MorphMap;
+
+/** Shape 0's colour, picked on the card's map or on the shape window's, with both open. */
+class ShapeColour : public PickerUser {
+public:
+    explicit ShapeColour(bool inWindow)
+        : inWindow_(inWindow) {
+        map_.setSize(252, 150);
+        controller_ = std::make_unique<synth::ui::ShapeMapController>(map_, *rig_.adapter);
+        editor_ = std::make_unique<synth::ui::ShapeListEditor>(rig_.adapter, 0);
+        strip().setSize(400, 60);
+        strip().cycle(strip().getBaseNote()); // a key on shape 0, so its dot is painted
+        refresh();
+        for (const auto& place : shown())
+            place.step(1000.0);
+    }
+    std::unique_ptr<juce::Component> openPicker() override {
+        return (inWindow_ ? editor_->getMap() : map_).buildDotColourPicker(0);
+    }
+    void refresh() override { // the card's poll and the shape window's
+        controller_->refresh();
+        editor_->refresh();
+    }
+    std::vector<Shown> shown() override {
+        return {{"card map dot", [this] { return map_.getDrawnDotColour(0); },
+                 [this](double ms) { map_.stepMoveGlideForTest(ms); }},
+                {"window map dot", [this] { return editor_->getMap().getDrawnDotColour(0); },
+                 [this](double ms) { editor_->getMap().stepMoveGlideForTest(ms); }},
+                {"window chip", [this] { return editor_->getDrawnChipColour(0); },
+                 [this](double ms) { editor_->stepChipColourGlideForTest(ms); }},
+                {"key strip dot", [this] { return strip().getDrawnShapeColour(0); },
+                 [this](double ms) { strip().colourGlide().stepForTest(ms); }}};
+    }
+
+private:
+    synth::ui::NoteKeyStrip& strip() { return editor_->getPerNoteBar()->getKeyStrip(); }
+
+    OffScreenEases offScreen_;
+    bool inWindow_;
+    synth::ui::test::ShapeRig rig_;
+    MorphMap map_;
+    std::unique_ptr<synth::ui::ShapeMapController> controller_;
+    std::unique_ptr<synth::ui::ShapeListEditor> editor_;
+};
+
+/** A settings file of its own, removed at the end. */
+struct TemporarySettings {
+    juce::ApplicationProperties props;
+    TemporarySettings() {
+        juce::PropertiesFile::Options opts;
+        opts.applicationName = "Agent Synth Picker Test " + juce::Uuid().toDashedString();
+        opts.folderName = "Agent Synth Picker Test";
+        opts.filenameSuffix = "settings";
+        opts.osxLibrarySubFolder = "Application Support";
+        opts.storageFormat = juce::PropertiesFile::storeAsXML;
+        props.setStorageParameters(opts);
+    }
+    ~TemporarySettings() {
+        if (auto* s = props.getUserSettings())
+            s->getFile().deleteFile();
+    }
+};
+
+/** A pitch class's note colour in Settings, with the piano roll open: the swatch and the notes. */
+class NoteColours : public PickerUser {
+public:
+    NoteColours() {
+        const auto track = roll_.doc.addTrack(synth::TrackKind::Midi, "Track 1");
+        const auto clip = roll_.doc.addClip(track, 0.0, 8.0, "Clip");
+        note_ = roll_.doc.addNote(clip, makeNote(1.0, 60 + kPitchClass));
+        roll_.open(clip);
+        refresh();
+    }
+    std::unique_ptr<juce::Component> openPicker() override { return tab_.buildNoteColourPicker(kPitchClass); }
+    void refresh() override { // the settings file's change message, as the timeline panel answers it
+        roll_.roll.setNoteColourOverrides(synth::ui::loadNoteColourOverrides(*settings_.props.getUserSettings()));
+    }
+    std::vector<Shown> shown() override {
+        return {{"settings swatch", [this] { return tab_.getNoteSwatchPreviewColour(kPitchClass); },
+                 [this](double ms) { tab_.noteColourGlideForTest().stepForTest(ms); }},
+                {"note", [this] { return roll_.roll.notePaintFor(*roll_.doc.getNote(note_)).fill; },
+                 [this](double ms) { roll_.roll.noteColourGlideForTest().stepForTest(ms); }}};
+    }
+
+private:
+    static constexpr int kPitchClass = 3;
+    OffScreenEases offScreen_;
+    TemporarySettings settings_;
+    synth::theme::ThemeManager themes_;
+    AppearanceSettingsTab tab_{themes_, settings_.props};
+    PianoRollFixture roll_;
+    synth::NoteId note_;
+};
+
+} // namespace
+
+void appendShapeUsers(std::vector<Entry>& list) {
+    list.push_back({"Morph map dot", [] { return std::make_unique<ShapeColour>(false); }});
+    list.push_back({"Shape window dot", [] { return std::make_unique<ShapeColour>(true); }});
+    list.push_back({"Note colour in Settings", [] { return std::make_unique<NoteColours>(); }});
+}
+
+namespace {
+
+std::unique_ptr<juce::Component> trackPicker(synth::TimelineDoc& doc, AppUndoManager& undo, synth::TrackId track) {
+    synth::ui::TrackColourPickerContext context;
+    context.doc = &doc;
+    context.targets = {track};
+    context.performEdit = [&](const std::function<void()>& edit) { undo.recordTimelineChange(doc, edit); };
+    return synth::ui::buildTrackColourPicker(context, track);
+}
+
+/** An automation lane with an LFO routing under a track: the lane header's stripe and the modulator row's tag. */
+class LaneRows : public PickerUser {
+public:
+    LaneRows() {
+        h_.host.modulators.push_back(modulator_rows_test::lfoInfo("1"));
+        track_ = h_.f.doc.addTrack(synth::TrackKind::Midi, "Bass");
+        cutoff_ = h_.f.addLane(track_, "cutoff");
+        h_.f.panel.setTrackAutomationExpanded(track_, true);
+        for (const auto& place : shown())
+            place.step(1000.0);
+    }
+    std::unique_ptr<juce::Component> openPicker() override { return trackPicker(h_.f.doc, h_.f.undo, track_); }
+    std::vector<Shown> shown() override {
+        return {{"lane header", [this] { return laneHeader()->colourGlide().drawn(0, resting()); },
+                 [this](double ms) { laneHeader()->colourGlide().stepForTest(ms); }},
+                {"modulator row", [this] { return row()->colourGlide().drawn(0, resting()); },
+                 [this](double ms) { row()->colourGlide().stepForTest(ms); }}};
+    }
+
+private:
+    juce::Colour resting() const {
+        return synth::ui::resolveTrackColour(h_.f.doc.getTrack(track_)->colourArgb, 0, false);
+    }
+    synth::ui::AutomationLaneHeaderComponent* laneHeader() { return h_.f.panel.laneHeaderForTest(cutoff_); }
+    synth::ui::ModulatorRow* row() { return h_.f.panel.getAutomationLanes().modulatorRowFor(cutoff_, 0); }
+
+    OffScreenEases offScreen_;
+    modulator_rows_test::HostedLanes h_;
+    synth::TrackId track_;
+    synth::LaneId cutoff_;
+};
+
+class RoutingPane
+    : public PickerUser
+    , private synth::TimelineDoc::Listener {
+public:
+    RoutingPane() {
+        pane_.setDoc(&doc_);
+        pane_.setUndoManager(&undo_);
+        pane_.setSize(260, 400);
+        track_ = doc_.addTrack(synth::TrackKind::Midi, "Lead");
+        pane_.setTrack(track_);
+        doc_.addListener(this);
+    }
+    ~RoutingPane() override { doc_.removeListener(this); }
+    std::unique_ptr<juce::Component> openPicker() override { return trackPicker(doc_, undo_, track_); }
+    std::vector<Shown> shown() override {
+        return {{"pane stripe", [this] { return pane_.getDrawnColour(); },
+                 [this](double ms) { pane_.colourGlide().stepForTest(ms); }}};
+    }
+
+private:
+    void timelineChanged(const synth::TimelineDoc&) override { pane_.refresh(); }
+
+    OffScreenEases offScreen_;
+    synth::TimelineDoc doc_;
+    AppUndoManager undo_;
+    synth::ui::TimelineRoutingPane pane_;
+    synth::TrackId track_;
+};
+
+class SectionBlock
+    : public PickerUser
+    , private synth::TimelineDoc::Listener {
+public:
+    SectionBlock() {
+        f_.doc.addClip(f_.track, 0.0, 4.0, "Intro clip");
+        f_.doc.makeSection(0.0, 8.0, "Intro", 0xff56D4C0, 0.5);
+        f_.strip.refresh();
+        placement_ = f_.doc.getPlacements().front().id;
+        section_ = f_.doc.getPlacements().front().section;
+        f_.doc.addListener(this);
+    }
+    ~SectionBlock() override { f_.doc.removeListener(this); }
+    std::unique_ptr<juce::Component> openPicker() override { return f_.strip.createColourPickerForTest(placement_); }
+    std::vector<Shown> shown() override {
+        return {{"section block", [this] { return f_.strip.getDrawnSectionColour(section_); },
+                 [this](double ms) { f_.strip.colourGlide().stepForTest(ms); }}};
+    }
+
+private:
+    void timelineChanged(const synth::TimelineDoc&) override { f_.strip.refresh(); }
+
+    OffScreenEases offScreen_;
+    sectionstrip_test::StripFixture f_;
+    synth::PlacementId placement_;
+    synth::SectionId section_;
+};
+
+class RulerMarker
+    : public PickerUser
+    , private synth::TimelineDoc::Listener {
+public:
+    RulerMarker() {
+        state_.pixelsPerBeat = 40.0;
+        state_.firstVisibleBeat = 0.0;
+        transport_.prepare(48000.0, 512);
+        ruler_.setTransport(&transport_);
+        ruler_.setTimelineDoc(&doc_);
+        ruler_.setUndoManager(&undo_);
+        ruler_.setSize(800, 48);
+        marker_ = doc_.addMarker(2.0, "Intro", 0xff2288AA);
+        ruler_.syncMarkerColours();
+        doc_.addListener(this);
+    }
+    ~RulerMarker() override { doc_.removeListener(this); }
+    std::unique_ptr<juce::Component> openPicker() override { return ruler_.createMarkerColourPickerForTest(marker_); }
+    std::vector<Shown> shown() override {
+        return {
+            {"marker flag",
+             [this] { return ruler_.getDrawnMarkerColour(marker_, juce::Colour(doc_.getMarker(marker_)->colourArgb)); },
+             [this](double ms) { ruler_.colourGlide().stepForTest(ms); }}};
+    }
+
+private:
+    void timelineChanged(const synth::TimelineDoc&) override { ruler_.syncMarkerColours(); }
+
+    OffScreenEases offScreen_;
+    synth::ui::TimelineViewState state_;
+    synth::TransportService transport_;
+    synth::TimelineDoc doc_;
+    AppUndoManager undo_;
+    synth::ui::TimelineRulerComponent ruler_{state_};
+    synth::MarkerId marker_;
+};
+
+} // namespace
+
+void appendTimelineUsers(std::vector<Entry>& list) {
+    list.push_back({"Automation lane", [] { return std::make_unique<LaneRows>(); }});
+    list.push_back({"Routing pane", [] { return std::make_unique<RoutingPane>(); }});
+    list.push_back({"Section", [] { return std::make_unique<SectionBlock>(); }});
+    list.push_back({"Ruler marker", [] { return std::make_unique<RulerMarker>(); }});
 }
 
 } // namespace picker_colour_test
