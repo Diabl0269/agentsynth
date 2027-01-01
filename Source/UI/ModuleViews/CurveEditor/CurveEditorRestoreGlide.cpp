@@ -118,6 +118,20 @@ void CurveEditorComponent::glideHandlesIfTheyChange(std::vector<DrawnHandle> bef
         glideHandlesFrom(std::move(before), false);
 }
 
+void CurveEditorComponent::hoverOver(const CurveHitResult& hit) {
+    const auto geometry = currentGeometry();
+    const auto fades = [&](CurveHitKind kind, int index) {
+        return kind == CurveHitKind::BendHandle && index < model_.getNumSegments() &&
+               bendHandleRoom(geometry, index) < 1.0f;
+    };
+    const bool glides = fades(hoveredKind_, hoveredIndex_) || fades(hit.kind, hit.index);
+    auto before = glides ? drawnBendHandles(geometry) : std::vector<DrawnHandle>();
+    hoveredKind_ = hit.kind;
+    hoveredIndex_ = hit.index;
+    if (glides) // handles still travelling to another shape go on from where they are
+        glideHandlesFrom(std::move(before), handleTween_.isAnimating() && handleTopology_);
+}
+
 float CurveEditorComponent::handleWeight() const { return juce::jlimit(0.0f, 1.0f, handleTween_.offsetFor(0).y); }
 
 // `bigger` has one dot more than `smaller`: the index of the extra dot when dropping it leaves `smaller` (same dots,

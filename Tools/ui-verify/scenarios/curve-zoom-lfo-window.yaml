@@ -21,19 +21,19 @@ steps:
   - wait: {settleMs: 400}
   - click: {id: Sine shape}
   - wait: {settleMs: 400}
-  - mouseDown: {id: Shape curve, x: 12, y: 150}
-  - mouseMoveHeld: {id: Shape curve, x: 120, y: 100}
-  - mouseMoveHeld: {id: Shape curve, x: 232, y: 60}
-  - mouseMoveHeld: {id: Shape curve, x: 232, y: 30, mods: alt}
-  - mouseMoveHeld: {id: Shape curve, x: 232, y: 0, mods: alt}
-  - mouseMoveHeld: {id: Shape curve, x: 232, y: -100, mods: alt}
-  - mouseMoveHeld: {id: Shape curve, x: 232, y: -200, mods: alt}
+  - mouseDown: {id: Shape curve, x: 12, y: 124}
+  - mouseMoveHeld: {id: Shape curve, x: 120, y: 120}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: 116}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: 86, mods: alt}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: 56, mods: alt}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: -44, mods: alt}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: -144, mods: alt}
   - wait: {settleMs: 300}
-  - mouseUp: {id: Shape curve, x: 232, y: -200}
+  - mouseUp: {id: Shape curve, x: 232, y: -144}
   - wait: {settleMs: 600}
   - key: {keys: "1", target: Shape curve}
   - wait: {settleMs: 600}
-  - click: {id: Shape curve, x: 500, y: 350}   # lets go of the stroke, so the drag below moves one dot
+  - click: {id: Shape curve, x: 560, y: 350}   # lets go of the stroke, so the drag below moves one dot
   - wait: {settleMs: 600}
   - mark: {check: 1, name: dense-dots-small}
   - screenshot: {name: dense-at-fit}
@@ -43,7 +43,7 @@ steps:
   - wait: {settleMs: 400}
   - screenshot: {name: zoomed-in}
   - mark: {check: 2, name: zoomed-in-dots-full-size}
-  - drag: {from: Shape curve, fromX: 197, fromY: 59, to: Shape curve, toX: 204, toY: 25, steps: 16}
+  - drag: {from: Shape curve, fromX: 197, fromY: 116, to: Shape curve, toX: 204, toY: 70, steps: 16}
   - wait: {settleMs: 500}
   - mark: {check: 3, name: one-dot-dragged}
   - magnify: {id: Shape curve, x: 200, y: 120, scale: 0.97, count: 12, everyMs: 16}

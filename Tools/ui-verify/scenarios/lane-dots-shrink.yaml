@@ -29,15 +29,15 @@ steps:
   - mouseMoveHeld: {id: automationLaneEditor, x: 400, y: 20}
   - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: 10}
   - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: 9, mods: alt}
-  - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: -60, mods: alt}
-  - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: -150, mods: alt}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: -5, mods: alt}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: -15, mods: alt}
   - wait: {settleMs: 300}
-  - mouseUp: {id: automationLaneEditor, x: 800, y: -150}
+  - mouseUp: {id: automationLaneEditor, x: 800, y: -15}
   - wait: {settleMs: 600}
   - click: {id: timelineToolSelect}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: dense-lane-dots-small}
-  - glide: {name: zoom-out, frames: 30, instant: "the wheel: the timeline follows the fingers", do: {wheel: {id: automationLaneEditor, x: 100, y: 30, dy: -0.05, mods: cmd, count: 12, everyMs: 16}}}
+  - glide: {name: zoom-out, frames: 30, instant: "the wheel: the timeline follows the fingers", do: {wheel: {id: automationLaneEditor, x: 100, y: 30, dy: -0.05, mods: cmd, count: 6, everyMs: 16}}}
   - wait: {settleMs: 600}
   - hover: {id: automationLaneEditor, x: 1100, y: 30}
   - wait: {settleMs: 400}

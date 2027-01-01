@@ -532,6 +532,8 @@ private:
     /** The bend handles travel from, or fade out at, `before` (the handles drawn before the change); `topology`: the
      *  point count or the mode changed, so no handle keeps its segment. */
     void glideHandlesFrom(std::vector<DrawnHandle> before, bool topology);
+    /** Points at `hit`; a crowded bend handle, drawn only while pointed at, fades in or out. */
+    void hoverOver(const CurveHitResult& hit);
     /** glideHandlesFrom(before, false) when the edit made a handle appear or vanish; else nothing. */
     void glideHandlesIfTheyChange(std::vector<DrawnHandle> before);
     float handleWeight() const;

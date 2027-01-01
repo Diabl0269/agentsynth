@@ -317,8 +317,7 @@ void CurveEditorComponent::updateHover(juce::Point<float> point) {
     if (hit.kind == hoveredKind_ && hit.index == hoveredIndex_)
         return;
 
-    hoveredKind_ = hit.kind;
-    hoveredIndex_ = hit.index;
+    hoverOver(hit);
     setMouseCursor(hit.kind != CurveHitKind::None ? juce::MouseCursor::UpDownLeftRightResizeCursor
                                                   : juce::MouseCursor::NormalCursor);
     glideDotSizes();
@@ -464,8 +463,7 @@ void CurveEditorComponent::mouseExit(const juce::MouseEvent&) {
             repaint();
     }
     if (hoveredKind_ != CurveHitKind::None) {
-        hoveredKind_ = CurveHitKind::None;
-        hoveredIndex_ = -1;
+        hoverOver({});
         setMouseCursor(juce::MouseCursor::NormalCursor);
         glideDotSizes();
     }

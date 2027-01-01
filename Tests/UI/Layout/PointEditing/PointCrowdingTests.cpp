@@ -136,6 +136,50 @@ TEST(PointCrowding, BendHandlesThatComeNearEachOtherFadeEvenOnLongSegmentsAndCom
         EXPECT_FLOAT_EQ(handle.alpha, 1.0f) << handle.segment;
 }
 
+TEST(PointCrowding, ACrowdedBendHandleFadesInUnderThePointerAndOutAfterItAndAtOnceWithReducedMotion) {
+    for (const bool reduced : {false, true}) {
+        setReducedMotionForTest(reduced);
+        CurveEditorComponent curve;
+        curve.setBounds(0, 0, 400, 160);
+        CurveModel model(CurveMode::Free);
+        std::vector<CurveNode> nodes;
+        for (int i = 0; i <= 80; ++i)
+            nodes.push_back({i / 80.0, i % 2 == 0 ? 0.1f : 0.9f, i > 0 && i < 80, i > 0 && i < 80});
+        model.setNodes(nodes);
+        curve.setModel(model);
+        auto& tween = curve.getHandleTweenForTest();
+        tween.forceAnimateForTest(!reduced);
+        const auto alpha = [&curve] {
+            float shown = 0.0f;
+            for (const auto& handle : curve.getDrawnBendHandlesForTest())
+                shown = std::max(shown, handle.alpha);
+            return shown;
+        };
+        const auto at = curve.getGeometryForTest().bendHandlePosition(40);
+        ASSERT_TRUE(at.has_value());
+        ASSERT_LT(alpha(), 0.01f);
+        curve.mouseMove(synth::ui::test::curveLeftClick(curve, *at));
+        if (!reduced) {
+            EXPECT_LT(alpha(), 0.05f) << "it starts unseen";
+            tween.stepForTest(60.0);
+            EXPECT_GT(alpha(), 0.1f);
+            EXPECT_LT(alpha(), 0.95f);
+        }
+        tween.stepForTest(400.0);
+        EXPECT_FLOAT_EQ(alpha(), 1.0f);
+        curve.mouseExit(synth::ui::test::curveLeftClick(curve, *at));
+        if (!reduced) {
+            EXPECT_GT(alpha(), 0.95f) << "it starts as it was drawn";
+            tween.stepForTest(60.0);
+            EXPECT_GT(alpha(), 0.05f);
+            EXPECT_LT(alpha(), 0.9f);
+            tween.stepForTest(400.0);
+        }
+        EXPECT_LT(alpha(), 0.01f);
+        setReducedMotionForTest(std::nullopt);
+    }
+}
+
 TEST(PointCrowding, ZoomingADenseCurveGrowsItsDotsBackSmoothly) {
     CurveRig rig(200, 400);
     rig.curve.setZoomEnabled(true);
