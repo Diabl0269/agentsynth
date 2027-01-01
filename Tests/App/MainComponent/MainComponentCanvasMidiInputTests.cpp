@@ -34,15 +34,17 @@ protected:
     }
     juce::AudioProcessorGraph& graph() { return engine().getGraph(); }
     synth::TimelineDoc& doc() { return mc->getTimelineDoc(); }
-    NodeID add(std::unique_ptr<juce::AudioProcessor> module) {
+    // Named, because the patch a new window opens with may hold a module of the same kind and number this one.
+    NodeID add(std::unique_ptr<juce::AudioProcessor> module, const juce::String& title) {
         const auto node = graph().addNode(std::move(module));
+        node->properties.set("displayName", title);
         node->properties.set("x", 100);
         node->properties.set("y", 100);
         node->properties.set("uuid", juce::Uuid().toDashedString());
         mc->getGraphEditor().updateComponents();
         return node->nodeID;
     }
-    NodeID addSequencer() { return add(synth::test::makeFourNoteSequencer()); }
+    NodeID addSequencer() { return add(synth::test::makeFourNoteSequencer(), "Beat"); }
     ModuleComponent* card(NodeID id) {
         for (auto* comp : mc->getGraphEditor().getModuleComponents())
             if (comp != nullptr && comp->getNodeId() == id)
@@ -76,7 +78,7 @@ protected:
         pane().setOpenMidiInputPickerHookForTest([&](synth::ui::ModMatrixPicker& picker) {
             const auto texts = picker.getVisibleItemTextsForTest();
             const auto row = std::find(texts.begin(), texts.end(), input);
-            ASSERT_NE(row, texts.end()) << input;
+            ASSERT_NE(row, texts.end()) << input << " is not in " << juce::StringArray(texts.data(), (int)texts.size()).joinIntoString(", ");
             picker.chooseVisibleItemForTest((int)(row - texts.begin()));
             picked = true;
         });
@@ -104,8 +106,8 @@ protected:
 
 TEST_F(CanvasMidiInputTest, TwoTracksPickedOnOneSequencerRecordItsNotesOnTheGrid) {
     const auto sequencer = addSequencer();
-    const auto first = armedTrackOn("Sequencer");
-    const auto second = armedTrackOn("Sequencer");
+    const auto first = armedTrackOn("Beat");
+    const auto second = armedTrackOn("Beat");
     EXPECT_EQ(doc().getTrack(first)->midiInputId, "canvas:" + uuidOf(sequencer));
     pressRecord();
     playTo(3.8);
@@ -116,8 +118,8 @@ TEST_F(CanvasMidiInputTest, TwoTracksPickedOnOneSequencerRecordItsNotesOnTheGrid
 }
 
 TEST_F(CanvasMidiInputTest, TheOnScreenKeyboardRecordsWhatIsPlayedOnIt) {
-    const auto keyboard = add(std::make_unique<MidiKeyboardModule>());
-    const auto track = armedTrackOn("MIDI Keyboard");
+    const auto keyboard = add(std::make_unique<MidiKeyboardModule>(), "Keys");
+    const auto track = armedTrackOn("Keys");
     pressRecord();
     blocks(4);
     auto& keys = dynamic_cast<MidiKeyboardModule*>(graph().getNodeForId(keyboard)->getProcessor())->getKeyboardState();
@@ -133,12 +135,12 @@ TEST_F(CanvasMidiInputTest, TheOnScreenKeyboardRecordsWhatIsPlayedOnIt) {
 
 TEST_F(CanvasMidiInputTest, ADeletedSequencerIsSaidAndRecordsAgainAfterUndo) {
     const auto sequencer = addSequencer();
-    const auto track = armedTrackOn("Sequencer");
+    const auto track = armedTrackOn("Beat");
     mc->getUndoManager().clearUndoHistory();
     mc->getGraphEditor().deleteModule(card(sequencer));
     ASSERT_EQ(graph().getNodeForId(sequencer), nullptr);
-    EXPECT_EQ(pane().getMidiInputDeviceTextForTest(), "Sequencer (deleted)");
-    EXPECT_EQ(pane().getMidiInputNoteForTest(), "Sequencer is no longer on the canvas, so this track records nothing.");
+    EXPECT_EQ(pane().getMidiInputDeviceTextForTest(), "Beat (deleted)");
+    EXPECT_EQ(pane().getMidiInputNoteForTest(), "Beat is no longer on the canvas, so this track records nothing.");
     synth::ui::TrackInputActivity activity;
     mc->trackHeaderHostForTest().readTrackInputActivity(track, activity);
     EXPECT_EQ(activity.missing, pane().getMidiInputNoteForTest()) << "the armed row's dot says the same";
@@ -152,7 +154,7 @@ TEST_F(CanvasMidiInputTest, ADeletedSequencerIsSaidAndRecordsAgainAfterUndo) {
     blocks(2);
 
     ASSERT_TRUE(mc->getUndoManager().undo());
-    EXPECT_EQ(pane().getMidiInputDeviceTextForTest(), "Sequencer");
+    EXPECT_EQ(pane().getMidiInputDeviceTextForTest(), "Beat");
     EXPECT_TRUE(pane().getMidiInputNoteForTest().isEmpty());
     activity = {};
     mc->trackHeaderHostForTest().readTrackInputActivity(track, activity);
@@ -168,7 +170,7 @@ TEST_F(CanvasMidiInputTest, ADeletedSequencerIsSaidAndRecordsAgainAfterUndo) {
 TEST_F(CanvasMidiInputTest, ASavedProjectOpensWithTheTrackStillOnItsSequencer) {
     const auto sequencer = addSequencer();
     const auto id = "canvas:" + uuidOf(sequencer);
-    armedTrackOn("Sequencer");
+    armedTrackOn("Beat");
     const auto bundle = tempRoot.getChildFile("CanvasInput.agsproj");
     ASSERT_TRUE(mc->saveProjectForTest(bundle));
     mc->newPatchForTest();
@@ -176,6 +178,6 @@ TEST_F(CanvasMidiInputTest, ASavedProjectOpensWithTheTrackStillOnItsSequencer) {
     const auto& track = doc().getTracks().back();
     EXPECT_EQ(track.midiInputId, id);
     mc->getTimelinePanel().selectTracks({track.id}, track.id);
-    EXPECT_EQ(pane().getMidiInputDeviceTextForTest(), "Sequencer");
+    EXPECT_EQ(pane().getMidiInputDeviceTextForTest(), "Beat");
     EXPECT_FALSE(pane().isMidiInputDeviceWarningForTest());
 }

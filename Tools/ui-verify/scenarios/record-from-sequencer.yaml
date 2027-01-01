@@ -43,14 +43,16 @@ steps:
   - wait: {}
   - click: {id: "modMatrixPicker > Oscillator, Track"}
   - wait: {settleMs: 600}
-  - click: {id: "Oscillator 1 > trackArmButton"}
-  - wait: {}
-  - click: {id: "Oscillator 2 > trackArmButton"}
-  - wait: {}
   - click: {id: "Show Timeline in the main area"}
   - wait: {settleMs: 600}
   - click: {id: window, x: 213, y: 61}                      # the side-pane button
   - wait: {settleMs: 600}
+  - click: {id: "Oscillator 1 > trackArmButton"}
+  - wait: {}
+  - click: {id: "Oscillator 2 > trackArmButton"}
+  - wait: {}
+  - expect: {id: "Oscillator 1 > trackArmButton", toggleState: true}
+  - expect: {id: "Oscillator 2 > trackArmButton", toggleState: true}
   # 1. The picker, by mouse and then by keyboard.
   - click: {id: "Oscillator 1 > trackNameLabel"}
   - wait: {settleMs: 400}

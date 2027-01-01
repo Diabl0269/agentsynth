@@ -2,6 +2,10 @@
 // their own headings, which one is ticked, a missing one, and how modules of one name are told apart.
 #include "../Graph/ModMatrixPickerFirstRow.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Graph/CableColour.h"
+#include "UI/Graph/FamilyIcon.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PopoverTheme.h"
 #include "UI/Timeline/TimelineRoutingPane/MidiInputPicker.h"
 #include <gtest/gtest.h>
 
@@ -69,4 +73,28 @@ TEST(MidiInputPickerTest, OpensAtItsFirstRowHoweverManyInputsThereAre) {
         many.push_back({(i % 2 ? "canvas:" : "dev-") + juce::String(i), "Input " + juce::String(i), i % 2 == 1, {}});
     auto picker = buildMidiInputPicker(collectMidiInputChoices(recordingFrom("canvas:39", "Input 39"), many), {});
     first_row_test::expectOpensAtFirstRow(*picker, "MIDI input");
+}
+
+// The list is a popover, whose muted text colour is not the one the icon library tints with.
+TEST(MidiInputPickerTest, ACanvasModulesIconKeepsItsFamilyColourInsideThePopover) {
+    synth::theme::AppLookAndFeel lf;
+    for (const bool inPopover : {false, true}) {
+        juce::Component row;
+        row.setLookAndFeel(&lf);
+        if (inPopover)
+            synth::theme::markPopoverSurface(row);
+        const auto family = synth::ui::ModuleCategory::Sequencing;
+        const auto wanted = synth::theme::themeOf(row).colors.cableCategory[(size_t)family].withAlpha(1.0f);
+        synth::ui::FamilyIcon icon;
+        icon.set(family);
+        juce::Image image(juce::Image::ARGB, 48, 48, true);
+        juce::Graphics g(image);
+        icon.paint(g, row, image.getBounds().toFloat());
+        bool found = false;
+        for (int y = 0; y < 48; ++y)
+            for (int x = 0; x < 48; ++x)
+                found = found || image.getPixelAt(x, y) == wanted;
+        EXPECT_TRUE(found) << (inPopover ? "in the popover" : "on the page");
+        row.setLookAndFeel(nullptr);
+    }
 }

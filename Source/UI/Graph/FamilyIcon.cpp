@@ -35,12 +35,13 @@ void FamilyIcon::paint(juce::Graphics& g, juce::Component& themed, juce::Rectang
     if (!family_)
         return;
     if (drawable_ == nullptr) {
-        if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&themed.getLookAndFeel()))
-            drawable_ = lf->getIcon(iconOf(*family_));
+        auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&themed.getLookAndFeel());
+        drawable_ = lf != nullptr ? lf->getIcon(iconOf(*family_)) : nullptr;
         if (drawable_ == nullptr)
             return;
-        const auto& colours = synth::theme::themeOf(themed).colors;
-        drawable_->replaceColour(colours.textMuted, colours.cableCategory[(size_t)*family_]); // textMuted is its tint
+        // The library tints every icon with the app theme's textMuted; a popover's own textMuted differs.
+        drawable_->replaceColour(lf->getTheme().colors.textMuted,
+                                 synth::theme::themeOf(themed).colors.cableCategory[(size_t)*family_]);
     }
     drawable_->drawWithin(g, area, juce::RectanglePlacement::centred, 1.0f);
 }
