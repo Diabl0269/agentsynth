@@ -7,6 +7,7 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/MacroControlModule.h"
 #include "Modules/MacroOutletModule.h"
 #include "Modules/VCAModule.h"
 #include "UI/Graph/CardBody/CardBody.h"
@@ -526,6 +527,7 @@ TEST(ModRingThroughPortTests, ADirectCableThroughOneOrTwoPortsMovesTheRingBothWa
             cableThroughPorts(rig, rig.lfoId, ports);
             runToSwing(rig, rig.lfoId, sign);
             expectRingMatchesPanel(rig, rig.lfoId, juce::String(ports) + " ports, sign " + juce::String(sign));
+            EXPECT_FLOAT_EQ(rig.rows(rig.lfoId).front().position, rig.directLevel(rig.lfoId));
         }
 }
 
@@ -550,6 +552,8 @@ TEST(ModRingThroughPortTests, GroupingEitherEndIntoAMacroKeepsTheRingMoving) {
             expectRingMatchesPanel(rig, rig.lfoId,
                                    "source inside " + juce::String((int)sourceInside) + ", direct " +
                                        juce::String((int)direct));
+            if (direct)
+                EXPECT_FLOAT_EQ(rig.rows(rig.lfoId).front().position, rig.directLevel(rig.lfoId));
         }
 }
 
@@ -589,7 +593,7 @@ TEST(ModRingThroughPortTests, APlainAttenuverterCableStillReadsItsAttenuverter) 
 }
 
 // A poly port takes one cable per voice from the same module: the walk follows the voice's own cable.
-TEST(ModRingThroughPortTests, APolyCableThroughAPortReadsTheSourceAndItsPolarity) {
+TEST(ModRingThroughPortTests, APolyCableThroughAPortTakesTheSourcesPolarity) {
     Rig rig;
     const auto adsr = rig.add(std::make_unique<ADSRModule>(), 40, 1000);
     const auto port = rig.add(std::make_unique<MacroOutletModule>(), 300, 900);
@@ -605,24 +609,65 @@ TEST(ModRingThroughPortTests, APolyCableThroughAPortReadsTheSourceAndItsPolarity
 
     const auto& infos = rig.editor->getCachedModDisplayInfo();
     ASSERT_EQ(infos.size(), 1u);
-    EXPECT_EQ(infos[0].readingNodeID, adsr);
     EXPECT_FALSE(infos[0].sourceBipolar);
 }
 
-// A port fed by two modules has no one source: it stays unread, as the panel leaves it.
-TEST(ModRingThroughPortTests, APortFedByTwoSourcesStaysUnread) {
+// A port fed by two modules has no one source: it keeps the port's own polarity.
+TEST(ModRingThroughPortTests, APortFedByTwoSourcesIsNotLookedThrough) {
     Rig rig;
-    cableThroughPorts(rig, rig.lfoId, 1);
+    const auto adsr = rig.add(std::make_unique<ADSRModule>(), 40, 1000);
+    const auto other = rig.add(std::make_unique<ADSRModule>(), 40, 1200);
+    cableThroughPorts(rig, adsr, 1);
     auto& graph = rig.engine.getGraph();
     NodeID port;
     for (auto* node : graph.getNodes())
         if (dynamic_cast<MacroOutletModule*>(node->getProcessor()) != nullptr)
             port = node->nodeID;
-    ASSERT_TRUE(graph.addConnection({{rig.otherLfoId, 0}, {port, 0}}));
+    ASSERT_TRUE(graph.addConnection({{other, 0}, {port, 0}}));
     rig.refresh();
     const auto& infos = rig.editor->getCachedModDisplayInfo();
     ASSERT_EQ(infos.size(), 1u);
-    EXPECT_EQ(infos[0].readingNodeID.uid, 0u);
+    EXPECT_TRUE(infos[0].sourceBipolar);
+}
+
+// One knob of a Macros bank through a port reads that knob, not another one, and its polarity.
+TEST(ModRingThroughPortTests, AMacrosKnobThroughAPortReadsThatKnob) {
+    Rig rig;
+    rig.param(rig.vcaId, "gain").setValueNotifyingHost(0.0f);
+    const auto bank = rig.add(std::make_unique<MacroControlModule>(), 40, 1000);
+    rig.param(bank, "macro1").setValueNotifyingHost(0.2f);
+    rig.param(bank, "macro3").setValueNotifyingHost(0.9f);
+    const auto port = rig.add(std::make_unique<MacroOutletModule>(), 300, 900);
+    listAsPort(rig, port);
+    auto& graph = rig.engine.getGraph();
+    ASSERT_TRUE(graph.addConnection({{bank, 2}, {port, 0}}));
+    ASSERT_TRUE(graph.addConnection({{port, 0}, {rig.vcaId, rig.channel(rig.vcaId, "gain")}}));
+    graph.prepareToPlay(kRate, kBlock);
+    rig.refresh();
+    rig.process(40);
+
+    const auto& infos = rig.editor->getCachedModDisplayInfo();
+    ASSERT_EQ(infos.size(), 1u);
+    EXPECT_NEAR(infos[0].modSignalValue, 0.9f, 1.0e-3f);
+    EXPECT_FALSE(infos[0].sourceBipolar);
+    const auto rows = rig.rows(bank);
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_NEAR(rows[0].position, 0.9f, 1.0e-3f);
+}
+
+// A bypassed port still passes its signal, so the ring behind it keeps moving.
+TEST(ModRingThroughPortTests, ABypassedPortKeepsTheRingMoving) {
+    Rig rig;
+    rig.param(rig.vcaId, "gain").setValueNotifyingHost(0.5f);
+    cableThroughPorts(rig, rig.lfoId, 1);
+    for (auto* node : rig.engine.getGraph().getNodes())
+        if (auto* port = dynamic_cast<MacroOutletModule*>(node->getProcessor()))
+            port->setBypassed(true);
+    for (const float sign : {1.0f, -1.0f}) {
+        runToSwing(rig, rig.lfoId, sign);
+        expectRingMatchesPanel(rig, rig.lfoId, "bypassed port, sign " + juce::String(sign));
+        EXPECT_FLOAT_EQ(rig.rows(rig.lfoId).front().position, rig.directLevel(rig.lfoId));
+    }
 }
 
 TEST(ModReadoutTests, TheButtonsOwnTooltipStepsAsideWhileItsPanelIsOpen) {

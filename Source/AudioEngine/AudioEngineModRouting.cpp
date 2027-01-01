@@ -326,8 +326,8 @@ AudioEngine::getModulationDisplayInfo(const std::vector<ModulationRouting>& allR
 }
 
 // The values a ring draws, from the same atomics getModulationRoutings reads: an attenuverter's last reading, or a
-// direct modulator's latest sample (and peak) from its visual ring -- the module behind the Macro port when the cable
-// leaves one, which may be an attenuverter. Structure (amount, polarity, which routings exist)
+// direct modulator's latest sample (and peak) from its visual ring (a Macro port's own, unless an attenuverter feeds
+// it). Structure (amount, polarity, which routings exist)
 // is the 30 Hz rebuild's.
 void AudioEngine::refreshModulationDisplayValues(std::vector<ModulationDisplayInfo>& infos) const {
     for (auto& info : infos) {

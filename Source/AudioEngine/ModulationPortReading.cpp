@@ -43,8 +43,9 @@ sourceBehindPorts(const ConnectionIndex& cables, juce::AudioProcessorGraph::Node
     return from;
 }
 
-// The attenuverter case is a chain whose attenuverter sits ahead of the port: the chain's own entry ends on the port,
-// so this cable is the one that draws the knob's ring.
+// The port's own reading is the signal on the cable (the one knob of a Macros bank, not the module's whole ring), so it
+// stands, except behind an attenuverter: that chain's entry ends on the port, this cable draws the knob's ring, and it
+// has to read what the chain's own entry reads.
 void readBehindPort(const juce::AudioProcessorGraph& graph, std::optional<ConnectionIndex>& cables,
                     const ModulationRouting& routing, const std::vector<ModulationDisplayInfo>& infos,
                     ModulationDisplayInfo& info) {
@@ -61,13 +62,12 @@ void readBehindPort(const juce::AudioProcessorGraph& graph, std::optional<Connec
     auto* source = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
     if (source == nullptr || isPort(from.nodeID))
         return;
-    info.readingNodeID = from.nodeID;
-
     // Only an attenuverter has an entry of its own.
     const auto chain = std::find_if(infos.begin(), infos.end(), [&from](const ModulationDisplayInfo& other) {
         return other.attenuverterNodeID == from.nodeID;
     });
     if (chain != infos.end()) {
+        info.readingNodeID = from.nodeID;
         info.modSignalValue = chain->modSignalValue;
         info.modSignalPeak = chain->modSignalPeak;
         info.amount = chain->amount;
@@ -76,10 +76,6 @@ void readBehindPort(const juce::AudioProcessorGraph& graph, std::optional<Connec
         return;
     }
 
-    if (const auto* buffer = source->getVisualBuffer()) {
-        info.modSignalValue = buffer->latest();
-        info.modSignalPeak = buffer->peakAbs();
-    }
     auto* macros = dynamic_cast<MacroControlModule*>(source); // each Macros knob has its own polarity
     info.sourceBipolar =
         macros != nullptr ? macros->isModSourceBipolarAt(from.channelIndex) : source->isModSourceBipolar();

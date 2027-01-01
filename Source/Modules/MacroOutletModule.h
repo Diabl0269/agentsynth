@@ -45,9 +45,7 @@ public:
             if (!isRawChannelActive(ch))
                 buffer.clear(ch, 0, numSamples);
 
-        if (isBypassed())
-            return;
-
+        // A bypassed port still passes its signal, so a ring or a cable behind it still reads it.
         if (auto* vb = getVisualBuffer()) {
             // A stereo port shows the mid of both legs, so one panned to a side still draws.
             const int right = rightAudioLegChannel();
