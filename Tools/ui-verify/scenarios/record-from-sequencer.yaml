@@ -80,7 +80,7 @@ steps:
   - expect: {id: timelineLiveMidi, above: {liveNoteCount: 3}, within_ms: 4000}
   - mark: {check: 3, name: both-lanes-recording}
   - wait: {settleMs: 2000}
-  - key: {keys: space}
+  - glide: {name: landed, frames: 24, do: {click: {id: timelineTransportPlayStop}}}
   - wait: {settleMs: 800}
   - expect: {id: timelineLiveMidi, liveTakes: 0, within_ms: 2000}
   - getState: {id: timelineClipPitches}

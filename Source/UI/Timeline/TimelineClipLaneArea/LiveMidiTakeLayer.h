@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Timeline/MidiTakeLog.h"
+#include "UI/Layout/FadeOutPicture.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -33,8 +34,12 @@ public:
     void refresh();
     // Shows `takes` (absolute beats, one clip per target), repainting the changed areas only.
     void show(std::vector<synth::TakeClip> takes);
-    // The take committed or stopped: every preview note goes, in the same tick the clip lands.
+    // Every preview note goes at once.
     void clear() { show({}); }
+    // The take stops: pictures the lane with the preview on it, runs `commit` (which adds the clips), clears the
+    // preview and fades the picture out over the landed clips, so the take turns into them and nothing pops.
+    void land(const std::function<void()>& commit);
+    bool isLandingForTest() const { return landing_.isPlaying(); }
 
     const std::vector<synth::TakeClip>& getTakes() const noexcept { return takes_; }
     int getRepaintCountForTest() const noexcept { return repaints_; }
@@ -66,6 +71,7 @@ private:
     class RollLayer;
     std::unique_ptr<RollLayer> roll_;
     std::unique_ptr<juce::Component> stateProbe_;
+    FadeOutPicture landing_; // the lane as it was when the take stopped, fading out over the clips
 };
 
 } // namespace synth::ui

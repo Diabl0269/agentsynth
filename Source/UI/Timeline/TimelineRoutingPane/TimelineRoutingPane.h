@@ -223,6 +223,9 @@ private:
     synth::TrackId track_;
     View view_;
     Layout layout_;
+    // A warning note's font, and its height at `width`: as tall as its words, three lines at most.
+    static juce::Font noteFont() { return juce::Font(juce::FontOptions(11.0f)); }
+    static int noteHeight(const juce::String& text, int width);
     int contentHeight_ = 0;
     bool fitting_ = false;
 

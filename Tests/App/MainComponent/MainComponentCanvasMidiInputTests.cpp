@@ -2,6 +2,7 @@
 // deleted, undone and recorded again, and kept by a saved project
 // (docs/timeline/transport.md#recording-from-a-canvas-module).
 #include "../../Engine/FourNoteSequencer.h"
+#include "../../TestWait.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponentTestFixture.h"
 #include "Modules/MidiKeyboardModule.h"
@@ -140,6 +141,7 @@ TEST_F(CanvasMidiInputTest, ADeletedSequencerIsSaidAndRecordsAgainAfterUndo) {
     mc->getUndoManager().clearUndoHistory();
     mc->getGraphEditor().deleteModule(card(sequencer));
     ASSERT_EQ(graph().getNodeForId(sequencer), nullptr);
+    ASSERT_TRUE(synth::test::flushMessageQueue()); // the pane follows the undo history's message
     EXPECT_EQ(pane().getMidiInputDeviceTextForTest(), "Beat (deleted)");
     EXPECT_EQ(pane().getMidiInputNoteForTest(), "Beat is no longer on the canvas, so this track records nothing.");
     synth::ui::TrackInputActivity activity;
@@ -155,6 +157,7 @@ TEST_F(CanvasMidiInputTest, ADeletedSequencerIsSaidAndRecordsAgainAfterUndo) {
     blocks(2);
 
     ASSERT_TRUE(mc->getUndoManager().undo());
+    ASSERT_TRUE(synth::test::flushMessageQueue());
     EXPECT_EQ(pane().getMidiInputDeviceTextForTest(), "Beat");
     EXPECT_TRUE(pane().getMidiInputNoteForTest().isEmpty());
     activity = {};

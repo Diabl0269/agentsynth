@@ -213,6 +213,8 @@ TEST(TimelineRoutingPaneInputTest, ADeletedSequencerIsSaidSoUntilItIsBack) {
     EXPECT_TRUE(pane.isMidiInputDeviceWarningForTest());
     EXPECT_EQ(pane.getMidiInputNoteForTest(), "Sequencer 2 is no longer on the canvas, so this track records nothing.");
     const int heightWithNote = pane.getMidiInputChannelButtonForTest().getY();
+    EXPECT_LE(heightWithNote - pane.getMidiInputDeviceButtonForTest().getBottom(), 40)
+        << "the note is as tall as its two lines, with no empty line under it";
     withInputPicker(pane, [](ModMatrixPicker& picker) {
         const auto texts = picker.getVisibleItemTextsForTest();
         ASSERT_EQ(texts.back(), "Sequencer 2 (deleted)");

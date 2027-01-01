@@ -439,14 +439,13 @@ An armed MIDI or audio track shows a small dot on the top-right corner of its ki
 - **Filled accent**: notes the track takes are arriving (on an audio track, signal above about -48 dBFS on its device
   input). It stays lit for about 200 ms after the last one.
 - **Struck ring in the `warning` colour**: notes arrive from the track's input, but on a channel the track does not
-  listen to. It stays until a note passes, the input or channel changes, or the track is disarmed. It also shows for
-  as long as the input is a module deleted from the canvas.
-- **The tip is the row's**, since the dot shows too briefly to point at: an armed row's tooltip, its screen-reader
+  listen to (until one passes, the input or channel changes, or the track is disarmed), or the input is a module deleted
+  from the canvas.
+- **The tip is the row's**, since the dot shows too briefly to point at: an armed row's tooltip, screen-reader
   description and, for a keyboard user on the row, a tip beside it say "The dot lights when notes reach this track"
-  (audio: "when sound reaches this track"), or, with the ring, "Notes arriving on channel 3, track listens to channel
-  1" or that the source was deleted. Esc puts the keyboard tip away until the row is focused again or notes are filtered.
-- **Motion.** The dot fades in and out (`FadeVisibility`, so it follows Settings > Animations). It takes no mouse and
-  no keyboard stop, and it moves nothing on the row.
+  (audio: "when sound reaches this track"), or, with the ring, "Notes arriving on channel 3, track listens to channel 1"
+  or that the source was deleted. Esc puts the keyboard tip away until the row is focused again or notes are filtered.
+- **Motion.** The dot fades in and out (Settings > Animations); it takes no mouse and no keyboard stop, and moves nothing.
 - In the plugin the host's notes light it; there is no per-device input there. A Track or Whole mix audio input has
   no dot.
 
