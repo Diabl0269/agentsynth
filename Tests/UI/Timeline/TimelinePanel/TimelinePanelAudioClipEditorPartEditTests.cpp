@@ -9,6 +9,7 @@
 #include "MainComponent/MainComponentAudioImport.h"
 #include "MainComponent/MainComponentCommandPalette.h"
 #include "ShortcutManager/AppCommands.h"
+#include "Timeline/AudioClipProcess.h"
 #include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/CommandPalette/CommandPaletteComponent.h"
@@ -82,11 +83,15 @@ protected:
             s->setValue("aiPanelVisible", "0");
             s->setValue("minimapVisible", "1");
             s->setValue("bottomDockVisible", "0");
+            s->removeValue(synth::kNormalizeLevelSettingKey);
             s->saveIfNeeded();
         }
     }
     void SetUp() override {
-        recentProjects.emplace(juce::StringArray{"recentProjects", synth::kCommandPaletteRecentSettingKey});
+        // Restored after `mc` is gone: the app holds the whole settings file and would write a level back on its way
+        // out.
+        persisted.emplace(juce::StringArray{"recentProjects", synth::kCommandPaletteRecentSettingKey,
+                                            synth::kNormalizeLevelSettingKey});
         resetKeys();
         root = synth::userSettingsRootDirectory().getChildFile("agentsynth-part-edit");
         root.deleteRecursively();
@@ -102,7 +107,7 @@ protected:
         mc.reset();
         resetKeys();
         root.deleteRecursively();
-        recentProjects.reset();
+        persisted.reset();
     }
 
     TimelineDoc& doc() { return mc->getTimelineDoc(); }
@@ -162,7 +167,7 @@ protected:
     }
 
     synth::TempoChangeList tempo; // empty: the song keeps 120 bpm
-    std::optional<synth::test::PersistedKeysGuard> recentProjects;
+    std::optional<synth::test::PersistedKeysGuard> persisted;
     juce::File root, bundle;
     std::unique_ptr<MainComponent> mc;
     synth::TrackId track;
@@ -267,7 +272,6 @@ TEST_F(AudioClipEditorPartEdit, NormalizeSetsThePartsLevelAndTheRestPlaysAsItWas
 }
 
 TEST_F(AudioClipEditorPartEdit, NormalizeToInTheSelectionMenuSetsTheTypedLevelOnThePartOnly) {
-    synth::test::PersistedKeysGuard level{juce::StringArray{"normalizeTargetDb"}};
     juce::Component host;
     host.setSize(800, 800);
     std::unique_ptr<juce::Component> held;

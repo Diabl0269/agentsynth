@@ -10,6 +10,7 @@
 #include "MainComponent/MainComponent.h"
 #include "MainComponent/MainComponentAudioImport.h"
 #include "Modules/TimelineAudioSourceModule.h"
+#include "Timeline/AudioClipProcess.h"
 #include "Timeline/AudioClipStreamer.h"
 #include "UserSettings.h"
 #include <cmath>
@@ -169,7 +170,16 @@ void normalizeUndoRedo(PlayingClip& p) {
 
 class ClipGainClick : public ::testing::TestWithParam<int> {
 protected:
-    void SetUp() override { keys_.emplace(juce::StringArray{"recentProjects"}); }
+    void SetUp() override {
+        keys_.emplace(juce::StringArray{"recentProjects", synth::kNormalizeLevelSettingKey});
+        // The test counts on Normalize's own default level, whatever was remembered before it.
+        juce::ApplicationProperties props;
+        props.setStorageParameters(synth::test::userSettingsTestOptions());
+        if (auto* settings = props.getUserSettings()) {
+            settings->removeValue(synth::kNormalizeLevelSettingKey);
+            settings->saveIfNeeded();
+        }
+    }
     void TearDown() override { keys_.reset(); }
     std::optional<synth::test::PersistedKeysGuard> keys_;
 };
