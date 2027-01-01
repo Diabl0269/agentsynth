@@ -21,7 +21,7 @@ The AI panel (`Metrics::aiPanelWidth` = 300 px) runs from the toolbar to the sta
 the right; the [Undo History](undo-history.md), when open, is the same height just left of it. Both are carved
 right after the status bar, then the mixer's Own panel, the bottom panel, the library and the canvas, so the
 Library reaches down to the mixer or bottom panel only. Each side panel draws a 1 px `panelEdgeColour` edge
-where it meets the canvas.
+where it meets the canvas, and one along its top where it meets the toolbar.
 
 Every dimension above is a `Metrics` field; the full table, including which fields a user theme may
 override, is in [theming](theming.md#metrics).
@@ -817,8 +817,8 @@ occupying the right-hand 600 px of the editor
 (`modMatrix.setBounds(getWidth() - 600, 0, 600, getHeight())` in `GraphEditorCanvas.cpp`). Showing
 and hiding is a 220 ms `easeOutCubic` bounds tween on an `AnimationDriver`.
 
-A 1 px edge runs down the panel's exposed left side, drawn in `paintOverChildren` so no header or row covers it, and
-slides with the panel. Its colour is `synth::theme::panelEdgeColour` (`UI/Theme/PanelEdge.h`): `border` mixed half way
+A 1 px edge runs down the panel's exposed left side and along its top, drawn in `paintOverChildren` so no header or row
+covers it, and slides with the panel. Its colour is `synth::theme::panelEdgeColour` (`UI/Theme/PanelEdge.h`): `border` mixed half way
 to `textMuted`, because `border` alone is too faint against the canvas. **Every panel floating over the canvas uses it**
 (the minimap's frame too) and keeps 2:1 or more against `bg1` in every theme; `PanelEdgeContrastTests` sweeps them and
 fails when a new canvas overlay is added without joining.

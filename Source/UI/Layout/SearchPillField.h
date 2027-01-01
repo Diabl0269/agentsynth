@@ -31,6 +31,9 @@ public:
     /** The tooltip, "<text> (<key>)" while a hint is set. */
     void setSearchTooltip(const juce::String& text);
 
+    /** For a field whose host draws the focus outline round it (a docked list): no pill, border or ring of its own. */
+    void setPlain(bool plain);
+
     // Geometry the tests and layout checks read; all in this component's coordinates.
     juce::Rectangle<int> getMagnifierBounds() const;
     juce::Rectangle<int> getClearButtonBounds() const;
@@ -78,6 +81,7 @@ private:
     juce::String placeholder_;
     juce::String hint_;
     juce::String tooltipBase_;
+    bool plain_ = false;
     std::unique_ptr<ClearButton> clear_;
     struct Fades; ///< the hint, clear-button and focus-ring fades, kept in the .cpp so this header stays light
     std::unique_ptr<Fades> fades_;

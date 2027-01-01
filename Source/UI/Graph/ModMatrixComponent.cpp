@@ -368,11 +368,11 @@ void ModMatrixComponent::paint(juce::Graphics& g) {
     }
 }
 
-// Focus-region outline (Source/UI/Layout/FocusRegion.h) -- see the paintOverChildren declaration's
-// comment in the header for why this can't just be tacked onto the end of paint() above.
+// The panel edges and the focus-region outline, over the children (the declaration says why not in paint()).
 void ModMatrixComponent::paintOverChildren(juce::Graphics& g) {
     g.setColour(synth::theme::panelEdgeColour(synth::theme::themeOf(*this).colors));
     g.fillRect(0, 0, 1, getHeight()); // the exposed side, over every header and row
+    g.fillRect(0, 0, getWidth(), 1);  // and the top, under the toolbar
     synth::ui::paintFocusRegionOutline(*this, g);
 }
 
