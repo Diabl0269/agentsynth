@@ -97,6 +97,7 @@ struct BodyGeometry {
     int contentW = 0;
     int narrowX = 0; ///< The centred band combos use.
     int narrowW = 0;
+    int modeSelectorLead = 0; ///< Room kept left of the mode row's selector for a card's own button.
     /** Card pixels a freely placed lane control must stay inside; empty when only measuring. */
     juce::Rectangle<int> freeArea;
 

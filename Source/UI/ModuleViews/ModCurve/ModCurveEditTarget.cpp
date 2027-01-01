@@ -198,4 +198,6 @@ std::shared_ptr<void> ModCurveEditTarget::watchRestore(std::function<void()> hoo
     return editor_->getUndoManager()->addRestoreSettledHook(std::move(hook));
 }
 
+GraphEditor* ModCurveEditTarget::editor() const noexcept { return editor_.getComponent(); }
+
 } // namespace synth::ui

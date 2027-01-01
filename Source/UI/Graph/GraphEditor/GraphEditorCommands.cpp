@@ -15,6 +15,7 @@
 #include "UI/Graph/CardRemovalAnimation.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutTrigger.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/AttenuverterModule.h"
@@ -914,6 +915,7 @@ void GraphEditor::timerCallback() {
     synth::ui::cable_curve_chips::repaintMorphing(*this, content); // only while a chip's curve morphs
     synth::ui::shaped_outputs::tick(*this); // rings round outputs with a bent curve; a card repaints on its own change
     portPanel_->tick();                     // after the memo, so the open panel lists the cables as they are now
+    synth::ui::tickModReadout(*this);       // an open "what this moves" panel shows this tick's values
 
     // Pressing or RELEASING Ctrl is not a mouse move, and suggestions were only recomputed from
     // updateDragPreview — so a drag that stopped moving kept showing a stale insert preview after

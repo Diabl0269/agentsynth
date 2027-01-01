@@ -54,6 +54,7 @@ class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
 class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
+class ModReadoutCard;        // Forward declaration — see UI/ModuleViews/ModReadout/ModReadoutCard.h
 class WavetableTableBox;     // Forward declaration -- see WavetableTable/WavetableTableBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
 class SnapshotsCard;         // Forward declaration -- see UI/Graph/Snapshots/SnapshotsCard.h
@@ -626,9 +627,8 @@ private:
     ThresholdControlComponent* thresholdControl = nullptr; // owned by cardBody_ (its Threshold view)
 
     // --- Envelope (ADSR) card: knob-and-graph panel ---
-    // The breakpoint curve editor: the card body's Envelope view (owned by cardBody_; null when the layout
-    // places none), and the toggle that opens and closes it (not persisted — matches the scope/
-    // frequency-response toggles, not Macro Group's collapse; docs/modules/modules.md#adsr-envelope-module).
+    // The curve editor is the card body's Envelope view (owned by cardBody_; null when the layout places none); its
+    // toggle is not persisted (docs/modules/modules.md#adsr-envelope-module).
     synth::ui::CurveEditorComponent* envelopeCurveEditor = nullptr;
     std::unique_ptr<juce::ToggleButton> envelopeGraphToggle;
     // True during a curve drag (onGestureStart..End): the graph is the source of truth, so no sync rebuilds the model.
@@ -645,7 +645,8 @@ private:
     std::unique_ptr<synth::ui::NoteLengthBox> lfoGridCombo;          // the snap grid of the custom wave editor
     std::unique_ptr<juce::TextButton> lfoShapesButton;
     std::unique_ptr<juce::TextButton> lfoToolsButton;
-    synth::CardBlockFade lfoFade_; // editor + toolbar, fading with their height
+    synth::CardBlockFade lfoFade_;                          // editor + toolbar, fading with their height
+    std::unique_ptr<synth::ui::ModReadoutCard> modReadout_; // LFO and ADSR: the "what this moves" buttons
 
     std::unique_ptr<WavetableDisplayComponent> wavetableDisplay;
     std::unique_ptr<juce::TextButton> loadWavetableButton;

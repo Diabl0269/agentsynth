@@ -74,6 +74,8 @@ void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down)
         paintScopeGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::envelope)
         paintEnvelopeGlyph(g, glyphArea, ink);
+    else if (glyph_ == Glyph::moves)
+        paintMovesGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::edit)
         paintPencilGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::snapshots)

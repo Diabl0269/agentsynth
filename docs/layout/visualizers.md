@@ -631,6 +631,27 @@ fits the knobs again. A stage whose knob is zero is drawn 3% of the axis wide in
 segment, so a CV lifting it off zero never shifts the grid (`ModuleComponentEnvelopeCardTests.cpp`). This is how Serum's
 lock-to-fit and Logic's Sculpture autozoom behave: the view fits what you set, not the modulation.
 
+## What a source moves
+
+A source draws one shape; what that does to a knob is a number in the knob's own units. The **Show what this moves**
+button (a dot with three lines, `CardIconToggle::Glyph::moves`) opens a panel beside the card that lists every knob the
+source drives: the module and knob name, a bar of the knob's travel (the reach of the cables as a band, the value as a
+tick) and the value with its unit. It sits at the end of the LFO's curve toolbar (on the Shape row for every other
+shape, cross-fading with the toolbar), beside Show Envelope on the ADSR, and beside Reset in the enlarged modulation
+curve window, which lists only that cable's knob. With no cable it is greyed and its tooltip says why.
+
+- **Values** (`ModReadoutModel`) come from the module's own published value where it has one (the Filter's
+  `getCurrentCutoff` and friends, the ADSR stages, the Wavetable's Position and Warp), else the knob plus what every
+  cable on it adds. Other sources on the same knob are part of the number; the row's tooltip says how many. With the
+  cable off, the source bypassed or the envelope at rest, the row is dimmed.
+- **Order**: the knob connected last comes first; a direct cable has no order and comes last.
+- **Lifetime** (`ModReadoutTrigger`): one panel is open at a time. It refreshes on the canvas's 30 Hz tick (no timer of
+  its own), stays open while the curve is drawn on, and closes on the button, Escape, a press elsewhere, a pan or
+  scroll that takes the button away, or when no knob is left. It grows from the button and shrinks back into it
+  (`ModDotPanelFrame`'s motion, a fade with Reduce Motion).
+- **Keys**: Return on the button opens it with the first row focused; Up and Down move between rows; Return on a row
+  brings that module into view; Escape closes it and the focus returns to the button.
+
 ## CurveEditorComponent
 
 `Source/UI/ModuleViews/CurveEditor/`. A generic breakpoint curve editor: a curve drawn through

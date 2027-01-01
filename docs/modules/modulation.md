@@ -633,6 +633,11 @@ on releases in its own space), so it can never also read it as a click on a jack
 A click on a knob's mod dot (or Return on the knob) opens a small panel beside it: its sources with their amounts, Add
 source, Pick on canvas, Remove and Show in timeline. How it looks and works: [mod-dot-menu.md](mod-dot-menu.md).
 
+### Reading what a source moves
+
+The card of an LFO or an envelope, and the enlarged curve window, list the knobs their cables drive with each knob's
+value now ([visualizers](../layout/visualizers.md#what-a-source-moves)).
+
 ## Drag-to-knob modulation
 
 A cable released **on a knob** connects the source to that parameter's CV jack. This is the primary

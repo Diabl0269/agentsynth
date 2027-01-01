@@ -42,6 +42,7 @@ type Amp Env size 372x568
   child 40 component id="" at 8,72 12x12 visible=1 title="Threshold input" tip="" focusOrder=0 wantsFocus=1
   child 41 component id="" at 352,52 12x12 visible=1 title="Env output" tip="" focusOrder=0 wantsFocus=1
   child 42 toggle id="" at 337,65 28x28 visible=1 title="Show Envelope Graph" tip="Show Envelope Graph: Draw the envelope as a curve you can drag; off folds it away" focusOrder=0 wantsFocus=1
+  child 43 toggle id="modReadoutButton" at 309,65 28x28 visible=1 title="Show What This Cable Moves" tip="Show What This Cable Moves: Connect a cable to use this" focusOrder=0 wantsFocus=0
   in 0 14, 58
   in 1 14, 78
   in 2 44, 490

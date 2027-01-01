@@ -16,6 +16,8 @@
 
 namespace synth::ui {
 
+class ModReadoutTrigger;
+
 class ModCurveWindowContent final : public juce::Component {
 public:
     /** The smallest size the window can be dragged to: every row of the bottom strip still fits. */
@@ -23,6 +25,9 @@ public:
     static constexpr int kMinHeight = 300;
 
     explicit ModCurveWindowContent(std::shared_ptr<ModCurveEditTarget> target);
+    ~ModCurveWindowContent() override;
+    /** "What this cable moves" beside Reset; null for a Macros knob, which has no cable of its own. */
+    ModReadoutTrigger* readoutButton() noexcept { return readoutButton_.get(); }
 
     ModCurveEditorView& view() noexcept { return view_; }
     juce::TextButton& presetChip(int index) { return *chips_.at((size_t)index); }
@@ -78,6 +83,7 @@ private:
     std::vector<std::unique_ptr<juce::TextButton>> chips_;
     juce::TextButton resetButton_{"Reset"};
     juce::TextButton doneButton_{"Done"};
+    std::unique_ptr<ModReadoutTrigger> readoutButton_;
     SnapToggleButton snapButton_;
     SnapModeButton snapModeButton_{"modCurveSnapMode", "modCurveSnapMode"};
     WindowSnapKey snapKey_;

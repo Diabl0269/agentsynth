@@ -5,3 +5,5 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/DisplaysShowModulatedValueTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Sampler/SamplerModulatedMarkersTests.cpp
 )
+# What a modulation source moves: the card button, its panel and the values in it.
+target_sources(Tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ModReadout/ModReadoutTests.cpp)

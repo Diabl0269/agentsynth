@@ -21,6 +21,8 @@ public:
     static std::shared_ptr<ModCurveEditTarget> forMacroKnob(GraphEditor& editor,
                                                             juce::AudioProcessorGraph::NodeID macroBank, int knobIndex);
 
+    /** The canvas the curve is on, or null once it is gone. */
+    GraphEditor* editor() const noexcept;
     /** The attenuverter's id; a macro knob's target answers its bank's id. */
     juce::AudioProcessorGraph::NodeID attenuverterId() const noexcept { return atten_; }
     bool isMacroKnob() const noexcept { return knob_ >= 0; }

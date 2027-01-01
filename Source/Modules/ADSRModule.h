@@ -504,6 +504,9 @@ public:
     synth::EnvelopeStage getPlayheadStage() const noexcept { return playheadStage.load(std::memory_order_relaxed); }
     float getPlayheadProgress() const noexcept { return playheadProgress.load(std::memory_order_relaxed); }
     /** Stage and progress together, with what the card needs to move its marker between blocks. */
+    /** True while no note holds the envelope anywhere along its shape. Message thread. */
+    bool isAtRest() const { return getPlayheadForUI().stage == (std::uint8_t)synth::EnvelopeStage::Idle; }
+
     synth::PlayheadSnapshot getPlayheadForUI() const noexcept { return uiPlayhead_.load(); }
     float getPlayheadLevel() const noexcept { return playheadLevel.load(std::memory_order_relaxed); }
 

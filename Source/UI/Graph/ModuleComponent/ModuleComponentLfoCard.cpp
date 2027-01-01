@@ -16,6 +16,7 @@
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveGridNoteLength.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutCard.h"
 #include "UI/ModuleViews/ShapeEditor/ShownShapeCurve.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
@@ -97,7 +98,10 @@ void ModuleComponent::createLfoCardControls() {
         showContextMenuHook_(menu);
     };
     addChildComponent(lfoToolsButton.get());
-    attachBlockFade(lfoFade_, {lfoCurveEditor.get(), lfoGridCombo.get(), lfoShapesButton.get(), lfoToolsButton.get()});
+    modReadout_ = std::make_unique<synth::ui::ModReadoutCard>(*this, owner, nodeId, lfoCurveEditor.get(), true);
+    modReadout_->toolButton().setVisible(false);
+    attachBlockFade(lfoFade_, {lfoCurveEditor.get(), lfoGridCombo.get(), lfoShapesButton.get(), lfoToolsButton.get(),
+                               &modReadout_->toolButton()});
 
     syncLfoCustomSectionVisibility();
 
@@ -223,14 +227,19 @@ int ModuleComponent::layoutLfoCustomWaveSection(int y, int contentX, int content
         // The grid box is as wide as its longest name ("Grid 1/128T"); the two buttons share what is left.
         const int gridWidth =
             juce::jmax(kLfoGridComboWidth, synth::theme::AppLookAndFeel::comboBoxWidthToFitItems(*lfoGridCombo));
+        constexpr int kReadoutSide = synth::ui::ModReadoutCard::kSide;
         const int buttonWidth =
-            juce::jlimit(40, kLfoToolbarButtonWidth, (contentW - gridWidth - 2 * kLfoToolbarGap) / 2);
+            juce::jlimit(40, kLfoToolbarButtonWidth, (contentW - gridWidth - kReadoutSide - 2 * kLfoToolbarGap) / 2);
         int x = contentX;
         lfoGridCombo->setBounds(x, y, gridWidth, rowH);
         x += gridWidth + kLfoToolbarGap;
         lfoShapesButton->setBounds(x, y, buttonWidth, rowH);
         x += buttonWidth + kLfoToolbarGap;
         lfoToolsButton->setBounds(x, y, buttonWidth, rowH);
+        modReadout_->toolButton().setBounds(
+            juce::Rectangle<int>(kReadoutSide, kReadoutSide)
+                .withPosition(contentX + contentW - kReadoutSide + synth::ui::kCardChipRoom,
+                              y + (rowH - kReadoutSide) / 2));
     }
     y += blockHeight(lfoFade_, kRowHeight + synth::cardbody::kBlockGap);
 
