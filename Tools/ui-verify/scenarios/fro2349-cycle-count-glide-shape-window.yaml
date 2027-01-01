@@ -24,6 +24,8 @@ steps:
   - key: {keys: return, target: Edit shapes}
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - click: {id: "ah shape"}                                    # the blend is read only: draw on one shape
+  - wait: {settleMs: 600}
   - click: {id: shapeToolButton}
   - wait: {settleMs: 400}
   - click: {id: Sine shape}
