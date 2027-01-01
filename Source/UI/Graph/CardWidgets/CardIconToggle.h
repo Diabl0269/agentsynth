@@ -22,6 +22,9 @@ public:
 
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
     bool hitTest(int x, int y) override;
+    // A right press takes the keys and nothing else.
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
 
     /** The snapshots glyph only: whether its dots are filled (the module holds some). */
     void setGlyphFilled(bool filled);

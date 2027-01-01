@@ -36,7 +36,7 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: "card:Reverb > Room Size", value: {differsFrom: big}}
   - expect: {id: "card:Reverb > Mix", value: {differsFrom: wet}}
-  - mark: {check: 1, name: reverb-blends, before_s: 3}
+  - mark: {check: 1, name: reverb-blends, before_s: 7}
   - screenshot: {id: screen, name: reverb-ring-on-first}
   - remember: {id: "card:Reverb > Mix", as: dry}
   # 2. Keep Room Size out, then the ring to the other dot.
@@ -84,7 +84,7 @@ steps:
   - glide: {name: eq-curve-follows, frames: 20, do: {drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}}}
   - wait: {settleMs: 600}
   - expect: {id: "card:Parametric EQ > B1 Gain", value: {differsFrom: loud}}
-  - mark: {check: 4, name: eq-blends, before_s: 3}
+  - mark: {check: 4, name: eq-blends, before_s: 9}
   - screenshot: {id: screen, name: eq-ring-on-first}
   - click: {id: "snapshotsPanel > snapshotsClose"}
   - wait: {settleMs: 600}
@@ -103,5 +103,5 @@ steps:
   - glide: {name: wavetable-follows, frames: 20, do: {drag: {from: "snapshotsPanel > morphCursor", to: "snapshotsPanel > morphDot0"}}}
   - wait: {settleMs: 600}
   - expect: {id: "card:Wavetable > Position", value: {differsFrom: late}}
-  - mark: {check: 5, name: wavetable-blends, before_s: 3}
+  - mark: {check: 5, name: wavetable-blends, before_s: 9}
   - screenshot: {id: screen, name: wavetable-ring-on-first}
