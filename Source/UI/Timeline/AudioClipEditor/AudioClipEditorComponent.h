@@ -79,6 +79,7 @@ public:
     std::optional<AudioClipSpan> selectedPart() const;
     bool canApplySelectionEdit(SelectionEdit edit) const;
     void applySelectionEdit(SelectionEdit edit); // one undo step; nothing without a selection it can act on
+    void openNormalizeTo();                      // the level panel for the selected part, or nothing without one
     juce::PopupMenu buildSelectionMenu();
     AudioClipEditorSelection& selection() noexcept { return *selection_; }
     bool isCutFadingForTest() const noexcept;

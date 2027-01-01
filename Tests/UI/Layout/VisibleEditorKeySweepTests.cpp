@@ -27,6 +27,7 @@
 #include "UI/PianoRoll/SoundPreview.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorSelection.h"
+#include "UI/Timeline/TimelineClipLaneArea/NormalizeLevelPanel.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
@@ -212,7 +213,37 @@ protected:
         return starts;
     }
 
-    // Presses `action` from `from`: whether it changed the clip or opened a menu, leaving no menu open.
+    static synth::ui::NormalizeLevelPanel* normalizePanelIn(juce::Component& root) {
+        if (auto* found = dynamic_cast<synth::ui::NormalizeLevelPanel*>(&root))
+            return found;
+        for (auto* child : root.getChildren())
+            if (auto* found = normalizePanelIn(*child))
+                return found;
+        return nullptr;
+    }
+    // The open "Normalize to..." panel: its box sits in the window or, with none, on the desktop.
+    synth::ui::NormalizeLevelPanel* normalizePanel() {
+        if (auto* found = normalizePanelIn(*mc_->getTopLevelComponent()))
+            return found;
+        auto& desktop = juce::Desktop::getInstance();
+        for (int i = 0; i < desktop.getNumComponents(); ++i)
+            if (auto* found = normalizePanelIn(*desktop.getComponent(i)))
+                return found;
+        return nullptr;
+    }
+    // Escape on the "Normalize to..." panel: whether one was open, with the keyboard back in the editor afterwards.
+    bool closeNormalizePanel() {
+        auto* level = normalizePanel();
+        if (level == nullptr)
+            return false;
+        EXPECT_TRUE(synth::test::waitUntil([&] { return level->fieldForTest().hasKeyboardFocus(false); }));
+        deliver(level->fieldForTest(), juce::KeyPress(juce::KeyPress::escapeKey));
+        EXPECT_TRUE(synth::test::waitUntil(
+            [this] { return normalizePanel() == nullptr && panel().getAudioClipEditor().hasKeyboardFocus(true); }));
+        return true;
+    }
+
+    // Presses `action` from `from`: whether it changed the clip or opened a menu or panel, leaving neither open.
     bool runs(juce::Component& from, const juce::String& action, Delivery& delivery) {
         const auto before = content();
         const DesktopWatch watch;
@@ -221,7 +252,8 @@ protected:
         const bool menu = !watch.opened().empty() || (opensMenu && delivery.handled && !menusStayOpen());
         closeMenus();
         closeGroovePanel();
-        return menu || content() != before;
+        const bool level = closeNormalizePanel();
+        return menu || level || content() != before;
     }
 
     // Where the keys of each region land first, the track headers and the ruler, all outside the open editor.
@@ -609,7 +641,8 @@ TEST_F(VisibleEditorKeySweep, AKeyWithNothingToActOnSaysWhy) {
     panel().getAudioClipEditor().selection().clear();
     auto* toast = findToast(*mc_);
     ASSERT_NE(toast, nullptr);
-    for (const char* action : {"timelineClipReverse", "timelineClipNormalize", "timelineClipKeepSelection"}) {
+    for (const char* action :
+         {"timelineClipReverse", "timelineClipNormalize", "timelineClipNormalizeTo", "timelineClipKeepSelection"}) {
         toast->dismissNow();
         takeFocus(*header);
         deliver(*header, keyOf(action));

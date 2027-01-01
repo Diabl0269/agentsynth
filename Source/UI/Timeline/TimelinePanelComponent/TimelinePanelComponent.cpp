@@ -25,6 +25,8 @@
 #include "UI/Timeline/EditToolStrip.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
+#include "UI/Timeline/TimelineClipLaneArea/NormalizeLevelPanel.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineViewFit.h"
@@ -38,6 +40,28 @@
 #include <cmath>
 
 namespace synth::ui {
+
+namespace {
+// "Normalize to...": the level panel in a popover on `surface`. Applying a level closes it and gives the keys back.
+void showNormalizeLevelPanel(const std::shared_ptr<PopoverSlot>& slot, double levelDb, juce::Rectangle<int> screenArea,
+                             juce::Component& surface, std::function<void(double)> apply) {
+    PopoverOptions options;
+    options.escapeFocus = &surface;
+    slot->open(
+        [&]() -> std::unique_ptr<juce::Component> {
+            auto panel = std::make_unique<NormalizeLevelPanel>(levelDb);
+            const juce::Component::SafePointer<juce::Component> safeSurface(&surface);
+            panel->onApply = [slot, safeSurface, apply = std::move(apply)](double level) {
+                if (safeSurface != nullptr) // gone, so is what `apply` would act on
+                    apply(level);
+                slot->closeReturningFocus();
+            };
+            panel->onDone = [slot] { slot->closeReturningFocus(); };
+            return panel;
+        },
+        screenArea, &surface, options);
+}
+} // namespace
 
 //==============================================================================
 // P in the roll loops the selected notes. The roll only decides the span; the clip lane's callback is
@@ -58,6 +82,9 @@ TimelinePanelComponent::TimelinePanelComponent()
     , toolStrip_(std::make_unique<EditToolStrip>())
     , clipSizingButton_(std::make_unique<ClipSizingButton>())
     , topBarKeys_(std::make_unique<KeyRing>(*this, [this] { return topBarStops(); })) {
+    clipLaneArea_.clipProcess().showNormalizePanel = [slot = std::make_shared<PopoverSlot>()](auto&&... args) {
+        showNormalizeLevelPanel(slot, std::forward<decltype(args)>(args)...);
+    };
     // Makes grabKeyboardFocus() on THIS component (the "timeline" focus region's root)
     // succeed deterministically, rather than depending on JUCE's position-ordered descent into
     // children finding a focus-wanting one. This is deliberately separate from the clip-lane-area

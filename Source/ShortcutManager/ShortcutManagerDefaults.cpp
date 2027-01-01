@@ -341,6 +341,8 @@ void ShortcutManager::addClipLevelDefaultBindings() {
         juce::KeyPress('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
     bindings["timelineClipNormalize"] =
         juce::KeyPress('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+    // Normalize to a typed level: no key until the user gives it one.
+    bindings["timelineClipNormalizeTo"] = juce::KeyPress();
     // Shift+Opt+K: the audio clip editor's Keep only this.
     bindings["timelineClipKeepSelection"] =
         juce::KeyPress('k', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);

@@ -364,7 +364,7 @@ TEST(AudioClipEditorSelection, TheMenuOffersTheSameEdits) {
     for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
         rows.add(it.getItem().text);
     EXPECT_EQ(rows.joinIntoString(","),
-              "Delete,Keep only this,Split at edges,Reverse,Normalize,Fade in shape,Fade out shape");
+              "Delete,Keep only this,Split at edges,Reverse,Normalize,Normalize to...,Fade in shape,Fade out shape");
 }
 
 TEST(AudioClipEditorSelection, AScreenReaderHearsWhatIsSelected) {

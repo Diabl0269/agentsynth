@@ -16,6 +16,7 @@
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretchFile.h"
+#include "Timeline/AudioClipProcess.h"
 #include "Timeline/MidiClipFile.h"
 #include "Timeline/MidiTakeLog.h"
 #include "ToastHost.h"
@@ -456,6 +457,17 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     };
     timelinePanel.getClipLaneArea().clipProcess().onNormalize = [this](std::vector<synth::ClipId> ids) {
         MainComponentAudioImport::normalizeAudioClips(*this, ids);
+    };
+    timelinePanel.getClipLaneArea().clipProcess().normalizeLevel = [this] {
+        const auto* settings = appProperties.getUserSettings();
+        return synth::normalizeLevelFrom(settings != nullptr ? settings->getValue(synth::kNormalizeLevelSettingKey)
+                                                             : juce::String());
+    };
+    timelinePanel.getClipLaneArea().clipProcess().setNormalizeLevel = [this](double level) {
+        if (auto* settings = appProperties.getUserSettings()) {
+            settings->setValue(synth::kNormalizeLevelSettingKey, synth::normalizeLevelText(level));
+            appProperties.saveIfNeeded();
+        }
     };
     // The same two on a part selected in the audio clip editor, which cuts the clip as part of the same step.
     timelinePanel.getClipLaneArea().clipProcess().onReversePart = [this](const auto& parts, const auto& cut) {

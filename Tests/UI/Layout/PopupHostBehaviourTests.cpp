@@ -49,6 +49,7 @@
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TempoChangeEditor.h"
+#include "UI/Timeline/TimelineClipLaneArea/NormalizeLevelPanel.h"
 #include <cstring>
 #include <functional>
 #include <gtest/gtest.h>
@@ -193,6 +194,7 @@ std::vector<ContentEntry> contentEntries() {
          },
          nullptr},
         {"QuantiseAmountPanel", [] { return std::make_unique<synth::ui::QuantiseAmountPanel>("1/8", 100); }, nullptr},
+        {"NormalizeLevelPanel", [] { return std::make_unique<synth::ui::NormalizeLevelPanel>(-1.0); }, nullptr},
         {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
          nullptr},
         {"MidiDestinationPicker",

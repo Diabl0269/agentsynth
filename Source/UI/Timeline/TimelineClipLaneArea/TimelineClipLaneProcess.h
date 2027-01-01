@@ -22,6 +22,7 @@ struct WaveformTime;
 namespace clipprocess {
 inline constexpr const char* kReverseActionId = "timelineClipReverse";
 inline constexpr const char* kNormalizeActionId = "timelineClipNormalize";
+inline constexpr const char* kNormalizeToActionId = "timelineClipNormalizeTo"; // no default key
 inline const juce::KeyPress kReverseFallback('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
                                              0);
 inline const juce::KeyPress kNormalizeFallback('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
@@ -48,6 +49,21 @@ public:
                                            const std::function<std::vector<synth::ClipId>()>& cut)>;
     PartHandler onReversePart;
     PartHandler onNormalizePart;
+
+    /** The level Normalize goes to, and where a new one is remembered; the host keeps it with the app settings. */
+    std::function<double()> normalizeLevel;
+    std::function<void(double)> setNormalizeLevel;
+    /** Shows the "Normalize to..." panel at `screenArea` with `levelDb` in its field. A level typed there goes to
+     *  `apply` and the keys go back to `surface`. The timeline panel sets it; unset means no panel. */
+    std::function<void(double levelDb, juce::Rectangle<int> screenArea, juce::Component& surface,
+                       std::function<void(double)> apply)>
+        showNormalizePanel;
+
+    /** "Normalize to...": the level panel pointing at `screenArea`. A level typed there is remembered, `apply` runs and
+     *  the keys go back to `surface`. */
+    void openNormalizeTo(juce::Rectangle<int> screenArea, juce::Component& surface, std::function<void()> apply);
+    /** The same for the selected audio clips; false, with nothing opened, when there are none. */
+    bool openNormalizeToSelected();
 
     /** Where the audio of `assetRef` crosses zero nearest `seconds` into it, within 10 ms and inside [from, to];
      *  empty when it does not, or the audio cannot be read. Reads a cached block, never the whole file. */
@@ -120,6 +136,7 @@ private:
                                                      int count) const;
     std::vector<synth::ClipId> processable(const std::vector<synth::ClipId>& ids) const;
     bool run(bool reverse, const std::vector<synth::ClipId>& ids);
+    bool openNormalizeToFor(const std::vector<synth::ClipId>& ids);
     bool applyPitch(const std::vector<synth::ClipId>& ids, double value, bool absolute);
     void addPitchMenuItems(juce::PopupMenu& menu, const std::vector<synth::ClipId>& ids);
 

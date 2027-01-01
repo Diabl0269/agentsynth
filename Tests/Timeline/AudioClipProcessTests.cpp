@@ -66,6 +66,17 @@ TEST(AudioClipProcessTest, NormalizeWritesTheGainThatBringsThePeakToTheTarget) {
     EXPECT_LT(over->gainDb, 0.0) << "a peak above full scale is brought down";
 }
 
+TEST(AudioClipProcessTest, ANormalizeLevelIsANumberFromMinus50To0) {
+    EXPECT_EQ(synth::parseNormalizeLevel(" -6 "), -6.0);
+    EXPECT_EQ(synth::parseNormalizeLevel("-0.04"), 0.0);
+    EXPECT_EQ(synth::parseNormalizeLevel("-50"), -50.0);
+    for (const char* bad : {"", "-", "1", "-50.1", "-6dB", "--6", "6-", "-1.2.3"})
+        EXPECT_FALSE(synth::parseNormalizeLevel(bad).has_value()) << bad;
+    EXPECT_EQ(synth::normalizeLevelText(-6.0), "-6.0");
+    EXPECT_EQ(synth::normalizeLevelFrom("-12.0"), -12.0);
+    EXPECT_EQ(synth::normalizeLevelFrom("loud"), synth::kNormalizeTargetDb);
+}
+
 TEST(AudioClipProcessTest, NormalizeKeepsToTheGainRangeAndSaysSoWhenItHadTo) {
     const auto quiet = synth::normalizeGainFor(0.01f); // -40 dBFS needs +39 dB
     ASSERT_TRUE(quiet.has_value());

@@ -108,11 +108,11 @@ const std::vector<Row>& rows() {
              "timelineClipMoveLater"},
             panel(kEditVerb));
         // The clip lanes answer these too, for their own selected clips, but only while they hold the keyboard.
-        add({"timelineClipReverse", "timelineClipNormalize", "timelineClipKeepSelection", "timelineClipFadeInShorter",
-             "timelineClipFadeInLonger", "timelineClipFadeOutLonger", "timelineClipFadeOutShorter",
-             "timelineClipGainUp", "timelineClipGainDown", "timelineClipPitchUp", "timelineClipPitchDown",
-             "timelineClipFadeInCurveUp", "timelineClipFadeInCurveDown", "timelineClipFadeOutCurveUp",
-             "timelineClipFadeOutCurveDown"},
+        add({"timelineClipReverse", "timelineClipNormalize", "timelineClipNormalizeTo", "timelineClipKeepSelection",
+             "timelineClipFadeInShorter", "timelineClipFadeInLonger", "timelineClipFadeOutLonger",
+             "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown", "timelineClipPitchUp",
+             "timelineClipPitchDown", "timelineClipFadeInCurveUp", "timelineClipFadeInCurveDown",
+             "timelineClipFadeOutCurveUp", "timelineClipFadeOutCurveDown"},
             visibleEditor(KeyOwner::audioClipEditor));
         add({"timelineClipPrevious", "timelineClipNext", "timelineClipAbove", "timelineClipBelow", "timelineClipOpen"},
             panel(kNavigation));

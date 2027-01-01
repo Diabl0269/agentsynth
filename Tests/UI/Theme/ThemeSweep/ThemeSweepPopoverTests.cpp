@@ -30,6 +30,7 @@
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TempoChangeEditor.h"
+#include "UI/Timeline/TimelineClipLaneArea/NormalizeLevelPanel.h"
 #include <functional>
 #include <gtest/gtest.h>
 #include <map>
@@ -135,6 +136,14 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                      synth::ui::GrooveChoice{synth::ui::GrooveMode::Feel});
              },
              {}});
+        list.push_back({"NormalizeLevelPanel",
+                        [] {
+                            auto panel = std::make_unique<synth::ui::NormalizeLevelPanel>(-1.0);
+                            panel->fieldForTest().setText("5", false); // out of range: the error line is painted too
+                            panel->apply();
+                            return panel;
+                        },
+                        {}});
         list.push_back({"QuantiseAmountPanel",
                         [] {
                             return std::make_unique<synth::ui::QuantiseAmountPanel>(

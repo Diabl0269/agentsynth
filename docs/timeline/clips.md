@@ -284,10 +284,11 @@ the playhead's local client all include it, and opening any editor closes the ot
 ## Reverse and Normalize
 
 An audio clip's menu (right-click, or Shift+F10 on the keyboard clip), below Relink and Convert to MIDI, has **Reverse**
-and **Normalize**. Both act on every audio clip of the selection when the clicked clip is one of several (MIDI clips and
+, **Normalize** and **Normalize to...**. All act on every audio clip of the selection when the clicked clip is one of several (MIDI clips and
 clips on a frozen track are left out), as one undo step; both are rebindable Timeline actions (`timelineClipReverse`,
 Shift+Opt+R, and `timelineClipNormalize`, Shift+Opt+N) and rows in the command palette, greyed until an audio clip is
-selected; with a part selected in the open audio clip editor the palette rows act on that part. The undo history names them "Change clip audio" and "Change clip gain".
+selected; with a part selected in the open audio clip editor the palette rows act on that part. **Normalize to...**
+(`timelineClipNormalizeTo`, no key until one is assigned) is in the same menus and the palette. The undo history names them "Change clip audio" and "Change clip gain".
 
 - **Reverse follows the stretch pattern.** `MainComponentAudioImport::reverseAudioClips` reads the audio the clip plays now
   (from its source offset for its length, at its own tempo when it follows the song's, else the song's), writes it backwards
@@ -303,10 +304,17 @@ selected; with a part selected in the open audio clip editor the palette rows ac
   and the fades are part of the same undo step. A clip over five minutes (`kMaxReverseWindowSeconds`), or whose
   file is missing, is refused with a status-bar message and nothing changes.
 - **Normalize is a clip gain write, no audio.** `soundbrowser::windowPeak` reads the loudest sample of the same window and
-  `synth::normalizeGainFor` turns it into the gain that brings it to `kNormalizeTargetDb` (-1 dBFS, 1 dB of headroom), in 0.1 dB
-  steps and inside the handle's -96 to +36 dB range; a clip that needs more is held at +36 dB and the status bar says so.
+  `synth::normalizeGainFor` turns it into the gain that brings it to the remembered level, in 0.1 dB steps and inside the
+  handle's -96 to +36 dB range; a clip that needs more is held at +36 dB and the status bar names the level it fell short of.
   The write replaces any gain the clip had (it lowers a clip above the target), so the result is the same whatever the gain
   was; a silent clip is refused. Undo is the gain handle's own `setClipGainDb` step.
+- **The level is remembered.** The app setting `normalizeTargetDb` (-50 to 0 dBFS, -1 until another is picked, so two
+  normalized clips that crossfade do not clip) is what Normalize and its key use. **Normalize to...** opens a small panel
+  (`NormalizeLevelPanel`) with that level in one field: Return applies it, normalizes and remembers it; Escape changes
+  nothing. A value outside the range is refused in the panel.
+- **A level change ramps.** A gain that changes under a playing clip (Normalize, a handle, undo, redo) reaches
+  its new value over 10 ms at any block size (`TimelineAudioSourceModule::followEnvelope`); a start, a locate or a file
+  render takes it at once. Reverse, clip mute and an edit to a selected part (which cuts the clip into new pieces) are not covered and still step.
 - **The waveform fades, it never pops.** The lane records what each audio clip was last drawn from, preview included
   (`WaveformMorph`); when a refresh finds the clip on other audio or at another gain (Reverse, Normalize, Relink, any undo or
   redo of them), the old picture fades out over the new one in place (`FadeAmount`, 110 ms, 80 ms under Reduce Motion, at

@@ -245,6 +245,10 @@ juce::PopupMenu AudioClipEditorComponent::buildSelectionMenu() {
         shortcutHintFor(lane_.getShortcutManager(), kReverseActionId, kReverseFallback));
     add("Normalize", SelectionEdit::Normalize,
         shortcutHintFor(lane_.getShortcutManager(), kNormalizeActionId, kNormalizeFallback));
+    juce::PopupMenu::Item to("Normalize to...");
+    to.setEnabled(canApplySelectionEdit(SelectionEdit::Normalize));
+    to.action = [this] { openNormalizeTo(); };
+    menu.addItem(to);
     handles_->addShapeMenus(menu, clipId_); // Shift+F10 opens this menu while a part is selected
     return menu;
 }

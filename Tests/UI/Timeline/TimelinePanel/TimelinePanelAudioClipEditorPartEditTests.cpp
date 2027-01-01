@@ -18,12 +18,19 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorSelection.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
+#include "UI/Timeline/TimelineClipLaneArea/NormalizeLevelPanel.h"
 #include <cmath>
 #include <gtest/gtest.h>
 
 using synth::ui::AudioClipEditorComponent;
 using synth::ui::EditTool;
 using Edit = synth::ui::AudioClipEditorComponent::SelectionEdit;
+
+// Declared here rather than through UI/Layout/PopupHost.h, which pulls in far more than this file needs.
+namespace synth::ui::test_hooks {
+using PopoverLauncher = std::function<juce::CallOutBox*(std::unique_ptr<juce::Component>, juce::Rectangle<int>)>;
+PopoverLauncher& popoverLauncherForTest();
+} // namespace synth::ui::test_hooks
 
 namespace audio_editor_tests {
 namespace {
@@ -257,6 +264,41 @@ TEST_F(AudioClipEditorPartEdit, NormalizeSetsThePartsLevelAndTheRestPlaysAsItWas
                   },
                   1.0e-5f),
               0);
+}
+
+TEST_F(AudioClipEditorPartEdit, NormalizeToInTheSelectionMenuSetsTheTypedLevelOnThePartOnly) {
+    synth::test::PersistedKeysGuard level{juce::StringArray{"normalizeTargetDb"}};
+    juce::Component host;
+    host.setSize(800, 800);
+    std::unique_ptr<juce::Component> held;
+    std::unique_ptr<juce::CallOutBox> box;
+    synth::ui::test_hooks::popoverLauncherForTest() = [&](std::unique_ptr<juce::Component> content,
+                                                          juce::Rectangle<int> area) {
+        held = std::move(content);
+        box = std::make_unique<juce::CallOutBox>(*held, area, &host);
+        return box.get();
+    };
+    openClip([](juce::int64 i, int channel) { return 0.5f * sourceSample(i, channel); });
+    select(1.0, 3.0);
+    bool listed = false;
+    auto menu = ed().buildSelectionMenu();
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        if (it.getItem().text == "Normalize to...") {
+            listed = true;
+            it.getItem().action();
+        }
+    ASSERT_TRUE(listed);
+    auto* panel = dynamic_cast<synth::ui::NormalizeLevelPanel*>(held.get());
+    ASSERT_NE(panel, nullptr);
+    panel->fieldForTest().setText("-6", false);
+    panel->fieldForTest().onReturnKey();
+
+    const auto pieces = ed().pieces();
+    ASSERT_EQ(pieces.size(), 3u);
+    EXPECT_NEAR(doc().getClip(pieces[1])->gainDb, 0.0, 0.05) << "a peak of 0.5 is already at -6 dB";
+    EXPECT_TRUE(undo().canUndo());
+    synth::ui::test_hooks::popoverLauncherForTest() = nullptr;
+    box.reset();
 }
 
 TEST_F(AudioClipEditorPartEdit, EachEditIsOneUndoStepAndThePartStaysSelected) {
