@@ -902,6 +902,11 @@ if(WIN32)
         COMMENT "Copying WinSparkle.dll next to Tests"
     )
 endif()
+# Windows gives the main thread 1 MB of stack, macOS and Linux 8 MB. A test that keeps a few large modules as locals
+# fits on those and segfaults only here, without a crash report (no stack is left to print one).
+if(MSVC)
+    target_link_options(Tests PRIVATE /STACK:8388608)
+endif()
 # Writes Tests.pdb (MSVC) so the in-process crash reporter (WindowsCrashReport.h) can print function names.
 # Off by default; the Windows CI job turns it on. /DEBUG turns off the linker's default /OPT, so restore it.
 option(AGENTSYNTH_TEST_PDB "Link Tests with /DEBUG so crash stacks are symbolized (MSVC)" OFF)
