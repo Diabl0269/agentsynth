@@ -1,5 +1,6 @@
 #include "KeyPicker.h"
 #include "UI/Layout/SearchPillField.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/FocusRegion.h"
@@ -469,7 +470,8 @@ void KeyPicker::applyColours() {
     previewLabel_.setColour(juce::Label::textColourId, p.muted);
     previewCombo_.setColour(juce::ComboBox::backgroundColourId, p.field);
     previewCombo_.setColour(juce::ComboBox::textColourId, p.text);
-    previewCombo_.setColour(juce::ComboBox::outlineColourId, p.border);
+    const auto& colours = synth::theme::themeOf(*this).colors;
+    previewCombo_.setColour(juce::ComboBox::outlineColourId, synth::theme::controlEdge(colours, p.field));
     previewCombo_.setColour(juce::ComboBox::arrowColourId, p.muted);
     keyboard_->setPalette(p);
     relative_->setPalette(p);

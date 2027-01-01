@@ -1,5 +1,6 @@
 // CardChipPaint.cpp -- see CardChipPaint.h.
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -32,10 +33,11 @@ void paintCardChipSurface(juce::Graphics& g, const juce::Component& comp, const 
                     return on ? colors.accent : colors.surface.withAlpha(0.92f).brighter(hot || pressed ? 0.12f : 0.0f);
                 }).withMultipliedAlpha(alpha));
     g.fillRoundedRectangle(chip, kCardChipCorner);
-    g.setColour(ButtonStateEase::blend(surfaceAmounts, [&](bool on, bool, bool) {
-                    return on ? colors.accent : colors.border;
+    g.setColour(ButtonStateEase::blend(surfaceAmounts, [&](bool on, bool hot, bool) {
+                    const auto own = colors.surface.withAlpha(0.92f).brighter(hot ? 0.12f : 0.0f);
+                    return on ? colors.accent : synth::theme::controlEdge(colors, own);
                 }).withMultipliedAlpha(alpha));
-    g.drawRoundedRectangle(chip, kCardChipCorner, 1.0f);
+    g.drawRoundedRectangle(chip.reduced(0.5f), kCardChipCorner - 0.5f, 1.0f);
     if (stepped && amounts.on > 0.0f) {
         const auto fill = focusSteppedFill(comp, theme, chip, chip, amounts.on, kCardChipFillGap);
         const float corner = juce::jmax(1.5f, kCardChipCorner - (chip.getWidth() - fill.getWidth()) * 0.5f);

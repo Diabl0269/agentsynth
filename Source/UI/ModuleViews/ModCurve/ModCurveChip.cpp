@@ -1,4 +1,5 @@
 #include "ModCurveChip.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include <cmath>
 
@@ -87,7 +88,7 @@ void ModCurveChip::paintButton(juce::Graphics& g, bool over, bool down) {
     const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
     g.setColour(down || over ? p.hover : p.field);
     g.fillRoundedRectangle(bounds, 4.0f);
-    g.setColour(bent_ ? p.accent : p.border);
+    g.setColour(bent_ ? p.accent : synth::theme::controlEdge(synth::theme::themeOf(*this).colors, p.field));
     g.drawRoundedRectangle(bounds, 4.0f, bent_ ? 1.5f : 1.0f);
     painted_ = target_ != nullptr ? glyph_morph::drawn(key_) : glyphLevels(synth::ModCurve::linear());
     paintGlyphLevels(g, bounds.reduced(5.0f, 4.0f), painted_, bent_ ? p.accent : p.muted);

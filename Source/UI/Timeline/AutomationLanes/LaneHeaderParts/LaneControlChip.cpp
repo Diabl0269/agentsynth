@@ -1,5 +1,6 @@
 // Concern: the lane header control chip -- its paint (picture, hover, lit, grip, accent ring), its names and its keys.
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlChip.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -122,9 +123,10 @@ void LaneControlChip::paintButton(juce::Graphics& g, bool highlighted, bool down
     g.setColour(fill);
     g.fillRoundedRectangle(body, 5.0f);
     const auto handColour = laneHandColour(theme);
-    g.setColour((pencil_ || lit_ ? colours.accent : colours.border)
+    // A hidden (dimmed) chip still takes presses, so only its picture dims: the edge keeps its contrast.
+    g.setColour((pencil_ || lit_ ? colours.accent : synth::theme::controlEdge(colours, colours.surfaceHi))
                     .interpolatedWith(handColour, handAmount_)
-                    .withMultipliedAlpha(alpha));
+                    .withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
     g.drawRoundedRectangle(body.reduced(0.5f), 5.0f, 1.0f);
 
     auto icon = body.withSizeKeepingCentre(14.0f, 14.0f);

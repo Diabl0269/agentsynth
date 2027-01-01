@@ -10,6 +10,7 @@
 #include "UI/PianoRoll/ScaleAssistPanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
+#include "UI/Theme/ControlEdge.h"
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -95,14 +96,15 @@ TEST(SharedChipControlsTest, RaisedAndActiveChipsUseTheirOwnTokens) {
     EXPECT_EQ(fill, theme.colors.toolActive);
 }
 
-TEST(SharedChipControlsTest, ChipBorderIsTheBorderTokenAndWarningTurnsItIntoTheWarningColour) {
+TEST(SharedChipControlsTest, ChipBorderIsTheControlEdgeAndWarningTurnsItIntoTheWarningColour) {
     for (const auto& theme : darkAndLightThemes()) {
         juce::Colour fill;
         const auto plain = paintChipImage(theme, {}, &fill);
         const auto warned = paintChipImage(theme, {.warning = true});
 
         // Row 0 is the border stroke's own row; the fill sits beneath it.
-        expectColourNear(plain.getPixelAt(20, 0), theme.colors.border, 3, theme.name.toRawUTF8());
+        expectColourNear(plain.getPixelAt(20, 0), synth::theme::controlEdge(theme.colors, fill), 3,
+                         theme.name.toRawUTF8());
         expectColourNear(warned.getPixelAt(20, 0), fill.overlaidWith(theme.colors.warning.withAlpha(0.7f)), 3,
                          theme.name.toRawUTF8());
         EXPECT_FALSE(identical(plain, warned)) << theme.name;
@@ -205,7 +207,7 @@ TEST(SharedChipControlsTest, ASwatchPaintsItsColourInEveryThemeAndOutsideAnyLook
     EXPECT_EQ(render(bare, 24, 24).getPixelAt(12, 12), juce::Colour(0xff2980B9));
 }
 
-TEST(SharedChipControlsTest, ASwatchBordersInTheBorderTokenAndRingsOnHover) {
+TEST(SharedChipControlsTest, ASwatchBordersInTheControlEdgeAndRingsOnHover) {
     AppLookAndFeel lf;
     const Theme theme = synth::theme::makeObsidian();
     lf.applyTheme(theme);
@@ -213,8 +215,8 @@ TEST(SharedChipControlsTest, ASwatchBordersInTheBorderTokenAndRingsOnHover) {
     swatch.colour = juce::Colour(0xff27AE60);
     swatch.setLookAndFeel(&lf);
     const auto rest = render(swatch, 24, 24);
-    // The border is stroked on the 1 px inset rectangle: half of column 1 is border over the fill.
-    expectColourNear(rest.getPixelAt(1, 12), swatch.colour.interpolatedWith(theme.colors.border, 0.5f), 6,
+    // The border is stroked just inside the 1 px inset, on column 1.
+    expectColourNear(rest.getPixelAt(1, 12), synth::theme::controlEdge(theme.colors, theme.colors.surface), 6,
                      "rest border");
 
     swatch.hover();

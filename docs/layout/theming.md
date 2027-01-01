@@ -350,9 +350,13 @@ The shared styles are in `Source/UI/Theme/ButtonStyles.h` (`synth::theme`); appl
 | `applyOutlinedStyle` | A second action beside a primary one. |
 | `applyChipStyle` | A small choice or suggestion that sits in content and must read as a button: a follow-up suggestion, the reply quote. 12 px text, `surfaceHi` fill, accent while lit. |
 
-**The 3:1 border rule.** A chip's border reaches 3:1 (WCAG 1.4.11) against `bg0` **and** against whatever it sits on.
-On anything but the window background, pass that colour: `applyChipStyle(button, colours, {colours.surface})`.
-A translucent colour is taken as drawn over `bg0`. A footer toggle pill's off outline shares the floor: it is nudged to 3:1 against `surface` and `bg0` at paint time (a lit pill's rim mixes to the tick colour and is unchanged).
+**The 3:1 control edge.** The 1 px edge of every button, chip, combo box and mixer strip comes from
+`theme::controlEdge(colours, fill)` (`UI/Theme/ControlEdge.h`), never from the raw `border` token, which stays the
+hairline of panels and dividers. The edge reaches 3:1 (WCAG 1.4.11) against `bg0`, `bg1`, `surface`, `surfaceHi` and
+the selected strip's wash (translucent colours drawn over `bg0`), and against the control's own fill where one colour
+can do both. A lit fill that already stands out from all of those is its own edge; one stepped in under the focus ring
+is not. Pass a backdrop the list lacks: `applyChipStyle(button, colours, {backdrop})`. `ControlEdgeContrast*`
+(`PanelEdgeContrastTests.cpp`) sweeps the shared styles and every button, combo and strip of the window.
 
 ### Suggested controls
 

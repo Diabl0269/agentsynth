@@ -6,6 +6,7 @@
 #include "UI/Layout/PointerState.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Timeline/TrackColour.h"
 
 namespace synth::ui {
@@ -101,7 +102,7 @@ void DrumPatternRow::paint(juce::Graphics& g) {
         fill = fill.interpolatedWith(c.accent, lit);
         g.setColour(fill);
         g.fillRoundedRectangle(area, radius);
-        g.setColour(i == playing_ ? c.accent : c.border);
+        g.setColour(i == playing_ ? c.accent : synth::theme::controlEdge(c, c.surfaceHi));
         g.drawRoundedRectangle(area.reduced(0.5f), radius, i == playing_ ? 1.5f : 1.0f);
         const auto rest = holdsHits ? c.textPrimary : c.textMuted;
         g.setColour(rest.interpolatedWith(readableOn(c.bg0, c.accent, kMinInkContrast), lit));

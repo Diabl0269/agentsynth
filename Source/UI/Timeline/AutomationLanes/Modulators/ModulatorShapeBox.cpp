@@ -1,6 +1,7 @@
 // Concern: the modulator row's Shape button -- its chip, its picture, and the menu that names every shape beside its
 // picture.
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "UI/Chrome/ToolbarButton/SideMenuMark.h"
 #include "UI/Layout/FocusRing.h"
@@ -297,7 +298,8 @@ void ModulatorShapeBox::resized() {
     for (auto* child : getChildren())
         if (child != &icon_)
             child->setBounds({});
-    icon_.setBounds(getLocalBounds().withSizeKeepingCentre(26, 15));
+    // Left of centre, clear of the menu notch in the lower right corner.
+    icon_.setBounds(getLocalBounds().withSizeKeepingCentre(26, 15).withX(1));
 }
 
 void ModulatorShapeBox::paint(juce::Graphics& g) {
@@ -308,7 +310,7 @@ void ModulatorShapeBox::paint(juce::Graphics& g) {
     g.fillRoundedRectangle(chip, kChipRadius);
     paintSideMenuNotch(g, chip, kChipRadius, {1.0f, 1.0f}, sideMenuNotchInk(theme), isEnabled(),
                        theme.metrics.borderWidth * 0.5f);
-    g.setColour(hot ? theme.colors.accent : theme.colors.border);
+    g.setColour(hot ? theme.colors.accent : synth::theme::controlEdge(theme.colors, theme.colors.bg1));
     g.drawRoundedRectangle(chip, kChipRadius, theme.metrics.borderWidth);
 }
 
