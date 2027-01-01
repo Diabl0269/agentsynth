@@ -6,10 +6,11 @@ itself (jumps, ramps, saving) is in [`transport.md`](transport.md#tempo-and-time
 
 ## Opening and folding
 
-- **The Tempo button** sits on the Add row of the header column, at the left of Add, with the same chip size, height
-  and corner radius as Add (both are `ToolbarButton`s in the Inline layout, so they line up exactly in every theme), 4 px apart so the chips never touch. It
-  is lit while the lane is open. Left from Add reaches it (Right goes back; Up and Down from it go where they go from
-  Add). A click, Return or Space on it, or the rebindable "Show / Hide Tempo Lane" action (no
+- **The Tempo button** is a small icon-only button at the right end of the Add row in the header column: Add comes first
+  and takes the rest of the row, as tempo changes are used far less. Both are `ToolbarButton`s in the Inline layout, so
+  they share height and corner radius in every theme, 4 px apart so the chips never touch. Its tooltip and screen-reader
+  name are "Tempo", and it is lit while the lane is open. Right from Add reaches it (Left goes back; Up and Down from it
+  go where they go from Add). A click, Return or Space on it, or the rebindable "Show / Hide Tempo Lane" action (no
   default key; command palette) opens or folds the lane.
 - **The lane grows from under the button's row.** Its top edge is the ruler's bottom edge, the bottom of the button's
   row, on every frame; only its bottom edge moves, and the tracks below slide with it. The motion is the lane blocks'
@@ -19,6 +20,16 @@ itself (jumps, ramps, saving) is in [`transport.md`](transport.md#tempo-and-time
 - **Kept between sessions** as the user setting `timelineTempoLaneOpen` (default folded: one press away).
 - **Hidden while a clip editor covers the lanes** (piano roll, drum machine, audio clip editor), like the Sections
   strip: the editor maps the ruler through its own zoom.
+
+## Height
+
+- **Drag the bottom edge** to make the lane taller or shorter (40 to 240 px, 56 by default); the drag follows the
+  pointer. **Double-click the edge** for the default.
+- **Keys:** with the keyboard in the lane (Tab to its curve), the track height keys (Option+= taller, Option+- shorter,
+  Option+0 default, rebindable) step it by ×1.25. A key step or a reset eases to the new height on the fold's own motion.
+- **A view setting**, kept between sessions as `timelineTempoLaneHeight`, with no undo step. A short timeline lays the
+  lane out lower, so its edge and one track row stay in reach, and keeps the chosen height for when there is room.
+- A folded lane opens to the chosen height.
 
 ## Editing points
 
@@ -44,7 +55,7 @@ removes it, the segment menu (right-click a line, or the menu key) sets its curv
 - **One gesture is one undo step**, recorded at once (`MainComponent::recordTransportStep`, not the transport's
   debounced poll), so Cmd+Z undoes exactly that edit and the next one is its own step. Undo, the ruler's popover and a
   project load reach the lane through the panel's tempo-revision poll. The panel polls only while the timeline shows,
-  so its first poll can come after a load: that poll draws the lane and the flags' ramp slopes too, at once and without
+  so its first poll can come after a load: that poll draws the lane and the flags' dashed ramp stems too, at once and without
   motion.
 - **Meter changes are kept.** Removing a tempo point at a bar that also changes the time signature clears only its
   tempo. A point whose bar a time signature has made too short is drawn where it plays, just before the bar's end, and
@@ -57,7 +68,7 @@ removes it, the segment menu (right-click a line, or the menu key) sets its curv
   drawn state, so the undo after it glides from them; a point dropped between two ticks stays where it was dropped and
   keeps its selection; the last point keeps the curve it is drawn with (no segment
   follows it), so an undo that takes away a ramp added from the ruler is a removal the editor glides, not a re-shape
-  that lands at once. The ruler's flag for a ramp carries a slope glyph ([`transport.md`](transport.md)).
+  that lands at once. The ruler's flag for a ramp has a dashed stem ([`ruler.md`](ruler.md#the-flag-row)).
 
 ## Code
 

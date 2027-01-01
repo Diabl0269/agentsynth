@@ -45,7 +45,7 @@ void TimelinePanelComponent::followViewToBeat(double beat) {
     if (std::abs(origin - viewState_.firstVisibleBeat) * viewState_.pixelsPerBeat < 0.5)
         return;
     viewState_.firstVisibleBeat = origin;
-    ruler_.repaint();
+    ruler_.viewChanged();
     sectionStrip_->repaint();
     tempoLane_->viewChanged();
     repaint();

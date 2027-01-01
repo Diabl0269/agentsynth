@@ -1,7 +1,7 @@
 # Gap: every tempo point jumped to a bar line, whatever the timeline's Snap said.
 #
 # What a user does: starts a new project, shows the timeline in the main area and opens the tempo lane with the Tempo
-# button left of Add. Snap is at 1/4: a double-click on beat 3 of bar 3 adds a point that stays there, a drag up and
+# button right of Add. Snap is at 1/4: a double-click on beat 3 of bar 3 adds a point that stays there, a drag up and
 # down sets its tempo, and the ruler shows its flag at that beat. The BPM label reads 120 on beat 2 and the new tempo on
 # beat 3. With Snap off (its button) the point drags to a place between two beats, and the tempo changes there. One Cmd+Z
 # glides it back to beat 3. The point and its flag are then shown in each theme.
@@ -27,7 +27,7 @@ steps:
   - click: {id: timelineRuler, x: 217, y: 23}
   - expect: {id: timelineTransportBpmLabel, contains: {text: "120.0"}, within_ms: 2000}
   - remember: {id: timelineTransportBpmLabel, field: text, as: onBeatTwo}
-  - click: {id: timelineRuler, x: 241, y: 23}
+  - click: {id: timelineRuler, x: 295, y: 23}   # just past the flag, which would open its editor
   - expect: {id: timelineTransportBpmLabel, text: {differsFrom: onBeatTwo}, within_ms: 2000}
   - remember: {id: timelineTransportBpmLabel, field: text, as: newTempo}
   - click: {id: timelineRuler, x: 6, y: 23}                 # the playhead off the point, then the hand away
@@ -44,7 +44,7 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: timelineRuler, x: 295, y: 23}
   - expect: {id: timelineTransportBpmLabel, contains: {text: "120.0"}, within_ms: 2000}
-  - click: {id: timelineRuler, x: 310, y: 23}
+  - click: {id: timelineRuler, x: 390, y: 23}
   - expect: {id: timelineTransportBpmLabel, text: {differsFrom: onBeatTwo}, within_ms: 2000}
   - click: {id: timelineRuler, x: 6, y: 23}                 # the playhead off the point, then the hand away
   - hover: {id: "card:Audio Output"}
@@ -57,7 +57,7 @@ steps:
   - slowMotion: {factor: 1}
   - click: {id: timelineRuler, x: 236, y: 23}
   - expect: {id: timelineTransportBpmLabel, contains: {text: "120.0"}, within_ms: 2000}
-  - click: {id: timelineRuler, x: 243, y: 23}
+  - click: {id: timelineRuler, x: 295, y: 23}
   - expect: {id: timelineTransportBpmLabel, text: {remembered: newTempo}, within_ms: 2000}
   - click: {id: timelineRuler, x: 6, y: 23}                 # the playhead off the point, then the hand away
   - hover: {id: "card:Audio Output"}
@@ -65,7 +65,7 @@ steps:
   - screenshot: {name: 3-undo-back-on-beat-3}
   - mark: {check: 3, name: undo-puts-it-back}
   # The flag names its place, and its editor is for exactly that change.
-  - click: {id: timelineRuler, x: 262, y: 10}
+  - click: {id: timelineRuler, x: 250, y: 28}
   - wait: {settleMs: 600}
   - hover: {id: "Tempo from here, in beats per minute"}       # the hand goes to the popover, off the ruler
   - wait: {settleMs: 400}

@@ -61,8 +61,8 @@ TEST(TimelineRulerTempoOffBarTest, AFlagSitsAtItsOwnBeatAndTwoInABarAreTwoFlags)
     Rig rig;
     const auto chips = rig.ruler.buildTempoChips();
     ASSERT_EQ(chips.size(), 2u);
-    EXPECT_NEAR(chips[0].bounds.getX(), rig.view.beatToX(9.0) + 3.0, 0.01) << "no room left for a bar number";
-    EXPECT_NEAR(chips[1].bounds.getX(), rig.view.beatToX(11.0) + 3.0, 0.01);
+    EXPECT_NEAR(chips[0].bounds.getX(), rig.view.beatToX(9.0), 0.01) << "exactly on its beat";
+    EXPECT_NEAR(chips[1].bounds.getX(), rig.view.beatToX(11.0), 0.01);
     EXPECT_EQ(rig.ruler.tempoChipAt(chips[0].bounds.getCentre()), TempoPosition(2, 1.0));
     EXPECT_EQ(rig.ruler.tempoChipAt(chips[1].bounds.getCentre()), TempoPosition(2, 3.0));
     EXPECT_EQ(chips[0].slope, 0) << "a jump";
@@ -77,6 +77,7 @@ TEST(TimelineRulerTempoOffBarTest, HoverLightsOnlyTheFlagUnderThePointer) {
     ruler.mouseMove(makeClickEvent(ruler, chips[1].bounds.getCentre().translated(200.0f, 0.0f), juce::ModifierKeys()));
     const auto resting = rig.snapshot();
     ruler.mouseMove(makeClickEvent(ruler, chips[1].bounds.getCentre(), juce::ModifierKeys()));
+    rig.ruler.stepTempoChipFadesForTest(1000.0); // the wash eases in
     const auto hovered = rig.snapshot();
     EXPECT_TRUE(differsIn(resting, hovered, chips[1].bounds.toNearestInt()));
     EXPECT_FALSE(differsIn(resting, hovered, chips[0].bounds.toNearestInt()));
@@ -178,7 +179,7 @@ TEST(TimelineRulerTempoOffBarTest, AMovedFlagAndTheBarNumberUnderItChangeOnlyThr
     move(1.0);
     rig.ruler.adoptTempoChips();
     const auto before = rig.snapshot();
-    move(3.6); // its flag now lies over bar 4's number
+    move(3.6); // its flag now starts just before bar 4
     const auto whole = rig.ruler.getLocalBounds();
     EXPECT_FALSE(differsIn(before, rig.snapshot(), whole)) << "nothing shows before the fade starts";
 

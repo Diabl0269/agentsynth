@@ -45,15 +45,17 @@ void expectJoined(synth::ui::TimelinePanelComponent& panel, const synth::theme::
     const auto addChip = synth::theme::toolbarChipBounds(add).translated(0.0f, (float)add.getY());
     EXPECT_FLOAT_EQ(tempoChip.getY(), addChip.getY()) << where;
     EXPECT_FLOAT_EQ(tempoChip.getHeight(), addChip.getHeight()) << where;
-    EXPECT_EQ(add.getX() - button.getRight(), 4) << where << ": Tempo sits left of Add, 4 px apart";
+    EXPECT_EQ(button.getX() - add.getRight(), 4) << where << ": Tempo sits right of Add, 4 px apart";
+    EXPECT_GT(add.getWidth(), 2 * button.getWidth()) << where << ": Add has most of the row";
     if (lane.getHeight() < 2)
         return;
     const auto image = snapshotOf(panel);
     const int x = button.getBounds().getCentreX();
     EXPECT_EQ(image.getPixelAt(x, lane.getY()).getARGB(), header)
         << where << ": the lane's first row is right under the button's row";
-    EXPECT_EQ(image.getPixelAt(x, std::min(lane.getBottom() - 1, lane.getY() + TempoLane::kOpenHeight - 3)).getARGB(),
-              header)
+    EXPECT_EQ(
+        image.getPixelAt(x, std::min(lane.getBottom() - 1, lane.getY() + TempoLane::kDefaultHeight - 3)).getARGB(),
+        header)
         << where << ": down to its moving bottom edge";
     EXPECT_NE(image.getPixelAt(x, (int)tempoChip.getCentreY()).getARGB(), header)
         << where << ": the button's chip is drawn right above it";
@@ -80,7 +82,7 @@ TEST(TempoLaneTest, TheButtonAndTheLaneStayJoinedThroughTheFoldInEveryTheme) {
         // read from the middle of the open lane; folded, the same spot is the panel's own.
         const auto spot = [&] {
             return juce::Point<int>(lane.toggleButton().getBounds().getCentreX(),
-                                    panel.getRuler().getBottom() + TempoLane::kOpenHeight / 2);
+                                    panel.getRuler().getBottom() + TempoLane::kDefaultHeight / 2);
         };
         const auto foldedColour = snapshotOf(panel).getPixelAt(spot().x, spot().y).getARGB();
         lane.setOpen(true, false);
@@ -97,7 +99,7 @@ TEST(TempoLaneTest, TheButtonAndTheLaneStayJoinedThroughTheFoldInEveryTheme) {
             last = lane.drawnHeight();
             expectJoined(panel, theme, header, t);
         }
-        EXPECT_EQ(lane.drawnHeight(), TempoLane::kOpenHeight);
+        EXPECT_EQ(lane.drawnHeight(), TempoLane::kDefaultHeight);
         EXPECT_TRUE(lane.toggleButton().getToggleState()) << "the button is lit while the lane is open";
 
         lane.toggleOpen();
@@ -186,7 +188,7 @@ TEST(TempoLaneTest, WhetherItIsOpenIsKeptAndComesBackWithoutMotion) {
     TempoLane again(view);
     again.setSettings(&settings);
     EXPECT_TRUE(again.isOpen());
-    EXPECT_EQ(again.drawnHeight(), TempoLane::kOpenHeight);
+    EXPECT_EQ(again.drawnHeight(), TempoLane::kDefaultHeight);
     file.deleteFile();
 }
 
@@ -194,7 +196,7 @@ TEST(TempoLaneTest, WhetherItIsOpenIsKeptAndComesBackWithoutMotion) {
 TEST(TempoLaneTest, AClosedLaneIsNoKeyboardStopAndAnOpenOneIs) {
     synth::ui::TimelineViewState view;
     TempoLane lane(view);
-    lane.setSize(700, TempoLane::kOpenHeight);
+    lane.setSize(700, TempoLane::kDefaultHeight);
     EXPECT_FALSE(lane.curveEditor().isVisible()) << "closed: the curve cannot take focus";
     lane.setOpen(true, false);
     EXPECT_TRUE(lane.curveEditor().isVisible());

@@ -43,7 +43,7 @@ public:
         lane_.setRestoreSource(&undo_);
         lane_.setHeaderWidth(100);
         lane_.setOpen(true, false);
-        lane_.setSize(100 + 600, TempoLane::kOpenHeight);
+        lane_.setSize(100 + 600, TempoLane::kDefaultHeight);
         committed_ = transport_.getDocumentState();
         lane_.onEdit = [this](const synth::TransportDoc& doc) {
             const auto before = committed_;

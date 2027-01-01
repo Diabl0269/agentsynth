@@ -98,7 +98,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     tempoLane_->onViewScrolled = [this] {
         if (follow_.enabled)
             setFollowPlayheadEnabled(false);
-        ruler_.repaint();
+        ruler_.viewChanged();
         repaint();
     };
     tempoLane_->onMessage = [this](const juce::String& message) {
@@ -123,7 +123,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     sectionStrip_->onViewScrolledByDrag = [this] {
         if (follow_.enabled)
             setFollowPlayheadEnabled(false);
-        ruler_.repaint();
+        ruler_.viewChanged();
         repaint();
     };
     // The same for a marker, loop or scrub drag held at the ruler's edge.
@@ -248,7 +248,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     // learn its beats moved (it isn't a drag participant), so this is the one pair-of-repaints
     // seam every other viewState_ scroll/zoom writer in this class already uses.
     clipLaneArea_.onViewScrolledByDrag = [this] {
-        ruler_.repaint();
+        ruler_.viewChanged();
         sectionStrip_->repaint();
         tempoLane_->viewChanged();
         repaint();
@@ -273,7 +273,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     pianoRoll_.onHorizontalViewChanged = [this] {
         if (pianoRoll_.isOpen())
             ruler_.setMappingOverride(&pianoRoll_.getRollViewState(), pianoRoll_.leftGutterWidth());
-        ruler_.repaint();
+        ruler_.viewChanged();
     };
     wirePianoRollLoopRequest();
     // The roll's J key also says what it did, like the panel's own J.
@@ -287,7 +287,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     pianoRoll_.onSnapToggled = [this] {
         persistSnapChoice();
         snapToggleButton_.setToggleState(viewState_.snapEnabled, juce::dontSendNotification);
-        ruler_.repaint();
+        ruler_.viewChanged();
         sectionStrip_->repaint();
         tempoLane_->viewChanged();
         repaint();
@@ -357,7 +357,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     // sibling is named here (one that is missing sorts after all of these).
     synth::ui::setReadingFocusOrder({&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &snapToggleButton_,
                                      &snapCombo_, &fold_->getMoreButton(), &sidePane_, sectionStrip_.get(),
-                                     &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(),
+                                     &addTrackButton_, &tempoLane_->toggleButton(), tempoLane_.get(),
                                      &trackHeaderWidthHandle_, &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_,
                                      &drum_->grid, &audioEditor_->editor});
 }
@@ -434,6 +434,7 @@ void TimelinePanelComponent::setShortcutManager(ShortcutManager* manager) {
     shortcutsWeak_ = manager;
     automationLanes_.setShortcuts(manager);     // Move Lane Up/Down read their bindings through it
     sectionStrip_->setShortcutManager(manager); // the Make Section tooltip names the live key
+    tempoLane_->setShortcutManager(manager);    // its height keys
     if (shortcuts_ != nullptr)
         shortcuts_->addChangeListener(this);
     refreshShortcutTooltips();
@@ -489,8 +490,8 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
 
     addTrackButton_.setTooltip(synth::ui::formatShortcutHint("Add a track, module, preset or marker",
                                                              shortcutHintFor(shortcuts_, "openAddTrackMenu", {})));
-    tempoLane_->toggleButton().setTooltip(synth::ui::formatShortcutHint(
-        "Show or hide the tempo lane (jumps and ramps)", shortcutHintFor(shortcuts_, "transportToggleTempoLane", {})));
+    tempoLane_->toggleButton().setTooltip(
+        synth::ui::formatShortcutHint("Tempo", shortcutHintFor(shortcuts_, "transportToggleTempoLane", {})));
 
     const auto selectKey =
         shortcutHintFor(shortcuts_, "timelineToolSelect", juce::KeyPress('1', juce::ModifierKeys::noModifiers, 0));

@@ -6,7 +6,6 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/EditToolStrip.h"
-#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TransportReadout.h"
 #include "UI/Timeline/TransportRowFold.h"
@@ -141,7 +140,6 @@ void TimelinePanelComponent::setToolbarLabelsShown(bool shown) {
     addTrackButton_.setLayout(ToolbarButtonLayout::Inline);
     addTrackButton_.setContentCentred(true);
     addTrackButton_.setLabel(addTrackButton_.getName(), shown);
-    tempoLane_->toggleButton().setLabel("Tempo", shown);
     snapToggleButton_.setLayout(ToolbarButtonLayout::Inline);
     toolbarLabelsShown_ = shown;
     showBarCaptions(shown && barCaptionsFit());

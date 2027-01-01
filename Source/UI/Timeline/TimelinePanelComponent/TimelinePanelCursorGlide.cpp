@@ -74,7 +74,7 @@ void TimelinePanelComponent::pageViewToShowBeat(double beat) {
     if (beat >= viewState_.firstVisibleBeat && beat <= lastVisibleBeat)
         return;
     viewState_.firstVisibleBeat = std::max(0.0, beat - 0.1 * visibleBeats);
-    ruler_.repaint();
+    ruler_.viewChanged();
     sectionStrip_->repaint();
     tempoLane_->viewChanged();
     repaint();
