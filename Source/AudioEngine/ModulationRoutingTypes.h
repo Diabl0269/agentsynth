@@ -27,6 +27,7 @@ struct ModulationDisplayInfo {
     bool isBypassed;
     float amount = 1.0f;       // attenuverter "amount" (-1..1); 1.0 for DirectCV/PolyBus (no attenuverter)
     bool sourceBipolar = true; // source's ModuleBase::isModSourceBipolar() -- see AudioEngineModRouting.cpp
+    juce::AudioProcessorGraph::NodeID readingNodeID; // read instead of sourceNodeID when that is a Macro port
 };
 
 enum class ModulationRoutingKind { AttenuverterChain, DirectCV, PolyBus };

@@ -1,0 +1,26 @@
+# A knob's ring moves when its cable leaves a Macro through a port.
+#
+# What a user does:
+#   1. Opens a project where an LFO inside a Macro is cabled straight through the Macro's port to a VCA's Level.
+#   2. Presses the button on the LFO: the panel reads the Level's live value while the ring on the knob moves with it.
+motion: true
+record: true
+save_project: fro3619-port-ring
+skip_reopen_check: "the values exist only while the LFO runs, and the panel is not saved"
+steps:
+  - openProject: {path: "${FIXTURES}/fro3619-port-ring.agsproj"}
+  - wait: {settleMs: 800}
+  - audioPump: {run: true}
+  # This cable is the only modulation, so the frames and the ring paints can only come from it.
+  - expect: {id: modRingPump, ringFramesRunning: true, within_ms: 3000}
+  - remember: {id: modRingPump, field: liveRingPaints, as: paints}
+  - expect: {id: modRingPump, liveRingPaints: {differsFrom: paints}, within_ms: 3000}
+  - click: {id: "card:LFO > modReadoutShapeRowButton"}
+  - expect: {id: modReadoutPanel, contains: {rows: "VCA Level="}, within_ms: 2000}
+  - remember: {id: modReadoutPanel, field: rows, as: first}
+  - expect: {id: modReadoutPanel, rows: {differsFrom: first}, within_ms: 4000}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: ring-and-panel-1}
+  - glide: {name: moving, frames: 24, do: {hover: {id: window, x: 700, y: 888}}}
+  - screenshot: {id: screen, name: ring-and-panel-2}
+  - mark: {check: 1, name: ring-moves-through-port}

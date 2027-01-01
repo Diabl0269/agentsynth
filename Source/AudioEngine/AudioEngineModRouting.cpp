@@ -3,6 +3,7 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/ConnectionIndex.h"
+#include "AudioEngine/ModulationPortReading.h"
 #include "Modules/AttenuverterModule.h"
 #include "Modules/MacroControlModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
@@ -299,6 +300,7 @@ AudioEngine::getModulationDisplayInfo(const std::vector<ModulationRouting>& allR
     // DirectCV and PolyBus routings after — only emit display info for ModCV role
     // (Pitch/Gate poly-bus routings are signal distribution, not parameter modulation,
     //  so they must not produce knob-ring display info).
+    std::optional<synth::ConnectionIndex> portCables; // built only when a cable leaves a Macro port
     for (const auto& r : allRoutings) {
         if (r.kind != RoutingKind::DirectCV && r.kind != RoutingKind::PolyBus)
             continue;
@@ -316,6 +318,7 @@ AudioEngine::getModulationDisplayInfo(const std::vector<ModulationRouting>& allR
         info.isBypassed = false;
         info.amount = r.amount; // 1.0 -- DirectCV/PolyBus have no attenuverter to attenuate with
         info.sourceBipolar = sourceBipolarFor(r);
+        synth::readBehindPort(mainProcessorGraph, portCables, r, result, info);
         result.push_back(info);
     }
 
@@ -323,22 +326,20 @@ AudioEngine::getModulationDisplayInfo(const std::vector<ModulationRouting>& allR
 }
 
 // The values a ring draws, from the same atomics getModulationRoutings reads: an attenuverter's last reading, or a
-// direct modulator's latest sample (and peak) from its visual ring. Structure (amount, polarity, which routings exist)
+// direct modulator's latest sample (and peak) from its visual ring -- the module behind the Macro port when the cable
+// leaves one, which may be an attenuverter. Structure (amount, polarity, which routings exist)
 // is the 30 Hz rebuild's.
 void AudioEngine::refreshModulationDisplayValues(std::vector<ModulationDisplayInfo>& infos) const {
     for (auto& info : infos) {
-        if (info.attenuverterNodeID.uid != 0) {
-            auto* node = mainProcessorGraph.getNodeForId(info.attenuverterNodeID);
-            if (const auto* atten =
-                    node != nullptr ? dynamic_cast<AttenuverterModule*>(node->getProcessor()) : nullptr) {
-                info.modSignalValue = atten->getLastModValue();
-                info.modSignalPeak = atten->getLastOutputPeak();
-            }
-            continue;
-        }
-        auto* node = mainProcessorGraph.getNodeForId(info.sourceNodeID);
+        auto id = info.attenuverterNodeID;
+        if (id.uid == 0)
+            id = info.readingNodeID.uid != 0 ? info.readingNodeID : info.sourceNodeID;
+        auto* node = mainProcessorGraph.getNodeForId(id);
         auto* source = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
-        if (const auto* buffer = source != nullptr ? source->getVisualBuffer() : nullptr) {
+        if (const auto* atten = dynamic_cast<AttenuverterModule*>(source)) {
+            info.modSignalValue = atten->getLastModValue();
+            info.modSignalPeak = atten->getLastOutputPeak();
+        } else if (const auto* buffer = source != nullptr ? source->getVisualBuffer() : nullptr) {
             info.modSignalValue = buffer->latest();
             info.modSignalPeak = buffer->peakAbs();
         }

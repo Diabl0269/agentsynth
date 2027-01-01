@@ -7,6 +7,7 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/MacroOutletModule.h"
 #include "Modules/VCAModule.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
@@ -456,6 +457,172 @@ TEST(ModReadoutTests, ADirectCableOutOfAMacroBelongsToTheSourceInside) {
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].name, "Filter Cutoff");
     EXPECT_EQ(rows[0].otherCables, 0);
+}
+
+// Regression test for FRO3619: a knob's ring stood still when its cable came through a Macro port.
+// What the ring on the VCA's Level draws: the knob plus the cached reading, before and after a display frame.
+void expectRingMatchesPanel(Rig& rig, NodeID source, const juce::String& what) {
+    const auto rows = rig.rows(source);
+    ASSERT_EQ(rows.size(), 1u) << what;
+    const float base = rig.param(rig.vcaId, "gain").getValue();
+    auto infos = rig.editor->getCachedModDisplayInfo();
+    int drawn = 0;
+    for (auto& info : infos) {
+        if (info.destNodeID != rig.vcaId)
+            continue;
+        ++drawn;
+        EXPECT_NE(info.modSignalValue, 0.0f) << what;
+        EXPECT_FLOAT_EQ(juce::jlimit(0.0f, 1.0f, base + info.modSignalValue), rows[0].position) << what;
+        const float cached = info.modSignalValue;
+        info.modSignalValue = 0.0f;
+        std::vector<ModulationDisplayInfo> one{info};
+        rig.engine.refreshModulationDisplayValues(one);
+        EXPECT_FLOAT_EQ(one[0].modSignalValue, cached) << what << ": a display frame loses the reading";
+    }
+    EXPECT_EQ(drawn, 1) << what;
+}
+
+// Runs until `source` is well off zero on the side of `sign`, so a still ring cannot pass.
+void runToSwing(Rig& rig, NodeID source, float sign) {
+    auto* buffer = rig.module(source).getVisualBuffer();
+    for (int i = 0; i < 400 && !(buffer->latest() * sign > 0.2f); ++i)
+        rig.process(1);
+    ASSERT_GT(buffer->latest() * sign, 0.2f);
+}
+
+// Lists `port` on a macro of its own, which is how the panel knows a port.
+void listAsPort(Rig& rig, NodeID port) {
+    const juce::String uuid = juce::Uuid().toString();
+    rig.engine.getGraph().getNodeForId(port)->properties.set("uuid", uuid);
+    synth::Macro macro;
+    macro.name = "Box";
+    macro.members = {uuid};
+    synth::MacroPort entry;
+    entry.nodeUuid = uuid;
+    macro.ports = {entry};
+    rig.editor->getMacros().add(macro);
+}
+
+// `source` through `ports` Macro ports in a row into the VCA's Level.
+void cableThroughPorts(Rig& rig, NodeID source, int ports) {
+    auto& graph = rig.engine.getGraph();
+    NodeID from = source;
+    for (int i = 0; i < ports; ++i) {
+        const auto port = rig.add(std::make_unique<MacroOutletModule>(), 300, 900 + i * 200);
+        listAsPort(rig, port);
+        ASSERT_TRUE(graph.addConnection({{from, 0}, {port, 0}}));
+        from = port;
+    }
+    ASSERT_TRUE(graph.addConnection({{from, 0}, {rig.vcaId, rig.channel(rig.vcaId, "gain")}}));
+    graph.prepareToPlay(kRate, kBlock);
+    rig.refresh();
+}
+
+TEST(ModRingThroughPortTests, ADirectCableThroughOneOrTwoPortsMovesTheRingBothWays) {
+    for (const int ports : {1, 2})
+        for (const float sign : {1.0f, -1.0f}) {
+            Rig rig;
+            rig.param(rig.vcaId, "gain").setValueNotifyingHost(0.5f);
+            cableThroughPorts(rig, rig.lfoId, ports);
+            runToSwing(rig, rig.lfoId, sign);
+            expectRingMatchesPanel(rig, rig.lfoId, juce::String(ports) + " ports, sign " + juce::String(sign));
+        }
+}
+
+TEST(ModRingThroughPortTests, GroupingEitherEndIntoAMacroKeepsTheRingMoving) {
+    for (const bool sourceInside : {false, true})
+        for (const bool direct : {false, true}) {
+            Rig rig;
+            rig.param(rig.vcaId, "gain").setValueNotifyingHost(0.5f);
+            if (direct)
+                rig.engine.getGraph().addConnection({{rig.lfoId, 0}, {rig.vcaId, rig.channel(rig.vcaId, "gain")}});
+            else
+                rig.cable(rig.lfoId, rig.vcaId, "gain");
+            rig.refresh();
+            if (sourceInside)
+                rig.editor->setSelectedNodes({rig.lfoId, rig.otherLfoId});
+            else
+                rig.editor->setSelectedNodes({rig.filterId, rig.vcaId});
+            rig.editor->getMacroController().groupSelectionIntoMacro(true);
+            rig.refresh();
+            ASSERT_TRUE(rig.hasMacroPort()) << "the group spliced no port";
+            runToSwing(rig, rig.lfoId, 1.0f);
+            expectRingMatchesPanel(rig, rig.lfoId,
+                                   "source inside " + juce::String((int)sourceInside) + ", direct " +
+                                       juce::String((int)direct));
+        }
+}
+
+// An attenuverter ahead of the port: the ring reads what the attenuverter sends, with its amount.
+TEST(ModRingThroughPortTests, AnAttenuverterAheadOfThePortGivesTheRingItsOwnReading) {
+    Rig rig;
+    rig.param(rig.vcaId, "gain").setValueNotifyingHost(0.5f);
+    auto& graph = rig.engine.getGraph();
+    const auto atten = rig.cable(rig.lfoId, rig.vcaId, "gain");
+    rig.param(atten, "amount").setValueNotifyingHost(0.8f);
+    const auto port = rig.add(std::make_unique<MacroOutletModule>(), 300, 900);
+    listAsPort(rig, port);
+    const int gain = rig.channel(rig.vcaId, "gain");
+    graph.removeConnection({{atten, 0}, {rig.vcaId, gain}});
+    ASSERT_TRUE(graph.addConnection({{atten, 0}, {port, 0}}));
+    ASSERT_TRUE(graph.addConnection({{port, 0}, {rig.vcaId, gain}}));
+    graph.prepareToPlay(kRate, kBlock);
+    rig.refresh();
+    runToSwing(rig, rig.lfoId, 1.0f);
+    expectRingMatchesPanel(rig, rig.lfoId, "attenuverter then port");
+    for (const auto& info : rig.editor->getCachedModDisplayInfo())
+        if (info.destNodeID == rig.vcaId) {
+            EXPECT_EQ(info.attenuverterNodeID.uid, 0u) << "the cable is not the chain itself";
+            EXPECT_NEAR(info.amount, 0.6f, 1.0e-4f);
+        }
+}
+
+TEST(ModRingThroughPortTests, APlainAttenuverterCableStillReadsItsAttenuverter) {
+    Rig rig;
+    const auto atten = rig.cable(rig.lfoId, rig.vcaId, "gain");
+    runToSwing(rig, rig.lfoId, 1.0f);
+    const auto& infos = rig.editor->getCachedModDisplayInfo();
+    ASSERT_EQ(infos.size(), 1u);
+    EXPECT_EQ(infos[0].attenuverterNodeID, atten);
+    EXPECT_EQ(infos[0].readingNodeID.uid, 0u);
+    expectRingMatchesPanel(rig, rig.lfoId, "plain attenuverter");
+}
+
+// A poly port takes one cable per voice from the same module: the walk follows the voice's own cable.
+TEST(ModRingThroughPortTests, APolyCableThroughAPortReadsTheSourceAndItsPolarity) {
+    Rig rig;
+    const auto adsr = rig.add(std::make_unique<ADSRModule>(), 40, 1000);
+    const auto port = rig.add(std::make_unique<MacroOutletModule>(), 300, 900);
+    for (const auto id : {adsr, rig.vcaId})
+        rig.param(id, "poly").setValueNotifyingHost(1.0f);
+    dynamic_cast<MacroOutletModule&>(rig.module(port)).setPortShape(MacroPortShape::Poly, VCAModule::kNumVoices);
+    auto& graph = rig.engine.getGraph();
+    for (int voice = 0; voice < VCAModule::kNumVoices; ++voice) {
+        ASSERT_TRUE(graph.addConnection({{adsr, voice}, {port, voice}}));
+        ASSERT_TRUE(graph.addConnection({{port, voice}, {rig.vcaId, VCAModule::kPolyCVBase + voice}}));
+    }
+    rig.refresh();
+
+    const auto& infos = rig.editor->getCachedModDisplayInfo();
+    ASSERT_EQ(infos.size(), 1u);
+    EXPECT_EQ(infos[0].readingNodeID, adsr);
+    EXPECT_FALSE(infos[0].sourceBipolar);
+}
+
+// A port fed by two modules has no one source: it stays unread, as the panel leaves it.
+TEST(ModRingThroughPortTests, APortFedByTwoSourcesStaysUnread) {
+    Rig rig;
+    cableThroughPorts(rig, rig.lfoId, 1);
+    auto& graph = rig.engine.getGraph();
+    NodeID port;
+    for (auto* node : graph.getNodes())
+        if (dynamic_cast<MacroOutletModule*>(node->getProcessor()) != nullptr)
+            port = node->nodeID;
+    ASSERT_TRUE(graph.addConnection({{rig.otherLfoId, 0}, {port, 0}}));
+    rig.refresh();
+    const auto& infos = rig.editor->getCachedModDisplayInfo();
+    ASSERT_EQ(infos.size(), 1u);
+    EXPECT_EQ(infos[0].readingNodeID.uid, 0u);
 }
 
 TEST(ModReadoutTests, TheButtonsOwnTooltipStepsAsideWhileItsPanelIsOpen) {
