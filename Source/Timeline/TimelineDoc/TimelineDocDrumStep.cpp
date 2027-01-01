@@ -2,6 +2,7 @@
 // setting keeps so a grid change never changes the sound. docs/timeline/drum-machine.md#cell-mapping.
 
 #include "Modules/Envelope/NoteLength.h"
+#include "Timeline/DrumDensity.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineDoc/TimelineDocInternal.h"
 
@@ -120,6 +121,40 @@ void writeClipSteps(juce::DynamicObject& obj, const Clip& clip) {
 bool readClipSteps(const juce::DynamicObject& obj, Clip& clip) {
     return readStep(obj, "swingStep", clip.swingStep, clip.swing != Clip::kStraightSwing, clip) &&
            readStep(obj, "humaniseStep", clip.humaniseStep, clip.humanise > 0.0, clip);
+}
+
+void writeNoteDrumFields(juce::DynamicObject& obj, const MidiNote& note) {
+    if (note.chance != 100)
+        obj.setProperty("chance", note.chance);
+    if (note.repeat != 1)
+        obj.setProperty("repeat", note.repeat);
+    if (note.flam)
+        obj.setProperty("flam", true);
+    if (note.nudge != 0.0)
+        obj.setProperty("nudge", note.nudge);
+    if (note.condHit != 1 || note.condOf != 1)
+        obj.setProperty("condition", juce::String(note.condHit) + "/" + juce::String(note.condOf));
+}
+
+void writeDrumRows(juce::DynamicObject& obj, const Clip& clip) {
+    if (clip.drumRows.empty())
+        return;
+    juce::Array<juce::var> items;
+    for (const auto& row : clip.drumRows) {
+        juce::DynamicObject::Ptr r = new juce::DynamicObject();
+        r->setProperty("pitch", row.pitch);
+        if (row.lengthSteps != 0)
+            r->setProperty("length", row.lengthSteps);
+        if (row.swing >= 0.0)
+            r->setProperty("swing", row.swing);
+        if (row.density != kDrumDensityAsDrawn)
+            r->setProperty("density", row.density);
+        if (row.chance != 1.0)
+            r->setProperty("chance", row.chance);
+        writeRowSteps(*r, row, clip);
+        items.add(juce::var(r.get()));
+    }
+    obj.setProperty("drumRows", items);
 }
 
 } // namespace detail

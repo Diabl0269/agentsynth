@@ -15,14 +15,20 @@ public:
 };
 
 // Installs a SilentLookAndFeel as the desktop default before every test: a test that sets its own default and puts
-// back "none" leaves JUCE's own, audible one for the tests after it.
+// back "none" leaves JUCE's own, audible one for the tests after it. JUCE also keeps the typefaces that other default
+// picked in a process-wide cache, so the cache goes with it: a later test would paint its text in the app's fonts.
 class SilentAlertSoundsListener final : public ::testing::EmptyTestEventListener {
 public:
     static SilentLookAndFeel& instance() {
         static SilentLookAndFeel laf;
         return laf;
     }
-    void OnTestStart(const ::testing::TestInfo&) override { juce::LookAndFeel::setDefaultLookAndFeel(&instance()); }
+    void OnTestStart(const ::testing::TestInfo&) override {
+        if (&juce::LookAndFeel::getDefaultLookAndFeel() == &instance())
+            return;
+        juce::LookAndFeel::setDefaultLookAndFeel(&instance());
+        juce::Typeface::clearTypefaceCache();
+    }
     void OnTestProgramEnd(const ::testing::UnitTest&) override { juce::LookAndFeel::setDefaultLookAndFeel(nullptr); }
 };
 

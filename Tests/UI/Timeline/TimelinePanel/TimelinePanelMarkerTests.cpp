@@ -155,7 +155,7 @@ TEST(TimelineRulerMarkerTest, HitTestResolvesTheFlagUnderThePointerAndNothingEls
     EXPECT_FALSE(f.ruler->markerAt({70.0f, centre.y}).isValid());
     EXPECT_FALSE(f.ruler->markerAt({600.0f, centre.y}).isValid());
 
-    // Two overlapping flags: the later (topmost drawn) one wins.
+    // Two markers closer than a flag: the first shortens to the gap, so each keeps its own place.
     const auto overlapping = f.doc.addMarker(2.05, "Overlap", 0xff000000);
     EXPECT_EQ(f.ruler->markerAt(flagCentre(*f.ruler, overlapping)), overlapping);
 }

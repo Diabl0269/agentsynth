@@ -1,0 +1,53 @@
+# The too-loud mark counts a clip's fades: a part the fade brings under full scale is not marked.
+#
+# What a user does: selects the audio clip ("Tone", 4 beats of 24 px) and drags its volume line up to +12 dB: the clip's
+# top and bottom edges and the wave's tips turn red along its whole length. Then drags the fade in handle to the middle
+# of the clip: the red leaves the quiet start while the handle moves. A fade out clears the end the same way, Cmd+Z
+# brings it back, and the audio clip editor marks the same stretch, larger. Ends in the light theme once.
+record: true
+save_project: clip-loud-mark-fades
+motion: true
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40}
+  - wait: {}
+  - hover: {id: clipHandleGain}
+  - mouseDown: {id: clipHandleGain}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 10}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: -40}
+  - mouseUp: {id: timelineClipLaneArea, x: 48, y: -40, instant: "the dB readout beside the pointer goes when the button is released"}
+  - wait: {}
+  - hover: {id: timelineClipLaneArea, x: 400, y: 100}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: loud-all-along}
+  - hover: {id: timelineClipLaneArea, x: 50, y: 40}
+  - wait: {settleMs: 400}
+  - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 48, toY: 20, instant: "a fade length follows the pointer at once, a direct drag"}
+  - wait: {}
+  - drag: {from: clipHandleFadeOut, to: timelineClipLaneArea, toX: 72, toY: 20, instant: "a fade length follows the pointer at once, a direct drag"}
+  - wait: {}
+  - hover: {id: timelineClipLaneArea, x: 400, y: 100}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: faded-ends-unmarked}
+  - glide: {name: undo-fade-out, frames: 10, crop: {x: 432, y: 120, w: 160, h: 100}, do: {key: {keys: cmd+z}}}
+  - waitForIdle: {settleMs: 600}
+  - key: {keys: cmd+shift+z}
+  - waitForIdle: {settleMs: 600}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40, clicks: 2}
+  - expect: {id: audioClipEditorState, open: true, clip: Tone, within_ms: 2000}
+  - wait: {settleMs: 900}
+  - mark: {check: 3, name: editor-faded-ends-unmarked}
+  - key: {keys: escape, target: timelineAudioClipEditor}
+  - expect: {id: audioClipEditorState, open: false, within_ms: 2000}
+  - click: {id: themeToggle, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: faded-daylight}
+  - click: {id: themeToggle, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}

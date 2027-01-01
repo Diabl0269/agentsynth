@@ -113,7 +113,7 @@ void TimelineRulerComponent::paintBarLabel(juce::Graphics& g, juce::int64 bar, d
     const auto text = formatClock(map.secondsFromBeat(std::max(0.0, barBeat)), decimals);
     const int clockX = x + (int)std::llround((float)juce::String(bar + 1).length() * kRulerBarCharWidth + kClockGapPx);
     const int width = (int)std::ceil((float)text.length() * kClockCharWidth);
-    // The time gives way (the number stays) to a tempo flag or the next beat's number.
+    // The time gives way (the number stays) to the pinned position or the next beat's number.
     if (covered(clockX, width))
         return;
     const juce::Font numberFont = g.getCurrentFont();
@@ -123,20 +123,13 @@ void TimelineRulerComponent::paintBarLabel(juce::Graphics& g, juce::int64 bar, d
     g.setFont(numberFont);
 }
 
-std::vector<juce::Range<float>> TimelineRulerComponent::tempoChipSpans() const {
-    std::vector<juce::Range<float>> spans;
-    for (const auto& chip : drawnTempoChips())
-        spans.push_back(chip.bounds.getHorizontalRange());
-    return spans;
-}
-
 // Past the default zoom ceiling no beat line may be on screen at all, so the bar.beat the ticks count from is pinned at
 // the left edge (layoutFineRulerLabels). Bars and Both share this one layout, the time beside it coming and going.
 std::vector<FineRulerLabel> TimelineRulerComponent::musicalFineLabels(double beatsPerBar) const {
     if (transport_ == nullptr || unitMix_.musical <= 0.0f)
         return {};
     return layoutFineRulerLabels(transport_->getTempoMap(), TimeDisplayMode::Both, mapPixelsPerBeat(), beatsPerBar,
-                                 mapXToBeat(0.0), (double)getWidth(), tempoChipSpans(), unitMix_.beside);
+                                 mapXToBeat(0.0), (double)getWidth(), {}, unitMix_.beside);
 }
 
 void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBar) const {
@@ -179,12 +172,11 @@ void TimelineRulerComponent::paintClockLabels(juce::Graphics& g, double beatsPer
     if (transport_ == nullptr || unitMix_.time() <= 0.0f)
         return;
     const auto& map = transport_->getTempoMap();
-    const auto flags = tempoChipSpans();
     const float onLines = unitMix_.time() * (1.0f - fineLabelZoomAmount(mapPixelsPerBeat()));
     if (onLines > 0.0f) {
         const auto barColour = synth::theme::themeOf(*this).colors.textMuted;
         for (const auto& label :
-             layoutClockLabels(map, mapPixelsPerBeat(), beatsPerBar, mapXToBeat(0.0), (double)getWidth(), flags)) {
+             layoutClockLabels(map, mapPixelsPerBeat(), beatsPerBar, mapXToBeat(0.0), (double)getWidth())) {
             g.setFont(label.bar ? barFont : beatFont);
             g.setColour((label.bar ? barColour : labelColour).withMultipliedAlpha(onLines));
             g.drawText(label.text,
@@ -194,7 +186,7 @@ void TimelineRulerComponent::paintClockLabels(juce::Graphics& g, double beatsPer
     }
     paintFineLabels(g,
                     layoutFineRulerLabels(map, TimeDisplayMode::Time, mapPixelsPerBeat(), beatsPerBar, mapXToBeat(0.0),
-                                          (double)getWidth(), flags),
+                                          (double)getWidth()),
                     unitMix_.time(), labelRowHeight, beatFont, labelColour);
 }
 

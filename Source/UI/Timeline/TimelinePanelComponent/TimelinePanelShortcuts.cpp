@@ -294,7 +294,7 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
 }
 
 void TimelinePanelComponent::refreshLoopViews() {
-    ruler_.repaint();
+    ruler_.viewChanged();
     sectionStrip_->repaint();
     tempoLane_->viewChanged();
 }

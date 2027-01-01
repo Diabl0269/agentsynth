@@ -173,6 +173,7 @@ const synth::PeaksFile::Data* TimelineClipLaneArea::findPeaksData(const juce::St
         const juce::File file = peaksResolver_(assetRef);
         if (file != juce::File())
             synth::PeaksFile::read(file, data);
+        data.loudest = synth::PeaksFile::loudestOf(data); // once per read: a boosted clip's height curve ends there
         // The sidecar carries no rate, so the audio file's header rate rides along in the same
         // cached entry (one read per miss, never per paint). 0 means "use the transport rate".
         if (assetSampleRateResolver_)

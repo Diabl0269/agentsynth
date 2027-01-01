@@ -86,10 +86,12 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelineRulerPunchTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelineRulerEdgeScrollTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelineRulerDragPastEdgeTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRulerFlagTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRulerTempoTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRulerTempoOffBarTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRulerUnitsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TempoLane/TempoLanePointsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TempoLane/TempoLaneHeightTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TempoLane/TempoLaneTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TempoLane/TempoLaneSnapTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TempoMapTests.cpp
@@ -187,10 +189,17 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneMouseTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneDragPastEdgeTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneFadeGainHandlesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneNameStripTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneFadePushTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneFadeShapeMenuTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/SectionLimitHintTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLanePaintingTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneWaveformTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneWaveformLookTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneBoostedWaveTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneLoudMarkTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneHoverHandlesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/ClipHandlesHoverSweepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneTempoWaveformTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/PeaksFileSmoothTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneSizingTests.cpp
@@ -354,4 +363,12 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TakeCompPlaybackTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/MetronomeOptionsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentMetronomeOptionsTests.cpp
+    # Fade curves: the shared curve, what plays, and the guard that a held drag is heard
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/FadeCurves/FadeCurveTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/FadeCurves/FadeCurvePlaybackTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/FadeCurves/DrawnLevelMatchesPlaybackTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/FadeCurves/DragPreviewIsHeardTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/FadeCurves/FadeCurveDocTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneFadeCurveHandlesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/TimelineClipLaneFadeCurveDotTests.cpp
 )

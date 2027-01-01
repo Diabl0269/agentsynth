@@ -42,7 +42,7 @@ void TimelinePanelComponent::applyWheelScroll(int axis, double amount) {
     viewState_.scrollBeats(amount);
     if (viewState_.firstVisibleBeat == before)
         return; // clamped at the start: nothing moved, nothing to repaint
-    ruler_.repaint();
+    ruler_.viewChanged();
     sectionStrip_->repaint();
     tempoLane_->viewChanged();
     repaint(gridLanesBounds_);

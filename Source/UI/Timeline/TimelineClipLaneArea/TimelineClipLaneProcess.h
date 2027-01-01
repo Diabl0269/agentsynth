@@ -4,6 +4,7 @@
 // the work is handed to the host through onReverse and onNormalize, as Render to audio track is.
 #pragma once
 
+#include "Timeline/PeaksFile.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Timeline/TimelineClipLaneArea/WaveformMorph.h"
 #include <functional>
@@ -14,6 +15,8 @@
 namespace synth::ui {
 
 class TimelineClipLaneArea;
+struct WaveformInk;
+struct WaveformTime;
 
 // Reverse's and Normalize's rebindable keys, shared with the audio clip editor's selected part.
 namespace clipprocess {
@@ -79,8 +82,26 @@ public:
 
     /** An audio clip's waveform at its drawn gain, the old shape fading out over it while one morphs. `rect` is where
      *  the clip is drawn, `restingRect` where it rests: a trimmed left edge gliding between them uncovers the audio. */
-    void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+    void paintWaveform(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track, juce::Rectangle<int> rect,
                        juce::Rectangle<int> restingRect, juce::Colour onLane);
+    /** The clip's outline as it was drawn, for the mark that recolours it. */
+    struct Outline {
+        juce::Rectangle<float> body;
+        float corner = 0.0f, lineWidth = 1.0f;
+    };
+    /** Its outline's top and bottom in red where it plays above full scale, crossing over with the waveform. Painted
+     *  after the fades, so their shade does not dim it. */
+    void paintLoudEdge(juce::Graphics& g, const synth::Clip& clip, const synth::Track& track, juce::Rectangle<int> rect,
+                       juce::Rectangle<int> restingRect, juce::Colour onLane, const Outline& outline);
+    /** The same for one picture of a clip as it plays (ClipFadeGainHandles::asPlayed). */
+    void paintLoudEdgeOf(juce::Graphics& g, const synth::Clip& look, juce::Rectangle<int> rect, juce::Colour onLane,
+                         const Outline& outline, double playRate = 1.0, float alpha = 1.0f);
+    /** What a clip, drawn as `rect`, plays above full scale, drawn again over its wave in the over-level tint. */
+    void paintOverLevelTint(juce::Graphics& g, const synth::Clip& look, juce::Rectangle<int> rect, juce::Colour onLane,
+                            const synth::PeaksFile::Data& data, const WaveformTime& time, double sampleRate,
+                            const WaveformInk& ink);
+    /** Where along `clip` each part of its file is drawn; `sampleRate` becomes the transport's when it has one. */
+    WaveformTime waveformTime(const synth::Clip& clip, double playRate, double& sampleRate) const;
     /** After a document change: starts the fade of every clip whose waveform changed. */
     void sync();
 
@@ -91,6 +112,12 @@ private:
     /** `playRate` comes out as file seconds per second of song, not 1 while a stretch is previewed. */
     synth::Clip drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect, juce::Rectangle<int> restingRect,
                             double& playRate) const;
+    /** The look `drawn` is fading out of, or none; its rate goes to `oldRate`. */
+    std::optional<synth::Clip> lookFadingOut(const synth::Clip& drawn, double playRate, double& oldRate) const;
+    /** The peaks of the pixel columns [first, first + count) of a clip `width` wide. */
+    std::vector<std::pair<float, float>> peakColumns(const synth::Clip& look, const synth::PeaksFile::Data& data,
+                                                     const WaveformTime& time, double sampleRate, int width, int first,
+                                                     int count) const;
     std::vector<synth::ClipId> processable(const std::vector<synth::ClipId>& ids) const;
     bool run(bool reverse, const std::vector<synth::ClipId>& ids);
     bool applyPitch(const std::vector<synth::ClipId>& ids, double value, bool absolute);

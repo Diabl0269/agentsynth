@@ -50,12 +50,16 @@ TimelineRulerComponent::TimelineRulerComponent(TimelineViewState& viewState)
     colourGlide_ = std::make_unique<synth::ui::RestoredColourGlide>(*this);
     chipFade_ = std::make_unique<KeyedColourTween>(*this);
     punchTween_ = std::make_unique<KeyedTween<juce::Point<float>>>(*this);
+    flagTween_ = std::make_unique<KeyedTween<juce::Point<float>>>(*this);
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
-    colourGlide_->setOnDirty([this](juce::Rectangle<int>) {
+    const auto markersDirty = [this](juce::Rectangle<int>) {
         repaint();
         if (onMarkerColourGlideFrame)
             onMarkerColourGlideFrame();
-    });
+    };
+    colourGlide_->setOnDirty(markersDirty);
+    markerFade_ = std::make_unique<KeyedColourTween>(*this);
+    markerFade_->onDirty = markersDirty;
 }
 
 void TimelineRulerComponent::syncMarkerColours() {
@@ -76,6 +80,7 @@ void TimelineRulerComponent::syncMarkerColours() {
         if (now.find(id) == now.end())
             colourGlide_->forget(id);
     knownMarkerColours_ = std::move(now);
+    viewChanged(); // a marker added, moved or renamed: its neighbours ease to their new room
 }
 
 TimelineRulerComponent::~TimelineRulerComponent() = default;
@@ -146,35 +151,13 @@ TimelineRulerComponent::BraceState TimelineRulerComponent::getBraceStateForTest(
 // ---- Markers ----
 
 std::vector<TimelineRulerComponent::MarkerFlag> TimelineRulerComponent::buildMarkerFlags() const {
-    std::vector<MarkerFlag> flags;
-    if (doc_ == nullptr || getWidth() <= 0 || getHeight() <= 0)
-        return flags;
-
-    const double widthPx = (double)getWidth();
-    // The band starts where the numbers row ends — ONE split, shared with paint() through
-    // rulerLabelRowHeight(), so a bar number and a flag can never be handed overlapping rows.
-    const float top = std::max(0.0f, rulerLabelRowHeight(getHeight()));
-
-    for (const auto& marker : doc_->getMarkers()) {
-        // A drag in flight reports its PREVIEW beat, so the flag the user is looking at is the one
-        // the drop will commit — and hit-testing follows it for free, since both walk this list.
-        const double beat = marker.id == draggingMarker_ ? markerDragBeat_ : marker.beat;
-        const double x = mapBeatToX(beat);
-        const float width = markerFlagWidthFor(marker.text.length());
-        // Culled per flag, not per marker range: a flag whose anchor has scrolled off the left edge
-        // may still have most of its tab on screen.
-        if (x > widthPx || x + (double)width < 0.0)
-            continue;
-
-        MarkerFlag flag;
-        flag.id = marker.id;
-        flag.beat = beat;
-        flag.bounds = {(float)x, top, width, std::min(kMarkerFlagHeight, (float)getHeight() - top)};
-        flag.colour = colourGlide_->drawn(marker.id.value, juce::Colour(marker.colourArgb));
-        flag.text = marker.text;
-        flags.push_back(std::move(flag));
-    }
+    auto flags = drawnMarkerFlags();
+    flags.erase(std::remove_if(flags.begin(), flags.end(), [](const MarkerFlag& f) { return f.leaving; }), flags.end());
     return flags;
+}
+
+std::vector<TimelineRulerComponent::MarkerFlag> TimelineRulerComponent::drawnMarkerFlags() const {
+    return layoutFlagRow(true).markers;
 }
 
 synth::MarkerId TimelineRulerComponent::markerAt(juce::Point<float> pos) const {
@@ -259,7 +242,7 @@ void TimelineRulerComponent::renameMarker(synth::MarkerId id, const juce::String
     // marker's current one in place — the same "a rejected edit is not an erase" reading
     // setClipName's blank-name refusal has.
     performMarkerEdit([this, id, newText] { doc_->setMarkerText(id, newText); });
-    repaint();
+    viewChanged();
 }
 
 void TimelineRulerComponent::beginRenameMarker(synth::MarkerId id) {
@@ -421,11 +404,11 @@ void TimelineRulerComponent::applyMarkerContextChoice(synth::MarkerId id, Marker
         break;
     }
 
-    repaint();
+    viewChanged();
 }
 
 void TimelineRulerComponent::paintMarkers(juce::Graphics& g) const {
-    const auto flags = buildMarkerFlags();
+    const auto flags = drawnMarkerFlags();
     if (flags.empty())
         return;
 
@@ -434,16 +417,19 @@ void TimelineRulerComponent::paintMarkers(juce::Graphics& g) const {
 
     for (const auto& flag : flags) {
         const bool lit = flag.id == hoveredMarker_ || flag.id == draggingMarker_;
-        const auto fill = lit ? flag.colour.brighter(kMarkerHoverBrighten) : flag.colour;
+        const auto fill =
+            (lit ? flag.colour.brighter(kMarkerHoverBrighten) : flag.colour).withMultipliedAlpha(flag.alpha);
 
-        // Full-height stem at the marker's own beat: the tab runs to the right of it, so without
-        // this the exact position would only be readable from the tab's left edge. Full opacity
-        // across the marker BAND and faded above it, so the stem reads as belonging to the flag
-        // without competing with the bar numbers it passes through.
-        g.setColour(fill.withAlpha(kMarkerStemAlpha));
-        g.fillRect(flag.bounds.getX(), 0.0f, kMarkerStemWidth, flag.bounds.getY());
-        g.setColour(fill);
-        g.fillRect(flag.bounds.getX(), flag.bounds.getY(), kMarkerStemWidth, flag.bounds.getHeight());
+        // Full-height stem at the marker's own beat: the tab runs to the right of it (and starts after a tempo flag
+        // on the same beat), so without this the exact position would not be readable. Full opacity across the marker
+        // BAND and faded above it, so the stem reads as belonging to the flag without competing with the bar numbers it
+        // passes through.
+        g.setColour(fill.withMultipliedAlpha(kMarkerStemAlpha));
+        g.fillRect(flag.anchorX, 0.0f, kMarkerStemWidth, flag.bounds.getY());
+        if (flag.bounds.getX() <= flag.anchorX) {
+            g.setColour(fill);
+            g.fillRect(flag.anchorX, flag.bounds.getY(), kMarkerStemWidth, flag.bounds.getHeight());
+        }
 
         g.setColour(fill);
         g.fillRect(flag.bounds);
@@ -452,11 +438,11 @@ void TimelineRulerComponent::paintMarkers(juce::Graphics& g) const {
         g.setColour(fill.darker(0.5f));
         g.drawRect(flag.bounds, 1.0f);
 
-        if (flag.text.isNotEmpty()) {
+        if (flag.shown.isNotEmpty()) {
             // Contrast against the USER'S colour, not a theme text token: a marker colour is
             // arbitrary, so a fixed token would go invisible over half the palette.
-            g.setColour(markerLabelColourFor(fill));
-            g.drawText(flag.text, flag.bounds.reduced(kMarkerFlagPadX, 0.0f).toNearestInt(),
+            g.setColour(markerLabelColourFor(fill.withAlpha(1.0f)).withMultipliedAlpha(flag.alpha));
+            g.drawText(flag.shown, flag.bounds.reduced(kMarkerFlagPadX, 0.0f).toNearestInt(),
                        juce::Justification::centredLeft, false);
         }
     }
@@ -558,7 +544,7 @@ void TimelineRulerComponent::previewMarkerAt(double x) {
     if (snapped == markerDragBeat_)
         return; // no new information — don't repaint once per pixel
     markerDragBeat_ = snapped;
-    repaint();
+    viewChanged();
 }
 
 void TimelineRulerComponent::mouseUp(const juce::MouseEvent& e) {
@@ -757,22 +743,16 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     // on the same beat (see rulerLabelRowHeight — flags used to be drawn straight over the numbers).
     const int labelRowHeight = (int)std::llround(rulerLabelRowHeight(getHeight()));
 
-    // What a bar or beat number would be drawn under, and how far it shows: the tempo flags, and past the default
-    // ceiling the position pinned at the left edge (translucent themes rule out painting over the number).
-    std::vector<std::pair<juce::Rectangle<float>, float>> covers;
-    for (const auto& chip : drawnTempoChips())
-        covers.push_back({chip.bounds, chip.alpha});
+    // What a bar or beat number would be drawn under: past the default ceiling, the position pinned at the left edge
+    // (translucent themes rule out painting over the number). The flags stay below the numbers' row.
+    std::vector<juce::Rectangle<float>> covers;
     const auto fineLabels = musicalFineLabels(beatsPerBar);
     for (const auto& label : fineLabels)
         if (label.header)
-            covers.push_back({{label.x, 0.0f, label.width, (float)labelRowHeight}, 1.0f});
-    // How far a number there shows: it fades against the flag over it, so a flag coming or going never pops it.
-    const auto clearOfFlags = [&covers](int x, int width, int height) {
-        float clear = 1.0f;
-        for (const auto& [area, shown] : covers)
-            if (area.intersects(juce::Rectangle<int>(x, 0, width, height).toFloat()))
-                clear = std::min(clear, 1.0f - shown);
-        return clear;
+            covers.push_back({label.x, 0.0f, label.width, (float)labelRowHeight});
+    const auto clearOfHeader = [&covers](int x, int width, int height) {
+        const auto row = juce::Rectangle<int>(x, 0, width, height).toFloat();
+        return std::none_of(covers.begin(), covers.end(), [row](const auto& area) { return area.intersects(row); });
     };
 
     g.setFont(barFont);
@@ -792,11 +772,10 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
             g.drawVerticalLine((int)TimelineViewState::pixelOf(x), 0.0f, (float)bounds.getHeight());
 
             const int numberWidth = (int)std::llround((double)juce::String(bar + 1).length() * 6.5);
-            const float clear = clearOfFlags((int)TimelineViewState::pixelOf(x) + 3, numberWidth, labelRowHeight);
-            if (bar >= 0 && clear > 0.0f)
+            if (bar >= 0 && clearOfHeader((int)TimelineViewState::pixelOf(x) + 3, numberWidth, labelRowHeight))
                 paintBarLabel(g, bar, barBeat, (int)TimelineViewState::pixelOf(x) + 3, labelRowHeight, labelStride,
-                              textMuted.withMultipliedAlpha(clear), [&](int clockX, int width) {
-                                  return clearOfFlags(clockX, width, labelRowHeight) < 1.0f ||
+                              textMuted, [&](int clockX, int width) {
+                                  return !clearOfHeader(clockX, width, labelRowHeight) ||
                                          (tickPlan.drawBeatLabels && clockX + width > x + 3 + mapPixelsPerBeat());
                               });
         }
@@ -815,11 +794,10 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
                 // "bar.beat" (Cubase's "80.2"), 1-based on both halves so it matches the bar
                 // numbers above and the transport bar's own readout. Only once there is real room
                 // — see rulerTickPlanFor.
-                const float beatClear =
-                    clearOfFlags((int)TimelineViewState::pixelOf(beatX) + 3, kBeatLabelWidth / 2, labelRowHeight);
-                if (tickPlan.drawBeatLabels && bar >= 0 && musical * beatClear > 0.0f) {
+                if (tickPlan.drawBeatLabels && bar >= 0 && musical > 0.0f &&
+                    clearOfHeader((int)TimelineViewState::pixelOf(beatX) + 3, kBeatLabelWidth / 2, labelRowHeight)) {
                     g.setFont(beatFont);
-                    g.setColour(beatLabelColour.withMultipliedAlpha(musical * beatClear));
+                    g.setColour(beatLabelColour.withMultipliedAlpha(musical));
                     g.drawText(juce::String(bar + 1) + "." + juce::String(beatInBar + 1),
                                (int)TimelineViewState::pixelOf(beatX) + 3, 0, kBeatLabelWidth, labelRowHeight,
                                juce::Justification::centredLeft, false);

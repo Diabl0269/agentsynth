@@ -2,6 +2,7 @@
 // cut plays. The edits are the lane's own, so each is one undo step and a frozen track refuses them.
 
 #include "AudioClipEditorComponent.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 
 #include "AudioClipEditorCutFade.h"
 #include "AudioClipEditorSelection.h"
@@ -75,6 +76,11 @@ void AudioClipEditorComponent::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
     const auto id = pieceAt(e.getPosition());
     if (e.mods.isPopupMenu()) {
+        if (const auto fade = handles_->fadeAt(e.getPosition())) {
+            selectPiece(fade->clip);
+            handles_->showShapeMenu(fade->clip, fade->fadeIn);
+            return;
+        }
         if (e.y >= canvasTop() && selection_->contains(view_.xToBeat((double)(e.x - kGutter))))
             buildSelectionMenu().showMenuAsync(contextMenuOptionsAtPointer());
         else if (id.isValid()) {
@@ -88,9 +94,12 @@ void AudioClipEditorComponent::mouseDown(const juce::MouseEvent& e) {
             useToolAt(id, e.getPosition());
         return;
     }
+    // Asked before the piece becomes the current one, whose volume line has the wider grab band: a press just off the
+    // thin line of a hovered piece selects a part of it.
+    const bool onHandle = tool_ == EditTool::Select && handles_->isOnHandle(e.getPosition());
     if (id.isValid())
         selectPiece(id); // before the press: a change of piece drops any handle drag
-    if (tool_ == EditTool::Range || !handles_->press(e))
+    if (!onHandle || !handles_->press(e))
         beginSelection(e);
 }
 
@@ -198,6 +207,7 @@ juce::PopupMenu AudioClipEditorComponent::buildPieceMenu(synth::ClipId id, doubl
     menu.addItem(c->muted ? "Unmute" : "Mute",
                  [this, id] { lane_.applyClipContextChoice(id, Choice::ToggleMute, 0.0); });
     menu.addItem("Delete", [this, id] { lane_.applyClipContextChoice(id, Choice::Delete, 0.0); });
+    handles_->addShapeMenus(menu, id);
     return menu;
 }
 
@@ -257,7 +267,10 @@ void AudioClipEditorComponent::paintSplitPreview(juce::Graphics& g) {
         splitpreview::paint(g, strip, synth::theme::themeOf(*this).colors.accent);
 }
 
-void AudioClipEditorComponent::mouseExit(const juce::MouseEvent&) { setSplitPreview(std::nullopt); }
+void AudioClipEditorComponent::mouseExit(const juce::MouseEvent&) {
+    handles_->clearHover();
+    setSplitPreview(std::nullopt);
+}
 
 // Called once the document changed: a change in the pieces, their audio or their gain cross-fades from a picture of how
 // they were. Not a fade, and not a gain drag's commit, which was already on screen.
@@ -271,6 +284,11 @@ void AudioClipEditorComponent::syncCutFade(bool animate) {
     if (track == tracks.end())
         return;
     const auto ids = pieces();
+    // A gain that an undo's glide is easing moves the wave by itself: a cross-fade over it would thin the wave.
+    for (const auto id : ids)
+        if (const auto* c = audiospan::clipIn(*track, id);
+            c != nullptr && std::abs(handles_->valuesFor(*c).gainDb - c->gainDb) > 1.0e-4)
+            cutFade_->notePaintedGain(id, c->gainDb);
     if (animate && !getLocalBounds().isEmpty() && cutFade_->differs(*track, ids)) {
         constexpr float kScale = 2.0f; // sharp on a high-density screen for the fade's few frames
         juce::Image before(juce::Image::ARGB, getWidth() * 2, getHeight() * 2, true);

@@ -60,7 +60,7 @@ void TimelinePanelComponent::wireDrumMachine() {
     grid.onHorizontalViewChanged = [this] {
         if (drum_->grid.isOpen())
             ruler_.setMappingOverride(&drum_->grid.getViewState(), drum_->grid.leftGutterWidth());
-        ruler_.repaint();
+        ruler_.viewChanged();
     };
     grid.onPianoRollRequested = [this](synth::ClipId id) {
         // Focus stays on the view switch: closing and opening would hand it to the clips, then to the notes.

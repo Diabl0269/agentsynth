@@ -130,6 +130,7 @@ void TimelineRulerComponent::syncPunchFlags() {
         punchTween_->retarget(key, start, to, true);
     }
     repaint();
+    viewChanged(); // the flags beside the punch tabs ease to the room they leave
 }
 
 //==============================================================================

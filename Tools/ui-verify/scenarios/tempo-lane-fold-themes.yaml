@@ -1,6 +1,6 @@
 # Bug: the tempo lane's open and close did not come from its button, and the button and the Add area did not line up.
 #
-# What a user does, in each theme (Obsidian, Neon, Warm, Daylight): clicks the Tempo button left of Add: the lane grows
+# What a user does, in each theme (Obsidian, Neon, Warm, Daylight): clicks the Tempo button right of Add: the lane grows
 # down from the bottom of the button's row, its top edge fixed under the ruler and the tracks sliding down with its
 # bottom edge; the button lights. Clicks it again: the lane folds back up into the row. The Tempo and Add chips share
 # one row and one height in every theme.

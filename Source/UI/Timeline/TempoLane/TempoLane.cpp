@@ -1,6 +1,7 @@
 #include "TempoLane.h"
 
 #include "AppUndoManager.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "Transport/TransportService.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -17,7 +18,9 @@ namespace {
 constexpr const char* kScratchNode = "tempo";
 constexpr const char* kScratchParam = "bpm";
 constexpr const char* kOpenSetting = "timelineTempoLaneOpen";
-constexpr int kBottomRule = 2; // the board's 2 px rule that closes the lane off from the tracks
+constexpr const char* kHeightSetting = "timelineTempoLaneHeight";
+constexpr int kHandleThickness = 5; // the strip along the bottom edge, as on a track row
+constexpr int kBottomRule = 2;      // the board's 2 px rule that closes the lane off from the tracks
 
 juce::String bpmText(double bpm) {
     auto text = juce::String(bpm, 1);
@@ -86,14 +89,26 @@ TempoLane::TempoLane(TimelineViewState& panelView)
     toggle_->setComponentID("timelineTempoLaneButton");
     toggle_->setIcon(synth::theme::Icon::TrackAutomation, ToolbarGroup::View);
     toggle_->setLayout(ToolbarButtonLayout::Inline);
-    toggle_->setLabel("Tempo", true);
+    toggle_->setLabel("Tempo", false);       // icon only: Add is the row's main button
     toggle_->setClickingTogglesState(false); // the lane's own state is the truth
     toggle_->onClick = [this] { toggleOpen(); };
+    handle_.setComponentID("timelineTempoLaneHeightHandle");
+    handle_.setTitle("Resize tempo lane");
+    handle_.onDragStarted = [this] {
+        applyHeight(height_, false); // lands an ease; a press alone keeps the height, even one laid out shorter
+        dragStartHeight_ = laidHeight();
+    };
+    handle_.onDragged = [this](int delta) { applyHeight(dragStartHeight_ + delta, false); };
+    handle_.onDragEnded = [this] { keepHeight(); };
+    handle_.onResetRequested = [this] { stepHeight(0); };
+    addChildComponent(handle_); // over the curve, shown while the lane is open
+    refreshHandleTip();
     lookAndFeelChanged();
 }
 
 TempoLane::~TempoLane() {
     motion_.stop(updater_);
+    heightMotion_.stop(updater_);
     cancelPendingUpdate();
     scratch_.removeListener(this);
 }
@@ -108,8 +123,10 @@ void TempoLane::setRestoreSource(const AppUndoManager* undo) { editor_->setResto
 
 void TempoLane::setSettings(juce::PropertiesFile* settings) {
     settings_ = nullptr; // restoring is not a change to keep
-    if (settings != nullptr)
+    if (settings != nullptr) {
+        applyHeight(settings->getIntValue(kHeightSetting, kDefaultHeight), false);
         setOpen(settings->getBoolValue(kOpenSetting, false), false);
+    }
     settings_ = settings;
 }
 
@@ -198,7 +215,107 @@ void TempoLane::timelineChanged(const synth::TimelineDoc&) {
 
 void TempoLane::handleAsyncUpdate() { sync(); }
 
-int TempoLane::drawnHeight() const noexcept { return (int)std::lround(openness_ * (float)kOpenHeight); }
+int TempoLane::laidHeight() const noexcept {
+    return std::min((int)std::lround(shownHeight_), std::max(kMinHeight, available_));
+}
+
+int TempoLane::drawnHeight() const noexcept { return (int)std::lround(openness_ * (float)laidHeight()); }
+
+void TempoLane::showLaidHeight() {
+    resized();
+    repaint();
+    if (onHeightChanged)
+        onHeightChanged();
+}
+
+// The height is a view setting: no undo step. A drag follows the pointer; a key step or a reset eases there.
+void TempoLane::applyHeight(int height, bool animate) {
+    height_ = juce::jlimit(kMinHeight, kMaxHeight, height);
+    heightMotion_.stop(updater_);
+    if (!animate || !open_ || !FadeVisibility::canAnimateIn(this) || prefersReducedMotion()) {
+        shownHeight_ = (float)height_;
+        showLaidHeight();
+        return;
+    }
+    heightFrom_ = shownHeight_;
+    heightMotion_.start(
+        updater_, kMotionMs, easeOutCubic,
+        [this](float t) {
+            shownHeight_ = heightFrom_ + ((float)height_ - heightFrom_) * t;
+            showLaidHeight();
+        },
+        [this] {
+            shownHeight_ = (float)height_;
+            showLaidHeight();
+        });
+}
+
+void TempoLane::keepHeight() {
+    if (settings_ != nullptr)
+        settings_->setValue(kHeightSetting, height_);
+}
+
+void TempoLane::stepHeight(int direction) {
+    const double current = (double)std::min(height_, std::max(kMinHeight, available_));
+    const double next = direction > 0   ? current * kHeightStepFactor
+                        : direction < 0 ? current / kHeightStepFactor
+                                        : (double)kDefaultHeight;
+    applyHeight((int)std::lround(next), true);
+    keepHeight();
+}
+
+void TempoLane::stepHeightForTest(float t) {
+    if (!heightMotion_.isRunning())
+        return;
+    if (t >= 1.0f)
+        heightMotion_.stop(updater_);
+    shownHeight_ = t >= 1.0f ? (float)height_ : heightFrom_ + ((float)height_ - heightFrom_) * t;
+    showLaidHeight();
+}
+
+void TempoLane::setAvailableHeight(int height) {
+    if (height == available_)
+        return;
+    available_ = height;
+    resized();
+    repaint();
+}
+
+void TempoLane::setShortcutManager(const ShortcutManager* shortcuts) {
+    shortcuts_ = shortcuts;
+    refreshHandleTip();
+}
+
+void TempoLane::refreshHandleTip() {
+    const auto key = [this](const char* action) {
+        const auto bound = shortcuts_ != nullptr ? shortcuts_->getBinding(action) : juce::KeyPress();
+        return bound.isValid() ? bound.getTextDescriptionWithIcons() : juce::String("unbound");
+    };
+    juce::String tip = "Drag to resize the tempo lane; double-click for the default height.";
+    if (shortcuts_ != nullptr)
+        tip << " Keys on the lane: " << key("timelineIncreaseTrackHeight") << " taller, "
+            << key("timelineDecreaseTrackHeight") << " shorter, " << key("timelineResetTrackHeight") << " default.";
+    handle_.setTooltip(tip);
+}
+
+// The track rows' own taller / shorter / default keys (rebindable), from the curve while it has the keyboard.
+bool TempoLane::keyPressed(const juce::KeyPress& key) {
+    if (!open_)
+        return false;
+    const auto matches = [this, &key](const char* action, int character) {
+        return shortcuts_ == nullptr ? key == juce::KeyPress(character, juce::ModifierKeys::altModifier, 0)
+                                     : ShortcutManager::keyPressMatches(shortcuts_->getBinding(action), key);
+    };
+    if (matches("timelineIncreaseTrackHeight", '='))
+        stepHeight(1);
+    else if (matches("timelineDecreaseTrackHeight", '-'))
+        stepHeight(-1);
+    else if (matches("timelineResetTrackHeight", '0'))
+        stepHeight(0);
+    else
+        return false;
+    return true;
+}
 
 // The lane grows from the bottom of its button's row and folds back into it: its top edge never moves, only its
 // bottom does, on the 160 ms ease-out every lane block uses (docs/timeline/lane-motion.md).
@@ -213,6 +330,7 @@ void TempoLane::setOpen(bool open, bool animate) {
         onOpenChanged(open);
     if (open)
         editor_->setVisible(true);
+    handle_.setVisible(open);
     if (!animate || !FadeVisibility::canAnimateIn(toggle_.get()) || prefersReducedMotion()) {
         landMotion();
         return;
@@ -251,13 +369,14 @@ void TempoLane::stepMotionForTest(float t) {
 }
 
 juce::Rectangle<int> TempoLane::headerArea() const {
-    return juce::Rectangle<int>(0, 0, headerWidth_, kOpenHeight - kBottomRule);
+    return juce::Rectangle<int>(0, 0, headerWidth_, laidHeight() - kBottomRule);
 }
 
 // Laid out at the full open height whatever the drawn height: while it moves the lane is cut at its moving bottom
 // edge, never squashed.
 void TempoLane::resized() {
-    editor_->setBounds(headerWidth_, 0, juce::jmax(0, getWidth() - headerWidth_), kOpenHeight - kBottomRule);
+    editor_->setBounds(headerWidth_, 0, juce::jmax(0, getWidth() - headerWidth_), laidHeight() - kBottomRule);
+    handle_.setBounds(0, laidHeight() - kHandleThickness, getWidth(), kHandleThickness);
 }
 
 // The curve takes the tempo flags' violet, so the lane and the ruler's flags read as one thing.
@@ -284,7 +403,7 @@ void TempoLane::paint(juce::Graphics& g) {
     g.drawText(bpmText(range_.second) + " bpm", scale, juce::Justification::topRight, false);
     g.drawText(bpmText(range_.first) + " bpm", scale, juce::Justification::bottomRight, false);
     g.setColour(c.border);
-    g.fillRect(0, kOpenHeight - kBottomRule, getWidth(), kBottomRule);
+    g.fillRect(0, laidHeight() - kBottomRule, getWidth(), kBottomRule);
 }
 
 } // namespace synth::ui

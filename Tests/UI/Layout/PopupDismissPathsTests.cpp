@@ -647,3 +647,24 @@ TEST(AlertSoundSilence, TheAppLookAndFeelIsMutedByTheAutomationFlag) {
     synth::theme::AppLookAndFeel appLaf;
     appLaf.playAlertSound(); // would beep without the flag
 }
+
+// ---- one test's fonts never reach the next ---------------------------------------------------------------------
+// A test that makes the app's look the desktop default fills JUCE's typeface cache with the app's fonts. The next test
+// starts with the plain ones, so the pixels it paints do not depend on which tests ran before it.
+TEST(DefaultLookIsolation, TheNextTestDoesNotInheritTheAppsFonts) {
+    const auto monoFace = [] {
+        const juce::Font font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::plain));
+        return font.getTypefacePtr()->getName();
+    };
+    const auto plain = monoFace();
+    juce::Typeface::clearTypefaceCache();
+    {
+        synth::theme::AppLookAndFeel appLaf;
+        juce::LookAndFeel::setDefaultLookAndFeel(&appLaf);
+        ASSERT_NE(monoFace(), plain) << "the app picks its own mono font";
+        juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    }
+    synth::tests::SilentAlertSoundsListener nextTest;
+    nextTest.OnTestStart(*::testing::UnitTest::GetInstance()->current_test_info());
+    EXPECT_EQ(monoFace(), plain);
+}

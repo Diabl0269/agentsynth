@@ -61,6 +61,8 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
             showRangeContextMenu(e.getPosition());
             return;
         }
+        if (handles_->openShapeMenu(e.getPosition()))
+            return; // a fade: its preset shapes, not the clip's menu
         auto hit = hitTestClip(e.getPosition());
         if (!hit)
             return; // empty-space right-click: no menu, selection untouched (GraphEditor's rule)
@@ -89,7 +91,7 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
     }
 
     if (handles_->press(e))
-        return; // a fade or gain handle of a selected audio clip
+        return; // a fade or gain handle of a selected or hovered audio clip
 
     auto hit = hitTestClip(e.getPosition());
     const bool additive = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
@@ -437,7 +439,8 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     // it — stopped unconditionally rather than only from the Move/Resize branches below, since a
     // marquee/pendingEmptyClick release reaches this point too and the timer must not care which.
     edgeScroll_->stop();
-    limitHint_->hide(); // it said its piece during the drag: the release adds no toast
+    limitHint_->hide();                 // it said its piece during the drag: the release adds no toast
+    handles_->hoverAt(e.getPosition()); // a drag sends no moves
 
     if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), true)) {
         cancelDrag(); // pinned in the chat: nothing moved, nothing to undo
@@ -635,6 +638,8 @@ void TimelineClipLaneArea::mouseDoubleClick(const juce::MouseEvent& e) {
     // roll or a file chooser.
     if (activeTool_ != EditTool::Select)
         return;
+    if (handles_->doubleClick(e))
+        return; // a curve dot straightens its fade; the clip under it does not open
 
     if (auto hit = hitTestClip(e.getPosition())) {
         if (doc_ != nullptr && TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, hit->id))
@@ -776,6 +781,7 @@ void TimelineClipLaneArea::launchAudioFileChooser(std::function<void(const juce:
 }
 
 void TimelineClipLaneArea::mouseMove(const juce::MouseEvent& e) {
+    handles_->hoverAt(e.getPosition()); // with any tool, so the place is known when Select comes back
     if (activeTool_ != EditTool::Select) {
         // The tool cursor was set once, on the tool change / on entry — a move never rebuilds or
         // re-sets it. The only per-move work any tool does is the Split preview, and even that
@@ -799,7 +805,10 @@ void TimelineClipLaneArea::mouseEnter(const juce::MouseEvent&) { applyToolCursor
 
 // mouseExit drops the Split tool's hover preview so a line never survives the pointer leaving the
 // lanes.
-void TimelineClipLaneArea::mouseExit(const juce::MouseEvent&) { clearToolPreviews(); }
+void TimelineClipLaneArea::mouseExit(const juce::MouseEvent&) {
+    handles_->clearHover();
+    clearToolPreviews();
+}
 
 // A theme switch is the only thing that changes what a tool cursor looks like, so it is the only
 // thing that pays for rebuilding them.

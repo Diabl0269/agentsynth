@@ -276,7 +276,7 @@ TEST_F(ClipReverseNormalizeTest, NormalizeOfAVeryQuietClipHoldsAtTheGainLimitAnd
     const auto id = addClip(p, "tiny", (juce::int64)kRate, 0.01, 0.0);
     MainComponentAudioImport::normalizeAudioClips(p.mc, {id});
     EXPECT_DOUBLE_EQ(p.mc.getTimelineDoc().getClip(id)->gainDb, synth::kClipGainMaxDb);
-    EXPECT_TRUE(p.mc.getStatusBar().getTransientMessageForTest().endsWith("held at the +12 dB gain limit"));
+    EXPECT_TRUE(p.mc.getStatusBar().getTransientMessageForTest().endsWith("held at the +36 dB gain limit"));
 }
 
 TEST_F(ClipReverseNormalizeTest, ASilentClipHasNoLevelToRaise) {

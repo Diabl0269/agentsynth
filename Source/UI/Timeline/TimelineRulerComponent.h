@@ -23,6 +23,7 @@ class EdgeScrollTimer;
 struct FineRulerLabel;      // UI/Timeline/TimelineZoomDepth.h
 enum class TimeDisplayMode; // UI/Timeline/TransportReadout.h
 class ReorderCancelKey;
+struct FlagPlace; // UI/Timeline/TimelineRulerFlags.h
 } // namespace synth::ui
 
 // The bar/beat ruler strip at the top of the timeline panel's lanes region. Owns nothing: it
@@ -34,8 +35,9 @@ class ReorderCancelKey;
 //
 // The strip is split horizontally into two interaction zones — top half = loop, bottom half =
 // playhead — so both gestures are reachable without a modifier. See the Zone enum below. MARKER
-// flags sit in the bottom band and are hit-tested BEFORE the zone split, so a click on a flag
-// drags/renames the marker instead of scrubbing; anything outside a flag rect is unchanged.
+// and tempo flags share the bottom band, laid out so none covers another (TimelineRulerFlags.h), and are hit-tested
+// BEFORE the zone split, so a click on a flag drags/renames the marker instead of scrubbing; anything outside a flag
+// rect is unchanged.
 //
 // No animation of its own; its one timer runs only while a drag is held at an edge (a marker, loop
 // or scrub drag follows the view, TimelineRulerEdgeScroll.cpp). repaint() is called after an interaction changes
@@ -209,11 +211,13 @@ public:
     // gesture is inert). Set/cleared by TimelinePanelComponent::setTimelineDoc, which also repaints
     // this strip from its TimelineDoc::Listener callback: this component never listens to the doc
     // itself and never polls it.
-    void setTimelineDoc(synth::TimelineDoc* doc) noexcept {
+    void setTimelineDoc(synth::TimelineDoc* doc) {
         doc_ = doc;
         cancelMarkerRename(); // an in-flight rename names a marker in the OLD doc
         draggingMarker_ = {};
         hoveredMarker_ = {};
+        flagResting_.clear(); // another song lands without motion
+        adoptMarkers();
         repaint();
     }
     synth::TimelineDoc* getTimelineDoc() const noexcept { return doc_; }
@@ -224,7 +228,7 @@ public:
     void syncMarkerColours();
     /** The colour marker `id` is drawn in; trails `resting` while an undo glides. */
     juce::Colour getDrawnMarkerColour(synth::MarkerId id, juce::Colour resting) const;
-    /** Called on every frame of a marker colour glide (the panel repaints the stems). */
+    /** Called on every frame of a marker colour glide or fade (the panel repaints the stems). */
     std::function<void()> onMarkerColourGlideFrame;
     /** Tests: the glide (keyed by marker id) and its clock. */
     synth::ui::RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
@@ -241,12 +245,28 @@ public:
         juce::Rectangle<float> bounds; // the painted AND clickable tab
         juce::Colour colour;
         juce::String text;
+        juce::String shown;   // the label as it fits the tab now
+        float anchorX = 0.0f; // the beat: the stem stands here, the tab may start right of it
+        float alpha = 1.0f;   // how far the flag is shown, 0 to 1 (drawnMarkerFlags)
+        bool leaving = false; // its marker is gone and the flag is fading out: never clickable
     };
 
     /** Every marker whose flag intersects the visible strip, in doc (beat, id) order. Empty with no
      *  doc, no markers, or a zero-width component. The marker being dragged reports its PREVIEW
      *  beat, so the flag under the cursor is the one the drop will commit. */
     std::vector<MarkerFlag> buildMarkerFlags() const;
+    /** The flags as they are painted now: buildMarkerFlags() with each one's fade, and the removed ones still fading.
+     */
+    std::vector<MarkerFlag> drawnMarkerFlags() const;
+    /** Re-reads the markers after an edit, fading flags in and out. Call before viewChanged(). */
+    void syncMarkerFades();
+    /** A marker's stem through the lanes: where it stands and its colour, faded like its flag. */
+    struct MarkerStem {
+        double beat = 0.0;
+        juce::Colour colour;
+    };
+    std::vector<MarkerStem> drawnMarkerStems() const;
+    void stepMarkerFadesForTest(double ms);
 
     /** The marker whose flag contains `pos`, or an invalid id. Topmost wins: flags are walked back
      *  to front so an overlapping pair resolves to the one actually drawn on top. */
@@ -296,7 +316,7 @@ public:
     void setMappingOverride(const TimelineViewState* view, int xOffsetPx) noexcept {
         overrideView_ = view;
         overrideOffsetPx_ = xOffsetPx;
-        repaint();
+        viewChanged();
     }
     bool hasMappingOverrideForTest() const noexcept { return overrideView_ != nullptr; }
     // The offset an installed override is currently using — what a test asserts against directly
@@ -308,13 +328,16 @@ public:
     /** One change's flag, painted and clickable, in this component's coordinates. */
     struct TempoChip {
         synth::TempoPosition position;
-        juce::Rectangle<float> bounds;
-        juce::String text;
-        int slope = 0;      // a ramp's glyph: +1 speeding up into the change, -1 slowing down, 0 none (a jump)
-        float glyph = 0.0f; // how far the glyph is shown, 0 to 1 (it fades in and out with the ramp)
-        float alpha = 1.0f; // how far the flag itself is shown (drawnTempoChips)
+        juce::Rectangle<float> bounds; // the stem at its left edge and the pennant after it
+        juce::String text;             // the tempo and time signature in full
+        int slope = 0;                 // +1 speeding up into the change, -1 slowing down, 0 a jump
+        bool glyph = false;            // the tempo glyph has room
+        float dash = 0.0f;             // how far the stem is dashed, 0 to 1 (a ramp arriving)
+        float alpha = 1.0f;            // how far the flag itself is shown (drawnTempoChips)
+        float anchorX = 0.0f;          // the beat
+        juce::String shown;            // the text as it fits the pennant now; empty when only the stem has room
     };
-    /** Every change whose flag is in view, along the song. */
+    /** Every change whose flag is in view, along the song, as it rests. */
     std::vector<TempoChip> buildTempoChips() const;
     /** The flags as they are painted now, those fading out included. An edit the fades have not taken in yet
      *  (syncTempoChips) does not show, so a repaint in between never flashes the finished state. */
@@ -326,6 +349,11 @@ public:
     /** Takes the song's flags and ramp slopes as they are, with no fade (the first look at a loaded song). */
     void adoptTempoChips();
     void stepTempoChipFadesForTest(double ms);
+    /** The view scrolled or zoomed, or a flag moved: flags ease to the room they now have, and the strip repaints. */
+    void viewChanged();
+    void stepFlagMotionForTest(double ms);
+    juce::String getTooltip() override;
+    void resized() override;
     /** Opens the editor for the change at `position`, or for a new one there; nothing without a transport. */
     void openTempoEditor(synth::TempoPosition position);
     void openTempoEditorAtPlayhead();
@@ -440,7 +468,6 @@ private:
     bool handleMarkerMouseDown(const juce::MouseEvent& e);
     void paintMarkers(juce::Graphics& g) const;
     // What the strip reads in (TimelineRulerClock.cpp).
-    std::vector<juce::Range<float>> tempoChipSpans() const;
     std::vector<FineRulerLabel> musicalFineLabels(double beatsPerBar) const;
     void paintFineTicks(juce::Graphics& g, double beatsPerBar) const;
     void paintFineLabels(juce::Graphics& g, const std::vector<FineRulerLabel>& labels, float amount, int labelRowHeight,
@@ -448,9 +475,26 @@ private:
     void paintClockLabels(juce::Graphics& g, double beatsPerBar, int labelRowHeight, const juce::Font& barFont,
                           const juce::Font& beatFont, juce::Colour labelColour) const;
 
-    juce::Rectangle<float> tempoChipBounds(synth::TempoPosition position, const juce::String& text,
-                                           float glyph = 0.0f) const;
     void paintTempoChips(juce::Graphics& g) const;
+    void paintChipStem(juce::Graphics& g, const TempoChip& chip, juce::Colour colour) const;
+
+    // The flag row (TimelineRulerFlagLayout.cpp).
+    struct FlagItem;
+    struct FlagRow {
+        std::vector<MarkerFlag> markers;
+        std::vector<TempoChip> tempo;
+    };
+    std::vector<FlagItem> flagItems(bool drawn) const;
+    std::vector<juce::Range<float>> flagObstacles() const;
+    static std::vector<FlagPlace> placeItems(const std::vector<FlagItem>& items,
+                                             const std::vector<juce::Range<float>>& obstacles);
+    FlagRow layoutFlagRow(bool drawn) const;
+    void addLeavingFlags(std::vector<FlagItem>& items, std::vector<FlagPlace>& places) const;
+    void addLeavingMarkers(std::vector<FlagItem>& items, std::vector<FlagPlace>& places) const;
+    void fillFlagRow(FlagRow& row, const std::vector<FlagItem>& items, const std::vector<FlagPlace>& places) const;
+    void settleFlags();
+    static juce::String tempoText(double bpm);
+    static juce::String tempoFlagText(const synth::TempoChange& change);
     /** Every how many bars a number is drawn, without and with the clock times beside them (TimelineRulerClock.cpp). */
     struct LabelStride {
         juce::int64 plain = 1, withClock = 1;
@@ -541,6 +585,17 @@ private:
     AppUndoManager* undoManager_ = nullptr;
     std::unique_ptr<synth::ui::RestoredColourGlide> colourGlide_;
     std::map<std::int64_t, juce::Colour> knownMarkerColours_; // at the last sync
+    // What a marker's flag looked like at the last sync, so a removed one can fade out where it stood.
+    struct ShownMarker {
+        double beat = 0.0;
+        juce::String text;
+        juce::Colour colour;
+        juce::Point<float> place; // offset and width beside its beat
+    };
+    std::map<std::int64_t, ShownMarker> knownMarkers_, leavingMarkers_;
+    std::unique_ptr<KeyedTween<TweenColour>> markerFade_;
+    void adoptMarkers();
+    ShownMarker shownMarker(const synth::Marker& marker) const;
     juce::PropertiesFile* propertiesFile_ = nullptr;
 
     // The marker a drag is in flight on, its snapped preview beat, and the beat offset between the
@@ -577,7 +632,10 @@ private:
     std::unique_ptr<KeyedTween<TweenColour>> chipFade_;
     std::map<synth::TempoPosition, juce::String> knownChips_, leavingChips_;
     bool chipsKnown_ = false; // before the first look at the song its flags are drawn as they are
-    std::map<synth::TempoPosition, int> rampSlopes_, fadingSlopes_; // the ramps' glyph slopes, now and fading out
+    std::map<synth::TempoPosition, int> rampSlopes_, fadingSlopes_; // the ramps' slopes, now and fading out
+    // Every flag's easing size and place beside its beat (a point: offset, width), and where each last rested.
+    std::unique_ptr<KeyedTween<juce::Point<float>>> flagTween_;
+    std::map<std::int64_t, juce::Point<float>> flagResting_;
 
     // The inline rename editor (see beginRenameMarker) — null when no rename is open.
     std::unique_ptr<juce::TextEditor> renameEditor_;

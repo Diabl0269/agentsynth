@@ -251,8 +251,8 @@ TEST(TimelineRulerUnits, AModeChangeCrossFadesAndTurnsRoundWithoutAJump) {
     synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
 }
 
-// In Time a tempo flag stands after its bar's time instead of on it.
-TEST(TimelineRulerUnits, ATempoFlagLeavesRoomForItsBarsTime) {
+// A tempo flag stands below the numbers' row, so its bar's time stays on the bar line.
+TEST(TimelineRulerUnits, ATempoFlagSitsBelowItsBarsTime) {
     PanelRig rig;
     synth::TempoChangeList changes;
     changes.put({1, 60.0, 0, 0});
@@ -264,11 +264,6 @@ TEST(TimelineRulerUnits, ATempoFlagLeavesRoomForItsBarsTime) {
         rig.panel.getTransportBar().setTimeDisplayMode(Mode::Time);
         const auto chips = ruler.buildTempoChips();
         ASSERT_EQ(chips.size(), 1u);
-        bool shown = false;
-        for (const auto& label :
-             synth::ui::layoutClockLabels(rig.transport.getTempoMap(), ppb, 4.0, 0.0, (double)ruler.getWidth(),
-                                          {chips.front().bounds.getHorizontalRange()}))
-            shown = shown || label.beat == 4.0;
-        EXPECT_TRUE(shown) << ppb;
+        EXPECT_GE(chips.front().bounds.getY(), synth::ui::rulerLabelRowHeight(ruler.getHeight())) << ppb;
     }
 }

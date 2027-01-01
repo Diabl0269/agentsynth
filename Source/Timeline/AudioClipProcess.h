@@ -13,8 +13,8 @@ namespace synth {
 constexpr double kNormalizeTargetDb = -1.0;
 
 /** The range of a clip's gain (what the gain handle and keys keep to; the model itself accepts any value). */
-constexpr double kClipGainMinDb = -60.0;
-constexpr double kClipGainMaxDb = 12.0;
+constexpr double kClipGainMinDb = -96.0;
+constexpr double kClipGainMaxDb = 36.0;
 
 struct NormalizeGain {
     double gainDb = 0.0;

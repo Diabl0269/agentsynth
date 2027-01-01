@@ -23,6 +23,7 @@ two or more units in `TimelineClipLaneInternal.h`:
 | `TimelineClipLanePainting.cpp` | Tool affordances (drag/draw/split-preview ghosts), the peaks cache, live-recording strip |
 | `LiveMidiTakeLayer.cpp` | A recording MIDI take's notes, drawn over the lane (and on the piano roll) until it commits ([transport](transport.md#notes-appear-while-a-midi-take-records)) |
 | `TimelineClipLaneWaveform.cpp` | Waveform painting: filled outline and RMS body paths; interpolated peaks zoomed in; the real samples from disk below one bucket per pixel (see app-wiring) |
+| `WaveformLevel.h` | How tall a sample draws once the clip's gain is counted, bent toward the edge above full scale |
 | `WaveformSampleCache.*`, `WaveformDraw.h` | The cached raw-sample blocks the zoomed-in waveform reads, the asset-rate sample span, and the filled-path column drawing shared with the live strip |
 | `TimelineClipLaneMouse.cpp` | Mouse handling, drag-preview/auto-scroll, double-click clip creation, file drag/drop |
 | `TimelineClipLaneSelection.cpp` | Selected-clip span query, panel-scoped `keyPressed`, marquee begin/update/end |
@@ -170,47 +171,9 @@ new length / old length (`synth::applyWarpedClipStretch`, fades scaled, one undo
 the new span; the status bar names the new tempo. A tempo that would leave 10 to 1000 BPM refuses the stretch and the
 clip resizes instead.
 
-## Fade and gain handles
+## Fade handles and the clip volume line
 
-A selected **audio** clip (a MIDI clip has none) shows three 10 px handles on its top edge: fade in (top left), clip gain and fade out (top right). The gain handle sits in the middle of the flat, full-level part between the
-fade-in end and the fade-out start, so it moves aside as a fade grows; where that part is too narrow to clear a fade handle it drops
-one row below the top edge, and where handles still overlap the one whose centre is nearest the pointer takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
-not drawn on a clip narrower than three handles plus 8 px or shorter than a handle plus 14 px (38 by 24 px on the lane). The class
-asks its surface everything through a small `Host` interface (document, undo, mapping and snap, which clips, their rects, the
-keyboard clip); the lane answers through `LaneHost`, a nested class of a friend of the lane so the lane header stays small, and the
-audio clip editor answers for itself, so both surfaces share the drag maths, commit, keys and painting.
-
-- **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, measured from where the pointer grabbed the handle (a handle at fade 0 sits a few px inside the edge, so the first move shifts the fade by the move only, never by that gap), on the snap grid, clamped to the clip's
-  length and so the two fades never cross. The fade is the linear ramp the audio engine plays (`TimelineAudioSourceModule::fadeGainAt`);
-  the clip has no curve field. The silenced part is shaded with the ramp line over the waveform.
-- **Gain.** Dragging the gain handle up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -60 to +12 dB
-  (the model accepts any value; the handle keeps to a usable range). The waveform is drawn as tall as the gain makes it. The value
-  shows in a pill under the handle while it is held ("Fade in 2 beats", "+3.5 dB"), and the handle's tooltip names the value and keys.
-- **Preview equals commit.** A drag keeps its values in the handle object, never in the document; the lane paints from them and the
-  release commits exactly them (`setClipFades` and `setClipGainDb`) in one `recordTimelineChange`, so one Cmd+Z undoes the drag. Esc
-  abandons it; a press on a handle with no movement adds no undo step. A handle takes the press before the clip's edge-resize zone and
-  body drag, and only with no modifier held.
-- **Keys.** Rebindable Timeline actions on the selected audio clip, one undo step each: `timelineClipFadeInShorter` / `Longer`
-  (Shift+Alt+Left / Right), `timelineClipFadeOutLonger` / `Shorter` (Ctrl+Alt+Left / Right; Ctrl+Alt+Shift off the Mac, where Cmd+Alt+arrows stay free), `timelineClipGainUp` / `Down`
-  (Shift+Up / Down; 0.5 dB). Fades step one grid division. The clip's screen-reader text adds ", gain -3.0 dB, fade in 1 beat".
-- **Crossfades.** Where two audio clips on one track overlap partway (e.start < l.start < e.end < l.end), the later clip fades in and
-  the earlier one fades out over the overlap, linearly, so the two gains sum to one (`synth::crossfadedFades`,
-  `Source/Timeline/AudioClipCrossfade.h`). `TimelineSnapshot::buildFrom` raises the played fades and the lane shades them from the same
-  function; the stored fades are never rewritten, and a longer fade of the clip's own is kept. A clip lying inside another or starting
-  at the same beat has no meeting edge and simply sums, as before. Muted clips are left out.
-- **Automatic edge ramp.** An edge that cuts into its file (the start of a clip that starts inside it, the end of a clip that
-  stops before the file does) plays a 4 ms linear ramp, so a trim or a split in the middle of a sound does not click. It is
-  never stored: it applies only where the edge has no fade or crossfade, and never at a seam where the neighbouring clip
-  carries on the same file at the same gain and `sourceBpm` (an untouched split plays sample for sample like the unsplit
-  clip; [pitch-shifted](#pitch) halves ramp anyway, their stretchers' phases do not meet). Change the tempo so the seam no longer lines up and both sides ramp. A clip too short for two ramps shares its
-  length between them. `Source/Timeline/AudioClipEdgeDeclick.h`: the snapshot records which edges are eligible and which
-  clips meet them; `TimelineAudioSourceModule` and the lane read `synth::clipEdgeRamps`, so the drawn shade (visible once
-  zoomed in far enough for 4 ms to be a pixel) is what plays. The handles stay on the stored fades. A frozen track's
-  playback gets none: the ramps are already in its file.
-- **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain), `clipEdgeRamps` (which
-  edges ramp) and `handleReadout`; the hidden
-  anchors `clipHandleFadeIn`, `clipHandleFadeOut` and `clipHandleGain` sit over the first selected audio clip's handles
-  (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`).
+An audio clip's fade handles, curve dots and volume line, on the lane and in the editor: [clip fades](clip-fades.md).
 
 ## The audio clip editor
 
@@ -223,7 +186,7 @@ the same leaving picture out (`FadeOutPicture`); `clipEditorOpen()`, `openClipEd
 the playhead's local client all include it, and opening any editor closes the other two.
 
 - **What it shows.** A header with the shared Clips back chip, the clip's name (`ClipEditorHeader.h`) and, on the right, the
-  gain and fades ("Gain -3.0 dB, fade in 2 beats, fade out 0 beats"; a live drag's values). Below the ruler band, the
+  gain and fades ("Gain -3.0 dB, fade in 2 beats (Curve +40%), fade out 0 beats"; a live drag's values). Below the ruler band, the
   clip, opened fitted to the width (16 px in from each side), in its track colour, with its waveform drawn by the lane's own painter
   (`TimelineClipLaneArea::paintWaveformFor`: the same peaks and sample caches, so zoomed this far it draws the real samples), as
   tall as the clip gain makes it, and the lane's fade shading and handles over it at 14 px. The playhead is drawn at the
@@ -241,9 +204,10 @@ the playhead's local client all include it, and opening any editor closes the ot
   Follow on, the view follows the playhead inside the span (Page or Smooth, as set); scrolling by hand holds it until play
   starts again or Follow is switched back on. A fade handle or a selection held at the left or right edge scrolls, and
   Follow waits until that drag is over.
-- **Edits.** The handles are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap setting at
-  the editor's zoom, the same preview kept apart from the document, the same one `recordTimelineChange` on release and the same
-  rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the current piece. The lane reads the
+- **Edits.** The handles and curve dots are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap
+  setting at the editor's zoom (Shift: fine and off the grid), the same preview kept apart from the document and heard while held,
+  the same one `recordTimelineChange` on release, the same double-click that straightens a curve and the same rebindable keys
+  (Shift+Alt+Left / Right / Up / Down, Ctrl+Alt+Left / Right / Up / Down or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the current piece. The lane reads the
   same document, so it shows the change at once.
 - **Selecting a part** (`AudioClipEditorSelection`, `AudioClipEditorSelectionEdits.cpp`). A drag across the waveform with the
   Select or Range tool selects a part, on the lanes' `RangeSelectionModel` and look (`RangeWash.h`): both ends snap to the
@@ -312,8 +276,8 @@ the playhead's local client all include it, and opening any editor closes the ot
 - **Not in it yet.** Slicing, trimming inside the editor and warp markers.
 - **Test mode.** The editor's id is `timelineAudioClipEditor`; its hidden probe `audioClipEditorState` reports `open`, `clip`,
   `readout`, `pitch`, `pitchBox`, `handleReadout`, `dragging`, `focused`, `pieces`, `pixelsPerBeat`, `firstBeat`, `fitted`, `tool`, `mutedPieces`, `splitPreviewBeat`,
-  `selectionStart`, `selectionEnd` (-1 with nothing selected) and `strip`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
-  and `audioEditorHandleGain` sit over its handles (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`,
+  `selectionStart`, `selectionEnd` (-1 with nothing selected) and `strip`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`,
+  `audioEditorHandleGain`, `audioEditorHandleCurveIn` and `audioEditorHandleCurveOut` sit over its handles and dots (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`,
   `audio-clip-editor-view.yaml`, `audio-clip-editor-tools.yaml`, `audio-clip-editor-select.yaml`,
   `audio-clip-editor-part-edits.yaml`).
 
@@ -340,13 +304,14 @@ selected; with a part selected in the open audio clip editor the palette rows ac
   file is missing, is refused with a status-bar message and nothing changes.
 - **Normalize is a clip gain write, no audio.** `soundbrowser::windowPeak` reads the loudest sample of the same window and
   `synth::normalizeGainFor` turns it into the gain that brings it to `kNormalizeTargetDb` (-1 dBFS, 1 dB of headroom), in 0.1 dB
-  steps and inside the handle's -60 to +12 dB range; a clip that needs more is held at +12 dB and the status bar says so.
+  steps and inside the handle's -96 to +36 dB range; a clip that needs more is held at +36 dB and the status bar says so.
   The write replaces any gain the clip had (it lowers a clip above the target), so the result is the same whatever the gain
   was; a silent clip is refused. Undo is the gain handle's own `setClipGainDb` step.
 - **The waveform fades, it never pops.** The lane records what each audio clip was last drawn from, preview included
   (`WaveformMorph`); when a refresh finds the clip on other audio or at another gain (Reverse, Normalize, Relink, any undo or
   redo of them), the old picture fades out over the new one in place (`FadeAmount`, 110 ms, 80 ms under Reduce Motion, at
-  once with Animations Off). A gain-handle drag draws its preview, so its commit changes nothing visible.
+  once with Animations Off). A gain-handle drag draws its preview, so its commit changes nothing visible, and an
+  undo of one glides the drawn gain, so it takes no cross-fade on top (`WaveformMorph::sync` skips a clip whose gain is easing).
 - **Tests**: `Tests/Timeline/AudioClipProcessTests.cpp`, `Tests/Project/ClipReverseNormalizeTests.cpp`,
   `Tests/UI/Timeline/TimelineClipLane/TimelineClipLaneProcessTests.cpp`; on a selected part
   `Tests/UI/Timeline/TimelinePanel/TimelinePanelAudioClipEditorPartEditTests.cpp` and `Tests/Timeline/ZeroCrossingTests.cpp`; scenario `Tools/ui-verify/scenarios/audio-clip-reverse-normalize.yaml`.
@@ -360,8 +325,8 @@ Info line). `Clip::pitchSemitones` is kept to the cent within two octaves each w
   clicking away drops an unapplied edit); `timelineClipPitchUp` / `timelineClipPitchDown` (Cmd+Up / Down, Ctrl off the Mac,
   rebindable) on the selected audio clips or the open one, each keeping its own offset; the clip menu's **Pitch up**,
   **Pitch down** and **Reset pitch**; the command palette. One undo step each. MIDI and frozen clips are skipped.
-- **Showing it.** A shifted clip draws `+3 st` at its bottom right, under the handles (it fades in, out and between
-  values); screen readers hear "pitch plus 3
+- **Showing it.** A shifted clip draws `+3 st` at its bottom right, clear of the fade handles that show on hover (it fades in, out and
+  between values); screen readers hear "pitch plus 3
   semitones". The waveform is unchanged.
 - **Playback.** The same live stretch as a loop that follows the tempo ([below](#loops-follow-the-tempo)), at ratio 1 when
   it keeps its own speed, offline export included. At 0 st a clip needing no stretch is the plain copy, bit for bit.
@@ -630,13 +595,40 @@ inner layer; nobody draws the waveform as a grey wash. So:
   per sample a dot fades in on every sample, full at 6 px.
 - **Zoom depth**: the timeline zooms to 8 px per sample ([view](view.md#beat-and-pixel-mapping)); only the columns and
   samples on screen are computed.
-- **Scale**: linear, so a part 6 dB quieter draws half as tall. No dB or log display.
+- **Scale**: linear, so a part 6 dB quieter draws half as tall. No dB or log display. The one exception is a clip its own
+  gain takes past full scale, next.
 - **Live strip**: the same rule from the strip's own fill (accent over `bg-1`), so a take looks the same while it
   records and once it is a clip.
 
 `waveformInkFor()` (`TimelineClipLaneWaveform.cpp`) is the one place the colours come from.
 `TimelineClipLaneWaveformLookTests.cpp` checks the contrast for every palette colour (plain, selected, muted) in
 every built-in theme, the core step, the linear scale and live/committed parity.
+
+### Louder than full scale
+
+A clip whose gain takes its peaks above full scale (0 dBFS) does not draw a flat block cut off at its edge.
+`WaveformLevel` maps each sample to a height:
+
+- At a gain of 0 dB or below, or when the clip's loudest peak stays under full scale, the height is the plain linear one.
+- Above that, heights are linear up to a knee and grow with the logarithm of the level from there, so the clip's loudest
+  peak just reaches the edge, nothing leaves the clip and a louder part always draws taller. The knee is found from how far
+  over the loudest peak goes, so the shape moves smoothly while the gain is dragged and does not jump at 0 dB. A logarithm
+  keeps parts apart even at +36 dB, where a soft clip curve would draw them all at the edge.
+- What plays above full scale is drawn in the theme's `error` red (`overLevelInkFor`), moved away from the clip and the
+  wave until it stands apart from both, strongest at the clip's edge.
+- Over the same stretches the clip's own outline turns red at the top and bottom, as thin as it was (`paintLoudEdge`,
+  `ClipLoudMark.h`). Hot spots close together light one stretch, its ends die away, and it grows in over the first
+  decibel past full scale, so nothing steps while the volume is dragged.
+- **The fades count.** The level is the clip's gain times its fades, bent or straight, raised by a crossfade
+  (`ClipFadeGainHandles::asPlayed`, `ClipLevelAlong`), so a part a fade brings under full scale is not marked. The
+  wave's height stays the gain's alone: the fade's shade shows the rest.
+
+The mark says "over full scale here": the clip's own level, before the track's fader and effects, so it is not a
+clipping light.
+
+It is the drawing only; the sound is untouched. The lane, the audio clip editor and the undo glide share it
+(`TimelineClipLaneBoostedWaveTests.cpp`, `TimelineClipLaneLoudMarkTests.cpp`); `DrawnLevelMatchesPlaybackTests.cpp`
+holds the level the mark reads to the one the engine plays.
 
 **Under a tempo change** an unwarped clip plays its file in real time, so the file does not run evenly across the
 clip: each pixel column is mapped to a beat and then to file seconds (`WaveformTime`), for the peaks, the exact sample

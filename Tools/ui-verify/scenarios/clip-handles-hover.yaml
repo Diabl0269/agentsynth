@@ -1,0 +1,41 @@
+# An audio clip shows its fade and volume handles while the pointer is over it, before any click.
+#
+# What a user does: rests the pointer on the Kick clip, which is not selected: its fade handles and volume line fade in.
+# Moves on to the Snare clip below: the Kick's fade out while the Snare's fade in. Drags the Snare's volume line without
+# having clicked the clip: the level moves and nothing gets selected; one Cmd+Z puts it back. Then presses the Kick clip
+# below its line and drags it one beat to the right: the clip is selected and moves, its level does not change.
+# Last, the same in the audio clip editor. The probe `clipMix` reads `name:fadeIn,fadeOut,gainDb`.
+record: true
+save_project: clip-handles-hover
+motion: true
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - hover: {id: timelineClipLaneArea, x: 400, y: 100}
+  - wait: {settleMs: 600}
+  # Check 1: the pointer comes onto the unselected clip and the handles fade in; then on to the clip below.
+  - glide: {name: hover-in, frames: 8, crop: {x: 432, y: 120, w: 220, h: 200}, do: {hover: {id: timelineClipLaneArea, x: 50, y: 60}}}
+  - expect: {id: clipHandleFadeIn, visible: true, within_ms: 2000}
+  - mark: {check: 1, name: hover-shows-handles}
+  - glide: {name: hover-next-clip, frames: 8, crop: {x: 432, y: 120, w: 220, h: 200}, do: {hover: {id: timelineClipLaneArea, x: 50, y: 116}}}
+  # Check 2: the volume line drags with no click first.
+  - hover: {id: clipHandleGain}
+  - wait: {settleMs: 300}
+  - mouseDown: {id: clipHandleGain}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 106}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 116}
+  - mark: {check: 2, name: hover-drag-volume}
+  - mouseUp: {id: timelineClipLaneArea, x: 48, y: 116, instant: "the dB readout beside the pointer goes when the button is released"}
+  - wait: {}
+  - screenshot: {name: after-hover-drag}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 600}
+  # A press beside the thin line still takes the clip itself.
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 50, fromY: 60, toX: 74, toY: 60, instant: "the clip follows the pointer at once, a direct drag"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: press-beside-line-moves-clip}

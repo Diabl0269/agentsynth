@@ -1,0 +1,47 @@
+# Gap: the tempo lane was one fixed height, and the Tempo button took half of the Add Track row.
+#
+# What a user does: starts a new project and shows the timeline in the main area: "Add" leads the row under the tracks
+# with most of its width and the tempo button is a small icon at its right. Opens the tempo lane, drags its bottom edge
+# down (the lane follows the pointer), double-clicks the edge (back to the default), steps it with the track height
+# keys, drags it taller again, folds it and opens it, and restarts the app: the lane comes back at the height it was left.
+record: true
+motion: true
+save_project: tempo lane height
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 1-add-leads-the-row}
+  - mark: {check: 1, name: add-then-tempo}
+  - glide: {name: open, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 2-default-height}
+  - drag: {from: timelineTempoLaneHeightHandle, to: window, toX: 900, toY: 300, steps: 24}
+  - wait: {settleMs: 500}
+  - screenshot: {name: 3-dragged-taller}
+  - mark: {check: 2, name: dragged-taller}
+  - glide: {name: double-click-reset, do: {click: {id: timelineTempoLaneHeightHandle, clicks: 2}}}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: reset-to-default}
+  - click: {id: timelineTempoCurve, x: 300, y: 20}
+  - wait: {}
+  - glide: {name: key-step, do: {key: {keys: "alt+="}}}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 4-after-key}
+  - mark: {check: 4, name: key-step}
+  - drag: {from: timelineTempoLaneHeightHandle, to: window, toX: 900, toY: 320, steps: 16}
+  - wait: {settleMs: 400}
+  - screenshot: {name: 5-before-fold}
+  - click: {id: timelineTempoLaneButton}
+  - wait: {settleMs: 800}
+  - glide: {name: open-at-stored-height, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 800}
+  - restart: {}
+  - wait: {}
+  - click: {id: New empty project}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 6-after-restart}
+  - mark: {check: 5, name: height-kept-after-restart}

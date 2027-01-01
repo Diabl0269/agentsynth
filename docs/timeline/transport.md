@@ -535,12 +535,10 @@ the last one counts; it plays at its own place again when the bar is long enough
 for where a change plays; the map, the tempo lane, the flags and the editor all ask it.
 
 **Where they live.** The pinned tempo lane under the ruler draws every tempo as a point and every ramp as a sloped line
-([`tempo-lane.md`](tempo-lane.md)). Every change also keeps its violet flag on the ruler; a ramp's flag starts with a
-small slope glyph (down when the song slows into it, up when it speeds up) that fades in and out with the ramp and
-widens the flag to make room, so a ramp reads apart from a jump without opening the lane.
-
-The flag of a change on a bar line stands after the bar's number; one inside a bar stands at its own beat. A flag is
-known by its change's position, so two in one bar hover, fade, open and delete apart.
+([`tempo-lane.md`](tempo-lane.md)). Every change also keeps its violet flag on the ruler, starting on its beat in the row under the bar numbers, with a
+dashed stem for a ramp and a solid one for a jump, so the two read apart without opening the lane
+([`ruler.md`](ruler.md#the-flag-row) has how flags shorten, share the row with song markers and what hovering shows).
+A flag is known by its change's position, so two in one bar hover, fade, open and delete apart.
 
 **Editing.** Right-click the ruler for "Tempo or time signature change at bar N...", or click a change's flag to edit
 it (right-click to delete); both of these and the action below make new changes on bar lines, a point in the tempo lane
