@@ -166,9 +166,9 @@ re-hardcoded copy (FRO58 replaced seven byte-identical private copies with that 
   PNG-snapshot test's Mixer-tab switch cannot leak into a later test's "Timeline is the default"
   assumption.
 
-The Mixer's section hide flags, `bottomDockVisible` and Normalize's remembered level (`normalizeTargetDb`) have a
-leak check in `Tests/TestMain.cpp` (`SharedSettingsLeakCheck`): a test that changes one without restoring it fails the
-run.
+The Mixer's section hide flags, `bottomDockVisible`, `timelineCountInBars` and Normalize's remembered level
+(`normalizeTargetDb`) have a leak check in `Tests/TestMain.cpp` (`SharedSettingsLeakCheck`): a test that changes one
+without restoring it fails the run.
 
 A `PersistedKeysGuard` must outlive every `MainComponent` that saw the key: declare it in the fixture and let go of it
 after the component is destroyed. A guard local to the test body restores the file first, and the component's own

@@ -100,12 +100,12 @@ private:
     }
 };
 
-// The Mixer's section hide flags and the bottom dock's open flag are saved in the settings file every MainComponent in
-// the process loads, and in the one a shard's re-run starts from: a test that leaves one changed makes later mixers
-// open with no insert or send rows, or later windows open with the dock showing (a serial run then fails tests the
-// shards pass). The same goes for the level Normalize remembers, which a later Normalize reads as its target. After
-// each test this names a test that changed one, puts it back and fails the run. The file is only parsed when its time
-// or size changed.
+// The Mixer's section hide flags, the bottom dock's open flag and the metronome's count-in are saved in the settings
+// file every MainComponent in the process loads, and in the one a shard's re-run starts from: a test that leaves one
+// changed makes later mixers open with no insert or send rows, or later windows open with the dock showing (a serial
+// run then fails tests the shards pass), or a later Record start bars early. The same goes for the level Normalize
+// remembers, which a later Normalize reads as its target. After each test this names a test that changed one, puts it
+// back and fails the run. The file is only parsed when its time or size changed.
 class SharedSettingsLeakCheck : public ::testing::EmptyTestEventListener {
 public:
     static std::vector<std::string>& leakers() {
@@ -115,7 +115,7 @@ public:
 
 private:
     static constexpr const char* kKeys[] = {"mixerSectionInsertsHidden", "mixerSectionSendsHidden",
-                                            "mixerSectionEqHidden", "bottomDockVisible"};
+                                            "mixerSectionEqHidden", "bottomDockVisible", "timelineCountInBars"};
     // Kept as text: no key and any value all differ.
     static constexpr const char* kTextKeys[] = {synth::kNormalizeLevelSettingKey};
 
@@ -129,11 +129,11 @@ private:
         juce::ApplicationProperties props;
         props.setStorageParameters(synth::userSettingsOptions());
         if (auto* settings = props.getUserSettings()) {
-            // Every one of these defaults to off, and a stored "0" is not the same as no key (the dock migrates an old
-            // key only when the new one is absent), so off is restored by removing it.
+            // Every one of these defaults to off (0), and a stored "0" is not the same as no key (the dock migrates an
+            // old key only when the new one is absent), so off is restored by removing it.
             for (int i = 0; i < (int)std::size(kKeys); ++i)
-                if (before_[i] == "1")
-                    settings->setValue(kKeys[i], "1");
+                if (before_[i] != "0")
+                    settings->setValue(kKeys[i], before_[i]);
                 else
                     settings->removeValue(kKeys[i]);
             for (int i = 0; i < (int)std::size(kTextKeys); ++i)
@@ -145,7 +145,8 @@ private:
         }
     }
 
-    // One "0" or "1" per flag (a missing one reads as "0"), then each text key's value (a missing one reads as empty).
+    // One number per key (a flag is 0 or 1; a missing one reads as "0"), then each text key's value (a missing one
+    // reads as empty).
     juce::StringArray read() {
         const auto file = synth::userSettingsOptions().getDefaultFile();
         const auto time = file.getLastModificationTime();
@@ -157,7 +158,7 @@ private:
         juce::PropertiesFile settings(file, synth::userSettingsOptions());
         cached_.clear();
         for (const auto* key : kKeys)
-            cached_.add(settings.getBoolValue(key, false) ? "1" : "0");
+            cached_.add(juce::String(settings.getIntValue(key, 0)));
         for (const auto* key : kTextKeys)
             cached_.add(settings.getValue(key));
         return cached_;

@@ -461,6 +461,7 @@ protected:
             s->setValue("aiPanelVisible", "0");
             s->setValue("minimapVisible", "1");
             s->setValue("bottomDockVisible", "0");
+            s->removeValue("timelineCountInBars"); // these tests turn it on, and a later test's Record would count in
             s->saveIfNeeded();
         }
     }
