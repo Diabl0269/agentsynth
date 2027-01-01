@@ -163,8 +163,9 @@ TEST(TakeCompPlaybackTest, PastASeamOnlyTheNextTakeSoundsAtFullLevelAlsoAfterALo
 TEST(TakeCompPlaybackTest, NoJoinAndNoLoopWrapOfACompSteps) {
     Rig rig;
     ASSERT_TRUE(rig.build());
+    // As a loop recording leaves them: each take starts inside its file, so the wrap cuts into sound on both sides.
     const std::vector<synth::Take> takes{
-        {"Audio/a.wav", 0.0, 0.0, 4.0, {}}, {"Audio/b.wav", 0.0, 0.0, 4.0, {}}, {"Audio/c.wav", 0.0, 0.0, 4.0, {}}};
+        {"Audio/a.wav", 0.5, 0.0, 4.0, {}}, {"Audio/b.wav", 0.5, 0.0, 4.0, {}}, {"Audio/c.wav", 0.5, 0.0, 4.0, {}}};
     ASSERT_TRUE(synth::addTakes(rig.doc, rig.track, takes, {kSecondsPerBeat}));
     ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 0), 1.0, 2.0, kSecondsPerBeat));
     ASSERT_TRUE(rig.doc.compTakeLane(laneOf(rig, 1), 2.0, 3.0, kSecondsPerBeat));

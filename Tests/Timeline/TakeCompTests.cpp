@@ -471,7 +471,7 @@ TEST_F(TwinTakesTest, PickingEitherLightsOnlyThatOneAndIsAnUndoStepOfItsOwn) {
 TEST_F(TwinTakesTest, ThePickedLaneSurvivesEveryEditOfTheClip) {
     ASSERT_TRUE(swipe(1, 0.0, 8.0));
     const auto id = vox().clips.at(0).id;
-    ASSERT_TRUE(doc.splitClip(id, 4.0).isValid());
+    ASSERT_TRUE(doc.splitClipAtTempo(id, 4.0, synth::SongTempo(kSpb)).first.isValid());
     expectLit({}, {{0.0, 8.0}}, "split");
     ASSERT_TRUE(doc.moveClip(id, 16.0));
     expectLit({}, {{4.0, 8.0}}, "moved away");

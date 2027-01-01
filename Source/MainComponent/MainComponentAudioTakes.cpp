@@ -648,8 +648,9 @@ std::vector<std::int64_t> compEdgeFrames(const synth::Track& track, const synth:
     for (const auto& clip : track.clips) {
         if (!synth::comesFromTakeLane(track, clip))
             continue;
-        if (lastEnd && *lastEnd >= clip.startBeat) { // a seam: its middle, once
-            addEdge((*lastEnd + clip.startBeat) / 2.0);
+        if (lastEnd && *lastEnd >= clip.startBeat) { // a seam, once: a comp's ends at its cut, a longer one is by hand
+            const bool compSeam = *lastEnd - clip.startBeat <= synth::kCompCrossfadeBeats + 1.0e-6;
+            addEdge(compSeam ? *lastEnd : (*lastEnd + clip.startBeat) / 2.0);
         } else if (lastEnd) {
             addEdge(*lastEnd);
             addEdge(clip.startBeat);

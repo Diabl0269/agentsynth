@@ -1,0 +1,66 @@
+# Feature FRO3594: of two take lanes that hold the same recording only the picked one is lit, and a comp's joins end at
+# the cut.
+#
+# What a user does:
+#   1. Opens the lanes of the Guitar track and Option-drags its clip onto two lanes, so Take 1 and Take 2 are the same.
+#   2. Drops a keys loop on a third lane.
+#   3. Presses 2 for the Range tool and drags across Take 2: only Take 2 is lit. Then across Take 1: only Take 1 is.
+#   4. Moves to Take 2 with Cmd+Option+Down, picks a bar with Right and plays it with Return: only Take 2 is lit.
+#   5. Undoes and redoes it: one lights while the other dims.
+#   6. Picks the keys for beats 3 and 4, saves and reopens: the same stretches are lit.
+record: true
+motion: true
+save_project: identical-takes
+steps:
+  - copyFixture: {name: eq-suggest-full.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-suggest-full.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: trackTakesButton, visible: true, within_ms: 3000}
+  - click: {id: trackTakesButton}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 1}, within_ms: 3000}
+  - drag: {from: timelineClipLaneArea, fromX: 40, fromY: 28, to: timelineClipLaneArea, toX: 40, toY: 71, steps: 10, mods: alt}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 2}, within_ms: 3000}
+  - drag: {from: timelineClipLaneArea, fromX: 40, fromY: 28, to: timelineClipLaneArea, toX: 40, toY: 101, steps: 10, mods: alt}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 3}, within_ms: 3000}
+  - expect: {id: timelineClipPitches, litTakes: "Take 1:0.0-4.0;Take 2:", within_ms: 2000}
+  - dropFiles: {id: timelineClipLaneArea, x: 6, y: 131, files: ["${FIXTURES}/sounds-keys/keys loop 120bpm Am.wav"]}
+  - wait: {}
+  - expect: {count: {prefix: takeLaneHeader, field: id, equals: 4}, within_ms: 3000}
+  - key: {keys: "2"}
+  - wait: {}
+  - drag: {from: timelineClipLaneArea, fromX: 1, fromY: 101, to: timelineClipLaneArea, toX: 95, toY: 101, steps: 10}
+  - wait: {}
+  - expect: {id: timelineClipPitches, litTakes: "Take 1:;Take 2:0.0-4.0;Take 3:", within_ms: 2000}
+  - mark: {check: 1, name: only-take-two-lit}
+  - drag: {from: timelineClipLaneArea, fromX: 1, fromY: 71, to: timelineClipLaneArea, toX: 95, toY: 71, steps: 10}
+  - wait: {}
+  - expect: {id: timelineClipPitches, litTakes: "Take 1:0.0-4.0;Take 2:;Take 3:", within_ms: 2000}
+  - mark: {check: 2, name: only-take-one-lit}
+  - key: {keys: cmd+alt+down}
+  - wait: {}
+  - key: {keys: right}
+  - wait: {}
+  - glide: {name: picked-with-return, do: {key: {keys: return}}}
+  - wait: {}
+  - expect: {id: timelineClipPitches, contains: {litTakes: "Take 2:0.0-4.0"}, within_ms: 2000}
+  - glide: {name: pick-undone, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  - expect: {id: timelineClipPitches, litTakes: "Take 1:0.0-4.0;Take 2:;Take 3:", within_ms: 2000}
+  - glide: {name: pick-redone, do: {key: {keys: cmd+shift+z}}}
+  - wait: {}
+  - expect: {id: timelineClipPitches, litTakes: "Take 1:;Take 2:0.0-4.0;Take 3:", within_ms: 2000}
+  - drag: {from: timelineClipLaneArea, fromX: 49, fromY: 131, to: timelineClipLaneArea, toX: 95, toY: 131, steps: 10}
+  - wait: {}
+  - expect: {id: timelineClipPitches, litTakes: "Take 1:;Take 2:0.0-2.0;Take 3:2.0-4.0", within_ms: 2000}
+  - mark: {check: 3, name: keys-picked-for-two-beats}
+  - saveProject: {path: "${SCRATCH}/identical-takes-saved.agsproj"}
+  - openProject: {path: "${SCRATCH}/identical-takes-saved.agsproj"}
+  - wait: {}
+  - expect: {id: timelineClipPitches, litTakes: "Take 1:;Take 2:0.0-2.0;Take 3:2.0-4.0", within_ms: 3000}
