@@ -5,7 +5,7 @@
 #   1. Opens the lanes of the Guitar track and Option-drags its clip onto two lanes, so Take 1 and Take 2 are the same.
 #   2. Drops a keys loop on a third lane.
 #   3. Presses 2 for the Range tool and drags across Take 2: only Take 2 is lit. Then across Take 1: only Take 1 is.
-#   4. Moves to Take 2 with Cmd+Option+Down, picks a bar with Right and plays it with Return: only Take 2 is lit.
+#   4. Clicks Take 1's header, moves to Take 2 with Cmd+Option+Down, picks a bar with Right and plays it with Return: only Take 2 is lit.
 #   5. Undoes and redoes it: one lights while the other dims.
 #   6. Picks the keys for beats 3 and 4, saves and reopens: the same stretches are lit.
 record: true
@@ -43,6 +43,8 @@ steps:
   - wait: {}
   - expect: {id: timelineClipPitches, litTakes: "Take 1:0.0-4.0;Take 2:;Take 3:", within_ms: 2000}
   - mark: {check: 2, name: only-take-one-lit}
+  - click: {id: window, x: 300, y: 209}
+  - wait: {}
   - key: {keys: cmd+alt+down}
   - wait: {}
   - key: {keys: right}
