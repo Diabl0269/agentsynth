@@ -3,6 +3,7 @@
 
 #include "AudioClipEditorComponent.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
+#include "UI/Timeline/TimelineClipLaneArea/LiveTakeColours.h"
 
 #include "AudioClipEditorCutFade.h"
 #include "AudioClipEditorSelection.h"
@@ -263,8 +264,26 @@ void AudioClipEditorComponent::dropStaleSplitPreview() {
 
 void AudioClipEditorComponent::paintSplitPreview(juce::Graphics& g) {
     const auto strip = splitPreviewStrip();
-    if (!strip.isEmpty())
-        splitpreview::paint(g, strip, synth::theme::themeOf(*this).colors.accent);
+    const auto* d = doc();
+    if (strip.isEmpty() || d == nullptr)
+        return;
+    // The lane's line: a shade of the colour of the piece the click would cut, as paintPiece fills it.
+    const auto& tracks = d->getTracks();
+    for (const auto id : pieces()) {
+        const auto* c = d->getClip(id);
+        const auto* track = d->getTrackForClip(id);
+        if (c == nullptr || track == nullptr || !wouldCut(id, *splitPreviewBeat_))
+            continue;
+        int index = 0;
+        while (index < (int)tracks.size() && tracks[(std::size_t)index].id.value != track->id.value)
+            ++index;
+        const bool current = id == clipId_;
+        const auto base = lane_.drawnClipColour(*track, index, *c);
+        const auto fill = base.brighter(current ? 0.15f : 0.0f).withAlpha(current ? 0.85f : 0.65f);
+        splitpreview::paint(g, strip,
+                            splitLineInkFor(base, synth::theme::themeOf(*this).colors.bg1.overlaidWith(fill)));
+        return;
+    }
 }
 
 void AudioClipEditorComponent::mouseExit(const juce::MouseEvent&) {

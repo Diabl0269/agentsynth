@@ -2,6 +2,7 @@
 // colour in every built-in theme, the RMS core is a visible step denser than it, the amplitude scale is linear (a
 // -6 dB tone is half as tall as a 0 dB one), and a live take and a committed clip draw the same shape.
 #include "UI/Theme/BuiltInThemes.h"
+#include "UI/Timeline/TimelineClipLaneArea/LiveTakeColours.h"
 #include "UI/Timeline/TimelineClipLaneArea/WaveformDraw.h"
 #include "UI/Timeline/TrackColour.h"
 #include <gtest/gtest.h>
@@ -101,13 +102,15 @@ TEST(WaveformLook, ASineShowsItsRmsCoreAtSeventyPercentOfThePeak) {
 }
 
 TEST(WaveformLook, ALiveTakeAndTheCommittedClipDrawTheSameShape) {
-    // Same peaks, drawn with the strip's ink (accent fill) and with a committed clip's ink: same rows covered.
+    // Same peaks, drawn with the strip's ink (the track's colour) and with a committed clip's ink: same rows covered.
     for (const auto& theme : synth::theme::builtInThemes()) {
-        const auto strip = theme.colors.bg1.overlaidWith(theme.colors.accent.withAlpha(0.12f));
-        const auto committed = theme.colors.bg1.overlaidWith(synth::ui::trackPaletteColour(0).withAlpha(0.65f));
+        const auto colour = synth::ui::trackPaletteColour(0);
+        const auto take = synth::ui::liveTakeColoursFor(colour, theme.colors.bg1);
+        const auto committed = theme.colors.bg1.overlaidWith(colour.withAlpha(0.65f));
         for (const float level : {1.0f, 0.5f, 0.1f})
-            EXPECT_NEAR(inkedRows(render(level, waveformInkFor(strip), strip, true), 30, strip),
-                        inkedRows(render(level, waveformInkFor(committed), committed, true), 30, committed), 1)
+            EXPECT_NEAR(
+                inkedRows(render(level, synth::ui::liveTakeWaveformInk(take), take.onLane, true), 30, take.onLane),
+                inkedRows(render(level, waveformInkFor(committed), committed, true), 30, committed), 1)
                 << theme.name << " level " << level;
     }
 }

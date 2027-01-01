@@ -237,13 +237,14 @@ void PianoRollComponent::paintDrawPreview(juce::Graphics& g) {
     if (clip == nullptr)
         return;
 
-    const auto accent = synth::theme::themeOf(*this).colors.accent;
+    // The colour the note commitNewNote adds is drawn in, see-through until it exists.
+    const auto colour = resolveNoteColourFor(drawPitch_, 100, false, false).fill;
 
     const auto rect = computeNoteRect(clip->startBeat + drawStartBeat_, drawLengthBeats_, drawPitch_);
     const auto bounds = rect.toFloat().reduced(0.5f, 1.0f);
-    g.setColour(accent.withAlpha(0.25f));
+    g.setColour(colour.withMultipliedAlpha(0.5f));
     g.fillRoundedRectangle(bounds, 2.0f);
-    g.setColour(accent.withAlpha(0.8f));
+    g.setColour(colour);
     g.drawRoundedRectangle(bounds, 2.0f, 1.0f);
 }
 

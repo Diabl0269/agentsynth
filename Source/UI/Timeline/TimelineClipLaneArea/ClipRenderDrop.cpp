@@ -6,6 +6,8 @@
 // ghost covers the clip the release will add.
 
 #include "ClipRenderDrop.h"
+#include "ClipColourGlide.h"
+#include "LiveTakeColours.h"
 
 #include "TimelineClipLaneArea.h"
 #include "UI/Layout/FadeAmount.h"
@@ -136,9 +138,14 @@ void ClipRenderDrop::paint(juce::Graphics& g, const TimelineRowLayout& layout) c
         return;
     const auto& colors = synth::theme::themeOf(owner_).colors;
     const auto body = paintableRect(rect, g.getClipBounds()).toFloat().reduced(1.0f);
-    g.setColour(colors.accent.withAlpha(kGhostFillAlpha * fade));
+    // The clip the render makes lands on this row, so the ghost wears the row's colour.
+    const auto* doc = owner_.doc_;
+    const auto colour = doc != nullptr && targetRow_ < (int)doc->getTracks().size()
+                            ? owner_.clipColours_->trackColour(*doc, doc->getTracks()[(std::size_t)targetRow_].id)
+                            : colors.accent;
+    g.setColour(colour.withMultipliedAlpha(kGhostFillAlpha * fade));
     g.fillRoundedRectangle(body, 3.0f);
-    g.setColour(colors.accent.withAlpha(fade));
+    g.setColour(liveTakeColoursFor(colour, colors.bg1).ink.withAlpha(fade));
     g.drawRoundedRectangle(body, 3.0f, 2.0f);
     g.setColour(colors.textPrimary.withAlpha(fade));
     g.setFont(juce::FontOptions(12.0f));
