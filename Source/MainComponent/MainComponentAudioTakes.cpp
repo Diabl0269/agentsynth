@@ -90,6 +90,13 @@ synth::TakePlacement placeTake(const AudioTake& take, const TakeResult& result) 
     input.bpm = take.captureBpm > 0.0 ? take.captureBpm : 120.0;
     input.tempoMap = &take.captureTempoMap;
     input.minClipLengthBeats = detail::kMinAudioClipLengthBeats;
+    // Captured from the pass before: counted back from the loop start, so the wrap is one unbroken stretch of time.
+    if (take.startsBeforeWrap) {
+        const auto& map = take.captureTempoMap;
+        const double loopSeconds =
+            map.secondsFromBeat(take.captureLoopEndBeat) - map.secondsFromBeat(take.captureLoopStartBeat);
+        input.captureStartTimelineSample -= (juce::int64)std::llround(loopSeconds * input.sampleRate);
+    }
     return synth::computeTakePlacement(input);
 }
 
@@ -308,7 +315,7 @@ bool MainComponent::startAudioTakes(std::vector<AudioTake>& takes, double punchI
         take.captureBpm = bpm > 0.0 ? bpm : 120.0;
         take.captureTempoMap = audioEngine.getTransport().getTempoMap();
         const auto position = audioEngine.getTransport().getPositionSnapshot();
-        take.captureLooping = position.looping && position.loopEndPpq > position.loopStartPpq;
+        take.captureLooping = !take.onePass && position.looping && position.loopEndPpq > position.loopStartPpq;
         take.captureLoopStartBeat = position.loopStartPpq;
         take.captureLoopEndBeat = position.loopEndPpq;
         // An internal source has no round trip through the device; its strip sounds late by its own effects' delay.
@@ -341,17 +348,19 @@ void MainComponent::commitAudioRecording() {
     bool overran = false;
     bool writeFailed = false;
     for (const auto& take : takes) {
-        const auto result = stopTakeCapture(take, findMasterRecordTap(take.tapNode), audioEngine.getInputRecorder(),
-                                            audioEngine.getGraph());
+        auto result = stopTakeCapture(take, findMasterRecordTap(take.tapNode), audioEngine.getInputRecorder(),
+                                      audioEngine.getGraph());
+        result.lengthSamples = std::max((juce::int64)0, result.lengthSamples - take.samplesAfterJump);
         overran = overran || result.overran;
         writeFailed = writeFailed || result.writeFailed;
         // Nothing captured (record disengaged during the count-in, or the capture never armed), or everything sits
         // before the punch: the file stays, no clip -- MidiRecorder's "an empty take commits nothing" rule.
-        if (!result.ok || result.lengthSamples <= 0)
-            continue;
-        const auto placement = placeTake(take, result);
+        // Recording by playing captures the lead-in unasked, so a take that never reached the range leaves no file.
+        const auto placement = result.ok && result.lengthSamples > 0 ? placeTake(take, result) : synth::TakePlacement{};
         if (placement.hasContent)
             placed.push_back({&take, result, placement});
+        else if (take.onePass)
+            deleteTakeFiles(take);
     }
 
     timelinePanel.getTransportBar().setRecordingState(false);

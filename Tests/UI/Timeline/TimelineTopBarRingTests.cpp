@@ -48,6 +48,7 @@ struct TopBarFixture {
                                           &bar.getPlayStopButton(),
                                           &bar.getRecordButton(),
                                           &bar.getLoopButton(),
+                                          &bar.getPunchButton(),
                                           &bar.getMetronomeButton(),
                                           &bar.getBpmLabel(),
                                           &bar.getTapButton(),

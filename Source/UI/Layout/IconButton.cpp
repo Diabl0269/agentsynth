@@ -48,8 +48,18 @@ void IconButton::setOnTone(OnTone tone) {
     repaint();
 }
 
+// The waiting state is the shared button ease's ring, so it fades with the other states.
+void IconButton::setWaiting(bool waiting) {
+    if (waiting == isWaiting())
+        return;
+    getProperties().set(ButtonStateEase::kRingProperty, waiting);
+    repaint();
+}
+
+bool IconButton::isWaiting() const { return (bool)getProperties()[ButtonStateEase::kRingProperty]; }
+
 synth::theme::Glyph IconButton::currentGlyph() const noexcept {
-    return (getToggleState() && glyphWhenOn_) ? *glyphWhenOn_ : glyph_;
+    return (getToggleState() && !isWaiting() && glyphWhenOn_) ? *glyphWhenOn_ : glyph_;
 }
 
 juce::Colour IconButton::glyphColour(bool highlighted, bool down) const {

@@ -5,6 +5,7 @@
 // next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentPunchRecord.h"
 #include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentInternal.h"
@@ -285,6 +286,7 @@ void MainComponent::timerCallback() {
     // A MIDI take moves its ring into the take on every tick, panel shown or not, so the ring never fills.
     if (midiRecorder.isRecording())
         midiRecorder.drainLive();
+    MainComponentPunchRecord::tick(*this); // before the rules below: a punch recording ends by its own
     if (wasTransportPlaying_ && !position.playing && midiRecorder.isRecording())
         commitMidiRecording();
 
@@ -304,6 +306,7 @@ void MainComponent::timerCallback() {
     // the change. Both checks can fire: an audio take can run beside MIDI takes on tracks with their
     // own input (see handleRecordToggle).
     if (audioEngine.consumeFormatChangedDuringCapture()) {
+        MainComponentPunchRecord::end(*this);
         if (!audioTakes_.empty())
             commitAudioRecording();
         if (midiRecorder.isRecording())
@@ -358,7 +361,8 @@ void MainComponent::timerCallback() {
     // rolls; this lowers it once nothing records any more), and it names every guard trip once: a track whose
     // input clipped too long, and the hand-patched Audio Input module's engine-wide guard.
     // See docs/architecture/audio-engine.md#input-monitoring--feedback-guard.
-    audioEngine.setRecordingEngaged(recordPendingPlay_ || isRecordingActive());
+    audioEngine.setRecordingEngaged(recordPendingPlay_ || isRecordingActive() ||
+                                    MainComponentPunchRecord::isWaiting(*this));
     audioEngine.consumeMonitorGuardTrips([this](std::int64_t trackId) {
         if (const auto* track = timelineDoc.getTrack(synth::TrackId{trackId}))
             statusBar.showMessage(track->name + " input muted - sustained clipping");
@@ -388,7 +392,7 @@ void MainComponent::timerCallback() {
         // The clip lane's growing recording strips, one per take, on the same poll. Cheap and a
         // no-op when nothing is capturing — synth::ui::TimelineClipLaneArea::updateLiveRecordings()
         // repaints only when new peak buckets actually arrived, never merely because the transport moved.
-        updateLiveRecordingStrips(position.ppq);
+        updateLiveRecordingStrips(MainComponentPunchRecord::stripBeat(*this, position.ppq));
     }
 
     // The status bar's transport buttons follow on every tick: they show with the timeline closed too.

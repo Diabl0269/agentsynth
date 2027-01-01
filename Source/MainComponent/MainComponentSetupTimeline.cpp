@@ -12,6 +12,7 @@
 #include "MainComponentInternal.h"
 #include "MainComponentMakeASound.h"
 #include "MainComponentMidiImport.h"
+#include "MainComponentPunchRecord.h"
 #include "MainComponentRenderToAudio.h"
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
@@ -165,6 +166,7 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     };
     timelinePanel.getTransportBar().onPlayStarted = [this] {
         countUsage(synth::telemetry::Feature::TimelineUsed); // Play / Stop button or Space started the timeline
+        MainComponentPunchRecord::playPressed(*this);
     };
     // The cursor glide accumulates with the cursor nudge actions through one shared state.
     timelinePanel.setTransportNudgeState(&transportNudge_);
@@ -576,6 +578,9 @@ void MainComponent::wireTimelineRecordToggle() {
         return midiRecorder.livePreview();
     });
     timelinePanel.getTransportBar().onRecordToggled = [this](bool wantRecording) { handleRecordToggle(wantRecording); };
+    timelinePanel.getTransportBar().onPunchToggled = [this] {
+        commandManager.invokeDirectly(AppCommands::transportTogglePunch, false);
+    };
     // Return to Start runs the command itself, so the button shares its locate-and-track-nudge behaviour.
     timelinePanel.getTransportBar().onReturnToStart = [this] {
         commandManager.invokeDirectly(AppCommands::transportReturnToStart, false);
@@ -584,6 +589,8 @@ void MainComponent::wireTimelineRecordToggle() {
 
 // The transport bar's onRecordToggled body, extracted out of wireTimelineRecordToggle().
 void MainComponent::handleRecordToggle(bool wantRecording) {
+    if (MainComponentPunchRecord::recordPressed(*this, wantRecording))
+        return;
     if (!wantRecording) {
         // Both are no-ops unless their own kind of take is in flight, so Record-off can call
         // them unconditionally and neither path has to know the other exists.
@@ -637,7 +644,7 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
                              !userSettings->getBoolValue(synth::ui::kRecordStartsPlaybackKey, true);
     if (waitForPlay && anyAudioArmed) {
         recordPendingPlay_ = true;
-        timelinePanel.getTransportBar().setRecordingState(true);
+        timelinePanel.getTransportBar().setRecordingWaiting();
         statusBar.showMessage("Record is on - press Play to start the audio take");
         return;
     }

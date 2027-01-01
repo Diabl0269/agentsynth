@@ -667,6 +667,8 @@ private:
     friend struct MainComponentRenderToAudio;    // Render to audio track: the offline render and its one undo step
     friend struct MainComponentMakeASound;       // Make a sound: the flatten, its panel and the Sampler track it builds
     std::shared_ptr<void> makeASound_;           // MainComponentMakeASound's panel slot and the file it flattened
+    friend struct MainComponentPunchRecord;      // recording by playing through the punch range
+    std::shared_ptr<void> punchRecord_;          // its plan for the roll that plays now
     friend struct MainComponentCommandPalette;   // Cmd+K: finds and runs actions, views, modules, tracks and settings
     friend struct MainComponentUndoHistory;      // the Undo History panel: every step, a click jumps there
     friend struct MainComponentProjectTemplates; // Save as Template and New from Template
@@ -854,7 +856,6 @@ private:
     std::unique_ptr<juce::FileChooser> fileChooser;
     juce::ApplicationProperties appProperties; // declared before aiChatComponent, whose ctor reads it
     juce::PropertiesFile::Options propertiesOptions;
-
     MainComponentTimelineOpsHost timelineOpsHost_{*this}; // before aiService, which holds a pointer to it
     synth::AIIntegrationService aiService;
     synth::AccountService accountService{synth::branding::resolveApiBaseUrl()}; // before aiChatComponent
@@ -874,12 +875,11 @@ private:
                                               graphEditor,   appProperties, lookAndFeel, &shortcutManager};
     synth::ui::MixerPlacementController mixerPlacement_{bottomDock, appProperties}; // after bottomDock
     bool isBottomDockVisible = false, bottomDockAutoHiddenByEmptyTabs_ = false;     // the latter: its last tab detached
-    bool fitMixerAfterDockSlide_ = false;       // set when the dock starts opening; see finishPanelSlide()
-    int timelinePanelHeight_ = 0;               // 0 only before initialiseCommon() resolves it
-    bool recordPendingPlay_ = false;            // record is on, an audio take starts when the transport rolls
-    bool wasTransportPlaying_ = false;          // playing->stopped edge for the MIDI recorder's auto-commit
-    synth::TransportNudgeState transportNudge_; // message-thread memory of the last cursor-move request
-
+    bool fitMixerAfterDockSlide_ = false;              // set when the dock starts opening; see finishPanelSlide()
+    int timelinePanelHeight_ = 0;                      // 0 only before initialiseCommon() resolves it
+    bool recordPendingPlay_ = false;                   // record is on, an audio take starts when the transport rolls
+    bool wasTransportPlaying_ = false;                 // playing->stopped edge for the MIDI recorder's auto-commit
+    synth::TransportNudgeState transportNudge_;        // message-thread memory of the last cursor-move request
     std::vector<AudioTake> audioTakes_;                // every take rolling now, one per recording Audio track
     juce::File currentBundleDir_;                      // invalid File = never saved; decides where a take is written
     juce::File assetSourceDir_, discardedAutosaveDir_; // both usually invalid; see MainComponent.cpp

@@ -43,6 +43,8 @@ target_sources(Core PRIVATE
     Source/Timeline/PunchReplace.h
     Source/Transport/PunchCommands.cpp
     Source/Transport/PunchCommands.h
+    Source/Transport/PunchRoll.cpp
+    Source/Transport/PunchRoll.h
     Source/Timeline/TimelineDoc/TimelineDocTakes.cpp
     Source/Timeline/TimelineDoc/TimelineDocTakeSerialization.cpp
     Source/Timeline/TimelineDoc/TimelineVarReaders.h

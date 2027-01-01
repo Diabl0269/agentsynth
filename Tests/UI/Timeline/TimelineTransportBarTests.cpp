@@ -178,9 +178,9 @@ TEST(TimelineTransportBarTest, EveryInteractiveChildHasATooltip) {
             ++tooltipClientsChecked;
         }
     }
-    // The 5 glyph buttons (the metronome's options and count-in are in its corner menu), the BPM/time-sig labels, the
+    // The 6 glyph buttons (the metronome's options and count-in are in its corner menu), the BPM/time-sig labels, the
     // Tap button, the song key field and the position readout.
-    EXPECT_EQ(tooltipClientsChecked, 10);
+    EXPECT_EQ(tooltipClientsChecked, 11);
 }
 
 // ---- 7. RecordReadsRedWhenEngaged ----
@@ -218,8 +218,8 @@ TEST(TimelineTransportBarTest, GlyphButtonsShareOneSizeAndGap) {
     for (const int height : {35, 34, 29}) {
         bar.setSize(500, height);
         const std::vector<juce::Button*> buttons = {&bar.getReturnToStartButton(), &bar.getPlayStopButton(),
-                                                    &bar.getRecordButton(), &bar.getLoopButton(),
-                                                    &bar.getMetronomeButton()};
+                                                    &bar.getRecordButton(),        &bar.getLoopButton(),
+                                                    &bar.getPunchButton(),         &bar.getMetronomeButton()};
         for (size_t i = 0; i < buttons.size(); ++i) {
             const auto bounds = buttons[i]->getBounds();
             EXPECT_EQ(bounds.getWidth(), 28) << "height " << height;

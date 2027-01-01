@@ -2,6 +2,7 @@
 // (MainComponentCommandTable.cpp appends them after the focus and help rows).
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentPunchRecord.h"
 #include "MainComponent/MainComponentStatusBarTransport.h"
 #include "ShortcutManager/AppCommands.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -174,6 +175,7 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
              if (!transport.refusesUser() && !transport.getDisplaySnapshot().playing) {
                  transport.play();
                  m.countUsage(synth::telemetry::Feature::TimelineUsed); // the user started the timeline transport
+                 MainComponentPunchRecord::playPressed(m);
              }
              return true;
          }},

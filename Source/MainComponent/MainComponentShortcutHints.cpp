@@ -25,6 +25,7 @@ std::unique_ptr<juce::Component> makeMainWindowShortcutHints(juce::Component& ho
         overlay->addTarget(parts.transport->getPlayStopButton(), "togglePlayback");
         overlay->addTarget(parts.transport->getRecordButton(), "transportRecord");
         overlay->addTarget(parts.transport->getLoopButton(), "transportToggleLoop");
+        overlay->addTarget(parts.transport->getPunchButton(), "transportTogglePunch");
         overlay->addTarget(parts.transport->getMetronomeButton(), "transportToggleMetronome");
         overlay->addTarget(parts.transport->getTapButton(), "transportTapTempo");
         overlay->addTarget(parts.transport->getReadout(), "transportCycleTimeDisplay");

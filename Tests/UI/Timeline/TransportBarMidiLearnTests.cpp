@@ -96,6 +96,17 @@ TEST(TransportBarMidiLearnTests, RightClickLoopShowsMidiLearnAndDoesNotToggleLoo
     EXPECT_EQ(bar.getLoopButton().getToggleState(), wasLooping);
 }
 
+TEST(TransportBarMidiLearnTests, RightClickPunchShowsMidiLearnAndDoesNotTogglePunch) {
+    synth::ui::TimelineTransportBar bar;
+    bar.setSize(500, 28);
+    bar.onMidiLearnRequested = [](const juce::String&) {};
+    int presses = 0;
+    bar.onPunchToggled = [&presses] { ++presses; };
+    const auto menu = rightClickChild(bar, bar.getPunchButton());
+    EXPECT_TRUE(menuContains(menu, "MIDI Learn 'Punch'..."));
+    EXPECT_EQ(presses, 0);
+}
+
 TEST(TransportBarMidiLearnTests, RightClickMetronomeShowsMidiLearnAndDoesNotToggleMetronome) {
     synth::ui::TimelineTransportBar bar;
     bar.setSize(500, 28);

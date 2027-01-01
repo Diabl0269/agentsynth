@@ -559,7 +559,11 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
     // The metronome button's tooltip names both its toggle key and its options key, with the current count-in.
     transportBar_.setMetronomeShortcuts(shortcutHintFor(shortcuts_, "transportToggleMetronome", {}),
                                         shortcutHintFor(shortcuts_, "transportMetronomeOptions", {}));
-    ruler_.setPunchShortcut(shortcutHintFor(shortcuts_, "transportTogglePunch", {}));
+    const auto punchKey = shortcutHintFor(shortcuts_, "transportTogglePunch", {});
+    ruler_.setPunchShortcut(punchKey);
+    transportBar_.setGlyphTooltip(
+        transportBar_.getPunchButton(),
+        synth::ui::formatShortcutHint("Punch In/Out (playing through the range records the armed tracks)", punchKey));
     transportBar_.setTapShortcut(shortcutHintFor(shortcuts_, "transportTapTempo", {}));
     transportBar_.setReadoutShortcut(shortcutHintFor(shortcuts_, "transportCycleTimeDisplay", {}));
 

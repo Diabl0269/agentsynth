@@ -61,6 +61,8 @@ public:
 
     /** Lights Record (red), Loop and Metronome; gated, so an unchanged call repaints nothing. */
     void updateTransportSwitches(bool recording, bool looping, bool metronomeOn);
+    /** Draws Record as waiting (engaged, nothing recorded yet) while it is on. */
+    void setRecordWaiting(bool waiting);
 
     /** A right-click on one of the four transport buttons. */
     std::function<void(const juce::String& actionId, juce::Component& button)> onTransportContextMenu;

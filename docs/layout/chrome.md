@@ -322,7 +322,7 @@ shrinking below the point where toolbar buttons could clip to zero width.
   they are if it is crossed back); Reduce Motion fades without the slide, Animations Off and an off-screen bar land at
   once, and a resize that stays on one side places things with no motion. Each button is the shared
   `synth::ui::IconButton` (Bare): Play (Stop while playing), Record (filled, in the timeline's record red,
-  `UI/Theme/RecordRed.h`, while recording), Loop and Metronome
+  `UI/Theme/IconGlyphs.h`, while recording, and outlined in it while a recording waits to start), Loop and Metronome
   ([`theming.md`](theming.md#themed-widgets)).
   - **One state.** A click runs the same command as the key, menu and MIDI control (`transportRecord`,
     `transportToggleLoop`, `transportToggleMetronome`), so the record gate and a held display apply. The buttons never

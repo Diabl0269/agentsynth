@@ -365,14 +365,23 @@ void paintIconButton(juce::Graphics& g, const synth::ui::IconButton& button, con
                      bool down) {
     using Style = synth::ui::IconButton::Style;
     const bool hot = button.isEnabled() && (highlighted || down);
-    const auto amounts = ButtonStateEase::update(button, hot, button.isEnabled() && down);
+    auto amounts = ButtonStateEase::update(button, hot, button.isEnabled() && down);
+    // Waiting (IconButton::setWaiting) is toggled on without the lit look: what is left of `on` is the lit part.
+    const float waiting = std::min(amounts.ring, amounts.on);
+    amounts.on -= waiting;
     paintIconButtonBackground(g, button, theme, amounts);
 
     const auto full = button.getLocalBounds().toFloat();
+    const auto waitingColour = button.getOnColour().value_or(theme.colors.accent);
+    if (waiting > 0.0f) {
+        g.setColour(waitingColour.withMultipliedAlpha(waiting));
+        g.drawRoundedRectangle(full.reduced(0.75f), theme.metrics.cornerRadiusSmall - 0.75f, 1.5f);
+    }
     const auto glyphArea = button.getStyle() == Style::Framed ? full.reduced(1.0f) : full;
-    synth::theme::paintGlyph(
-        g, button.currentGlyph(), glyphArea,
-        ButtonStateEase::blend(amounts, [&](bool on, bool h, bool) { return glyphColourFor(theme, button, on, h); }));
+    synth::theme::paintGlyph(g, button.currentGlyph(), glyphArea,
+                             ButtonStateEase::blend(amounts, [&](bool on, bool h, bool) {
+                                 return glyphColourFor(theme, button, on, h);
+                             }).interpolatedWith(waitingColour, waiting));
 
     // juce::Button::paint() hands paintButton() only isOver()/isDown(), never focus state, so the
     // ring is drawn here; Button repaints on focus changes itself.

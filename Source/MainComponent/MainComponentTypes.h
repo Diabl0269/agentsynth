@@ -100,6 +100,11 @@ struct AudioTake {
     bool captureLooping = false;
     double captureLoopStartBeat = 0.0;
     double captureLoopEndBeat = 0.0;
+    // Recording by playing (MainComponentPunchRecord.h): one pass of the loop at most, which may be the pass after the
+    // one the capture started in, and how much of the file's end was captured after the playhead was moved away.
+    bool onePass = false;
+    bool startsBeforeWrap = false;
+    juce::int64 samplesAfterJump = 0;
 };
 
 } // namespace synth::maincomponent

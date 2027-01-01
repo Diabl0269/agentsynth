@@ -244,6 +244,8 @@ TEST_F(ShortcutManagerTransportActionsInvokeTest, TransportBarTooltipsNameTheirS
               expected("Record (records onto the armed tracks; implies Play)", "transportRecord"));
     EXPECT_EQ(bar.getPlayStopButton().getTooltip(), expected("Play / Stop", "togglePlayback"));
     EXPECT_EQ(bar.getLoopButton().getTooltip(), expected("Loop", "transportToggleLoop"));
+    EXPECT_TRUE(bar.getPunchButton().getTooltip().contains(shortcutHintFor(&shortcuts, "transportTogglePunch", {})))
+        << bar.getPunchButton().getTooltip();
 #if JUCE_MAC
     EXPECT_TRUE(bar.getMetronomeButton()
                     .getTooltip()
