@@ -516,9 +516,7 @@ plain window (menus, alerts, call-outs) is pictured with `createComponentSnapsho
 native title bar (the app's dialogs) is pictured, title bar included, from its `NSView` on macOS. A
 window deleted while still flagged visible leaves with the picture taken while it was open. A window
 that `dismiss` faded gets no picture (it already faded). `PopupMotion::getNumLeavingGhosts()` counts the pictures on screen, for tests (`PopupMotionLeaving`).
-The picture is always-on-top: when a menu closes, JUCE brings the app window to the front, and a picture at the normal window level was buried under it at once (the menu seemed to just disappear).
-
-**Choosing a menu row.** JUCE deletes the chosen menu (or ComboBox list) without hiding it and runs the choice before any posted work, so a picture opened after the deletion left a gap as long as the choice took: the menu vanished, came back, then faded. `PopupMotion::attachMenu` (menus only) attaches a modal callback of its own. The callback attached last runs first, so it hides the window while it is still whole and the menu leaves as on Escape. A submenu is deleted with no callback at all on every close; its picture is retaken on each repaint, so the lit row stays lit, and on macOS it opens inside the deletion, with no gap. Windows and Linux open it one turn later (opening a native window there while another is being destroyed crashed on Windows). Tests: `PopupMenuChoose` (`Tests/UI/Layout/PopupMenuChooseTests.cpp`), which reads the screen from inside the choice's callbacks, where the gap was.
+The picture is always-on-top: when a menu closes, JUCE brings the app window to the front, and a picture at the normal window level was buried under it at once (the menu seemed to just disappear). Choosing a menu row has a path of its own: [Choosing a menu row](menu-choose-fade.md).
 
 A close that is itself asynchronous (a call-out's `dismiss()` only posts its hide) leaves the window faded out until
 it has really gone: the window is made whole again (alpha 1, rest position) one message-loop turn after

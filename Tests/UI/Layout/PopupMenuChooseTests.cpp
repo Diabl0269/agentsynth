@@ -2,7 +2,7 @@
 // every other close. JUCE deletes the chosen menu's window without hiding it, runs the choice, and only then lets
 // posted work run, so a picture opened by a posted message left a gap: menu, nothing, menu again, fade. The gap is
 // inside the choice's own callbacks, where a test that samples between message pumps cannot see it, so these tests read
-// the screen from there. docs/layout/animation.md#popup-windows.
+// the screen from there. docs/layout/menu-choose-fade.md.
 #include "../../TestWait.h"
 #include "CountsAsForeground.h"
 #include "NativeWindowTestGuard.h"
