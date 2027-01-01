@@ -41,9 +41,10 @@ public:
 
     /** A row was clicked or Return pressed on it. */
     std::function<void(juce::AudioProcessorGraph::NodeID)> onRowChosen;
-    /** Runs the frame's own close (Esc from a row bubbles to the frame already; this is for the owner). */
+    /** The owner's close, run on Escape from a row: it returns the keys before the window hides. */
     std::function<void()> onDismiss;
 
+    bool keyPressed(const juce::KeyPress& key) override;
     void paint(juce::Graphics& g) override;
     void resized() override;
     void addTestModeState(juce::DynamicObject& into) const override;

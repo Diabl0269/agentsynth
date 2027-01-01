@@ -160,6 +160,13 @@ void ModReadoutPanel::focusRow(const juce::Button& from, int step) {
             return buttons_[(size_t)((i + step + count) % count)]->grabKeyboardFocus();
 }
 
+bool ModReadoutPanel::keyPressed(const juce::KeyPress& key) {
+    if (key != juce::KeyPress::escapeKey || !onDismiss)
+        return false;
+    onDismiss();
+    return true;
+}
+
 void ModReadoutPanel::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     g.setColour(theme.colors.textMuted);

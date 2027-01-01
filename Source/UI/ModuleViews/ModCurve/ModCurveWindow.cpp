@@ -135,10 +135,10 @@ ModCurveWindowContent::ModCurveWindowContent(std::shared_ptr<ModCurveEditTarget>
         readoutButton_->keepOpenAt = [this](juce::Point<int> point) {
             return view_.editor().getScreenBounds().contains(point);
         };
-        // Beside the window, not over it: the panel's arrow starts at the window's right edge.
+        // Beside the window on either side, not over it: the panel's arrow starts at the window's edge.
         readoutButton_->anchorArea = [this] {
             const auto button = readoutButton_->getScreenBounds();
-            return button.withRight(getScreenBounds().getRight());
+            return button.withX(getScreenBounds().getX()).withWidth(getScreenBounds().getWidth());
         };
         readoutButton_->onAppShortcut = [this](const juce::KeyPress& key) {
             return onAppShortcut && onAppShortcut(key);

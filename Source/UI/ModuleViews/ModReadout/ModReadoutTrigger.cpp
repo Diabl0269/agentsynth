@@ -108,6 +108,10 @@ void ModReadoutTrigger::open(bool byKeyboard) {
             safe->close();
             ModuleComponent::showModuleOnCanvas(editor, card); // the panel does not follow a pan, so it closes first
         };
+    panel->onDismiss = [safe = juce::Component::SafePointer<ModReadoutTrigger>(this)] {
+        if (safe != nullptr)
+            safe->close();
+    };
     panel_ = panel.get();
     closing_ = false;
     openTrigger = this;
@@ -160,8 +164,6 @@ void ModReadoutTrigger::close() {
         openTrigger = nullptr;
     if (auto* frame = dynamic_cast<ModDotPanelFrame*>(frame_.getComponent()))
         frame->close();
-    else if (panel_ != nullptr && panel_->onDismiss)
-        panel_->onDismiss();
     if (hadKeys)
         juce::MessageManager::callAsync([safe = juce::Component::SafePointer<ModReadoutTrigger>(this)] {
             if (safe != nullptr && safe->isShowing())

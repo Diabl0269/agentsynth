@@ -30,11 +30,11 @@ std::unique_ptr<ModReadoutTrigger> ModReadoutCard::makeButton(juce::Component& c
     auto button = std::make_unique<ModReadoutTrigger>(editor, "Show What This Moves");
     auto* raw = button.get();
     button->query = [source] { return ModReadoutQuery{source, {}}; };
-    // Beside the card, level with the button, so the whole curve stays free to draw on.
+    // Beside the card on either side, level with the button, so the card and its curve stay uncovered.
     button->anchorArea = [raw, &card] {
         const auto own = raw->getScreenBounds();
         const auto outer = card.getScreenBounds();
-        return own.withRight(juce::jmax(own.getRight(), outer.getRight()));
+        return own.withX(outer.getX()).withWidth(outer.getWidth());
     };
     button->keepOpenAt = [this](juce::Point<int> point) {
         return curve_ != nullptr && curve_->isShowing() && curve_->getScreenBounds().contains(point);
