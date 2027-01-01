@@ -1,0 +1,46 @@
+# Choosing from a drop-down fades it out once, in place: it never blinks away and comes back.
+#
+# What a user does: adds a Wavetable, opens its Warp list, picks Sync, and watches the list go. Warp redraws the
+# wavetable picture, the heavy choice that used to leave the longest gap. The per-frame proof is PopupMenuChoose
+# (a test reads the screen from inside the choice's own callback, which frames taken between messages cannot).
+record: true
+motion: {ignore: [statusBar], undo: false}   # the CPU readout changes on its own
+save_project: fro3106 warp menu
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f, instant: "the text caret blinks on"}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: "wavetable"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - click: {id: Hide Panel}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Wavetable > Warp"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: warp-open}
+  - key: {keys: down}
+  - glide: {name: warp-choose, frames: 14, do: {key: {keys: return}}}
+  - wait: {settleMs: 500}
+  - expect: {id: menu, exists: false, within_ms: 2000}
+  - mark: {check: 1, name: warp-choose, before_s: 3.5}
+  - screenshot: {name: warp-chosen}
+  # The other two ways out leave the same way: Esc, then a press on the empty canvas.
+  - click: {id: "card:Wavetable > Warp"}
+  - wait: {settleMs: 600}
+  - expect: {id: menu}
+  - glide: {name: warp-escape, frames: 14, do: {key: {keys: escape}}}
+  - wait: {settleMs: 500}
+  - expect: {id: menu, exists: false, within_ms: 2000}
+  - click: {id: "card:Wavetable > Warp"}
+  - wait: {settleMs: 600}
+  - expect: {id: menu}
+  - glide: {name: warp-click-away, frames: 14, do: {click: {id: window, x: 300, y: 600}}}
+  - wait: {settleMs: 500}
+  - expect: {id: menu, exists: false, within_ms: 2000}

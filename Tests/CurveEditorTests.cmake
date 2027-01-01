@@ -59,6 +59,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/LeavesTheAppRegistryTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/MenuPlacementRegistryTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PopupDismissPathsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PopupMenuChooseTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/MotionLoopUsersTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PopupOwnPathTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PopupHostBehaviourTests.cpp

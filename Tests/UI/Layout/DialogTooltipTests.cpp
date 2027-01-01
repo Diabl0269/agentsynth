@@ -2,6 +2,7 @@
 // window of its own, so it hosts its own AppTooltipWindow; the main window's would draw its tips under the dialog.
 // Dialogs come from the theme sweep's registry, so a new dialog is covered the day it is registered.
 #include "../Theme/ThemeSweep/ThemeSweepSurfaces.h"
+#include "CountsAsForeground.h"
 #include "NativeWindowTestGuard.h"
 #include "TestMode/TestModeInput.h"
 #include "UI/Layout/AppTooltipWindow.h"
@@ -17,21 +18,6 @@ using synth::ui::PopupMotion;
 namespace dt = synth::ui::dialog_tooltip;
 
 namespace {
-
-// juce gives no hover tip outside the foreground app, and a CI test process (Windows runner, headless Linux) never is.
-// A hidden automation process counts as foreground, so this lets the real tip path run on every platform.
-struct TipsCountAsForeground {
-    TipsCountAsForeground() {
-        juce::ComponentPeer::hideWindowsForAutomation = true;
-        juce::ComponentPeer::ignoreWindowOrderForHitTests = true; // as the automation launch: a hover finds its window
-    }
-    ~TipsCountAsForeground() {
-        juce::ComponentPeer::hideWindowsForAutomation = previous;
-        juce::ComponentPeer::ignoreWindowOrderForHitTests = previousOrder;
-    }
-    const bool previous = juce::ComponentPeer::hideWindowsForAutomation;
-    const bool previousOrder = juce::ComponentPeer::ignoreWindowOrderForHitTests;
-};
 
 class DialogTooltip : public ::testing::Test {
 protected:
@@ -79,7 +65,7 @@ TEST_F(DialogTooltip, ALaunchedDialogHostsExactlyOneTooltipWindowThatReturnsTheT
     auto* tip = dt::tooltipOf(*host.dialog);
     ASSERT_NE(tip, nullptr);
     // The button lives in the dialog's content, so the dialog's own tooltip window serves it.
-    TipsCountAsForeground foreground;
+    synth::test::CountsAsForeground foreground;
     EXPECT_EQ(tip->getTipFor(*host.dialog->getContentComponent()->getChildComponent(0)), "Hover tip");
 }
 
@@ -97,7 +83,7 @@ TEST_F(DialogTooltip, TheTooltipWindowReadsShowInfoTooltipsFromTheAppProperties)
         ASSERT_NE(host.dialog, nullptr);
         auto* tip = dt::tooltipOf(*host.dialog);
         ASSERT_NE(tip, nullptr);
-        TipsCountAsForeground foreground;
+        synth::test::CountsAsForeground foreground;
         EXPECT_EQ(tip->getTipFor(host.button), "") << "an info tip is hidden while the preference is off";
         synth::ui::markHelperTooltip(host.button);
         EXPECT_EQ(tip->getTipFor(host.button), "Hover tip") << "a helper tip still shows";
@@ -165,7 +151,7 @@ struct TwoWindows {
 
 // Regression test for FRO3458: juce never looked at a tip again once the pointer was over another of the app's windows.
 TEST_F(DialogTooltip, ATipGoesWhenThePointerMovesOntoAnotherWindowOfTheApp) {
-    TipsCountAsForeground foreground;
+    synth::test::CountsAsForeground foreground;
     TwoWindows windows;
     ASSERT_TRUE(windows.hoverUntil(windows.button, [&] { return windows.tip->isVisible(); }));
     EXPECT_TRUE(windows.hoverUntil(windows.behind, [&] { return !windows.tip->isVisible(); }))
@@ -174,7 +160,7 @@ TEST_F(DialogTooltip, ATipGoesWhenThePointerMovesOntoAnotherWindowOfTheApp) {
 
 // A key changes what the control under a resting pointer does: the tip that is up says the new thing.
 TEST_F(DialogTooltip, ATipUnderARestingPointerFollowsItsControlsNewText) {
-    TipsCountAsForeground foreground;
+    synth::test::CountsAsForeground foreground;
     TwoWindows windows;
     ASSERT_TRUE(windows.hoverUntil(windows.button, [&] { return windows.tip->isVisible(); }));
     const int before = windows.tip->getWidth();

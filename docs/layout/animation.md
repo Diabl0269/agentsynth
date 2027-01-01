@@ -516,8 +516,7 @@ plain window (menus, alerts, call-outs) is pictured with `createComponentSnapsho
 native title bar (the app's dialogs) is pictured, title bar included, from its `NSView` on macOS. A
 window deleted while still flagged visible leaves with the picture taken while it was open. A window
 that `dismiss` faded gets no picture (it already faded). `PopupMotion::getNumLeavingGhosts()` counts the pictures on screen, for tests (`PopupMotionLeaving`).
-The picture is always-on-top: when a menu closes, JUCE brings the app window to the front, and a picture at the
-normal window level was buried under it at once (the menu seemed to just disappear).
+The picture is always-on-top: when a menu closes, JUCE brings the app window to the front, and a picture at the normal window level was buried under it at once (the menu seemed to just disappear). Choosing a menu row has a path of its own: [Choosing a menu row](menu-choose-fade.md).
 
 A close that is itself asynchronous (a call-out's `dismiss()` only posts its hide) leaves the window faded out until
 it has really gone: the window is made whole again (alpha 1, rest position) one message-loop turn after

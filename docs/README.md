@@ -72,6 +72,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/fine-drag.md`](layout/fine-drag.md) — Shift while dragging any slider, knob, fader, number field or amount bar moves it at a tenth; the one shared helper (`FineDrag`, `FineDragSlider`), where Shift already meant something, and the guard
 - [`docs/layout/animation.md`](layout/animation.md) — `AnimationDriver`, `PanelSlide`, what moves, and the time-bounded animation rule with its two exceptions
 - [`docs/layout/animation-tips-and-levels.md`](layout/animation-tips-and-levels.md) — how a long tooltip wraps into short even lines, and the slide + fade of a Cmd+K level change
+- [`docs/layout/menu-choose-fade.md`](layout/menu-choose-fade.md) — how a menu or drop-down fades out once when a row is chosen
 - [`docs/layout/macro-fold-motion.md`](layout/macro-fold-motion.md) — a macro folding and unfolding: module flights, the border, crossing cables that slide, pushed neighbours that glide, nested macros
 - [`docs/layout/glyph-morph.md`](layout/glyph-morph.md) — the mod curve chips and glyphs morph through one store keyed by the curve, follow a drag, and the curve editor's bend handles travel or fade
 - [`docs/layout/undo-glide.md`](layout/undo-glide.md) — what glides on Cmd+Z / Cmd+Shift+Z, `KeyedTween`/`RestoreWatch`, the `UndoGlideSurfaces` checklist, and the drag-surface and popup-user registries
