@@ -6,6 +6,7 @@
 #include "TestPaths.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/Theme.h"
 #include "UI/Theme/ThemeLoader.h"
 #include "UI/Theme/ThemeManager.h"
@@ -124,7 +125,7 @@ TEST(ThemeLookAndFeelTest, ApplyThemeSetsEveryColourId) {
 
     EXPECT_EQ(lf.findColour(juce::ComboBox::backgroundColourId), c.surface);
     EXPECT_EQ(lf.findColour(juce::ComboBox::textColourId), c.textPrimary);
-    EXPECT_EQ(lf.findColour(juce::ComboBox::outlineColourId), c.border);
+    EXPECT_EQ(lf.findColour(juce::ComboBox::outlineColourId), synth::theme::controlEdge(c, c.surfaceHi));
     EXPECT_EQ(lf.findColour(juce::ComboBox::arrowColourId), c.textMuted);
     EXPECT_EQ(lf.findColour(juce::ComboBox::buttonColourId), c.surfaceHi);
 

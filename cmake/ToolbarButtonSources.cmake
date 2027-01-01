@@ -19,4 +19,5 @@ target_sources(Core PRIVATE
 target_sources(Core PRIVATE Source/UI/Theme/AppLookAndFeel/AppLookAndFeelSwitchToggle.cpp)
 
 # The shared button styles (docs/layout/theming.md#buttons).
-target_sources(Core PRIVATE Source/UI/Theme/ButtonStyles.h Source/UI/Theme/ButtonStyles.cpp)
+target_sources(Core PRIVATE Source/UI/Theme/ButtonStyles.h Source/UI/Theme/ButtonStyles.cpp
+                            Source/UI/Theme/ControlEdge.h Source/UI/Theme/ControlEdge.cpp)

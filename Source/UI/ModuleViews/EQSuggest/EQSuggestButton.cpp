@@ -3,6 +3,7 @@
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/Theme.h"
 
 namespace synth::ui {
@@ -136,7 +137,9 @@ void EQSuggestButton::paintButton(juce::Graphics& g, bool highlighted, bool down
     g.setColour(colors.textPrimary.withAlpha(0.06f * ease.hover + 0.06f * ease.press));
     g.fillRoundedRectangle(box, corner);
 
-    g.setColour(colors.border.interpolatedWith(colors.accent, ease.on).withMultipliedAlpha(1.0f - waiting_));
+    g.setColour(synth::theme::controlEdge(colors, colors.surfaceHi)
+                    .interpolatedWith(colors.accent, ease.on)
+                    .withMultipliedAlpha(1.0f - waiting_));
     g.drawRoundedRectangle(box, corner, 1.0f);
     if (waiting_ > 0.0f) {
         juce::Path outline, dashes;

@@ -5,6 +5,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include <cmath>
 
 namespace synth {
@@ -254,7 +255,8 @@ void UsageWidget::paintButton(juce::Graphics& g, bool highlighted, bool down) {
         const float radius = pill.getHeight() * 0.5f;
         g.setColour(colours.surfaceHi.interpolatedWith(colours.accent, 0.12f * hover));
         g.fillRoundedRectangle(pill, radius);
-        g.setColour(colours.border.interpolatedWith(colours.accent, 0.5f * hover));
+        g.setColour(
+            synth::theme::controlEdge(colours, colours.surfaceHi).interpolatedWith(colours.accent, 0.5f * hover));
         g.drawRoundedRectangle(pill.reduced(0.5f), radius, theme.metrics.borderWidth);
 
         // The dashed empty ring: nothing is signed in, so nothing is used.

@@ -1,4 +1,5 @@
 #include "EqEditLineParts.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
@@ -104,7 +105,8 @@ void EqLineButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
             g.setColour(colors.accent.withAlpha(0.14f * lit_));
             g.fillRoundedRectangle(box, kCorner);
         }
-        g.setColour(name ? colors.accent : colors.border.interpolatedWith(colors.accent, lit_));
+        g.setColour(name ? colors.accent
+                         : synth::theme::controlEdge(colors, colors.surfaceHi).interpolatedWith(colors.accent, lit_));
         g.drawRoundedRectangle(box, kCorner, 1.0f);
     }
     g.setColour(colors.textPrimary.withAlpha(0.06f * ease.hover + 0.06f * ease.press));

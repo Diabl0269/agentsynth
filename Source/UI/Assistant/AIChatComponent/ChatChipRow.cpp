@@ -7,6 +7,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ButtonStyles.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/IconGlyphs.h"
 #include "UI/Theme/ReadableText.h"
 #include "WordReplyButtons.h"
@@ -83,8 +84,8 @@ private:
             outline.addRoundedRectangle(bounds, theme.metrics.pillRadius);
             const float dashes[] = {4.0f, 3.0f};
             juce::PathStrokeType(theme.metrics.borderWidth).createDashedStroke(dashed, outline, dashes, 2);
-            g.setColour(synth::theme::nudgeToContrast(theme.colors.border, {theme.colors.bg0}, 3.0)
-                            .withMultipliedAlpha(1.0f - pinned));
+            g.setColour(
+                synth::theme::controlEdge(theme.colors, theme.colors.surfaceHi).withMultipliedAlpha(1.0f - pinned));
             g.fillPath(dashed);
             if (glyph)
                 glyph(g, box, theme.colors.textPrimary.withMultipliedAlpha(1.0f - pinned));
@@ -149,7 +150,7 @@ public:
         if (pressable) {
             g.setColour(theme.colors.surfaceHi.brighter(highlighted ? 0.1f : 0.0f));
             g.fillRoundedRectangle(bounds, theme.metrics.pillRadius);
-            g.setColour(synth::theme::nudgeToContrast(theme.colors.border, {theme.colors.bg0}, 3.0));
+            g.setColour(synth::theme::controlEdge(theme.colors, theme.colors.surfaceHi));
             g.drawRoundedRectangle(bounds, theme.metrics.pillRadius, theme.metrics.borderWidth);
             synth::ui::paintFocusRing(g, getLocalBounds().toFloat(), *this, theme.metrics.pillRadius);
         }

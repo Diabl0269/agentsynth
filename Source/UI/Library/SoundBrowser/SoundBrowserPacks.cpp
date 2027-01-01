@@ -6,6 +6,7 @@
 #include "UI/Library/SoundBrowser/SoundBrowserComponent.h"
 #include "UI/Library/SoundBrowser/SoundBrowserPackLayout.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include <algorithm>
 #include <iterator>
 
@@ -309,7 +310,7 @@ void SoundBrowserComponent::paintPackRow(juce::Graphics& g, const Row& row, int 
         const auto pill = button.toFloat();
         g.setColour(c.surfaceHi);
         g.fillRoundedRectangle(pill, metrics.cornerRadiusSmall);
-        g.setColour(index == packButtonHot_ ? c.accent : c.border);
+        g.setColour(index == packButtonHot_ ? c.accent : synth::theme::controlEdge(c, c.surfaceHi));
         g.drawRoundedRectangle(pill.reduced(0.5f), metrics.cornerRadiusSmall, metrics.borderWidth);
         g.setColour(c.textPrimary);
         g.setFont(juce::Font(juce::FontOptions(11.5f)));

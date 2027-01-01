@@ -10,6 +10,7 @@
 #include "UI/ModuleViews/StepGrid/StepGridChords.h"
 #include "UI/ModuleViews/StepGrid/StepGridModel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>
 #include <iostream>
@@ -547,7 +548,7 @@ TEST(StepGridChordNames, EveryChipNameStaysClearOfItsChipOutlineInEveryStyleAndT
                             const auto bounds = picker.chipBounds(r, k).toFloat();
                             g.setColour(theme.colors.surface);
                             g.fillRoundedRectangle(bounds, 4.0f);
-                            g.setColour(theme.colors.border);
+                            g.setColour(synth::theme::controlEdge(theme.colors, theme.colors.surface));
                             g.drawRoundedRectangle(bounds.reduced(0.5f), 4.0f, 1.0f);
                         }
                 }

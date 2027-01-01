@@ -7,6 +7,7 @@
 #include "MixerLoudnessReadouts.h"
 #include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Theme/CardDepth.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -494,7 +495,7 @@ void MixerMasterColumn::paintMidiLearnOverlays(juce::Graphics& g) {
 void MixerMasterColumn::paint(juce::Graphics& g) {
     // `surface` like a strip, bus and Direct: the header's lighter `surfaceHi` band then reads as a header.
     const auto bg = synth::theme::themeOf(*this).colors.surface;
-    const auto border = synth::theme::themeOf(*this).colors.border;
+    const auto border = synth::theme::controlEdge(synth::theme::themeOf(*this).colors, bg);
     g.setColour(bg);
     g.fillRect(getLocalBounds());
     g.setColour(border);

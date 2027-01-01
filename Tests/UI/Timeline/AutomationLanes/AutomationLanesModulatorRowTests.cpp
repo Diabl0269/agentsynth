@@ -9,6 +9,7 @@
 #include "AutomationLanesMenuFixture.h"
 #include "AutomationLanesModulatorHost.h"
 #include "AutomationLanesTestFixture.h"
+#include "UI/Chrome/ToolbarButton/SideMenuMark.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
@@ -408,5 +409,46 @@ TEST(AutomationLanesModulatorRowTest, FoldingARowMovesNoButton) {
             EXPECT_EQ(row->getStripAreaForTest(), strip) << "row " << i << " at " << height;
             EXPECT_EQ(row->getNameAreaForTest().getX(), name.getX()) << "row " << i << " at " << height;
         }
+    }
+}
+
+// Regression test for FRO3501: the corner notch of the wave button was drawn over the wave picture.
+TEST(AutomationLanesModulatorRowTest, TheShapePictureAndTheMenuNotchShareNoPixelsForAnyShape) {
+    HostedLanes h;
+    h.host.modulators = {lfoInfo("1")};
+    auto& f = h.f;
+    const auto bass = f.doc.addTrack(TrackKind::Midi, "Bass");
+    const auto cutoff = f.addLane(bass, "cutoff");
+    f.panel.setTrackAutomationExpanded(bass, true);
+    auto* row = f.panel.modulatorRowForTest(cutoff, 0);
+    ASSERT_NE(row, nullptr);
+    auto& box = row->getShapeCombo();
+    auto& icon = row->getShapeIcon();
+    ASSERT_FALSE(box.getLocalBounds().isEmpty());
+
+    // The notch alone, on the chip as the button draws it.
+    juce::Image notch(juce::Image::ARGB, box.getWidth(), box.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(notch);
+        synth::ui::paintSideMenuNotch(g, box.getLocalBounds().toFloat().reduced(0.5f), 5.0f, {1.0f, 1.0f},
+                                      juce::Colours::white, true, 0.5f);
+    }
+    for (int shape = 0; shape < box.getNumItems(); ++shape) {
+        box.setSelectedId(shape + 1, juce::sendNotificationSync);
+        juce::Image picture(juce::Image::ARGB, box.getWidth(), box.getHeight(), true, juce::SoftwareImageType());
+        {
+            juce::Graphics g(picture);
+            g.setOrigin(icon.getPosition());
+            icon.paintEntireComponent(g, true);
+        }
+        int shared = 0, drawn = 0;
+        for (int y = 0; y < box.getHeight(); ++y)
+            for (int x = 0; x < box.getWidth(); ++x) {
+                const bool ink = picture.getPixelAt(x, y).getAlpha() > 0;
+                drawn += ink ? 1 : 0;
+                shared += ink && notch.getPixelAt(x, y).getAlpha() > 0 ? 1 : 0;
+            }
+        EXPECT_GT(drawn, 10) << "shape " << shape << " draws no picture";
+        EXPECT_EQ(shared, 0) << "shape " << shape << " runs under the notch";
     }
 }

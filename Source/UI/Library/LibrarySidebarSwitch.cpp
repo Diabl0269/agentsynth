@@ -5,6 +5,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 
 namespace synth::ui {
 
@@ -94,7 +95,7 @@ void LibrarySidebarSwitch::paint(juce::Graphics& g) {
     const float radius = theme.metrics.pillRadius;
     g.setColour(c.surface);
     g.fillRoundedRectangle(track, radius);
-    g.setColour(c.border);
+    g.setColour(synth::theme::controlEdge(c, c.surface));
     g.drawRoundedRectangle(track.reduced(0.5f), radius, 1.0f);
 
     const auto modules = getSegmentBounds(SidebarView::Modules).toFloat();
