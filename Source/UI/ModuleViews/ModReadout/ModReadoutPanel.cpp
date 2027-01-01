@@ -97,7 +97,7 @@ private:
 ModReadoutPanel::ModReadoutPanel(const juce::String& sourceTitle)
     : title_(sourceTitle + " moves") {
     setComponentID("modReadoutPanel");
-    setTitle("What " + sourceTitle + " moves");
+    setTitle("What " + (sourceTitle == "This cable" ? juce::String("this cable") : sourceTitle) + " moves");
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
     rowsFade_.repaintArea = [this] { return getLocalBounds(); };
     rowsFade_.onFrame = [this] {

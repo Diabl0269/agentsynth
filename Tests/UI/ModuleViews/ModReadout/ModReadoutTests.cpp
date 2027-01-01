@@ -225,6 +225,9 @@ TEST(ModReadoutTests, TheCurveWindowsPanelIsAnchoredAtTheWindowsEdges) {
     ASSERT_TRUE(button->anchorArea != nullptr);
     EXPECT_EQ(button->anchorArea().getX(), window.getScreenBounds().getX());
     EXPECT_EQ(button->anchorArea().getRight(), window.getScreenBounds().getRight());
+    button->toggle(false);
+    ASSERT_NE(rig.panel, nullptr);
+    EXPECT_EQ(rig.panel->getTitle(), "What this cable moves") << "the name a screen reader says";
 }
 
 TEST(ModReadoutTests, NoCableMeansNoRowsAndAGreyedButtonThatSaysWhy) {
