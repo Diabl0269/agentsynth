@@ -14,7 +14,7 @@ save_project: drum bar line split
 steps:
   - openProject: {path: "${FIXTURES}/drum-kit-track-three-bars.agsproj"}
   - wait: {}
-  - key: {keys: cmd+t}
+  - key: {keys: cmd+j}
   - wait: {}
   - click: {id: trackDrumMachineButton}
   - wait: {}
