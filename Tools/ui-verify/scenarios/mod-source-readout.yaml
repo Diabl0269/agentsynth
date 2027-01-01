@@ -35,6 +35,7 @@ steps:
   - mark: {check: 4, name: opened-by-keyboard}
   - key: {keys: escape, target: modReadoutRow}
   - expect: {id: modReadoutPanel, exists: false, within_ms: 2000}
+  - expect: {id: "card:LFO 1 > modReadoutShapeRowButton", hasFocus: true, within_ms: 2000}
   - wait: {settleMs: 500}
   - screenshot: {id: window, name: keyboard-closed}
   - mark: {check: 5, name: escape-closed}

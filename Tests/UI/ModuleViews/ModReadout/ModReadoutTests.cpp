@@ -11,6 +11,9 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
+#include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutPanel.h"
 #include "UI/ModuleViews/ModReadout/ModReadoutTrigger.h"
 
 #include <gtest/gtest.h>
@@ -183,6 +186,40 @@ TEST(ModReadoutTests, AnEnvelopeAtRestShowsTheKnobsOwnValueMarkedResting) {
     EXPECT_FLOAT_EQ(rows[0].position, rig.param(rig.vcaId, "gain").getValue());
 }
 
+TEST(ModReadoutTests, AHeldEnvelopeIsNotRestingAndReadsWhatTheFilterPlays) {
+    Rig rig;
+    const auto adsr = rig.add(std::make_unique<ADSRModule>(), 40, 1000);
+    rig.refresh();
+    rig.cable(adsr, rig.filterId, "resonance");
+    juce::AudioBuffer<float> buffer(
+        juce::jmax(2, rig.module(adsr).getTotalNumInputChannels(), rig.module(adsr).getTotalNumOutputChannels()),
+        kBlock);
+    buffer.clear();
+    juce::MidiBuffer noteOn;
+    noteOn.addEvent(juce::MidiMessage::noteOn(1, 60, 1.0f), 0);
+    rig.module(adsr).processBlock(buffer, noteOn);
+    rig.process();
+
+    const auto rows = rig.rows(adsr);
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_FALSE(rows[0].resting);
+    auto& resonance = rig.param(rig.filterId, "resonance");
+    const float played = dynamic_cast<FilterModule&>(rig.module(rig.filterId)).getModulatedResonance();
+    EXPECT_GT(resonance.convertTo0to1(played), resonance.getValue()) << "the held envelope adds to the knob";
+    EXPECT_FLOAT_EQ(rows[0].position, resonance.convertTo0to1(played));
+}
+
+TEST(ModReadoutTests, TheCurveWindowsPanelIsAnchoredAtTheWindowsEdges) {
+    Rig rig;
+    const auto atten = rig.cable(rig.lfoId, rig.filterId, "cutoff");
+    synth::ui::ModCurveWindowContent window(std::make_shared<synth::ui::ModCurveEditTarget>(*rig.editor, atten));
+    auto* button = dynamic_cast<synth::ui::ModReadoutTrigger*>(window.findChildWithID("modReadoutButton"));
+    ASSERT_NE(button, nullptr);
+    ASSERT_TRUE(button->anchorArea != nullptr);
+    EXPECT_EQ(button->anchorArea().getX(), window.getScreenBounds().getX());
+    EXPECT_EQ(button->anchorArea().getRight(), window.getScreenBounds().getRight());
+}
+
 TEST(ModReadoutTests, NoCableMeansNoRowsAndAGreyedButtonThatSaysWhy) {
     Rig rig;
     EXPECT_TRUE(rig.rows(rig.lfoId).empty());
@@ -215,9 +252,16 @@ TEST(ModReadoutTests, TheButtonOpensAPanelThatFollowsTheCablesAndEscapeClosesIt)
     rig.cable(rig.lfoId, rig.vcaId, "gain");
     auto* button = rig.button(rig.lfoId);
     ASSERT_NE(button, nullptr);
+    EXPECT_TRUE(button->getWantsKeyboardFocus()) << "Tab reaches it once it has a cable";
     button->toggle(false);
     ASSERT_NE(rig.panel, nullptr);
     EXPECT_TRUE(button->isOpen());
+    const auto cardBounds = button->getParentComponent()->getScreenBounds();
+    EXPECT_EQ(button->anchorArea().getX(), cardBounds.getX()) << "a panel flipped left clears the card";
+    EXPECT_EQ(button->anchorArea().getRight(), cardBounds.getRight());
+    EXPECT_TRUE(rig.panel->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))) << "Escape from a row";
+    EXPECT_FALSE(button->isOpen());
+    button->toggle(false);
     EXPECT_TRUE(button->getToggleState());
     ASSERT_EQ(rig.panel->rows().size(), 1u);
 

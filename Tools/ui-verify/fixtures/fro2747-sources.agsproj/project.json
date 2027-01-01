@@ -20,7 +20,7 @@
         "dualIO": false,
         "cutoff": 440.0,
         "resonance": 0.100000001490116,
-        "drive": 1.0,
+        "drive": 5.0,
         "filterType": "LPF24",
         "poly": false,
         "keyTrack": 0.0,
