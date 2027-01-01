@@ -235,12 +235,15 @@ std::optional<std::pair<int, int>> normaliseNoteRange(const std::optional<std::p
 
 // -- take lanes (TimelineDocTakeSerialization.cpp) ------------------------------
 // Writes "takeLanes"/"soloLane" only when there are lanes. The reader is false on anything malformed; it also takes the
-// earlier "takeSets" form, whose lanes and clips have no ids until settleTakeLaneIds hands them out. That one runs with
+// earlier "takeSets" form, whose lanes and clips have no ids until settleTakeLanes hands them out. That one runs with
 // the counters already past every other id in the file, and raises them past the lanes' own.
+// It also ends a comp seam saved in the earlier form at its cut, as compInto leaves it now.
 void writeTakeLanes(juce::DynamicObject& trackObj, const Track& track);
 bool readTakeLanes(const juce::DynamicObject& trackObj, Track& track, std::set<std::int64_t>& seenLaneIds,
                    std::set<std::int64_t>& seenClipIds, std::set<std::int64_t>& seenNoteIds);
-void settleTakeLaneIds(std::vector<Track>& tracks, std::int64_t& nextLaneId, std::int64_t& nextClipId);
+void settleTakeLanes(std::vector<Track>& tracks, std::int64_t& nextLaneId, std::int64_t& nextClipId);
+void writeClipPickedLane(juce::DynamicObject& clipObj, const Clip& clip);
+bool readClipPickedLane(const juce::DynamicObject& clipObj, Clip& clip);
 
 } // namespace detail
 } // namespace synth

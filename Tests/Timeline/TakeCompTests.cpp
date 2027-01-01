@@ -182,16 +182,40 @@ TEST_F(TakeCompDocTest, ARepitchedTakeIsPlayedAgainAndNeverJoinsItsOldPitch) {
     EXPECT_FALSE(swipe(3, 2.0, 4.0)) << "the same stretch again changes nothing";
 }
 
-TEST_F(TakeCompDocTest, SeamsOverlapSoTheClipCrossfadeJoinsThem) {
+TEST_F(TakeCompDocTest, SeamsOverlapUpToTheCutSoTheClipCrossfadeJoinsThem) {
     record();
     ASSERT_TRUE(swipe(0, 4.0, 8.0));
     ASSERT_EQ(vox().clips.size(), 2u);
     const auto &a = vox().clips[0], &b = vox().clips[1];
+    EXPECT_NEAR(a.startBeat + a.lengthBeats, 4.0, 1e-9) << "the earlier take is gone by the cut";
     EXPECT_NEAR(a.startBeat + a.lengthBeats - b.startBeat, kCompCrossfadeBeats, 1e-9);
     std::vector<CrossfadeSpan> spans{{a.startBeat, a.lengthBeats, true}, {b.startBeat, b.lengthBeats, true}};
     const auto fades = crossfadedFades(spans, std::vector<CrossfadeFades>(2));
     EXPECT_NEAR(fades[0].fadeOutBeats, kCompCrossfadeBeats, 1e-9);
     EXPECT_NEAR(fades[1].fadeInBeats, kCompCrossfadeBeats, 1e-9);
+}
+
+// Regression test for FRO3594: comps saved with the crossfade across the cut let the earlier take's next note through.
+TEST_F(TakeCompDocTest, AnOldSeamEndsAtTheCutOnLoadAndACrossfadeMadeByHandStays) {
+    record();
+    ASSERT_TRUE(swipe(0, 4.0, 8.0));
+    const double start = vox().clips.at(1).startBeat;
+    const auto savedWithOverlap = [&](double overlap) {
+        auto saved = doc.toVar();
+        auto& clips = *saved["tracks"][0]["clips"].getArray();
+        for (auto& clip : clips)
+            clip.getDynamicObject()->removeProperty("pickedLane");
+        clips.getReference(0).getDynamicObject()->setProperty("lengthBeats", start + overlap);
+        return saved;
+    };
+    const auto firstLength = [&](const TimelineDoc& from) { return from.getTrack(track)->clips.at(0).lengthBeats; };
+    TimelineDoc loaded, again, byHand;
+    ASSERT_TRUE(loaded.fromVar(savedWithOverlap(kCompCrossfadeBeats)));
+    EXPECT_NEAR(firstLength(loaded), start + kCompCrossfadeBeats / 2.0, 1e-9);
+    ASSERT_TRUE(again.fromVar(loaded.toVar()));
+    EXPECT_EQ(juce::JSON::toString(again.toVar()), juce::JSON::toString(loaded.toVar())) << "once only";
+    ASSERT_TRUE(byHand.fromVar(savedWithOverlap(0.5)));
+    EXPECT_NEAR(firstLength(byHand), start + 0.5, 1e-9);
 }
 
 TEST_F(TakeCompDocTest, ASwipeWhereTheLaneIsEmptyLeavesTheTrackAlone) {
@@ -407,6 +431,97 @@ TEST_F(TakeCompDocTest, ASwipeWhileSoloedKeepsTheSolo) {
     EXPECT_EQ(vox().soloLane, lane(1));
     ASSERT_TRUE(doc.removeTakeLane(lane(1)));
     EXPECT_FALSE(vox().soloLane.isValid()) << "a deleted lane leaves no solo behind";
+}
+
+// Regression test for FRO3594: two lanes holding the same recording both lit when either was picked.
+class TwinTakesTest : public TakeCompDocTest {
+protected:
+    void SetUp() override {
+        TakeCompDocTest::SetUp();
+        const Take same{"Audio/same.wav", 0.0, 0.0, 8.0, {}};
+        ASSERT_TRUE(addTakes(doc, track, {same, same, {"Audio/other.wav", 0.0, 0.0, 8.0, {}}}, {kSpb}));
+    }
+    using Spans = std::vector<LitSpan>;
+    void expectLit(const Spans& first, const Spans& second, const char* what) const {
+        EXPECT_EQ(lit(0), first) << what;
+        EXPECT_EQ(lit(1), second) << what;
+    }
+    // As a project saved before the picked lane was stored.
+    juce::var savedWithoutPickedLanes() const {
+        auto saved = doc.toVar();
+        for (auto& clip : *saved["tracks"][0]["clips"].getArray())
+            clip.getDynamicObject()->removeProperty("pickedLane");
+        return saved;
+    }
+};
+
+TEST_F(TwinTakesTest, PickingEitherLightsOnlyThatOneAndIsAnUndoStepOfItsOwn) {
+    ASSERT_TRUE(swipe(0, 2.0, 6.0));
+    expectLit({{2.0, 6.0}}, {}, "the first picked");
+    expectOneUndoStep([&] { swipe(1, 2.0, 6.0); }, "pick its twin");
+    ASSERT_TRUE(swipe(1, 2.0, 6.0));
+    expectLit({}, {{2.0, 6.0}}, "the second picked");
+    EXPECT_FALSE(swipe(1, 2.0, 6.0)) << "the same pick again changes nothing";
+    ASSERT_TRUE(swipe(0, 2.0, 4.0));
+    expectLit({{2.0, 4.0}}, {{4.0, 6.0}}, "half each");
+    ASSERT_TRUE(swipe(1, 2.0, 4.0));
+    EXPECT_EQ(vox().clips.size(), 3u) << "pieces of one lane join up again";
+}
+
+TEST_F(TwinTakesTest, ThePickedLaneSurvivesEveryEditOfTheClip) {
+    ASSERT_TRUE(swipe(1, 0.0, 8.0));
+    const auto id = vox().clips.at(0).id;
+    ASSERT_TRUE(doc.splitClip(id, 4.0).isValid());
+    expectLit({}, {{0.0, 8.0}}, "split");
+    ASSERT_TRUE(doc.moveClip(id, 16.0));
+    expectLit({}, {{4.0, 8.0}}, "moved away");
+    ASSERT_TRUE(doc.moveClip(id, 0.0));
+    expectLit({}, {{0.0, 8.0}}, "and back");
+    const auto copy = doc.duplicateClip(id);
+    ASSERT_TRUE(copy.isValid());
+    EXPECT_EQ(doc.getClip(copy)->pickedLane, lane(1)) << "duplicated";
+
+    TimelineDoc loaded;
+    ASSERT_TRUE(loaded.fromVar(doc.toVar()));
+    EXPECT_EQ(loaded.getTrack(track)->clips.at(0).pickedLane, lane(1)) << "saved and loaded";
+    const auto other = doc.duplicateTrack(track, "Copy", 0xff102030, {});
+    const auto& to = *doc.getTrack(other);
+    EXPECT_EQ(to.clips.at(0).pickedLane, to.takeLanes.at(1).id) << "a duplicated track names its own lane";
+}
+
+TEST_F(TwinTakesTest, AClipMovedFromALaneToTheTrackRemembersItAndBackOnALaneForgetsIt) {
+    ASSERT_TRUE(doc.removeClip(vox().clips.at(0).id));
+    const auto copy = doc.duplicateClip(laneClip(1).id);
+    ASSERT_TRUE(doc.moveClipToTrack(copy, track, 0.0));
+    expectLit({}, {{0.0, 8.0}}, "moved onto the track");
+    ASSERT_TRUE(doc.moveClipToTrack(copy, {track, lane(2)}, 16.0));
+    EXPECT_FALSE(doc.getClip(copy)->pickedLane.isValid());
+}
+
+TEST_F(TwinTakesTest, WithNoLaneToGoByTheFirstThatHoldsTheSoundIsLit) {
+    ASSERT_TRUE(swipe(1, 0.0, 8.0));
+    TimelineDoc old;
+    ASSERT_TRUE(old.fromVar(savedWithoutPickedLanes()));
+    const auto& before = *old.getTrack(track);
+    const auto litIn = [&](size_t i) {
+        return litSpansOf(before, before.takeLanes[i], before.takeLanes[i].clips.at(0), {kSpb}).size();
+    };
+    EXPECT_EQ(litIn(0), 1u);
+    EXPECT_EQ(litIn(1), 0u);
+    EXPECT_FALSE(old.compTakeLane(before.takeLanes[0].id, 2.0, 4.0, kSpb)) << "what is lit already plays";
+    EXPECT_TRUE(old.compTakeLane(before.takeLanes[1].id, 2.0, 4.0, kSpb));
+
+    ASSERT_TRUE(doc.removeTakeLane(lane(1)));
+    EXPECT_EQ(lit(0), (Spans{{0.0, 8.0}})) << "the picked lane deleted: its twin holds what plays";
+    ASSERT_TRUE(doc.duplicateTakeLane(lane(0)).isValid());
+    ASSERT_TRUE(doc.setClipMuted(laneClip(0).id, true));
+    EXPECT_EQ(lit(1), (Spans{{0.0, 8.0}})) << "a muted take is never the lit one";
+}
+
+TEST_F(TwinTakesTest, AStretchThePickedLaneNoLongerHoldsIsLitInItsTwin) {
+    ASSERT_TRUE(swipe(1, 0.0, 8.0));
+    ASSERT_TRUE(doc.resizeClip(laneClip(1).id, 3.0));
+    expectLit({{3.0, 8.0}}, {{0.0, 3.0}}, "the picked take trimmed");
 }
 
 // Regression test for FRO2867: duplicateTrack copied the comp clips but never the takes behind them.

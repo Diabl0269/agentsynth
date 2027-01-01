@@ -30,8 +30,9 @@ struct TimelineClipboardClip {
     double fadeOutBeats = 0.0;
     double fadeInCurve = 0.0, fadeOutCurve = 0.0;
     double sourceStartSeconds = 0.0;
-    double sourceBpm = 0.0;      // the tempo a warped audio clip follows the song from; 0 plays at its own speed
-    double pitchSemitones = 0.0; // an audio clip's pitch shift
+    double sourceBpm = 0.0;       // the tempo a warped audio clip follows the song from; 0 plays at its own speed
+    double pitchSemitones = 0.0;  // an audio clip's pitch shift
+    synth::TakeLaneId pickedLane; // the take lane the sound came from: the row copied from, else Clip::pickedLane
     int stepsPerBar = synth::Clip::kDefaultStepsPerBar;
     synth::DrumStep drumStep;
     double swing = synth::Clip::kStraightSwing;

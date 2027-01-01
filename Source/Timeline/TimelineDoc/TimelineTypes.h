@@ -312,6 +312,9 @@ struct Clip {
     }
     double sourceBpm = 0.0;
     double pitchSemitones = 0.0; // audio only: shifted this far at the same speed
+    // On a track's own clip: the take lane its sound was picked or copied from. Only breaks a tie between lanes that
+    // hold the same sound (synth::litSpansOf); may name a lane that is gone. Saved only when set.
+    TakeLaneId pickedLane;
     // A muted clip contributes nothing to TimelineSnapshot, whatever Track::muted says. Additive.
     bool muted = false;
 

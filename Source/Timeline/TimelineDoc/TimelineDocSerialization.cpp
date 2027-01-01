@@ -456,6 +456,7 @@ juce::var writeClipVar(const Clip& clip) {
         c->setProperty("sourceBpm", clip.sourceBpm); // only a warped clip carries it
     if (clip.pitchSemitones != 0.0)
         c->setProperty("pitchSemitones", clip.pitchSemitones); // only a shifted clip carries it
+    writeClipPickedLane(*c, clip);
     writeClipDrumFields(*c, clip);
     writeClipScaleFields(*c, clip);
     writeClipStretchOrigin(*c, clip);
@@ -515,8 +516,8 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
         !readOptionalDouble(cObj->getProperty("sourceBpm"), clip.sourceBpm) ||
         !readOptionalDouble(cObj->getProperty("pitchSemitones"), clip.pitchSemitones))
         return false;
-    if (!clipAudioFieldsValid(clip) || !readClipDrumFields(*cObj, clip) || !readClipScaleFields(*cObj, clip) ||
-        !readClipControllerFields(*cObj, clip))
+    if (!clipAudioFieldsValid(clip) || !readClipPickedLane(*cObj, clip) || !readClipDrumFields(*cObj, clip) ||
+        !readClipScaleFields(*cObj, clip) || !readClipControllerFields(*cObj, clip))
         return false;
 
     const juce::Array<juce::var>* noteList = nullptr;
@@ -872,7 +873,7 @@ bool TimelineDoc::fromVar(const juce::var& state) {
         return false;
 
     floorTrackCounters(parsed, parsedNextTrackId, parsedNextClipId, parsedNextLaneId, parsedNextNoteId);
-    settleTakeLaneIds(parsed, parsedNextLaneId, parsedNextClipId);
+    settleTakeLanes(parsed, parsedNextLaneId, parsedNextClipId);
     for (const auto& marker : parsedMarkers)
         parsedNextMarkerId = std::max(parsedNextMarkerId, marker.id.value + 1);
 

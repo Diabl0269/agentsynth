@@ -105,10 +105,12 @@ TrackId TimelineDoc::duplicateTrack(TrackId source, const juce::String& name, ju
         copy.audioInput = original->audioInput;
         copy.monitorMode = original->monitorMode;
         copy.folder = original->folder; // lands right below the source, so it stays inside the same folder block
+        std::map<std::int64_t, TakeLaneId> laneRemap;
         for (const auto& lane : original->takeLanes) {
             TakeLane dup{TakeLaneId{nextLaneId++}, lane.name, lane.clips};
             for (auto& clip : dup.clips)
                 clip.id = ClipId{nextClipId++};
+            laneRemap[lane.id.value] = dup.id;
             if (lane.id == original->soloLane)
                 copy.soloLane = dup.id;
             copy.takeLanes.push_back(std::move(dup));
@@ -122,6 +124,8 @@ TrackId TimelineDoc::duplicateTrack(TrackId source, const juce::String& name, ju
         for (const auto& clip : original->clips) {
             Clip dup = clip;
             dup.id = ClipId{nextClipId++};
+            const auto picked = laneRemap.find(dup.pickedLane.value);
+            dup.pickedLane = picked != laneRemap.end() ? picked->second : TakeLaneId{};
             if (dup.linkGroup != 0) {
                 const auto [it, added] = groupRemap.try_emplace(dup.linkGroup, 0);
                 if (added)
