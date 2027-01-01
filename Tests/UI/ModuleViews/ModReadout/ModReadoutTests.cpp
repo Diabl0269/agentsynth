@@ -1,6 +1,7 @@
 // Concern: what a modulation source says it moves (docs/layout/visualizers.md#what-a-source-moves): the value equals
 // the one the knob really reaches, with its unit, and the card button, panel and Escape behave.
 #include "../../Graph/GraphEditor/GraphEditorTestHelpers.h"
+#include "../../Layout/NativeWindowTestGuard.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/ADSRModule.h"
@@ -10,6 +11,7 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModDot/ModDotPanelFrame.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
@@ -337,6 +339,53 @@ TEST(ModReadoutTests, ADirectCableInItsNegativeHalfReadsBelowTheKnob) {
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_LT(rows[0].position, level.getValue());
     EXPECT_FLOAT_EQ(rows[0].position, rig.directLevel(rig.lfoId));
+
+    // The knob's ring reads the same sample; only the cable's glow keeps the unsigned peak.
+    auto infos = rig.editor->getCachedModDisplayInfo();
+    ASSERT_EQ(infos.size(), 1u);
+    for (const auto& info : {rig.engine.getModulationDisplayInfo().front(), infos.front()}) {
+        EXPECT_FLOAT_EQ(info.modSignalValue, buffer->latest());
+        EXPECT_GE(info.modSignalPeak, -info.modSignalValue);
+    }
+    rig.engine.refreshModulationDisplayValues(infos);
+    EXPECT_FLOAT_EQ(infos.front().modSignalValue, buffer->latest());
+}
+
+// A panel opened from a button in a dialog stays above it; one opened from an ordinary window does not float.
+TEST(ModReadoutTests, APanelOpenedFromADialogStaysAboveIt) {
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr || nativeWindowsAbortHere())
+        GTEST_SKIP() << "needs native windows";
+    const juce::ScopedValueSetter<bool> hidden(juce::ComponentPeer::hideWindowsForAutomation, true);
+    for (const bool inDialog : {true, false}) {
+        Rig rig;
+        rig.cable(rig.lfoId, rig.vcaId, "gain");
+        synth::ui::test_hooks::modReadoutLauncherForTest() = nullptr; // the real window
+        std::unique_ptr<juce::Component> window;
+        if (inDialog)
+            window = std::make_unique<juce::DialogWindow>("Host", juce::Colours::black, false, false);
+        else
+            window = std::make_unique<juce::Component>();
+        juce::Component content;
+        synth::ui::ModReadoutTrigger trigger(*rig.editor, "readout");
+        trigger.query = [&rig] { return ModReadoutQuery{rig.lfoId, {}}; };
+        content.addAndMakeVisible(trigger);
+        trigger.setBounds(10, 10, 28, 28);
+        window->addAndMakeVisible(content);
+        window->setBounds(100, 100, 200, 100);
+        content.setBounds(0, 0, 200, 100);
+        window->addToDesktop(juce::ComponentPeer::windowIsTemporary);
+
+        trigger.toggle(false);
+        auto& desktop = juce::Desktop::getInstance();
+        synth::ui::ModDotPanelFrame* frame = nullptr;
+        for (int i = 0; i < desktop.getNumComponents(); ++i)
+            if (auto* found = dynamic_cast<synth::ui::ModDotPanelFrame*>(desktop.getComponent(i)))
+                frame = found;
+        ASSERT_NE(frame, nullptr);
+        EXPECT_EQ(frame->isAlwaysOnTop(), inDialog);
+        trigger.close();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(400); // the frame fades, then deletes itself
+    }
 }
 
 // A poly ADSR on the VCA's per-voice CV fan drives no knob; its cable to a shared knob is listed.

@@ -224,7 +224,7 @@ struct ModulationRouting {
     bool   isBypassed;
     bool   hasSource;
     bool   hasDest;
-    float  modSignalValue;      // last mid-block sample (UI display)
+    float  modSignalValue;      // signed: mid-block (attenuverter) or latest (direct) sample (UI display)
     float  modSignalPeak;       // peak over last block (UI display)
     PortRole role;
 };
