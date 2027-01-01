@@ -44,6 +44,20 @@ struct Rig {
     }
 };
 
+TEST(SearchPillFieldTest, APlainFieldDrawsNoPillOfItsOwn) {
+    Rig rig;
+    const auto middleOfLeftEdge = [&rig] {
+        juce::Image image(juce::Image::ARGB, rig.field.getWidth(), rig.field.getHeight(), true,
+                          juce::SoftwareImageType());
+        juce::Graphics g(image);
+        rig.field.paintEntireComponent(g, false);
+        return image.getPixelAt(1, image.getHeight() / 2).getAlpha();
+    };
+    EXPECT_GT(middleOfLeftEdge(), 0);
+    rig.field.setPlain(true);
+    EXPECT_EQ(middleOfLeftEdge(), 0) << "the host's ground shows through";
+}
+
 TEST(SearchPillFieldTest, ShowsItsHintWhileEmptyAndWideEnough) {
     Rig rig;
     EXPECT_TRUE(rig.field.isShortcutHintShown());

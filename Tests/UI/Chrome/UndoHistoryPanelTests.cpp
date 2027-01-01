@@ -138,6 +138,25 @@ TEST(UndoHistoryPanel, ThePanelAndItsCloseButtonAreNamedForScreenReaders) {
     EXPECT_TRUE(rig.panel->getCloseButton().getTooltip().contains("Opt+Cmd+Z"));
 }
 
+// Docked, the list draws no card inside the panel: beside the search field's focus margin the panel ground shows,
+// with the field right under the title and one divider before the rows.
+TEST(UndoHistoryPanel, TheListIsFlatUnderTheTitleWithOneDivider) {
+    PanelRig rig;
+    juce::Image image(juce::Image::ARGB, rig.panel->getWidth(), rig.panel->getHeight(), true,
+                      juce::SoftwareImageType());
+    juce::Graphics g(image);
+    rig.panel->paintEntireComponent(g, false);
+    const int below = rig.panel->getHeight() - 20; // under the last row
+    const auto ground = image.getPixelAt(2, below);
+    EXPECT_EQ(image.getPixelAt(6, below), ground) << "no card border inside the panel";
+    EXPECT_EQ(image.getPixelAt(20, below), ground) << "no card fill inside the panel";
+    EXPECT_EQ(image.getPixelAt(7, 53), ground) << "the search field has no box of its own";
+    int dividers = 0;
+    for (int y = 66; y < 73; ++y) // between the search field and the first row
+        dividers += image.getPixelAt(7, y) != ground ? 1 : 0;
+    EXPECT_EQ(dividers, 1);
+}
+
 // Closing the window while the list's search field holds the keys: the panel goes away without handing focus back to
 // a list it has already destroyed (it crashed on quit once).
 TEST(UndoHistoryPanel, IsDestroyedSafelyWhileItsListHoldsTheKeys) {

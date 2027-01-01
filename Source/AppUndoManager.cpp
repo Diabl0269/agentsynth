@@ -393,9 +393,6 @@ private:
 // =============================================================================
 
 namespace {
-// The label of a step that changed two domains: the one that says more (a module added beats its macro's members).
-undo_label::StepLabel heavier(undo_label::StepLabel a, undo_label::StepLabel b) { return b.weight > a.weight ? b : a; }
-
 // Every restore that replaces graph or macro state lands here: the module cards' make-room records describe the
 // arrangement that was just replaced (the macro ones are lost with the MacroSet), so they go before the rebuild.
 void refreshCanvasAfterRestore(GraphEditor& ge, const std::set<juce::AudioProcessorGraph::NodeID>& idsBeforeRestore) {
@@ -787,8 +784,7 @@ void AppUndoManager::pushGraphAndMacroActions(juce::AudioProcessorGraph& graph, 
                               if (ge)
                                   ge->detachModuleComponentsFor(doomed);
                           }),
-                      heavier(undo_label::forGraph(graphBefore, graphAfter, &graph),
-                              undo_label::forMacros(macrosBefore, macrosAfter)));
+                      undo_label::forGraphAndMacros(graphBefore, graphAfter, macrosBefore, macrosAfter, &graph));
     } else if (graphChanged) {
         performAction(createGraphSnapshotAction(graph, graphBefore, graphAfter),
                       undo_label::forGraph(graphBefore, graphAfter, &graph));
@@ -798,7 +794,7 @@ void AppUndoManager::pushGraphAndMacroActions(juce::AudioProcessorGraph& graph, 
                                                   if (ge)
                                                       refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
                                               }),
-                      undo_label::forMacros(macrosBefore, macrosAfter));
+                      undo_label::forMacros(macrosBefore, macrosAfter, graphAfter, &graph));
     }
 }
 

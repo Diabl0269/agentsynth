@@ -472,10 +472,25 @@ int ModMatrixPicker::preferredHeight() const {
                         content);
 }
 
+void ModMatrixPicker::setFlat(bool flat) {
+    flat_ = flat;
+    searchEditor_->setPlain(flat);
+    resized();
+    repaint();
+}
+
+// Flat, the search field sits one design gap under the host's title, with the same gap before the divider.
 void ModMatrixPicker::resized() {
-    auto bounds = getLocalBounds().reduced(kOuterPadding);
-    searchEditor_->setBounds(bounds.removeFromTop(kSearchHeight));
-    bounds.removeFromTop(kSearchGap);
+    auto bounds = getLocalBounds().reduced(flat_ ? 0 : kOuterPadding);
+    if (flat_) {
+        const int gap = synth::theme::themeOf(*this).metrics.captionGap;
+        bounds.removeFromTop(gap);
+        searchEditor_->setBounds(bounds.removeFromTop(kSearchHeight));
+        bounds.removeFromTop(gap + 1); // the divider's own pixel
+    } else {
+        searchEditor_->setBounds(bounds.removeFromTop(kSearchHeight));
+        bounds.removeFromTop(kSearchGap);
+    }
     if (footer_ != nullptr) {
         footer_->setBounds(bounds.removeFromBottom(footerHeight_));
         bounds.removeFromBottom(4);
@@ -512,6 +527,11 @@ void ModMatrixPicker::paint(juce::Graphics& g) {
         return;
     }
     const auto p = paletteFor(*this);
+    if (flat_) { // the host's ground shows through; one line parts the search field from the rows
+        g.setColour(p.border);
+        g.fillRect(0, viewport_.getY() - 1, getWidth(), 1);
+        return;
+    }
     auto bounds = getLocalBounds().toFloat();
     g.setColour(p.panel);
     g.fillRoundedRectangle(bounds, p.radius);

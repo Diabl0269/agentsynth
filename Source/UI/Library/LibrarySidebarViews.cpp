@@ -293,10 +293,12 @@ void LibrarySidebarViews::focusSwitch() { switch_.grabKeyboardFocus(); }
 void LibrarySidebarViews::focusGained(FocusChangeType) { repaint(); }
 void LibrarySidebarViews::focusLost(FocusChangeType) { repaint(); }
 
-// The right edge is shared with the canvas and drawn over the views, which cover the column to its last pixel.
+// The top edge (shared with the toolbar) and the right one (with the canvas) go over the views, which cover the column
+// to its last pixel.
 void LibrarySidebarViews::paintOverChildren(juce::Graphics& g) {
     g.setColour(synth::theme::panelEdgeColour(synth::theme::themeOf(*this).colors));
     g.fillRect(getWidth() - 1, 0, 1, getHeight());
+    g.fillRect(0, 0, getWidth(), 1);
     paintFocusRegionOutline(*this, g);
 }
 

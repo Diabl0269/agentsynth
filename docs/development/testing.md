@@ -188,7 +188,9 @@ with a one-line reason.
 `scripts/tests/check-fixed-waits.test.sh` covers the checker). It flags
 `runDispatchLoopUntil(<literal or k-constant>)`, `juce::Thread::sleep(<literal>)`, or a one-line wrapper of it such as `pump()` /
 `settle()` (a wrapper in a `Tests/` header applies to the files that include it), in `Tests/` when an
-`EXPECT_`/`ASSERT_` follows within 8 code lines in the same block. A call inside a loop whose
+`EXPECT_`/`ASSERT_` follows within 8 code lines in the same block. It also flags a helper that calls
+`keyPressed` / `triggerClick` / `invokeDirectly` and ends with such a pump (the call at most 20 lines
+above it, nested blocks included): those dispatch asynchronously, so use `flushMessageQueue()`. A call inside a loop whose
 condition checks state (`for (...; i < 50 && !done; ++i) pump();`, `while (!x)`, `do ... while`) is the
 poll pattern and is not flagged. The baseline is a strict ratchet keyed by path and code line, not
 line number: a new site fails, an entry whose site was converted is stale and fails until

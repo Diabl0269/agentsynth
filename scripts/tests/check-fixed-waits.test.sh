@@ -459,6 +459,34 @@ assert_fail "a pump() wrapper call that ends a short block after triggerClick is
 
 reset_repo
 write_file Tests/ATests.cpp <<EOF
+void pressChord(Rig& r, bool ownWindow) {
+    const juce::KeyPress chord('b', mods, 0);
+    if (ownWindow) {
+        EXPECT_TRUE(r.window->keyPressed(chord));
+    } else {
+        EXPECT_TRUE(r.mc.keyPressed(chord));
+    }
+    $PUMP(20);
+}
+EOF
+assert_fail "a helper whose keyPressed sits in a nested block above its final pump is flagged" "Tests/ATests.cpp:8:"
+
+reset_repo
+write_file Tests/ATests.cpp <<EOF
+void clickNow(juce::Button& button) {
+    button.triggerClick();
+}
+void idle() {
+    if (x) {
+        y();
+    }
+    $PUMP(30);
+}
+EOF
+assert_pass "a dispatch in the function before the pumping one is not counted against it"
+
+reset_repo
+write_file Tests/ATests.cpp <<EOF
 void settleAfter(juce::Button& button) {
     button.triggerClick();
     synth::test::flushMessageQueue();

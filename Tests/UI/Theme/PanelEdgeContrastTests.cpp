@@ -99,6 +99,8 @@ TEST(PanelEdgeContrast, ModMatrixLeftEdgeStandsOutOverItsFullHeight) {
     inEveryLook(matrix, [](const juce::Image& image, juce::Colour ground) {
         for (int y = 0; y < image.getHeight(); ++y)
             ASSERT_GE(contrast(image.getPixelAt(0, y), ground), kMinEdgeContrast) << "y " << y;
+        for (int x = 0; x < image.getWidth(); ++x)
+            ASSERT_GE(contrast(image.getPixelAt(x, 0), ground), kMinEdgeContrast) << "x " << x;
     });
 }
 
@@ -144,6 +146,12 @@ TEST_F(DockedPanelEdge, EverySidePanelOfTheWindowIsListedAndSwept) {
     EXPECT_EQ(listed, 3);
 }
 
+// The top row stands out too: without it a panel reads as part of the toolbar above it.
+void expectTopEdge(const juce::Image& image, juce::Colour canvas) {
+    for (int x = 0; x < image.getWidth(); ++x)
+        ASSERT_GE(contrast(image.getPixelAt(x, 0), canvas), kMinEdgeContrast) << "x " << x;
+}
+
 // The column of `image` at `x` stands out from the canvas and from the window ground the bottom panel sits on.
 void expectEdgeColumn(const juce::Image& image, int x, juce::Colour canvas) {
     for (int y = 0; y < image.getHeight(); ++y)
@@ -157,18 +165,23 @@ TEST_F(DockedPanelEdge, TheAiPanelAndUndoHistoryLeftEdgesAndTheLibraryRightEdgeS
     ASSERT_NE(history, nullptr);
     {
         SCOPED_TRACE("AI panel");
-        inEveryLook(mc.getAiChatComponent(),
-                    [](const juce::Image& image, juce::Colour canvas) { expectEdgeColumn(image, 0, canvas); });
+        inEveryLook(mc.getAiChatComponent(), [](const juce::Image& image, juce::Colour canvas) {
+            expectEdgeColumn(image, 0, canvas);
+            expectTopEdge(image, canvas);
+        });
     }
     {
         SCOPED_TRACE("Undo History");
-        inEveryLook(*history,
-                    [](const juce::Image& image, juce::Colour canvas) { expectEdgeColumn(image, 0, canvas); });
+        inEveryLook(*history, [](const juce::Image& image, juce::Colour canvas) {
+            expectEdgeColumn(image, 0, canvas);
+            expectTopEdge(image, canvas);
+        });
     }
     {
         SCOPED_TRACE("Library");
         inEveryLook(mc.getLibrarySidebarForTest(), [](const juce::Image& image, juce::Colour canvas) {
             expectEdgeColumn(image, image.getWidth() - 1, canvas);
+            expectTopEdge(image, canvas);
         });
     }
 }

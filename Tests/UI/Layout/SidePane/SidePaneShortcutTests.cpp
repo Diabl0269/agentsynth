@@ -1,6 +1,7 @@
 // SidePaneShortcutTests.cpp: the rebindable "toggleSidePane" action (Cmd+Shift+B) -- its default binding
 // and registration, that it toggles the pane of the view in use wherever it
 // sits, opens a hidden bottom panel first, and is a no-op with no pane to act on.
+#include "../../../TestWait.h"
 #include "../../Mixer/MixerZonesTestRig.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -161,7 +162,8 @@ void pressChord(MixerZonesRig& r, const PlacedView& p) {
     } else {
         EXPECT_TRUE(r.mc.keyPressed(chord));
     }
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+    // The chord posts its command (MainComponent::keyPressed dispatches asynchronously): wait for it, not for a time.
+    EXPECT_TRUE(synth::test::flushMessageQueue());
 }
 
 // Every placement of the two views that have a pane, each with its pane open and closed and the keys on the view or

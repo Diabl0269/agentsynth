@@ -121,6 +121,8 @@ public:
     void focusOfChildComponentChanged(FocusChangeType) override { repaint(); }
     /** Off for a picker inside a panel that draws the focus outline itself, so focus shows one ring, not two. */
     void setPaintsFocusOutline(bool paints) noexcept { paintsFocusOutline_ = paints; }
+    /** For a picker docked in a panel: no card of its own, the search field at the top over a divider. */
+    void setFlat(bool flat);
 
     /** Re-words what a screen reader announces for the box and its search field, for a caller that reuses the
      *  picker for something other than modulation. The search field's placeholder follows `what`. */
@@ -302,6 +304,7 @@ private:
     std::function<QueryRows(const juce::String&)> rowSource_;
     juce::String sourceHighlight_;
     bool paintsFocusOutline_ = true;
+    bool flat_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModMatrixPicker)
 };
