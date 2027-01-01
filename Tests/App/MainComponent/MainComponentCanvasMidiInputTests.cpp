@@ -78,7 +78,8 @@ protected:
         pane().setOpenMidiInputPickerHookForTest([&](synth::ui::ModMatrixPicker& picker) {
             const auto texts = picker.getVisibleItemTextsForTest();
             const auto row = std::find(texts.begin(), texts.end(), input);
-            ASSERT_NE(row, texts.end()) << input << " is not in " << juce::StringArray(texts.data(), (int)texts.size()).joinIntoString(", ");
+            ASSERT_NE(row, texts.end()) << input << " is not in "
+                                        << juce::StringArray(texts.data(), (int)texts.size()).joinIntoString(", ");
             picker.chooseVisibleItemForTest((int)(row - texts.begin()));
             picked = true;
         });
