@@ -78,6 +78,7 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Timeline/SongKeyField.cpp", {"KeyPicker"}},
         {"Source/UI/Timeline/TimelinePanelComponent/AddTrackPicker.cpp", {"ModMatrixPicker"}},
         {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAddAutomation.cpp", {"ModMatrixPicker"}},
+        {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.cpp", {"NormalizeLevelPanel"}},
         {"Source/UI/Timeline/TimelinePanelComponent/TimelineShapePopups.h", {"DrawShapeFlyout"}},
         {"Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneActions.cpp", {"MidiDestinationPicker"}},
         {"Source/UI/Timeline/TimelineRulerComponent.cpp", {"ColourPickerPopup"}},

@@ -6,6 +6,7 @@
 #include "SoundPacks/SoundPackFetch.h"
 #include "TestMode/AutomationHiding.h"
 #include "TestWait.h"
+#include "Timeline/AudioClipProcess.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusVisible.h"
@@ -102,8 +103,9 @@ private:
 // The Mixer's section hide flags and the bottom dock's open flag are saved in the settings file every MainComponent in
 // the process loads, and in the one a shard's re-run starts from: a test that leaves one changed makes later mixers
 // open with no insert or send rows, or later windows open with the dock showing (a serial run then fails tests the
-// shards pass). After each test this names a test that changed one, puts it back and fails the run. The file is only
-// parsed when its time or size changed.
+// shards pass). The same goes for the level Normalize remembers, which a later Normalize reads as its target. After
+// each test this names a test that changed one, puts it back and fails the run. The file is only parsed when its time
+// or size changed.
 class SharedSettingsLeakCheck : public ::testing::EmptyTestEventListener {
 public:
     static std::vector<std::string>& leakers() {
@@ -114,6 +116,8 @@ public:
 private:
     static constexpr const char* kKeys[] = {"mixerSectionInsertsHidden", "mixerSectionSendsHidden",
                                             "mixerSectionEqHidden", "bottomDockVisible"};
+    // Kept as text: no key and any value all differ.
+    static constexpr const char* kTextKeys[] = {synth::kNormalizeLevelSettingKey};
 
     void OnTestStart(const ::testing::TestInfo&) override { before_ = read(); }
 
@@ -127,16 +131,21 @@ private:
         if (auto* settings = props.getUserSettings()) {
             // Every one of these defaults to off, and a stored "0" is not the same as no key (the dock migrates an old
             // key only when the new one is absent), so off is restored by removing it.
-            for (int i = 0; i < before_.size(); ++i)
+            for (int i = 0; i < (int)std::size(kKeys); ++i)
                 if (before_[i] == "1")
                     settings->setValue(kKeys[i], "1");
                 else
                     settings->removeValue(kKeys[i]);
+            for (int i = 0; i < (int)std::size(kTextKeys); ++i)
+                if (const auto& value = before_[(int)std::size(kKeys) + i]; value.isNotEmpty())
+                    settings->setValue(kTextKeys[i], value);
+                else
+                    settings->removeValue(kTextKeys[i]);
             settings->saveIfNeeded();
         }
     }
 
-    // One "0" or "1" per key; a missing key reads as "0".
+    // One "0" or "1" per flag (a missing one reads as "0"), then each text key's value (a missing one reads as empty).
     juce::StringArray read() {
         const auto file = synth::userSettingsOptions().getDefaultFile();
         const auto time = file.getLastModificationTime();
@@ -149,6 +158,8 @@ private:
         cached_.clear();
         for (const auto* key : kKeys)
             cached_.add(settings.getBoolValue(key, false) ? "1" : "0");
+        for (const auto* key : kTextKeys)
+            cached_.add(settings.getValue(key));
         return cached_;
     }
 
@@ -340,7 +351,8 @@ int main(int argc, char** argv) {
     }
     for (const auto& name : SharedSettingsLeakCheck::leakers()) {
         std::cerr << "[  LEAKED  ] " << name
-                  << " left a Mixer section or the bottom dock changed in the settings file; restore it with "
+                  << " left a Mixer section, the bottom dock or the Normalize level changed in the settings file; "
+                     "restore it with "
                      "synth::test::PersistedKeysGuard"
                   << std::endl;
         result = 1;

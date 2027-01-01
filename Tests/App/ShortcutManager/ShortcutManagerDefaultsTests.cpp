@@ -179,6 +179,7 @@ juce::StringArray panelActionIds() {
         "timelineRenderToAudioTrack",
         "timelineClipReverse",
         "timelineClipNormalize",
+        "timelineClipNormalizeTo",
         "timelineClipKeepSelection", // AudioClipEditorComponent::keyPressed, with a selected part
         "timelineMakeSection",       // TimelineClipLaneArea::keyPressed, with a live range
         "timelineMoveLaneUp", // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
@@ -242,6 +243,8 @@ const juce::StringArray& surfaceResolvedActionIds() {
 // (see EveryActionIdHasABindingACategoryAndADescription below), so this is the one exception list.
 const juce::StringArray& intentionallyUnboundActionIds() {
     static const juce::StringArray ids{
+        // Normalize to a typed level: no key until the user binds one.
+        "timelineClipNormalizeTo",
         // The Functions chip's verbs: rebindable, with no key until the user binds one.
         "newFromTemplate",
         "saveProjectAsTemplate",

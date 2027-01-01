@@ -1,7 +1,7 @@
 // MainComponentClipProcess.cpp -- Reverse and Normalize on audio clips (docs/timeline/clips.md#reverse-and-normalize).
 // Reverse renders the audio each clip plays backwards into a copy that joins the project like a dropped file, and
 // points the clip at it, with short stored fades where the audio was cut out of a longer file. Normalize reads the
-// loudest peak of that audio and writes the clip gain that brings it to synth::kNormalizeTargetDb: no audio is written.
+// loudest peak of that audio and writes the clip gain that brings it to the remembered level: no audio is written.
 // Either way every selected clip is one undo step, and the originals stay in the project so undo plays them again. The
 // audio clip editor asks for the same on a part of a clip: the audio is read first, and the cut and the change then
 // land in one step, so a refusal cuts nothing.
@@ -164,6 +164,9 @@ void MainComponentAudioImport::normalizeClipParts(MainComponent& mc, const std::
     size_t missing = 0;
     juce::String name;
     double gainDb = 0.0;
+    const auto* settings = mc.getAppProperties()->getUserSettings();
+    const double level = synth::normalizeLevelFrom(
+        settings != nullptr ? settings->getValue(synth::kNormalizeLevelSettingKey) : juce::String());
     for (size_t i = 0; i < parts.size(); ++i) {
         const auto& clip = parts[i];
         const auto source = mc.getAudioEngine().getAudioClipStreamer().resolveAssetRef(clip.assetRef);
@@ -173,7 +176,7 @@ void MainComponentAudioImport::normalizeClipParts(MainComponent& mc, const std::
             ++missing;
             continue;
         }
-        const auto gain = synth::normalizeGainFor(peak);
+        const auto gain = synth::normalizeGainFor(peak, level);
         if (!gain)
             continue;
         limited += gain->limited ? 1 : 0;
@@ -192,11 +195,17 @@ void MainComponentAudioImport::normalizeClipParts(MainComponent& mc, const std::
             if (gains[i])
                 mc.getTimelineDoc().setClipGainDb(ids[i], *gains[i]);
     });
+    const auto target = synth::normalizeLevelText(level) + " dB";
+    const auto limit = "held at the +" + juce::String((int)synth::kClipGainMaxDb) + " dB gain limit";
     juce::String message = "Normalized " + clipsText(done, name);
-    if (done == 1)
-        message +=
-            " to " + juce::String(synth::kNormalizeTargetDb, 1) + " dB (gain " + juce::String(gainDb, 1) + " dB)";
-    if (limited > 0)
-        message += "; held at the +" + juce::String((int)synth::kClipGainMaxDb) + " dB gain limit";
+    if (done == 1 && limited > 0) {
+        message += " short of " + target + ", " + limit;
+    } else {
+        message += " to " + target;
+        if (done == 1)
+            message += " (gain " + juce::String(gainDb, 1) + " dB)";
+        if (limited > 0)
+            message += "; " + juce::String((int)limited) + " " + limit;
+    }
     mc.getStatusBar().showMessage(message);
 }

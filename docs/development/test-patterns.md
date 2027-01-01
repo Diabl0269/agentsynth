@@ -166,8 +166,13 @@ re-hardcoded copy (FRO58 replaced seven byte-identical private copies with that 
   PNG-snapshot test's Mixer-tab switch cannot leak into a later test's "Timeline is the default"
   assumption.
 
-The Mixer's section hide flags and `bottomDockVisible` have a leak check in `Tests/TestMain.cpp`
-(`SharedSettingsLeakCheck`): a test that changes one without restoring it fails the run.
+The Mixer's section hide flags, `bottomDockVisible` and Normalize's remembered level (`normalizeTargetDb`) have a
+leak check in `Tests/TestMain.cpp` (`SharedSettingsLeakCheck`): a test that changes one without restoring it fails the
+run.
+
+A `PersistedKeysGuard` must outlive every `MainComponent` that saw the key: declare it in the fixture and let go of it
+after the component is destroyed. A guard local to the test body restores the file first, and the component's own
+`PropertiesFile`, which holds the whole set in memory, then writes the test's value back on its next save.
 
 Fonts do not leak between tests: when a test made another look and feel the default, the listener in
 `Tests/SilentLookAndFeel.h` restores the plain one and clears JUCE's typeface cache before the next test.

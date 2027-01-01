@@ -168,7 +168,7 @@ TEST(ShortcutScope, TheClipEditorsVerbsBelongToTheEditorOnScreenAndAreNeverGloba
                  "pianoRollMidiFunctions", "pianoRollLegato", "pianoRollFixedLength", "pianoRollDeleteOverlaps",
                  "pianoRollDeleteDuplicates", "pianoRollVelocityUp", "pianoRollVelocityDown"},
                 synth::KeyOwner::pianoRoll);
-    expectOwner({"timelineClipReverse", "timelineClipNormalize", "timelineClipKeepSelection",
+    expectOwner({"timelineClipReverse", "timelineClipNormalize", "timelineClipNormalizeTo", "timelineClipKeepSelection",
                  "timelineClipFadeInShorter", "timelineClipFadeInLonger", "timelineClipFadeOutLonger",
                  "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown", "timelineClipPitchUp",
                  "timelineClipPitchDown"},

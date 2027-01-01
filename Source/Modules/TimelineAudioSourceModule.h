@@ -24,7 +24,7 @@
  * BlockTimeInfo, TimelineSnapshot and synth::AudioClipStreamer off the playhead, finds the track
  * whose bindingUuid matches its own uuid, and renders whichever clips overlap the block's beat
  * range, so a locate/tempo/edit takes effect next block. The only per-clip state is the last envelope each clip
- * played (a small fixed table, see "Summing and fades").
+ * played and what is left of its ramp (a small fixed table, see "Summing and fades").
  *
  * INTERNAL-ONLY like "Track In"/"Rec Tap": not in the library, not offered by the replace menu,
  * non-authorable by the AI (`kNonAuthorableModuleTypes`) — a model that could author one could
@@ -50,8 +50,9 @@
  * per-sample fade from `fadeInBeats`/`fadeOutBeats` measured from the clip's own edges, bent by
  * its curve (synth::fadeCurveGain, the same function the lane draws), unclamped against clip length
  * (a fade longer than the clip never reaches unity). When a clip's gain, fades or curves change
- * between blocks while it plays (a handle dragged live), that block glides from the old envelope to
- * the new one sample by sample, so the edit never clicks; an unchanged clip renders exactly as before.
+ * between blocks while it plays (a handle dragged live, Normalize, undo, redo), its level ramps from where
+ * it was to the new value over kEnvelopeRampSeconds, whatever the block size, so the edit never clicks. A
+ * start, a locate or an offline render takes the new value at once; an unchanged clip renders exactly as before.
  *
  * Live input: it also adds the track's own device input (synth::TrackInputMonitor) whenever the
  * track's Monitor mode says the track hears it, playing or stopped; a muted or solo-gated track
@@ -70,6 +71,8 @@ public:
     static constexpr int kScratchFrames = 2048;
     // How far from 1 a tempo ratio must be before a clip that follows the tempo is stretched.
     static constexpr double kWarpRatioEpsilon = 1.0e-6;
+    // How long a playing clip takes to reach a changed level.
+    static constexpr double kEnvelopeRampSeconds = 0.010;
 
     TimelineAudioSourceModule()
         : ModuleBase("Track Audio", 0, kNumChannels) {
@@ -143,8 +146,10 @@ public:
         const bool inputHeard = monitor_.wouldHear(*transport, *track, info.playing);
         const bool playsClips = info.playing && streamer != nullptr;
         ++blockCount_;
-        if (!playsClips)
+        // A locate (or anything else that does not carry on from the last block) is a fresh start: no ramp across it.
+        if (!playsClips || info.blockStartSample != expectedStart_)
             forgetEnvelopes();
+        expectedStart_ = playsClips ? predictNextBlockStart(info) : -1;
         if (playsClips)
             renderBlock(*snapshot, *track, info, *streamer, buffer, /*audible=*/!inputHeard);
         // The guard tripping on this block (or the input vanishing) adds nothing: the clips play, not silence.
@@ -295,8 +300,7 @@ private:
         float* destRight = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
 
         const Envelope now = envelopeOf(clip);
-        Envelope was;
-        bool glide = false;
+        EnvelopeSlot* ramp = nullptr;
 
         // Rendered in scratch-sized chunks so a block longer than kScratchFrames costs another pass
         // rather than an allocation on the audio thread.
@@ -320,21 +324,20 @@ private:
             if (!audible)
                 continue; // read only to steer the prefetch (a monitored input replaces the clip)
             if (done == 0)
-                glide = takeEnvelopeChange(clip.clipId, now, was);
+                ramp = followEnvelope(clip, now, overlapStart, info.sampleRate);
 
             // Gain x fade, per sample, then SUM into the block. The beat is stepped rather than
             // recomputed from the offset so the envelope is exactly a function of the beat. A clip
-            // whose envelope changed since the last block glides from the old one to the new one
-            // across this block's frames.
+            // whose envelope changed carries the difference on top, fading it out once per frame.
             double beat = overlapStart + (double)done * beatsPerSample;
             for (int i = 0; i < chunk; ++i, beat += beatsPerSample) {
-                const float edges = edgeGainAt(clip, ramps, beat);
-                float envelope = envelopeAt(now, clip.startBeat, clipEnd, beat) * edges;
-                if (glide) {
-                    const float along = (float)(done + i + 1) / (float)frames;
+                float envelope = envelopeAt(now, clip.startBeat, clipEnd, beat);
+                if (ramp->framesLeft > 0) {
+                    --ramp->framesLeft;
                     envelope =
-                        envelopeAt(was, clip.startBeat, clipEnd, beat) * edges * (1.0f - along) + envelope * along;
+                        juce::jmax(0.0f, envelope + ramp->offset * (float)ramp->framesLeft / (float)ramp->frames);
                 }
+                envelope *= edgeGainAt(clip, ramps, beat);
                 const int index = startOffset + done + i;
                 destLeft[index] += left[i] * envelope;
                 if (destRight != nullptr)
@@ -370,34 +373,48 @@ private:
         return e.gainLinear * gain;
     }
 
-    // The envelope `clipId` played last, kept per clip in a fixed table (no allocation on the audio thread). Returns
-    // true with `was` set when this block must glide from it to `now`: the clip played an audible block before with
-    // a different envelope. Updated once per block (a loop wrap renders the clip twice; the second range plays `now`)
-    // and only by an audible render, so the monitor path's silent pre-read never spends the glide.
-    bool takeEnvelopeChange(std::int64_t clipId, const Envelope& now, Envelope& was) noexcept {
+    struct EnvelopeSlot {
+        std::int64_t clipId = 0;
+        Envelope envelope;
+        std::uint64_t block = 0;
+        bool used = false;
+        float offset = 0.0f; // what is still added to `envelope`, shrinking to nothing over `frames`
+        int framesLeft = 0, frames = 0;
+    };
+
+    // The slot of `clip`, kept in a fixed table (no allocation on the audio thread), with its ramp set up for this
+    // block: a clip that played the block before with another envelope starts from the level it had at `beat`. Only an
+    // audible render calls this, so the monitor path's silent pre-read never spends the ramp; a loop wrap's second
+    // range finds the envelope unchanged and carries the same ramp on.
+    EnvelopeSlot* followEnvelope(const synth::TimelineSnapshot::AudioClipInfo& clip, const Envelope& now, double beat,
+                                 double sampleRate) noexcept {
         EnvelopeSlot* slot = nullptr;
         EnvelopeSlot* oldest = &envelopes_[0];
         for (auto& candidate : envelopes_) {
-            if (candidate.clipId == clipId && candidate.used) {
+            if (candidate.clipId == clip.clipId && candidate.used) {
                 slot = &candidate;
                 break;
             }
             if (!candidate.used || (oldest->used && candidate.block < oldest->block))
                 oldest = &candidate;
         }
-        if (slot == nullptr) { // first heard (or pushed out of the table): no glide
-            *oldest = {clipId, now, blockCount_, true};
-            return false;
+        // First heard, pushed out of the table, or silent for a block or more: nothing to ramp from.
+        if (slot == nullptr || slot->block + 1 < blockCount_) {
+            slot = slot != nullptr ? slot : oldest;
+            *slot = {clip.clipId, now, blockCount_, true};
+            return slot;
         }
-        if (slot->block == blockCount_ || slot->envelope == now) {
-            slot->block = blockCount_;
+        if (!(slot->envelope == now)) {
+            const double end = clip.startBeat + clip.lengthBeats;
+            const float left = slot->framesLeft > 0 ? (float)slot->framesLeft / (float)slot->frames : 0.0f;
+            const float heard = envelopeAt(slot->envelope, clip.startBeat, end, beat) + slot->offset * left;
+            slot->offset = heard - envelopeAt(now, clip.startBeat, end, beat);
+            slot->frames = juce::jmax(1, juce::roundToInt(kEnvelopeRampSeconds * sampleRate));
+            slot->framesLeft = isNonRealtime() ? 0 : slot->frames;
             slot->envelope = now;
-            return false;
         }
-        was = slot->envelope;
-        slot->envelope = now;
         slot->block = blockCount_;
-        return true;
+        return slot;
     }
 
     // The automatic edge ramp, on top of the fades (it is only ever set on an edge with no fade).
@@ -473,17 +490,12 @@ private:
 
     // Per-clip mixing scratch, sized once in the constructor. processBlock never resizes it.
     juce::AudioBuffer<float> scratch_;
-    // The last envelope of each recently heard clip, for the glide (takeEnvelopeChange). Cleared whenever the clips
-    // stop playing, so a stop, a start or a bypass never glides from stale values.
-    struct EnvelopeSlot {
-        std::int64_t clipId = 0;
-        Envelope envelope;
-        std::uint64_t block = 0;
-        bool used = false;
-    };
+    // The last envelope of each recently heard clip, for the ramp (followEnvelope). Cleared whenever the clips stop
+    // playing or the position jumps, so a stop, a start, a locate or a bypass never ramps from stale values.
     static constexpr int kEnvelopeSlots = 32;
     std::array<EnvelopeSlot, kEnvelopeSlots> envelopes_{};
     std::uint64_t blockCount_ = 0;
+    std::int64_t expectedStart_ = -1;  // where the next block starts if the transport just carries on
     synth::TrackInputMonitor monitor_; // the track's own input, played live
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TimelineAudioSourceModule)

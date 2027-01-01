@@ -519,6 +519,8 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Reverse Selected Audio Clips";
     if (actionId == "timelineClipNormalize")
         return "Normalize Selected Audio Clips";
+    if (actionId == "timelineClipNormalizeTo")
+        return "Normalize Selected Audio Clips to a Level...";
     if (actionId == "timelineClipKeepSelection")
         return "Keep Only the Selected Part of the Clip";
     if (actionId == "timelineRenderToAudioTrack")

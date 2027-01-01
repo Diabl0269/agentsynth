@@ -503,6 +503,19 @@ void MainComponentCommandPalette::addAudioClipProcessEntries() {
     };
     process("timelineClipReverse", "audio clip backwards riser process", true);
     process("timelineClipNormalize", "audio clip level loudest peak gain volume process", false);
+    const auto& editor = mc_.timelinePanel.getAudioClipEditor();
+    const bool canNormalizeTo =
+        editor.selectedPart().has_value()
+            ? editor.canApplySelectionEdit(synth::ui::AudioClipEditorComponent::SelectionEdit::Normalize)
+            : anyAudio;
+    row("timelineClipNormalizeTo", "audio clip level loudest peak target decibels set process", canNormalizeTo, [this] {
+        mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+        if (auto& open = mc_.timelinePanel.getAudioClipEditor(); open.selectedPart().has_value()) {
+            open.openNormalizeTo();
+            return;
+        }
+        mc_.timelinePanel.getClipLaneArea().clipProcess().openNormalizeToSelected();
+    });
     for (const auto& [actionId, semitones] :
          {std::pair{"timelineClipPitchUp", 1.0}, std::pair{"timelineClipPitchDown", -1.0}})
         row(actionId, "audio clip transpose key semitone higher lower shift tune", anyAudio, [this, step = semitones] {

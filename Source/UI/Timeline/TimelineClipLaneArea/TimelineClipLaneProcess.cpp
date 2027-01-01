@@ -6,6 +6,7 @@
 #include "AppUndoManager.h"
 #include "ClipFadeGainHandles.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/AudioClipProcess.h"
 #include "Timeline/ClipPitch.h"
 #include "Timeline/ZeroCrossing.h"
 #include "TimelineClipLaneArea.h"
@@ -19,6 +20,7 @@ namespace synth::ui {
 namespace {
 using clipprocess::kNormalizeActionId;
 using clipprocess::kNormalizeFallback;
+using clipprocess::kNormalizeToActionId;
 using clipprocess::kPitchDownActionId;
 using clipprocess::kPitchDownFallback;
 using clipprocess::kPitchUpActionId;
@@ -60,6 +62,32 @@ bool ClipProcess::run(bool reverse, const std::vector<synth::ClipId>& ids) {
     callback(targets);
     return true;
 }
+
+void ClipProcess::openNormalizeTo(juce::Rectangle<int> screenArea, juce::Component& surface,
+                                  std::function<void()> apply) {
+    if (!showNormalizePanel)
+        return;
+    const double level = normalizeLevel ? normalizeLevel() : synth::kNormalizeTargetDb;
+    showNormalizePanel(level, screenArea, surface, [this, apply = std::move(apply)](double picked) {
+        if (setNormalizeLevel)
+            setNormalizeLevel(picked);
+        apply();
+    });
+}
+
+// Points the panel at the first of the clips that shows, else at the lanes.
+bool ClipProcess::openNormalizeToFor(const std::vector<synth::ClipId>& ids) {
+    const auto targets = processable(ids);
+    if (!onNormalize || !showNormalizePanel || targets.empty())
+        return false;
+    auto area = lane_.getClipRect(targets.front()).getIntersection(lane_.getLocalBounds());
+    if (area.isEmpty())
+        area = lane_.getLocalBounds();
+    openNormalizeTo(lane_.localAreaToGlobal(area), lane_, [this, targets] { run(false, targets); });
+    return true;
+}
+
+bool ClipProcess::openNormalizeToSelected() { return openNormalizeToFor(lane_.selection_.getSelected()); }
 
 bool ClipProcess::reverseSelected() { return run(true, lane_.selection_.getSelected()); }
 bool ClipProcess::normalizeSelected() { return run(false, lane_.selection_.getSelected()); }
@@ -149,8 +177,16 @@ void ClipProcess::addMenuItems(juce::PopupMenu& menu, synth::ClipId clicked) {
     };
     if (onReverse)
         add("Reverse", kReverseActionId, kReverseFallback, true);
-    if (onNormalize)
+    if (onNormalize) {
         add("Normalize", kNormalizeActionId, kNormalizeFallback, false);
+        juce::PopupMenu::Item to("Normalize to...");
+        to.setEnabled(canRun);
+        if (lane_.shortcuts_ != nullptr && lane_.shortcuts_->getBinding(kNormalizeToActionId).isValid())
+            to.shortcutKeyDescription =
+                lane_.shortcuts_->getBinding(kNormalizeToActionId).getTextDescriptionWithIcons();
+        to.action = [this, ids] { openNormalizeToFor(ids); };
+        menu.addItem(to);
+    }
     addPitchMenuItems(menu, ids);
 }
 
@@ -160,6 +196,8 @@ bool ClipProcess::handleKey(const juce::KeyPress& key) {
         return reverseSelected();
     if (lane_.matchesClipAction(key, kNormalizeActionId, kNormalizeFallback))
         return normalizeSelected();
+    if (lane_.matchesClipAction(key, kNormalizeToActionId, {}))
+        return openNormalizeToSelected();
     if (lane_.matchesClipAction(key, kPitchUpActionId, kPitchUpFallback))
         return nudgePitchSelected(kPitchKeyStepSemitones);
     if (lane_.matchesClipAction(key, kPitchDownActionId, kPitchDownFallback))
