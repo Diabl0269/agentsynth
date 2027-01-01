@@ -154,3 +154,17 @@ TEST(TempoLaneHeightTest, AShortPanelCapsTheLaneButKeepsItsHeight) {
     panel.setSize(1200, 600);
     EXPECT_EQ(lane.drawnHeight(), TempoLane::kMaxHeight);
 }
+
+TEST(TempoLaneHeightTest, APressThatNeverMovesKeepsTheHeightOfALaneLaidOutShorter) {
+    synth::ui::TimelineViewState view;
+    TempoLane lane(view);
+    lane.setSize(700, TempoLane::kDefaultHeight);
+    lane.setOpen(true, false);
+    dragEdge(lane, 900);
+    lane.setAvailableHeight(100);
+    const auto at = juce::Point<float>(10.0f, 2.0f);
+    lane.heightHandle().mouseDown(mouse(lane.heightHandle(), at, at, false));
+    lane.heightHandle().mouseUp(mouse(lane.heightHandle(), at, at, false));
+    EXPECT_EQ(lane.getLaneHeight(), TempoLane::kMaxHeight);
+    EXPECT_EQ(lane.drawnHeight(), 100);
+}

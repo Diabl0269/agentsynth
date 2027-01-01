@@ -95,9 +95,8 @@ TempoLane::TempoLane(TimelineViewState& panelView)
     handle_.setComponentID("timelineTempoLaneHeightHandle");
     handle_.setTitle("Resize tempo lane");
     handle_.onDragStarted = [this] {
-        heightMotion_.stop(updater_);
+        applyHeight(height_, false); // lands an ease; a press alone keeps the height, even one laid out shorter
         dragStartHeight_ = laidHeight();
-        applyHeight(dragStartHeight_, false);
     };
     handle_.onDragged = [this](int delta) { applyHeight(dragStartHeight_ + delta, false); };
     handle_.onDragEnded = [this] { keepHeight(); };
