@@ -790,3 +790,21 @@ TEST(AutomationLanesShapeTest, TheLitPenGlyphContrastsWithTheFillInEveryTheme) {
     GTEST_SKIP() << "needs the icon assets";
 #endif
 }
+
+// Guard for the tool-mode buttons (the timeline's strip serves the lanes and the piano roll too): the lit button is the
+// active tool however it was switched.
+TEST(AutomationLanesShapeTest, TheLitToolButtonIsTheActiveToolAfterEveryWayOfSwitching) {
+    ShapeLane s;
+    const auto expectLit = [&](EditTool active, const char* how) {
+        for (const auto tool : synth::ui::kAllEditTools)
+            EXPECT_EQ(s.panel.getToolStrip().getButton(tool).getToggleState(), tool == active)
+                << how << ", tool " << (int)tool;
+    };
+    for (const auto tool : synth::ui::kAllEditTools) {
+        s.panel.setActiveTool(tool);
+        expectLit(tool, "setActiveTool");
+        s.panel.setActiveTool(EditTool::Select);
+        s.panel.getToolStrip().getButton(tool).onClick();
+        expectLit(tool, "button click");
+    }
+}

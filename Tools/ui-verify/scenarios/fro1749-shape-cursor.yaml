@@ -27,25 +27,23 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
   - expect: {id: "Shape curve > curveEditorCursor", cursor: arrow, drawPen: "", within_ms: 3000}
-  - click: {id: Draw}
+  - click: {id: shapeToolButton}
   - wait: {settleMs: 400}
   - click: {id: Sine shape}
   - wait: {settleMs: 400}
   - hover: {id: Shape curve, x: 150, y: 100}                   # the pointer rests on the curve: it is a sine
   - expect: {id: "Shape curve > curveEditorCursor", cursor: "tool:sine", drawPen: Sine}
   - mark: {check: 1, name: shape-window-cursor}
-  - click: {id: Draw}                                           # pressing Draw again leaves draw mode: the arrow
+  - key: {keys: "1", target: Shape curve}                       # 1 is Select: the arrow
   - wait: {settleMs: 400}
   - expect: {id: "Shape curve > curveEditorCursor", cursor: arrow, drawPen: ""}
-  - click: {id: Draw}
+  - click: {id: shapeToolButton}
   - wait: {settleMs: 400}
   - click: {id: Square shape}                                   # another pen: the cursor follows without a mouse move
   - wait: {settleMs: 400}
   - hover: {id: Shape curve, x: 150, y: 100}
   - expect: {id: "Shape curve > curveEditorCursor", cursor: "tool:square", drawPen: Square}
-  - click: {id: Draw}
-  - wait: {settleMs: 400}
-  - click: {id: Draw}
+  - click: {id: shapeToolButton}
   - wait: {settleMs: 400}
   - click: {id: Free shape}                                     # Free keeps the pen icon (kind "tool")
   - wait: {settleMs: 400}

@@ -1,4 +1,4 @@
-// ShapeDrawPenButton.cpp -- the Draw button's icon, its crossfade and the gestures that open the tool list.
+// ShapeDrawPenButton.cpp -- the tool button's icon and word, their crossfade and the gestures that open the tool list.
 #include "ShapeDrawPenButton.h"
 #include "UI/Chrome/ToolbarButton/SideMenuMark.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -12,7 +12,7 @@ ShapeDrawPenButton::ShapeDrawPenButton(const juce::String& name)
     : juce::TextButton(name)
     , vblank_(this)
     , gesture_(std::make_unique<SideMenuGesture>()) {
-    // No corner press and no notch: with the pen off a plain click already opens the list.
+    // No corner press and no notch: a plain click already opens the list.
     gesture_->chipBounds = [] { return juce::Rectangle<int>(); };
     gesture_->onOpen = [this] {
         if (onOpenMenu)
@@ -29,18 +29,18 @@ ShapeDrawPenButton::~ShapeDrawPenButton() { fade_.stop(vblank_); }
 
 bool ShapeDrawPenButton::isHoldGestureDown() const noexcept { return gesture_->isHoldGestureDown(); }
 
+juce::String ShapeDrawPenButton::toolName(std::optional<DrawShape> tool) {
+    return tool.has_value() ? drawShapeName(*tool) : "Select";
+}
+
 // The same crossfade and durations as the timeline's pen button, so a tool key never swaps the icon in one frame.
-void ShapeDrawPenButton::setPen(std::optional<DrawShape> pen, DrawShape lastShape) {
-    const auto shape = pen.value_or(lastShape);
-    if (pen_ == pen && shape_ == shape)
+void ShapeDrawPenButton::setTool(std::optional<DrawShape> tool) {
+    if (tool_ == tool)
         return;
-    if (crossfade_ >= 0.5f) {
-        previousShape_ = shape_;
-        previousLit_ = pen_.has_value();
-    }
-    pen_ = pen;
-    shape_ = shape;
-    setToggleState(pen.has_value(), juce::dontSendNotification);
+    if (crossfade_ >= 0.5f)
+        previousTool_ = tool_;
+    tool_ = tool;
+    setButtonText(toolName(tool_));
     if (!isShowing() || animationsOff()) {
         fade_.stop(vblank_);
         crossfade_ = 1.0f;
@@ -60,10 +60,18 @@ void ShapeDrawPenButton::setPen(std::optional<DrawShape> pen, DrawShape lastShap
         });
 }
 
-ShapeDrawPenButton::ContentLayout ShapeDrawPenButton::contentLayout() {
+float ShapeDrawPenButton::widestContentWidth() {
+    const auto font = getLookAndFeel().getTextButtonFont(*this, getHeight() > 0 ? getHeight() : 28);
+    float widest = juce::GlyphArrangement::getStringWidth(font, toolName(std::nullopt));
+    for (const auto shape : kWindowDrawShapes)
+        widest = juce::jmax(widest, juce::GlyphArrangement::getStringWidth(font, toolName(shape)));
+    return (float)kIconSize + kIconGap + widest;
+}
+
+ShapeDrawPenButton::ContentLayout ShapeDrawPenButton::contentLayoutFor(const juce::String& word) {
     const float height = (float)getHeight();
     const auto font = getLookAndFeel().getTextButtonFont(*this, getHeight());
-    const float wanted = juce::GlyphArrangement::getStringWidth(font, getButtonText());
+    const float wanted = juce::GlyphArrangement::getStringWidth(font, word);
     const float room = juce::jmax(0.0f, (float)getWidth() - 2.0f * kMinSidePad - kIconSize - kIconGap);
     const float textWidth = juce::jmin(wanted, room);
     const float group = (float)kIconSize + kIconGap + textWidth;
@@ -72,41 +80,33 @@ ShapeDrawPenButton::ContentLayout ShapeDrawPenButton::contentLayout() {
             juce::Rectangle<float>(left + kIconSize + kIconGap, 0.0f, textWidth, height)};
 }
 
-// A changed shape crossfades between the two icons; a pen only going on or off eases the one icon's ink.
-void ShapeDrawPenButton::paintPenIcon(juce::Graphics& g, juce::Rectangle<float> area) const {
-    const auto& colors = synth::theme::themeOf(*this).colors;
-    const auto ink = [this, &colors](bool lit) {
-        return lit ? findColour(textColourOnId) : colors.textPrimary.withMultipliedAlpha(0.55f);
-    };
-    const bool lit = pen_.has_value();
-    if (crossfade_ >= 1.0f) {
-        paintDrawShapeIcon(g, shape_, area, ink(lit));
-    } else if (previousShape_ == shape_) {
-        paintDrawShapeIcon(g, shape_, area, ink(previousLit_).interpolatedWith(ink(lit), crossfade_));
-    } else {
-        paintDrawShapeIcon(g, previousShape_, area, ink(previousLit_), 1.0f - crossfade_);
-        paintDrawShapeIcon(g, shape_, area, ink(lit), crossfade_);
+// One tool's icon and word, in the look-and-feel's own button ink (its hover ease and dimming).
+void ShapeDrawPenButton::paintTool(juce::Graphics& g, std::optional<DrawShape> tool, float alpha) {
+    const auto word = toolName(tool);
+    const auto layout = contentLayoutFor(word);
+    const auto ink = synth::theme::AppLookAndFeel::textButtonInk(*this).withMultipliedAlpha(alpha);
+    g.setFont(getLookAndFeel().getTextButtonFont(*this, getHeight()));
+    g.setColour(ink);
+    g.drawFittedText(word, layout.text.getSmallestIntegerContainer(), juce::Justification::centred, 1);
+    if (tool.has_value()) {
+        paintDrawShapeIcon(g, *tool, layout.icon, ink);
+        return;
     }
+    // The arrow the flyout's Select row and the timeline's Select button draw, already tinted for the theme.
+    if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
+        if (auto icon = lf->getIcon(synth::theme::Icon::ToolSelect))
+            icon->drawWithin(g, layout.icon, juce::RectanglePlacement::centred, ink.getFloatAlpha());
 }
 
-// The word goes through the look-and-feel's own button text (its colours, hover ease and dimming), shifted right so
-// that the icon and the word together sit centred.
 void ShapeDrawPenButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
-    auto& laf = getLookAndFeel();
-    laf.drawButtonBackground(g, *this, findColour(getToggleState() ? buttonOnColourId : buttonColourId), highlighted,
-                             down);
-    const auto layout = contentLayout();
-    {
-        juce::Graphics::ScopedSaveState state(g);
-        g.addTransform(juce::AffineTransform::translation(layout.text.getCentreX() - (float)getWidth() * 0.5f, 0.0f));
-        laf.drawButtonText(g, *this, highlighted, down);
-    }
-    paintPenIcon(g, layout.icon);
+    getLookAndFeel().drawButtonBackground(g, *this, findColour(buttonColourId), highlighted, down);
+    if (crossfade_ < 1.0f)
+        paintTool(g, previousTool_, 1.0f - crossfade_);
+    paintTool(g, tool_, crossfade_ < 1.0f ? crossfade_ : 1.0f);
 }
 
-// With no pen on a click opens the list anyway, so the gesture only takes the press while one is on.
 void ShapeDrawPenButton::mouseDown(const juce::MouseEvent& e) {
-    if (!pen_.has_value() || !gesture_->mouseDown(e))
+    if (!gesture_->mouseDown(e))
         juce::TextButton::mouseDown(e);
 }
 

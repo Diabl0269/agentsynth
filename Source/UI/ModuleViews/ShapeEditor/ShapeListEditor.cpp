@@ -115,6 +115,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     };
 
     styleButton(addButton_, "A new shape in a free spot on the map");
+    drawButton_.setComponentID("shapeToolButton");
     styleButton(drawButton_, {}); // updatePenButton gives it the tooltip of the pen state
     styleButton(doneButton_, actiontext::kDoneCloseWindowTip);
     int order = 3;
@@ -136,12 +137,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     deleteButton_.onClick = [this] { controller_.deleteShape(selected_); };
     renameButton_.onClick = [this] { map_.beginRename(selected_); };
     pickShapeButton_.onClick = [this] { openPickShapeMenu(); };
-    drawButton_.onClick = [this] {
-        if (pen_.has_value())
-            setPen(std::nullopt); // pressing it again leaves draw mode
-        else
-            openDrawFlyout();
-    };
+    drawButton_.onClick = [this] { openDrawFlyout(); };
     drawButton_.onOpenMenu = [this] { openDrawFlyout(); };
     drawButton_.onHoldReleased = [this](juce::Point<int> screenPoint) {
         if (auto* flyout = dynamic_cast<DrawShapeFlyout*>(drawFlyout_.getComponent()))
@@ -490,8 +486,9 @@ void ShapeListEditor::resized() {
     curve_.setBounds(area);
 
     // Delete is the destructive action: alone at the right end of the row, apart from the others. The other buttons are
-    // as wide as their words (and the Draw button's icon) plus an equal padding, the most padding that lets the row
-    // fit; with Ring helpers the row holds one more button, so the padding and the gaps are smaller.
+    // as wide as their words (the tool button as its longest tool name and icon) plus an equal padding, the most
+    // padding that lets the row fit; with Ring helpers the row holds one more button, so the padding and the gaps are
+    // smaller.
     const bool ring = pitchRows_ != nullptr;
     deleteButton_.setBounds(buttons.removeFromRight(ring ? 56 : 64));
     juce::TextButton* order[] = {&addButton_,  &duplicateButton_, &renameButton_,   &pickShapeButton_,
@@ -505,7 +502,7 @@ void ShapeListEditor::resized() {
         const auto font = button->getLookAndFeel().getTextButtonFont(*button, kButtonHeight);
         float width = juce::GlyphArrangement::getStringWidth(font, button->getButtonText());
         if (button == &drawButton_)
-            width += (float)ShapeDrawPenButton::kIconSize + ShapeDrawPenButton::kIconGap;
+            width = drawButton_.widestContentWidth(); // one width for every tool, so the row never moves
         shown.push_back(button);
         content.push_back(width);
     }

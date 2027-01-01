@@ -343,7 +343,7 @@ TEST(ShapeEditor, TabVisitsTheMapChipsGridGuidesResponseSpectrumCurveButtonsAndD
                                             "Duplicate",
                                             "Rename",
                                             "Pick shape",
-                                            "Draw",
+                                            "Select tool",
                                             "Ring helpers",
                                             "Save shape",
                                             "Delete",

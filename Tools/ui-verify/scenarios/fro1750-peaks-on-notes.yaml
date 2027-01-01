@@ -32,7 +32,7 @@ steps:
   - wait: {settleMs: 400}
   - click: {id: "C Major, C D E F G A B"}
   - wait: {settleMs: 600}
-  - click: {id: Draw}
+  - click: {id: shapeToolButton}
   - wait: {settleMs: 400}
   - click: {id: Sine shape}
   - wait: {settleMs: 400}
@@ -49,9 +49,7 @@ steps:
   - wait: {settleMs: 500}
   - click: {id: Harmonics}
   - wait: {settleMs: 400}
-  - click: {id: Draw}                                          # the pen is on: this press leaves draw mode
-  - wait: {settleMs: 400}
-  - click: {id: Draw}                                          # ... and this one opens the shape flyout
+  - click: {id: shapeToolButton}                                          # opens the tool list
   - wait: {settleMs: 400}
   - click: {id: Triangle shape}
   - wait: {settleMs: 400}
