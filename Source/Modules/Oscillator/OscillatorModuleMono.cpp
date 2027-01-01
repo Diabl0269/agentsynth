@@ -31,14 +31,14 @@ OscillatorModule::GlobalParamCV OscillatorModule::readGlobalParamCV(const juce::
 
     GlobalParamCV result;
     result.unisonCount = juce::jlimit(
-        1, 8, (int)std::round(modulateNormalised(*unisonParam, (float)unisonParam->get(), first(kUnisonCVChannel))));
+        1, 8, (int)std::round(modulateNormalised(*unisonParam, (float)knob(*unisonParam), first(kUnisonCVChannel))));
     result.detuneCents =
-        juce::jlimit(0.0f, 100.0f, detuneParam->get() + first(kDetuneCVChannel) * synth::modlaw::kCentsPerCv);
+        juce::jlimit(0.0f, 100.0f, knob(*detuneParam) + first(kDetuneCVChannel) * synth::modlaw::kCentsPerCv);
     result.pulseWidthPercent =
-        modulateNormalised(*pulseWidthParam, pulseWidthParam->get(), first(kPulseWidthCVChannel));
-    result.glideSeconds = 0.001f * modulateNormalised(*glideParam, glideParam->get(), first(kGlideCVChannel));
-    result.blend = modulateNormalised(*blendParam, blendParam->get(), first(kBlendCVChannel));
-    result.width = modulateNormalised(*widthParam, widthParam->get(), first(kWidthCVChannel));
+        modulateNormalised(*pulseWidthParam, knob(*pulseWidthParam), first(kPulseWidthCVChannel));
+    result.glideSeconds = 0.001f * modulateNormalised(*glideParam, knob(*glideParam), first(kGlideCVChannel));
+    result.blend = modulateNormalised(*blendParam, knob(*blendParam), first(kBlendCVChannel));
+    result.width = modulateNormalised(*widthParam, knob(*widthParam), first(kWidthCVChannel));
     result.fixedRateCv = first(kFixedRateCVChannel);
     return result;
 }

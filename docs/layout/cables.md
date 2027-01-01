@@ -196,6 +196,10 @@ button as at rest, and it sits in the same place in both.
 The dot differs from a tab's in one way: a **drag sets the depth**, as on a knob's own dot, and Cmd+drag picks the cable
 up. With several ring cables the drag sets the newest one, and a click lists them all.
 
+A folded macro's button and panel take the same cables. While the macro is open they end on the left edge of its
+border, on the header line; under a folded outer macro they end on that card's edge. A source inside the folded macro has
+no wire: its dot alone shows on the button or the knob (`SnapshotsCard::undrawnCables`).
+
 A cable let go on the button, or on the open panel beside its knobs, opens a list of Snap X, Snap Y and, with 3D on,
 Snap Z. Below two snapshots the drop is [refused with the reason](#a-refused-drop-says-why). The open panel covers what
 lies under it: `SnapshotPanels::covers` keeps drops, hover targets, end dots and names off the cards behind it.
@@ -558,15 +562,20 @@ Code: `GraphEditorCableDropMenu.cpp` (the rows, `cableDropSuggestions`, and when
 `PortConnector::addModuleAndConnect` (the pick, shared with the port panel's "New <module>" rows). A new row is one
 entry in the table; `EveryCableDropRowNamesARealJackOfItsModule` fails on a module or jack name that does not exist.
 
-## Custom filter pitch cable
+## Per-note Pitch cable
 
-A cable drop can also cable a Filter's Pitch input. `PortConnector::connectJacks` notes which Custom Filters are in By hand
-or By pitch with no Pitch cable and no pitch source upstream before the drop; if the new cable gives one of them a
-source, `connectFilterPitch` cables the Pitch input through `GraphEditor::connectPorts`, inside the same
-`ScopedUndoGroup`, so one undo takes both back. It runs only on that before/after change, never when a project loads
-(load does not go through `connectJacks`) and never for a source that was already there, so a Pitch cable the user
-deleted is not brought back. The Filter card's per-note hook (`filterPitchHooks`) calls the same `connectFilterPitch`.
-[Custom filter](../modules/custom-filter.md).
+A module whose notes each have a place of their own (a Custom Filter's [shapes](../modules/custom-filter.md#per-note-cursors),
+any module's [snapshots](../modules/snapshots.md#notes-that-move-the-ring)) needs each voice's pitch. Picking the mode
+cables the module's Pitch input itself, in the mode's own undo step (`PortConnector::connectNotePitch`, reached by the
+card through `notePitchHooks`). The source is `voicePitchSource`: what plays the chain that feeds the module, else what
+its Gate cables come from (an ADSR, a VCA), else, for a Noise, which has nothing upstream, the same from the modules it
+feeds.
+
+A cable drop can do it too. `PortConnector::connectJacks` notes which modules wait for a Pitch cable and have no source
+before the drop; if the new cable gives one of them a source, its Pitch input is cabled through `GraphEditor::connectPorts`
+inside the same `ScopedUndoGroup`, so one undo takes both back. It runs only on that before/after change, never when a
+project loads (load does not go through `connectJacks`) and never for a source that was already there, so a Pitch cable the
+user deleted is not brought back. Code: `PortConnectorNotePitch.cpp`.
 
 ## Right-click menu
 

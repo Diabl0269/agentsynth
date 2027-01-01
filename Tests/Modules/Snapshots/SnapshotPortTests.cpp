@@ -28,10 +28,10 @@ const std::map<ModuleType, Row>& standings() {
         {ModuleType::Chorus, {in, ""}},
         {ModuleType::Phaser, {in, ""}},
         {ModuleType::Flanger, {in, ""}},
-        {ModuleType::Oscillator, {later, sound}},
-        {ModuleType::Filter, {later, sound}},
-        {ModuleType::VCA, {later, sound}},
-        {ModuleType::ADSR, {later, sound}},
+        {ModuleType::Oscillator, {in, ""}},
+        {ModuleType::Filter, {in, ""}},
+        {ModuleType::VCA, {in, ""}},
+        {ModuleType::ADSR, {in, ""}},
         {ModuleType::LFO, {later, "has a map of its own"}},
         {ModuleType::Reverb, {later, sound}},
         {ModuleType::Compressor, {later, sound}},
@@ -45,14 +45,15 @@ const std::map<ModuleType, Row>& standings() {
         {ModuleType::Math, {later, sound}},
         {ModuleType::Sampler, {later, sound}},
         {ModuleType::DrumKit, {later, sound}},
-        {ModuleType::Wavetable, {later, sound}},
+        {ModuleType::Wavetable, {in, ""}},
         {ModuleType::SampleHold, {later, sound}},
         {ModuleType::EnvelopeFollower, {later, sound}},
         {ModuleType::Comparator, {later, sound}},
         {ModuleType::Pluck, {later, sound}},
         {ModuleType::Mallet, {later, sound}},
         {ModuleType::MultibandCompressor, {later, sound}},
-        {ModuleType::HostedPlugin, {later, "its parameters belong to the plugin"}},
+        {ModuleType::HostedPlugin, {in, ""}},
+        {ModuleType::MacroSnapshots, {in, ""}},
         {ModuleType::Attenuverter, {never, "one cable's amount, not a module on the canvas"}},
         {ModuleType::MacroControl, {never, "a bank of knobs that drives other modules"}},
         {ModuleType::MacroInlet, {never, "a macro's jack"}},
@@ -76,9 +77,18 @@ const std::map<ModuleType, Row>& standings() {
     return rows;
 }
 
-const std::map<juce::String, std::array<int, 3>> kPinnedChannels{{"Noise", {10, 11, 12}}, {"Distortion", {6, 7, 8}},
-                                                                 {"Delay", {7, 8, 9}},    {"Chorus", {9, 10, 11}},
-                                                                 {"Phaser", {9, 10, 11}}, {"Flanger", {9, 10, 11}}};
+const std::map<juce::String, std::array<int, 3>> kPinnedChannels{
+    {"Noise", {10, 11, 12}},      {"Distortion", {6, 7, 8}},       {"Delay", {7, 8, 9}},
+    {"Chorus", {9, 10, 11}},      {"Phaser", {9, 10, 11}},         {"Flanger", {9, 10, 11}},
+    {"Filter", {39, 40, 41}},     {"Oscillator", {31, 32, 33}},    {"Wavetable", {33, 34, 35}},
+    {"VCA", {25, 26, 27}},        {"ADSR", {16, 17, 18}},          {"Amp Env", {16, 17, 18}},
+    {"Filter Env", {16, 17, 18}}, {"Hosted Plugin", {64, 65, 66}}, {"Macro Snapshots", {0, 1, 2}}};
+
+// The first of the eight Pitch channels a module has only for its snapshots.
+const std::map<juce::String, int> kPinnedPitch{
+    {"Noise", 13}, {"VCA", 28}, {"ADSR", 19}, {"Amp Env", 19}, {"Filter Env", 19}};
+
+int addedPitchOf(const juce::String& type) { return kPinnedPitch.contains(type) ? kPinnedPitch.at(type) : -1; }
 
 // Position is identity for a host, a MIDI map and any positional lookup: the Snap parameters come last.
 const std::map<juce::String, juce::StringArray> kPinnedParams{
@@ -91,7 +101,26 @@ const std::map<juce::String, juce::StringArray> kPinnedParams{
      {"bypassed", "dualIO", "rate", "depth", "centreDelay", "feedback", "mix", "outputLevel", "muted", "pan"}},
     {"Phaser", {"bypassed", "dualIO", "rate", "depth", "centreFreq", "feedback", "mix", "outputLevel", "muted", "pan"}},
     {"Flanger",
-     {"bypassed", "dualIO", "rate", "depth", "centreDelay", "feedback", "mix", "outputLevel", "muted", "pan"}}};
+     {"bypassed", "dualIO", "rate", "depth", "centreDelay", "feedback", "mix", "outputLevel", "muted", "pan"}},
+    {"Oscillator", {"bypassed", "dualIO",      "waveform", "octave",        "coarse",     "fine",       "level",
+                    "poly",     "unison",      "detune",   "pan",           "pulseWidth", "glide",      "muted",
+                    "phase",    "randomPhase", "blend",    "width",         "glideMode",  "glideCurve", "legato",
+                    "rateMode", "fixedRate",   "songKey",  "followSongKey", "scaleRoot",  "scale",      "scaleNotes"}},
+    {"Wavetable", {"bypassed",    "dualIO",  "table",         "position",   "octave",        "coarse",     "fine",
+                   "level",       "poly",    "unison",        "detune",     "warp",          "warpAmount", "phase",
+                   "randomPhase", "spread",  "width",         "blend",      "stack",         "subLevel",   "subOctave",
+                   "subShape",    "pan",     "syncMode",      "importMode", "interpolation", "muted",      "fmAmount",
+                   "fmRatio",     "songKey", "followSongKey", "scaleRoot",  "scale",         "scaleNotes"}},
+    {"Filter",
+     {"bypassed", "dualIO", "cutoff",  "resonance",     "drive",       "filterType", "poly",   "keyTrack", "morphX",
+      "morphY",   "shift",  "depth",   "resonanceMode", "outputLevel", "muted",      "mix",    "pan",      "morphZ",
+      "morph3d",  "morph4", "morph4d", "morph5",        "morph5d",     "morph6",     "morph6d"}},
+    {"VCA", {"bypassed", "dualIO", "gain", "poly", "muted"}},
+    {"ADSR",
+     {"bypassed", "attack", "decay", "sustain", "release", "hold", "attackCurve", "decayCurve", "releaseCurve",
+      "tempoSync", "attackDiv", "holdDiv", "decayDiv", "releaseDiv", "gateThreshold", "poly", "velocity", "muted",
+      "legato"}},
+    {"Hosted Plugin", {"bypassed", "dualIO", "muted"}}};
 
 std::unique_ptr<ModuleBase> makeModule(const juce::String& type) {
     auto processor = synth::AIStateMapper::createModule(type);
@@ -140,7 +169,10 @@ TEST(SnapshotPortTest, SnapChannelsArePinnedAboveEveryOther) {
     for (const auto& [type, channels] : kPinnedChannels) {
         SCOPED_TRACE(type);
         const auto module = makeModule(type);
-        EXPECT_EQ(module->getTotalNumInputChannels(), channels[2] + 1);
+        const int pitch = addedPitchOf(type);
+        EXPECT_EQ(module->getTotalNumInputChannels(), pitch >= 0 ? pitch + 8 : channels[2] + 1);
+        EXPECT_TRUE(pitch < 0 || pitch > channels[2]);
+        EXPECT_EQ(module->getSnapshots()->addedPitchChannel(), pitch);
         EXPECT_GE(channels[0], module->getTotalNumOutputChannels()) << "an output would write over the CV";
         for (int a = 0; a < 3; ++a)
             EXPECT_EQ(module->getSnapshots()->channelFor(a), channels[(size_t)a]);
@@ -162,11 +194,23 @@ TEST(SnapshotPortTest, SnapJacksShowOnlyWhileSnapshotsAreStored) {
             EXPECT_FALSE(module->mapInputChannel(ch).isPolyGroupHead &&
                          module->mapInputChannel(ch).visibleJackIndex < jacks);
         }
+        for (int v = 0; addedPitchOf(type) >= 0 && v < 8; ++v)
+            EXPECT_TRUE(module->isReservedInputChannel(addedPitchOf(type) + v));
         for (const char* id : {"snapX", "snapY", "snapZ", "snap3D"})
             EXPECT_FALSE(module->isParameterExposed(id)) << id;
 
         addOneSnapshot(*module);
-        ASSERT_EQ(module->getVisibleInputPortCount(), jacks + 3);
+        const int pitch = addedPitchOf(type);
+        ASSERT_EQ(module->getVisibleInputPortCount(), jacks + 3 + (pitch >= 0 ? 1 : 0));
+        for (int v = 0; pitch >= 0 && v < 8; ++v) {
+            const auto port = module->mapInputChannel(pitch + v);
+            EXPECT_FALSE(module->isReservedInputChannel(pitch + v));
+            EXPECT_EQ(port.visibleJackIndex, jacks + 3);
+            EXPECT_EQ(port.role, PortRole::Pitch);
+            EXPECT_EQ(port.isPolyGroupHead, v == 0);
+            EXPECT_EQ(port.polyVoiceSpan, v == 0 ? 8 : 1);
+            EXPECT_EQ(module->getInputPortLabel(jacks + 3), "Pitch");
+        }
         for (int j = 0; j < jacks; ++j)
             EXPECT_EQ(module->getInputPortLabel(j), labels[j]) << "an existing jack moved";
         const auto now = module->getModulationTargets();
@@ -202,7 +246,7 @@ TEST(SnapshotPortTest, AModuleWithoutSnapshotsSavesNothingNew) {
         const auto* params = json.getProperty("params", {}).getDynamicObject();
         ASSERT_NE(params, nullptr);
         for (const auto& id : ids)
-            if (id != "bypassed" && id != "muted" && id != "dualIO") // each has rules of its own
+            if (id != "bypassed" && id != "muted" && id != "dualIO" && id != "scaleNotes") // each has rules of its own
                 EXPECT_TRUE(params->hasProperty(id)) << id;
         juce::MemoryBlock state;
         node->getProcessor()->getStateInformation(state);
@@ -218,7 +262,8 @@ TEST(SnapshotPortTest, AModuleWithoutSnapshotsSavesNothingNew) {
 }
 
 TEST(SnapshotPortTest, WhatNeverBlendsIsNotStored) {
-    const juce::StringArray never{"bypassed", "muted", "level", "outputLevel", "poly", "dualIO", "oversampling"};
+    const juce::StringArray never{"bypassed", "muted",  "level",        "outputLevel",
+                                  "poly",     "dualIO", "oversampling", "importMode"};
     for (const auto& [type, ids] : kPinnedParams) {
         SCOPED_TRACE(type);
         const auto module = makeModule(type);

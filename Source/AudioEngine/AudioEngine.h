@@ -37,18 +37,19 @@ std::shared_ptr<Transports> makeTransports();
 } // namespace synth::audio
 
 namespace synth {
-class AuditionMonitor;   // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
-class CableProbe;        // Forward declaration (Source/AudioEngine/CableProbe.h)
-struct CableTap;         // Forward declaration (Source/AudioEngine/CableProbe.h)
-class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
-class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
-class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
-class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus.h)
-class MidiClockOut;      // Forward declaration (Source/AudioEngine/MidiClockOut.h)
-class MasterLoudness;    // Forward declaration (Source/Mixer/MasterLoudness.h)
-class MidiInputChoices;  // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
-struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
-class PluginScanService; // Forward declaration (Source/Plugin/Hosting/PluginScanService.h)
+class AuditionMonitor;     // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
+class CableProbe;          // Forward declaration (Source/AudioEngine/CableProbe.h)
+struct CableTap;           // Forward declaration (Source/AudioEngine/CableProbe.h)
+class TrackWorkerRender;   // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
+class MidiRecorder;        // Forward declaration (Source/Timeline/MidiRecorder.h)
+class TimelineDoc;         // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
+class DirectOutBus;        // Forward declaration (Source/AudioEngine/DirectOutBus.h)
+class MidiClockOut;        // Forward declaration (Source/AudioEngine/MidiClockOut.h)
+class MasterLoudness;      // Forward declaration (Source/Mixer/MasterLoudness.h)
+class MidiInputChoices;    // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
+struct OutputPair;         // Forward declaration (Source/Mixer/OutputPair.h)
+struct MacroSnapshotLatch; // Forward declaration (Source/AudioEngine/MacroSnapshotLatch.h)
+class PluginScanService;   // Forward declaration (Source/Plugin/Hosting/PluginScanService.h)
 
 namespace midi {
 class RemoteMessageSink; // Forward declaration (Source/MidiRemote/RemoteEngine/RemoteMessageSink.h)
@@ -224,6 +225,8 @@ public:
     // is the one call a UI should make. See the .cpp definitions for the recount/mask-publish
     // ordering argument.
     void refreshSoloGate();
+    /** Ties the macros' snapshot maps to their members; also runs on the graph's change broadcast. */
+    void refreshMacroSnapshots();
     bool setChannelStripSoloed(juce::AudioProcessorGraph::NodeID node, bool soloed);
     int getSoloedStripCount() const noexcept { return soloedStripCount_.load(std::memory_order_relaxed); }
 
@@ -680,6 +683,8 @@ private:
     // safe (a juce::AudioProcessorGraph::Node references nothing back), and shutdown() reclaims the
     // exchange explicitly anyway, so it never happens in practice.
     synth::EpochExchange<synth::AutomationBindingTable> automationBindings_;
+    synth::EpochExchange<synth::MacroSnapshotLatch> macroSnapshots_;
+    bool hasMacroSnapshots_ = false; // message thread: the last published latch had maps
     // Declared before the graph for the same reverse-destruction-order reason as the
     // transport and the exchanges: nodes read it through the playhead while they render, so the
     // graph's nodes must be gone before it is. Its own destructor stops the prefetch thread and
@@ -953,8 +958,7 @@ private:
     int countDeviceInputs(const juce::String& deviceName);
     juce::String applyInputEnabledSetup();
     void replaceFallbackBluetoothInput();
-    // AUDIO THREAD, once per callback, BEFORE the graph runs. Copies the caller's input channels
-    // into deviceInputSnapshot_ and records how many landed there.
+    // AUDIO THREAD, once per callback, BEFORE the graph runs: fills deviceInputSnapshot_ and its channel count.
     void captureDeviceInput(const float* const* inputChannelData, int numInputChannels, int numSamples) noexcept;
     // AUDIO THREAD, once per render pass. Points the transport at this pass's slice of the capture.
     void publishDeviceInputForPass(int sampleOffset, int numSamples) noexcept;
@@ -964,15 +968,12 @@ private:
     const std::unique_ptr<synth::MasterLoudness> masterLoudness_; // fed right beside them; never null
     void measureMasterLoudness(const juce::AudioBuffer<float>& buffer, bool rolling) noexcept;
 
-    // The feedback guard itself. Called from renderPass, post-graph and pre-master-mute
-    // (beside the metronome), ungated like the monitoring flag — an input-path safety feature, not a
-    // timeline one. `monitoringEnabledThisPass` is the SAME value renderPass just published to the
-    // transport, so the guard and the module it's gating agree within one render pass.
+    // Called from renderPass, post-graph and pre-master-mute, ungated: an input-path safety feature.
+    // `monitoringEnabledThisPass` is the value renderPass just published, so guard and module agree in one pass.
     void runFeedbackGuard(juce::AudioBuffer<float>& buffer, bool monitoringEnabledThisPass) noexcept;
 
-    // Preallocated slicing scratch. `sliceChannelPointers_` backs the juce::AudioBuffer view
-    // constructed per slice (the channel-pointer ctor takes no ownership and allocates nothing);
-    // `sliceMidi_` is refilled per slice with ensureSize()'d storage that clear() keeps.
+    // Preallocated slicing scratch: the channel pointers back each slice's AudioBuffer view, and clear() keeps
+    // the MIDI buffer's ensureSize()'d storage.
     std::vector<float*> sliceChannelPointers_;
     juce::MidiBuffer sliceMidi_;
     // Scratch for processHostBlock's remote pass; see AudioEngineHostMode.cpp. Never reallocates.

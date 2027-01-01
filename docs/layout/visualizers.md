@@ -846,3 +846,26 @@ dot, the cursor, the X slider, the Y slider. With the module's 3D switch on, a t
 edge: see [3D](../modules/custom-filter.md#3d) (`MorphMapDepth.cpp`). Directions 4 to 6 add a bar each to its right
 (`MorphMapDirections.cpp`, `setDirections`), every bar 20 px apart, and a caption above the plot names what they set; the
 bars are the last Tab stops, in order: see [Morph 4, 5 and 6](../modules/custom-filter.md#morph-4-5-and-6).
+
+### Notes on the map
+
+`MorphMapNotes`, one per map. It draws a `MorphNoteDots::Dots` (eight voices, read without a lock from the module) as a
+small dot with the note's name ("C3") for each sounding voice, so the Filter's map, its window and the
+[snapshots](../modules/snapshots.md#on-the-card) map show notes the same way.
+
+- **Place.** A note in the open is drawn where its voice is. One that would cover a dot, the cursor, a name or another
+  note stands beside it instead, in a small grid (below, above, right or left, whichever covers least), and its offset
+  eases as it moves in or out of the crowd. A note on a snapshot has that dot's colour; one that follows the cursor is
+  hollow.
+- **Not a note.** Sound with no pitch that sits on the cursor (an Oscillator left running before the first key) has no
+  dot; one that Random sent to a snapshot has a dot with no name. Where only the keys can tell, a voice whose key is up
+  is no note either (`ShapeListAdapter::pollHeldNotes`).
+- **Motion.** Grows in and shrinks out with the controls' motion, glides because the voice glides. Reduce Motion fades,
+  Animations Off is instant.
+- **Cost.** Fed by `ShapeMapController` on the display frames the cursor already uses; a frame that moves nothing repaints
+  nothing, and with nothing sounding the frames stop.
+- Painted, not components: a press goes to what is under it. The key strip and the note's own sound carry the same facts
+  for a screen reader.
+
+Tests: `MorphMapNotesTests.cpp`, `SnapshotsNoteDotsTests.cpp`.
+

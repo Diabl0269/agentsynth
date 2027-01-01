@@ -10,6 +10,7 @@
 
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Graph/Snapshots/SnapshotsCard.h"
 
 #include <map>
@@ -131,6 +132,9 @@ void GraphEditor::setHoveredModTarget(std::optional<HoveredModTarget> target) {
             return;
         if (auto* comp = moduleComponentForNode(t->nodeId))
             comp->repaint();
+        else if (auto* snapshots = canvasMemo_->snapshotPanels().cardFor(t->nodeId); // a macro's own ring
+                 snapshots != nullptr)
+            snapshots->repaintPanel();
     };
     repaintTargetCard(hoveredModTarget_);
     hoveredModTarget_ = target;

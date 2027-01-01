@@ -10,6 +10,7 @@
 
 #include "AIStateMapperInternal.h"
 #include "AudioEngine/ConnectionIndex.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include <algorithm>
 #include <set>
 #include <tuple>
@@ -34,10 +35,12 @@ bool scopeHidesNode(const PatchIdScope* scope, juce::AudioProcessorGraph::NodeID
 }
 
 // Without a scope this is the identity map over live uids it has always been, so a plain merge
-// patch resolves exactly as before.
-void seedMergeIdMap(const juce::AudioProcessorGraph& graph, const PatchIdScope* scope, NodeIdMap& idMap) {
+// patch resolves exactly as before. An untrusted patch was never shown the wiring of a macro's
+// snapshots, so an id it picks for a new module may be one of those nodes'.
+void seedMergeIdMap(const juce::AudioProcessorGraph& graph, const PatchIdScope* scope, bool trusted, NodeIdMap& idMap) {
+    const auto unseen = trusted ? std::set<juce::AudioProcessorGraph::NodeID>() : macroSnapshotWiring(graph);
     for (auto* node : graph.getNodes())
-        if (!scopeHidesNode(scope, node->nodeID))
+        if (!scopeHidesNode(scope, node->nodeID) && unseen.count(node->nodeID) == 0)
             idMap[(int)node->nodeID.uid] = node->nodeID;
     if (scope == nullptr)
         return;
@@ -47,16 +50,11 @@ void seedMergeIdMap(const juce::AudioProcessorGraph& graph, const PatchIdScope* 
 }
 
 // A removal goes through the id map, so a plan id removes the node it is bound to. An id the map
-// does not hold falls back to the raw uid exactly as before (a no-op for a node that does not
-// exist), except that a scope-hidden node is never reachable that way.
-std::optional<juce::AudioProcessorGraph::NodeID> removalTarget(const NodeIdMap& idMap, const PatchIdScope* scope,
-                                                               int patchId) {
+// does not hold names no node, or one the patch may not reach.
+std::optional<juce::AudioProcessorGraph::NodeID> removalTarget(const NodeIdMap& idMap, int patchId) {
     if (auto it = idMap.find(patchId); it != idMap.end())
         return it->second;
-    const auto raw = juce::AudioProcessorGraph::NodeID((juce::uint32)patchId);
-    if (scopeHidesNode(scope, raw))
-        return std::nullopt;
-    return raw;
+    return std::nullopt;
 }
 
 // validatePatch has already proven, on the untrusted path, that "destParam" resolves and agrees

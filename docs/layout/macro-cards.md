@@ -232,6 +232,8 @@ from the graph (a folded macro hides its inner cables), never the member list.
   come from `synth::ui::cardHeaderChipBounds(width, slot, centreY)`, the function a module card's header uses, so the
   size, the 24 px pitch and the ground (`paintCardChip`) cannot drift between the cards. Each is a `CardIconToggle`: a
   focus ring, a title, and a tooltip that names its key as bound now ("Edit Layout (E)", "Show the modules inside (U)").
+- **Snapshots is the leftmost chip**, on every folded card, as on a module card: beside the pencil, or beside the fold
+  arrow on a card without a face. It opens the macro's [snapshots panel](../modules/snapshots.md#on-a-macros-card).
 - **The dots never move anything.** Bypass and mute are 8 px dots left of the chips, in two fixed slots kept whether or
   not either is lit. The name ends before them, cut with an ellipsis, and the tooltip then gives it whole.
 - **The arrow rides the fold.** Folding and opening draw the chip at the card's or border's current corner, turning

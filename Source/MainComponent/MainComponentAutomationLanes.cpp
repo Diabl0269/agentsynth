@@ -20,7 +20,8 @@ namespace {
 bool isHiddenHelperModule(const ModuleBase& module) {
     const auto type = module.getModuleType();
     return type == ModuleType::Attenuverter || type == ModuleType::TimelineMidiSource ||
-           type == ModuleType::TimelineAudioSource || synth::isMacroPortNode(&module);
+           type == ModuleType::TimelineAudioSource || type == ModuleType::MacroSnapshots ||
+           synth::isMacroPortNode(&module);
 }
 
 // "send2Level" / "send3Pan": a Channel Strip send slot's parameters. They are offered through the send-slot

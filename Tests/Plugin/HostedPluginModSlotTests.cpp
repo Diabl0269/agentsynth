@@ -97,7 +97,7 @@ TEST(HostedPluginModSlotTest, BindingClaimsASlotThatIsAKnobOnlyModTarget) {
 
     const auto port = f.module->mapInputChannel(kCutoffChannel);
     EXPECT_EQ(port.role, PortRole::ModCV);
-    EXPECT_EQ(port.visibleJackIndex, kCutoffChannel) << "never shares a jack with the audio inputs";
+    EXPECT_EQ(port.visibleJackIndex, kCutoffChannel + 3) << "never shares a jack with the audio inputs";
     EXPECT_EQ(f.module->getVisibleInputPortCount(), 2) << "no gutter jacks appear";
 }
 

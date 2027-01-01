@@ -105,10 +105,15 @@ const std::set<juce::String> kCardlessTypes = {"Attenuverter", "Mod Slot"};
 const std::set<juce::String> kCutKeeps = {"Audio Input", "Midi Input",   "Audio Output",
                                           "Master",      "Attenuverter", "Mod Slot"};
 
+// The hidden node behind a macro's snapshots is never added or deleted by hand: it is there while the macro has some
+// (MacroSnapshotMembersTests.cpp covers how it goes).
+const char* const kNotByHand = "Macro Snapshots";
+
 std::vector<juce::String> factoryTypes() {
     std::vector<juce::String> types;
     for (const auto& entry : synth::detail::moduleFactory())
-        types.push_back(entry.first);
+        if (entry.first != kNotByHand)
+            types.push_back(entry.first);
     std::sort(types.begin(), types.end());
     return types;
 }
@@ -365,7 +370,8 @@ INSTANTIATE_TEST_SUITE_P(EveryTypeEveryPath, ModuleDeletePaths,
 // The sweep must really cover the factory: a count that drifts from the registry means the list above stopped
 // following it.
 TEST(ModuleDeletePathsCoverage, SweepsEveryRegisteredType) {
-    EXPECT_EQ(factoryTypes().size(), synth::detail::moduleFactory().size());
+    EXPECT_EQ(synth::detail::moduleFactory().count(kNotByHand), 1u);
+    EXPECT_EQ(factoryTypes().size(), synth::detail::moduleFactory().size() - 1);
     EXPECT_GE(factoryTypes().size(), 47u);
 }
 

@@ -1,6 +1,7 @@
 // FilterShapesAdapter.cpp -- the Filter's Custom shapes behind the generic shape list interface.
 #include "FilterShapesAdapter.h"
 #include "Modules/Filter/CustomFilterBlend.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "PitchGrid.h"
 #include "UI/ModuleViews/CurveEditor/CurveGrid.h"
@@ -135,19 +136,27 @@ ShapeDrawRange FilterShapesAdapter::getDrawRange() const {
     return {CustomFilterShapes::dbToY(-18.0f), CustomFilterShapes::dbToY(6.0f), 3};
 }
 
-CustomFilterPerNote FilterShapesAdapter::getPerNote() const { return filter_.getCustomPerNote(); }
+MorphPerNote FilterShapesAdapter::getPerNote() const { return filter_.getCustomPerNote(); }
 
 /** The settings are part of the module's extra state, so beginEdit/endEdit record them like a shape edit. */
-void FilterShapesAdapter::setPerNote(const CustomFilterPerNote& perNote) { filter_.setCustomPerNote(perNote); }
+void FilterShapesAdapter::setPerNote(const MorphPerNote& perNote) { filter_.setCustomPerNote(perNote); }
 
 /** Mono and Poly alike: a mono Filter's notes come from its one Pitch input (ch19). */
 PitchInput FilterShapesAdapter::pitchInput() const { return hooks_.state ? hooks_.state() : PitchInput::Connected; }
 
+MorphNoteDots::Dots FilterShapesAdapter::noteDots() const {
+    const auto* dots = filter_.getCustomNoteDots();
+    return dots != nullptr ? onlyHeld(dots->read(), held_) : MorphNoteDots::Dots{};
+}
+
+void FilterShapesAdapter::pollHeldNotes() {
+    const bool plays = hooks_.held && getPerNote().mode != MorphPerNote::Mode::Off;
+    held_ = plays ? hooks_.held() : std::nullopt;
+}
+
 /** The mode write and the cable are one structural undo step, so one undo takes both back. */
-bool FilterShapesAdapter::setPerNoteConnectingPitch(const CustomFilterPerNote& perNote) {
-    const bool wantsPitch =
-        perNote.mode == CustomFilterPerNote::Mode::ByHand || perNote.mode == CustomFilterPerNote::Mode::ByPitch;
-    if (!wantsPitch || undo_ == nullptr || !hooks_.connect || pitchInput() != PitchInput::Missing)
+bool FilterShapesAdapter::setPerNoteConnectingPitch(const MorphPerNote& perNote) {
+    if (!needsPitch(perNote.mode) || undo_ == nullptr || !hooks_.connect || pitchInput() != PitchInput::Missing)
         return ShapeListAdapter::setPerNoteConnectingPitch(perNote);
     undo_->recordStructuralChange(graph_, [this, &perNote] {
         filter_.setCustomPerNote(perNote);

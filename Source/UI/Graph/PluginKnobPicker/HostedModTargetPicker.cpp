@@ -100,7 +100,7 @@ void showHostedModTargetPicker(GraphEditor& editor, ModuleComponent& card, juce:
     openModTargetPicker(std::move(picker), card, screenPos, test_hooks::hostedModTargetPickerHookForTest());
 }
 
-void openModTargetPicker(std::unique_ptr<ModMatrixPicker> picker, ModuleComponent& card, juce::Point<int> screenPos,
+void openModTargetPicker(std::unique_ptr<ModMatrixPicker> picker, juce::Component& card, juce::Point<int> screenPos,
                          const std::function<void(std::unique_ptr<ModMatrixPicker>)>& hook) {
     if (hook)
         hook(std::move(picker));

@@ -9,7 +9,7 @@ FIR kernel designed from user-drawn magnitude shapes. The rest of the Filter is 
 Code: `Source/Modules/Filter/` — `CustomFilterShapes` (data model), `CustomFilterKernelDesigner`
 (minimum-phase design), `PartitionedConvolver` (convolution), `CustomFilterEngine` (handoff, blend,
 redesign policy; its per-voice path in `CustomFilterEngineVoices.cpp`), `CustomFilterBlend` (the blend as
-numbers), `CustomFilterCutoff` (what Cutoff and Resonance mean, as pure functions), `CustomFilterPerNote` (per-note settings) and `CustomFilterVoiceCursors` (per-voice note spotting and
+numbers), `CustomFilterCutoff` (what Cutoff and Resonance mean, as pure functions), `MorphPerNote` (per-note settings) and `MorphVoiceCursors` (per-voice note spotting and
 glide). `FilterModule::processCustomMode` wires it in. Shapes
 reach the module through its extra state (`setCustomShapes` / `setExtraState`) and are edited in the
 [shape editor window](#shape-editor-window).
@@ -260,7 +260,7 @@ or freed on the audio thread (`CustomFilterEngine.ShapeEditsReachTheAudioThreadW
 Each note can sit at its own place on the morph map instead of sharing the Morph X/Y cursor, in mono and in poly
 alike.
 The setting is **Notes move the cursor** in the [shape editor window](#shape-editor-window)'s bottom bar
-(`CustomFilterPerNote`, saved in the extra state):
+(`MorphPerNote`, saved in the extra state):
 
 - **Off** (default): one shared cursor, exactly the single-kernel path above.
 - **By hand**: a key map gives each MIDI note a shape (or none). A note with no shape follows the shared cursor.
@@ -288,13 +288,15 @@ uncabled, cables that input from the Pitch source of the voice chain feeding the
 Pitch that drives the Oscillator upstream, found on a Poly Oscillator's Pitch input or on whatever input a Pitch
 output feeds, which is how a mono Oscillator's pitch CV is found; `upstreamPitchSource`, `Source/Mixer/ChannelFlows/UpstreamPitchSource.cpp`),
 by the same path as a hand-drawn cable (mono reads only voice 0's ch19), in the same undo step as the mode change, so one undo takes
-both back. The same cable is also made when a new connection gives a Filter already in **By hand** or **By pitch** (type Custom) its first Pitch source: dropping the cable that completes the voice chain (for example Poly MIDI onto the Oscillator's Pitch input, or the Oscillator onto the Filter) cables the Filter's Pitch input in the same undo step as that drop (`PortConnector::connectJacks`, `PortConnectorFilterPitch.cpp`; through `connectPorts`). Only that event does it: loading a project never adds the cable, and a Pitch cable you deleted stays deleted when you later cable something unrelated. An input that is already cabled
+both back. The same cable is also made when a new connection gives a Filter already in **By hand** or **By pitch** (type Custom) its first Pitch source: dropping the cable that completes the voice chain (for example Poly MIDI onto the Oscillator's Pitch input, or the Oscillator onto the Filter) cables the Filter's Pitch input in the same undo step as that drop (`PortConnector::connectJacks`, `PortConnectorNotePitch.cpp`, [Per-note Pitch cable](../layout/cables.md#per-note-pitch-cable); through `connectPorts`). Only that event does it: loading a project never adds the cable, and a Pitch cable you deleted stays deleted when you later cable something unrelated. An input that is already cabled
 gets no second cable; **Random** needs none. A line under the mode switch says why a mode cannot work yet: "Needs a
 Pitch cable: wire a Pitch source (like Poly MIDI) to the Filter's Pitch input. Audio alone carries none." (By hand or
 By pitch, Pitch uncabled, and no source to take it from, or the cable was removed later). A mono Oscillator with no
 Pitch cable is such a case: its pitch jack is an input, it sends no pitch on, and its audio holds none. The line fades in and out and follows the cabling at 10 Hz.
 
-**How a note is spotted.** The Filter has no gate input and takes no MIDI; it sees each voice's Pitch (ch19-26; ch19 alone in mono)
+**How a note is spotted.** The spotting, the choice of shape and the glide are `MorphVoiceCursors`
+(`Source/Modules/Shapes/`), shared with [module snapshots](snapshots.md), where a module's Gate input can start a
+note too. The Filter has no gate input and takes no MIDI; it sees each voice's Pitch (ch19-26; ch19 alone in mono)
 and audio. A voice starts a new note when its pitch settles (moves less than 0.1 semitone across a block) more
 than half a semitone away from its current note's pitch, or when its audio returns after a silent block (below
 about -80 dBFS on both legs). An audio return with a pitch still moving waits for the pitch to settle, so a
@@ -319,6 +321,9 @@ every 20 blocks, Smoothness 1, the budget used every block) 6.3%. Nothing is all
 
 **Handoff.** Mode and smoothness cross to the audio thread as relaxed atomics; the 128-entry key map crosses the
 way the LFO's custom table does, a pending copy under a `SpinLock` that the audio thread only try-locks.
+
+**Dots for the map.** `FilterModule::getCustomNoteDots()` gives where each voice's note is on the map, read without a
+lock; it is null while the Custom type does not play.
 
 ## Saved state
 
@@ -417,10 +422,10 @@ slider drag is one undo step (the settings are part of the module's extra state)
 
 - **Keys and names.** Tab order after Draw: Notes move the cursor (Left/Right/Home/End pick a mode), Smoothness
   (Left/Right step 5 ms of glide), Octave down, the key strip, Octave up, Done. The key strip is one Tab stop:
-  Left/Right move the focused key (and shift the octave past either end), Space or Return cycles it, Delete or
-  Backspace clears it, Page Up/Down shift the octave; the focused key draws the focus ring. To a screen reader it
-  is a group named "Key map" holding one button per key, titled "C3: ah" or "C3: no shape"; each control has a
-  tooltip naming what it does.
+  Left/Right move the focused key (and shift the octave past either end), Space or Return cycles it (right after a
+  click on a key Space plays the song instead), Delete or Backspace clears it, Page Up/Down shift the octave; the
+  focused key draws the focus ring. To a screen reader it is a group named "Key map" holding one button per key,
+  titled "C3: ah" or "C3: no shape"; each control has a tooltip naming what it does.
 
 - **Curve axes.** Across: 20 Hz to 20 kHz on a log axis, with 100, 1k and 10k labelled. Up: dB, with the 0 dB line
   (curve y = 0.8) drawn bright and +6, -12, -24 and -36 dB marked; the fill runs to the 0 dB line. A curve holds at most
@@ -576,6 +581,9 @@ keeps its own keys (arrows move the focused dot, Tab steps to the next) instead 
 step causes one) keeps the dot stops it has, so the focused dot stays focused. Tooltips: "<name> - drag to move,
 double-click to delete, Return to edit", "Morph cursor - drag to blend shapes". Two sliders hugging the map set Morph X and Y alone. Keys and focus order are in
 [visualizers.md](../layout/visualizers.md#morphmap).
+
+While a [per-note mode](#per-note-cursors) plays, the map (on the card and in the window) also shows each sounding note as
+a small named dot at its voice's place: [Notes on the map](../layout/visualizers.md#notes-on-the-map).
 
 ### 3D
 

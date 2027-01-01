@@ -20,7 +20,9 @@
 #include "GraphEditorPaintMemo.h"
 #include "MacroOwnerIndex.h"
 #include "MacroPortRepair.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -53,6 +55,7 @@ void GraphEditor::syncMacroCards() {
         return root == nullptr || root->collapsed != plan.rootCollapsed || !macros.isVisible(plan.rootId);
     });
     auto& cards = content.getMacroCards();
+    synth::nameMacroSnapshotNodes(graph(), macros);
     // The colours the cards, borders and port jacks draw ease on an undo or redo (MacroColourGlide.h); the tints are
     // the ones an unset port colour falls back to.
     macroController_.bindColourGlide(*this, undoManager, [this] { content.repaint(); });
@@ -75,7 +78,9 @@ void GraphEditor::syncMacroCards() {
             // delete or undo Scope).
             cardGlide_.noteExit(card, CardGlideAnimator::macroKey(card->getMacroId()));
             content.removeChildComponent(card);
+            const auto gone = card->getMacroId();
             cards.remove(i);
+            canvasMemo_->snapshotPanels().macroGone(gone);
         }
     }
 
@@ -117,6 +122,7 @@ void GraphEditor::syncMacroCards() {
         card->setVisible(shown);
         card->refreshPortRows(wasShown && shown); // a row that came or went fades; a fold or expand just takes them
         card->settleFaceGrowth(wasShown && shown);
+        card->syncSnapshots();
     }
 
     // 3. A member's own ModuleComponent is hidden exactly while any macro in its owner chain is

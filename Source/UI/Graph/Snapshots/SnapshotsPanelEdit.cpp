@@ -9,7 +9,9 @@
 #include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModuleComponent/MorphStripModulation.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/KeyGlide/SliderValueGlide.h"
+#include "UI/ModuleViews/ShapeEditor/PerNoteBar.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include <cmath>
 
@@ -41,15 +43,42 @@ void SnapshotsPanel::detach(bool processorAlive) {
     controller_->onFollowFrame = nullptr;
 }
 
+void SnapshotsPanel::takeOver(const SnapshotsPanel& old) {
+    mapFade_.snapTo(old.mapFade_.isShown());
+    hintFade_.snapTo(old.hintFade_.isShown());
+    knobFade_->snapTo(old.knobFade_->isShown());
+    depthFade_->snapTo(old.depthFade_->isShown());
+    status_.setText(old.status_.getText(), juce::dontSendNotification);
+    statusFade_.snapTo(old.statusFade_.isShown());
+    leftOut_.setText(old.leftOut_.getText(), juce::dontSendNotification);
+    leftOutFade_.snapTo(old.leftOutFade_.isShown());
+    setPointer(old.pointerLeft_, old.pointerY_);
+}
+
+std::pair<int, int> SnapshotsPanel::focusedStop() {
+    const auto stops = tabStops();
+    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    for (size_t i = 0; i < stops.size(); ++i)
+        if (focused != nullptr && (stops[i] == focused || stops[i]->isParentOf(focused)))
+            return {(int)i, (int)stops.size()};
+    return {-1, (int)stops.size()};
+}
+
+void SnapshotsPanel::focusStop(std::pair<int, int> stop) {
+    const auto stops = tabStops();
+    const auto [index, count] = stop;
+    if (const bool isAdd = index == 0 && add_.isEnabled(); isAdd || (index >= 0 && count == (int)stops.size()))
+        stops[(size_t)index]->grabKeyboardFocus();
+    else
+        focusMap();
+}
+
 void SnapshotsPanel::wireMap() {
     adapter_ = std::make_unique<SnapshotListAdapter>(owner_.module(), owner_.snapshots(), owner_.undo(),
                                                      SnapshotPanels::graphOf(owner_.editor()));
     adapter_->setApplicationProperties(owner_.appProperties());
     adapter_->cardName = [this] { return owner_.title(); };
-    adapter_->removeAll = [this] {
-        if (auto* panels = SnapshotPanels::of(owner_.editor()))
-            panels->removeSnapshots(owner_.nodeId());
-    };
+    adapter_->removeAll = [this] { owner_.removeAll(); };
     controller_ = std::make_unique<ShapeMapController>(map_, *adapter_);
     auto& snapshots = owner_.snapshots();
     controller_->onSelect = [this, &snapshots](int index) {
@@ -57,6 +86,8 @@ void SnapshotsPanel::wireMap() {
         syncStatus();
     };
     controller_->onChanged = [this] {
+        if (owner_.rebind()) // the last delete took the map, and this panel, away
+            return;
         sync();
         owner_.followNow();
         owner_.syncButton();
@@ -142,6 +173,13 @@ juce::Point<float> SnapshotsPanel::placeForNew() const {
     one snapshot nothing blends yet, so the ring moves first: moved afterwards it would start from the first dot. */
 int SnapshotsPanel::addSnapshot(std::optional<juce::Point<float>> at) {
     const auto place = at.value_or(placeForNew());
+    if (!owner_.hasKnobs()) {
+        if (map_.onNotice)
+            map_.onNotice(owner_.cannotSaveTip());
+        return -1;
+    }
+    if (owner_.addFirst(place))
+        return 0;
     const float depth = owner_.snapshots().restingRing()[2];
     const bool blending = owner_.snapshots().isBlending();
     if ((int)adapter_->getShapes().size() >= adapter_->getMaxShapes()) {
@@ -205,15 +243,19 @@ void SnapshotsPanel::sync(bool animate) {
     show(*knobFade_, blending);
     show(*depthFade_, depthShown);
     const bool full = (int)count >= adapter_->getMaxShapes();
-    add_.setEnabled(!full);
-    setButtonTooltip(add_, full ? "The map holds no more snapshots: delete one first"
-                                : "Save the knobs as they are now as a dot on the map");
+    seenKnobs_ = owner_.hasKnobs();
+    add_.setEnabled(!full && seenKnobs_);
+    setButtonTooltip(add_, !seenKnobs_ ? owner_.cannotSaveTip()
+                           : full      ? "The map holds no more snapshots: delete one first"
+                                       : "Save the knobs as they are now as a dot on the map");
     syncStatus();
     pushStripModulation();
     if (ends) {
         syncModDots();
         owner_.cableEndsMoved();
     }
+    syncLeftOut(animate);
+    syncNotes(animate);
     if (hadKeys)
         rescueKeys(held);
 }
@@ -244,8 +286,12 @@ void SnapshotsPanel::poll() {
     if (!alive_)
         return;
     const auto& snapshots = owner_.snapshots();
-    if (snapshots.generation() != seenGeneration_ || snapshots.is3D() != seen3D_)
+    const auto leftOut = owner_.leftOut();
+    if (snapshots.generation() != seenGeneration_ || snapshots.is3D() != seen3D_ ||
+        leftOut.line + leftOut.tooltip != seenLeftOut_ || owner_.hasKnobs() != seenKnobs_)
         sync();
+    if (whyNotesShareTheRing() != notesBlocked_)
+        sync(); // Poly or the Filter's type changed: no part of the list
     if (flash_.isShown() && AutomatedMarkerFade::nowMs() > flashUntilMs_)
         flash_.setShown(false);
     syncStatus();

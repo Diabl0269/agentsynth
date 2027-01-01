@@ -3,6 +3,7 @@
 // reason while the map has too few shapes for it to count. docs/layout/module-card-layout.md#default-layouts.
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 
 namespace synth {
@@ -11,12 +12,12 @@ namespace {
 
 bool isOff(juce::AudioProcessor& module, const char* id) {
     auto* param = findParameterByID(&module, id);
-    return param == nullptr || param->getValue() < 0.5f;
+    return param == nullptr || restingValueOf(*param) < 0.5f;
 }
 
 bool hasOtherFilterType(juce::AudioProcessor& module) {
     auto* type = findParameterByID(&module, "filterType");
-    return type != nullptr && type->getText(type->getValue(), 64) != "Custom";
+    return type != nullptr && type->getText(restingValueOf(*type), 64) != "Custom";
 }
 
 int shapeCountOf(juce::AudioProcessor& module) {

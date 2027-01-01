@@ -22,8 +22,13 @@
 
 namespace synth {
 class ModuleSnapshots;
-/** Constructor tag: the module opts in to snapshots, so its input bus gets the three Snap channels on top. */
-struct WithSnapshots {};
+class SnapshotVoices;
+/** Constructor tag: the module opts in to snapshots, so its input bus gets the three Snap channels on top, and after
+    them an eight-voice Pitch input when it has none of its own. `splitStereo` is ModuleBase::StereoAudio::Declared. */
+struct WithSnapshots {
+    bool splitStereo = false;
+    bool addsPitchInput = false;
+};
 struct PitchKey;      // Music/PitchMovementSnap.h
 class PitchKeySwitch; // Modules/PitchKey/PitchKeySwitch.h
 struct PitchKeySwitchDelete {
@@ -141,8 +146,11 @@ enum class ModuleType {
     ChannelStrip,
     // Internal-only: the mix bus every strip feeds (docs/mixer/mixer.md#node-types); excluded as ChannelStrip is.
     Master,
-    MidiCc,       // Turns one MIDI controller (mod wheel, expression, ...) into a CV.
-    DrumSequencer // Eight drum patterns played into a kit; never authorable by a model.
+    MidiCc,        // Turns one MIDI controller (mod wheel, expression, ...) into a CV.
+    DrumSequencer, // Eight drum patterns played into a kit; never authorable by a model.
+    // Internal-only: the hidden node behind a macro's snapshot map (docs/modules/snapshots.md). Never on the canvas,
+    // in the library or the replace menu, never authorable by a model (kNonAuthorableModuleTypes).
+    MacroSnapshots
 };
 
 // True for a MIDI-DRIVEN INSTRUMENT type — the shared predicate behind MainComponent's add-track
@@ -859,7 +867,8 @@ public:
     bool hasSnapshots() const noexcept;
     /** One of this module's own Snap parameters. */
     bool isSnapParam(const juce::String& id) const;
-    /** A Snap channel while the module has no snapshots: nothing may be cabled to it. */
+    /** A Snap channel (or the Pitch input that comes with them) while the module has no snapshots: nothing may be
+        cabled to it. */
     bool isHiddenSnapChannel(int rawChannel) const noexcept;
 
     /** The Song key switch of a module whose pitch has one, else null. docs/modules/pitch-in-key.md. */
@@ -882,10 +891,23 @@ public:
     }
 
 protected:
+    /** Clears every channel but the snapshot inputs, whose buffers may be another module's. */
+    void clearOutputs(juce::AudioBuffer<float>& buffer) const noexcept;
     /** The last step of an opted-in module's constructor: adds Snap X/Y/Z and 3D after every other parameter. */
     void addSnapshotParameters();
     /** The first line of an opted-in module's prepareToPlay, before it reads any parameter. */
     void prepareSnapshots(double sampleRate);
+
+    // -- Reading a knob for one voice, audio thread (ModuleBaseSnapshots.cpp) --
+    /** False: every voice plays the live parameters, so the module takes its usual path. */
+    bool knobsArePerVoice() const noexcept { return knobVoices_ != nullptr; }
+    /** Whose values knob() gives from here on; -1, as every block starts, for the live parameters. */
+    void selectKnobVoice(int voice) noexcept { knobVoice_ = voice; }
+    /** The parameter's value in its own range (a choice: its index). */
+    float knob(const juce::AudioParameterFloat& p) const noexcept;
+    int knob(const juce::AudioParameterInt& p) const noexcept;
+    int knob(const juce::AudioParameterChoice& p) const noexcept;
+    bool knob(const juce::AudioParameterBool& p) const noexcept;
     // Each port override of an opted-in module asks these first; `firstJack` is its own visible input count.
     int snapJackCount() const noexcept;
     std::optional<LogicalPort> snapInputPort(int raw, int firstJack) const;
@@ -941,6 +963,9 @@ private:
     std::atomic<synth::NoteInbox*> noteInbox_{nullptr};
     synth::CardViewState cardViewState_;
     std::unique_ptr<synth::ModuleSnapshots> snapshots_;
+    const synth::SnapshotVoices* knobVoices_ = nullptr; // audio thread, as the next; null: no knob is per voice
+    int knobVoice_ = -1;
+    std::optional<float> ownKnob(const juce::AudioProcessorParameter& p) const noexcept;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedOutputLevel;
     int outputLevelCvChannel_ = -1;
     float outputLevelCv_ = 0.0f; // this block's Level CV, render thread only

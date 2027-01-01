@@ -133,7 +133,8 @@ TEST(HostedPluginTest, PassThroughUntilReady) {
 TEST(HostedPluginTest, BareModuleShowsOneJackASide) {
     HostedPluginModule module;
     EXPECT_EQ(module.getTotalNumInputChannels(),
-              HostedPluginModule::kMaxPluginInputChannels + HostedPluginModule::kMaxModSlots); // audio + mod slots
+              HostedPluginModule::kMaxPluginInputChannels + HostedPluginModule::kMaxModSlots +
+                  3); // audio + mod slots + Snap X/Y/Z
     EXPECT_EQ(module.getTotalNumOutputChannels(), HostedPluginModule::kMaxPluginOutputChannels);
     EXPECT_EQ(module.getVisibleInputPortCount(), 1);
     EXPECT_EQ(module.getVisibleOutputPortCount(), 1);
@@ -882,9 +883,10 @@ TEST(HostedPluginTest, RegisteredButInternalOnly) {
     ASSERT_NE(module, nullptr);
 
     EXPECT_EQ(module->getModuleType(), ModuleType::HostedPlugin);
-    // THE invariant: 16 audio in (+ the modulation slots) / 64 out at construction, whatever it ends up hosting.
+    // THE invariant: 16 audio in (+ the modulation slots and Snap X/Y/Z) / 64 out at construction, whatever it ends up
+    // hosting.
     EXPECT_EQ(module->getTotalNumInputChannels(),
-              HostedPluginModule::kMaxPluginInputChannels + HostedPluginModule::kMaxModSlots);
+              HostedPluginModule::kMaxPluginInputChannels + HostedPluginModule::kMaxModSlots + 3);
     EXPECT_EQ(module->getTotalNumOutputChannels(), HostedPluginModule::kMaxPluginOutputChannels);
     EXPECT_EQ(HostedPluginModule::kMaxPluginInputChannels, 16);
     EXPECT_EQ(HostedPluginModule::kMaxPluginOutputChannels, 64);

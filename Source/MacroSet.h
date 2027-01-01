@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <functional>
 #include <juce_core/juce_core.h>
 #include <juce_graphics/juce_graphics.h>
 #include <memory>
@@ -148,6 +149,10 @@ struct Macro {
 
     const MacroFace* shownFace() const { return face ? &*face : previewFace ? &*previewFace : nullptr; }
 
+    /** The uuid of the hidden node that holds this macro's snapshots (MacroSnapshotNodes.h), which is not one of
+     *  `members`: it is no module the user put here. Empty without snapshots. */
+    juce::String snapshotNode;
+
     bool hasMember(const juce::String& memberUuid) const {
         return std::find(members.begin(), members.end(), memberUuid) != members.end();
     }
@@ -262,6 +267,9 @@ public:
 
     /** Drops face items whose node is not a non-port descendant member; true if any was dropped. */
     bool pruneFaces();
+
+    /** Forgets every snapshotNode that `keep` refuses or an earlier macro has; true if any was. */
+    bool retainSnapshotNodes(const std::function<bool(const juce::String&)>& keep);
 
     juce::var toVar() const;
 

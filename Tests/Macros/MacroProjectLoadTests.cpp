@@ -124,6 +124,8 @@ TEST(MacroProjectLoad, EveryModuleTypeInsideAnOpenMacroOpensAsSaved) {
         if (processor == nullptr)
             continue;
         const bool hasNoCard = dynamic_cast<AttenuverterModule*>(processor.get()) != nullptr;
+        if (type == "Macro Snapshots")
+            continue; // made by a macro's first snapshot, never a member; on its own it goes
         LoadCanvas c;
         auto members = addMacroMembers(c, std::move(processor));
         c.addMacro({members[0], members[1]}, /*collapsed=*/false);
@@ -140,6 +142,8 @@ TEST(MacroProjectLoad, EveryModuleTypeInsideACollapsedMacroOpensAsSaved) {
         if (processor == nullptr)
             continue;
         const bool hasNoCard = dynamic_cast<AttenuverterModule*>(processor.get()) != nullptr;
+        if (type == "Macro Snapshots")
+            continue; // made by a macro's first snapshot, never a member; on its own it goes
         LoadCanvas c;
         auto members = addMacroMembers(c, std::move(processor));
         c.addMacro({members[0], members[1]}, /*collapsed=*/true);

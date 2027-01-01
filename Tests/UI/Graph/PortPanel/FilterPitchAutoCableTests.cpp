@@ -1,7 +1,7 @@
 // FilterPitchAutoCableTests.cpp: the Custom filter's Pitch cable that a connection event adds by itself
 // (PortConnector::connectJacks): only when the cable just dropped gave a Filter in By hand or By pitch its first Pitch
 // source, as the same undo step; never on a project load, never again for a cable the user deleted.
-// docs/layout/cables.md#custom-filter-pitch-cable.
+// docs/layout/cables.md#per-note-pitch-cable.
 
 #include "PortPanelTestFixture.h"
 
@@ -16,7 +16,7 @@
 namespace {
 
 using NodeID = juce::AudioProcessorGraph::NodeID;
-using Mode = synth::CustomFilterPerNote::Mode;
+using Mode = synth::MorphPerNote::Mode;
 
 // Poly MIDI, the oscillator and a Custom Filter, on a real editor, with nothing cabled yet.
 struct PitchFixture : PortFixture {
@@ -44,7 +44,7 @@ struct PitchFixture : PortFixture {
                     choice && choice->paramID == "filterType")
                     *choice = FilterModule::kCustomTypeIndex;
         }
-        synth::CustomFilterPerNote perNote;
+        synth::MorphPerNote perNote;
         perNote.mode = mode;
         f->setCustomPerNote(perNote);
     }

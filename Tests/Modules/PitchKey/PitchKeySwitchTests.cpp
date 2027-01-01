@@ -5,6 +5,7 @@
 #include "Modules/OscillatorModule.h"
 #include "Modules/PitchKey/PitchKeySwitch.h"
 #include "Modules/SamplerModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Music/SongKey.h"
 #include "Transport/TransportService.h"
 #include <gtest/gtest.h>
@@ -51,12 +52,15 @@ juce::AudioProcessor* onlyModule(juce::AudioProcessorGraph& graph) {
 
 TEST(PitchKeySwitch, ItsParametersComeLastAndStartOff) {
     for (auto& module : keyedModules()) {
-        const auto& params = module->getParameters();
-        ASSERT_GE(params.size(), 5);
-        for (int i = 0; i < 5; ++i)
-            EXPECT_EQ(dynamic_cast<juce::AudioProcessorParameterWithID*>(params[params.size() - 5 + i])->paramID,
-                      juce::String(kIds[(size_t)i]))
-                << module->getName();
+        // The snapshots' own go after them: those are the last each constructor adds.
+        juce::StringArray last;
+        for (auto* param : module->getParameters())
+            if (const auto& id = dynamic_cast<juce::AudioProcessorParameterWithID&>(*param).paramID;
+                !synth::isSnapParamId(id))
+                last.add(id);
+        ASSERT_GE(last.size(), 5);
+        last.removeRange(0, last.size() - 5);
+        EXPECT_EQ(last, juce::StringArray(kIds.data(), (int)kIds.size())) << module->getName();
         EXPECT_FALSE(switchOf(*module).isOn());
         EXPECT_TRUE(switchOf(*module).followsSongKey());
         EXPECT_FALSE(module->isParameterExposed(ids::kCustomMask));

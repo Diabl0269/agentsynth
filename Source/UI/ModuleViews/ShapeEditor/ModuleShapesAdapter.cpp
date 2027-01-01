@@ -2,6 +2,7 @@
 #include "ModuleShapesAdapter.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 
 namespace synth::ui {
 
@@ -179,7 +180,7 @@ unsigned ModuleShapesAdapter::directionsOn() const { return extraOf(module_).mas
 
 void ModuleShapesAdapter::setDirectionOn(int direction, bool on) {
     auto* param = findParameterByID(&module_, synth::morph::kExtraSwitchIds[direction]);
-    if (param == nullptr || (param->getValue() > 0.5f) == on)
+    if (param == nullptr || (synth::restingValueOf(*param) > 0.5f) == on)
         return;
     std::shared_ptr<void> step;
     if (undo_ != nullptr)

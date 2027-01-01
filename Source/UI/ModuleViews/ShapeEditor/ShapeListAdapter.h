@@ -3,9 +3,10 @@
 // ShapeListAdapter.h -- what the shape list editor and the morph map need from whatever owns the shapes: read and
 // write the list, bracket one undoable edit, and describe the axes. The Filter's Custom shapes are the first
 // implementation (FilterShapesAdapter); another shape list (the LFO's custom wave) plugs in the same way.
-#include "Modules/Filter/CustomFilterPerNote.h"
 #include "Modules/Lfo/LfoCustomWave.h"
+#include "Modules/Shapes/MorphPerNote.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include <array>
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -14,7 +15,8 @@
 
 namespace synth {
 struct MusicalScale;
-}
+struct MorphNoteDot; // Modules/Shapes/MorphNoteDots.h
+} // namespace synth
 
 namespace synth::ui {
 
@@ -55,11 +57,22 @@ struct ShapeDrawRange {
     int cycles = 3;
 };
 
-/** Where the Filter's Pitch input stands, which By hand and By pitch need to tell notes apart. */
+/** Where the module's Pitch input stands, which By hand and By pitch need to tell notes apart. */
 enum class PitchInput {
     Connected,      ///< A cable feeds it (or the adapter needs none).
     Missing,        ///< No cable, but one can be made from the voice chain's Pitch source.
     MissingNoSource ///< No cable and nothing upstream carries pitch.
+};
+
+/** What an adapter cannot do itself (it knows no GraphEditor): the card supplies them (notePitchHooks). */
+struct PitchHooks {
+    /** The module's Pitch input state. Unset: Connected. */
+    std::function<PitchInput()> state;
+    /** Cables the voice chain's Pitch source to the module's Pitch input; called inside the undo step. */
+    std::function<void()> connect;
+    /** The voices whose keys are down (bit n for voice n); nullopt when the module hears its notes end by itself, or
+     *  nothing can tell. A pitch, and often the sound into a module, stays up after its note. */
+    std::function<std::optional<unsigned>()> held;
 };
 
 /** The grid control a shape list offers above its curve. `names` are the choices, the first being Off. */
@@ -175,14 +188,23 @@ public:
 
     /** Per-note settings ("Notes move the cursor"). An adapter without them shows no per-note controls. */
     virtual bool hasPerNote() const { return false; }
-    virtual CustomFilterPerNote getPerNote() const { return {}; }
+    virtual MorphPerNote getPerNote() const { return {}; }
     /** Applies the settings live. Like setShapes, not an undo step by itself: bracket with beginEdit/endEdit. */
-    virtual void setPerNote(const CustomFilterPerNote&) {}
+    virtual void setPerNote(const MorphPerNote&) {}
     /** Whether notes can be told apart: the Pitch input state. An adapter without per-note needs reports Connected. */
     virtual PitchInput pitchInput() const { return PitchInput::Connected; }
-    /** Applies `perNote` as ONE undo step (no beginEdit/endEdit around it). For By hand and By pitch with the Pitch
+    /** Whether `mode` does nothing without a Pitch cable. */
+    virtual bool needsPitch(MorphPerNote::Mode mode) const {
+        return mode == MorphPerNote::Mode::ByHand || mode == MorphPerNote::Mode::ByPitch;
+    }
+    /** Where the notes sounding now are on the map; none sounds unless the module plays its notes one by one. */
+    virtual std::array<MorphNoteDot, 8> noteDots() const;
+    /** Asks again which keys are down, for noteDots(). Called on the owner's tick: it walks the cables, so it is not
+     * for every display frame. */
+    virtual void pollHeldNotes() {}
+    /** Applies `perNote` as ONE undo step (no beginEdit/endEdit around it). For a mode that needsPitch with the Pitch
      *  input missing, it also cables the voice chain's Pitch source to it in the same step. True when it cabled. */
-    virtual bool setPerNoteConnectingPitch(const CustomFilterPerNote& perNote) {
+    virtual bool setPerNoteConnectingPitch(const MorphPerNote& perNote) {
         beginEdit();
         setPerNote(perNote);
         endEdit();
@@ -195,6 +217,10 @@ public:
 
     /** The curve y that is "no change" (a reference line the fill runs down to). */
     virtual float getReferenceLevel() const { return 0.5f; }
+
+protected:
+    /** `dots` with only the voices of `held` sounding; all of them when it is nullopt. */
+    static std::array<MorphNoteDot, 8> onlyHeld(std::array<MorphNoteDot, 8> dots, std::optional<unsigned> held);
 };
 
 } // namespace synth::ui

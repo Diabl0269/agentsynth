@@ -155,7 +155,9 @@ public:
      *  for why. Clears the capture and every open gesture's share of it; void if nothing was captured. */
     juce::var takeCapturedGraphBeforeState();
 
-    /** Pushes one graph undo step from an earlier graphToJSON to now; false (none) when they match. */
+    /** The graph as a step goes back to it, for recordGraphChangeSince(). */
+    juce::var captureBefore(juce::AudioProcessorGraph& graph);
+    /** Pushes one graph undo step from an earlier captureBefore() to now; false (none) when they match. */
     bool recordGraphChangeSince(juce::AudioProcessorGraph& graph, const juce::var& beforeState);
 
     /**

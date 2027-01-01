@@ -83,6 +83,14 @@ snapshots both halves in one action, which is what lets a single `Cmd+Z` undo a 
 port it spliced. `AppUndoManager`'s `GraphAndMacroSnapshotAction` is one action rather than two
 pushed into one transaction, so redo restores both halves as well as undo does.
 
+## A macro's snapshots
+
+A macro can store snapshots of the knobs of every module in it and blend them with one ring. They live in a hidden
+node that `Macro::snapshotNode` names; it is no member, no port and has no card, so code that walks the graph for what
+the user sees skips it with `synth::isMacroSnapshotsNode`. What a copy, an ungroup, a removed module and a nested macro do
+to them is in [one map for a whole macro](../modules/snapshots.md#one-map-for-a-whole-macro). The button and panel on
+the folded card are in [on a macro's card](../modules/snapshots.md#on-a-macros-card).
+
 ## Macro ports are proxy nodes on a flat graph
 
 A macro's ports **are** its inlet and outlet nodes: four internal-only module types

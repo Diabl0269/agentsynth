@@ -214,11 +214,11 @@ void ModuleComponent::syncParkedDotButtons() {
         int modulations = 0;
     };
     std::map<int, Dot> dots;
-    // Only a tabbed card, a Drum Kit, a Sampler or a card with snapshots ever parks on a control: every other card asks
-    // its module nothing.
+    // Only a tabbed card, a Drum Kit, a Sampler or a card with stored snapshots ever parks on a control: every other
+    // card asks its module nothing.
     const bool canPark = dynamic_cast<DrumKitModule*>(module) != nullptr ||
                          dynamic_cast<SamplerModule*>(module) != nullptr || hasTabbedBody() ||
-                         snapshotsCard_ != nullptr;
+                         (snapshotsCard_ != nullptr && dynamic_cast<ModuleBase*>(module)->hasSnapshots());
     const JackLayoutPass pass; // one read of the targets for the whole sync
     if (canPark && owner.getModDot().cardHasKnobSources(nodeId)) {
         std::vector<ModulationTarget> fresh;

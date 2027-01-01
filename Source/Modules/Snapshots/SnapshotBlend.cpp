@@ -1,7 +1,10 @@
 #include "SnapshotBlend.h"
 
+#include "MacroSnapshots.h"
 #include "Modules/Shapes/LockFreeHandoff.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include "SnapshotHold.h"
+#include "SnapshotVoices.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -9,6 +12,10 @@
 namespace synth {
 
 namespace {
+// With the ring on a snapshot that one plays as it was saved: adding a snapshot puts the ring on it and may not change
+// the sound. The shared floor of a morph map leaves its neighbours a share there, about 2 % a tenth of the map away.
+constexpr float kMinDistance = 1.0e-4f;
+
 float clampUnit(float v) noexcept { return std::isfinite(v) ? juce::jlimit(0.0f, 1.0f, v) : 0.5f; }
 } // namespace
 
@@ -33,9 +40,9 @@ void blendSnapshots(const SnapshotTable& table, const std::array<float, 3>& ring
     const int count = std::min(table.count(), morph::kMaxShapes);
     if (threeD)
         morph::blendWeights3D(table.xs.data(), table.ys.data(), table.zs.data(), count, ring[0], ring[1], ring[2],
-                              weights.data());
+                              weights.data(), kMinDistance);
     else
-        morph::blendWeights(table.xs.data(), table.ys.data(), count, ring[0], ring[1], weights.data());
+        morph::blendWeights(table.xs.data(), table.ys.data(), count, ring[0], ring[1], weights.data(), kMinDistance);
     const size_t numParams = table.stepped.size();
     const float* nearest = table.values.data() + (size_t)nearestSnapshot(table, ring, threeD) * numParams;
     for (size_t p = 0; p < numParams; ++p) {
@@ -64,6 +71,13 @@ SnapshotBlend::SnapshotBlend(std::vector<juce::RangedAudioParameter*> params, co
 
 SnapshotBlend::~SnapshotBlend() = default;
 
+void SnapshotBlend::addVoices(const SnapshotVoicePorts& ports, const juce::AudioParameterBool& poly) {
+    std::vector<juce::RangedAudioParameter*> params;
+    for (const auto& slot : slots_)
+        params.push_back(slot.param);
+    voices_ = std::make_unique<SnapshotVoices>(std::move(params), ports, poly);
+}
+
 // The generation goes first: the audio thread may then see it without its table (it plays on with the one it has), but
 // never a table it would ignore because it still reads 0.
 void SnapshotBlend::publish(std::unique_ptr<SnapshotTable> table) {
@@ -75,24 +89,33 @@ void SnapshotBlend::publish(std::unique_ptr<SnapshotTable> table) {
 }
 
 // valueNoted falls before the hand goes down, so a hold never replays the value of an earlier one.
-void SnapshotBlend::setHandDown(int index, bool down) noexcept {
-    auto& slot = slots_[(size_t)index];
+void SnapshotBlend::Hold::setHandDown(bool down) noexcept {
     if (down)
-        slot.valueNoted.store(false, std::memory_order_relaxed);
-    slot.handDown.store(down, std::memory_order_release);
+        valueNoted.store(false, std::memory_order_relaxed);
+    handDown.store(down, std::memory_order_release);
     if (down)
-        slot.touched.store(true, std::memory_order_release);
+        touched.store(true, std::memory_order_release);
 }
+
+void SnapshotBlend::Hold::noteValue(float normalised) noexcept {
+    noted.store(normalised, std::memory_order_relaxed);
+    valueNoted.store(true, std::memory_order_release);
+}
+
+void SnapshotBlend::Hold::forget() noexcept {
+    laneWrote.store(false, std::memory_order_relaxed);
+    touched.store(false, std::memory_order_relaxed);
+    glideLeftSec = waitLeftSec = 0.0;
+    yielded = false;
+}
+
+void SnapshotBlend::setHandDown(int index, bool down) noexcept { slots_[(size_t)index].setHandDown(down); }
 
 bool SnapshotBlend::isHandDown(int index) const noexcept {
     return slots_[(size_t)index].handDown.load(std::memory_order_relaxed);
 }
 
-void SnapshotBlend::noteValue(int index, float normalised) noexcept {
-    auto& slot = slots_[(size_t)index];
-    slot.noted.store(normalised, std::memory_order_relaxed);
-    slot.valueNoted.store(true, std::memory_order_release);
-}
+void SnapshotBlend::noteValue(int index, float normalised) noexcept { slots_[(size_t)index].noteValue(normalised); }
 
 float SnapshotBlend::notedValue(int index) const noexcept {
     return slots_[(size_t)index].noted.load(std::memory_order_relaxed);
@@ -113,15 +136,27 @@ void SnapshotBlend::setHandWaitSeconds(double seconds) noexcept {
 
 void SnapshotBlend::prepare(double sampleRate) noexcept {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
-    for (auto& slot : slots_) {
-        slot.laneWrote.store(false, std::memory_order_relaxed);
-        slot.touched.store(false, std::memory_order_relaxed);
-        slot.glideLeftSec = slot.waitLeftSec = 0.0;
-        slot.yielded = false;
-    }
+    for (auto& slot : slots_)
+        slot.forget();
+    for (auto& moved : modulation_) // a macro's ring reads it before the first block: every render starts alike
+        moved.store(0.0f, std::memory_order_relaxed);
+    if (voices_ != nullptr)
+        voices_->prepare(sampleRate_);
 }
 
-void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples) noexcept {
+std::array<float, 3> SnapshotBlend::ownRing(const std::array<float, 3>& cv) noexcept {
+    const juce::AudioParameterFloat* axes[] = {controls_.x, controls_.y, controls_.z};
+    std::array<float, 3> ring{};
+    for (size_t a = 0; a < ring.size(); ++a) {
+        const float moved = std::isfinite(cv[a]) ? cv[a] : 0.0f;
+        ring[a] = clampUnit(axes[a]->get() + moved);
+        modulation_[a].store(moved, std::memory_order_relaxed);
+    }
+    return ring;
+}
+
+void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples,
+                            const juce::AudioBuffer<float>* in) noexcept {
     if (!isActive())
         return;
     const bool adopted = handoff_->adopt();
@@ -134,14 +169,9 @@ void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples) noex
         return;
     }
 
-    const juce::AudioParameterFloat* axes[] = {controls_.x, controls_.y, controls_.z};
-    std::array<float, 3> ring{};
-    for (size_t a = 0; a < ring.size(); ++a) {
-        const float moved = std::isfinite(cv[a]) ? cv[a] : 0.0f;
-        ring[a] = clampUnit(axes[a]->get() + moved);
-        modulation_[a].store(moved, std::memory_order_relaxed);
-    }
-    const bool threeD = controls_.threeD->get();
+    const auto* shared = table->ring.get();
+    const auto ring = shared != nullptr ? shared->at() : ownRing(cv);
+    const bool threeD = shared != nullptr ? shared->threeD() : controls_.threeD->get();
     if (adopted || ring != lastRing_ || threeD != lastThreeD_)
         blendSnapshots(*table, ring, threeD, targets_.data());
     lastRing_ = ring;
@@ -153,10 +183,16 @@ void SnapshotBlend::process(const std::array<float, 3>& cv, int numSamples) noex
             slot.yielded = false;
         }
 
+    const bool perNote =
+        voices_ != nullptr && in != nullptr && voices_->update({*table, adopted, ring, threeD, targets_.data(), *in});
+    auto* voices = perNote ? voices_.get() : nullptr;
     const double blockSec = numSamples / sampleRate_;
-    for (size_t p = 0; p < slots_.size(); ++p)
+    for (size_t p = 0; p < slots_.size(); ++p) {
         if (table->keptOut[p] == 0)
-            play(slots_[p], targets_[p], blockSec);
+            play((int)p, blockSec, voices);
+        else if (voices != nullptr)
+            voices->yield((int)p);
+    }
 }
 
 // The last snapshot went: this thread may have written one more blend after the message thread put the resting values
@@ -171,53 +207,26 @@ void SnapshotBlend::retire(const SnapshotTable& table) noexcept {
         slot.glideLeftSec = slot.waitLeftSec = 0.0;
         slot.yielded = false;
     }
+    if (voices_ != nullptr)
+        voices_->stop();
     int expected = table.generation;
     generation_.compare_exchange_strong(expected, 0, std::memory_order_acq_rel);
 }
 
-// Who owns a parameter this block, first match wins: a hand on it (and the wait after), an automation lane, the blend.
-// Coming back to the blend is a glide from where the value was left, as AutomationApplier does for a lane; a stepped
-// parameter has nothing between its values and switches.
-void SnapshotBlend::play(Slot& slot, float target, double blockSec) noexcept {
-    const bool lane =
-        slot.laneWrote.load(std::memory_order_relaxed) && slot.laneWrote.exchange(false, std::memory_order_relaxed);
-    const bool down = slot.handDown.load(std::memory_order_acquire);
-    const bool touched =
-        slot.touched.load(std::memory_order_relaxed) && slot.touched.exchange(false, std::memory_order_acquire);
-    if (touched && !down) // a key or wheel step ends inside its own call; with no wait it would be undone unheard
-        slot.waitLeftSec = std::max(kMinHandHoldSec, handWaitSec_.load(std::memory_order_relaxed));
-    else if (down)
-        slot.waitLeftSec = handWaitSec_.load(std::memory_order_relaxed);
-    else
-        slot.waitLeftSec = std::max(0.0, slot.waitLeftSec - blockSec);
-    if (lane) {
-        slot.yielded = true;
+// The owner (playHold) is the same for every voice; only the blend gives each its own value, and after a glide back
+// each arrives at its own.
+void SnapshotBlend::play(int index, double blockSec, SnapshotVoices* voices) noexcept {
+    auto& slot = slots_[(size_t)index];
+    if (voices != nullptr)
+        voices->yield(index);
+    const auto write = [&slot](float value) { slot.param->setValue(value); };
+    const auto [owner, eased] = playHold(
+        slot, slot.stepped, targets_[(size_t)index], blockSec, [&slot] { return slot.param->getValue(); }, write);
+    if (owner != Owner::Blend)
         return;
-    }
-    if (down || slot.waitLeftSec > 0.0) {
-        // Written again only when a blend this thread was finishing landed on top of the hand's value.
-        if (slot.valueNoted.load(std::memory_order_acquire)) {
-            const float held = slot.noted.load(std::memory_order_relaxed);
-            if (slot.param->getValue() != held)
-                slot.param->setValue(held);
-        }
-        slot.yielded = true;
-        return;
-    }
-    if (slot.yielded) {
-        slot.yielded = false;
-        slot.glideFrom = slot.param->getValue();
-        slot.glideLeftSec = slot.stepped ? 0.0 : kReleaseGlideSec;
-    }
-    float value = target;
-    if (slot.glideLeftSec > 0.0) {
-        slot.glideLeftSec = std::max(0.0, slot.glideLeftSec - blockSec);
-        const double t = 1.0 - slot.glideLeftSec / kReleaseGlideSec;
-        const double eased = t * t * (3.0 - 2.0 * t);
-        value = static_cast<float>(slot.glideFrom + (target - slot.glideFrom) * eased);
-    }
-    slot.param->setValue(value);
     slot.lastWritten = slot.param->getValue();
+    if (voices != nullptr)
+        voices->drive(index, slot.glideFrom, eased);
 }
 
 } // namespace synth

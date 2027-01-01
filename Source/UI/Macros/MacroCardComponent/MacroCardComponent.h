@@ -27,7 +27,10 @@ struct MacroFaceHeader;
 } // namespace synth
 namespace synth::ui {
 class FadeVisibility;
+class MacroSnapshotsHost;
 class ShownFade;
+class SnapshotsCard;
+struct SnapshotControl;
 } // namespace synth::ui
 namespace synth::ui::asksynthy {
 struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
@@ -179,6 +182,19 @@ public:
     void resized() override;
     void lookAndFeelChanged() override; // the face's waveform glyphs take the new theme
 
+    // ---- The macro's snapshots (MacroCardSnapshots.cpp; docs/modules/snapshots.md#on-a-macros-card) ----
+    /** The card's Snapshots button and panel. */
+    synth::ui::SnapshotsCard& getSnapshotsCard() const noexcept { return *snapshots_; }
+    /** GraphEditor::syncMacroCards calls it for every card: the macro, its modules or its snapshots may be others. */
+    void syncSnapshots();
+    /** The face's controls a snapshot may drive. */
+    std::vector<synth::ui::SnapshotControl> faceSnapshotControls() const;
+    /** Moves the keys to `target` (a headless test that set a focus records it instead). */
+    void focusForKeyboard(juce::Component& target);
+    juce::AudioProcessorGraph::NodeID armedNode() const noexcept { return armedNode_; }
+    const juce::String& armedParamId() const noexcept { return armedParamId_; }
+    double armedSinceMs() const noexcept { return armedSinceMs_; }
+
     /** Opens the inline rename editor over the card. Public so a test can drive it without
      *  synthesising a right-click + menu selection. */
     void beginRename();
@@ -297,6 +313,15 @@ private:
     std::optional<StripGlide> stripGlide_;
     int cabledStrip_ = 0; // the strip the cables were last told about
     void dropStaleStripGlide();
+
+    // ---- The Snapshots button (MacroCardSnapshots.cpp) ----
+    void makeSnapshots();
+    void placeSnapshotsButton();
+    int snapshotsSlot() const;
+    bool pressSnapshotsDot(const juce::MouseEvent& e);
+    std::unique_ptr<juce::MouseListener> snapshotsMenuPress_; // outlives the button it listens to
+    std::unique_ptr<synth::ui::SnapshotsCard> snapshots_;     // made with the card
+    synth::ui::MacroSnapshotsHost* snapshotsHost_ = nullptr;
 
     // ---- Between the port names (MacroCardBetween.cpp) ----
     void syncWave();

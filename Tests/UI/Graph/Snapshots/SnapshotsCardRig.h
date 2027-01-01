@@ -1,11 +1,11 @@
 #pragma once
 
 // SnapshotsCardRig.h -- a playing Noise -> Delay -> Audio Output patch on a real canvas, the Delay's card open to its
-// Snapshots button and panel, and helpers that send mouse events to whatever the canvas finds under a point.
+// Snapshots button and panel.
 #include "../../../Modules/Snapshots/SnapshotTestRig.h"
-#include "../../../TestWait.h"
 #include "../CardBody/CardCanvas.h"
 #include "AppUndoManager.h"
+#include "SnapshotsCardInput.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -99,19 +99,7 @@ struct CardRig : Rig {
         }
     }
     void click(juce::Button& button) {
-        // The click is a posted message: on a loaded machine a window's first paint can hold it back.
-        struct Heard : juce::Button::Listener {
-            bool yes = false;
-            void buttonClicked(juce::Button*) override { yes = true; }
-        } heard;
-        const juce::Component::SafePointer<juce::Button> alive(&button); // a click may take its own button away
-        button.addListener(&heard);
-        button.triggerClick();
-        const bool arrived = synth::test::waitUntil([&heard] { return heard.yes; }, 10000, 20);
-        if (alive != nullptr)
-            alive->removeListener(&heard);
-        if (!arrived)
-            throw std::runtime_error("CardRig::click(): the button never got the click");
+        clickAndWait(button);
         tick();
     }
     /** Clicks the Snapshots button, which opens the panel or closes the open one; throws when it did neither. */
@@ -142,18 +130,7 @@ struct CardRig : Rig {
     void drag(juce::Component& target, juce::Point<float> from, juce::Point<float> by,
               const std::function<void()>& whileHeld = {},
               juce::ModifierKeys mods = juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)) {
-        const auto now = juce::Time::getCurrentTime();
-        const auto event = [&](juce::Point<float> at, bool dragged) {
-            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, mods, 0.0f, 0.0f, 0.0f, 0.0f,
-                                    0.0f, &target, &target, now, from, now, 1, dragged);
-        };
-        target.mouseDown(event(from, false));
-        const bool moves = !by.isOrigin();
-        for (int step = 1; moves && step <= 8; ++step)
-            target.mouseDrag(event(from + by * ((float)step / 8.0f), true));
-        if (whileHeld)
-            whileHeld();
-        target.mouseUp(event(from + by, moves));
+        pressAndDrag(target, from, by, whileHeld, mods);
     }
 
     /** The canvas point `local` on `component`. */

@@ -633,6 +633,7 @@ private:
     std::unique_ptr<juce::ToggleButton> envelopeGraphToggle;
     // True during a curve drag (onGestureStart..End): the graph is the source of truth, so no sync rebuilds the model.
     bool envelopeCurveGestureActive = false;
+    std::map<juce::String, std::shared_ptr<void>> envelopeHands_; // on each parameter the drag moved, until its end
     std::array<double, 5> envelopeShown{}; // attack, hold, decay, release, sustain last handed to the graph
     double envelopeAxisSeconds = 0.0;      // the time axis grown to hold modulated stages; 0 = fit the knobs
     std::unique_ptr<synth::ui::MotionFramePump> markerPump; // display-rate frames while the marker or a stage moves
@@ -799,7 +800,6 @@ private:
         juce::String slotParamId, slotParamName; // a slot knob's parameter; `channel` is -1 until it holds a slot
         bool canOpen() const { return control != nullptr && (channel >= 0 || slotParamId.isNotEmpty()); }
     };
-    static constexpr int kModulateItemId = 0x6d0d; // pre-highlighted when a menu opens from the keyboard
     ModControl modControlFor(juce::Component* component);
     void openModMenu(const ModControl& target);
     bool openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused);

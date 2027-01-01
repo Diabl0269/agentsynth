@@ -12,6 +12,9 @@ target_sources(Core PRIVATE
     Source/Modules/ModuleBase.cpp
     Source/Modules/ModulationLaws.h
     Source/Modules/ModuleCvLaws.cpp
+    Source/Modules/Envelope/ADSRModuleIdle.cpp
+    Source/Modules/Envelope/ADSRModuleNotes.cpp
+    Source/Modules/VCAModuleNotes.cpp
     Source/Modules/VCAModuleSleep.cpp
     Source/Modules/ExternalMidiModule.cpp
     Source/Modules/MidiKeyboardModule.cpp

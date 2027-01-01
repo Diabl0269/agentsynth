@@ -3,6 +3,7 @@
 #include "AudioEngine/ModulationRoutingTypes.h"
 #include "ModuleComponentModBand.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
 namespace synth::ui {
@@ -22,7 +23,7 @@ std::vector<MorphMap::StripModulation> morphStripModulation(GraphEditor& editor,
     std::vector<MorphMap::StripModulation> out;
     if (param == nullptr)
         return out;
-    const float base = param->getValue();
+    const float base = synth::shownValueOf(*param);
     const auto& hovered = editor.getHoveredModTarget();
     for (const auto& info : editor.getCachedModDisplayInfo()) {
         if (info.destNodeID != node || info.destChannelIndex != channel || info.isBypassed)

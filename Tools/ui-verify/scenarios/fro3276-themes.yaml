@@ -1,0 +1,52 @@
+# A hosted plugin's snapshots in the four themes: the panel open on a blend, then the lit button.
+motion: true
+record: true
+save_project: FRO3276 themes
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
+settings:
+  pluginScanList: '<KNOWNPLUGINS><PLUGIN name="AUDelay" descriptiveName="AUDelay" format="AudioUnit" category="Effect" manufacturer="Apple" version="1" file="AudioUnit:Effects/aufx,dely,appl" uniqueId="0" isInstrument="0" numInputs="2" numOutputs="2" isShell="0" hasARA="0" uid="0"/></KNOWNPLUGINS>'
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-audelay.agsproj"}
+  - expect: {count: {prefix: "hostedKnob:", equals: 3}, within_ms: 10000}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "card:AUDelay > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "hostedKnob:0", to: "hostedKnob:0", toY: 100}
+  - wait: {settleMs: 300}
+  - drag: {from: "hostedKnob:2", to: "hostedKnob:2", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > morphStripX"}
+  - wait: {settleMs: 500}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-daylight}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:AUDelay", scale: 3, name: button-lit-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:AUDelay", scale: 3, name: button-lit-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:AUDelay", scale: 3, name: button-lit-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:AUDelay", scale: 3, name: button-lit-daylight}

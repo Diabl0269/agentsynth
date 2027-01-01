@@ -5,6 +5,11 @@
 #include <algorithm>
 #include <utility>
 
+// The state a step goes back to: a deleted plugin comes back as it was, not as it was last compared.
+juce::var AppUndoManager::captureBefore(juce::AudioProcessorGraph& graph) {
+    return graphSnapshots_.captureFresh(graph);
+}
+
 // Two gestures overlap all the time: two faders on a control surface, a knob turned while a card is dragged. One
 // slot per gesture would undo wrongly, since each snapshot holds the whole graph and so the other's half-done change
 // too; one shared step holds both.
@@ -12,7 +17,7 @@ void AppUndoManager::openCapture(juce::AudioProcessorGraph& graph) {
     if (isCaptureHeld())
         return;
     dropCapture(); // a leftover whose last owner let go without recording
-    capturedBeforeState = captureGraph(graph);
+    capturedBeforeState = captureBefore(graph);
     capturedRehome_ = prepareLaneRehome({});
 }
 

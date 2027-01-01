@@ -89,14 +89,17 @@ inline float depthOf(const std::vector<float>& position) noexcept {
     return position.size() > 2 ? position[2] : kDefaultDepth;
 }
 
-/** w_i = 1 / max(d_i, 0.02)^2.5, normalised, d_i the distance from (x, y) to shape i at (xs[i], ys[i]). The distance
- *  floor keeps a cursor sitting on a shape finite while still letting that shape dominate (~1e4 : 1 against a shape a
- *  whole map-width away). Writes `count` weights summing to 1. Allocation-free. */
-void blendWeights(const float* xs, const float* ys, int count, float x, float y, float* out) noexcept;
+inline constexpr float kMinDistance = 0.02f; // see blendWeights
+
+/** w_i = 1 / max(d_i, minDistance)^2.5, normalised, d_i the distance from (x, y) to shape i at (xs[i], ys[i]). The
+ * distance floor keeps a cursor sitting on a shape finite while still letting that shape dominate (~1e4 : 1 against a
+ * shape a whole map-width away). Writes `count` weights summing to 1. Allocation-free. */
+void blendWeights(const float* xs, const float* ys, int count, float x, float y, float* out,
+                  float minDistance = kMinDistance) noexcept;
 
 /** blendWeights with a third direction: d_i also counts the distance from `z` to zs[i]. Allocation-free. */
-void blendWeights3D(const float* xs, const float* ys, const float* zs, int count, float x, float y, float z,
-                    float* out) noexcept;
+void blendWeights3D(const float* xs, const float* ys, const float* zs, int count, float x, float y, float z, float* out,
+                    float minDistance = kMinDistance) noexcept;
 
 /** Each shape's place on every axis, as parallel arrays. */
 struct ShapeAxes {

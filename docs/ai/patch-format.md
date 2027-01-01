@@ -279,15 +279,34 @@ A node of a type with [module snapshots](../modules/snapshots.md) may carry a `"
 module has snapshots, and so are the `snapX`, `snapY`, `snapZ` and `snap3D` params. `"params"` then holds the resting
 values.
 
+`"perNote"` (`{"version": 1, "mode": "byHand", "smoothness": 0.25, "keys": [[60, 1]]}`) is there while [notes move
+the ring](../modules/snapshots.md#notes-that-move-the-ring) or were set up to; `keys` pairs a MIDI note with a place in
+`items`. Absent means Off. An unknown mode reads as Off and a key without its snapshot is dropped.
+
+A Hosted Plugin's items also carry `"plugin": {"<parameter id>": 0.4}`, normalised, with only the parameters that
+[differ between the snapshots](../modules/snapshots.md#a-hosted-plugins-parameters); `"leftOut"` beside `items` names
+those that found no room. Ids the loaded plugin does not know are kept.
+
 It is app data. A model's patch that carries it is refused (`PatchValidationError::SnapshotsNotAllowed`), the schema
 never mentions it, and the model-bound context leaves out both the key and the Snap params. The trusted path applies
 it: undo, projects, presets, the clipboard, and also a `.agsnip` file, since it is only names and numbers. Reading
 sanitises: 64 snapshots, 64-character names, positions and values clamped to 0 to 1, unknown ids dropped, a missing or
 unreadable value read as the parameter's default.
 
-A cable into a Snap channel of a module that ends up without snapshots is dropped on apply.
+The hidden node that holds [a macro's snapshots](../modules/snapshots.md#one-map-for-a-whole-macro), type `"Macro
+Snapshots"`, carries the same key. Beside `items` it has `"members"`, the uuids of the modules the map reaches, and each
+item has `"members": {"<uuid>": {"values": {}, "plugin": {}}}`, both as above; `keptOut` and `leftOut` name a parameter as
+`"<uuid>/<parameter id>"`. The macro names the node with its optional `"snapshotNode"` key. A model may not create the
+type (`InternalModuleNotAllowed`), and the model-bound context leaves out the node, its cables and the attenuverters that
+only feed it. In a snippet the uuids are the snippet's own node ids.
 
-Pinned by `Tests/Modules/Snapshots/SnapshotStorageTests.cpp`.
+Hosted Plugin's Snap channels are 64 to 66, above the port limit of a model's patch (`kMaxPortIndex`); one that names
+a port from 64 up on a Hosted Plugin is refused, as a connection or a modulation.
+
+A cable into a Snap channel, or into a Pitch input the module has only for its snapshots, of a module that ends up without snapshots is dropped on apply.
+
+Pinned by `Tests/Modules/Snapshots/SnapshotStorageTests.cpp` and `SnapshotNotesStorageTests.cpp`; for plugins by `Tests/Plugin/Snapshots/HostedSnapshotStorageTests.cpp`; for macros by
+`Tests/Modules/Snapshots/MacroSnapshotPlaybackTests.cpp` and `MacroSnapshotCopyTests.cpp`.
 
 ## Reserved keys and forward compatibility
 

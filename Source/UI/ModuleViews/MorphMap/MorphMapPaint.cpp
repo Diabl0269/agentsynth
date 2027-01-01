@@ -20,13 +20,11 @@ void MorphMap::paint(juce::Graphics& g) {
     // The halo marks the selection, which is what the curve shows and, in 3D, what the bars edit: a dot or the ring.
     const bool ringIsTarget = cursorSelected_;
     const auto paintName = [&](const juce::String& name, juce::Point<float> c, float alpha) {
-        if (!showLabels_ || name.isEmpty())
-            return;
-        g.setColour(colors.textMuted.withMultipliedAlpha(alpha));
-        const bool leftSide = c.x > getWidth() * 0.65f;
-        const auto textArea = juce::Rectangle<float>(72.0f, 14.0f).withCentre({c.x, c.y - 14.0f});
-        g.drawText(name, textArea.withX(leftSide ? c.x - 76.0f : c.x + 4.0f).toNearestInt(),
-                   leftSide ? juce::Justification::centredRight : juce::Justification::centredLeft, true);
+        if (const auto area = nameArea(name, c); !area.isEmpty()) {
+            g.setColour(colors.textMuted.withMultipliedAlpha(alpha));
+            g.drawText(name, area.toNearestInt(),
+                       area.getX() < c.x ? juce::Justification::centredRight : juce::Justification::centredLeft, true);
+        }
     };
     for (const int i : getStackOrder()) {
         const auto c = toPixels(getDrawnDot(i).x, getDrawnDot(i).y);
@@ -66,6 +64,8 @@ void MorphMap::paint(juce::Graphics& g) {
             g.drawEllipse(c.x - halo, c.y - halo, halo * 2.0f, halo * 2.0f, 1.5f);
         }
     }
+
+    paintNotes(g);
 
     if (cursorVisible_) {
         paintStrips(g);

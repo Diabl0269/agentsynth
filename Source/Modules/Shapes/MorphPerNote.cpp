@@ -1,6 +1,6 @@
-// CustomFilterPerNote.cpp -- the per-note settings' JSON round trip and sanitising.
-#include "CustomFilterPerNote.h"
-#include "CustomFilterShapes.h"
+// MorphPerNote.cpp -- the per-note settings' JSON round trip and sanitising.
+#include "MorphPerNote.h"
+#include "MorphShapes.h"
 #include <cmath>
 
 namespace synth {
@@ -12,10 +12,10 @@ bool isFiniteNumber(const juce::var& v) {
 }
 
 /** The mode whose id is `text`, if any (exact spelling only). */
-bool modeFromId(const juce::String& text, CustomFilterPerNote::Mode& out) {
-    for (int i = 0; i < CustomFilterPerNote::kNumModes; ++i) {
-        const auto mode = static_cast<CustomFilterPerNote::Mode>(i);
-        if (text == CustomFilterPerNote::modeId(mode)) {
+bool modeFromId(const juce::String& text, MorphPerNote::Mode& out) {
+    for (int i = 0; i < MorphPerNote::kNumModes; ++i) {
+        const auto mode = static_cast<MorphPerNote::Mode>(i);
+        if (text == MorphPerNote::modeId(mode)) {
             out = mode;
             return true;
         }
@@ -25,7 +25,7 @@ bool modeFromId(const juce::String& text, CustomFilterPerNote::Mode& out) {
 
 } // namespace
 
-const char* CustomFilterPerNote::modeId(Mode mode) {
+const char* MorphPerNote::modeId(Mode mode) {
     switch (mode) {
     case Mode::ByHand:
         return "byHand";
@@ -39,7 +39,7 @@ const char* CustomFilterPerNote::modeId(Mode mode) {
     }
 }
 
-const char* CustomFilterPerNote::modeLabel(Mode mode) {
+const char* MorphPerNote::modeLabel(Mode mode) {
     switch (mode) {
     case Mode::ByHand:
         return "By hand";
@@ -53,19 +53,19 @@ const char* CustomFilterPerNote::modeLabel(Mode mode) {
     }
 }
 
-std::array<int8_t, CustomFilterPerNote::kNumKeys> CustomFilterPerNote::makeUnassignedKeys() {
+std::array<int8_t, MorphPerNote::kNumKeys> MorphPerNote::makeUnassignedKeys() {
     std::array<int8_t, kNumKeys> keys{};
     keys.fill(kUnassigned);
     return keys;
 }
 
-bool CustomFilterPerNote::operator==(const CustomFilterPerNote& other) const {
+bool MorphPerNote::operator==(const MorphPerNote& other) const {
     return mode == other.mode && smoothness == other.smoothness && keys == other.keys;
 }
 
-bool CustomFilterPerNote::isDefault() const { return *this == CustomFilterPerNote{}; }
+bool MorphPerNote::isDefault() const { return *this == MorphPerNote{}; }
 
-juce::var CustomFilterPerNote::toVar() const {
+juce::var MorphPerNote::toVar() const {
     auto* obj = new juce::DynamicObject();
     obj->setProperty("version", kVersion);
     obj->setProperty("mode", juce::String(modeId(mode)));
@@ -80,8 +80,8 @@ juce::var CustomFilterPerNote::toVar() const {
 
 /** A version newer than this build understands is read as the defaults (the shapes beside it still load),
     the same rule the shape list follows. */
-CustomFilterPerNote CustomFilterPerNote::fromVar(const juce::var& v) {
-    CustomFilterPerNote out;
+MorphPerNote MorphPerNote::fromVar(const juce::var& v) {
+    MorphPerNote out;
     const auto* obj = v.getDynamicObject();
     if (obj == nullptr)
         return out;
@@ -99,14 +99,14 @@ CustomFilterPerNote CustomFilterPerNote::fromVar(const juce::var& v) {
             if (!isFiniteNumber(note) || !isFiniteNumber(shape))
                 continue;
             const int n = (int)note, s = (int)shape;
-            if (n >= 0 && n < kNumKeys && s >= 0 && s < CustomFilterShapes::kMaxShapes)
+            if (n >= 0 && n < kNumKeys && s >= 0 && s < morph::kMaxShapes)
                 out.keys[(size_t)n] = (int8_t)s;
         }
     }
     return out;
 }
 
-bool CustomFilterPerNote::fromUntrustedVar(const juce::var& v, CustomFilterPerNote& inOut) {
+bool MorphPerNote::fromUntrustedVar(const juce::var& v, MorphPerNote& inOut) {
     const auto* obj = v.getDynamicObject();
     if (obj == nullptr)
         return false;

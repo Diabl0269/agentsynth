@@ -158,10 +158,12 @@ static juce::String parametricEqParamIds() {
 // removing a parameter edits one row.
 TEST(AIStateMapperTest, ParamIdsGolden) {
     const std::map<juce::String, juce::String> golden = {
-        {"ADSR", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
-                 "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
-        {"Amp Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
-                    "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
+        {"ADSR",
+         "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, holdDiv, legato, "
+         "muted, poly, release, releaseCurve, releaseDiv, snap3D, snapX, snapY, snapZ, sustain, tempoSync, velocity"},
+        {"Amp Env",
+         "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, holdDiv, legato, "
+         "muted, poly, release, releaseCurve, releaseDiv, snap3D, snapX, snapY, snapZ, sustain, tempoSync, velocity"},
         {"Attenuverter", "amount, bypassed"},
         // Audio Input is a ModuleBase, so it has ModuleBase's bypass parameter. Audio
         // Output is still the graph's raw IO node and still has none.
@@ -213,15 +215,16 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"External MIDI", "bypassed, channel, deviceIndex"},
         {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morph4, morph4d, "
                    "morph5, morph5d, morph6, morph6d, morphX, morphY, morphZ, muted, outputLevel, pan, poly, "
-                   "resonance, resonanceMode, shift"},
-        {"Filter Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
-                       "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
+                   "resonance, resonanceMode, shift, snap3D, snapX, snapY, snapZ"},
+        {"Filter Env",
+         "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, holdDiv, legato, "
+         "muted, poly, release, releaseCurve, releaseDiv, snap3D, snapX, snapY, snapZ, sustain, tempoSync, velocity"},
         {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, "
                     "snapX, snapY, snapZ"},
         {"Gate", "attack, bypassed, dualIO, hold, mix, muted, outputLevel, pan, range, release, threshold"},
         // The host module has no parameters of its own beyond bypass/mute — the hosted
         // plugin's own parameters are exposed to the graph separately, as automation lanes.
-        {"Hosted Plugin", "bypassed, dualIO, muted"},
+        {"Hosted Plugin", "bypassed, dualIO, muted, snap3D, snapX, snapY, snapZ"},
         {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morph4, morph4d, morph5, morph5d, "
                 "morph6, morph6d, morphX, morphY, morphZ, muted, phase, rateHz, rateSync, retrig, shape"},
         {"Limiter", "bypassed, ceiling, dualIO, inputGain, muted, pan, release, threshold"},
@@ -235,6 +238,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Macro MIDI In", "bypassed"},
         {"Macro MIDI Out", "bypassed"},
         {"Macro Out", "bypassed"},
+        // The hidden node of a macro's snapshots: the ring, and nothing that makes a sound.
+        {"Macro Snapshots", "bypassed, snap3D, snapX, snapY, snapZ"},
         {"Macros", "bypassed, macro1, macro10, macro10Bipolar, macro11, macro11Bipolar, macro12, "
                    "macro12Bipolar, macro13, macro13Bipolar, macro14, macro14Bipolar, macro15, "
                    "macro15Bipolar, macro16, macro16Bipolar, macro1Bipolar, macro2, macro2Bipolar, "
@@ -253,7 +258,7 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Oscillator",
          "blend, bypassed, coarse, detune, dualIO, fine, fixedRate, followSongKey, glide, glideCurve, "
          "glideMode, legato, level, muted, octave, pan, phase, poly, pulseWidth, randomPhase, rateMode, scale, "
-         "scaleNotes, scaleRoot, songKey, unison, waveform, width"},
+         "scaleNotes, scaleRoot, snap3D, snapX, snapY, snapZ, songKey, unison, waveform, width"},
         {"Parametric EQ", parametricEqParamIds()},
         {"Phaser", "bypassed, centreFreq, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate, snap3D, "
                    "snapX, snapY, snapZ"},
@@ -286,12 +291,12 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         // since a muted track is a document state the module already honours.
         {"Track Audio", "bypassed"},
         {"Track In", "bypassed"},
-        {"VCA", "bypassed, dualIO, gain, muted, poly"},
+        {"VCA", "bypassed, dualIO, gain, muted, poly, snap3D, snapX, snapY, snapZ"},
         {"Voice Mixer", "bypassed, dualIO, level"},
         {"Wavetable",
          "blend, bypassed, coarse, detune, dualIO, fine, fmAmount, fmRatio, followSongKey, importMode, "
          "interpolation, level, muted, octave, pan, phase, poly, position, randomPhase, scale, scaleNotes, scaleRoot, "
-         "songKey, spread, stack, subLevel, subOctave, "
+         "snap3D, snapX, snapY, snapZ, songKey, spread, stack, subLevel, subOctave, "
          "subShape, syncMode, table, unison, warp, warpAmount, width"},
     };
 
@@ -380,6 +385,8 @@ TEST(AIStateMapperTest, AuthorableModuleTypesGolden) {
     // signal type.
     EXPECT_FALSE(actual.contains("Macro MIDI In"));
     EXPECT_FALSE(actual.contains("Macro MIDI Out"));
+    // A macro's snapshots, for the same reason as snapshots on a node: app data, bound to a macro by uuid.
+    EXPECT_FALSE(actual.contains("Macro Snapshots"));
     // The mixer's strip and bus (docs/mixer/mixer.md#ai-authorability). "The AI can build a channel" is an
     // app-side action the model invokes, never a node it writes.
     EXPECT_FALSE(actual.contains("Channel Strip"));
@@ -414,6 +421,7 @@ TEST(AIStateMapperTest, UntrustedPatchRejectsInternalOnlyModuleTypes) {
     internalTypes.add("Macro Out");
     internalTypes.add("Macro MIDI In");
     internalTypes.add("Macro MIDI Out");
+    internalTypes.add("Macro Snapshots");
     internalTypes.add("Channel Strip");
     internalTypes.add("Master");
     internalTypes.add("Drum Sequencer");

@@ -285,6 +285,19 @@ bool MacroSet::retainOnly(const std::vector<juce::String>& aliveMemberUuids) {
         changed = true;
     if (pruneFaces())
         changed = true;
+    if (retainSnapshotNodes([&alive](const auto& uuid) { return alive.count(uuid) != 0; }))
+        changed = true;
+    return changed;
+}
+
+bool MacroSet::retainSnapshotNodes(const std::function<bool(const juce::String&)>& keep) {
+    bool changed = false;
+    std::set<juce::String> claimed;
+    for (auto& m : macros_)
+        if (m.snapshotNode.isNotEmpty() && (!keep(m.snapshotNode) || !claimed.insert(m.snapshotNode).second)) {
+            m.snapshotNode.clear();
+            changed = true;
+        }
     return changed;
 }
 
@@ -319,6 +332,8 @@ juce::var MacroSet::toVar() const {
         // Written only when set, so a faceless macro saves byte-identical to a build that predates faces.
         if (m.face)
             obj->setProperty("face", m.face->toVar());
+        if (m.snapshotNode.isNotEmpty())
+            obj->setProperty("snapshotNode", m.snapshotNode);
 
         arr.add(juce::var(obj));
     }
@@ -399,6 +414,8 @@ bool MacroSet::fromVar(const juce::var& state) {
                 return false;
             m.parentId = parentVar.toString();
         }
+
+        m.snapshotNode = obj->getProperty("snapshotNode").toString(); // one that is no such node: syncMacroSnapshots
 
         for (const auto& memberVar : *memberArr) {
             const juce::String uuid = memberVar.toString();

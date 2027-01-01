@@ -107,7 +107,7 @@ BuiltInCardLayoutSource::~BuiltInCardLayoutSource() = default;
 // per-type file an Apply to all wrote is a setting, not part of the graph, so undo leaves it in place.
 juce::var BuiltInCardLayoutSource::snapshotBeforeWrite() const {
     auto* g = graph();
-    return undo_ != nullptr && g != nullptr ? AIStateMapper::graphToJSON(*g) : juce::var();
+    return undo_ != nullptr && g != nullptr ? undo_->captureBefore(*g) : juce::var();
 }
 
 void BuiltInCardLayoutSource::beginGroupedWrite() {

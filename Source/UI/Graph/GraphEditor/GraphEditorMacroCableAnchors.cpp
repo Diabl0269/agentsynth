@@ -10,6 +10,7 @@
 #include "GraphEditorInternal.h"
 #include "MacroPortRepair.h"
 #include "Modules/MacroOutletModule.h"
+#include "UI/Graph/Snapshots/MacroSnapshotCables.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 #include <algorithm>
@@ -92,6 +93,9 @@ void GraphEditor::reanchorCablesAroundCollapsedMacros(std::vector<VisibleCable>&
     if (macros.empty())
         return;
 
+    // The node that holds a macro's snapshots has no card, so neither pass before this one drew the cables into it.
+    synth::ui::appendMacroSnapshotCables(*this, cables);
+
     // A port module no macro lists is hidden (syncMacroCards), so a cable to it would run to nowhere: dropped from view
     // like a cable wholly inside a collapsed card.
     std::unordered_set<uint32_t> strayPortUids;
@@ -140,6 +144,7 @@ void GraphEditor::reanchorCablesAroundCollapsedMacros(std::vector<VisibleCable>&
                 portJackLocalForNode[jackKey(nodeId.uid, port.visibleJack)] = port.jackPos;
         }
     }
+    synth::ui::addMacroSnapshotNodes(*this, collapsedMacroForNode);
     if (collapsedMacroForNode.empty())
         return;
 
@@ -194,6 +199,7 @@ void GraphEditor::reanchorCablesAroundCollapsedMacros(std::vector<VisibleCable>&
                            : directionalEdgeAnchor(cardBounds, projectToRectEdge(cardBounds, originalP1), true);
             if (const auto at = glidingEnd(*dstIt->second, cable.id.dstUid, cable.id.dstPort))
                 cable.p2 = cardBounds.getPosition().toFloat() + *at;
+            synth::ui::endOnMacroSnapshots(*this, *dstIt->second, cardBounds.getPosition(), cable);
         }
 
         filtered.push_back(cable);

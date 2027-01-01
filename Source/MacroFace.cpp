@@ -228,6 +228,7 @@ MacroFaceParamLookup macroFaceParamsInGraph(juce::AudioProcessorGraph& graph) {
             case ModuleType::MacroOutlet:
             case ModuleType::MacroMidiInlet:
             case ModuleType::MacroMidiOutlet:
+            case ModuleType::MacroSnapshots:
                 return std::nullopt;
             default:
                 break;

@@ -3,7 +3,9 @@
 // SnapshotListAdapter.h -- a module's snapshots as the list a morph map edits: each snapshot is one dot, the ring is
 // the map's cursor (snapX, snapY, snapZ), and every edit is one undo step of the graph.
 #include "UI/ModuleViews/ShapeEditor/ShapeListAdapter.h"
+#include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <optional>
 
 class AppUndoManager;
 
@@ -54,6 +56,17 @@ public:
     void beginDepthGesture(int axis = 0) override;
     void endDepthGesture() override;
 
+    /** False while the module has no voices of its own: every note then shares the ring. */
+    bool hasPerNote() const override;
+    MorphPerNote getPerNote() const override;
+    void setPerNote(const MorphPerNote& perNote) override;
+    PitchInput pitchInput() const override;
+    bool needsPitch(MorphPerNote::Mode mode) const override;
+    bool setPerNoteConnectingPitch(const MorphPerNote& perNote) override;
+    std::array<MorphNoteDot, 8> noteDots() const override;
+    void pollHeldNotes() override;
+    void setPitchHooks(PitchHooks hooks) { hooks_ = std::move(hooks); }
+
     juce::ApplicationProperties* getApplicationProperties() const override { return properties_; }
     void setApplicationProperties(juce::ApplicationProperties* properties) noexcept { properties_ = properties; }
     juce::String getWindowTitle() const override;
@@ -68,6 +81,8 @@ private:
     AppUndoManager* undo_;
     juce::AudioProcessorGraph& graph_;
     juce::ApplicationProperties* properties_ = nullptr;
+    PitchHooks hooks_;
+    std::optional<unsigned> held_;
     int editDepth_ = 0;
     bool removedAll_ = false;
     bool cursorGestureOpen_ = false;

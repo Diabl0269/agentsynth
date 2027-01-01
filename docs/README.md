@@ -28,7 +28,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/modules/fx-modules.md`](modules/fx-modules.md) — FX specs and the shared Dual I/O / Output Level stages (Distortion, Delay, Reverb, Chorus, Phaser, Compressor, Multiband Compressor, Flanger, Limiter, Gate, Bitcrusher, Parametric EQ, Pitch Shifter, Ring Modulator)
 - [`docs/modules/modulation.md`](modules/modulation.md) — routing model, logical-port API, poly-bus wires, attenuverters, visual signal flow
 - [`docs/modules/mod-dot-menu.md`](modules/mod-dot-menu.md) — the panel a knob's mod dot opens: source rows, Add source, Pick on canvas, keys
-- [`docs/modules/snapshots.md`](modules/snapshots.md) — module snapshots: several settings of one module on a map, the ring that blends them, who owns a knob (hand, lane, blend), resting values, storage
+- [`docs/modules/snapshots.md`](modules/snapshots.md) — module snapshots: several settings of one module on a map, the ring that blends them, who owns a knob (hand, lane, blend), notes with a snapshot of their own, one map for a whole macro, resting values, storage
 - [`docs/modules/modulation-cv-laws.md`](modules/modulation-cv-laws.md) — what CV moves a knob from one value to another: the default normalised law and each module's own
 - [`docs/modules/poly-channel-layout.md`](modules/poly-channel-layout.md) — the raw channel table for every poly-capable module
 - [`docs/modules/wavetable.md`](modules/wavetable.md) — the Wavetable oscillator: tables, warp, mip pyramid, interpolation, file import

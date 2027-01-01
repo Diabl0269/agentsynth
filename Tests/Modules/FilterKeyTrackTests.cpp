@@ -262,7 +262,7 @@ TEST(FilterKeyTrack, PolyVoicesEachTrackTheirOwnPitch) {
 
 TEST(FilterKeyTrack, PitchAndKeyTrackJacksFollowDrive) {
     FilterModule f;
-    EXPECT_EQ(f.getTotalNumInputChannels(), kChannels);
+    EXPECT_EQ(f.getTotalNumInputChannels(), kChannels + 3) << "the Snap channels come on top";
     EXPECT_EQ(f.getTotalNumOutputChannels(), kChannels);
     // Audio L, Audio R, Cutoff, Resonance, Drive, Pitch, Key Track, then the Custom type's CV jacks
     ASSERT_EQ(f.getVisibleInputPortCount(), 18);

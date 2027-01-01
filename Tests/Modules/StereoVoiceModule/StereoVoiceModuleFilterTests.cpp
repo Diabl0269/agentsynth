@@ -16,7 +16,7 @@ TEST(FilterStereo, AudioRIsItsOwnBlockInAndOut) {
 
     FilterModule filter;
     // A processor needs the right leg as an input as well as an output, unlike a pure source.
-    EXPECT_EQ(filter.getTotalNumInputChannels(), FilterModule::kNumChannels);
+    EXPECT_EQ(filter.getTotalNumInputChannels(), FilterModule::kNumChannels + 3) << "and Snap X/Y/Z";
     EXPECT_EQ(filter.getTotalNumOutputChannels(), FilterModule::kNumChannels);
     EXPECT_EQ(filter.getVisibleInputPortCount(),
               18); // ... Key Track, Custom x4, Level, Mix, Pan, Morph Z, Morph 4..6

@@ -1,5 +1,5 @@
-// MacroCardHeader.cpp -- the folded macro card's header: the name and its editor, the bypass and mute dots, and the two
-// chips at the right end (Edit on a card with a face, the fold arrow on every card). MacroCardComponent is declared in
+// MacroCardHeader.cpp -- the folded macro card's header: the name and its editor, the bypass and mute dots, and the
+// chips at the right end (Snapshots, Edit on a card with a face, the fold arrow). MacroCardComponent is declared in
 // MacroCardComponent.h. docs/layout/macro-cards.md#the-header.
 
 #include "MacroCardHeader.h"
@@ -176,11 +176,12 @@ void MacroCardComponent::placeHeaderButtons() {
         foldButton_->setBounds(synth::ui::cardHeaderChipBounds(getWidth(), macro_card::kFoldSlot, centreY));
     if (editButton_ != nullptr)
         editButton_->setBounds(synth::ui::cardHeaderChipBounds(getWidth(), macro_card::kEditSlot, centreY));
+    placeSnapshotsButton();
 }
 
 juce::Rectangle<float> MacroCardComponent::getToggleBadgeBounds(bool mute) const {
-    const int lastSlot = editButton_ != nullptr ? macro_card::kEditSlot : macro_card::kFoldSlot;
-    const auto chip = synth::ui::cardChipIn(synth::ui::cardHeaderChipBounds(getWidth(), lastSlot, headerCentreY()));
+    const auto chip =
+        synth::ui::cardChipIn(synth::ui::cardHeaderChipBounds(getWidth(), snapshotsSlot(), headerCentreY()));
     const float innerSlotX = chip.getX() - kToggleBadgeGap - kToggleBadgeSize;
     const float x = mute ? innerSlotX : innerSlotX - kToggleBadgeGap - kToggleBadgeSize;
     return {x, chip.getCentreY() - kToggleBadgeSize * 0.5f, kToggleBadgeSize, kToggleBadgeSize};

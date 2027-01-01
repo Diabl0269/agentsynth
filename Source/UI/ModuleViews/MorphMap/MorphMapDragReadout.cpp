@@ -3,6 +3,7 @@
 // map, never over it, and it holds the app's hover tips off while it is up so one gesture never shows two readouts
 // (docs/layout/animation.md#tooltips).
 #include "MorphMap.h"
+#include "MorphMapNotes.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/PointerChip/DragReadout.h"
 #include "UI/Layout/PointerChip/PointerChip.h"
@@ -204,6 +205,12 @@ public:
         into.setProperty("dragReadoutOverMap", box.intersects(map_.getLocalBounds().toFloat()));
         const auto order = map_.getStackOrder();
         into.setProperty("topDot", order.empty() ? -1 : order.back());
+        juce::Array<juce::var> notes;
+        for (const auto& n : map_.getNotes().drawn())
+            if (!n.leaving)
+                notes.add(n.name + "@" + juce::String(n.shape));
+        into.setProperty("noteDots", notes.size());
+        into.setProperty("notes", notes);
     }
 
 private:

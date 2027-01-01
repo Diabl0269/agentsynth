@@ -217,8 +217,8 @@ TEST(CustomFilterEngine, DISABLED_CpuCost) {
                 continue;
             CustomFilterEngine engine;
             if (run == Run::PerVoice) {
-                CustomFilterPerNote p;
-                p.mode = CustomFilterPerNote::Mode::Random;
+                MorphPerNote p;
+                p.mode = MorphPerNote::Mode::Random;
                 p.smoothness = 1.0f;
                 engine.setPerNote(p);
             }

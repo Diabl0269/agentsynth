@@ -516,7 +516,9 @@ set(APPUI_SOURCES
     Source/UI/Graph/PortPanel/PortConnectorNewModule.cpp
     Source/UI/Graph/GraphEditor/GraphEditorCableDropMenu.h
     Source/UI/Graph/GraphEditor/GraphEditorCableDropMenu.cpp
-    Source/UI/Graph/PortPanel/PortConnectorFilterPitch.cpp
+    Source/UI/Graph/PortPanel/PortConnectorNotePitch.cpp
+    Source/UI/Graph/PortPanel/NotePitchHooks.h
+    Source/UI/Graph/PortPanel/NotePitchHooks.cpp
     Source/UI/Graph/PortPanel/PortConnectionList.h
     Source/UI/Graph/PortPanel/PortConnectionList.cpp
     Source/UI/Graph/PortPanel/PortAllCablesRow.h

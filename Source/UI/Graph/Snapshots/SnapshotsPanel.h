@@ -6,6 +6,7 @@
 #include "UI/Graph/ModuleComponent/ModRingFades.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
@@ -14,12 +15,14 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
+#include <utility>
 
 class GraphEditor;
 
 namespace synth::ui {
 
 class ModDotButton;
+class PerNoteBar;
 class ShapeMapController;
 class SnapshotListAdapter;
 class SnapshotsCard;
@@ -29,15 +32,30 @@ class SnapshotsPanel final
     , public KeyboardContextMenuProvider {
 public:
     static constexpr int kBodyWidth = 278;
+    /** Without the line of settings left out and the notes' section, which come and goes with the ring. */
     static constexpr int kBodyHeight = 320;
     /** The room round the body for the pointer and the shadow. */
     static constexpr int kMargin = 14;
+    static constexpr int kPad = 10; // from the body's edge to its rows
     static constexpr int kArrow = 9;
+    static constexpr int kLeftOutHeight = 20;
+    /** Above the notes' section, with a line in its middle. */
+    static constexpr int kNotesGap = 12;
     static constexpr int kAxes = 3;
 
     explicit SnapshotsPanel(SnapshotsCard& owner);
     ~SnapshotsPanel() override;
     void detach(bool processorAlive);
+    /** Shows what `old`, the panel it replaces in place, showed: what differs then moves as in any sync(). */
+    void takeOver(const SnapshotsPanel& old);
+    /** The Tab stop with the keys: its place among tabStops() and how many there are; -1 without the keys. */
+    std::pair<int, int> focusedStop();
+    /** Gives the same stop the keys, or the map when this panel has other ones. */
+    void focusStop(std::pair<int, int> stop);
+
+    /** The body's height now: it grows and shrinks with the parts under the ring's knobs, and the owner is told each
+     * time. */
+    int bodyHeight() const;
 
     /** Which side of the body the pointer is on, and how far down it points. */
     void setPointer(bool onLeftSide, float y);
@@ -69,11 +87,16 @@ public:
 
     MorphMap& map() noexcept { return map_; }
     ShapeMapController& mapController() noexcept { return *controller_; }
+    /** "Notes move the ring", under the ring's knobs. */
+    PerNoteBar& notes() noexcept { return *notes_; }
     juce::TextButton& addButton() noexcept { return add_; }
     juce::Button& closeButton() noexcept { return *close_; }
     juce::ToggleButton& depthToggle() noexcept { return depth_; }
     juce::String statusText() const { return statusFade_.isShown() ? status_.getText() : juce::String(); }
     bool isHintShown() const { return hintFade_.isShown(); }
+    /** "12 settings do not move with the ring", or empty: a plugin with more of them than snapshots take. */
+    juce::String leftOutText() const { return leftOutFade_.isShown() ? leftOut_.getText() : juce::String(); }
+    juce::Label& leftOutLabel() noexcept { return leftOut_; }
     /** The controls Tab walks now, in order. */
     std::vector<juce::Component*> tabStops();
 
@@ -90,6 +113,11 @@ private:
     juce::Rectangle<int> body() const;
     void buildKnobs();
     void wireMap();
+    void buildNotes();
+    void syncNotes(bool animate);
+    void syncLeftOut(bool animate);
+    int leftOutHeight() const;
+    juce::String whyNotesShareTheRing() const;
     void syncStatus();
     void syncModDots();
     void rescueKeys(const juce::Component* held);
@@ -104,7 +132,7 @@ private:
 
     SnapshotsCard& owner_;
     std::unique_ptr<SnapshotListAdapter> adapter_;
-    juce::Label title_, status_, hint_;
+    juce::Label title_, status_, hint_, leftOut_;
     std::unique_ptr<juce::Button> close_;
     juce::TextButton add_;
     MorphMap map_;
@@ -116,6 +144,10 @@ private:
     std::unique_ptr<juce::ButtonParameterAttachment> depthAttachment_;
     std::array<std::unique_ptr<ModDotButton>, kAxes> dots_;
     std::unique_ptr<ShapeMapController> controller_;
+    std::unique_ptr<PerNoteBar> notes_;
+    std::unique_ptr<FadeVisibility> notesFade_;
+    RestoreWatch notesWatch_;
+    juce::String notesBlocked_;
     MidiLearnableRegistry registry_;
     std::unique_ptr<AutomatedMarkerTicker> markerTicker_;
     ModRingFades rings_{*this};
@@ -125,6 +157,9 @@ private:
     FadeVisibility mapFade_{&map_};
     FadeVisibility hintFade_{&hint_};
     FadeVisibility statusFade_{&status_};
+    FadeVisibility leftOutFade_{&leftOut_};
+    juce::String seenLeftOut_;
+    bool seenKnobs_ = true; // SnapshotsCard::hasKnobs() at the last sync
     std::unique_ptr<FadeVisibility> knobFade_, depthFade_;
     int seenGeneration_ = -1;
     bool seen3D_ = false;

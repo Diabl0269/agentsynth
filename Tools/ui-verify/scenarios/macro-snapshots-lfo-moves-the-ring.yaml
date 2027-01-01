@@ -1,0 +1,39 @@
+# An LFO on the macro's Snap X moves the ring by itself: the face's knobs rest and their rings move.
+motion: true
+record: true
+save_project: Macro snapshots lfo moves the ring
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/macro-snapshots.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "macroCard:Growl > Cutoff", to: "macroCard:Growl > Cutoff", toY: 110}
+  - wait: {settleMs: 300}
+  - drag: {from: "macroCard:Growl > Mix", to: "macroCard:Growl > Mix", toY: 150}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > morphStripX"}
+  - wait: {settleMs: 500}
+  - drag: {from: "card:LFO > jack:out:CV", to: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: pick-the-axis}
+  - key: {keys: return}                                 # Snap X is the first row
+  - wait: {ms: 900}
+  - glide: {name: lfo-moves-the-rings, frames: 30, do: {hover: {id: snapshotsPanel, x: 60, y: 24}}}
+  - remember: {id: "macroCard:Growl > faceState", field: rings, as: rings}
+  - remember: {id: "macroCard:Growl > Cutoff", as: cutoff}
+  - wait: {ms: 330}
+  - expect: {id: "macroCard:Growl > faceState", rings: {differsFrom: rings}}
+  - expect: {id: "macroCard:Growl > Cutoff", value: {remembered: cutoff}}      # the knob itself rests
+  - mark: {check: 3, name: lfo-moves-the-rings, before_s: 4}
+  - screenshot: {id: screen, name: lfo-on-ring}
+  - glide: {name: panel-closes, frames: 16, do: {click: {id: "snapshotsPanel > snapshotsClose"}}}
+  - wait: {ms: 600}
+  - screenshot: {id: screen, name: parked}

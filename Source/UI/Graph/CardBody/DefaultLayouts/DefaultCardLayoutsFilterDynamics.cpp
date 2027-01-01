@@ -5,6 +5,7 @@
 // lane, and the picture on top (the Filter's response view is card chrome, the dynamics cards' gain-reduction meter is
 // a view). docs/layout/module-card-layout.md#default-layouts.
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 
 namespace synth {
@@ -105,7 +106,7 @@ CardDimRule filterDepthRule() {
                          auto* depth = findParameterByID(&module, "morph3d");
                          auto* type = findParameterByID(&module, "filterType");
                          return depth != nullptr && type != nullptr &&
-                                (depth->getValue() < 0.5f || type->getText(type->getValue(), 64) != "Custom");
+                                (restingValueOf(*depth) < 0.5f || type->getText(restingValueOf(*type), 64) != "Custom");
                      }};
     rule.hides = true;
     rule.collapses = true;

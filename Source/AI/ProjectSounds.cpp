@@ -257,6 +257,7 @@ bool isSoundModule(juce::AudioProcessor* processor) {
     case ModuleType::MacroOutlet:
     case ModuleType::MacroMidiInlet:
     case ModuleType::MacroMidiOutlet:
+    case ModuleType::MacroSnapshots:
     case ModuleType::Attenuverter:
     case ModuleType::ChannelStrip:
     case ModuleType::TimelineMidiSource:

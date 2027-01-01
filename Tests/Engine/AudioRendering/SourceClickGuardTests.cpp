@@ -80,6 +80,7 @@ const std::set<std::string>& notNoteSources() {
         "Macro MIDI In",
         "Macro MIDI Out",
         "Macro Out",
+        "Macro Snapshots",
         "Macros",
         "Master",
         "Math",

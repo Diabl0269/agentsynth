@@ -43,7 +43,7 @@ void WavetableOscillatorModule::cacheFmCable(const juce::AudioBuffer<float>& buf
 // The block's peak swing sets the mip for every sample of it, as the Warp's does, so a ramp that ends at full FM is
 // band-limited for where it ends.
 void WavetableOscillatorModule::fillFmRamp(int numSamples) {
-    smoothedFm.setTargetValue(fmAmountParam->get());
+    smoothedFm.setTargetValue(knob(*fmAmountParam));
     float peak = 0.0f;
     for (int s = 0; s < numSamples; ++s) {
         const float cable = fmCableActive ? fmCable[(size_t)s] : 0.0f;

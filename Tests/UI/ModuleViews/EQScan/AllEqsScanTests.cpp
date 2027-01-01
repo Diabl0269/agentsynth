@@ -556,7 +556,7 @@ TEST_F(AllEqsScanKeys, SpacePlaysAndStopsFromTheButtonTheCountAndThePopover) {
     openWithTheKeys();
     toggles("popover");
     press(kEscape);
-    ASSERT_TRUE(synth::test::waitUntil([&] { return focused() == rig->count(0); }));
+    ASSERT_TRUE(synth::test::waitUntil([&] { return rig->places() == nullptr && focused() == rig->count(0); }));
     toggles("count");
 }
 

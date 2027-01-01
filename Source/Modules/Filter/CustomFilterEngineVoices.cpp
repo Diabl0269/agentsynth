@@ -2,6 +2,7 @@
 // cursor and one kernel per voice (mono is voice 0), and the per-block design budget that keeps eight moving voices
 // affordable on the audio thread.
 #include "CustomFilterEngine.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include <cmath>
 
 namespace synth {
@@ -16,10 +17,10 @@ constexpr float kRedrawPriority = 10.0f;   // new shapes, Shift, Depth, Cutoff o
     and crosses the way the LFO's custom table does: the message thread writes the pending copy under keysLock_ and
     raises keysPending_; the audio thread only try-locks (readPerNoteSettings), so it never waits, and a missed
     block picks the map up on the next one. */
-void CustomFilterEngine::setPerNote(const CustomFilterPerNote& perNote) {
+void CustomFilterEngine::setPerNote(const MorphPerNote& perNote) {
     perNote_ = perNote;
     perNote_.smoothness = std::isfinite(perNote_.smoothness) ? juce::jlimit(0.0f, 1.0f, perNote_.smoothness)
-                                                             : CustomFilterPerNote::kDefaultSmoothness;
+                                                             : MorphPerNote::kDefaultSmoothness;
     perNoteMode_.store((int)perNote_.mode, std::memory_order_relaxed);
     perNoteSmoothness_.store(perNote_.smoothness, std::memory_order_relaxed);
     {
@@ -30,7 +31,7 @@ void CustomFilterEngine::setPerNote(const CustomFilterPerNote& perNote) {
     shapesGeneration_.fetch_add(1, std::memory_order_relaxed);
 }
 
-CustomFilterVoiceCursors::Settings CustomFilterEngine::readPerNoteSettings() noexcept {
+MorphVoiceCursors::Settings CustomFilterEngine::readPerNoteSettings() noexcept {
     {
         const juce::SpinLock::ScopedTryLockType lock(keysLock_);
         if (lock.isLocked() && keysPending_) {
@@ -38,9 +39,9 @@ CustomFilterVoiceCursors::Settings CustomFilterEngine::readPerNoteSettings() noe
             keysPending_ = false;
         }
     }
-    CustomFilterVoiceCursors::Settings s;
-    s.mode = static_cast<CustomFilterPerNote::Mode>(
-        juce::jlimit(0, CustomFilterPerNote::kNumModes - 1, perNoteMode_.load(std::memory_order_relaxed)));
+    MorphVoiceCursors::Settings s;
+    s.mode = static_cast<MorphPerNote::Mode>(
+        juce::jlimit(0, MorphPerNote::kNumModes - 1, perNoteMode_.load(std::memory_order_relaxed)));
     s.smoothness = perNoteSmoothness_.load(std::memory_order_relaxed);
     s.keys = audioKeys_.data();
     return s;
@@ -90,6 +91,7 @@ void CustomFilterEngine::leavePerVoice() noexcept {
         convolver_.setChannelGroup(c, 0);
     voiceOnOwnGroup_.fill(false);
     cursors_.reset();
+    dots_->clear();
     perVoiceActive_ = false;
 }
 
@@ -97,15 +99,17 @@ void CustomFilterEngine::leavePerVoice() noexcept {
     redesigned only while a voice that has had no note still sounds through it (or before it first exists). */
 void CustomFilterEngine::processPerVoice(float* const* channels, int numChannels, int numSamples,
                                          const Controls& controls, const VoiceInput* voices, int numVoices,
-                                         const CustomFilterVoiceCursors::Settings& settings) noexcept {
+                                         const MorphVoiceCursors::Settings& settings) noexcept {
     perVoiceActive_ = true;
     numVoices = juce::jmin(numVoices, kMaxVoices);
     const ShapeTable& table = *tables_.current();
-    const CustomFilterVoiceCursors::ShapeMap map{
+    const MorphVoiceCursors::ShapeMap map{
         table.count,           table.x.data(), table.y.data(),
         table.orderByX.data(), table.z.data(), {table.extra[0].data(), table.extra[1].data(), table.extra[2].data()}};
     cursors_.update(voices, numVoices, numSamples, settings, map, controls.morphX, controls.morphY, controls.morphZ,
                     controls.extra.value);
+    for (int v = 0; v < numVoices; ++v)
+        dots_->store(v, cursors_, cursors_.isAudible(v));
 
     int budget = voiceDesignBudget(numSamples);
     if (needsDesign(controls) && !convolver_.isCrossfading(0) &&

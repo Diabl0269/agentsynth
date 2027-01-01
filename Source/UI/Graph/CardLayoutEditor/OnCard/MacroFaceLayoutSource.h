@@ -5,6 +5,7 @@
 // MacroFaceValidator accepts. A faceless macro previews a suggested face until the first write.
 // docs/macros/custom-module-design.md.
 
+#include "MacroFace.h"
 #include "MacroFaceSuggestion.h"
 #include "MacroSet.h"
 #include "OnCardLayoutSource.h"

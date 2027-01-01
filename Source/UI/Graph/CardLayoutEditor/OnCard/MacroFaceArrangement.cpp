@@ -2,6 +2,7 @@
 // such a face goes.
 
 #include "MacroFaceArrangement.h"
+#include "MacroFace.h"
 #include "Modules/ModuleBase.h"
 #include <algorithm>
 #include <map>

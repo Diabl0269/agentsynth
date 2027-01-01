@@ -9,6 +9,7 @@
 // that already draws where the design puts them, so a registered copy would be a second, unbound panel.
 // docs/layout/module-card-layout.md#default-layouts.
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 
 namespace synth {
@@ -58,7 +59,7 @@ CardLayout oscillatorLayout() {
 CardDimRule dimAtOneVoice(const juce::String& paramId) {
     return CardDimRule{paramId, {"unison"}, [](juce::AudioProcessor& module) {
                            auto* unison = findParameterByID(&module, "unison");
-                           return unison != nullptr && unison->getValue() <= 0.0f;
+                           return unison != nullptr && restingValueOf(*unison) <= 0.0f;
                        }};
 }
 
@@ -200,7 +201,7 @@ CardLayout lfoLayout() {
 CardDimRule dimWithoutFm() {
     return CardDimRule{"fmRatio", {"fmAmount"}, [](juce::AudioProcessor& module) {
                            auto* fm = findParameterByID(&module, "fmAmount");
-                           return fm != nullptr && fm->getValue() <= 0.0f;
+                           return fm != nullptr && restingValueOf(*fm) <= 0.0f;
                        }};
 }
 

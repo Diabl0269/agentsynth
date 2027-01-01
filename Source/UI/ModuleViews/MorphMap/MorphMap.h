@@ -2,7 +2,6 @@
 
 #include "MorphMapGlide.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
-#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/UIAnimation.h"
@@ -11,12 +10,19 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 class ShortcutManager;
 
+namespace synth {
+struct MorphNoteDot;
+}
+
 namespace synth::ui {
 
+class MorphMapNotes;
+struct TweenColour;
 class PointerChip;
 class ReorderFramePump;
 
@@ -132,15 +138,17 @@ public:
     juce::Point<float> getDrawnCursor() const;
     /** The colour a dot is drawn in now (its resolved colour; trails it while an undo or redo glide runs). */
     juce::Colour getDrawnDotColour(int index) const;
-    bool isMoveGliding() const noexcept { return moveTween_.isAnimating() || colourTween_.isAnimating(); }
-    void stepMoveGlideForTest(double ms) {
-        moveTween_.stepForTest(ms);
-        colourTween_.stepForTest(ms);
-    }
+    bool isMoveGliding() const noexcept;
+    void stepMoveGlideForTest(double ms);
     float getMoveAlphaForTest(bool cursor, int dot) const {
         return moveTween_.alphaFor(cursor ? kCursorKey : static_cast<KeyedPointTween::Key>(dot));
     }
     juce::Point<float> getCursor() const noexcept { return cursor_; }
+
+    /** The notes sounding now, a small named dot each (never a stop, never under the pointer); `nowMs` is the time of
+     *  this frame. True while they move, so the owner's frames go on; nothing sounding costs and repaints nothing. */
+    bool syncNotes(std::span<const synth::MorphNoteDot> notes, double nowMs);
+    const MorphMapNotes& getNotes() const noexcept { return *notes_; }
 
     // ---------- depth (message thread) ----------
     /** Turns the third direction on or off; `animate` slides the slider out of the right edge (`kDepthMotionMs`,
@@ -419,6 +427,9 @@ private:
     Gesture depthGesture() const noexcept { return depthTarget() >= 0 ? Gesture::Dot : Gesture::Depth; }
     void startModFade();
     void updateDepthStop();
+    void paintNotes(juce::Graphics& g) const;
+    /** Where a dot at `centre` has its name; empty when names are not shown. */
+    juce::Rectangle<float> nameArea(const juce::String& name, juce::Point<float> centre) const;
     void paintStrips(juce::Graphics& g) const;
     void paintStripModulation(juce::Graphics& g, Axis axis) const;
     float stripReach() const;
@@ -519,9 +530,10 @@ private:
 
     KeyedPointTween moveTween_{*this}; // dots by index, the cursor by kCursorKey
     static constexpr KeyedPointTween::Key kCursorKey = -1;
-    KeyedColourTween colourTween_{*this}; // dot colours by index, restore only
+    std::unique_ptr<KeyedTween<TweenColour>> colourTween_; // dot colours by index, restore only
     juce::Colour resolvedDotColour(const Dot& dot, int index) const;
 
+    std::unique_ptr<MorphMapNotes> notes_;
     std::vector<DotMotion> motions_;
     juce::VBlankAnimatorUpdater motionUpdater_{this};
     AnimationDriver motionDriver_;

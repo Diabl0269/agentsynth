@@ -22,7 +22,7 @@ namespace {
 const std::set<juce::String> kNoKnobs = {"Macros",         "Macro In",    "Macro Out",     "Macro Midi In",
                                          "Macro Midi Out", "Audio Input", "Audio Output",  "Midi Input",
                                          "MIDI Keyboard",  "Poly MIDI",   "External MIDI", "Track In",
-                                         "Track Audio",    "Rec Tap",     "Hosted Plugin"};
+                                         "Track Audio",    "Rec Tap",     "Hosted Plugin", "Macro Snapshots"};
 
 juce::Slider* sliderWithId(juce::Component& parent, const juce::String& id) {
     for (auto* child : parent.getChildren()) {

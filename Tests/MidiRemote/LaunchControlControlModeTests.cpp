@@ -134,9 +134,16 @@ TEST(MidiRemoteLaunchControlControlMode, TheKnobRowsRunTheSelectedModuleInCardOr
     rig.press(kPageDownCc);
     EXPECT_EQ(rig.job(0).setting, rig.nameOf(rig.oscillator, 16));
     EXPECT_EQ(rig.sink.lastText(13, 1), rig.job(0).setting);
-    EXPECT_EQ(rig.job(count - 16).available, false) << "past the last setting";
     EXPECT_TRUE(rig.job(lcxl::kPageUp).available);
-    rig.press(kPageUpCc);
+    const int pages = (count + 15) / 16;
+    for (int page = 2; page < pages; ++page)
+        rig.press(kPageDownCc);
+    if (count % 16 != 0) {
+        EXPECT_FALSE(rig.job(count % 16).available) << "past the last setting";
+    }
+    EXPECT_FALSE(rig.job(lcxl::kPageDown).available);
+    for (int page = 1; page < pages; ++page)
+        rig.press(kPageUpCc);
     EXPECT_EQ(rig.job(0).setting, rig.nameOf(rig.oscillator, 0));
 }
 

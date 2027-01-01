@@ -14,7 +14,8 @@ using synth::ModuleSnapshot;
 
 namespace {
 
-constexpr const char* kTypes[] = {"Noise", "Distortion", "Delay", "Chorus", "Phaser", "Flanger"};
+constexpr const char* kTypes[] = {"Noise",  "Distortion", "Delay",     "Chorus", "Phaser", "Flanger",
+                                  "Filter", "Oscillator", "Wavetable", "VCA",    "ADSR"};
 
 std::unique_ptr<ModuleBase> makePrepared(const juce::String& type) {
     auto processor = synth::AIStateMapper::createModule(type);
@@ -41,13 +42,15 @@ struct Render {
     juce::AudioBuffer<float> buffer;
     juce::MidiBuffer midi;
     double phase = 0.0;
+    bool gate; // an envelope hears a held gate, not a tone
     explicit Render(ModuleBase& m)
-        : buffer(juce::jmax(m.getTotalNumInputChannels(), m.getTotalNumOutputChannels()), kBlock) {}
+        : gate(m.getModuleType() == ModuleType::ADSR)
+        , buffer(juce::jmax(m.getTotalNumInputChannels(), m.getTotalNumOutputChannels()), kBlock) {}
     void block(ModuleBase& m, int cvChannel = -1, float cv = 0.0f) {
         buffer.clear();
         for (int i = 0; i < kBlock; ++i, phase += juce::MathConstants<double>::twoPi * 440.0 / kSampleRate)
             for (int ch = 0; ch < 2; ++ch)
-                buffer.setSample(ch, i, 0.5f * (float)std::sin(phase));
+                buffer.setSample(ch, i, gate ? 1.0f : 0.5f * (float)std::sin(phase));
         if (cvChannel >= 0)
             juce::FloatVectorOperations::fill(buffer.getWritePointer(cvChannel), cv, kBlock);
         m.processBlock(buffer, midi);
@@ -166,6 +169,33 @@ TEST(SnapshotPlaybackTest, SteppedParametersTakeTheNearestSnapshotAndFloatsBlend
     rig.param("snapX").setValueNotifyingHost(1.0f);
     rig.driver->renderBlocks(2);
     EXPECT_NEAR(wetMix(rig), 1.0f, 2e-4f) << "on a snapshot the module is that snapshot, bar the weights' floor";
+}
+
+// Regression test for FRO3277: with the ring on a snapshot its neighbours still counted, 2 % at a tenth of the map.
+TEST(SnapshotPlaybackTest, OnASnapshotTheKnobsAreTheOnesItWasSavedWith) {
+    Rig rig(/*withLfo=*/false);
+    auto list = rig.snapshots().list();
+    auto near = list[1];
+    near.id = 0;
+    near.name = "Near";
+    near.position = {0.1f, 0.5f, 0.5f};
+    list.push_back(near);
+    rig.snapshots().setList(list);
+    auto& mix = rig.param("mix");
+    for (const bool threeD : {false, true}) {
+        rig.param("snap3D").setValueNotifyingHost(threeD ? 1.0f : 0.0f);
+        for (size_t s = 0; s < list.size(); ++s) {
+            SCOPED_TRACE(s);
+            const float stored = rig.snapshots().list()[s].values[(size_t)rig.snapshots().slotOf(mix)];
+            rig.param("snapX").setValueNotifyingHost(list[s].position[0]);
+            EXPECT_NEAR(*rig.snapshots().restingValue(mix), stored, 1e-6f);
+            rig.driver->renderBlocks(8);
+            EXPECT_NEAR(mix.getValue(), stored, 1e-6f);
+            // Close by it is still a smooth way there, no step onto the snapshot.
+            rig.param("snapX").setValueNotifyingHost(list[s].position[0] + (s == 1 ? -0.002f : 0.002f));
+            EXPECT_NEAR(*rig.snapshots().restingValue(mix), stored, 1e-3f);
+        }
+    }
 }
 
 TEST(SnapshotPlaybackTest, AKeptOutParameterStaysOnItsKnob) {

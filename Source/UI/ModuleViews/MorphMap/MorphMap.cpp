@@ -2,11 +2,13 @@
 // the keyboard stops, menu, rename and screen-reader names are MorphMapKeyboard.cpp.
 #include "MorphMap.h"
 #include "MorphMapInternal.h"
+#include "MorphMapNotes.h"
 #include "MorphMapPalette.h"
 #include "MorphPlot.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FocusVisible.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/PointEditing/PointStack.h"
 #include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -29,7 +31,9 @@ constexpr float kMapMin = 0.0f;
 constexpr float kMapMax = 1.0f;
 } // namespace
 
-MorphMap::MorphMap() {
+MorphMap::MorphMap()
+    : colourTween_(std::make_unique<KeyedColourTween>(*this))
+    , notes_(std::make_unique<MorphMapNotes>()) {
     setTitle("Morph map");
     setComponentID("morphMap"); // test mode zooms a screenshot of the map
     setDescription("Shapes placed on a map; the cursor blends the shapes around it");

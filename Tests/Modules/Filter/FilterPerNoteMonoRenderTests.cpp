@@ -11,7 +11,7 @@
 
 using namespace synth;
 using namespace synth::test;
-using Mode = CustomFilterPerNote::Mode;
+using Mode = MorphPerNote::Mode;
 
 namespace {
 
@@ -58,7 +58,7 @@ std::unique_ptr<FilterModule> makeFilter(bool poly, Mode mode, float morphX = 0.
     setValue(*m, "morphX", morphX);
     setValue(*m, "morphY", morphY);
     m->setCustomShapes(threeShapes());
-    CustomFilterPerNote p;
+    MorphPerNote p;
     p.mode = mode;
     p.smoothness = 0.0f;
     m->setCustomPerNote(p);

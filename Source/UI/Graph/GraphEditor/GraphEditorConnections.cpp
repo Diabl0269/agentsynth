@@ -213,7 +213,9 @@ juce::Component::SafePointer<juce::Component>& focusBeforeCableDrag();
 bool moduleCardTakesCable(GraphEditor& editor, const ModuleComponent* source, juce::Point<int> screenPos,
                           bool fromInput, bool isMidi) {
     const auto& cards = editor.getModuleComponents();
-    if (const auto* panels = synth::ui::SnapshotPanels::of(editor); panels != nullptr && panels->covers(screenPos))
+    if (const auto* panels = synth::ui::SnapshotPanels::of(editor);
+        panels != nullptr &&
+        (panels->covers(screenPos) || (!fromInput && !isMidi && panels->overMacroButton(screenPos))))
         return true;
     for (auto* comp : cards) {
         if (comp == nullptr || !comp->isVisible() || comp == source)
@@ -310,7 +312,9 @@ void GraphEditor::dragConnection(juce::Point<int> screenPos) {
     // Ring whichever knob the cable would land on, so a Serum-style mod drop is aimed rather
     // than guessed at. Only a cable dragged FROM an output can land on a knob. A folded More row
     // under the cable opens first, so a hidden parameter's knob can take it too.
-    const auto* panels = synth::ui::SnapshotPanels::of(*this);
+    auto* panels = synth::ui::SnapshotPanels::of(*this);
+    if (panels != nullptr)
+        panels->dragOverMacro(screenPos, !dragSourceIsInput && !dragSourceIsMidi);
     for (auto* comp : content.getModules()) {
         int target = -1;
         if (!dragSourceIsInput && !dragSourceIsMidi && comp != dragSourceModule &&
@@ -441,6 +445,8 @@ void GraphEditor::clearModDropTargets() {
     for (auto* card : content.getMacroCards())
         if (card != nullptr)
             card->setCableDropHint(std::nullopt);
+    if (auto* panels = synth::ui::SnapshotPanels::of(*this))
+        panels->dragOverMacro({}, false);
 }
 
 // Wires two visible jacks the same way a completed cable-drag does (poly fan, MIDI,

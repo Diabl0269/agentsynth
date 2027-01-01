@@ -22,9 +22,9 @@ float OscillatorModule::baseFrequencyHz(float midiNote) const {
 
 // Poly voices get their note from Poly MIDI's pitch CV (Hz), which carries no knob offset: the knobs shift it here.
 float OscillatorModule::polyKnobSemitones() const {
-    if (isFixedRate())
+    if (voiceIsFixedRate())
         return 0.0f;
-    return (octaveParam->get() * 12.0f) + (float)coarseParam->get() + (fineParam->get() / 100.0f);
+    return (knob(*octaveParam) * 12.0f) + (float)knob(*coarseParam) + (knob(*fineParam) / 100.0f);
 }
 
 // Follow notes keeps the audible floor of 20 Hz; a Fixed rate may be a sub-audio modulation rate.

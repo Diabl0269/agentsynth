@@ -21,6 +21,10 @@ inline constexpr const char* kShowScope = "Show Scope";
 inline constexpr const char* kShowScopeTip = "Show this module's output as a waveform under its controls";
 inline constexpr const char* kSnapshots = "Snapshots";
 inline constexpr const char* kSnapshotsTip = "Save this module's knobs as dots on a map and blend between them";
+inline constexpr const char* kMacroSnapshotsTip =
+    "Save the knobs of every module in this macro as dots on a map and blend between them";
+inline constexpr const char* kMacroSnapshotsNothingTip = "No module in this macro has knobs to save";
+inline constexpr const char* kSnapshotsNoPluginTip = "The plugin is not loaded, so it has no knobs to save";
 
 inline constexpr const char* kPickShape = "Pick shape";
 inline constexpr const char* kPickShapeTip = "Choose a saved or factory shape (Cmd+Z undoes it)";

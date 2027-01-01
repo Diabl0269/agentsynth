@@ -95,7 +95,7 @@ public:
 
         if (isMuted()) {
             quietSamples = onsetGapSamples;
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;

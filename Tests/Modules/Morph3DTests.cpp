@@ -75,14 +75,14 @@ std::vector<float> renderFilter(FilterModule& m, int blocks, float zCv) {
 }
 
 std::unique_ptr<FilterModule> makeFilter(bool keepDepth, bool threeD, float z,
-                                         CustomFilterPerNote::Mode mode = CustomFilterPerNote::Mode::Off) {
+                                         MorphPerNote::Mode mode = MorphPerNote::Mode::Off) {
     auto m = std::make_unique<FilterModule>();
     setPlain(*m, "filterType", (float)FilterModule::kCustomTypeIndex);
     setPlain(*m, "morphX", 0.3f);
     setPlain(*m, "morphZ", z);
     setPlain(*m, "morph3d", threeD ? 1.0f : 0.0f);
     m->setCustomShapes(filterShapes(keepDepth));
-    CustomFilterPerNote p;
+    MorphPerNote p;
     p.mode = mode;
     p.smoothness = 0.0f;
     m->setCustomPerNote(p);
@@ -143,7 +143,7 @@ TEST(Morph3D, AnLfoWith3DOffSoundsAsTheFlatMapDespiteDepthsAndALiveMorphZCable) 
 }
 
 TEST(Morph3D, AFilterWith3DOffSoundsAsTheFlatMapDespiteDepthsAndALiveMorphZCable) {
-    for (const auto mode : {CustomFilterPerNote::Mode::Off, CustomFilterPerNote::Mode::ByPitch}) {
+    for (const auto mode : {MorphPerNote::Mode::Off, MorphPerNote::Mode::ByPitch}) {
         auto plain = makeFilter(false, false, 0.5f, mode);
         const auto flat = renderFilter(*plain, 8, 0.0f);
         auto stored = makeFilter(true, false, 0.9f, mode);
@@ -197,19 +197,19 @@ TEST(Morph3D, DepthsSurviveSaveAndLoadAndAFlatShapeStaysFlat) {
 }
 
 TEST(Morph3D, APerNoteCursorTakesItsShapesDepthAndAShapelessNoteTheRings) {
-    CustomFilterVoiceCursors cursors;
+    MorphVoiceCursors cursors;
     cursors.prepare(kTestSampleRate);
     const float x[] = {0.1f, 0.9f}, y[] = {0.5f, 0.5f}, z[] = {0.0f, 1.0f};
     const int order[] = {0, 1};
-    const CustomFilterVoiceCursors::ShapeMap map{2, x, y, order, z};
-    CustomFilterVoiceCursors::Settings settings;
-    settings.mode = CustomFilterPerNote::Mode::ByPitch;
-    const CustomFilterVoiceCursors::VoiceInput high{2000.0f, 2000.0f, true};
+    const MorphVoiceCursors::ShapeMap map{2, x, y, order, z};
+    MorphVoiceCursors::Settings settings;
+    settings.mode = MorphPerNote::Mode::ByPitch;
+    const MorphVoiceCursors::VoiceInput high{2000.0f, 2000.0f, true};
     cursors.update(&high, 1, kBlock, settings, map, 0.5f, 0.5f, 0.3f);
     EXPECT_FLOAT_EQ(cursors.getZ(0), 1.0f);
 
-    settings.mode = CustomFilterPerNote::Mode::ByHand; // no key map: the note has no shape
-    const CustomFilterVoiceCursors::VoiceInput low{110.0f, 110.0f, true};
+    settings.mode = MorphPerNote::Mode::ByHand; // no key map: the note has no shape
+    const MorphVoiceCursors::VoiceInput low{110.0f, 110.0f, true};
     cursors.update(&low, 1, kBlock, settings, map, 0.5f, 0.5f, 0.3f);
     EXPECT_FLOAT_EQ(cursors.getZ(0), 0.3f);
 }

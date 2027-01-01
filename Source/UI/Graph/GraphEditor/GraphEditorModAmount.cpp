@@ -7,7 +7,6 @@
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditor.h"
 
-#include "Modules/AttenuverterModule.h"
 #include "UI/Graph/ParameterHand.h"
 
 // Captures the undo snapshot BEFORE any adjustment lands, mirroring every other drag gesture in

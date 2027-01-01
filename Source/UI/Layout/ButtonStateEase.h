@@ -33,7 +33,7 @@ public:
         float press = 0.0f;
         float on = 0.0f;
         float mixed = 0.0f; ///< A switch over several things that disagree (the button's kMixedProperty).
-        float off = 0.0f;   ///< Disabled. Only the text button's drawing eases it.
+        float off = 0.0f;   ///< Disabled. Only the text button's and the card's icon toggle's drawing ease it.
         float ring = 0.0f;  ///< A state held for the button by something else (the button's kRingProperty).
     };
 

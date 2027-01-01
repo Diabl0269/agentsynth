@@ -1,0 +1,37 @@
+# By pitch sends low notes to the left snapshot and high notes to the right one; Random draws one for each note. A melody
+# plays, with Smoothness turned up so the dots glide.
+motion: true
+record: true
+save_project: FRO3275 by pitch and random
+pop_check: {off: "notes sound and the note dots move throughout"}
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-melody.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsNotes > By pitch"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Noise", contains: {cabledInputs: Pitch}, within_ms: 3000}
+  - drag: {from: "snapshotsNotes > Smoothness", to: "snapshotsNotes > Smoothness", toX: 110}
+  - wait: {settleMs: 400}
+  - hover: {id: window, x: 1000, y: 20}
+  - key: {keys: space}
+  - expect: {id: statusBar, above: {voices: 0}, within_ms: 3000}
+  - glide: {name: by-pitch, frames: 40, do: {getState: {id: "snapshotsPanel > snapshotMap"}}}
+  - mark: {check: 2, name: by-pitch, before_s: 5}
+  - click: {id: "snapshotsNotes > Random"}
+  - hover: {id: window, x: 1000, y: 20}
+  - wait: {ms: 600}
+  - glide: {name: random, frames: 40, do: {getState: {id: "snapshotsPanel > snapshotMap"}}}
+  - mark: {check: 2, name: random, before_s: 5}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: random-panel}
+  - key: {keys: space}

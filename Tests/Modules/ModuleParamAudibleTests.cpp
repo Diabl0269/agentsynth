@@ -6,6 +6,8 @@
 // any variant's output changes. A parameter heard in no variant fails, unless it is in kSilentByDesign
 // with a reason that can be checked; an allow-list entry that some variant does hear fails as stale.
 
+#include "../StubPluginInstance.h"
+#include "../TestWait.h"
 #include "../UniqueTempDir.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/ChannelStripModule.h"
@@ -18,6 +20,7 @@
 #include "Modules/SamplerModule.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Plugin/Hosting/HostedPluginModule.h"
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
@@ -48,6 +51,9 @@ struct Variant {
 const std::map<std::string, std::string> kSilentByDesign = {
     {"Drum Kit/clipDensity", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
     {"Drum Kit/clipVariation", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
+    {"Macro Snapshots/snapX", "moves the modules of its macro and makes no sound; heard in MacroSnapshotGateTests"},
+    {"Macro Snapshots/snapY", "moves the modules of its macro and makes no sound; heard in MacroSnapshotGateTests"},
+    {"Macro Snapshots/snapZ", "moves the modules of its macro and makes no sound; heard in MacroSnapshotGateTests"},
 };
 
 /** A host that is playing, so tempo-synced modules run. */
@@ -371,16 +377,46 @@ std::vector<Variant> hostedVariants(const std::string& type) {
     return v;
 }
 
-/** The default state first, then the extra states this module needs. */
+/** A hosted plugin with one knob, its volume. */
+class GainPlugin : public synth::test::StubPluginInstance {
+public:
+    GainPlugin()
+        : StubPluginInstance(2, 2, "Gain", 1, "VST3", {{"gain", "Gain", 0.5f}}) {}
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override {
+        buffer.applyGain(getParameters()[0]->getValue());
+    }
+};
+
+void loadGainPlugin(synth::HostedPluginModule& module) {
+    static synth::test::StubBackend backend([] { return std::make_unique<GainPlugin>(); });
+    synth::PluginIdentity identity;
+    identity.format = "VST3";
+    identity.name = "Gain";
+    identity.uid = 1;
+    module.loadPlugin(identity, backend);
+    ASSERT_TRUE(synth::test::waitUntil([&] { return module.hasInstance(); }));
+}
+
 /** Two snapshots in opposite corners of the map, so moving the ring along any axis blends towards one. */
 void storeTwoSnapshots(juce::AudioProcessor& m) {
     auto* snapshots = synth::snapshotsOf(&m);
     set(m, "snap3D", 1);
+    if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(&m)) {
+        loadGainPlugin(*hosted);
+        auto low = snapshots->capture("Low"), high = low;
+        low.position = {0.0f, 0.0f, 0.0f};
+        high.position = {1.0f, 1.0f, 1.0f};
+        low.plugin.set("gain", 0.2f);
+        high.plugin.set("gain", 0.8f);
+        snapshots->setList({low, high});
+        return;
+    }
     const size_t n = snapshots->params().size();
     snapshots->setList({{"Low", 0, {0.0f, 0.0f, 0.0f}, std::vector<float>(n, 0.2f)},
                         {"High", 1, {1.0f, 1.0f, 1.0f}, std::vector<float>(n, 0.8f)}});
 }
 
+/** The default state first, then the extra states this module needs. */
 std::vector<Variant> variantsFor(const std::string& type) {
     std::vector<Variant> v{plain("default", {})};
     for (auto extra :
@@ -390,7 +426,14 @@ std::vector<Variant> variantsFor(const std::string& type) {
         for (auto extra : (*group)(type))
             v.push_back(std::move(extra));
     if (const auto module = synth::AIStateMapper::createModule(type); synth::snapshotsOf(module.get()) != nullptr)
-        v.push_back(plain("two snapshots", storeTwoSnapshots));
+        // The VCA's CV jack is its gate: with nothing on it there is no sound to compare.
+        v.push_back(Variant{"two snapshots",
+                            storeTwoSnapshots,
+                            type == "VCA" ? std::vector<std::pair<int, float>>{{1, 1.0f}}
+                                          : std::vector<std::pair<int, float>>{},
+                            true,
+                            true,
+                            {57}});
     return v;
 }
 

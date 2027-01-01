@@ -250,7 +250,7 @@ void MacroFaceLayoutSource::beginGroupedWrite() {
     auto* editor = graphEditor();
     if (groupDepth_++ > 0 || editor == nullptr || undo_ == nullptr)
         return;
-    graphBefore_ = AIStateMapper::graphToJSON(editor->getAudioEngine().getGraph());
+    graphBefore_ = undo_->captureBefore(editor->getAudioEngine().getGraph());
     macrosBefore_ = editor->getMacros().toVar();
 }
 

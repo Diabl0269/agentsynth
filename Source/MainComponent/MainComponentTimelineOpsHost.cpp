@@ -4,6 +4,7 @@
 // addInstrumentTrack from inside it.
 #include "MainComponentTimelineOpsHost.h"
 #include "LaneHomeModel.h"
+#include "MacroFace.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/MacroFaceSuggestion.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"

@@ -24,7 +24,8 @@ juce::Component* named(juce::Component& root, const juce::String& id) {
 } // namespace
 
 TEST(SnapshotsButton, IsOnTheCardsWhoseModuleHoldsSnapshotsAndOnNoOther) {
-    const juce::StringArray with{"Noise", "Distortion", "Delay", "Chorus", "Phaser", "Flanger"};
+    const juce::StringArray with{"Noise",  "Distortion", "Delay",     "Chorus", "Phaser", "Flanger",
+                                 "Filter", "Oscillator", "Wavetable", "VCA",    "ADSR"};
     int found = 0;
     for (const auto& type : cardbody_test::libraryTypes()) {
         auto processor = synth::AIStateMapper::createModule(type);
@@ -48,7 +49,8 @@ TEST(SnapshotsButton, IsOnTheCardsWhoseModuleHoldsSnapshotsAndOnNoOther) {
 
 // A reopened project, a paste and an undone delete all build the card with its snapshots already there.
 TEST(SnapshotsButton, ACardBuiltWithSnapshotsLooksLikeOneWithout) {
-    for (const juce::String type : {"Noise", "Distortion", "Delay", "Chorus", "Phaser", "Flanger"}) {
+    for (const juce::String type : {"Noise", "Distortion", "Delay", "Chorus", "Phaser", "Flanger", "Filter",
+                                    "Oscillator", "Wavetable", "VCA", "ADSR"}) {
         cardbody_test::CardCanvas canvas;
         auto bare = synth::AIStateMapper::createModule(type);
         auto saved = synth::AIStateMapper::createModule(type);
@@ -59,7 +61,18 @@ TEST(SnapshotsButton, ACardBuiltWithSnapshotsLooksLikeOneWithout) {
         canvas.editor.updateComponents();
         auto *bareCard = canvas.card(bareId), *savedCard = canvas.card(savedId);
         ASSERT_TRUE(bareCard != nullptr && savedCard != nullptr) << type;
-        EXPECT_EQ(savedCard->getHeight(), bareCard->getHeight()) << type;
+        // Storing the first snapshot on an open card gives the card the same body, a Pitch jack's row included.
+        auto& stored = *dynamic_cast<ModuleBase&>(*canvas.processor(bareId)).getSnapshots();
+        bareCard->getSnapshotsCard()->poll();
+        if (stored.addedPitchChannel() < 0)
+            EXPECT_EQ(savedCard->getHeight(), bareCard->getHeight()) << type;
+        const int before = bareCard->getHeight();
+        stored.setList({stored.capture("One"), stored.capture("Two")});
+        bareCard->getSnapshotsCard()->poll();
+        EXPECT_EQ(savedCard->getHeight(), bareCard->getHeight()) << type << " drawn while open";
+        stored.setList({});
+        bareCard->getSnapshotsCard()->poll();
+        EXPECT_EQ(bareCard->getHeight(), before) << type << " without its snapshots again";
         EXPECT_EQ(named(*savedCard, "cardMoreRow") != nullptr, named(*bareCard, "cardMoreRow") != nullptr)
             << type << " lists the Snap parameters under More controls";
     }
@@ -112,7 +125,8 @@ TEST(SnapshotsPanel, TheButtonOpensAndClosesItAndTheCardKeepsItsSize) {
     EXPECT_EQ(rig.card().getBounds(), card);
     const auto body = rig.panel().getBounds().reduced(synth::ui::SnapshotsPanel::kMargin);
     EXPECT_EQ(body.getWidth(), 278);
-    EXPECT_EQ(body.getHeight(), 320);
+    EXPECT_EQ(body.getHeight(), rig.panel().bodyHeight());
+    EXPECT_GT(body.getHeight(), synth::ui::SnapshotsPanel::kBodyHeight) << "two snapshots: the notes' section too";
     EXPECT_EQ(body.getX(), card.getRight() + 12);
     rig.click(rig.feature().button());
     EXPECT_FALSE(rig.feature().isOpen());

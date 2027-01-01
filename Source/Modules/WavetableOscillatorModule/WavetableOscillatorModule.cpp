@@ -273,7 +273,7 @@ int WavetableOscillatorModule::detectPeriod(const float* samples, int numSamples
 // StereoAudio::Declared: with more than two outputs the Auto shape test cannot see the stereo
 // pair — Audio R is the kRightBase block, not ch1. Ships SPLIT.
 WavetableOscillatorModule::WavetableOscillatorModule()
-    : ModuleBase("Wavetable", kNumInputs, kNumOutputs, StereoAudio::Declared)
+    : ModuleBase("Wavetable", kNumInputs, kNumOutputs, synth::WithSnapshots{.splitStereo = true})
     , pendingFormula(std::make_unique<wavetable::PendingFormulaTable>()) {
     addParameter(tableParam = new juce::AudioParameterChoice(
                      "table", "Table",
@@ -341,6 +341,7 @@ WavetableOscillatorModule::WavetableOscillatorModule()
     addPitchKey("coarse", synth::modlaw::kSemitonesPerCv);
     mods_.bind(*this);
     enableVisualBuffer(true);
+    addSnapshotParameters();
 
     // Force the shared built-in pyramid to be built here, on the message thread, so
     // the audio thread only ever reads it.
@@ -351,6 +352,7 @@ WavetableOscillatorModule::~WavetableOscillatorModule() = default;
 
 void WavetableOscillatorModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
     juce::ignoreUnused(samplesPerBlock);
+    prepareSnapshots(sampleRate);
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     lowBandK = synth::lowBandCoefficient(currentSampleRate);
     syncEdgeSamples = (int)(currentSampleRate * synth::kSyncEdgeSeconds);
@@ -392,22 +394,31 @@ void WavetableOscillatorModule::prepareToPlay(double sampleRate, int samplesPerB
     blockPeakFmAmount = 0.0f;
 }
 
+void WavetableOscillatorModule::renderNothing(juce::AudioBuffer<float>& buffer) {
+    clearOutputs(buffer);
+    if (auto* vb = getVisualBuffer())
+        vb->pushConstant(0.0f, buffer.getNumSamples());
+    publishLiveDisplayValues(0);
+    voiceCountLatch.reset();
+}
+
 void WavetableOscillatorModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     if (buffer.getNumChannels() == 0)
         return;
 
     // Pure source module: no audio input, so bypass has no dry signal to pass through
     // (same exception as OscillatorModule / PolyMidiModule — see docs/architecture/module-base.md#bypassmute-contract).
-    if (isBypassed() || isMuted()) {
-        buffer.clear();
-        if (auto* vb = getVisualBuffer())
-            vb->pushConstant(0.0f, buffer.getNumSamples());
-        publishLiveDisplayValues(0);
-        voiceCountLatch.reset();
+    if (isBypassed()) {
+        renderNothing(buffer);
+        return;
+    }
+    if (isMuted()) {
+        renderNothing(buffer);
         return;
     }
 
     adoptPendingTable();
+    ownKnobsLive_ = ownKnobsLive_ && knobsArePerVoice();
 
     scanMidi(midiMessages, buffer.getNumSamples());
 
@@ -436,7 +447,7 @@ std::vector<ModulationTarget> WavetableOscillatorModule::getModulationTargets() 
     for (auto& target : mods_.targets())
         targets.push_back(std::move(target));
 
-    return targets;
+    return withSnapTargets(std::move(targets));
 }
 
 // The parameter each jack drives, by paramID, so the card can find the knob when the jack label is
@@ -450,6 +461,8 @@ const juce::String* WavetableOscillatorModule::jackParamIds() {
 }
 
 LogicalPort WavetableOscillatorModule::mapInputChannel(int raw) const {
+    if (auto snap = snapInputPort(raw, kNumJacks))
+        return *snap;
     LogicalPort p;
     if (polyParam->get()) {
         // Poly: raw 0-7 = per-voice Pitch fan; the shared mod CV block follows it.
@@ -521,7 +534,7 @@ LogicalPort WavetableOscillatorModule::mapOutputChannel(int raw) const {
 }
 
 bool WavetableOscillatorModule::isAutoPromotableModTarget(int dstChannel) const {
-    if (polyParam->get())
+    if (polyParam->get() && !snapInputPort(dstChannel, 0))
         return false;
     return ModuleBase::isAutoPromotableModTarget(dstChannel);
 }
@@ -611,11 +624,11 @@ bool WavetableOscillatorModule::isChannelActive(const juce::AudioBuffer<float>& 
 }
 
 void WavetableOscillatorModule::fillParameterRamps(int numSamples) {
-    smoothedPosition.setTargetValue(positionParam->get());
+    smoothedPosition.setTargetValue(knob(*positionParam));
     smoothedLevel.setTargetValue(levelParam->get());
-    smoothedWarp.setTargetValue(warpAmountParam->get());
-    smoothedSub.setTargetValue(subLevelParam->get());
-    smoothedPan.setTargetValue(panParam->get());
+    smoothedWarp.setTargetValue(knob(*warpAmountParam));
+    smoothedSub.setTargetValue(knob(*subLevelParam));
+    smoothedPan.setTargetValue(knob(*panParam));
 
     float peakWarp = 0.0f;
     for (int s = 0; s < numSamples; ++s) {
@@ -723,9 +736,15 @@ void WavetableOscillatorModule::processPolyMode(juce::AudioBuffer<float>& buffer
         return;
     }
 
+    const bool perNote = knobsArePerVoice();
+    if (perNote)
+        seedOwnKnobs(); // before the shared glides move on
     fillParameterRamps(cacheLen);
-    const BlockSettings bs = gatherBlockSettings(numSamples);
-    buildSyncResets(cacheLen, bs.syncMode);
+    BlockSettings bs = gatherBlockSettings(numSamples);
+    // A voice may be in Hard Sync while the shared knob is not, so the crossings are then always found.
+    buildSyncResets(cacheLen, perNote ? SyncMode::HardSync : bs.syncMode);
+    publishLiveDisplayValues(cacheLen); // from the shared ramps: a voice's own replace them below
+    const int sharedUnison = unisonNow_;
 
     for (int v = 0; v < MAX_VOICES && v < numCh; ++v) {
         float freq = pitchCV[(size_t)v];
@@ -738,6 +757,10 @@ void WavetableOscillatorModule::processPolyMode(juce::AudioBuffer<float>& buffer
             continue;
         }
 
+        if (perNote) {
+            bs = playOwnKnobs(v, cacheLen, numSamples);
+            wt = audioTable();
+        }
         // A voice going from silent to sounding is a note-on: that is where the retrigger
         // phase, the random-phase jitter and the unison spread get applied. Nothing was sounding, so
         // nothing fades out; a later note on the sounding voice restarts on its own sample in renderVoice.
@@ -760,13 +783,14 @@ void WavetableOscillatorModule::processPolyMode(juce::AudioBuffer<float>& buffer
         float* outR = (rightCh < numCh) ? buffer.getWritePointer(rightCh) : scratchRight.data();
         renderVoice(*wt, voices[v], outL, outR, numSamples, cacheLen, bs);
     }
+    selectKnobVoice(-1);
+    unisonNow_ = sharedUnison;
 
     // Shared CV channels must not leak downstream as audio. The Audio R block sits above
     // them, so clear only the span between the two audio blocks.
     for (int ch = MAX_VOICES; ch < kRightBase && ch < numCh; ++ch)
         buffer.clear(ch, 0, numSamples);
 
-    publishLiveDisplayValues(cacheLen);
     pushToVisualBuffer(buffer, numSamples);
 }
 

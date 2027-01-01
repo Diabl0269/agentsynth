@@ -76,7 +76,7 @@ const std::set<std::string>& notProcessors() {
         "Pluck",         "Poly MIDI",      "Poly Sequencer",
         "Rec Tap",       "Sample & Hold",  "Sampler",
         "Sequencer",     "Track Audio",    "Track In",
-        "Voice Mixer",   "Wavetable",
+        "Voice Mixer",   "Wavetable",      "Macro Snapshots",
     };
     return names;
 }

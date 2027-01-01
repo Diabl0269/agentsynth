@@ -7,6 +7,7 @@
 #include "UI/Graph/CardBody/PolarityMenuItem.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/Snapshots/SnapshotKnobDisplay.h"
 
 namespace synth {
 
@@ -93,6 +94,15 @@ MacroFaceBodyHost::Member& MacroFaceBodyHost::member(NodeID node) {
         m.fades = std::make_unique<ui::ModRingFades>(card_);
     }
     return m;
+}
+
+std::vector<ui::SnapshotControl> MacroFaceBodyHost::snapshotControls() const {
+    std::vector<ui::SnapshotControl> controls;
+    for (const auto& [uid, m] : members_)
+        for (const auto& entry : m.registry.entries())
+            if (entry.param != nullptr)
+                controls.push_back({entry.component, entry.param, entry.paramId, entry.hosted, m.node});
+    return controls;
 }
 
 void MacroFaceBodyHost::bindLearnableControl(juce::Component& control, juce::RangedAudioParameter* param, NodeID node,

@@ -13,6 +13,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/IconButton.h"
+#include "UI/ModuleViews/ShapeEditor/PerNoteBar.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -20,7 +21,6 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kPad = 10;
 constexpr int kTitleHeight = 20;
 constexpr int kRowHeight = 24;
 constexpr int kAddWidth = 108;
@@ -45,7 +45,7 @@ SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     setTitle("Snapshots");
     setDescription("Saved knob positions on a map; the ring blends the ones around it");
 
-    for (auto* label : {&title_, &status_, &hint_}) {
+    for (auto* label : {&title_, &status_, &hint_, &leftOut_}) {
         label->setInterceptsMouseClicks(false, false);
         addAndMakeVisible(*label);
     }
@@ -56,6 +56,11 @@ SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     hint_.setFont(synth::theme::AppLookAndFeel::uiFont(13.0f));
     hint_.setText(kHintText, juce::dontSendNotification);
     hint_.setJustificationType(juce::Justification::centred);
+    leftOut_.setFont(synth::theme::AppLookAndFeel::uiFont(13.0f));
+    leftOut_.setJustificationType(juce::Justification::centred);
+    leftOut_.setMinimumHorizontalScale(1.0f);
+    leftOut_.setInterceptsMouseClicks(true, false); // for its tooltip
+    leftOut_.setComponentID("snapshotsLeftOut");
 
     close_->setTitle("Close snapshots");
     close_->setComponentID("snapshotsClose");
@@ -77,6 +82,7 @@ SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     addChildComponent(map_);
     buildKnobs();
     wireMap();
+    buildNotes();
     setSize(kBodyWidth + 2 * kMargin, kBodyHeight + 2 * kMargin); // lays out what was built above
     sync(false);
 }
@@ -127,6 +133,8 @@ void SnapshotsPanel::buildKnobs() {
     depthFade_ = std::make_unique<FadeVisibility>(std::vector<juce::Component*>{knobs_[2].get(), &captions_[2]});
     mapFade_.snapTo(false);
     hintFade_.snapTo(false);
+    leftOutFade_.snapTo(false);
+    leftOutFade_.onFrame = [this] { owner_.panelHeightMoved(); };
     knobFade_->snapTo(false);
     depthFade_->snapTo(false);
 }
@@ -147,6 +155,11 @@ void SnapshotsPanel::resized() {
     map_.setBounds(area.removeFromTop(kMapHeight));
     hint_.setBounds(map_.getBounds().reduced(16, 30));
     area.removeFromTop(2);
+    auto below = area.withTrimmedTop(kCaptionHeight + kKnobHeight);
+    leftOut_.setBounds(below.removeFromTop(leftOutHeight()));
+    const auto notes = below.withTrimmedTop(kNotesGap);
+    notes_->setBounds(notes.withHeight(juce::jmax(0, notes.getHeight())));
+    area.setHeight(kCaptionHeight + kKnobHeight);
     const int column = area.getWidth() / kKnobColumns;
     const auto cell = [&](int index) { return area.withX(area.getX() + index * column).withWidth(column); };
     static constexpr int kColumnOf[] = {0, 1, 3};
@@ -213,8 +226,13 @@ void SnapshotsPanel::paint(juce::Graphics& g) {
     title_.setColour(juce::Label::textColourId, theme.colors.textPrimary);
     status_.setColour(juce::Label::textColourId, theme.colors.textMuted);
     hint_.setColour(juce::Label::textColourId, theme.colors.textMuted);
+    leftOut_.setColour(juce::Label::textColourId, theme.colors.textMuted);
     for (auto& caption : captions_)
         caption.setColour(juce::Label::textColourId, theme.colors.textMuted);
+    if (const float shown = notesFade_->progress(); shown > 0.0f) {
+        g.setColour(theme.colors.border.withMultipliedAlpha(shown));
+        g.fillRect(body().reduced(kPad, 0).withY(notes_->getY() - kNotesGap / 2).withHeight(1));
+    }
     if (alive_)
         paintRings(g);
 }
@@ -235,10 +253,10 @@ void SnapshotsPanel::paintOverChildren(juce::Graphics& g) {
 
 // ---- keyboard ----
 
-// Add, the map's own stops (dots, ring, sliders), the knobs with the dot of each modulated one, close.
+// Add, the map's own stops (dots, ring, sliders), the knobs with the dot of each modulated one, the notes, close.
 std::vector<juce::Component*> SnapshotsPanel::tabStops() {
     std::vector<juce::Component*> stops;
-    if (add_.isEnabled()) // a full map turns it off, and a control that is off takes no keys
+    if (add_.isEnabled()) // a full map or a missing plugin turns it off, and a control that is off takes no keys
         stops.push_back(&add_);
     if (mapFade_.isShown())
         for (auto* stop : map_.getWalkStops())
@@ -255,6 +273,9 @@ std::vector<juce::Component*> SnapshotsPanel::tabStops() {
     if (knobFade_->isShown())
         stops.push_back(&depth_);
     addKnob(2);
+    if (notesFade_->isShown())
+        for (auto* stop : notes_->getTabStops())
+            stops.push_back(stop);
     stops.push_back(close_.get());
     return stops;
 }
@@ -275,7 +296,8 @@ void SnapshotsPanel::focusMap() {
 }
 
 // A control that goes (a knob under one snapshot, the empty map, Add on a full one) may have held the keys: they move
-// to the map, or to Add while there is none, and are never lost. `held` had them before the controls changed.
+// to the map, or to Add while there is none, and are never lost; the key row's go to the switch that hid it. `held` had
+// them before the controls changed.
 void SnapshotsPanel::rescueKeys(const juce::Component* held) {
     if (!isShowing())
         return;
@@ -287,8 +309,13 @@ void SnapshotsPanel::rescueKeys(const juce::Component* held) {
             return stop == focused || stop->isParentOf(focused);
         });
     };
-    if (!stays(juce::Component::getCurrentlyFocusedComponent()) || (held != nullptr && !stays(held)))
-        focusMap();
+    if (!stays(juce::Component::getCurrentlyFocusedComponent()) || (held != nullptr && !stays(held))) {
+        if (held != nullptr && notes_->isParentOf(held) &&
+            std::find(stops.begin(), stops.end(), &notes_->getModeSwitch()) != stops.end())
+            notes_->getModeSwitch().grabKeyboardFocus();
+        else
+            focusMap();
+    }
 }
 
 bool SnapshotsPanel::keyPressed(const juce::KeyPress& key) {

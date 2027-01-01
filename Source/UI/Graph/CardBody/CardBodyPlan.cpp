@@ -865,6 +865,7 @@ bool cardBodyLayoutIsDataDriven(juce::AudioProcessor& module) {
     case ModuleType::MacroOutlet:
     case ModuleType::MacroMidiInlet:
     case ModuleType::MacroMidiOutlet:
+    case ModuleType::MacroSnapshots:
         return false;
     default:
         return true;

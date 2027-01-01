@@ -1,4 +1,5 @@
 #include "MacroFaceSnippet.h"
+#include "MacroFace.h"
 
 namespace synth {
 

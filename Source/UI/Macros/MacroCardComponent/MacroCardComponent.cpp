@@ -1,12 +1,15 @@
 #include "MacroCardComponent.h"
 #include "MacroCardFaceGrowth.h"
 #include "MacroCardInk.h"
+#include "MacroFace.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardOrder.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
+#include "UI/Graph/Snapshots/MacroSnapshotsHost.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -36,11 +39,13 @@ MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     setComponentID("macroCard"); // test mode (docs/development/test-mode.md#ids); `name` tells several apart
     showContextMenuHook_ = [this](juce::PopupMenu& menu) { showMenuByDefault(menu); };
     makeFoldButton();
+    makeSnapshots();
 }
 
 MacroCardComponent::~MacroCardComponent() {
     finishRename(false);
-    dropFaceBody(); // before the card goes: the body's widgets are its children
+    snapshots_->detach(true); // its panel leaves with the button it grew out of
+    dropFaceBody();           // before the card goes: the body's widgets are its children
 }
 
 // Test mode: `cableDropHint` is what a cable hovering the card would do ("port", "newPort" or empty), with
@@ -173,6 +178,9 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     }
 
+    if (pressSnapshotsDot(e))
+        return;
+
     // A side's '+' opens the add-port choice menu and its '-' removes the bottom port - checked before Shift/Cmd
     // multi-select and the drag-arm fallback, so neither steals a card body drag. A press on a port dot arms a port
     // press below instead of the body drag: a drag pulls a cable out of the jack, a click opens the port connections
@@ -217,6 +225,8 @@ void MacroCardComponent::startBodyDrag(const juce::MouseEvent& e) {
 }
 
 void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
+    if (snapshotsHost_->dragDot(e))
+        return;
     if (portPress_.has_value()) {
         dragPortPress(e);
         return;
@@ -243,6 +253,8 @@ void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void MacroCardComponent::mouseUp(const juce::MouseEvent& e) {
+    if (snapshotsHost_->releaseDot(e))
+        return;
     if (portPress_.has_value()) {
         dragPortPress(e); // a release past the threshold with no drag heard before it still pulls the cable
         if (const auto press = std::exchange(portPress_, std::nullopt); press.has_value() && press->cableStarted)

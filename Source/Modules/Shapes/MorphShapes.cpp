@@ -7,7 +7,6 @@
 namespace synth::morph {
 
 namespace {
-constexpr float kMinDistance = 0.02f;
 constexpr float kDistancePower = 2.5f;
 } // namespace
 
@@ -20,12 +19,13 @@ bool Shape::operator==(const Shape& other) const {
            colourIndex == other.colourIndex;
 }
 
-void blendWeights(const float* xs, const float* ys, int count, float x, float y, float* out) noexcept {
+void blendWeights(const float* xs, const float* ys, int count, float x, float y, float* out,
+                  float minDistance) noexcept {
     float sum = 0.0f;
     for (int s = 0; s < count; ++s) {
         const float dx = x - xs[s];
         const float dy = y - ys[s];
-        const float d = juce::jmax(kMinDistance, std::sqrt(dx * dx + dy * dy));
+        const float d = juce::jmax(minDistance, std::sqrt(dx * dx + dy * dy));
         out[s] = 1.0f / std::pow(d, kDistancePower);
         sum += out[s];
     }
@@ -33,14 +33,14 @@ void blendWeights(const float* xs, const float* ys, int count, float x, float y,
         out[s] /= sum;
 }
 
-void blendWeights3D(const float* xs, const float* ys, const float* zs, int count, float x, float y, float z,
-                    float* out) noexcept {
+void blendWeights3D(const float* xs, const float* ys, const float* zs, int count, float x, float y, float z, float* out,
+                    float minDistance) noexcept {
     float sum = 0.0f;
     for (int s = 0; s < count; ++s) {
         const float dx = x - xs[s];
         const float dy = y - ys[s];
         const float dz = z - zs[s];
-        const float d = juce::jmax(kMinDistance, std::sqrt(dx * dx + dy * dy + dz * dz));
+        const float d = juce::jmax(minDistance, std::sqrt(dx * dx + dy * dy + dz * dz));
         out[s] = 1.0f / std::pow(d, kDistancePower);
         sum += out[s];
     }

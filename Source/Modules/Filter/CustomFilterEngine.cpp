@@ -4,6 +4,7 @@
 #include "CustomFilterCutoff.h"
 #include "CustomFilterDrive.h"
 #include "CustomFilterPeakMorph.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -12,7 +13,8 @@ namespace synth {
 
 CustomFilterEngine::CustomFilterEngine()
     : drive_(std::make_unique<CustomFilterDrive>())
-    , ladderDrive_(std::make_unique<CustomFilterDrive>()) {
+    , ladderDrive_(std::make_unique<CustomFilterDrive>())
+    , dots_(std::make_unique<MorphNoteDots>()) {
     setShapes(CustomFilterShapes::defaultShapes());
 }
 
@@ -146,7 +148,7 @@ void CustomFilterEngine::process(float* const* channels, int numChannels, int nu
         return;
     drive_->process(channels, numChannels, numSamples, controls.driveStart, controls.driveEnd);
     const auto settings = readPerNoteSettings();
-    if (voices != nullptr && numVoices > 0 && settings.mode != CustomFilterPerNote::Mode::Off) {
+    if (voices != nullptr && numVoices > 0 && settings.mode != MorphPerNote::Mode::Off) {
         processPerVoice(channels, numChannels, numSamples, controls, voices, numVoices, settings);
         return;
     }

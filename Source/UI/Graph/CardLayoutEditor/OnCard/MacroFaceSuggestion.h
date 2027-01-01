@@ -3,12 +3,17 @@
 // MacroFaceSuggestion.h: the members of a macro that can put controls on its face, in signal order, with the controls
 // each offers, and the face a faceless macro starts from. docs/macros/custom-module-design.md.
 
-#include "MacroFace.h"
+#include "Modules/CardLayout.h"
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <optional>
 #include <vector>
 
 class GraphEditor;
 class ModuleBase;
+
+namespace synth {
+struct MacroFace;
+}
 
 namespace synth::ui {
 

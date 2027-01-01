@@ -15,6 +15,7 @@
 #include "AudioEngine/ModuleTitle.h"
 #include "MainComponent.h"
 #include "MidiRemote/MidiRemotePreferences.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Music/SongKey.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
@@ -563,7 +564,8 @@ void MainComponentCommandPalette::addPlaceEntries() {
 // Every module on the canvas by the title its card shows; a pick selects the card and centres the view on it.
 void MainComponentCommandPalette::addModuleEntries() {
     for (auto* node : mc_.audioEngine.getGraph().getNodes()) {
-        if (node == nullptr || dynamic_cast<const ModuleBase*>(node->getProcessor()) == nullptr)
+        if (node == nullptr || dynamic_cast<const ModuleBase*>(node->getProcessor()) == nullptr ||
+            synth::isMacroSnapshotsNode(node->getProcessor())) // it has no card to show
             continue;
         const auto uuid = node->properties["uuid"].toString();
         const auto title = synth::moduleTitle(*node);

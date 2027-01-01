@@ -26,10 +26,10 @@ void OscillatorModule::cacheRestartCV(const juce::AudioBuffer<float>& buffer, in
 float OscillatorModule::startPhaseDegreesAt(int sample) const noexcept {
     const float cv =
         phaseCvActive_ ? phaseCvCache_[(size_t)juce::jlimit(0, (int)phaseCvCache_.size() - 1, sample)] : 0.0f;
-    return modulateNormalised(*phaseParam, phaseParam->get(), cv);
+    return modulateNormalised(*phaseParam, knob(*phaseParam), cv);
 }
 
 float OscillatorModule::randomPhasePercentAt(int sample) const noexcept {
     const float cv = randCvActive_ ? randCvCache_[(size_t)juce::jlimit(0, (int)randCvCache_.size() - 1, sample)] : 0.0f;
-    return modulateNormalised(*randomPhaseParam, randomPhaseParam->get(), cv);
+    return modulateNormalised(*randomPhaseParam, knob(*randomPhaseParam), cv);
 }
