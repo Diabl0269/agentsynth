@@ -9,6 +9,7 @@
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 
 namespace synth::ui {
 
@@ -218,7 +219,7 @@ void CardStepper::paint(juce::Graphics& g) {
         g.setColour(c.accent.withAlpha(kFillAlpha));
         g.fillRoundedRectangle(zoneBounds(pressedZone_).toFloat().reduced(1.0f), radius - 1.0f);
     }
-    g.setColour(editing_ || dragging_ ? c.accent : c.border);
+    g.setColour(editing_ || dragging_ ? c.accent : synth::theme::controlEdge(c, c.surface));
     g.drawRoundedRectangle(bar, radius, 1.0f);
 
     if (!editing_) {

@@ -1,6 +1,7 @@
 // Concern: MixerDirectColumn's "Make channel" resolution and enablement.
 #include "MixerDirectColumn.h"
 #include "UI/Theme/CardDepth.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/MasterSplice.h"
@@ -73,7 +74,7 @@ void MixerDirectColumn::setKeyboardFocused(bool focused) {
 
 void MixerDirectColumn::paint(juce::Graphics& g) {
     const auto bg = synth::theme::themeOf(*this).colors.surface;
-    const auto border = synth::theme::themeOf(*this).colors.border;
+    const auto border = synth::theme::controlEdge(synth::theme::themeOf(*this).colors, bg);
     g.setColour(bg);
     g.fillRect(getLocalBounds());
     g.setColour(border);

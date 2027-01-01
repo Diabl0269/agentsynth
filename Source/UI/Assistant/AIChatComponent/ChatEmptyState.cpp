@@ -6,6 +6,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include <BinaryData.h>
 
 namespace synth {
@@ -61,7 +62,7 @@ public:
         const auto b = getLocalBounds().toFloat().reduced(0.5f);
         g.setColour(down ? c.surfaceHi.brighter(0.05f) : (hot ? c.surfaceHi : c.surface));
         g.fillRoundedRectangle(b, 8.0f);
-        g.setColour(hot ? c.accent.withAlpha(0.7f) : c.border);
+        g.setColour(hot ? c.accent.withAlpha(0.7f) : synth::theme::controlEdge(c, c.surface));
         g.drawRoundedRectangle(b, 8.0f, 1.0f);
         const auto icon = juce::Rectangle<float>(10.0f, b.getCentreY() - 10.0f, 20.0f, 20.0f);
         synth::ui::paintStepIcon(g, icon, kind_, synth::ui::StepIconState::still, 0.0f,

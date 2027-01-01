@@ -7,6 +7,7 @@
 #include "UI/Library/SoundBrowser/SoundDropAdapter.h"
 #include "UI/ModuleViews/MorphMap/MorphMapPalette.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 
 namespace synth::ui {
 
@@ -95,8 +96,10 @@ public:
         const auto bounds = getLocalBounds().toFloat().reduced(1.0f);
         g.setColour(getToggleState() ? colors.surfaceHi : colors.bg1);
         g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
-        g.setColour(getToggleState() ? colors.accent : colors.border.withAlpha(highlighted ? 1.0f : 0.7f));
-        g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, 1.0f);
+        g.setColour(getToggleState() ? colors.accent
+                                     : synth::theme::controlEdge(colors, highlighted ? colors.surfaceHi : colors.bg1));
+        // The accent edge keeps its place, half under the ring; the resting one sits on pixel centres to hold 3:1.
+        g.drawRoundedRectangle(getToggleState() ? bounds : bounds.reduced(0.5f), bounds.getHeight() * 0.5f, 1.0f);
         if (dropOver_ || isShowingSoundOutline()) {
             g.setColour(colors.accent.withAlpha(dropOver_ ? 1.0f : 0.35f));
             g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, dropOver_ ? 2.0f : 1.0f);

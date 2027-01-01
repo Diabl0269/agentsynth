@@ -26,6 +26,7 @@
 #include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
 #include "UI/Settings/DepthPicker.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 
 using namespace cardbody_test;
 using synth::ui::CardSegmentedSwitch;
@@ -244,7 +245,7 @@ TEST(CardSegmentedSwitch, TheStripIsOneBorderedControlWithHairlineDividersInEver
             juce::Graphics g(image);
             s.control.paintEntireComponent(g, false);
         }
-        const auto border = theme.colors.border;
+        const auto border = synth::theme::controlEdge(theme.colors, theme.colors.surface);
         const auto near = [&](juce::Point<int> p) {
             const auto c = image.getPixelAt(p.x, p.y);
             return std::abs(c.getFloatRed() - border.getFloatRed()) < 0.1f &&

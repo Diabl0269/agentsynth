@@ -1,4 +1,5 @@
 #include "GraphEditorCableCurveChips.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include <algorithm>
 
@@ -126,7 +127,7 @@ void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::Vis
     const bool bent = !curve.isLinear();
     g.setColour(colors.surface);
     g.fillRoundedRectangle(rect, 4.0f);
-    g.setColour(bent ? colors.accent : colors.border);
+    g.setColour(bent ? colors.accent : synth::theme::controlEdge(colors, colors.surface));
     g.drawRoundedRectangle(rect.reduced(0.5f), 4.0f, bent ? 1.5f : 1.0f);
     paintGlyphLevels(g, rect.reduced(5.0f, 4.0f), glyph_morph::drawn(target.identity()),
                      bent ? colors.accent : colors.textMuted);

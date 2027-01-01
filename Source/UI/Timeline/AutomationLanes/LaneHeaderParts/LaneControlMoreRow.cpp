@@ -1,5 +1,6 @@
 // Concern: the "+" row beside a lane header -- its labelled buttons, its slide open and shut, and how it closes.
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlMoreRow.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
@@ -55,7 +56,8 @@ void LaneRowButton::paintButton(juce::Graphics& g, bool highlighted, bool down) 
     const float alpha = isEnabled() ? 1.0f : 0.4f;
     g.setColour(colours.surfaceHi.withAlpha(highlighted || down ? 1.0f : 0.6f));
     g.fillRoundedRectangle(bounds, 5.0f);
-    g.setColour((control_.has_value() ? colours.border : colours.accent).withMultipliedAlpha(alpha));
+    g.setColour((control_.has_value() ? synth::theme::controlEdge(colours, colours.surfaceHi) : colours.accent)
+                    .withMultipliedAlpha(alpha));
     g.drawRoundedRectangle(bounds.reduced(0.5f), 5.0f, 1.0f);
     const auto icon = juce::Rectangle<float>((float)kButtonPad, bounds.getCentreY() - kIconSize / 2.0f,
                                              (float)kIconSize, (float)kIconSize);

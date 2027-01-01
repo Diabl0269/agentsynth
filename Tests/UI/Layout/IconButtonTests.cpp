@@ -241,13 +241,13 @@ TEST(IconButtonTest, FramedButtonDrawsItsBorderAndEngagedWash) {
     button.setLookAndFeel(&lf);
     button.setOnColour(red);
 
-    // The border is stroked on the 1 px inset, so the top row outside the fill is its outer half.
-    const auto idle = render(button).getPixelAt(kSize / 2, 0);
+    // The border is stroked just inside the 1 px inset, on row 1.
+    const auto idle = render(button).getPixelAt(kSize / 2, 1);
     EXPECT_GT(idle.getAlpha(), 0) << "idle border is drawn";
     EXPECT_LT(idle.getRed(), 0xA0) << "idle border is the neutral border colour, not red";
 
     button.setToggleState(true, juce::dontSendNotification);
-    const auto engaged = render(button).getPixelAt(kSize / 2, 0);
+    const auto engaged = render(button).getPixelAt(kSize / 2, 1);
     EXPECT_GT(engaged.getRed(), 0xC0) << "engaged border is the on-colour";
     EXPECT_LT(engaged.getBlue(), 0x80);
     button.setLookAndFeel(nullptr);

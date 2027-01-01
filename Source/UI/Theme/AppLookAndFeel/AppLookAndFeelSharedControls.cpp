@@ -3,6 +3,7 @@
 #include "UI/Layout/ColourSwatchButton.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/TextLinkButton.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
 
@@ -60,7 +61,7 @@ juce::Colour paintChip(juce::Graphics& g, juce::Rectangle<float> bounds, const T
     }
     g.setColour(fill);
     g.fillRoundedRectangle(bounds, radius);
-    g.setColour((state.warning ? c.warning.withAlpha(kChipWarningBorderAlpha) : c.border)
+    g.setColour((state.warning ? c.warning.withAlpha(kChipWarningBorderAlpha) : controlEdge(c, fill))
                     .withMultipliedAlpha(1.0f - suggested));
     g.drawRoundedRectangle(bounds.reduced(0.5f), radius, theme.metrics.borderWidth);
     return fill;
@@ -86,7 +87,7 @@ void paintKeyToggle(juce::Graphics& g, juce::ToggleButton& button, const Theme& 
         g.setColour(c.textPrimary.withAlpha(down ? kKeyPressWashAlpha : kKeyHoverWashAlpha));
         g.fillRoundedRectangle(bounds, radius);
     }
-    g.setColour(c.border);
+    g.setColour(controlEdge(c, c.surface)); // also the line between neighbouring keys
     g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
 
     // .contrasting so the note name holds against either key fill and against the accent once on, in
@@ -116,8 +117,10 @@ void paintColourSwatch(juce::Graphics& g, const synth::ui::ColourSwatchButton& b
     g.setColour(down ? colour.darker(kSwatchPressDarken)
                      : (highlighted ? colour.brighter(kSwatchHoverBrighten) : colour));
     g.fillRoundedRectangle(bounds, radius);
-    g.setColour(hot ? c.textPrimary.withAlpha(kSwatchHoverRingAlpha) : c.border);
-    g.drawRoundedRectangle(bounds, radius, hot ? kSwatchHoverRingWidth : theme.metrics.borderWidth);
+    g.setColour(hot ? c.textPrimary.withAlpha(kSwatchHoverRingAlpha) : controlEdge(c, c.surface));
+    // The resting edge sits on pixel centres, so a bright swatch does not wash half of it out.
+    g.drawRoundedRectangle(hot ? bounds : bounds.reduced(0.5f), radius,
+                           hot ? kSwatchHoverRingWidth : theme.metrics.borderWidth);
     (button.forceFocusRingForTest ? synth::ui::paintFocusRingAlways
                                   : synth::ui::paintFocusRing)(g, button.getLocalBounds().toFloat(), button, radius);
 }
@@ -167,7 +170,8 @@ void paintTextPill(juce::Graphics& g, juce::Button& button, const Theme& theme, 
     g.setColour(fill.withMultipliedAlpha(dim));
     g.fillRoundedRectangle(fillArea, radius);
     if (!primary) {
-        const auto border = synth::ui::ButtonStateEase::mix(c.border, c.textDisabled, amounts.hover);
+        // Hover lifts the edge halfway to the text colour, so it only ever gains contrast.
+        const auto border = synth::ui::ButtonStateEase::mix(controlEdge(c, fill), c.textPrimary, 0.5f * amounts.hover);
         g.setColour(border.withMultipliedAlpha(dim));
         g.drawRoundedRectangle(pill.reduced(0.5f), radius, theme.metrics.borderWidth);
     }

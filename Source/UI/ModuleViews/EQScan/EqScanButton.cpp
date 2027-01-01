@@ -4,6 +4,7 @@
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/Theme.h"
 
 namespace synth::ui {
@@ -145,7 +146,7 @@ void EqScanButton::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     g.fillRoundedRectangle(box, corner);
     g.setColour(colors.textPrimary.withAlpha(0.06f * ease.hover + 0.06f * ease.press));
     g.fillRoundedRectangle(box, corner);
-    g.setColour(colors.border.interpolatedWith(colors.accent, ease.on));
+    g.setColour(synth::theme::controlEdge(colors, colors.surfaceHi).interpolatedWith(colors.accent, ease.on));
     g.drawRoundedRectangle(box, corner, 1.0f);
 
     const float ink = isEnabled() ? 1.0f - 0.55f * dim_.value() : 0.45f;

@@ -276,7 +276,7 @@ void WelcomeScreenComponent::paint(juce::Graphics& g) {
     auto card = getCardBounds();
     g.setColour(findColour(juce::ComboBox::backgroundColourId));
     g.fillRoundedRectangle(card.toFloat(), 10.0f);
-    g.setColour(findColour(juce::ComboBox::outlineColourId));
+    g.setColour(synth::theme::themeOf(*this).colors.border);
     g.drawRoundedRectangle(card.toFloat(), 10.0f, 1.0f);
 
     if (logo_.isValid() && logoReveal_ > 0.0f) {

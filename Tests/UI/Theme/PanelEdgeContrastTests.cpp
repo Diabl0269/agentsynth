@@ -18,12 +18,16 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MinimapComponent.h"
 #include "UI/Graph/ModMatrixComponent.h"
+#include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/IconButton.h"
 #include "UI/Library/LibrarySidebarViews.h"
+#include "UI/Mixer/MixerStripText.h"
 #include "UI/ModuleViews/MorphMap/MorphPlot.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ButtonStyles.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/ReadableText.h"
 #include <cmath>
 #include <gtest/gtest.h>
@@ -211,13 +215,13 @@ TEST(XYPadFocusRingClear, ThePlotKeepsAPositiveSizeWithoutAnAppLookAndFeel) {
 
 } // namespace
 
-// The chip style's border: 3:1 against bg0 by default, and against the button's own backdrop when it is named.
+// The chip style's border is the shared control edge, whatever the button sits on.
 TEST(ButtonStylesTests, ChipBorderDefaultsToContrastWithTheWindowBackground) {
     for (const auto& theme : synth::theme::builtInThemes()) {
         juce::TextButton button;
         synth::theme::applyChipStyle(button, theme.colors);
         EXPECT_EQ(button.findColour(juce::ComboBox::outlineColourId),
-                  synth::theme::nudgeToContrast(theme.colors.border, {theme.colors.bg0}, 3.0))
+                  synth::theme::controlEdge(theme.colors, theme.colors.surfaceHi))
             << theme.name;
     }
 }
@@ -249,5 +253,222 @@ TEST(ButtonStylesTests, OffTogglePillBorderReachesContrastOnTheSurfaceAndTheWind
         EXPECT_GE(contrast(edge, theme.colors.surface), 3.0f) << theme.name;
         EXPECT_GE(contrast(edge, theme.colors.bg0), 3.0f) << theme.name;
         pill.setLookAndFeel(nullptr);
+    }
+}
+
+// ---- the 3:1 edge of controls ----
+//
+// Bug kind sibling-gap (docs/layout/theming.md#buttons). The sweep finds the widgets itself: every button, combo box
+// and mixer strip in a real window, plus one of each shared button style. A widget is judged when its edge comes from
+// the theme's border token, which the sweep learns by painting it twice with two different tokens: the pixels that
+// change at the middle of a straight edge are that edge. There is no list of names to be left off.
+
+namespace control_edge_test {
+
+using synth::theme::AppLookAndFeel;
+using synth::theme::Theme;
+
+constexpr double kEdgeFloor = 3.0; // WCAG 1.4.11
+constexpr int kShortestStraightSide = 12;
+constexpr int kEdgeDepth = 3; // how far in from the outer pixel a border may be stroked
+
+/** Every surface a control can sit on, opaque: the window, the canvas, a panel, a raised panel, a selected strip. */
+inline std::vector<juce::Colour> grounds(const synth::theme::Colors& c) {
+    const auto window = c.bg0.withAlpha(1.0f);
+    const auto surface = window.overlaidWith(c.surface);
+    return {window, window.overlaidWith(c.bg1), surface, window.overlaidWith(c.surfaceHi),
+            surface.overlaidWith(c.accent.withAlpha(synth::ui::kSelectionWashAlpha))};
+}
+
+/** One theme and the same theme with another border token. */
+struct Looks {
+    explicit Looks(const Theme& theme)
+        : theme(theme)
+        , moved(theme) {
+        moved.colors.border = juce::Colour(0xff00ff00);
+        shipped.applyTheme(theme);
+        shifted.applyTheme(moved);
+    }
+    Theme theme, moved;
+    AppLookAndFeel shipped, shifted;
+};
+
+inline void collect(juce::Component& root, std::vector<juce::Component*>& out) {
+    for (auto* child : root.getChildren()) {
+        const bool widget = dynamic_cast<juce::Button*>(child) != nullptr ||
+                            dynamic_cast<juce::ComboBox*>(child) != nullptr ||
+                            dynamic_cast<synth::ui::StripBackdrop*>(child) != nullptr;
+        if (widget && child->getWidth() >= 8 && child->getHeight() >= 8)
+            out.push_back(child);
+        collect(*child, out);
+    }
+}
+
+inline juce::Image render(juce::Component& c, juce::LookAndFeel& lf, juce::Colour ground) {
+    juce::Image img(juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType());
+    c.setLookAndFeel(&lf);
+    {
+        juce::Graphics g(img);
+        g.fillAll(ground);
+        c.paintEntireComponent(g, true);
+    }
+    c.setLookAndFeel(nullptr);
+    return img;
+}
+
+inline juce::String describe(juce::Component& c) {
+    auto name = c.getComponentID();
+    if (auto* b = dynamic_cast<juce::Button*>(&c))
+        name << " '" << b->getButtonText() << "'";
+    name << " " << c.getTitle() << " " << c.getWidth() << "x" << c.getHeight();
+    return name;
+}
+
+/** Judges `asShipped` (painted with the theme) against `asMoved` (the same widget, another border token), in its
+ *  present state. Returns the number of edges found. */
+inline int judge(juce::Component& asShipped, juce::Component& asMoved, Looks& looks, const juce::String& state) {
+    const auto all = grounds(looks.theme.colors);
+    const auto a = render(asShipped, looks.shipped, all[2]);
+    const auto b = render(asMoved, looks.shifted, all[2]);
+    const int w = a.getWidth(), h = a.getHeight();
+    struct Side {
+        const char* name;
+        juce::Point<int> outer, inward;
+    };
+    const Side sides[] = {{"top", {w / 2, 0}, {0, 1}},
+                          {"bottom", {w / 2, h - 1}, {0, -1}},
+                          {"left", {0, h / 2}, {1, 0}},
+                          {"right", {w - 1, h / 2}, {-1, 0}}};
+    int edges = 0;
+    for (const auto& side : sides) {
+        // A side this short is all corner, with no straight edge to sample.
+        if ((side.inward.x == 0 ? w : h) < kShortestStraightSide)
+            continue;
+        double best = 0.0;
+        juce::Colour seen;
+        for (int depth = 0; depth < kEdgeDepth; ++depth) {
+            const auto p = side.outer + side.inward * depth;
+            const auto x = a.getPixelAt(p.x, p.y), y = b.getPixelAt(p.x, p.y);
+            if (std::abs(x.getRed() - y.getRed()) + std::abs(x.getGreen() - y.getGreen()) +
+                    std::abs(x.getBlue() - y.getBlue()) <=
+                8)
+                continue;
+            double worst = 100.0;
+            for (const auto ground : all)
+                worst = std::min(worst, synth::theme::contrastBetween(x, ground));
+            if (worst > best) {
+                best = worst;
+                seen = x;
+            }
+        }
+        if (best <= 0.0)
+            continue; // no border edge on this side
+        ++edges;
+        EXPECT_GE(best, kEdgeFloor) << looks.theme.name << " " << state << " " << side.name << " edge "
+                                    << seen.toDisplayString(false) << ": " << describe(asShipped);
+    }
+    return edges;
+}
+
+/** Judges a widget off and, for a button, on; a disabled or dimmed look is not judged. Returns the edges found. */
+inline int judgeStates(juce::Component& asShipped, juce::Component& asMoved, Looks& looks) {
+    if (AppLookAndFeel::paintsDimmed(asShipped) && asShipped.isEnabled())
+        return 0;
+    const bool wasEnabled = asShipped.isEnabled();
+    asShipped.setEnabled(true);
+    asMoved.setEnabled(true);
+    int edges = 0;
+    auto* a = dynamic_cast<juce::Button*>(&asShipped);
+    auto* b = dynamic_cast<juce::Button*>(&asMoved);
+    if (a == nullptr) {
+        edges = judge(asShipped, asMoved, looks, "at rest");
+    } else {
+        const bool was = a->getToggleState();
+        for (const bool on : {false, true}) {
+            a->setToggleState(on, juce::dontSendNotification);
+            b->setToggleState(on, juce::dontSendNotification);
+            edges += judge(asShipped, asMoved, looks, on ? "on" : "off");
+        }
+        a->setToggleState(was, juce::dontSendNotification);
+        b->setToggleState(was, juce::dontSendNotification);
+    }
+    asShipped.setEnabled(wasEnabled);
+    asMoved.setEnabled(wasEnabled);
+    return edges;
+}
+
+/** Judges every widget under `root`. */
+inline int sweep(juce::Component& root, Looks& looks) {
+    std::vector<juce::Component*> widgets;
+    collect(root, widgets);
+    int edges = 0;
+    for (auto* widget : widgets)
+        edges += judgeStates(*widget, *widget, looks);
+    return edges;
+}
+
+/** One of each shared button style, styled with `theme`. */
+struct StyleGallery : juce::Component {
+    explicit StyleGallery(const Theme& theme) {
+        synth::theme::applyOutlinedStyle(outlined, theme.colors);
+        synth::theme::applyChipStyle(chip, theme.colors, {theme.colors.surface});
+        pill.getProperties().set(AppLookAndFeel::kTogglePillProperty, true);
+        int y = 0;
+        for (auto* c : {(juce::Component*)&plain, (juce::Component*)&outlined, (juce::Component*)&chip,
+                        (juce::Component*)&pill, (juce::Component*)&framed, (juce::Component*)&combo}) {
+            addAndMakeVisible(*c);
+            c->setBounds(0, y, 64, 24);
+            y += 30;
+        }
+        setSize(64, y);
+    }
+    juce::TextButton plain{"M"}, outlined{"Edit"}, chip{"Try"};
+    juce::ToggleButton pill{"Loop"};
+    synth::ui::IconButton framed{"framed", synth::theme::Glyph::PinOn, synth::ui::IconButton::Style::Framed};
+    juce::ComboBox combo;
+};
+
+} // namespace control_edge_test
+
+using namespace control_edge_test;
+
+TEST(ControlEdgeContrast, EverySharedButtonStyleHasAThreeToOneEdgeOffAndOnInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        Looks looks(theme);
+        StyleGallery shipped(looks.theme), moved(looks.moved);
+        std::vector<juce::Component*> a, b;
+        collect(shipped, a);
+        collect(moved, b);
+        ASSERT_EQ(a.size(), b.size());
+        for (size_t i = 0; i < a.size(); ++i)
+            EXPECT_GT(judgeStates(*a[i], *b[i], looks), 0) << theme.name << ": no edge on " << describe(*a[i]);
+    }
+}
+
+class ControlEdgeContrastWindow : public TimelinePanelIntegrationTest {};
+
+TEST_F(ControlEdgeContrastWindow, EveryButtonComboAndStripOfTheWindowHasAThreeToOneEdgeInEveryTheme) {
+    MainComponent mc(std::make_unique<MockProviderTL>());
+    mc.setSize(1400, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    mc.simulateAddAudioTrackClick();
+    mc.simulateAddAudioTrackClick();
+    mc.simulateToggleBottomPanelClick();
+    mc.getBottomDock().setActiveTab(synth::ui::BottomDockComponent::Tab::Mixer);
+    std::vector<juce::Component*> widgets;
+    collect(mc, widgets);
+    std::vector<juce::Component*> strips;
+    for (auto* w : widgets)
+        if (dynamic_cast<synth::ui::StripBackdrop*>(w) != nullptr)
+            strips.push_back(w);
+    ASSERT_GE(strips.size(), 2u);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        Looks looks(theme);
+        EXPECT_GT(sweep(mc, looks), 40) << theme.name << ": the sweep found too few edges to mean anything";
+        std::vector<juce::Component*> now;
+        collect(mc, now);
+        for (auto* w : now)
+            if (dynamic_cast<synth::ui::StripBackdrop*>(w) != nullptr)
+                EXPECT_GT(judge(*w, *w, looks, "strip"), 0) << theme.name << ": a strip draws no edge";
     }
 }

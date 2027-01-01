@@ -1,6 +1,7 @@
 #include "AppLookAndFeel.h"
 #include "AppLookAndFeelInternal.h"
 #include "TestMode/AutomationHiding.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/PopoverTheme.h"
 #include "UI/Theme/ReadableText.h"
 
@@ -106,7 +107,7 @@ void AppLookAndFeel::applyTheme(const Theme& newTheme) {
 
     setColour(juce::ComboBox::backgroundColourId, c.surface);
     setColour(juce::ComboBox::textColourId, c.textPrimary);
-    setColour(juce::ComboBox::outlineColourId, c.border);
+    setColour(juce::ComboBox::outlineColourId, controlEdge(c, c.surfaceHi));
     setColour(juce::ComboBox::arrowColourId, c.textMuted);
     setColour(juce::ComboBox::buttonColourId, c.surfaceHi);
 

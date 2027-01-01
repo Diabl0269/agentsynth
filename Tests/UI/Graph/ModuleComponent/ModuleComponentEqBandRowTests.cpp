@@ -557,8 +557,9 @@ TEST_F(ModuleComponentTest, TheEqCardsWindowButtonDrawsTheSharedDetachGlyphInsid
     int onMask = 0;
     int differingOnMask = 0;
     int differingOffMask = 0;
-    for (int y = juce::roundToInt(chip.getY()) + 1; y < juce::roundToInt(chip.getBottom()) - 1; ++y)
-        for (int x = juce::roundToInt(chip.getX()) + 1; x < juce::roundToInt(chip.getRight()) - 1; ++x) {
+    const auto inside = chip.toNearestInt().reduced(2); // clear of the chip's own edge
+    for (int y = inside.getY(); y < inside.getBottom(); ++y)
+        for (int x = inside.getX(); x < inside.getRight(); ++x) {
             const bool inked = image.getPixelAt(x, y) != fill;
             if (mask.getPixelAt(x, y).getAlpha() > 200) {
                 ++onMask;

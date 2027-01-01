@@ -10,6 +10,7 @@
 #include "ModSourceCatalog.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SearchMatch.h"
+#include "UI/Theme/ControlEdge.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
@@ -332,7 +333,8 @@ public:
         const float lift = down ? 1.0f : hover_.value();
         g.setColour(p.hover.brighter(0.12f * lift + (down ? 0.13f : 0.0f)));
         g.fillRoundedRectangle(pill, 4.0f);
-        g.setColour(p.border.interpolatedWith(p.disabled, lift));
+        g.setColour(synth::theme::controlEdge(synth::theme::themeOf(*this).colors, p.hover)
+                        .interpolatedWith(p.text, 0.5f * lift));
         g.drawRoundedRectangle(pill.reduced(0.5f), 4.0f, 1.0f);
         g.setColour(p.text);
         g.setFont(juce::Font(juce::FontOptions(11.5f)));

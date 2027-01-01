@@ -1,0 +1,87 @@
+# Every button, chip, combo box and mixer strip has a 1 px edge that reads (3:1) on whatever it sits on, off and on, in
+# all four themes. For each theme: the mixer (strip outlines, M, S and output buttons, the bar's chips, check 1), then the
+# timeline (track header M, S, R and chips, the transport, check 2). The last still has the keyboard ring on a mixer bar button,
+# so it can be told apart from the resting edges (check 3).
+record: true
+motion: true
+pop_check: {off: "theme switches repaint every colour at once; the proof is the resting edges"}
+save_project: fro3590 control edges
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: cross-track-lanes.agsproj}
+  - openProject: {path: "${SCRATCH}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleBottomPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 600}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
+  - click: {id: Mixer}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 800, y: 12}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: mixer-obsidian}
+  - screenshot: {name: mixer-obsidian}
+  - click: {id: Timeline}
+  - expect: {id: timelinePanel, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 800, y: 12}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: timeline-obsidian}
+  - screenshot: {name: timeline-obsidian}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - click: {id: Mixer}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 800, y: 12}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: mixer-neon}
+  - screenshot: {name: mixer-neon}
+  - click: {id: Timeline}
+  - expect: {id: timelinePanel, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 800, y: 12}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: timeline-neon}
+  - screenshot: {name: timeline-neon}
+  - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
+  - click: {id: Mixer}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 800, y: 12}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: mixer-warm}
+  - screenshot: {name: mixer-warm}
+  - click: {id: Timeline}
+  - expect: {id: timelinePanel, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 800, y: 12}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: timeline-warm}
+  - screenshot: {name: timeline-warm}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - click: {id: Mixer}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 800, y: 12}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: mixer-daylight}
+  - screenshot: {name: mixer-daylight}
+  - click: {id: Timeline}
+  - expect: {id: timelinePanel, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 800, y: 12}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: timeline-daylight}
+  - screenshot: {name: timeline-daylight}
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  # As mixer-chip-lit-click.yaml does it: press the Sends chip twice, move to a strip, then Tab into the bar's ring.
+  - click: {id: "mixerSection:Sends"}
+  - wait: {settleMs: 400}
+  - click: {id: "mixerSection:Sends"}
+  - wait: {settleMs: 400}
+  - click: {id: "Audio 2", x: 70, y: 100}
+  - key: {keys: tab}
+  - key: {keys: right}
+  - key: {keys: right}
+  - expect: {id: mixerTopBarRing, topBarRing: "All EQs"}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: ring-beside-edges}
+  - screenshot: {name: ring-beside-edges}

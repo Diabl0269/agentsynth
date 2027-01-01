@@ -4,6 +4,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 
 namespace synth::ui {
 
@@ -137,7 +138,7 @@ void SoundFilterChipGroup::paint(juce::Graphics& g) {
                 g.setColour(c.accent.withAlpha(0.10f));
                 g.fillRoundedRectangle(area, area.getHeight() * 0.5f);
             }
-            g.setColour(c.border);
+            g.setColour(synth::theme::controlEdge(c, c.surface));
         }
         g.drawRoundedRectangle(area.reduced(0.5f), area.getHeight() * 0.5f, 1.0f);
         g.setColour(item.on ? c.textPrimary : c.textMuted);

@@ -8,6 +8,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SurfacePress.h"
 #include "UI/Theme/CardDepth.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Timeline/FolderMuteLook.h"
 
 #include "AppUndoManager.h"
@@ -597,7 +598,7 @@ juce::Colour MixerColumnComponent::drawnBackdrop() const {
 
 void MixerColumnComponent::paint(juce::Graphics& g) {
     const auto bg = synth::theme::themeOf(*this).colors.surface;
-    const auto border = synth::theme::themeOf(*this).colors.border;
+    const auto border = synth::theme::controlEdge(synth::theme::themeOf(*this).colors, bg);
     const auto accent = synth::theme::themeOf(*this).colors.accent;
     g.setColour(bg);
     g.fillRect(getLocalBounds());

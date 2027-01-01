@@ -1,5 +1,6 @@
 #include "KnobStylePicker.h"
 #include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SpaceClaimingButton.h"
@@ -72,8 +73,9 @@ public:
             g.setColour(c.textPrimary.withAlpha(0.06f));
             g.fillRoundedRectangle(area, kCornerRadius);
         }
-        g.setColour(selected ? c.accent : c.border);
-        g.drawRoundedRectangle(area, kCornerRadius, selected ? 2.0f : theme.metrics.borderWidth);
+        g.setColour(selected ? c.accent : synth::theme::controlEdge(c, c.surface));
+        g.drawRoundedRectangle(selected ? area : area.reduced(0.5f), kCornerRadius,
+                               selected ? 2.0f : theme.metrics.borderWidth);
 
         const auto colour = owner_.appearance_.colourByFamily ? c.hueAmber : c.accent;
         if (!style_) {

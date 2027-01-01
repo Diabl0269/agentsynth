@@ -8,6 +8,7 @@
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 
 namespace synth::ui {
 
@@ -114,7 +115,7 @@ void StepGridPageStrip::paint(juce::Graphics& g) {
             fill = fill.interpolatedWith(c.accent, 0.6f * pulseAmount_);
         g.setColour(fill);
         g.fillRoundedRectangle(bar, 4.0f);
-        g.setColour(playing ? c.accent : c.border);
+        g.setColour(playing ? c.accent : synth::theme::controlEdge(c, c.surfaceHi));
         g.drawRoundedRectangle(bar.reduced(0.5f), 4.0f, 1.0f);
         g.setColour(viewed ? c.textPrimary : c.textMuted);
         g.drawText(stepgrid::pageLabel(i, steps_, perPage_), bar.toNearestInt(), juce::Justification::centred);
