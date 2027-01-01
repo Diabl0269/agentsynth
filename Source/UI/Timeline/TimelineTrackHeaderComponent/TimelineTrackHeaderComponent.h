@@ -742,7 +742,7 @@ public:
     /** One meter tick of the armed track's input dot (docs/timeline/tracks.md#the-input-dot). */
     void tickInputActivity();
     void describeRow();                 // for a screen reader: the folder the row is in, and what its input dot says
-    juce::String getTooltip() override; // the filtered-note text while the dot shows it
+    juce::String getTooltip() override; // the input dot tip while armed
 
     /** Applies a header context-menu choice (kDeleteTrackMenuId today). Same test seam as applyBindingMenuChoice. */
     void applyContextMenuChoice(int menuId);
@@ -972,9 +972,9 @@ private:
     // Set in resized(); only a hit-rect for tests (the badge is drawn straight from track()->kind).
     juce::Rectangle<int> kindBadgeBounds_;
     std::unique_ptr<TrackActivityDot> activityDot_;
-    std::unique_ptr<KeyboardTip> keyboardTip_; // the filtered text, while the keys are on the row
+    std::unique_ptr<KeyboardTip> keyboardTip_; // the input dot tip, while the keys are on the row
     void layoutActivityDot();
-    void showKeyboardTip();                // shows or hides it to match the dot
+    void showKeyboardTip();                // shows or hides it to match the row tip
     juce::Rectangle<int> laneBadgeBounds_; // the section header's "N lanes" badge; empty when not shown
     bool automationExpanded_ = false;
     int hiddenLaneCount_ = 0, patchVoiceCount_ = 0;

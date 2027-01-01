@@ -241,11 +241,11 @@ document is still written once, at Stop, in one undo step.
   pass adds its notes to the one clip. A played note keeps its exact length; only a held or loop-closed one is floored
   at `kMinNoteLengthBeats`.
 - **Drawing.** `LiveMidiTakeLayer` (a mouse-transparent child of the clip lane) draws each target's clip in the live
-  audio strip's look (accent, translucent), the body spanning the whole beats the clip will get, with the notes placed
+  audio strip's look (the track's colour, translucent), the body spanning the whole beats the clip will get, with the notes placed
   as a committed MIDI clip places them (pitch down the row, or a Drum Kit's shown pads). It refreshes from the playhead's
   display frames (`TimelinePlayheadOverlay::onDrawnBeat`) and repaints only what changed: a held note costs the sliver it
   grew by. When the piano roll's open clip is on a track the take records into, the roll draws the same notes as boxes
-  on its grid. `commitMidiRecording` clears the layer in the tick the clip lands.
+  on its grid, coloured as the roll colours notes (by velocity and scale, not by track). `commitMidiRecording` clears the layer in the tick the clip lands.
 - **Tests.** `Tests/Timeline/MidiRecorderLivePreviewTests.cpp` (preview equals commit, held note, loop wrap and passes,
   one undo step, the ring cap, and an audio-thread / message-thread run meant for `-fsanitize=thread`) and
   `Tests/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp` (what it draws, the sliver repaint, clear, the piano roll drawing only its open clip's track). In test

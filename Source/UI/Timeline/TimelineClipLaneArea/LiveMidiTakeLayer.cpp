@@ -2,11 +2,13 @@
 //
 // A MIDI take's notes while it records. The recorder's live clips (MidiRecorder::livePreview, paired exactly as the
 // commit will pair them) are drawn over the lane in the live-recording strip's look: the take's clip body in the
-// accent, translucent, with its notes as lines placed the way a committed MIDI clip places them, so at Stop only the
-// colour changes. A held note grows with the playhead on every display frame; each frame repaints only the slivers
+// track's colour, translucent, with its notes as lines placed the way a committed MIDI clip places them, so at Stop
+// nothing changes hue. A held note grows with the playhead on every display frame; each frame repaints only the slivers
 // that changed. The same notes are drawn on the piano roll when the clip it has open is on a track the take records.
 
 #include "LiveMidiTakeLayer.h"
+#include "ClipColourGlide.h"
+#include "LiveTakeColours.h"
 #include "TestMode/TestModeStateSource.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
@@ -98,12 +100,18 @@ public:
         if (getBounds() != roll_->getLocalBounds())
             setBounds(roll_->getLocalBounds());
         std::vector<juce::Rectangle<int>> next;
+        std::vector<synth::MidiNote> notes; // what each box is coloured by
         if (doc != nullptr && roll_->isOpen()) {
             const auto track = trackOfOpenClip(*doc);
             for (const auto& take : takes)
                 if (take.track == track)
-                    for (const auto& n : take.notes)
+                    for (const auto& n : take.notes) {
                         next.push_back(rectFor(n));
+                        synth::MidiNote note;
+                        note.pitch = n.pitch;
+                        note.velocity = n.velocity;
+                        notes.push_back(note);
+                    }
         }
         // A note whose box did not move costs nothing; a held one repaints from its old end to its new one.
         for (size_t i = 0; i < std::max(next.size(), rects_.size()); ++i) {
@@ -113,6 +121,7 @@ public:
                 repaint((before.isEmpty() ? after : after.isEmpty() ? before : before.getUnion(after)).expanded(1));
         }
         rects_ = std::move(next);
+        notes_ = std::move(notes);
     }
 
     int getNoteCount() const noexcept { return (int)rects_.size(); }
@@ -121,12 +130,14 @@ public:
         if (roll_ == nullptr || rects_.empty())
             return;
         g.reduceClipRegion(roll_->getNoteGridBounds());
-        const auto accent = synth::theme::themeOf(*this).colors.accent;
-        for (const auto& r : rects_) {
-            const auto box = r.toFloat().reduced(0.5f, 1.0f);
-            g.setColour(accent.withAlpha(0.45f));
+        // The committed note's own colour (NoteColour.h: velocity, scale, per-pitch override), see-through while it
+        // records.
+        for (size_t i = 0; i < rects_.size() && i < notes_.size(); ++i) {
+            const auto paint = roll_->notePaintFor(notes_[i]);
+            const auto box = rects_[i].toFloat().reduced(0.5f, 1.0f);
+            g.setColour(paint.fill.withMultipliedAlpha(0.7f));
             g.fillRoundedRectangle(box, 2.0f);
-            g.setColour(accent.withAlpha(0.9f));
+            g.setColour(paint.fill);
             g.drawRoundedRectangle(box, 2.0f, 1.0f);
         }
     }
@@ -149,6 +160,7 @@ private:
 
     juce::Component::SafePointer<PianoRollComponent> roll_;
     std::vector<juce::Rectangle<int>> rects_;
+    std::vector<synth::MidiNote> notes_;
 };
 
 //==============================================================================
@@ -309,18 +321,20 @@ void LiveMidiTakeLayer::paint(juce::Graphics& g) {
 }
 
 // The live audio strip's body (TimelineClipLanePainting.cpp, paintLiveRecordingStrip) and a committed MIDI clip's note
-// lines, in the accent: it reads as "being recorded" beside a committed clip.
+// lines, in the track's colour: translucent, so it reads as "being recorded" beside a committed clip.
 void LiveMidiTakeLayer::paintTake(juce::Graphics& g, const synth::TakeClip& take, const Shape& shape) const {
-    if (shape.body.isEmpty() || !shape.body.expanded(2).intersects(g.getClipBounds()))
+    const auto* doc = lane_.getTimelineDoc();
+    if (doc == nullptr || shape.body.isEmpty() || !shape.body.expanded(2).intersects(g.getClipBounds()))
         return;
-    const auto accent = synth::theme::themeOf(*this).colors.accent;
+    const auto colours =
+        liveTakeColoursFor(lane_.clipColours_->trackColour(*doc, take.track), synth::theme::themeOf(*this).colors.bg1);
     const auto bodyBounds = paintableRect(shape.body, g.getClipBounds()).toFloat().reduced(1.0f);
-    g.setColour(accent.withAlpha(0.12f));
+    g.setColour(colours.fill);
     g.fillRoundedRectangle(bodyBounds, 3.0f);
-    g.setColour(accent.withAlpha(0.4f));
+    g.setColour(colours.edge);
     g.drawRoundedRectangle(bodyBounds, 3.0f, 1.0f);
 
-    g.setColour(accent.withAlpha(0.9f));
+    g.setColour(colours.ink);
     for (size_t n = 0; n < take.notes.size() && n < shape.notes.size(); ++n) {
         const auto& area = shape.notes[n];
         if (area.isEmpty() || !area.intersects(g.getClipBounds()))

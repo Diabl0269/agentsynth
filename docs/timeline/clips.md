@@ -557,6 +557,11 @@ panel-scoped (an edit of the timeline's own selection). Tests: `TimelinePanelSpl
 The audio clip editor shows the same Split line (`UI/Timeline/SplitPreviewLine.h`) over its pieces: at the snapped
 beat, only where a click would cut, and gone when the pointer leaves, the tool changes or the view moves under it.
 
+Both previews wear the track's colour (dimmed on a muted track, like its clips): the Draw ghost is the row's colour,
+and the Split line, on the lane and in the editor alike, is a shade of the clip's colour pushed toward black or white until it stands 4.5:1 clear of the
+clip (`LiveTakeColours.h`). `LiveSurfaceTrackColourTests.cpp` reads every not-yet-committed surface back by pixel in
+each built-in theme.
+
 Both previews are gated on the previewed STATE changing, never on raw pointer movement, mirroring
 the paint-count discipline `TimelinePlayheadOverlay::requestRepaintStrip` establishes.
 `updateSplitPreview(pos)` recomputes the hovered clip plus snapped beat, compares against the
@@ -597,8 +602,9 @@ inner layer; nobody draws the waveform as a grey wash. So:
   samples on screen are computed.
 - **Scale**: linear, so a part 6 dB quieter draws half as tall. No dB or log display. The one exception is a clip its own
   gain takes past full scale, next.
-- **Live strip**: the same rule from the strip's own fill (accent over `bg-1`), so a take looks the same while it
-  records and once it is a clip.
+- **Live strip**: the track's colour, the same hue the finished clip wears, so nothing changes hue at Stop. The body
+  is a faint tint of it over `bg-1` and the waveform is the track's own shade, moved toward black or white only as far
+  as it needs to stand clear of that body (`LiveTakeColours.h`).
 
 `waveformInkFor()` (`TimelineClipLaneWaveform.cpp`) is the one place the colours come from.
 `TimelineClipLaneWaveformLookTests.cpp` checks the contrast for every palette colour (plain, selected, muted) in

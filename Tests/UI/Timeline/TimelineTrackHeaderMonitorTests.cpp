@@ -155,7 +155,7 @@ TEST(TrackActivityDotTest, AFilteredNoteOnATrackInAFolderIsSaidAfterTheFolder) {
     h.doc.groupTracks({h.id}, "Drums", 0xff3366aa);
     h.set(MonitorMode::Auto, true);
     h.header->describeRow();
-    EXPECT_EQ(h.header->getDescription(), "In folder Drums");
+    EXPECT_EQ(h.header->getDescription(), "In folder Drums. The dot lights when notes reach this track");
     h.host.arriving = arrived(0, 1);
     h.header->tickInputActivity();
     const auto said = h.header->getDescription();
@@ -224,5 +224,62 @@ TEST(TimelineTrackHeaderInputDotTest, AnArmedRowSaysWhyItsNotesAreNotRecorded) {
     f.doc.setTrackArmed(f.id, false);
     f.header->refreshFromDoc();
     EXPECT_EQ(f.header->getTooltip(), rowTip);
+    EXPECT_TRUE(f.header->getDescription().isEmpty());
+}
+
+// The dot shows only while input arrives, too briefly to point at: the row explains it for as long as it is armed.
+TEST(TimelineTrackHeaderInputDotTest, AnArmedRowExplainsTheDotWhetherOrNotItIsLit) {
+    for (const auto kind : {TrackKind::Midi, TrackKind::Audio}) {
+        MonitorHeader f(kind);
+        const auto unarmed = f.header->getTooltip();
+        const juce::String said = kind == TrackKind::Midi ? "The dot lights when notes reach this track"
+                                                          : "The dot lights when sound reaches this track";
+        f.host.arriving = arrived(0, 0);
+        f.set(MonitorMode::Auto, true);
+        f.header->tickInputActivity();
+        auto* dot = f.header->findChildWithID("trackActivityDot");
+        ASSERT_NE(dot, nullptr);
+        EXPECT_FALSE(dot->isVisible()) << "nothing arriving";
+        EXPECT_EQ(f.header->getTooltip(), said);
+        EXPECT_EQ(f.header->getDescription(), said) << "the screen reader hears it too";
+
+        f.host.arriving = arrived(1, 0);
+        f.header->tickInputActivity();
+        EXPECT_TRUE(dot->isVisible());
+        EXPECT_EQ(f.header->getTooltip(), said) << "the same words while it is lit";
+        EXPECT_EQ(f.header->getDescription(), said);
+        auto* swatch = dynamic_cast<juce::SettableTooltipClient*>(f.header->findChildWithID("trackColourSwatch"));
+        if (swatch != nullptr) {
+            EXPECT_NE(swatch->getTooltip(), said) << "a control on the row keeps its own tip";
+        }
+
+        f.set(MonitorMode::Auto, false);
+        EXPECT_EQ(f.header->getTooltip(), unarmed);
+        EXPECT_TRUE(f.header->getDescription().isEmpty());
+    }
+}
+
+TEST(TimelineTrackHeaderInputDotTest, AFilteredTextGivesWayToTheDotTipOnceANotePasses) {
+    MonitorHeader f(TrackKind::Midi);
+    f.doc.setTrackMidiInput(f.id, {}, {}, 1);
+    f.host.arriving = arrived(0, 0);
+    f.set(MonitorMode::Auto, true);
+    f.header->tickInputActivity();
+    f.host.arriving = arrived(0, 1);
+    f.header->tickInputActivity();
+    EXPECT_EQ(f.header->getTooltip(), "Notes arriving on channel 3, track listens to channel 1");
+    f.host.arriving = arrived(1, 1);
+    f.header->tickInputActivity();
+    EXPECT_EQ(f.header->getTooltip(), "The dot lights when notes reach this track");
+}
+
+// A Track or Whole mix audio input has no dot, so its row has nothing to explain.
+TEST(TimelineTrackHeaderInputDotTest, ARowWithNoInputToWatchKeepsItsOwnTip) {
+    MonitorHeader f;
+    const auto unarmed = f.header->getTooltip();
+    f.host.arriving = arrived(0, 0, "");
+    f.set(MonitorMode::Auto, true);
+    f.header->tickInputActivity();
+    EXPECT_EQ(f.header->getTooltip(), unarmed);
     EXPECT_TRUE(f.header->getDescription().isEmpty());
 }

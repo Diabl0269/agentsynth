@@ -439,9 +439,14 @@ An armed MIDI or audio track shows a small dot on the top-right corner of its ki
 - **Filled accent**: notes the track takes are arriving (on an audio track, signal above about -48 dBFS on its device
   input). It stays lit for about 200 ms after the last one.
 - **Struck ring in the `warning` colour**: notes arrive from the track's input, but on a channel the track does not
-  listen to. It stays until a note passes, the input or channel changes, or the track is disarmed, so it can be
-  pointed at. The row's tooltip, its screen-reader description and, for a keyboard user on the row, a tip beside it
-  say "Notes arriving on channel 3, track listens to channel 1". Shape and colour both differ from the filled dot.
+  listen to. It stays until a note passes, the input or channel changes, or the track is disarmed. Shape and colour
+  both differ from the filled dot.
+- **The tip is the row's.** The dot shows only while input arrives, too briefly to point at, so the whole armed row
+  explains it: its tooltip, its screen-reader description and, for a keyboard user on the row, a tip beside it say
+  "The dot lights when notes reach this track" (an audio track: "when sound reaches this track"), or, while the ring
+  shows, "Notes arriving on channel 3, track listens to channel 1". The controls on the row keep their own tooltips,
+  an unarmed row keeps its usual one, and Esc puts the keyboard tip away until the row is focused again or notes are
+  filtered.
 - **Motion.** The dot fades in and out (`FadeVisibility`, so it follows Settings > Animations). It takes no mouse and
   no keyboard stop, and it moves nothing on the row.
 - In the plugin the host's notes light it; there is no per-device input there. A Track or Whole mix audio input has

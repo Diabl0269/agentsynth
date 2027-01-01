@@ -8,6 +8,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
+#include "UI/Timeline/TimelineClipLaneArea/LiveTakeColours.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TimelineClipLaneArea/WaveformDraw.h"
 #include "UI/Timeline/TrackColour.h"
@@ -264,4 +265,46 @@ TEST(BoostedWave, AnUndoneGainGlidesWithoutACrossFade) {
     synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
     synth::ui::setReducedMotionForTest(std::nullopt);
     synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+}
+
+// Part of the not-yet-committed surfaces' colour guard (LiveSurfaceTrackColourTests.cpp has the lane's): it lives here
+// with the other editor pixel tests that run in every theme.
+TEST(LiveSurfaceTrackColourTest, TheAudioClipEditorsSplitLineIsAShadeOfThePiecesTrackColour) {
+    for (const auto& theme : synth::theme::builtInThemes())
+        for (const juce::uint32 colour : {0xffd0342cu, 0xff2e9e44u, 0xff1a237eu}) {
+            synth::theme::AppLookAndFeel lf;
+            lf.applyTheme(theme);
+            audio_editor_tests::AudioEditorBed bed;
+            bed.doc.setTrackColour(bed.audioTrack, colour);
+            bed.panel.setLookAndFeel(&lf);
+            bed.panel.openAudioClipEditor(bed.audio);
+            bed.panel.setActiveTool(synth::ui::EditTool::Split);
+            auto& editor = bed.editor();
+            const auto paint = [&editor] {
+                juce::Image image(juce::Image::ARGB, editor.getWidth(), editor.getHeight(), true,
+                                  juce::SoftwareImageType());
+                juce::Graphics g(image);
+                editor.paintEntireComponent(g, true);
+                return image;
+            };
+            const auto without = paint();
+            const juce::Point<float> at((float)editor.beatToX(3.0), (float)editor.getHeight() * 0.5f);
+            editor.mouseMove(makeClipMouseEvent(editor, at, {}, false, at));
+            ASSERT_TRUE(editor.splitPreviewBeat().has_value());
+
+            const int x = (int)std::llround(editor.beatToX(3.0));
+            const int y = editor.getHeight() - 12;
+            const auto bg = theme.colors.bg1;
+            const auto under = bg.overlaidWith(without.getPixelAt(x, y));
+            // The ink from the piece's own fill, as the open piece is painted: a sampled pixel rounds, and the ink
+            // steps in tenths.
+            const juce::Colour track(colour);
+            const auto ink = synth::ui::splitLineInkFor(track, bg.overlaidWith(track.brighter(0.15f).withAlpha(0.85f)));
+            const auto expected = under.overlaidWith(ink.withAlpha(0.45f)); // a 1 px stroke covers half a pixel
+            const auto painted = bg.overlaidWith(paint().getPixelAt(x, y));
+            EXPECT_LE(std::abs(painted.getRed() - expected.getRed()), 4) << theme.name << " " << colour;
+            EXPECT_LE(std::abs(painted.getGreen() - expected.getGreen()), 4) << theme.name << " " << colour;
+            EXPECT_LE(std::abs(painted.getBlue() - expected.getBlue()), 4) << theme.name << " " << colour;
+            bed.panel.setLookAndFeel(nullptr);
+        }
 }

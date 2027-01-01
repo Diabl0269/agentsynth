@@ -17,8 +17,8 @@ void TimelineTrackHeaderComponent::describeRow() {
     const auto* t = track();
     if (const auto* folder = t != nullptr ? synth::folderOf(doc_, *t) : nullptr)
         said.add("In folder " + folder->name);
-    if (activityDot_ != nullptr && activityDot_->getTooltip().isNotEmpty())
-        said.add(activityDot_->getTooltip());
+    if (activityDot_ != nullptr && activityDot_->getRowTip().isNotEmpty())
+        said.add(activityDot_->getRowTip());
     setDescription(said.joinIntoString(". "));
 }
 
