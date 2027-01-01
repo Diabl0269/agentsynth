@@ -82,7 +82,7 @@ lands in both at once:
 | Duplicate placement | `PointEditorDuplicate.{h,cpp}` (one level up, in `Layout/`) | Where Cmd+D puts the copies (the Duplicate points preference) |
 
 The editors keep only their glue: the curve editor in `CurveEditorSelection.cpp`, `CurveEditorKeyboard.cpp` and
-`CurveEditorClipboard.cpp` and `CurveEditorBoxSelect.cpp`; a lane in `LanePointSelection` (the model plus its box-select glue and repaints) and
+`CurveEditorClipboard.cpp`; a lane in `LanePointSelection` (the model plus its box-select glue and repaints) and
 `AutomationLaneEditorPoints.cpp`. The keyboard glide, the selection-box ease and the undo glides are unchanged on top.
 
 **Adding a key once:** add its `Kind` and decoding to `pointKeyAction`, then a `case` in each editor's switch

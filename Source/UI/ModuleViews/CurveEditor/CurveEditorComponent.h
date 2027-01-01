@@ -447,7 +447,7 @@ private:
         float crowded = 0.0f;
         float active = 0.0f;
     };
-    // ---- Dot sizes (CurveEditorDotSizes.cpp) ----
+    // ---- Dot sizes (CurveEditorPaint.cpp) ----
     std::vector<DotSize> restingDotSizes(const CurveEditorGeometry& geometry) const;
     std::vector<DotSize> drawnDotSizes(const CurveEditorGeometry& geometry) const;
     std::vector<PointDot> dotsAtRest() const;
@@ -468,7 +468,7 @@ private:
     void setSelection(std::vector<int> indices, int cursor, int anchor);
     void selectionChanged();
     /** The movable nodes whose drawn centre lies inside `box`, then the box selection applied
-     * (CurveEditorBoxSelect.cpp). */
+     * (CurveEditorSelection.cpp). */
     std::vector<int> movableNodesInBox(juce::Rectangle<float> box) const;
     void pressBox(const juce::MouseEvent& e);
     void dragBoxTo(juce::Point<float> position);

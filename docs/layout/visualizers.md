@@ -833,7 +833,7 @@ records the target with no gesture opened yet, since a plain click that never be
 otherwise push an empty undo step; `mouseDrag` opens the gesture on its first call; `mouseUp` closes
 it. The second press of a double-click adds (Free mode, empty space) and holds the new node; a double-click removes (Free mode, a node), or resets a bend handle
 to 0 (either mode). A press on empty space (no node, no handle) is a box select, not a gesture: no undo step
-opens (`CurveEditorBoxSelect.cpp`, [`point-editing.md`](../control/point-editing.md#mouse)).
+opens (`CurveEditorSelection.cpp`, [`point-editing.md`](../control/point-editing.md#mouse)).
 
 ## MorphMap
 

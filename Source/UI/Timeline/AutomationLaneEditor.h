@@ -375,7 +375,7 @@ private:
     std::vector<LaneBreakpoint> tweenedPoints(const std::vector<LaneBreakpoint>& points) const;
     void strokeCurve(juce::Graphics& g, const std::vector<LaneBreakpoint>& points, const synth::AutomationLane& lane,
                      juce::Colour colour, float thickness) const;
-    // ---- Dot sizes (AutomationLaneEditorDotSizes.cpp) ----
+    // ---- Dot sizes (AutomationLaneEditorDrawnPoints.cpp) ----
     std::vector<juce::Point<float>> handleScreenPositions(const synth::AutomationLane& lane) const;
     bool isPointActive(double beat, const std::map<double, LaneBreakpoint>& moved) const;
     std::vector<PointDot> dotsAtRest() const;
