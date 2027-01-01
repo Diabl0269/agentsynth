@@ -1,0 +1,42 @@
+# Feature: in a mod row's amount band on the timeline (no curve yet), a double-click on empty space adds the dot on the second PRESS, not after its release; with the
+# button still down the drag moves the new dot, and the add with its drag is one undo step.
+# Proof marks: 1 dot-on-second-press (button still down; its clip is the dot growing in), 2 held-drag-moves-it (still down),
+# 3 one-undo-removes-it, 4 plain-double-click-adds-one.
+record: true
+motion: true
+save_project: press-adds-dot-mod-band
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 800}
+  - expect: {id: modulatorBandState, hasAmountLane: false}
+  - glide: {name: dot-grows-in, crop: {x: 460, y: 225, w: 200, h: 80}, do: {mouseDown: {id: modulatorBand, x: 120, y: 30, clicks: 2}}}
+  - wait: {settleMs: 500}
+  - expect: {id: "modulatorBand > automationLaneState", dragging: true, within_ms: 2000}
+  - mark: {check: 1, name: dot-on-second-press}
+  - mouseMoveHeld: {id: modulatorBand, x: 145, y: 24}
+  - mouseMoveHeld: {id: modulatorBand, x: 170, y: 17}
+  - mouseMoveHeld: {id: modulatorBand, x: 200, y: 8}
+  - wait: {settleMs: 300}
+  - expect: {id: "modulatorBand > automationLaneState", dragging: true, within_ms: 2000}
+  - mark: {check: 2, name: held-drag-moves-it}
+  - mouseUp: {id: modulatorBand, x: 200, y: 8}
+  - wait: {settleMs: 700}
+  - expect: {id: modulatorBandState, hasAmountLane: true, within_ms: 2000}
+  - expect: {id: "modulatorBand > automationLaneState", points: 1, within_ms: 2000}
+  - key: {keys: "cmd+z", target: modulatorBand}
+  - wait: {settleMs: 700}
+  - expect: {id: modulatorBandState, hasAmountLane: false, within_ms: 2000}
+  - mark: {check: 3, name: one-undo-removes-it}
+  - key: {keys: "cmd+shift+z", target: modulatorBand}
+  - wait: {settleMs: 700}
+  - expect: {id: "modulatorBand > automationLaneState", points: 1, within_ms: 2000}
+  - click: {id: modulatorBand, x: 320, y: 30, clicks: 2}
+  - wait: {settleMs: 700}
+  - expect: {id: "modulatorBand > automationLaneState", points: 2, within_ms: 2000}
+  - mark: {check: 4, name: plain-double-click-adds-one}
