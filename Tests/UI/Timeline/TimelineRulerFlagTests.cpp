@@ -5,6 +5,7 @@
 #include "TimelinePanel/TimelinePanelTestEvents.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/TimelineRulerComponent.h"
 #include <algorithm>
 #include <gtest/gtest.h>
@@ -213,6 +214,10 @@ TEST(TimelineRulerFlagTest, AFlagKeepsOutOfThePunchTabs) {
 
 // Regression test for FRO3491: a song marker's flag popped in and out; it fades through painted in-between steps.
 TEST(TimelineRulerFlagTest, ASongMarkersFlagFadesInAndOutThroughPaintedSteps) {
+    struct FullMotion { // a CI machine may have the OS animations off
+        FullMotion() { synth::ui::setReducedMotionForTest(false); }
+        ~FullMotion() { synth::ui::setReducedMotionForTest(std::nullopt); }
+    } motion;
     Rig rig;
     const auto sync = [&] {
         rig.ruler.syncMarkerFades();
