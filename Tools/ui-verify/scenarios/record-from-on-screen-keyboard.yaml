@@ -3,10 +3,11 @@
 # The dock is at its default height, where the side pane is too short for the Input: it scrolls to what the keys reach.
 #
 # What a user does:
-#   1. Adds a MIDI Keyboard and an Oscillator track, arms it, and walks Down to the track's Input in the side pane.
+#   1. Adds a MIDI Keyboard and two Oscillator tracks, arms both, and walks Down to the second one's Input in the side pane.
 #   2. Return opens the list; Esc and a click elsewhere each close it with the input kept.
 #   3. Return again, types "keyb", Return: the input is the MIDI Keyboard.
-#   4. Records and plays a key on the card: the clip holds the note.
+#   4. Records, runs across the keys on the card and plays one note on a MIDI device: this track holds the card's notes,
+#      the first track, on All MIDI inputs, holds the device's note only.
 settings:
   themeId: obsidian
   themeMode: Dark
@@ -32,11 +33,19 @@ steps:
   - wait: {}
   - click: {id: "modMatrixPicker > Oscillator, Track"}
   - wait: {settleMs: 600}
-  - click: {id: trackArmButton}
+  - click: {id: "Oscillator 1 > trackArmButton"}
   - wait: {}
+  - expect: {id: "Oscillator 1 > trackArmButton", toggleState: true}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {settleMs: 600}
+  - click: {id: "Oscillator 2 > trackArmButton"}
+  - wait: {}
+  - expect: {id: "Oscillator 2 > trackArmButton", toggleState: true}
   - click: {id: "Side pane"}
   - wait: {settleMs: 600}
-  - click: {id: trackNameLabel}
+  - click: {id: "Oscillator 2 > trackNameLabel"}
   - wait: {settleMs: 400}
   - expect: {id: timelineRoutingPane, showing: true, within_ms: 2000}
   # The short panel cuts the Input off: a click on the part that shows still opens its list.
@@ -76,13 +85,18 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: "MIDI input, MIDI Keyboard", showing: true, within_ms: 2000}
   - screenshot: {id: screen, name: keyboard-picked}
-  # Two held keys on the card, recorded.
+  # A run across the card's keys, and a note from a MIDI device, which only the track on All MIDI inputs hears.
+  - expect: {id: "Oscillator 2 > trackArmButton", toggleState: true}
   - click: {id: timelineTransportRecord}
   - wait: {settleMs: 600}
   - drag: {from: "card:MIDI Keyboard", to: "card:MIDI Keyboard", fromX: 60, fromY: 90, toX: 110, toY: 90, steps: 8}
+  - midiInject: {source: test-keys, bytes: [0x90, 72, 100]}
+  - wait: {settleMs: 300}
+  - midiInject: {source: test-keys, bytes: [0x80, 72, 0]}
   - wait: {settleMs: 400}
   - click: {id: timelineTransportPlayStop}
   - wait: {settleMs: 800}
   - expect: {id: timelineLiveMidi, liveTakes: 0, within_ms: 2000}
   - getState: {id: timelineClipPitches}
+  - expect: {id: timelineClipPitches, clipPitches: "Take:72;Take:53,54,55,56,57,58"}
   - screenshot: {id: screen, name: recorded}

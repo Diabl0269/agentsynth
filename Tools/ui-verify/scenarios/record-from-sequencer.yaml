@@ -84,6 +84,7 @@ steps:
   - expect: {id: timelineLiveMidi, liveTakes: 0, within_ms: 2000}
   - getState: {id: timelineClipPitches}
   - expect: {id: timelineClipPitches, clipStarts: "Take:0.000;Take:0.000", within_ms: 2000}
+  - expect: {id: timelineClipPitches, contains: {clipPitches: ";Take:53,65,54,61,53,57,54,60"}}   # the second track
   - mark: {check: 3, name: both-clips-hold-the-notes}
   - screenshot: {name: recorded}
   # 3. Deleted: the canvas is in the panel under the Timeline.

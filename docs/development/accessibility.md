@@ -532,8 +532,8 @@ row, and the three that wrap agree with the app's other lists. One function, so 
 rows are skipped across the wrap and headings are never stops. Guard: the `ModMatrixPickerWrap` tests in `ModMatrixPickerTests.cpp`.
 
 Every other key, and an arrow with any other modifier, passes through untouched. Scrolling the newly focused
-control into view is the owner's `ScrollIntoViewOnFocus`; a button pressed with the mouse stays where it is, so the
-click lands.
+control into view is the owner's `ScrollIntoViewOnFocus`; a control pressed with the mouse stays where it is, so
+the click lands (a text field still scrolls).
 
 - **Attached to**: every Settings tab (`SettingsWindow` creates one per tab content), the Export Audio
   dialog, the Sign in dialog and the Configure I/O (macro port) dialog. The mixer, timeline, piano roll,
