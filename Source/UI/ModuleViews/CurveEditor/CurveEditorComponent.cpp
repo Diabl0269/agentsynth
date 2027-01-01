@@ -552,4 +552,28 @@ juce::Rectangle<int> CurveEditorComponent::playheadMarkerBounds(const CurvePlayh
     return juce::Rectangle<float>(x - reach, plot.getY(), 2.0f * reach, plot.getHeight()).getSmallestIntegerContainer();
 }
 
+// `e` landed on neither a dot nor a bend handle. The drag starts only after the insert, so the owner sees an add (which
+// glides in) and not a point edit already in progress; an owner that puts its model back during the insert (a read-only
+// curve) has ended the gesture, and nothing is held then.
+bool CurveEditorComponent::addPointOnPress(const juce::MouseEvent& e) {
+    jassert(onEmptyDoubleClick == nullptr || takesEmptyDoubleClick != nullptr); // set together, or both would act
+    if (!doubleClick_->isSecondPress() || draw_.getPen().has_value() ||
+        (takesEmptyDoubleClick && takesEmptyDoubleClick(e)))
+        return false;
+    if (model_.getMode() != CurveMode::Free || model_.getNumNodes() >= CurveModel::kMaxNodes)
+        return false;
+
+    const double range = currentGeometry().getVisibleRange();
+    beginGesture();
+    gestureActive_ = true;
+    const int index = insertPointAt(e.position, e.mods.isShiftDown());
+    doubleClick_->added();
+    if (!gestureActive_ || index < 0)
+        return true;
+    dragKind_ = DragKind::Node;
+    dragIndex_ = index;
+    dragFrozenRange_ = range;
+    return true;
+}
+
 } // namespace synth::ui

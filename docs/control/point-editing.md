@@ -137,7 +137,7 @@ which records every marker painted and fails one left off the dot.
 ### The add on the second press
 
 Every editor adds in `mouseDown`, not in `mouseDoubleClick`, through one helper
-(`Source/UI/Layout/PointEditing/DoubleClickPress.h`); each keeps its add in its own `*PressAdd.cpp`.
+(`Source/UI/Layout/PointEditing/DoubleClickPress.h`); each adds the point in its `add*OnPress` / `beginPressAdd` method.
 
 - **Empty space** is every spot off a dot (in the curve editor also off a bend handle): the second press on a lane's
   curve, flat line or stretch box adds instead of bending or moving. The first click there does what a click does.

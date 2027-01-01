@@ -30,9 +30,7 @@ void MorphShapesCard::setUpShownCurve() {
     curve_->onShownChanged = [this] { syncShownParts(); };
     // With several shapes a double-click on empty space opens the shape editor (Shift keeps adding a point); with one
     // shape it adds a point.
-    const auto opensEditor = [this](const juce::MouseEvent& e) {
-        return !e.mods.isShiftDown() && getNumShapes() >= 2;
-    };
+    const auto opensEditor = [this](const juce::MouseEvent& e) { return !e.mods.isShiftDown() && getNumShapes() >= 2; };
     editor.takesEmptyDoubleClick = opensEditor;
     editor.onEmptyDoubleClick = [this, opensEditor](const juce::MouseEvent& e) {
         if (!opensEditor(e))

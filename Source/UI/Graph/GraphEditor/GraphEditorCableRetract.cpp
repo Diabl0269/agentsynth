@@ -3,6 +3,7 @@
 // sibling GraphEditor*.cpp files in this directory hold the rest of the class.
 
 #include "GraphEditor.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 
 #include "AudioEngine/AudioEngine.h"
 #include "UI/Graph/ModuleComponent/DualIOJackGlide.h"

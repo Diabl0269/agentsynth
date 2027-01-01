@@ -14,6 +14,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include <gtest/gtest.h>
 
 namespace macro_card_port_glide_tests {
