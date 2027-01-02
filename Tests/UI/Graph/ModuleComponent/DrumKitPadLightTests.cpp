@@ -13,6 +13,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/HitLight.h"
+#include "UI/Layout/PlaybackFlash.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -50,6 +51,12 @@ void playBlock(DrumKitModule& kit, int note = -1, float velocity = 1.0f) {
         midi.addEvent(juce::MidiMessage::noteOn(10, note, velocity), 0);
     kit.processBlock(audio, midi);
 }
+
+/** The flash switch off for a test, back on at its end: it is one flag for the whole process. */
+struct FlashOff {
+    FlashOff() { synth::ui::setPlaybackFlashes(false); }
+    ~FlashOff() { synth::ui::setPlaybackFlashes(true); }
+};
 
 struct LightScene {
     LightClock clock;
@@ -250,4 +257,69 @@ TEST(DrumKitPadLight, ARowShownAgainDoesNotLightForHitsStruckWhileHidden) {
     labels.setKit(&rows);
     labels.lightsForTest().poll();
     EXPECT_EQ(labels.lightLevel(pitch), 0.0f);
+}
+
+// ---- Preferences > Flash drums and steps as they play, off ----
+
+TEST(DrumKitPadLight, WithFlashingOffPlayedHitsLightNoPadOrHiddenLineButAClickStillDoes) {
+    LightScene scene;
+    scene.pads().setPadShown(7, false);
+    FlashOff off;
+    int changes = 0;
+    auto& lights = scene.grid().lightsForTest();
+    const auto report = lights.onChanged;
+    lights.onChanged = [&](int key) {
+        ++changes;
+        report(key);
+    };
+    scene.strike(0);
+    scene.strike(7);
+    EXPECT_EQ(scene.grid().lightLevel(0), 0.0f);
+    EXPECT_EQ(scene.pads().caption().lightLevel(), 0.0f);
+    EXPECT_EQ(changes, 0) << "no repaint either";
+
+    auto& grid = scene.grid();
+    grid.mouseDown(makeModuleClickWithMods(grid, grid.padBounds(2).getCentre(),
+                                           juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)));
+    scene.after(16.0);
+    EXPECT_GT(grid.lightLevel(2), 0.3f) << "a click is the user's own act";
+    scene.after(400.0);
+    ASSERT_EQ(grid.lightLevel(2), 0.0f);
+    ASSERT_TRUE(grid.keyPressed(juce::KeyPress(juce::KeyPress::returnKey))); // plays the picked pad
+    EXPECT_GT(grid.lightLevel(2), 0.3f) << "so is a key";
+}
+
+TEST(DrumKitPadLight, TurningFlashingOnLightsNoHitPlayedWhileItWasOff) {
+    LightScene scene;
+    {
+        FlashOff off;
+        scene.strike(0);
+    }
+    scene.after(16.0);
+    EXPECT_EQ(scene.grid().lightLevel(0), 0.0f);
+    scene.strike(0);
+    EXPECT_GT(scene.grid().lightLevel(0), 0.5f);
+}
+
+TEST(DrumKitPadLight, TurningFlashingOffPutsPlaybackLightsOutAtTheNextFrame) {
+    LightScene scene;
+    scene.strike(0);
+    ASSERT_GT(scene.grid().lightLevel(0), 0.5f);
+    FlashOff off;
+    scene.after(16.0);
+    EXPECT_EQ(scene.grid().lightLevel(0), 0.0f);
+}
+
+TEST(DrumKitPadLight, WithFlashingOffTheDrumMachinesRowNamesStaySteady) {
+    LightClock clock;
+    FlashOff off;
+    DrumKitModule kit;
+    kit.prepareToPlay(44100.0, 256);
+    const auto rows = synth::ui::kitRowsFor(kit);
+    synth::ui::DrumRowLabels labels;
+    labels.setKit(&rows);
+    playBlock(kit, kit.pad(0).note);
+    labels.lightsForTest().poll();
+    EXPECT_EQ(labels.lightLevel(kit.pad(0).note), 0.0f);
+    labels.setKit(nullptr);
 }

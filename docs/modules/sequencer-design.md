@@ -362,7 +362,7 @@ Built. Both sequencers are ordinary layout cards: no bespoke branch is left in `
     (`CardViewState::stepGridLanes`). Mod stays on the Poly Sequencer although it sends no CC 74 and has no Mod jack, so it
     has no audible effect there.
   - **Pages.** The strip shows one bar per 16 steps once Steps passes 16 (its row is always reserved, so the card never
-    changes height when Steps crosses 16), the page holding the playhead pulses, and the Follow pill (off by default)
+    changes height when Steps crosses 16), the page holding the playhead pulses (unless [Flash drums and steps as they play](drum-kit.md#hit-light) is off), and the Follow pill (off by default)
     turns the viewed page with the playhead.
 - **Undo.** A gesture (a pad stroke, a bar drag, a pitch drag, a menu pick, one key press) is one undo step: the
   module's extra state is snapshotted when the gesture starts and recorded once at its end

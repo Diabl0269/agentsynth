@@ -29,6 +29,7 @@ public:
 
     /** Pulses the bar of `page` once (the playhead stepped within it); time-bounded. */
     void pulse(int page);
+    bool isPulsingForTest() const noexcept { return pulseAnim_.isRunning(); }
 
     std::function<void(int page)> onViewPage;
     std::function<void(bool follow)> onFollow;

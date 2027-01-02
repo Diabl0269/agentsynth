@@ -4,6 +4,7 @@
 #include "StepGridModel.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PlaybackFlash.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
@@ -88,7 +89,7 @@ int StepGridPageStrip::pageAt(juce::Point<int> p) const {
 }
 
 void StepGridPageStrip::pulse(int page) {
-    if (page < 0 || page >= count_ || !isShowing())
+    if (page < 0 || page >= count_ || !isShowing() || !playbackFlashes())
         return;
     pulsePage_ = page;
     pulseAnim_.start(
@@ -111,7 +112,7 @@ void StepGridPageStrip::paint(juce::Graphics& g) {
         const bool viewed = i == viewed_;
         const bool playing = i == playing_;
         auto fill = viewed ? c.accent.withAlpha(0.35f) : c.surfaceHi;
-        if (playing && i == pulsePage_)
+        if (playing && i == pulsePage_ && playbackFlashes())
             fill = fill.interpolatedWith(c.accent, 0.6f * pulseAmount_);
         g.setColour(fill);
         g.fillRoundedRectangle(bar, 4.0f);

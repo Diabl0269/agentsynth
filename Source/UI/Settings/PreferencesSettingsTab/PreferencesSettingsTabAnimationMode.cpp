@@ -1,5 +1,6 @@
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
+#include "UI/Layout/PlaybackFlash.h"
 
 // Concern: the "Animations" combo (docs/layout/animation.md#reduced-motion; Panels & Windows) -- Follow system (macOS
 // Reduce Motion decides, default) / Full / Reduced / Off. The choice is persisted under synth::ui::kAnimationModeKey
@@ -75,6 +76,19 @@ void PreferencesSettingsTab::setupAnimationModeControls() {
             appProperties.getUserSettings()->getValue(synth::ui::kAnimationModeKey, "follow"))),
         juce::dontSendNotification);
     animationModeCombo.onChange = [this] { persistAnimationMode(getAnimationMode()); };
+
+    contentHost.addAndMakeVisible(playbackFlashToggle);
+    playbackFlashToggle.setButtonText(synth::ui::kPlaybackFlashName);
+    playbackFlashToggle.setToggleState(
+        appProperties.getUserSettings()->getBoolValue(synth::ui::kPlaybackFlashKey, true), juce::dontSendNotification);
+    playbackFlashToggle.setTooltip("Drum pads, drum names, drum grid hits and step page bars flash with the song. Off "
+                                   "keeps them steady; a click or a key on a pad still lights it.");
+    playbackFlashToggle.onClick = [this] {
+        const bool on = playbackFlashToggle.getToggleState();
+        appProperties.getUserSettings()->setValue(synth::ui::kPlaybackFlashKey, on ? "1" : "0");
+        appProperties.getUserSettings()->saveIfNeeded();
+        synth::ui::setPlaybackFlashes(on);
+    };
     setupChordSymbolStyleControls(); // Chained here, the constructor is baselined
 }
 
@@ -83,7 +97,8 @@ void PreferencesSettingsTab::layoutAnimationModeGroup(
     const std::function<bool(std::initializer_list<juce::Component*>)>& groupMatches,
     const std::function<void(std::initializer_list<juce::Component*>, bool)>& setGroupVisible) {
     enterCategory(Category::Panels, y);
-    const std::initializer_list<juce::Component*> comps = {&animationModeLabel, &animationModeCombo};
+    const std::initializer_list<juce::Component*> comps = {&animationModeLabel, &animationModeCombo,
+                                                           &playbackFlashToggle};
     const bool visible = groupMatches(comps);
     setGroupVisible(comps, visible);
     const auto chainNext = [&] {
@@ -103,6 +118,8 @@ void PreferencesSettingsTab::layoutAnimationModeGroup(
     animationModeLabel.setBounds(row.removeFromLeft(230));
     row.removeFromLeft(4);
     animationModeCombo.setBounds(row.removeFromLeft(240));
+    y += 24;
+    playbackFlashToggle.setBounds({0, y, contentWidth, 24});
     y += 24;
     chainNext();
 }

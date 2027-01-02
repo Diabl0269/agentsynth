@@ -194,7 +194,12 @@ instrument module.
 - **Brightness** follows velocity (a soft hit still shows). The light is full at once and fades over 200 ms. It follows
   the hit, not the sound: a long cymbal does not stay lit, and nothing is lit after Stop.
 - **Settings.** Reduce Motion: held 60 ms, faded over 80 ms. Animations Off: flat for 150 ms, no fade (the light is
-  information, so it is not switched off).
+  information, so the Animations setting does not switch it off).
+- **Flash drums and steps as they play** (Preferences, beside Animations; also by name in Cmd+K; setting
+  `playbackFlashes`, on by default; `UI/Layout/PlaybackFlash.h`, read live). Off: nothing flashes because of a played
+  hit, on pads, row names, the hidden-pads line, the [drum grid](../timeline/drum-machine.md) or the step grid's page
+  bars, and lights already lit from playback go out. A click or a key on a pad still lights it. A hit played by a MIDI
+  controller counts as playback: the counters cannot tell it apart. Meters, scopes and playheads keep moving.
 - **A click** lights at once; the sound's own hit a moment later keeps the brighter level, so there is no second blink.
 - **Readability.** The fill goes only as far toward the pad's colour as keeps the name readable; a rim in the pad's
   colour carries the rest, and a band of the pad's surface keeps the picked ring apart from the light.
