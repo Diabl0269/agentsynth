@@ -27,9 +27,9 @@ struct NameTable {
 
 constexpr NameTable<CardWidget, 13> kWidgets{{"auto", "knob", "knobLarge", "faderV", "faderH", "toggle", "choice",
                                               "segmented", "stepper", "faderVLong", "xyPad", "button", "sync"}};
-constexpr NameTable<CardView, 13> kViews{{"scope", "response", "spectrum", "envelope", "lfoShape", "lfoCurve",
+constexpr NameTable<CardView, 14> kViews{{"scope", "response", "spectrum", "envelope", "lfoShape", "lfoCurve",
                                           "waveform", "wavetable", "eqCurve", "threshold", "gainReduction", "stepGrid",
-                                          "drumGrid"}};
+                                          "drumGrid", "hardwarePort"}};
 constexpr NameTable<CardPresentation, 4> kPresentations{{"grid", "tab", "row", "lane"}};
 constexpr NameTable<CardRowFlow, 3> kRowFlows{{"packed", "columns", "lines"}};
 constexpr NameTable<CardConditionEffect, 2> kEffects{{"show", "dim"}};

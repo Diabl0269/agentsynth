@@ -13,6 +13,7 @@
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
 #include "UI/Layout/PatternDrag.h"
+#include "UI/ModuleViews/HardwarePort/HardwarePortView.h"
 #include "UI/ModuleViews/SequencerKey/SequencerKeyField.h"
 #include "UI/ModuleViews/StepGrid/StepGridComponent.h"
 
@@ -141,6 +142,7 @@ void ModuleComponent::wireSequencerCard() {
 // same tick.
 void ModuleComponent::pollSequencerCard() {
     pollDrumSequencerCard();
+    synth::ui::wireHardwarePortView(cardBody_.get(), owner, nodeId); // a rebuilt body has a new Port row
     auto& transport = owner.getAudioEngine().getTransport();
     if (auto* key = keyFieldOf(cardBody_.get())) {
         if (!key->hasRecordEdit()) {

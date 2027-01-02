@@ -9,6 +9,7 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/BandMeterSource.h"
 #include "Modules/GainReductionMeterSource.h"
+#include "Modules/HardwareModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Modules/ThresholdMeterSource.h"
@@ -18,6 +19,7 @@
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/DrumSequencer/DrumSequencerCardView.h"
 #include "UI/ModuleViews/GainReductionMeterComponent.h"
+#include "UI/ModuleViews/HardwarePort/HardwarePortView.h"
 #include "UI/ModuleViews/StepGrid/StepGridComponent.h"
 #include "UI/ModuleViews/ThresholdControlComponent.h"
 
@@ -120,6 +122,16 @@ int drumGridHeight(juce::AudioProcessor& module) {
 
 const CardViewFactory kDrumGrid{createDrumGrid, drumGridHeight, noOwnedParam};
 
+// The Hardware module's port; its choice is the module's own state, no parameter.
+std::unique_ptr<juce::Component> createHardwarePort(juce::AudioProcessor& module) {
+    auto* hardware = dynamic_cast<HardwareModule*>(&module);
+    return hardware != nullptr ? std::make_unique<ui::HardwarePortView>(*hardware) : nullptr;
+}
+
+int hardwarePortHeight(juce::AudioProcessor&) { return ui::HardwarePortView::preferredHeight(); }
+
+const CardViewFactory kHardwarePort{createHardwarePort, hardwarePortHeight, noOwnedParam};
+
 } // namespace
 
 const CardViewFactory* findCardViewFactory(CardView view) {
@@ -134,6 +146,8 @@ const CardViewFactory* findCardViewFactory(CardView view) {
         return &kStepGrid;
     case CardView::DrumGrid:
         return &kDrumGrid;
+    case CardView::HardwarePort:
+        return &kHardwarePort;
     default:
         return nullptr;
     }
@@ -153,6 +167,8 @@ bool cardViewAvailableFor(CardView view, juce::AudioProcessor& module) {
         return dynamic_cast<SequencerModuleBase*>(&module) != nullptr;
     case CardView::DrumGrid:
         return dynamic_cast<DrumSequencerModule*>(&module) != nullptr;
+    case CardView::HardwarePort:
+        return dynamic_cast<HardwareModule*>(&module) != nullptr;
     default:
         return false;
     }

@@ -55,7 +55,8 @@ enum class CardView {
     Threshold,
     GainReduction,
     StepGrid,
-    DrumGrid
+    DrumGrid,
+    HardwarePort
 };
 
 /** Grid = a stack of runs across the card; Tab = consecutive sections share a tab strip; Row = consecutive sections

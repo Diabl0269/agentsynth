@@ -84,6 +84,13 @@ allocates. A pass that is not a live device block leaves the slots unarmed and t
 
 ## For the card
 
-`HardwareModule`: `setPort` / `getPort`, `getPortStatus` (none, not connected, connected), `portChanges()` to listen to,
-`setSilentSpans` for the beats in which a recording of the synth plays instead. `AudioEngine::getHardwareMidi()
-.offerablePorts()` lists the ports to offer.
+The card shows three rows, in this order: **Port**, **Channel** and **Send its own keys back**.
+
+The Port row (`UI/ModuleViews/HardwarePort/`, placed by the layout as the `hardwarePort` view) lists "No port", then
+every port in `AudioEngine::getHardwareMidi().offerablePorts()`. A saved port that is missing stays listed and chosen
+as "<name> (not connected)". The list is read again each time it opens or is stepped through with the arrows, and on
+`HardwareModule::portChanges()`. The line under it says the state in words. Choosing a port is one undo step, recorded
+as the module's extra state.
+
+The module's side: `setPort` / `getPort`, `getPortStatus` (none, not connected, connected), `portChanges()` to listen
+to, and `setSilentSpans` for the beats in which a recording of the synth plays instead.

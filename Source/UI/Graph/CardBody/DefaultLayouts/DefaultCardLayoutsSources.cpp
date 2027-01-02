@@ -248,8 +248,11 @@ void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
     lfoRules.push_back(lfoDepthRule());
     defaults.add("LFO", lfoLayout(), kLfoRevision, std::move(lfoRules));
     defaults.add("Wavetable", wavetableLayout(), kWavetableRevision, {dimWithoutFm()});
-    defaults.add("Hardware",
-                 layoutOf({lane("voice", "MIDI", {param("channel"), labelled(param("sendOwnKeys"), "Own keys")})}), 1);
+    defaults.add(
+        "Hardware",
+        layoutOf({section("port", std::nullopt, {view(CardView::HardwarePort)}),
+                  lane("voice", "MIDI", {param("channel"), labelled(param("sendOwnKeys"), "Send its own keys back")})}),
+        1);
 }
 
 } // namespace synth
