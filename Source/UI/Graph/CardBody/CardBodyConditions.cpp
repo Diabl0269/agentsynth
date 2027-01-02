@@ -10,6 +10,7 @@
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/ParameterText.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "PolarityChip.h"
 #include "PolarityMarks.h"
 #include "PolarityMenuItem.h"
@@ -19,7 +20,6 @@
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -31,10 +31,13 @@ namespace synth {
 
 bool cardConditionHolds(const CardCondition& condition, juce::AudioProcessor& module) {
     auto* param = findParameterByID(&module, condition.param);
+    if (param == nullptr)
+        return true;
+    const float value = restingValueOf(*param); // a modulated snapshot ring must not relayout the card
     if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(param))
-        return condition.is.contains(choice->getCurrentChoiceName());
-    if (auto* flag = dynamic_cast<juce::AudioParameterBool*>(param))
-        return condition.is.contains(flag->get() ? "true" : "false");
+        return condition.is.contains(choice->choices[juce::roundToInt(choice->convertFrom0to1(value))]);
+    if (dynamic_cast<juce::AudioParameterBool*>(param) != nullptr)
+        return condition.is.contains(value >= 0.5f ? "true" : "false");
     return true;
 }
 
@@ -276,7 +279,7 @@ void CardBody::applyVisibility() {
         const bool folded = inMore.count(i) > 0;
         const bool governed = folded || item.swapGroup >= 0 || plan_.isTabbed(i) || ruleHidden.count(i) > 0 ||
                               (item.section >= 0 && plan_.sections[(size_t)item.section].visibleWhen.has_value());
-        bool visible = folded ? moreUnfolded_ : plan_.isOnCard(i) && item.shown;
+        bool visible = folded ? moreUnfolded_ && item.shown : plan_.isOnCard(i) && item.shown;
         if (item.kind == CardBodyItem::Kind::View)
             visible = visible && item.open; // a view the card's toggle closed stays closed
         const bool dims = item.when.has_value() || dimmable.count(i) > 0;
@@ -285,7 +288,8 @@ void CardBody::applyVisibility() {
             return rule.item == i && rule.disabledHint.isNotEmpty();
         });
         // A fade owns its controls while it runs (More row, a conditional section).
-        const bool faded = (folded && fadeOwnsMore()) || fadeOwnsSection(item.section);
+        // (a More control a rule has taken out is not the row's fade's to hide)
+        const bool faded = (folded && item.shown && fadeOwnsMore()) || fadeOwnsSection(item.section);
         for (auto* component : {item.widget, item.label}) {
             if (component == nullptr)
                 continue;
@@ -312,8 +316,10 @@ void CardBody::applyVisibility() {
     for (int s = 0; s < (int)plan_.sections.size(); ++s)
         if (const auto& section = plan_.sections[(size_t)s]; section.divider != nullptr && !fadeOwnsSection(s))
             section.divider->setVisible(section.visible);
-    if (moreButton_ != nullptr)
+    if (moreButton_ != nullptr) {
         moreButton_->setUnfolded(moreUnfolded_);
+        moreButton_->setHiddenCount(shownMoreCount());
+    }
 }
 
 void CardBody::applyDimHints() {
@@ -406,6 +412,8 @@ bool CardBody::pollMacros() {
 // (the Macros count): then the knobs ride the glide, starting on its first frame and landing on its last. A change
 // during a running swap adds a wave to it instead of landing it.
 void CardBody::refreshConditions() {
+    for (auto& entry : polarity_) // a snapshot flips the switch without telling its listeners
+        entry.marks->refreshNow();
     if (watched_.empty())
         return;
     const bool animate = canAnimateSwap();
@@ -422,6 +430,15 @@ void CardBody::refreshConditions() {
     // A plain section that comes or goes fades (it is no swap): one going stays laid out until it has faded out, then
     // the card closes up; one coming is laid out at once and fades in. Everything else swaps or lands as before.
     beginSectionFades(sectionWasVisible);
+    if (moreFade_.isAttached() && shownMoreCount() != moreFadeCount_) {
+        // A rule changed what the row holds while it was opening or folding: land that first.
+        if (moreFade_.isFading()) {
+            moreFade_.get()->snapTo(moreUnfolded_);
+            host_->updateLayout();
+            finishMoreResize();
+        }
+        attachMoreFade();
+    }
     // When nothing but fading-out sections flipped, the card stays exactly as it is until they have gone.
     bool onlyLeaving = !startingSections_.empty();
     for (int s = 0; s < (int)plan_.sections.size(); ++s)

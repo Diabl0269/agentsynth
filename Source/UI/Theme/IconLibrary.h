@@ -108,6 +108,8 @@ enum class Icon : int {
     // Reverse and Normalize on the audio clip editor's strip -- appended, as above.
     ClipReverse,
     ClipNormalize,
+    // The Mixer bar's "All EQs" (open out) -- appended, as above.
+    MixerAllEqs,
     kCount
 };
 

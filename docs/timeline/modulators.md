@@ -4,6 +4,28 @@ The modulator rows under an automation lane and each one's amount lane ([Automat
 
 ## Modulators
 
+### What a modulation is called
+
+One place builds these names (`AudioEngine/ModulationName.h`, with `UI/Graph/ModulationNameParts.h` for the parts
+read from a module): a dot joins a module and its part, an arrow means "moves". The output is written for a sequencer
+and any module with more than one output; an LFO or envelope is its own output.
+
+| Surface | Reads |
+|---|---|
+| Modulator row | "Sequencer" above "Mod → Filter · Cutoff" and the amount |
+| Lane header of an amount lane with no parameter lane | the same two lines |
+| Popover | title "Filter · Cutoff modulation", rows "Sequencer · Mod" |
+| Label under a knob | "Sequencer · Mod 0%" |
+| Mod Matrix | "Sequencer · Mod" → "Filter · Cutoff" |
+| Curve box | "Curve: Sequencer · Mod → Filter · Cutoff" |
+| Tooltip | "Sequencer · Mod moves Filter · Cutoff. Amount 0%" |
+| Screen reader | "Sequencer Mod to Filter Cutoff, amount 0%" |
+
+A name too wide drops the target's module first, then shortens the source module and keeps its number ("Sequ… 1");
+the output is never cut and the tooltip keeps the whole sentence (`UI/Layout/ModNameFit.h`). A name that changes
+under a row fades out (60 ms) before the new one fades in (100 ms), so does the amount when it changes its place
+between the two lines, and both land at once under Reduce Motion (`UI/Layout/NameFade.h`). A rename or a second module of a kind reaches every row and header with the graph change.
+
 A lane can carry **modulators**: rows directly under the lane, one per modulation routing into that
 parameter's CV jack. An LFO's output then adds on top of the lane's automated base value, exactly as a
 CV cable on the canvas does ([modulation](../modules/modulation.md)).
@@ -53,9 +75,10 @@ reach a screen reader.
 
 Test hook: `synth::ui::test_hooks::addModulatorPickerHookForTest` (receives the picker instead of a call-out).
 
-**The row** (`ModulatorRow`, `Source/UI/Timeline/AutomationLanes/Modulators/`) is 40 px times the row zoom, inset
-like a lane header. An LFO has two lines in the header column, both placed from the row's top edge and never from its
-height; any other source has the first alone.
+**The row** (`ModulatorRow`, `Source/UI/Timeline/AutomationLanes/Modulators/`) is 40 px times the row zoom (56 px
+for an LFO), inset like a lane header. Its first line names the source module and its last says what that moves
+("Mod → Filter · Cutoff", the amount at the right; [names](#what-a-modulation-is-called)); an LFO has its rate line
+between them. Every line is placed from the row's top edge and never from its height.
 
 The **top line** (20 px, `kTopLineHeight`):
 
@@ -69,11 +92,13 @@ The **top line** (20 px, `kTopLineHeight`):
   Return on the focused row. The row is inset like a lane header
   (`ModulatorRow::kIndent` = 16, the stripe, then the same 4 px padding), so its marker and name line up with the lane's
   above it, on the normal surface. The name button is named
-  "Change source of LFO 1 on Cutoff", tooltip "Pick a different source", and a click on it or Return/Space opens the Change
+  "Change source of LFO 1 on Filter · Cutoff", tooltip "Pick a different source", and a click on it or Return opens the Change
   source picker (below); it is disabled, with the tooltip "This source cannot be swapped here", when the host cannot
   re-point the routing. A click on the row anywhere else that is not a control focuses the row on release (a drag from
-  anywhere, the name included, still reorders or moves it and focuses nothing). The row is named "LFO 1 mod lane on Cutoff";
-- the **wave button** (`ModulatorShapeBox`, 32 px, a chip with the side-menu corner notch) shows the shape's picture
+  anywhere, the name included, still reorders or moves it and focuses nothing). The row is named "LFO 1 to Filter Cutoff", its description is the amount, and its tooltip says
+  "LFO 1 moves Filter · Cutoff. Amount +50%" before the menu and drag hint; Rename (F2 or Option+R) renames the
+  source module;
+- the **wave button** (`ModulatorShapeBox`, 38 px, a chip with the side-menu corner notch) shows the shape's picture, left of centre so it never runs under the notch,
   (`ModulatorShapeIcon`, which cross-fades over 160 ms on a change) and **is** the Shape menu: it opens under the button
   and names every shape beside its picture (Sine, Triangle, Sawtooth, Square, S&H, Custom), then **Draw your own...**, which opens the
   ["Draw or type" box](../layout/shape-formula.md#the-box) on the shape that plays; Use makes it the Custom shape, one undo step. The name shows only there and
@@ -84,13 +109,14 @@ The **top line** (20 px, `kTopLineHeight`):
   "0%"): the [amount lane](#amount-lane)'s value at the playhead when the routing has one, else the
   attenuverter's own `amount`. The amount is edited on the band, not in the row.
 
-The **second line** (`ModulatorRateLine`, 19 px): the **Sync** button (`Glyph::Sync`, a note between two beat lines;
+The **rate line** (`ModulatorRateLine`, 19 px): the **Sync** button (`Glyph::Sync`, a note between two beat lines;
 tooltip "Sync: the speed follows the song tempo"), then one 186 px slot holding the note menu (110 px) while synced and
 the Hz bar with its value while not. Flipping Sync cross-fades the two in the slot (160 ms) and moves nothing else.
 
-**The height is all that hides a control.** There is no fold. A shorter row fades its second line and moves nothing
+**The height is all that hides a control.** There is no fold. A shorter row fades its lower lines and moves nothing
 (`ModulatorRateLine::opacityAt`: 40 px = 1, 33 = 0.55, 27 = 0.15, 22 = 0); under half opacity its controls take no click,
-no Tab and no screen reader, and focus on one goes to the row. Tab walks from the row through its controls and then on
+no Tab and no screen reader, and focus on one goes to the row. The sentence line fades the same way (16 px later on
+an LFO), and once it is under half strength the amount moves up beside the source name. Tab walks from the row through its controls and then on
 to the next area, Shift+Tab back (`RowTabWalk.h`, as on a [lane header](automation.md#keyboard-order)). The top line stays whole down to 22 px
 (`ModulatorRow::kMinHeight`), the smallest at every zoom. Left on the focused row (never from one of its controls) goes
 there, Right goes back to the last taller height this session has seen, or to the default with none (never under 40 px);
@@ -202,6 +228,16 @@ points), and cuts the old routing (`removeModulator(..., removeLonelySource=fals
 confirm dialog because nothing is deleted: the old source stays on the canvas, even when this was its last cable.
 Cmd+Z restores the old source, the lane's old key and the old order together, and the same row swaps back.
 
+### Move to another control
+
+On an amount lane, the choose button of a "Missing module" row and the header's name button and **Change parameter**
+open a picker of CV jacks the routing's source can be cabled to (`TrackHeaderHost::getModulationLaneChoices`:
+every module but the source and Attenuverters, minus jacks this source already drives), never the ordinary parameter
+picker. A pick calls `MainComponent::moveModulationLane`, ONE `recordGraphTimelineAndMacroChange` step: the source is
+cabled into the new jack at the old depth, the drawn curve and bypass are carried over, the amount lane is re-keyed
+(same id, track, points and range) and the old routing removed. **Duplicate** does the same but keeps the old routing
+and writes a copy of the lane.
+
 **Remove modulator** (`GraphEditor::removeModulator`) removes the routing (the attenuverter chain as a
 whole, or a direct cable's edges), sweeps the macro ports the cable leaves empty, and removes the LFO too when
 no other cable leaves it, through `requestDeleteModule(..., recordUndo=false)` so every pre-removal unbind
@@ -257,8 +293,8 @@ With a lane, every curve tool works as on any lane row. With no lane:
   knob (the band's height is the whole 200% span), as ONE graph undo step (`setNodeParameter` Begin/Change/End,
   the step opening on the first move). From that first move the cursor is the grabbing hand and a value bubble
   (the amount, "+50%") floats at the pointer, as when dragging an empty lane's flat line; both go on release, and **Esc** puts
-  the value back and ends the drag; **Up/Down** nudge it by 1%, **Shift** by 10%, each its own step;
-  **double-click** creates the lane with one point at the snapped beat.
+  the value back and ends the drag; **Up/Down** nudge it by 1%, with **Shift** by 0.1% (fine steps), each its own step;
+  a **double-click** creates the lane with one point at the snapped beat (held on the second press, it drags first).
 - **Draw**: the editor takes the press, and the stroke creates the lane.
 
 **Hidden as a lane**: an amount lane whose attenuverter is in a routing into a lane in the doc is not drawn as
@@ -280,10 +316,10 @@ for every lane whose range straddles 0 -- the dashed centre line always, the per
 -1..1 range, fading out as the lane goes from 40 px to 33 px (`bipolarLabelStrength`).
 
 **Keyboard and screen reader**: the band is the one Tab stop (the editor inside it takes no focus and is not
-in the accessibility tree; its press hands focus to the band), with the focus ring, named "<Parameter>
-<modulator> amount" ("Cutoff LFO 1 amount"), a slider whose value reads "+50%" (settable while there is no
-lane, read-only with one) and a tooltip ("Drag to set how much LFO 1 moves Cutoff; draw to change it over
-time. Up/Down nudges it (Shift: by 10%)"). Escape cancels a stroke in flight.
+in the accessibility tree; its press hands focus to the band), with the focus ring, named "<source> to
+<target> amount" ("LFO 1 to Filter Cutoff amount"), a slider whose value reads "+50%" (settable while there is no
+lane, read-only with one) and a tooltip ("Drag to set how much LFO 1 moves Filter · Cutoff; draw to change it over
+time. Up/Down nudges it (Shift: fine steps)"). Escape cancels a stroke in flight.
 
 **With the rest of the timeline**: a moved lane takes the amount lanes of its routings with it
 (`amountLanesTravellingWith`; a routing drives exactly one parameter, so an amount lane is never shared).

@@ -114,6 +114,10 @@ juce::StringArray panelActionIds() {
         "eqAddBand",
         "eqRemoveBand",
         "eqDuplicateBand",
+        // AllEqsHost::stepKey
+        "allEqsPrevious",
+        "pointEditorZoomFit",
+        "allEqsNext",
         // CanvasCardKeyboard::keyPressed
         "canvasSelectCardLeft",
         "canvasSelectCardRight",
@@ -165,6 +169,10 @@ juce::StringArray panelActionIds() {
         "timelineClipFadeOutShorter",
         "timelineClipGainUp",
         "timelineClipGainDown",
+        "timelineClipFadeInCurveUp",
+        "timelineClipFadeInCurveDown",
+        "timelineClipFadeOutCurveUp",
+        "timelineClipFadeOutCurveDown",
         "timelineClipPitchUp",
         "timelineClipPitchDown",
         "timelineClipDuplicateLinked",
@@ -172,6 +180,7 @@ juce::StringArray panelActionIds() {
         "timelineRenderToAudioTrack",
         "timelineClipReverse",
         "timelineClipNormalize",
+        "timelineClipNormalizeTo",
         "timelineClipKeepSelection", // AudioClipEditorComponent::keyPressed, with a selected part
         "timelineMakeSection",       // TimelineClipLaneArea::keyPressed, with a live range
         "timelineMoveLaneUp", // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
@@ -235,6 +244,8 @@ const juce::StringArray& surfaceResolvedActionIds() {
 // (see EveryActionIdHasABindingACategoryAndADescription below), so this is the one exception list.
 const juce::StringArray& intentionallyUnboundActionIds() {
     static const juce::StringArray ids{
+        // Normalize to a typed level: no key until the user binds one.
+        "timelineClipNormalizeTo",
         // The Functions chip's verbs: rebindable, with no key until the user binds one.
         "newFromTemplate",
         "saveProjectAsTemplate",

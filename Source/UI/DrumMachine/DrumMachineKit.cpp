@@ -34,10 +34,15 @@ juce::Rectangle<int> DrumMachineComponent::viewSwitchBoundsFor(synth::ClipId id)
 }
 
 void DrumMachineComponent::refreshKitRows() {
-    if (!isOpen() || !pullKitRows())
+    if (!isOpen())
         return;
+    if (!pullKitRows()) {
+        refreshPassMarks(false); // the kit's Density and Variation, a cable on them, and the pass
+        return;
+    }
     syncLanes(true);
     layoutRows();
+    refreshClipExtras();
     refreshLane();
     repaint();
 }

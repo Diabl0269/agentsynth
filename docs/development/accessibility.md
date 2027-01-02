@@ -63,7 +63,7 @@ child changes and focus changes, and polls the selected row with a light timer o
 Focus moves between regions with Tab/Shift+Tab (`control/focus-regions.md`) and inside a region with that region's own
 keys. A region whose root is a plain container (the Timeline's routing pane, the piano roll's scale pane, the AI panel, the MIDI Remote panel) takes focus
 itself, enters its controls with Down, steps with Up/Down in on-screen order and returns with Escape
-(`Source/UI/Layout/FocusStepWithin.h`; the AI panel's message box keeps its own Up/Down and leaves with Escape, and the MIDI Remote panel's controller surface keeps Escape for clearing its selection, a second Escape returns to the panel; controls that show later, such as Sign in and a reply's Upgrade to Pro, are stepped to by the root through bubbled keys); its controls are Tab-reachable through the region cycle, not as stops of the region
+(`Source/UI/Layout/FocusStepWithin.h`; the AI panel's message box keeps its own Up/Down and leaves with Escape, and the MIDI Remote panel's controller surface keeps Escape for clearing its selection, a second Escape returns to the panel; the Mixer does the same with several selected strips, [strip selection](../mixer/strip-focus.md#select-delete-and-move-strips); controls that show later, such as Sign in and a reply's Upgrade to Pro, are stepped to by the root through bubbled keys); its controls are Tab-reachable through the region cycle, not as stops of the region
 before it. A header row of a search box and a button (the Sounds search and its Filters button) keeps Tab inside the row: Tab from the search box steps to the button, Shift+Tab from the button back (`SoundBrowserComponent::handleHeaderTab`). The timeline's track column is one Up/Down walk of track rows and their open lanes. Arrows only navigate where the
 focused control does not use them itself (a combo box or text field keeps its Up/Down). A stop is always the control
 itself, never one of its parts: a `juce::Slider` turns its own focus off and its text box can take it, so a slider that
@@ -363,17 +363,17 @@ mouse.
 The Filter card (Custom type), the LFO card (Custom shape) and the shape editor window use `MorphMap`; the audit covers
 them as the `MorphShapesCard` (both cards) and `ShapeEditorWindow` surfaces (no baseline gaps). The map is a Tab stop with the soft region
 outline, and each dot, the cursor and the two edge sliders is a transparent, mouse-inert stop over the painted thing
-(the `PianoRollHeaderChip` idea) with the solid focus ring: Tab goes map, dots, cursor, Morph X, Morph Y. From a focused dot, the cursor or a strip, Tab and Shift+Tab (the region-cycle bindings, `focusCycleDirection`) walk that same list by index and, past either end, leave through the normal region cycle, so a dot is never a trap and the arrows stay free to move it. Names carry
+(the `PianoRollHeaderChip` idea) with the solid focus ring: Tab goes map, dots, cursor, Morph X, Morph Y, then Morph Z and Morph 4 to 6 when they show. Each of those four bars is named for what it sets (the selected shape, or the position), a greyed one says why, and Shift+F10 on a 4, 5 or 6 bar offers **Remove this direction**. From a focused dot, the cursor or a strip, Tab and Shift+Tab (the region-cycle bindings, `focusCycleDirection`) walk that same list by index and, past either end, leave through the normal region cycle, so a dot is never a trap and the arrows stay free to move it. Names carry
 values and are re-set on every change, including a move, an insert and a removal: a dot reads its place in the list, its
 shape and its position ("Dot 2 of 4, shape ah, position X 20%, Y 25%"), the rest "Morph cursor, X 0.40, Y 0.62", "Morph X, 0.40"; tooltips
 read "<name> - drag to move, double-click to delete, Return for its menu", "Morph cursor - drag to blend shapes". Keys, all inside the
 focused stop and therefore not rebindable actions (the native-control exception in [the rule](#the-rule)): the arrows
 move the focused dot, cursor or slider (Shift for a bigger step; held, they glide on, speeding up the longer they are
 held, and the whole hold is one undo step), Return on a dot opens its menu (Edit is its first item, so Return twice edits; Escape closes it with focus still on the dot), Delete or Backspace removes it and focuses the
-next dot (the last shape stays), F2 renames it, the open-context-menu key opens its menu
+morph cursor (the last shape stays), F2 renames it, the open-context-menu key opens its menu
 (`KeyboardContextMenuProvider`), Ctrl+T adds a dot halfway to the next one (the last dot has none; a full list has no
 room; both say so in a line under the map and to a screen reader). Each of those key steps, like a press, shows the value readout beside the map ("0.42" or "X: 0.40, Y: 0.62"; visual only: the screen reader already speaks the new value through the stop's title) and it fades 1.2 s after the last step. Escape is not used by the map: it closes the window. In the window Tab continues through the shape chips
-(named "<name> shape"), the curve editor ("Shape curve", its own keys above) and the buttons to Done. The Draw button is named "Draw" (or "Draw, Sine pen on" with a pen chosen) and its tooltip says what Shift, Escape and Enter do; the pen has a keyboard route: Draw opens the flyout (Up/Down/Return pick), then with the curve focused Enter applies the pen to the selected stretch of points (the whole curve when fewer than two are selected), announced like any edit; a pen choice is announced ("Sine pen on", "Draw mode off"); Escape closes the
+(named "<name> shape"), the curve editor ("Shape curve", its own keys above) and the buttons to Done. The tool button shows the tool you are on and is named after it ("Select tool", "Sine tool"), is never lit, opens the tool list on a click, right-click or held press, and its tooltip says what Shift, Escape and Enter do; the pen has a keyboard route: the tool button opens the flyout (Up/Down/Return pick), then with the curve focused Enter applies the pen to the selected stretch of points (the whole curve when fewer than two are selected), announced like any edit; a pen choice is announced ("Sine pen on", "Draw mode off"); Escape closes the
 window with the shared fade (`closeHostingWindow`); the window is not modal, so a click in the main window moves the
 keyboard there and a click back in the window returns it; the window opens with focus on the map, and the app shortcuts that make
 sense there (Space, undo, redo) still work from it (`AppShortcutRelay`). Pinned by `Tests/UI/ModuleViews/ShapeEditor/`.
@@ -383,7 +383,7 @@ The Filter window's grid rows are ordinary Tab stops in visual order: Grid (a se
 the shared Key field (its picker opens on Return or Down) or the Root box ("Root"), and Guides. Each has a tooltip
 saying what it does; the Root's says when the Played note needs a Pitch cable. Grid lines never rely on hue: a
 landmark is brighter and wider than a snap line, and an out-of-key note is dotted; the kind hue (accent for notes,
-warning for harmonics) only adds to that. **Ring helpers** is a button after Draw (Return or Space opens its menu, the
+warning for harmonics) only adds to that. **Ring helpers** is a button after the tool button (Return or Space opens its menu, the
 arrows pick an item; Stack harmonics opens a popover whose Root, Harmonics, Each quieter by, Width, Cancel and
 Stack are each a named, tooltipped Tab stop, Return stacks, Esc closes). On the card, the Custom type's Cutoff knob menu (right-click or the open-context-menu key)
 holds **Snap to notes**; snapped, Up/Down step one note and the knob's value reads "A2 220" (the note and the whole hertz; a screen reader hears "A2 220 hertz").
@@ -444,6 +444,7 @@ once and is consumed, even on a disabled button. `Tests/UI/Mixer/MixerSpaceKeyTe
 of a real mixer panel, so a new one joins the check by existing. The mixer's colour dot is its one listed exception: a
 click on a strip often lands on it, so it takes Return only and Space still plays (`docs/mixer/strip-focus.md`).
 The AI panel's usage widget and new-chat starters also take Return and click only.
+Shift+Space is never a press: it plays a preview, a clip or a Drum Sequencer from whatever control has the keys.
 
 ## Return on a focused button
 

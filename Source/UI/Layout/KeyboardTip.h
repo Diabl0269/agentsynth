@@ -17,6 +17,8 @@ public:
     void show(juce::Component& mark);
     /** Takes the tip away; false when none was showing, so Esc can pass on. */
     bool hide();
+    /** True from a show() that put a tip up until hide(). */
+    bool isShowing() const noexcept { return mark_ != nullptr; }
 
 private:
     using juce::ComponentMovementWatcher::componentMovedOrResized;

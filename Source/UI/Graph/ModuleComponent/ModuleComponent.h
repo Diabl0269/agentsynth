@@ -45,6 +45,7 @@ class ZoomFrozenCachedImage; // Forward declaration — see ZoomFrozenCachedImag
 class CardControlGestures;   // Forward declaration — see UI/Graph/CardWidgets/CardControlGestures.h
 struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorGeometry.h
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
+class EQCardCompare;         // Forward declaration — see ModuleComponentEQCompare.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
 class MotionFramePump;       // Forward declaration — see UI/Layout/MotionFramePump.h
 class PlayheadFollower;      // Forward declaration — see UI/ModuleViews/CurveEditor/PlayheadFollower.h
@@ -53,8 +54,10 @@ class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
 class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
+class ModReadoutCard;        // Forward declaration — see UI/ModuleViews/ModReadout/ModReadoutCard.h
 class WavetableTableBox;     // Forward declaration -- see WavetableTable/WavetableTableBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
+class SnapshotsCard;         // Forward declaration -- see UI/Graph/Snapshots/SnapshotsCard.h
 } // namespace synth::ui
 
 namespace synth::ui::asksynthy {
@@ -111,6 +114,7 @@ public:
     synth::cardbody::BodyGeometry bodyGeometry() const;
     juce::Rectangle<int> freePlaceArea(); ///< Below title and jacks: where a lane control may be placed freely.
     juce::AudioProcessorGraph::NodeID getNodeId() const { return nodeId; }
+    synth::ui::EQCardCompare* getEqCompareForTest() const { return eqCompare_.get(); }
 
     // Detach from the processor before a graph rebuild: drops listeners and attachments, stops the timer.
     void detachFromProcessor();
@@ -154,6 +158,7 @@ public:
     static constexpr int kHostedCardBodyDropChannel = -2;
     /** Drop channel of a plugin knob with no modulation slot yet: this minus its slider index. */
     static constexpr int kUnboundHostedKnobChannelBase = -1000;
+    static constexpr int kSnapshotsButtonDropChannel = -3; // a cable held over the Snapshots button (SnapshotsCard.h)
     /** The parameter id a stand-in drop channel names (a plugin knob, or a pad knob), or empty for a real channel. */
     juce::String hostedParamForDropChannel(int channel) const;
     /** Drop channel of a pad knob with no pad cable slot yet: this minus its registry entry index. */
@@ -252,14 +257,16 @@ private:
     // A press on a parked dot: a release without a drag opens its panel, a drag picks the cable up.
     bool pressParkedDot(const juce::MouseEvent& e);
     void dragParkedDot(const juce::MouseEvent& e);
-    bool releaseParkedDot();
+    bool releaseParkedDot(const juce::MouseEvent& e);
     struct ParkedPress {
         int slot = 0;
         int channel = 0;         // the cable connected last, the one a drag picks up
         juce::Point<int> downAt; // on screen
         bool dragging = false;
+        bool depth = false; // the drag sets the modulation depth instead
     };
     std::optional<ParkedPress> parkedPress_;
+    int snapshotsSlot() const;                                   // the parked slot of the Snapshots button, or -1
     juce::OwnedArray<synth::ui::ModDotButton> parkedDotButtons_; // the keyboard face of each parked tab / tile dot
     juce::Point<int> gutterInputJackCentre(const std::vector<int>& drawn, int clamped) const;
 
@@ -289,6 +296,7 @@ public:
     bool unfoldMoreRowForCableDrag(juce::Point<int> localPoint);
     /** Null for a card whose widgets are not built by a card body. */
     synth::CardBody* getCardBody() const noexcept { return cardBody_.get(); }
+    static void showModuleOnCanvas(GraphEditor& editor, juce::AudioProcessorGraph::NodeID id);
     int getModDropTargetChannel() const noexcept { return modDropTargetChannel; }
     synth::ui::ModRingFades& getModRingFades() noexcept { return ringFades_; }
     /** The ring round an output jack with a bent curve (ModuleComponentShapedRing.cpp). */
@@ -298,15 +306,15 @@ public:
     void syncPastEndNotice(const std::vector<ModulationDisplayInfo>& infos); // the Sampler's "No sound" warning
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
+    synth::ui::SnapshotsCard* getSnapshotsCard() const noexcept { return snapshotsCard_.get(); } // null without
     /** The display-rate frames of the card's curve marker (null until it first moves); tests step them. */
     synth::ui::MotionFramePump* getMarkerPump() const noexcept { return markerPump.get(); }
     synth::ui::ShapeDropTarget* shapeDropTarget() override;
     /** A SamplerChrome or DrumKitChrome; null unless the module is a Sampler or a Drum Kit. */
     synth::ui::InstrumentChrome* getInstrumentChrome() const noexcept { return instrumentChrome_.get(); }
 
-    // --- Audio-file drag and drop (Sampler only) ---
-    // Returns false for every other module type so the drop falls through to GraphEditor, which
-    // creates a new Sampler for it. Dropping onto an existing Sampler replaces its sample.
+    // --- Audio-file drag and drop (Sampler only): replaces its sample. False for every other type, so the drop
+    // falls through to GraphEditor, which creates a new Sampler for it.
     bool isInterestedInFileDrag(const juce::StringArray& files) override;
     void fileDragEnter(const juce::StringArray& files, int x, int y) override;
     void fileDragExit(const juce::StringArray& files) override;
@@ -314,6 +322,7 @@ public:
 
     // Test/inspection helper: true while a valid audio file is hovering over this module.
     bool isFileDragHighlighted() const noexcept { return fileDragHighlight; }
+    void setClipDropOver(bool over); // the same light while a timeline clip that fits hovers over a sequencer card
 
     /** Index of the knob a modulation ring for `paramName` should be drawn on, or -1 when no ring belongs on the
      *  card right now: a knob on an unselected tab or a folded row answers -1. */
@@ -411,8 +420,7 @@ public:
 
     // ---- MIDI Learn (ModuleComponentMidiLearn.cpp -- see its file comment for the design) ----
 
-    /** Arms/clears (empty id) the breathing outline for the control bound to `paramId`. Message
-     *  thread only. */
+    /** Arms/clears (empty id) the breathing outline for the control bound to `paramId`. Message thread only. */
     void setMidiLearnArmedParam(const juce::String& paramId);
 
 public:
@@ -554,11 +562,13 @@ private:
     // are owned by cardBody_, External MIDI's and a hosted plugin's by ownedBespokeWidgets_. Both are
     // declared here, before every member that points at these widgets, so those unwind first.
     friend class synth::CardBody;
+    friend class synth::ui::SnapshotsCard;
     juce::Array<juce::Slider*> sliders;
     juce::Array<juce::Label*> sliderLabels;
     juce::Array<juce::ComboBox*> comboBoxes;
     juce::Array<juce::Label*> comboLabels;
     juce::Array<juce::ToggleButton*> toggles;
+    void refreshCardConditions();               // the body re-reads which knobs show and why one is greyed
     std::unique_ptr<synth::CardBody> cardBody_; // null for MIDI Keyboard, External MIDI, Hosted Plugin
     juce::OwnedArray<juce::Component> ownedBespokeWidgets_;
     template <typename Widget>
@@ -585,20 +595,20 @@ private:
     std::unique_ptr<juce::ToggleButton> freqResponseToggle;
     std::unique_ptr<EQCurveComponent> eqCurveComponent;
     class EqBandRow;
+    std::unique_ptr<synth::ui::EQCardCompare> eqCompare_; // Parametric EQ only; holds on to the curve
     std::unique_ptr<EqBandRow> eqBand_;
     std::unique_ptr<juce::ToggleButton> spectrumToggle;
     // The Show Scope / Show Response panels fade with their height (ModuleComponentCardView.cpp); declared after them.
     synth::CardBlockFade scopeFade_;
     synth::CardBlockFade responseFade_;
-    std::unique_ptr<synth::ui::MorphShapesCard> morphCard_; // Filter, LFO: the Custom map and button
+    std::unique_ptr<synth::ui::MorphShapesCard> morphCard_;   // Filter, LFO: the Custom map and button
+    std::unique_ptr<synth::ui::SnapshotsCard> snapshotsCard_; // the header's Snapshots button and its panel
     bool settlingFootprint_ = false;                      // measuring at the final footprint (CardBlockFade::setShown)
     bool layoutHeld_ = false;                             // see setLayoutHeld
     std::unique_ptr<synth::CardHeightGlide> heightGlide_; // the Macros bank's height, drawn gliding to its count
     std::unique_ptr<DualIOJackGlide> dualIOGlide_;        // the jacks a Dual I/O change moves, drawn gliding
     friend class DualIOJackGlide;
-    // Pop-out EQ editor: it self-deletes, so a SafePointer, closed in detachFromProcessor() (it references the module).
     std::unique_ptr<juce::ToggleButton> eqPopOutButton; // a synth::ui::CardIconToggle (Open EQ Window)
-    juce::Component::SafePointer<juce::DialogWindow> eqWindow;
     // Hosted Plugin only: fires owner.onOpenPluginEditorRequested, routed to MainComponent's
     // HostedPluginWindowManager. Enabled only while the module reports hasInstance() — refreshed
     // each timerCallback() tick, since an async load can flip that at any moment.
@@ -617,13 +627,13 @@ private:
     ThresholdControlComponent* thresholdControl = nullptr; // owned by cardBody_ (its Threshold view)
 
     // --- Envelope (ADSR) card: knob-and-graph panel ---
-    // The breakpoint curve editor: the card body's Envelope view (owned by cardBody_; null when the layout
-    // places none), and the toggle that opens and closes it (not persisted — matches the scope/
-    // frequency-response toggles, not Macro Group's collapse; docs/modules/modules.md#adsr-envelope-module).
+    // The curve editor is the card body's Envelope view (owned by cardBody_; null when the layout places none); its
+    // toggle is not persisted (docs/modules/modules.md#adsr-envelope-module).
     synth::ui::CurveEditorComponent* envelopeCurveEditor = nullptr;
     std::unique_ptr<juce::ToggleButton> envelopeGraphToggle;
     // True during a curve drag (onGestureStart..End): the graph is the source of truth, so no sync rebuilds the model.
     bool envelopeCurveGestureActive = false;
+    std::map<juce::String, std::shared_ptr<void>> envelopeHands_; // on each parameter the drag moved, until its end
     std::array<double, 5> envelopeShown{}; // attack, hold, decay, release, sustain last handed to the graph
     double envelopeAxisSeconds = 0.0;      // the time axis grown to hold modulated stages; 0 = fit the knobs
     std::unique_ptr<synth::ui::MotionFramePump> markerPump; // display-rate frames while the marker or a stage moves
@@ -635,12 +645,8 @@ private:
     std::unique_ptr<synth::ui::NoteLengthBox> lfoGridCombo;          // the snap grid of the custom wave editor
     std::unique_ptr<juce::TextButton> lfoShapesButton;
     std::unique_ptr<juce::TextButton> lfoToolsButton;
-    synth::CardBlockFade lfoFade_;      // editor + toolbar, fading with their height
-    bool lfoCurveGestureActive = false; // mirrors envelopeCurveGestureActive, for the wave graph
-    juce::var lfoWaveBefore;            // getExtraState() at onGestureStart, for the undo bracket
-    int lfoLastSeenWaveGeneration = 0;  // last generation this card wrote or resynced from
-    synth::ui::RestoreWatch lfoRestoreWatch_;
-    int lfoEditedShape_ = 0; // the shape the curve editor shows: the one nearest the morph cursor
+    synth::CardBlockFade lfoFade_;                          // editor + toolbar, fading with their height
+    std::unique_ptr<synth::ui::ModReadoutCard> modReadout_; // LFO and ADSR: the "what this moves" buttons
 
     std::unique_ptr<WavetableDisplayComponent> wavetableDisplay;
     std::unique_ptr<juce::TextButton> loadWavetableButton;
@@ -795,15 +801,14 @@ private:
         juce::String slotParamId, slotParamName; // a slot knob's parameter; `channel` is -1 until it holds a slot
         bool canOpen() const { return control != nullptr && (channel >= 0 || slotParamId.isNotEmpty()); }
     };
-    static constexpr int kModulateItemId = 0x6d0d; // pre-highlighted when a menu opens from the keyboard
     ModControl modControlFor(juce::Component* component);
     void openModMenu(const ModControl& target);
     bool openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused);
     void appendModulateItem(juce::PopupMenu& menu, const ModControl& target, const juce::String& name);
     void appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
-    // A slider's right-click menu (Modulate, Automate, MIDI Learn); `screenAnchor` replaces the mouse.
-    void showAutomateMenuForSlider(juce::RangedAudioParameter* param,
-                                   std::optional<juce::Rectangle<int>> screenAnchor = std::nullopt);
+    // A slider's menu (Modulate, Automate, MIDI Learn) at the mouse or `anchor`; `extraItems` adds items at the end.
+    void showAutomateMenuForSlider(juce::RangedAudioParameter* param, std::optional<juce::Rectangle<int>> anchor = {},
+                                   const std::function<void(juce::PopupMenu&)>& extraItems = {});
 
     // ---- MIDI Learn (ModuleComponentMidiLearn.cpp) ----
     /** A control whose right-click offers MIDI Learn, registered once; a null `param` is ignored. */
@@ -851,7 +856,7 @@ public:
     juce::DialogWindow* openShapesWindow(int shapeIndex = 0);
 
     // ---- Parametric EQ card ----
-    /** Opens the pop-out EQ editor, or raises it when it is already open (the mixer's EQ key calls it too). */
+    /** Shows this EQ in the All EQs window (synth::ui::AllEqsHost). */
     void openEqWindow();
     /** The button that opens this card's editor window now; null when the card offers none. */
     juce::Button* cardEditorButton() const;
@@ -872,8 +877,9 @@ private:
     void updateDualIOTooltip();
 
     void applyMacroCountChange(); // Macro bank only: re-lays out for the new "Controllers" count, the height gliding
-    /** updateLayout() with a Macros bank's height gliding; true when a glide began or runs (room is made). */
+    /** updateLayout() with a height (Macros) or width change gliding; true when one began or runs (room is made). */
     bool updateLayoutGliding();
+    void makeRoomAtFinalSize(); // neighbours move for the size a running glide ends at
 
     // First y below header, MIDI row and every visible jack (from getPortCenter()): content never lands on a label.
     int getContentTopY();
@@ -893,7 +899,6 @@ private:
 
     // Builds the Sampler's or Drum Kit's instrument chrome. No-op for other modules.
     void createSamplerControls();
-    static void showModuleOnCanvas(GraphEditor& editor, juce::AudioProcessorGraph::NodeID id);
 
     // Repoints the file-name label at whatever the module currently holds.
     void refreshSampleLabel(const juce::String& fallbackMessage = {});
@@ -903,8 +908,7 @@ private:
     void createWavetableTableSelector(juce::AudioParameterChoice& table);
     void wireWavetableFormula(synth::ui::WavetableTableBox& box, juce::AudioParameterChoice& table);
 
-    // Opens an async file chooser and, on success, loads the chosen file into the
-    // Wavetable module and switches its Table parameter to "Loaded File".
+    // Opens an async file chooser; the chosen file loads into the Wavetable and turns its Table to "Loaded File".
     void openWavetableChooser();
 
     // Opens an async directory chooser and points the module's browser at the result.
@@ -928,6 +932,7 @@ private:
     void wireSequencerCard();
     // The 15 Hz tick: lets the step grid read the module (playhead, pattern generation, parameters).
     void pollSequencerCard();
+    void pollDrumSequencerCard(); // ModuleComponentDrumSequencerCard.cpp; wires the view on its first call
 
     // --- Parametric EQ card ---
     // Curve, strip, the selected band's controls (EqBandRow), trim, buttons; height from parametricEQHeight().
@@ -970,12 +975,10 @@ private:
 
     // --- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ---
     void createLfoCardControls();          // toolbar + Free-mode curve editor; LFO only
-    void wireLfoGestureCallbacks();        // undo bracket, mirrors wireEnvelopeGestureCallbacks
-    void writeLfoWaveFromCurve();          // forward sync: graph -> module
-    void syncLfoCurveFromModule();         // reverse sync: module -> graph (no-op mid-gesture)
+    bool lfoShowsBlend() const;            // the curve is the read-only blend, not one shape
+    void syncLfoShapeButtons();            // greys Shapes and Tools on the blend
     void syncLfoCustomSectionVisibility(); // show/hide + fill baseline + relayout; message thread only
     void showLfoWaveContextMenu(synth::ui::CurveHitResult hit);
-    void updateLfoWavePlayhead(); // gated 15 Hz tick: follows the edited shape, then the marker
     int layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply); // no-op if hidden
 
     // Apply SVG icons to bypass/mute/delete DrawableButtons from the active LnF.
@@ -986,10 +989,8 @@ private:
     // then restore the selection without firing the parameter attachment. Called from lookAndFeelChanged().
     void refreshWaveformComboIcons();
 
-    // Push active-theme colours onto the on-screen MidiKeyboardComponent (if any).
-    // MidiKeyboard ColourIds live in juce_audio_utils, which Core does not link, so they
-    // cannot be set from AppLookAndFeel::applyTheme — this is the only theming seam.
-    // Called from createControls() and again from lookAndFeelChanged() on every theme switch.
+    // Active-theme colours for the on-screen keyboard, if any: its ColourIds live in juce_audio_utils, which Core does
+    // not link, so AppLookAndFeel::applyTheme cannot set them.
     void applyKeyboardThemeColours();
 
     // Refresh icon images whenever the LookAndFeel is changed (e.g. theme switch).

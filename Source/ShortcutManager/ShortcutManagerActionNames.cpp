@@ -121,6 +121,10 @@ juce::String drumMachineActionName(const juce::String& actionId) {
 
 // The EQ category: the Parametric EQ curve's keys. Empty when `actionId` is not an EQ action.
 juce::String eqActionName(const juce::String& actionId) {
+    if (actionId == "allEqsPrevious")
+        return "Edit Previous EQ";
+    if (actionId == "allEqsNext")
+        return "Edit Next EQ";
     if (actionId == "eqSelectPrev")
         return "Select Previous EQ Band";
     if (actionId == "eqSelectNext")
@@ -367,8 +371,11 @@ juce::String drawShapeActionName(const juce::String& actionId) {
     return {};
 }
 
-// The shape window's tool keys, named apart from the timeline's tools and shapes in a filtered list.
-juce::String shapeEditorToolActionName(const juce::String& actionId) {
+// The point editor windows' own keys: the shape window's tools, named apart from the timeline's tools and shapes in a
+// filtered list, and the way back from a zoom.
+juce::String pointEditorWindowActionName(const juce::String& actionId) {
+    if (actionId == "pointEditorZoomFit")
+        return "Show the Whole Curve (Curve and EQ Windows)";
     if (!actionId.startsWith("shapeEditorTool"))
         return {};
     const auto tool = actionId.fromFirstOccurrenceOf("shapeEditorTool", false, false);
@@ -471,6 +478,14 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Raise Clip Gain";
     if (actionId == "timelineClipGainDown")
         return "Lower Clip Gain";
+    if (actionId == "timelineClipFadeInCurveUp")
+        return "Bend Clip Fade In Up";
+    if (actionId == "timelineClipFadeInCurveDown")
+        return "Bend Clip Fade In Down";
+    if (actionId == "timelineClipFadeOutCurveUp")
+        return "Bend Clip Fade Out Up";
+    if (actionId == "timelineClipFadeOutCurveDown")
+        return "Bend Clip Fade Out Down";
     if (actionId == "timelineClipPitchUp")
         return "Raise Audio Clip Pitch by a Semitone";
     if (actionId == "timelineClipPitchDown")
@@ -507,6 +522,8 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Reverse Selected Audio Clips";
     if (actionId == "timelineClipNormalize")
         return "Normalize Selected Audio Clips";
+    if (actionId == "timelineClipNormalizeTo")
+        return "Normalize Selected Audio Clips to a Level...";
     if (actionId == "timelineClipKeepSelection")
         return "Keep Only the Selected Part of the Clip";
     if (actionId == "timelineRenderToAudioTrack")
@@ -662,7 +679,7 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Mute Tool";
     if (actionId == "timelineToolDraw")
         return "Draw Tool";
-    if (const auto name = shapeEditorToolActionName(actionId); name.isNotEmpty())
+    if (const auto name = pointEditorWindowActionName(actionId); name.isNotEmpty())
         return name;
     if (const auto name = drawShapeActionName(actionId); name.isNotEmpty())
         return name;

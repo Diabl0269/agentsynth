@@ -47,16 +47,18 @@ public:
 
     PluckModule();
 
+    void applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
 
     juce::String getOutputPortLabel(int i) const override {
         return isDualIO() ? (i == 1 ? "Audio R" : "Audio L") : "Audio";
     }
-    int getVisibleInputPortCount() const override { return 0; }
-    juce::String getInputPortLabel(int i) const override { return mods_.label(i); }
-    LogicalPort mapInputChannel(int raw) const override { return mods_.portOf(raw); }
-    std::vector<ModulationTarget> getModulationTargets() const override { return mods_.targets(); }
+    int getVisibleInputPortCount() const override { return snapJackCount(); }
+    juce::String getInputPortLabel(int i) const override { return snapInputLabel(i, 0).value_or(mods_.label(i)); }
+    LogicalPort mapInputChannel(int raw) const override { return snapInputPort(raw, 0).value_or(mods_.portOf(raw)); }
+    std::vector<ModulationTarget> getModulationTargets() const override { return withSnapTargets(mods_.targets()); }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
@@ -102,7 +104,7 @@ private:
     juce::AudioParameterFloat* releaseParam = nullptr;
     juce::AudioParameterFloat* velBrightParam = nullptr;
     juce::AudioParameterFloat* levelParam = nullptr;
-    synth::ModTargetList mods_{kModTargets};
+    synth::ModTargetList mods_{kModTargets, 0, synth::kSnapJacks};
 
     static constexpr int kNumBodyBands = 3;
 

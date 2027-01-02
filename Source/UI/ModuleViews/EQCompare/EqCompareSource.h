@@ -28,6 +28,9 @@ public:
     /** The EQ's own finished output, ahead of its channel's fader; null when it is gone. */
     virtual std::shared_ptr<synth::ListenTap> outputTapFor(const juce::String& eq) = 0;
 
+    /** The project's tracks; null when there is no project behind this. */
+    virtual const synth::TimelineDoc* document() const { return nullptr; }
+
     /** Running as a plugin: the tracks of the host are out of reach. */
     virtual bool isPlugin() const = 0;
     virtual std::shared_ptr<synth::ListenHub> hub() const = 0;

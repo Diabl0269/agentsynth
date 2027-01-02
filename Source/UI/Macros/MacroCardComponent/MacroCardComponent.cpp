@@ -1,16 +1,20 @@
 #include "MacroCardComponent.h"
 #include "MacroCardFaceGrowth.h"
 #include "MacroCardInk.h"
+#include "MacroFace.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardOrder.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
+#include "UI/Graph/Snapshots/MacroSnapshotsHost.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/CardDepth.h"
 
@@ -36,11 +40,13 @@ MacroCardComponent::MacroCardComponent(GraphEditor& owner, juce::String macroId)
     setComponentID("macroCard"); // test mode (docs/development/test-mode.md#ids); `name` tells several apart
     showContextMenuHook_ = [this](juce::PopupMenu& menu) { showMenuByDefault(menu); };
     makeFoldButton();
+    makeSnapshots();
 }
 
 MacroCardComponent::~MacroCardComponent() {
     finishRename(false);
-    dropFaceBody(); // before the card goes: the body's widgets are its children
+    snapshots_->detach(true); // its panel leaves with the button it grew out of
+    dropFaceBody();           // before the card goes: the body's widgets are its children
 }
 
 // Test mode: `cableDropHint` is what a cable hovering the card would do ("port", "newPort" or empty), with
@@ -156,6 +162,10 @@ juce::Rectangle<int> MacroCardComponent::getPreviewArea() const {
 void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
     owner.commitAnyOpenTitleRename();
     finishRename(true);
+    heldCmdPress_ = false;
+    // The canvas takes the keyboard, as on a module card. JUCE would offer it to the header chips, which refuse it on a
+    // click, and Alt+C or Delete would go to whatever held it before.
+    owner.grabKeyboardFocus();
 
     if (e.mods.isRightButtonDown()) {
         // Captured BEFORE the reselect below, which otherwise destroys any external batch
@@ -172,7 +182,10 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     }
 
-    // A side's '+' opens the add-port choice menu and its '-' removes the bottom port - checked before shift/cmd
+    if (pressSnapshotsDot(e))
+        return;
+
+    // A side's '+' opens the add-port choice menu and its '-' removes the bottom port - checked before Shift/Cmd
     // multi-select and the drag-arm fallback, so neither steals a card body drag. A press on a port dot arms a port
     // press below instead of the body drag: a drag pulls a cable out of the jack, a click opens the port connections
     // panel (armPortPress, mouseUp).
@@ -188,7 +201,13 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
         }
     }
 
-    if (e.mods.isShiftDown() || e.mods.isCommandDown()) {
+    // Cmd is held until the pointer moves (the card drags) or releases (adds or removes the macro, as Shift-click
+    // does).
+    if (e.mods.isCommandDown()) {
+        heldCmdPress_ = true;
+        return;
+    }
+    if (e.mods.isShiftDown()) {
         owner.getMacroController().toggleMacroInSelection(macroId);
         return;
     }
@@ -196,19 +215,31 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
     if (armPortPress(e))
         return; // a jack, like a module's: never moves the card
 
+    startBodyDrag(e);
+}
+
+void MacroCardComponent::startBodyDrag(const juce::MouseEvent& e) {
     owner.getMacroController().selectMacroForDrag(macroId); // kept when it is selected with others: they all move
 
     dragStartPosition = getPosition();
     bodyDragActive = true;
     dragger.startDraggingComponent(this, e);
-    owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getPosition());
+    owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getMouseDownPosition());
     owner.beginMacroCardDrag(macroId);
 }
 
 void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
+    if (snapshotsHost_->dragDot(e))
+        return;
     if (portPress_.has_value()) {
         dragPortPress(e);
         return;
+    }
+    if (heldCmdPress_) {
+        if (e.getDistanceFromDragStart() < synth::ui::kHeldPressDragThreshold)
+            return;
+        heldCmdPress_ = false;
+        startBodyDrag(e);
     }
     if (!bodyDragActive)
         return;
@@ -226,12 +257,18 @@ void MacroCardComponent::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void MacroCardComponent::mouseUp(const juce::MouseEvent& e) {
+    if (snapshotsHost_->releaseDot(e))
+        return;
     if (portPress_.has_value()) {
         dragPortPress(e); // a release past the threshold with no drag heard before it still pulls the cable
         if (const auto press = std::exchange(portPress_, std::nullopt); press.has_value() && press->cableStarted)
             owner.endConnectionDrag(e.getScreenPosition()); // a no-op when Esc already dropped the cable
         else
             portReleased(e);
+        return;
+    }
+    if (std::exchange(heldCmdPress_, false)) {
+        owner.getMacroController().toggleMacroInSelection(macroId);
         return;
     }
     if (!bodyDragActive)
@@ -421,8 +458,13 @@ bool MacroCardComponent::hasPortColourPreviewForTest(const juce::String& nodeUui
 juce::Colour MacroCardComponent::resolvePortJackColour(const juce::String& nodeUuid,
                                                        const std::optional<juce::Colour>& stored,
                                                        juce::Colour kindTint) const {
-    // Mirrors paint()'s branch: a preview for this node wins, else the stored colour, else the kind tint.
-    if (portColourPreview_.has_value() && portColourPreview_->first == nodeUuid)
-        return portColourPreview_->second;
-    return owner.getMacroController().drawnPortColour(macroId, nodeUuid, stored.value_or(kindTint));
+    // A preview for this node wins, else the stored colour, else the kind tint. The glide knows of the preview too, so
+    // a picked colour eases here and a dragged one does not.
+    const bool previewed = portColourPreview_.has_value() && portColourPreview_->first == nodeUuid;
+    const auto resting = previewed ? portColourPreview_->second : stored.value_or(kindTint);
+    return owner.getMacroController().drawnPortColour(macroId, nodeUuid, resting);
 }
+
+void MacroCardComponent::stepPortGlideForTest(double ms) { portGlide_->stepForTest(ms); }
+
+int MacroCardComponent::getLeavingPortRowCountForTest() const noexcept { return (int)leavingRows_.size(); }

@@ -12,9 +12,12 @@ const juce::Array<juce::var>* arrayOf(const juce::var& object, const char* key) 
     return (obj != nullptr && obj->hasProperty(key)) ? obj->getProperty(key).getArray() : nullptr;
 }
 
-// Every node id any macro of the snippet names as a member, and (apart) as a jack node.
+// Every node id any macro of the snippet names as a member, and (apart) as a jack node or the node of its snapshots.
 void collectMacroNodeIds(const juce::Array<juce::var>& macros, std::set<int>& members, std::set<int>& jacks) {
     for (const auto& macro : macros) {
+        if (const auto snapshots = macro.getProperty("snapshotNode", {}); !snapshots.isVoid())
+            for (auto* ids : {&members, &jacks})
+                ids->insert((int)snapshots);
         if (const auto* list = arrayOf(macro, "members"))
             for (const auto& id : *list)
                 members.insert((int)id);

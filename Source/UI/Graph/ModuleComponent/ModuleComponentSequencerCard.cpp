@@ -4,13 +4,15 @@
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
 #include "AudioEngine/ConnectionIndex.h"
+#include "CardKeyPickers.h"
 #include "ModuleComponent.h"
-#include "SoundBrowser/KeyAuditionSound.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
+#include "UI/Layout/PatternDrag.h"
 #include "UI/ModuleViews/SequencerKey/SequencerKeyField.h"
 #include "UI/ModuleViews/StepGrid/StepGridComponent.h"
 
@@ -27,6 +29,20 @@ synth::ui::SequencerKeyField* keyFieldOf(synth::CardBody* body) {
                : nullptr;
 }
 
+} // namespace
+
+// These two are here, in a unit that knows the card body and the mod dots, so CardKeyPickers.cpp needs neither.
+void synth::ui::wireCardKeyAudition(KeyAuditioner& auditioner, GraphEditor& editor) {
+    wireDefaultKeyAudition(auditioner, editor.getAudioEngine(), editor.getModDot().host.appProperties);
+}
+
+synth::ui::PitchKeyPill* synth::ui::pitchKeyPillOf(const ModuleComponent& card) {
+    auto* body = card.getCardBody();
+    return body != nullptr ? dynamic_cast<PitchKeyPill*>(body->findWidget(pitch_key_ids::kSwitch)) : nullptr;
+}
+
+namespace {
+
 // Whether the sequencer's notes reach anything: it is not bypassed and its MIDI output is cabled to a module.
 bool hasNoteDestination(AudioEngine& engine, const synth::SequencerModuleBase& sequencer,
                         juce::AudioProcessorGraph::NodeID nodeId) {
@@ -42,14 +58,10 @@ bool hasNoteDestination(AudioEngine& engine, const synth::SequencerModuleBase& s
 // A hovered key plays through the module's own note output, the path its step grid auditions with, and falls back to
 // the default sound when nothing is cabled to hear it.
 void wireSequencerKeyAudition(synth::ui::SequencerKeyField& key, juce::Component::SafePointer<ModuleComponent> card,
-                              AudioEngine& engine, juce::ApplicationProperties* props) {
+                              GraphEditor& editor) {
+    auto& engine = editor.getAudioEngine();
     auto& auditioner = key.getAuditioner();
-    auditioner.setSettings(props != nullptr ? props->getUserSettings() : nullptr);
-    auditioner.playDefaultSound = [&engine](const std::vector<int>& pitches) {
-        synth::soundbrowser::playKeyAuditionSound(engine.getSoundPreview(), pitches);
-    };
-    auditioner.stopDefaultSound = [&engine] { engine.getSoundPreview().stop(); };
-    auditioner.isPlaybackRunning = [&engine] { return engine.getTransport().getPositionSnapshot().playing; };
+    synth::ui::wireCardKeyAudition(auditioner, editor);
     auditioner.resolveTarget = [card, &engine]() -> synth::ui::KeyAuditioner::Target {
         auto* sequencer = card != nullptr ? dynamic_cast<synth::SequencerModuleBase*>(card->getModule()) : nullptr;
         if (sequencer == nullptr || !hasNoteDestination(engine, *sequencer, card->getNodeId()))
@@ -80,6 +92,7 @@ void wireSequencerKeyAudition(synth::ui::SequencerKeyField& key, juce::Component
 // A drag, key or menu pick in the grid is one undo step; a lane folding in or out re-measures the card every frame
 // and asks the neighbours to make room once per direction.
 void ModuleComponent::wireSequencerCard() {
+    pollDrumSequencerCard();
     auto* grid = gridOf(cardBody_.get());
     if (grid == nullptr)
         return;
@@ -112,6 +125,11 @@ void ModuleComponent::wireSequencerCard() {
         if (const auto next = polyChain.monoNoteDestination(safeThis->nodeId))
             polyChain.turnPolyOn(next->node);
     };
+    hooks.putInSong = [safeThis](juce::Component& button) {
+        if (safeThis != nullptr && safeThis->owner.drumKit.putPatternInSong)
+            safeThis->owner.drumKit.putPatternInSong(safeThis->nodeId, button);
+    };
+    hooks.songDragPayload = [uid = nodeId.uid] { return juce::var(synth::ui::makePatternPayload(uid)); };
     hooks.settings = owner.getModDot().host.appProperties;
     grid->setHooks(std::move(hooks));
 }
@@ -122,22 +140,14 @@ void ModuleComponent::wireSequencerCard() {
 // around all of its writes. The grid reads the song key from the same transport, so a key change repaints both on the
 // same tick.
 void ModuleComponent::pollSequencerCard() {
+    pollDrumSequencerCard();
     auto& transport = owner.getAudioEngine().getTransport();
     if (auto* key = keyFieldOf(cardBody_.get())) {
         if (!key->hasRecordEdit()) {
             juce::Component::SafePointer<ModuleComponent> safeThis(this);
             key->setTransport(&transport);
-            wireSequencerKeyAudition(*key, safeThis, owner.getAudioEngine(), owner.getModDot().host.appProperties);
-            key->setRecordEdit([safeThis](const std::function<void()>& edit) {
-                if (safeThis == nullptr || safeThis->undoManager == nullptr) {
-                    edit();
-                    return;
-                }
-                auto& graph = safeThis->owner.getAudioEngine().getGraph();
-                safeThis->undoManager->captureBeforeState(graph);
-                edit();
-                safeThis->undoManager->pushSnapshotFromCapture(graph);
-            });
+            wireSequencerKeyAudition(*key, safeThis, owner);
+            key->setRecordEdit(synth::ui::oneUndoStep(owner));
         }
         key->refresh();
     }

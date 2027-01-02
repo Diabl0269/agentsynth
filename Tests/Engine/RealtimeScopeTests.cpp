@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include <string>
 
+#include "../TestEnv.h"
 #include "AudioEngine/RealtimeScope.h"
 
 namespace {
@@ -50,7 +51,7 @@ TEST(RealtimeScopeDeathTest, ModuleScopeInsideAPauseIsArmedAgain) {
     GTEST_FLAG_SET(death_test_style, "threadsafe");
     const char* const previous = std::getenv("RTSAN_OPTIONS");
     const std::string saved = previous != nullptr ? previous : "";
-    setenv("RTSAN_OPTIONS", "halt_on_error=true", 1);
+    synth::test::setEnv("RTSAN_OPTIONS", "halt_on_error=true");
     EXPECT_DEATH(
         {
             const synth::RealtimeScope scope;
@@ -61,9 +62,9 @@ TEST(RealtimeScopeDeathTest, ModuleScopeInsideAPauseIsArmedAgain) {
         },
         "RealtimeSanitizer");
     if (previous != nullptr)
-        setenv("RTSAN_OPTIONS", saved.c_str(), 1);
+        synth::test::setEnv("RTSAN_OPTIONS", saved.c_str());
     else
-        unsetenv("RTSAN_OPTIONS");
+        synth::test::clearEnv("RTSAN_OPTIONS");
 }
 
 TEST(RealtimeScopeDeathTest, AllocationInsideTheScopeAbortsAndNamesTheCall) {
@@ -72,7 +73,7 @@ TEST(RealtimeScopeDeathTest, AllocationInsideTheScopeAbortsAndNamesTheCall) {
     // starts fresh (threadsafe style), so it reads the stricter option set here and aborts on the first one.
     const char* const previous = std::getenv("RTSAN_OPTIONS");
     const std::string saved = previous != nullptr ? previous : "";
-    setenv("RTSAN_OPTIONS", "halt_on_error=true", 1);
+    synth::test::setEnv("RTSAN_OPTIONS", "halt_on_error=true");
     EXPECT_DEATH(
         {
             const synth::RealtimeScope scope;
@@ -80,8 +81,8 @@ TEST(RealtimeScopeDeathTest, AllocationInsideTheScopeAbortsAndNamesTheCall) {
         },
         "RealtimeSanitizer");
     if (previous != nullptr)
-        setenv("RTSAN_OPTIONS", saved.c_str(), 1);
+        synth::test::setEnv("RTSAN_OPTIONS", saved.c_str());
     else
-        unsetenv("RTSAN_OPTIONS");
+        synth::test::clearEnv("RTSAN_OPTIONS");
 }
 #endif

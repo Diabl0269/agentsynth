@@ -10,12 +10,29 @@ namespace juce {
 class Random;
 }
 
+namespace synth {
+struct PitchKey; // Music/PitchMovementSnap.h
+}
+
 namespace synth::sampler {
 
 class GrainFeed;
 
 /** A grain's window (the `grainShape` choice index; appended only). */
 enum class GrainShape { Hann = 0, Smooth = 1, Sharp = 2 };
+
+/** The copies one grain spawns as under Unison: they start together and count toward the pool. */
+struct GrainUnison {
+    static constexpr int kMaxCopies = 8;
+    int count = 1;
+    float ratio[kMaxCopies]{};
+    float gainL[kMaxCopies]{}; // Blend x Width, plus the make-up for the sets the pool has no room for
+    float gainR[kMaxCopies]{};
+    float power = 1.0f;          // summed leg power: what copies out of phase add up to
+    float pair = 0.0f;           // and what copies in phase add on top
+    float ratioSpan = 0.0f;      // highest ratio minus lowest
+    float hzPerIncrement = 0.0f; // the tone a grain reading at increment 1 sounds
+};
 
 /** Where and how the next grain of a cloud reads; positions in source frames unless noted. */
 struct GrainSpawn {
@@ -30,6 +47,10 @@ struct GrainSpawn {
     float pitchSpread = 0.0f;  // semitones, each grain a random offset within +-
     float stereoSpread = 0.0f; // 0..1, each grain a random pan within +-
     GrainShape shape = GrainShape::Hann;
+    const PitchKey* key = nullptr;       // set: the cable's movement and this grain's spread land on it, as one sum
+    float cableSemis = 0.0f;             // with a key only: how far the Pitch cable moves, not yet in `increment`
+    int heldNote = 60;                   // with a key only: the note both move from
+    const GrainUnison* unison = nullptr; // null or a count of 1: a single grain
 };
 
 /** `offset` moved by `step` frames and wrapped into [0, length); unchanged when `step` is 0 or the region empty. */
@@ -71,6 +92,8 @@ public:
                 float& right) noexcept;
 
     bool anyActive() const noexcept;
+    /** How many grains are sounding. */
+    int activeCount() const noexcept;
 
 private:
     struct Grain {
@@ -86,8 +109,8 @@ private:
     };
 
     void spawn(const GrainSpawn& spawn, double sampleRate, juce::Random& spray, juce::Random& motion) noexcept;
-    void report(const GrainSpawn& spawn, double sampleRate, double start, double increment, float pan,
-                int length) noexcept;
+    void report(const GrainSpawn& spawn, double sampleRate, double start, double increment, float pan, int length,
+                int copies, float divisor) noexcept;
 
     std::array<Grain, kMaxGrains> grains{};
     double clock = 0.0;

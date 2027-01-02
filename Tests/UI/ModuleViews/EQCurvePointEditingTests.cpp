@@ -4,6 +4,9 @@
 // repeats ignored), plus the eased tap and Reduce Motion. The per-editor matrix (PointEditorBehaviourMatrixTests) holds
 // the same behaviours against the other editors.
 #include "../Layout/NativeWindowTestGuard.h"
+#include "../Layout/PointEditing/DoubleClickSequence.h"
+#include "AudioEngine/AudioEngine.h"
+#include "EqControlsRig.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "TestMode/TestModeInput.h"
 #include "UI/Layout/KeyGlide/KeyHold.h"
@@ -569,6 +572,7 @@ protected:
         }
         window = std::make_unique<EQWindow>(eq);
         window->setGestureCallbacks([this] { ++starts; }, [] {});
+        controls.bind(*window);
         window->addToDesktop(juce::ComponentPeer::windowIsTemporary);
         window->setVisible(true);
     }
@@ -598,6 +602,7 @@ protected:
     void boxAll() { drag(curve(), {dot(0).x - 12, 2}, {dot(2).x + 12, curve().getHeight() - 2}, 12); }
 
     ParametricEQModule eq;
+    synth::test::EqControlsRig controls; // outlives the window, which lets go of it
     std::unique_ptr<EQWindow> window;
     int starts = 0;
 
@@ -618,7 +623,7 @@ TEST_F(EqWindowNative, AClickOnTheWindowsEmptyAreaOutsideTheCurveEndsTheGroupBut
 TEST_F(EqWindowNative, AClickOnTheBandStripsEmptyAreaEndsTheGroupAndOneOnAControlKeepsIt) {
     boxAll();
     ASSERT_EQ(selected().size(), 3u);
-    auto& toggle = window->getSpectrumToggle();
+    auto& toggle = controls.spectrum;
     click(toggle, toggle.getLocalBounds().getCentre());
     EXPECT_EQ(selected().size(), 3u) << "a press on a button is that button's own";
     window->getStrip().completeGlideForTest(); // the selected chip has opened round its buttons
@@ -668,4 +673,37 @@ TEST_F(EqWindowNative, ARealDragOfOneOfSeveralSelectedBandsStillMovesTheGroup) {
     EXPECT_GT(eq.getBandSnapshots()[1].gainDb, g1);
     EXPECT_GT(eq.getBandSnapshots()[0].gainDb, g0);
     EXPECT_EQ(starts, 1);
+}
+
+TEST(EQCurvePressAdd, ANewEqBandGoesOnGrowingInThroughItsDrag) {
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+    AudioEngine engine;
+    auto* eq = new ParametricEQModule();
+    const auto node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(eq));
+    EQCurveComponent curve(*eq);
+    curve.setBounds(0, 0, 400, 160);
+    curve.getBandGlideForTest().forceAnimateForTest(true);
+    int starts = 0, ends = 0;
+    curve.onGestureStart = [&] { ++starts; };
+    curve.onGestureEnd = [&] { ++ends; };
+    const juce::Point<float> from(200.0f, 40.0f), to(240.0f, 110.0f);
+    const auto event = [&curve](juce::Point<float> p, juce::Point<float> anchor, int clicks, bool dragged) {
+        return synth::ui::test::clickCountEvent(curve, p, anchor, clicks, dragged);
+    };
+    synth::ui::test::sendClicks(curve, from, 1);
+    curve.mouseDown(event(from, from, 2, false));
+    const int band = curve.getSelectedBand();
+    ASSERT_GE(band, 0);
+    ASSERT_TRUE(eq->isBandEnabled(band));
+    curve.getBandGlideForTest().stepForTest(40.0);
+    const float before = curve.getDrawnBandAlpha(band);
+    EXPECT_GT(before, 0.02f);
+    EXPECT_LT(before, 0.98f);
+    curve.mouseDrag(event(to, from, 1, true));
+    EXPECT_FLOAT_EQ(curve.getDrawnBandAlpha(band), before);
+    curve.mouseUp(event(to, from, 1, true));
+    EXPECT_EQ(starts, 1);
+    EXPECT_EQ(ends, 1);
+    EXPECT_NEAR(curve.bandPosition(eq->getBandSnapshots()[(size_t)band]).x, to.x, 2.0f);
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
 }

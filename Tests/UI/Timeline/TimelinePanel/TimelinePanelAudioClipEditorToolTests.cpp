@@ -132,7 +132,8 @@ TEST(AudioClipEditorTools, TheMenuOffersTheEditsForThePiece) {
     for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
         if (!it.getItem().isSeparator)
             rows.add(it.getItem().text);
-    EXPECT_EQ(rows.joinIntoString(","), "Split at pointer,Split at playhead,Glue with next,Mute,Delete");
+    EXPECT_EQ(rows.joinIntoString(","),
+              "Split at pointer,Split at playhead,Glue with next,Mute,Delete,Fade in shape,Fade out shape");
 }
 
 TEST(AudioClipEditorTools, ACutAndItsUndoCrossFadeAndAZoomDoesNot) {

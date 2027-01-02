@@ -7,6 +7,7 @@
 
 #include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
+#include "../../MultiSelectGestureRule.h"
 #include "../../Timeline/AutomationLanes/AutomationLanesTestFixture.h"
 #include "../PressFocusSweep.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
@@ -336,3 +337,38 @@ TEST_F(PressFocusPoints, TheMorphMapDot) {
                         : holds(rig.map.getDotStop(2)) ? 1
                                                        : -1; }});
 }
+
+// The curve editor's run of the multi-select rule.
+namespace multi_select_gesture_tests {
+namespace {
+
+struct CurveAdapter {
+    static constexpr bool kPlainDragIsTaken = false;
+    synth::ui::CurveEditorComponent curve;
+
+    CurveAdapter() {
+        curve.setBounds(0, 0, 400, 160);
+        synth::ui::CurveModel model(synth::ui::CurveMode::Free);
+        model.setNodes({synth::ui::CurveNode{0.0, 0.5f, false, false}, synth::ui::CurveNode{0.25, 0.5f, true, true},
+                        synth::ui::CurveNode{0.5, 0.5f, true, true}, synth::ui::CurveNode{0.75, 0.5f, true, true},
+                        synth::ui::CurveNode{1.0, 0.5f, false, false}});
+        curve.setModel(std::move(model));
+    }
+    juce::Point<float> dot(int i) {
+        return synth::ui::CurveEditorGeometry(curve.getModel(), curve.plotBounds()).nodePosition(i + 1);
+    }
+    juce::Component& surface() { return curve; }
+    juce::Point<float> boxFrom(int i) { return {dot(i).x - 10.0f, 2.0f}; }
+    juce::Point<float> boxTo(int j) { return {dot(j).x + 10.0f, (float)curve.getHeight() - 2.0f}; }
+    void click(int i, int mods) { clickAt(curve, dot(i), mods); }
+    bool selected(int i) {
+        const auto& s = curve.getSelectedIndices();
+        return std::find(s.begin(), s.end(), i + 1) != s.end();
+    }
+};
+
+} // namespace
+
+INSTANTIATE_TYPED_TEST_SUITE_P(Curve, MultiSelectGesture, ::testing::Types<CurveAdapter>);
+
+} // namespace multi_select_gesture_tests

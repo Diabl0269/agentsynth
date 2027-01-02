@@ -14,7 +14,10 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/EQCompare/EQCardTicks.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 
 namespace {
 
@@ -47,12 +50,37 @@ ModuleComponent* findCard(GraphEditor& editor, juce::AudioProcessorGraph::NodeID
 
 CanvasCardKeyboard::CanvasCardKeyboard(GraphEditor& editor, AppUndoManager* undoManager)
     : editor_(editor)
-    , undo_(undoManager) {}
+    , undo_(undoManager)
+    , eqCardTicks_(std::make_unique<synth::ui::EQCardTicks>())
+    , allEqs_(std::make_unique<synth::ui::AllEqsHost>(editor, *this, undoManager)) {}
 
 CanvasCardKeyboard::~CanvasCardKeyboard() = default;
 
 void CanvasCardKeyboard::setEqCompareSource(std::unique_ptr<synth::ui::EqCompareSource> source) {
     eqCompare_ = std::move(source);
+    for (auto* card : editor_.getModuleComponents()) // an EQ card that was built first gets its Compare button now
+        if (card != nullptr)
+            card->resized();
+}
+
+void CanvasCardKeyboard::setEqClashScan(std::unique_ptr<synth::ui::EqClashScan> scan) {
+    allEqs_->close(); // it listens to the old one
+    eqClashScan_ = std::move(scan);
+}
+
+void CanvasCardKeyboard::graphSettled() {
+    std::vector<juce::String> alive;
+    for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
+        alive.push_back(node->properties["uuid"].toString());
+    eqCardTicks_->retainOnly(alive);
+    allEqs_->graphSettled();
+}
+
+void CanvasCardKeyboard::closeForAnotherProject() {
+    if (eqClashScan_ != nullptr)
+        eqClashScan_->closeForAnotherProject();
+    allEqs_->close();
+    eqCardTicks_->clear();
 }
 
 // Strict once a manager is installed (a cleared binding means no key), the default key without
@@ -297,6 +325,26 @@ juce::String CanvasCardKeyboard::selectedMacroId() const {
 bool CanvasCardKeyboard::canReplaceSelectedModule() const {
     auto* card = getSingleSelectedCard();
     return card != nullptr && card->isVisible() && card->canReplace();
+}
+
+bool CanvasCardKeyboard::canRename(const juce::String& rowNode) const {
+    return rowNode.isNotEmpty() || canRenameSelectedModule();
+}
+
+bool CanvasCardKeyboard::renameNode(const juce::String& uuid) {
+    // A voice is named after its group when it has a name, so that is what Rename edits.
+    if (const auto* macro = editor_.getMacros().findByMember(uuid); macro != nullptr && macro->name.isNotEmpty()) {
+        editor_.promptRenameMacro(macro->id);
+        return true;
+    }
+    for (auto* node : editor_.getAudioEngine().getGraph().getNodes())
+        if (node->properties["uuid"].toString() == uuid)
+            for (auto* card : editor_.getModuleComponents())
+                if (card != nullptr && card->getNodeId() == node->nodeID && card->canRename()) {
+                    card->beginTitleRename();
+                    return true;
+                }
+    return false;
 }
 
 bool CanvasCardKeyboard::renameSelectedModule() {

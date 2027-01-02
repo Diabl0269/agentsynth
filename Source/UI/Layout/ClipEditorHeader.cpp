@@ -29,7 +29,7 @@ void paintClipsBackChip(juce::Graphics& g, const synth::theme::Theme& theme, juc
 
 void paintClipEditorName(juce::Graphics& g, const synth::theme::Theme& theme, juce::Rectangle<int> bounds,
                          const juce::String& name) {
-    if (bounds.getWidth() <= 0)
+    if (bounds.getWidth() < kClipNameMinWidth)
         return;
     g.setColour(theme.colors.textPrimary);
     g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain));
@@ -61,6 +61,7 @@ HeaderMoreButton::HeaderMoreButton()
     setTitle("More");
     setTooltip("More controls that do not fit in this header");
     setWantsKeyboardFocus(true);
+    setTriggeredByPopupMenuClicks(true);
     onClick = [this] { buildMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this)); };
 }
 

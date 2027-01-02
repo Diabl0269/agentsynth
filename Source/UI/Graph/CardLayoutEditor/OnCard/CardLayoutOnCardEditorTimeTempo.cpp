@@ -5,6 +5,7 @@
 // docs/layout/module-card-layout.md#editing-a-layout.
 #include "CardLayoutOnCardEditor.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -59,7 +60,7 @@ void CardLayoutOnCardEditor::rememberSync() {
     openingSync_.reset();
     if (hasSyncLooks())
         if (auto* sync = syncParameter())
-            openingSync_ = sync->getValue();
+            openingSync_ = restingValueOf(*sync);
 }
 
 // Looking at the other look to edit it is not a change to the card: whichever way the session ends, Sync is
@@ -67,14 +68,14 @@ void CardLayoutOnCardEditor::rememberSync() {
 void CardLayoutOnCardEditor::restoreSync() {
     if (!openingSync_.has_value())
         return;
-    if (auto* sync = syncParameter(); sync != nullptr && sync->getValue() != *openingSync_)
+    if (auto* sync = syncParameter(); sync != nullptr && restingValueOf(*sync) != *openingSync_)
         sync->setValueNotifyingHost(*openingSync_);
 }
 
 // The keyboard's way to the card's own Sync switch, which the overlay covers.
 void CardLayoutOnCardEditor::flipSync() {
     if (auto* sync = syncParameter())
-        sync->setValueNotifyingHost(sync->getValue() > 0.5f ? 0.0f : 1.0f);
+        sync->setValueNotifyingHost(restingValueOf(*sync) > 0.5f ? 0.0f : 1.0f);
 }
 
 } // namespace synth::ui

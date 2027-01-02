@@ -16,7 +16,7 @@ using namespace synth::test;
 namespace {
 
 constexpr int kBlock = 512;
-constexpr int kChannels = 36;
+constexpr int kChannels = 39;
 constexpr int kMorphXCh = 28;
 constexpr int kMorphYCh = 29;
 
@@ -158,7 +158,7 @@ TEST(FilterCustom, MorphJacksAreModulationTargetsOnAppendedChannels) {
         EXPECT_EQ(m.getInputPortLabel(m.mapInputChannel(kMorphXCh).visibleJackIndex), "Morph X");
         EXPECT_EQ(m.getInputPortLabel(m.mapInputChannel(kMorphYCh).visibleJackIndex), "Morph Y");
     }
-    EXPECT_EQ(m.getTotalNumInputChannels(), kChannels);
+    EXPECT_EQ(m.getTotalNumInputChannels(), kChannels + 3) << "and Snap X/Y/Z";
 }
 
 TEST(FilterCustom, ExtraStateRoundTripsFiveShapesWithVectorPositions) {

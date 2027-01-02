@@ -1,5 +1,6 @@
 // Concern: the undoable edits and the label/value reads behind an automation lane row.
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "AudioEngine/ModulationName.h"
 
 #include "AppUndoManager.h"
 #include "Timeline/AutomationKernel.h"
@@ -138,14 +139,31 @@ std::vector<synth::TrackId> laneMoveTargets(const synth::TimelineDoc& doc, synth
 
 // The same fallbacks the lane picker always used: a node the graph can't name shows its uuid's
 // first 8 characters, a parameter it can't name (a hosted plugin's opaque id) shows the raw id. A lane whose module
-// was deleted is kept (docs/timeline/tracks.md), so it says so instead.
+// was deleted is kept (docs/timeline/tracks.md), so it says so instead. An amount lane is named as its modulation.
 LaneLabels laneLabelsFor(const synth::AutomationLane& lane, TrackHeaderHost* host) {
     LaneLabels labels;
+    if (host != nullptr && lane.paramId == "amount") {
+        const auto parts = host->getAmountLaneName(lane.nodeUuid);
+        if (parts.size() == 4) {
+            const bool sourceGone = parts[0].isEmpty();
+            const synth::ModulationName name{sourceGone ? juce::String("Missing module") : parts[0], parts[1], parts[2],
+                                             parts[3]};
+            labels.parameter = name.sourceModule;
+            labels.module = (name.output.isEmpty() ? synth::modArrow().trimStart() : name.output + synth::modArrow()) +
+                            name.target();
+            labels.full = name.arrow();
+            labels.spoken = name.spoken();
+            labels.modulation = true;
+            labels.targetGone = sourceGone || name.targetModule.isEmpty(); // a module it joined was deleted
+            return labels;
+        }
+    }
     if (host != nullptr) {
         labels.parameter = host->getParameterDisplayName(lane.nodeUuid, lane.paramId);
         labels.module = host->getNodeDisplayName(lane.nodeUuid);
     }
-    if (labels.parameter.isEmpty()) {
+    const bool noParameter = labels.parameter.isEmpty();
+    if (noParameter) {
         labels.parameter = lane.paramId;
         if (lane.orphaned && labels.parameter.isNotEmpty()) {
             const auto first =
@@ -153,8 +171,15 @@ LaneLabels laneLabelsFor(const synth::AutomationLane& lane, TrackHeaderHost* hos
             labels.parameter = juce::String::charToString(first) + labels.parameter.substring(1);
         }
     }
-    if (labels.module.isEmpty())
+    if (labels.module.isEmpty()) {
+        labels.targetGone = lane.orphaned;
         labels.module = lane.orphaned ? juce::String("Missing module") : lane.nodeUuid.substring(0, 8);
+    } else if (noParameter && host != nullptr && host->isLaneControlGone(lane.nodeUuid, lane.paramId)) {
+        labels.targetGone = true;
+        labels.module << ", no such control";
+    }
+    labels.full = synth::modJoin(labels.module, labels.parameter);
+    labels.spoken = labels.module + " " + labels.parameter;
     return labels;
 }
 

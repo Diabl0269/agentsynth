@@ -24,7 +24,12 @@ enum Weight { kFallback = 0, kValue = 1, kMove = 2, kCable = 3, kItem = 4, kTrac
 /** `live` (may be null) is the graph after the edit, for module and parameter names. */
 StepLabel forGraph(const juce::var& before, const juce::var& after, juce::AudioProcessorGraph* live);
 StepLabel forTimeline(const juce::var& before, const juce::var& after);
-StepLabel forMacros(const juce::var& before, const juce::var& after);
+/** `graph` (the graph document after the edit) and `live` only supply module names. */
+StepLabel forMacros(const juce::var& before, const juce::var& after, const juce::var& graph = {},
+                    juce::AudioProcessorGraph* live = nullptr);
+/** The one name of a step that changed the graph and the macros: what the user did, not the helper nodes it touched. */
+StepLabel forGraphAndMacros(const juce::var& graphBefore, const juce::var& graphAfter, const juce::var& macrosBefore,
+                            const juce::var& macrosAfter, juce::AudioProcessorGraph* live);
 StepLabel forTransport(const synth::TransportDoc& before, const synth::TransportDoc& after);
 StepLabel forParameter(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID node,
                        const juce::String& paramId);

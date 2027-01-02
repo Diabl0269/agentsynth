@@ -420,8 +420,9 @@ TEST(PopupMotionDismiss, StartsAFadeAndClosesOnlyWhenItEnds) {
 
     PopupMotion::dismiss(window, [&] { closes += 100; }); // a second dismiss is ignored
     ASSERT_TRUE(pumpUntil([&] { return closes > 0; }));
+    // The fade state is cleared one message turn after the close ran, and a pump slice can end between the two.
+    EXPECT_TRUE(pumpUntil([&] { return !PopupMotion::isDismissing(window); }));
     EXPECT_EQ(closes, 1);
-    EXPECT_FALSE(PopupMotion::isDismissing(window));
 }
 
 TEST(PopupMotionDismiss, ReduceMotionStillFadesBriefly) {
@@ -527,11 +528,24 @@ TEST(PopupMotionLeaving, ASlowedFadeOutlivesTheWatchdogWhileItsFramesCome) {
     window->setVisible(false);
     const auto ghosts = PopupMotion::getLeavingGhostsForTest();
     ASSERT_EQ(ghosts.size(), 1u);
-    const float startAlpha = ghosts.front()->getAlpha();
-    letItSettle();
-    if (PopupMotion::getNumLeavingGhosts() == 1 && juce::approximatelyEqual(ghosts.front()->getAlpha(), startAlpha))
-        GTEST_SKIP() << "no display frames in this environment";
-    letItSettle(); // 600 ms in: past the 360 ms the watchdog allows a fade whose frames stopped
+    // 600 ms: past the 360 ms the watchdog allows a fade whose frames stopped. Every frame moves the alpha, so the
+    // longest time it stood still is the longest gap between frames. JUCE's timer thread may wait 100 ms at a time and
+    // takes that wait off a timer added meanwhile, so the watchdog may end a fade without frames after only 260 ms.
+    float alpha = ghosts.front()->getAlpha();
+    const auto start = juce::Time::getMillisecondCounter();
+    auto lastFrame = start;
+    juce::uint32 longestGap = 0;
+    while (PopupMotion::getNumLeavingGhosts() == 1 && juce::Time::getMillisecondCounter() - start < 600) {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+        const auto now = juce::Time::getMillisecondCounter();
+        longestGap = juce::jmax(longestGap, now - lastFrame);
+        if (PopupMotion::getNumLeavingGhosts() == 1 && !juce::exactlyEqual(ghosts.front()->getAlpha(), alpha)) {
+            alpha = ghosts.front()->getAlpha();
+            lastFrame = now;
+        }
+    }
+    if (longestGap >= 200)
+        GTEST_SKIP() << "no display frame for " << longestGap << " ms, so ending the fade is right here";
     EXPECT_EQ(PopupMotion::getNumLeavingGhosts(), 1);
     EXPECT_TRUE(pumpUntil([] { return PopupMotion::getNumLeavingGhosts() == 0; }));
 }

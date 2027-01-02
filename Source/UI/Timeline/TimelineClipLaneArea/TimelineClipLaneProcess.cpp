@@ -6,6 +6,7 @@
 #include "AppUndoManager.h"
 #include "ClipFadeGainHandles.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/AudioClipProcess.h"
 #include "Timeline/ClipPitch.h"
 #include "Timeline/ZeroCrossing.h"
 #include "TimelineClipLaneArea.h"
@@ -19,6 +20,7 @@ namespace synth::ui {
 namespace {
 using clipprocess::kNormalizeActionId;
 using clipprocess::kNormalizeFallback;
+using clipprocess::kNormalizeToActionId;
 using clipprocess::kPitchDownActionId;
 using clipprocess::kPitchDownFallback;
 using clipprocess::kPitchUpActionId;
@@ -60,6 +62,32 @@ bool ClipProcess::run(bool reverse, const std::vector<synth::ClipId>& ids) {
     callback(targets);
     return true;
 }
+
+void ClipProcess::openNormalizeTo(juce::Rectangle<int> screenArea, juce::Component& surface,
+                                  std::function<void()> apply) {
+    if (!showNormalizePanel)
+        return;
+    const double level = normalizeLevel ? normalizeLevel() : synth::kNormalizeTargetDb;
+    showNormalizePanel(level, screenArea, surface, [this, apply = std::move(apply)](double picked) {
+        if (setNormalizeLevel)
+            setNormalizeLevel(picked);
+        apply();
+    });
+}
+
+// Points the panel at the first of the clips that shows, else at the lanes.
+bool ClipProcess::openNormalizeToFor(const std::vector<synth::ClipId>& ids) {
+    const auto targets = processable(ids);
+    if (!onNormalize || !showNormalizePanel || targets.empty())
+        return false;
+    auto area = lane_.getClipRect(targets.front()).getIntersection(lane_.getLocalBounds());
+    if (area.isEmpty())
+        area = lane_.getLocalBounds();
+    openNormalizeTo(lane_.localAreaToGlobal(area), lane_, [this, targets] { run(false, targets); });
+    return true;
+}
+
+bool ClipProcess::openNormalizeToSelected() { return openNormalizeToFor(lane_.selection_.getSelected()); }
 
 bool ClipProcess::reverseSelected() { return run(true, lane_.selection_.getSelected()); }
 bool ClipProcess::normalizeSelected() { return run(false, lane_.selection_.getSelected()); }
@@ -149,8 +177,16 @@ void ClipProcess::addMenuItems(juce::PopupMenu& menu, synth::ClipId clicked) {
     };
     if (onReverse)
         add("Reverse", kReverseActionId, kReverseFallback, true);
-    if (onNormalize)
+    if (onNormalize) {
         add("Normalize", kNormalizeActionId, kNormalizeFallback, false);
+        juce::PopupMenu::Item to("Normalize to...");
+        to.setEnabled(canRun);
+        if (lane_.shortcuts_ != nullptr && lane_.shortcuts_->getBinding(kNormalizeToActionId).isValid())
+            to.shortcutKeyDescription =
+                lane_.shortcuts_->getBinding(kNormalizeToActionId).getTextDescriptionWithIcons();
+        to.action = [this, ids] { openNormalizeToFor(ids); };
+        menu.addItem(to);
+    }
     addPitchMenuItems(menu, ids);
 }
 
@@ -160,6 +196,8 @@ bool ClipProcess::handleKey(const juce::KeyPress& key) {
         return reverseSelected();
     if (lane_.matchesClipAction(key, kNormalizeActionId, kNormalizeFallback))
         return normalizeSelected();
+    if (lane_.matchesClipAction(key, kNormalizeToActionId, {}))
+        return openNormalizeToSelected();
     if (lane_.matchesClipAction(key, kPitchUpActionId, kPitchUpFallback))
         return nudgePitchSelected(kPitchKeyStepSemitones);
     if (lane_.matchesClipAction(key, kPitchDownActionId, kPitchDownFallback))
@@ -196,7 +234,10 @@ std::optional<double> ClipProcess::zeroCrossingNear(const juce::String& assetRef
 
 void ClipProcess::sync() {
     if (lane_.doc_ != nullptr)
-        morph_.sync(*lane_.doc_);
+        morph_.sync(*lane_.doc_, [this](const synth::Clip& clip) {
+            return std::abs(lane_.handles_->valuesFor(clip).gainDb - clip.gainDb) >
+                   1.0e-4; // an undo's glide, or a drag in hand
+        });
 }
 
 // While a Reverse, Normalize or relink (or its undo) fades, the old shape is drawn over the new one at the fade's
@@ -204,12 +245,36 @@ void ClipProcess::sync() {
 // The part of the asset an audio clip shows as drawn: the live edge drag's preview, and, while a trimmed left edge
 // glides to it (a snapped drag step, an undo or redo), the window that keeps the waveform still under the edge.
 synth::Clip ClipProcess::drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect,
-                                     juce::Rectangle<int> restingRect) const {
+                                     juce::Rectangle<int> restingRect, double& playRate) const {
     synth::Clip look = clip;
+    playRate = 1.0;
+    // Under a tempo change the picture depends on where the clip sits, so a move is drawn from where it will land.
+    if (lane_.dragMode_ == TimelineClipLaneArea::DragMode::Move && lane_.songTempo().varies()) {
+        const auto geometry = lane_.effectiveGeometryFor(clip);
+        look.startBeat = geometry.start;
+        look.lengthBeats = geometry.length;
+    }
     if (const auto preview = lane_.resizePreviewFor(clip)) {
         look.startBeat = preview->startBeat;
         look.lengthBeats = preview->lengthBeats;
         look.sourceStartSeconds = preview->sourceStartSeconds;
+    }
+    // A stretch keeps the part of the file and plays it over the new span: what the drop will sound like.
+    const bool resizing = lane_.dragMode_ == TimelineClipLaneArea::DragMode::ResizeLeft ||
+                          lane_.dragMode_ == TimelineClipLaneArea::DragMode::ResizeRight;
+    if (resizing && lane_.activeClip_ == clip.id && lane_.dragSizingMode() == synth::ClipSizingMode::Stretch &&
+        clip.lengthBeats > 0.0) {
+        if (clip.sourceBpm > 0.0) {
+            look.sourceBpm *= look.lengthBeats / clip.lengthBeats;
+        } else {
+            const auto song = lane_.songTempo();
+            const double before =
+                synth::clipSecondsBetween(clip, clip.startBeat, clip.startBeat + clip.lengthBeats, song);
+            const double after =
+                synth::clipSecondsBetween(clip, look.startBeat, look.startBeat + look.lengthBeats, song);
+            if (before > 0.0 && after > 0.0)
+                playRate = before / after;
+        }
     }
     const bool trimDrag = lane_.dragMode_ == TimelineClipLaneArea::DragMode::ResizeLeft &&
                           lane_.activeClip_ == clip.id && lane_.dragSizingMode() == synth::ClipSizingMode::Trim;
@@ -248,35 +313,6 @@ void ClipProcess::paintPitchTag(juce::Graphics& g, const synth::Clip& clip, juce
     const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
     paintTag(from->pitchSemitones, old);
     paintTag(clip.pitchSemitones, 1.0f - old);
-}
-
-void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                juce::Rectangle<int> restingRect, juce::Colour onLane) {
-    const auto drawn = drawnWindow(clip, rect, restingRect);
-    const auto paintLook = [&](const synth::Clip& look) {
-        juce::Graphics::ScopedSaveState state(g); // the waveform is as tall as the clip's gain makes it
-        lane_.handles_->applyWaveformGain(g, look, rect);
-        lane_.paintWaveform(g, look, rect, onLane);
-    };
-    morph_.notePainted(drawn, lane_.handles_->valuesFor(clip).gainDb);
-    const auto* from = morph_.from(clip.id);
-    // A pitch-only change leaves the picture as it is: only the tag fades (paintPitchTag).
-    if (from == nullptr || (from->assetRef == drawn.assetRef && from->sourceStartSeconds == drawn.sourceStartSeconds &&
-                            from->gainDb == drawn.gainDb)) {
-        paintLook(drawn);
-        return;
-    }
-    const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
-    synth::Clip before = drawn;
-    before.assetRef = from->assetRef;
-    before.sourceStartSeconds = from->sourceStartSeconds;
-    before.gainDb = from->gainDb;
-    g.beginTransparencyLayer(1.0f - old);
-    paintLook(drawn);
-    g.endTransparencyLayer();
-    g.beginTransparencyLayer(old);
-    paintLook(before);
-    g.endTransparencyLayer();
 }
 
 float ClipProcess::oldAmountForTest(synth::ClipId id) const {

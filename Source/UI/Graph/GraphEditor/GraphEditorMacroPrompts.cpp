@@ -24,6 +24,7 @@
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/MacroFaceEditor.h"
 #include "UI/Graph/MacroGroupController/MacroNesting.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Macros/MacroPortConfigDialog/MacroPortConfigDialog.h"
@@ -219,8 +220,7 @@ std::unique_ptr<synth::ui::ColourPickerPopup> GraphEditor::buildMacroColourPicke
                 m->colour = c;
             if (mirror)
                 mirror(c);
-            self->syncMacroCards();
-            self->repaint();
+            self->getMacroController().refreshCardColours();
         },
         [safeThis, macroId, originalColour, mirror](juce::Colour finalColour) {
             auto* self = safeThis.getComponent();
@@ -235,8 +235,7 @@ std::unique_ptr<synth::ui::ColourPickerPopup> GraphEditor::buildMacroColourPicke
                 m->colour = originalColour;
                 if (mirror)
                     mirror(originalColour);
-                self->syncMacroCards();
-                self->repaint();
+                self->getMacroController().refreshCardColours();
                 return;
             }
             // ONE undo step whose undo restores the ORIGINAL colour: silently put the original
@@ -524,7 +523,7 @@ GraphEditor::buildMacroMenu(const juce::String& macroId, std::function<void()> r
                   });
     }
     m.addSeparator();
-    m.addItem("Delete Macro & Modules", [safeThis, macroId] {
+    synth::ui::addDestructiveItem(m, "Delete Macro & Modules", [safeThis, macroId] {
         if (safeThis != nullptr)
             safeThis->getMacroController().requestDeleteMacro(macroId);
     });

@@ -12,7 +12,7 @@ public:
     static constexpr int kPanCvChannel = 5;
 
     DistortionModule()
-        : ModuleBase("Distortion", 6, 2) // 2 Audio + 4 CV (Drive, Mix, Level, Pan)
+        : ModuleBase("Distortion", 6, 2, synth::WithSnapshots{}) // 2 Audio + 4 CV (Drive, Mix, Level, Pan)
     {
         addParameter(driveParam =
                          new juce::AudioParameterFloat("drive", "Drive", juce::NormalisableRange<float>(1.0f, 20.0f),
@@ -28,6 +28,7 @@ public:
         addMuteParameter();
         addPanParameter(kPanCvChannel); // shared output stage: this module keeps its own Mix
         oversamplingParam->addListener(this);
+        addSnapshotParameters();
         enableVisualBuffer(true);
     }
 
@@ -37,6 +38,7 @@ public:
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         // Pre-allocate 2x and 4x oversamplers for real-time safe switching
         oversamplers[0] = std::make_unique<juce::dsp::Oversampling<float>>(
             2, 1, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true); // 2x
@@ -93,16 +95,14 @@ public:
 
         if (isMuted()) {
             quietSamples = onsetGapSamples;
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
         }
 
-        if (isBypassed()) {
+        if (isBypassed()) { // dry audio passes through untouched
             quietSamples = onsetGapSamples;
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
             if (auto* vb = getVisualBuffer())
                 vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                              isDualIO() ? rightAudioLegChannel() : 0, buffer.getNumSamples());
@@ -111,8 +111,6 @@ public:
 
         // Safety: ensure we have at least stereo and buffers are prepared
         if (numSamples == 0 || numChannels < 2 || dryBuffer.getNumSamples() < numSamples) {
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
             return;
         }
 
@@ -273,20 +271,20 @@ public:
             vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                          isDualIO() ? rightAudioLegChannel() : 0, numSamples);
         }
-
-        // Clear CV channels to prevent leaking to downstream modules
-        for (int ch = 2; ch < numChannels; ++ch)
-            buffer.clear(ch, 0, numSamples);
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, stereoVisibleInputCount(4)))
+            return *snap;
         const juce::String cv[] = {"Drive", "Mix", "Level", "Pan"};
         return stereoInputLabel(i, 4, cv);
     }
     juce::String getOutputPortLabel(int i) const override { return stereoOutputLabel(i); }
-    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(4); }
+    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(4) + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
-    LogicalPort mapInputChannel(int raw) const override { return mapStereoPairInput(raw, 4); }
+    LogicalPort mapInputChannel(int raw) const override {
+        return snapInputPort(raw, stereoVisibleInputCount(4)).value_or(mapStereoPairInput(raw, 4));
+    }
     // This module reads its audio input through mapStereoPairInput/mapStereoKeyInput
     // above -- a genuine stereo pair, eligible for render-time L->R normalling.
     bool hasStereoAudioInputPair() const override { return true; }
@@ -295,10 +293,10 @@ public:
     float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
 
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Drive", 2, "drive"},
-                {"Mix", 3, "mix"},
-                {"Level", kLevelCvChannel, "outputLevel", true},
-                {"Pan", kPanCvChannel, "pan", true}};
+        return withSnapTargets({{"Drive", 2, "drive"},
+                                {"Mix", 3, "mix"},
+                                {"Level", kLevelCvChannel, "outputLevel", true},
+                                {"Pan", kPanCvChannel, "pan", true}});
     }
 
     // Pure audio FX — processBlock never touches the MIDI buffer.

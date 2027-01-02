@@ -19,6 +19,10 @@
 #include <set>
 #include <vector>
 
+namespace synth {
+struct DrumClipControls;
+}
+
 /**
  * Synthesized electronic drum kit on one MIDI track, played through 32 pad slots.
  *
@@ -65,6 +69,13 @@ public:
     /** Raw channels from here on are reserved for the pad cables. */
     static constexpr int kPadModSlotBase = (int)kModTargets.size();
     static constexpr int kMaxPadModSlots = 32;
+    /** Density and Variation of the clips that play the kit, appended after every older parameter. */
+    static constexpr const char* kClipDensityId = "clipDensity";
+    static constexpr const char* kClipVariationId = "clipVariation";
+    /** Their cables, after the pad slots: a longer kModTargets would move every saved pad cable. */
+    static constexpr std::array<synth::ModTargetSpec, 2> kClipModTargets{
+        {{kClipDensityId, synth::ModRead::Live}, {kClipVariationId, synth::ModRead::Live}}};
+    static constexpr int kClipModBase = kPadModSlotBase + kMaxPadModSlots;
 
     /** The note-to-drum map, exposed for tests and docs. */
     enum class Drum { Kick, Snare, Rim, Clap, ClosedHat, OpenHat, Tom, Crash, Ride, Cowbell, None };
@@ -84,7 +95,7 @@ public:
     juce::String getOutputPortLabel(int i) const override {
         return isDualIO() ? (i == 1 ? "Audio R" : "Audio L") : "Audio";
     }
-    int getVisibleInputPortCount() const override { return 0; }
+    int getVisibleInputPortCount() const override { return snapJackCount(); }
     juce::String getInputPortLabel(int i) const override;
     LogicalPort mapInputChannel(int raw) const override;
     std::vector<ModulationTarget> getModulationTargets() const override;
@@ -117,6 +128,9 @@ public:
     /** Any thread. The recorded and audio-file voices sounding at the end of the last block. */
     int displayVoiceCount() const noexcept override { return recordedVoices_.load(std::memory_order_relaxed); }
 
+    /** The two clip knobs with their cables, for the tracks that play this kit (synth::linkDrumKitsToTracks). */
+    juce::ReferenceCountedObjectPtr<synth::DrumClipControls> clipControls() const;
+
     juce::var getExtraState() const override;
     void setExtraState(const juce::var& state) override;
 
@@ -124,6 +138,8 @@ public:
     enum class PadParam { Level, Tune, Decay, Start };
     /** True for "pad<N>Level/Tune/Decay/Start". */
     static bool isPadParamId(const juce::String& id);
+    /** The parameters the model never sees or sets: the pads (its group ids write them) and the two clip knobs. */
+    static bool isHiddenFromModel(const juce::String& id);
     const synth::drums::PadTable& padTable() const noexcept { return pads_; }
     const synth::drums::Pad& pad(int index) const { return pads_.pads[(size_t)juce::jlimit(0, 31, index)]; }
     int padCount() const noexcept { return pads_.count; }
@@ -293,14 +309,19 @@ private:
     void modSlotsFromVar(const juce::var& slots);
     juce::String modSlotParamId(int slot) const;
     int firstFreeModSlot() const;
+    void publishClipControls(const juce::AudioBuffer<float>& cables) noexcept;
 
     juce::AudioParameterFloat* levelParam = nullptr;
     juce::AudioParameterBool* followParam_ = nullptr;
+    juce::AudioParameterFloat* clipDensityParam_ = nullptr;
+    juce::AudioParameterFloat* clipVariationParam_ = nullptr;
+    const juce::ReferenceCountedObjectPtr<synth::DrumClipControls> clipControls_;
     synth::MusicalScale songKey_; // audio thread: this block's key, when hasSongKey_
     bool hasSongKey_ = false;     // audio thread: the kit follows and the song has a key
     std::array<juce::AudioParameterBool*, kNumGroups> recorded_{};
     std::array<bool, kNumGroups> lastRecorded_{}; // message thread
-    synth::ModTargetList mods_{kModTargets};
+    synth::ModTargetList mods_{kModTargets, 0, synth::kSnapJacks};
+    synth::ModTargetList clipMods_{kClipModTargets, kClipModBase, synth::kSnapJacks};
     std::array<GroupLink, 22> links_;
     int numLinks_ = 0;
     std::array<PadParams, synth::drums::kMaxPads> padParams_{};

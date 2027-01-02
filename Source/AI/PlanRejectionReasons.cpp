@@ -1,5 +1,7 @@
 #include "PlanRejectionReasons.h"
 
+#include "UI/Macros/MacroCardComponent/MacroFaceGeometry.h"
+
 namespace synth::planrejection {
 
 // Concern: the engine's refusals as a person reads them. The engine writes its messages for the model that has to fix
@@ -33,6 +35,7 @@ constexpr const char* instrument = "it used an instrument or effect in a way tha
 constexpr const char* customModule = "the custom module it asked for can't be built";
 constexpr const char* plugIn = "the controls of a plug-in cannot be put on the front of a card";
 constexpr const char* quickControls = "the knobs it chose don't fit that sound as it is now";
+constexpr const char* header = "that card header can't be set on that module as it is now";
 constexpr const char* yours = "it tried to change something only you can change";
 constexpr const char* nothing = "there was nothing in it to apply";
 constexpr const char* unreadable = "the answer was not in a form the app can use";
@@ -63,6 +66,10 @@ constexpr Rule kRules[] = {
     {"controls of a plug-in", says::plugIn},
     {"\"quickControls\"", says::quickControls},
     {"could not be put on the card", says::quickControls},
+    // A custom module's card header: the header panel's own reasons (no colon in these sentences)
+    {macro_face::kNoKnobReason, "My knobs - add a knob of your own first"},
+    {macro_face::kNoWaveReason, "Live wave - needs an audio output"},
+    {"\"macroHeader\"", says::header},
     // The custom module
     {"\"module\"", says::customModule},
     {"custom module", says::customModule},

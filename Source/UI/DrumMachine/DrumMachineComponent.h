@@ -10,7 +10,6 @@
 #include "Timeline/GrooveMath.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
-#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
@@ -35,8 +34,13 @@
 class AppUndoManager;
 class ShortcutManager;
 namespace synth::ui {
+class CardStepper; // UI/Graph/CardWidgets/CardStepper.h
 class DrumIdeasPanel;
+class DrumMachineDraft;
+struct DrumClipExtras; // DrumClipExtras.h
+struct DrumDraftLook;
 struct DrumIdeasContext;
+struct DrumPatternHost; // DrumPatternHost.h
 } // namespace synth::ui
 namespace synth::ui::test_hooks {
 /** A test sets this to receive the Ideas panel instead of showing it in a popover. */
@@ -121,7 +125,7 @@ public:
     ~DrumMachineComponent() override;
 
     // ---- Wiring (all non-owning; null degrades to read-only) ----
-    void setTimelineDoc(synth::TimelineDoc* doc) noexcept { doc_ = doc; }
+    void setTimelineDoc(synth::TimelineDoc* doc);
     void setUndoManager(AppUndoManager* undoManager);
     void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
     void setShortcutManager(const ShortcutManager* manager) noexcept {
@@ -134,8 +138,18 @@ public:
     // ---- Open and close ----
     void openClip(synth::ClipId id);
     void closeGrid();
-    bool isOpen() const noexcept { return clipId_.isValid(); }
-    synth::ClipId getClipId() const noexcept { return clipId_; }
+    /** Opens the empty grid on the playhead's bar of `track`, which the first edit turns into a clip; false when the
+     *  bar has no room. */
+    bool openDraft(synth::TrackId track, double playheadBeat);
+    bool isDraft() const noexcept { return draft_ != nullptr && !clipId_.isValid(); }
+    /** A clip or the empty grid is shown. */
+    bool isOpen() const noexcept { return clipId_.isValid() || isDraft(); }
+    synth::ClipId getClipId() const noexcept { return clipId_; } ///< invalid on the empty grid
+    synth::TrackId getTrackId() const;
+    const synth::Clip* draftClip() const; ///< null unless the empty grid is shown
+    float draftOutlineAmount() const noexcept;
+    /** The first edit of the empty grid made this clip. */
+    std::function<void(synth::ClipId)> onClipCreated;
     /** Called on every document change: follows the clip's notes, rows and settings; closes itself if the clip is gone.
      */
     void refreshFromDoc();
@@ -238,6 +252,9 @@ public:
     static double swingToPercent(double swing) noexcept { return synth::groove::swingToPercent(swing); }
     static double percentToSwing(double percent) noexcept { return synth::groove::percentToSwing(percent); }
 
+    /** Variation and Move in the header, the picked drum's Density and Chance (DrumMachineClipExtras.cpp). */
+    DrumClipExtras& getClipExtras() noexcept { return *extras_; }
+
     // ---- Lanes under the grid: Loudness, Chance, Repeat, Nudge, Condition (DrumMachineLanes.cpp) ----
     /** The row the lanes under the grid edit, by pitch; Kick until a row name is chosen. */
     int getSelectedPitch() const noexcept { return selectedPitch_; }
@@ -288,7 +305,7 @@ public:
     void showRowMenu(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     bool showContextMenuForKeyboardFocus() override;
     bool openColourForKeyboardFocus() override;
-    /** The colour row `pitch` is drawn in now, and the glide an undo or redo runs it through. */
+    /** The colour row `pitch` is drawn in now, and the glide an undo or a colour pick runs it through. */
     juce::Colour drawnRowColour(int pitch) const;
     RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     juce::String getTooltip() override;
@@ -393,6 +410,37 @@ public:
     WheelScrollRouter& getWheelForTest() noexcept { return wheel_; }
     juce::Rectangle<int> getBackButtonBounds() const { return backButton_.getBounds(); }
 
+    // ---- A pattern on a card instead of a clip on the timeline (DrumMachinePatternHost.cpp) ----
+    /** Shows `host`'s pattern in pages, with no ruler, zoom, Back, view switch or Play clip. Call once, before the
+     *  first openClip; `host` outlives this. */
+    void setPatternHost(DrumPatternHost* host);
+    /** The height that shows every row and open lane, now or once running motion has landed. */
+    int patternHeight(bool landed) const noexcept;
+    /** Runs `load`, which replaces the shown clip's content from outside, and follows it without an outline; `fade`
+     *  cross-fades the grid. Any gesture in flight is dropped. */
+    void swapPattern(const std::function<void()>& load, bool fade);
+    /** The beat in the pattern that plays, or none while it does not. */
+    void setPatternPlayhead(std::optional<double> beat);
+    int getStepsPerPage() const;
+    int getPageCount() const;
+    int getPage() const noexcept { return page_; }
+    void showPage(int page);
+    /** Each is one undo step. Shifting moves every hit `direction` steps and wraps at the ends; false when empty. */
+    bool shiftPattern(int direction);
+    void randomizePattern(int seed);
+    void setPatternSteps(int steps);
+    /** Where the host puts its own controls: beside Hear notes in the tools row, and under the lane chips. */
+    juce::Rectangle<int> patternToolsArea() const noexcept { return toolsArea_; }
+    juce::Rectangle<int> patternToolsRightArea() const noexcept { return toolsRightArea_; }
+    int patternToolsWidthOfOwn() const;
+    juce::Rectangle<int> patternFieldsArea() const noexcept;
+    /** The height of the two tool rows and the page row over the grid. */
+    static int patternHeaderHeight();
+    /** The step holding `beatInClip`, and the grid's controls in Tab order (its own cells are one more stop). */
+    int stepOfBeat(double beatInClip) const;
+    std::vector<juce::Component*> patternStops() { return tabStops(); }
+    void repaintStep(int pitch, int step) { repaint(rectForKey(drumgrid::cellKey(pitch, step))); }
+
     // ---- juce::Component ----
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -483,7 +531,7 @@ private:
     void showGridChoice();
     void syncLanes(bool animate);
     bool pullKitRows();
-    void noteRowColours(const KitRows& fresh); // called by every pull, so only the sync of an undo or redo eases
+    void noteRowColours(const KitRows& fresh); // called by every pull, so only an undo or a colour pick eases
     void addKitPadItems(juce::PopupMenu& menu, int pitch) const;
     bool applyKitPadChoice(int pitch, int itemId);
     void refreshShowAllButton();
@@ -509,7 +557,16 @@ private:
     bool rowSilenced(int pitch) const;
 
     // DrumMachineEdit.cpp
-    void record(const std::function<void()>& mutation, bool outlineChange = false);
+    // On the empty grid record() makes the clip first (DrumMachineEdit.cpp).
+    void record(const std::function<void(synth::ClipId)>& mutation, bool outlineChange = false);
+    void recordSetting(const std::function<void(synth::TimelineDoc&, synth::ClipId)>& setting);
+    bool followDraft(bool restored);
+    void setupDraftLook();
+    void syncDraftControls();
+    void presentDraft(bool animate);
+    void paintDraftOutline(juce::Graphics& g);
+    void resetForOpen();
+    void showOpened();
     void addHit(int pitch, int step, int velocity);
     void removeHits(int pitch, int step);
     void setCellVelocity(int pitch, int step, int velocity);
@@ -603,6 +660,20 @@ private:
     void flushSwungFlashes(double relativeBeat);
     void flashStepHits(int step);
 
+    // DrumMachineClipExtras.cpp
+    void setupClipExtras();
+    void commitClipAmount(const CardStepper& field);
+    synth::Clip::DrumRow rowSettings(int pitch) const; ///< the defaults when the drum has none of its own
+    void showClipAmounts();
+    void syncClipExtras();
+    void refreshClipExtras();
+    int headerExtrasWidth(int shown, int gap) const;
+    void placeHeaderExtras(juce::Rectangle<int>& row, int shown, int gap);
+    void layoutLaneFields(juce::Rectangle<int> area);
+    void paintClipCaptions(juce::Graphics& g, bool header);
+    void addMoveToMenu(juce::PopupMenu& menu);
+    void refreshPassMarks(bool snap);
+
     // DrumMachineLanes.cpp
     void setupLanes();
     void refreshLane();
@@ -663,7 +734,7 @@ private:
     void setupIdeas();
     drumideas::Grid ideaGrid() const;
     DrumIdeasContext ideasContext() const;
-    void applyIdeaNotes(std::vector<synth::MidiNote> notes, const std::function<void()>& setGrid,
+    void applyIdeaNotes(std::vector<synth::MidiNote> notes, const std::function<void(synth::ClipId)>& setGrid,
                         const juce::String& announcement, int drumStyle = -1);
     void markChanged(const std::vector<drumideas::ChangedCell>& cells);
     void outlinePatternChange(const std::vector<synth::MidiNote>& now);
@@ -698,7 +769,7 @@ private:
     void pruneSelection();
     std::set<drumgrid::CellKey> cellBox(Cell a, Cell b) const;
     Cell clampedCellAt(juce::Point<int> pos) const;
-    void beginBoxSelect(Cell cell, juce::Point<int> pos);
+    void beginBoxSelect(Cell cell, juce::Point<int> pos, bool additive);
     void updateBoxSelect(juce::Point<int> pos);
     void endBoxSelect(const Gesture& box, bool commit);
     void announceSelection();
@@ -747,6 +818,20 @@ private:
     bool showsPlayhead() const noexcept { return playing_ || isClipPreviewing(); }
     void refreshClipLoopShortcut();
 
+    // DrumMachinePatternHost.cpp
+    void layoutPatternToolbar();
+    void paintPatternToolbar(juce::Graphics& g);
+    void paintAddedHits(juce::Graphics& g, const LaneSlot& slot, int row, const std::vector<CellPaint>& cells);
+    float patternHitShare(drumgrid::CellKey key) const;
+    void followPattern(bool sameGrid);
+    void splitWrappedGlides();
+    void capturePatternGrid();
+    juce::Rectangle<int> patternGridArea() const noexcept;
+
+    DrumPatternHost* host_ = nullptr;
+    int page_ = 0;
+    bool followsNotes_ = false; ///< the next rebuild matches hits by note, so moved ones slide
+    juce::Rectangle<int> toolsArea_, toolsRightArea_;
     synth::TimelineDoc* doc_ = nullptr;
     AppUndoManager* undoManager_ = nullptr;
     synth::TransportService* transport_ = nullptr;
@@ -755,6 +840,8 @@ private:
     bool zoomScrollInverted_ = false;
 
     synth::ClipId clipId_;
+    std::unique_ptr<DrumMachineDraft> draft_; // the empty grid, kept while the clip made from it is shown
+    std::unique_ptr<DrumDraftLook> look_;     // made by the constructor
     TimelineViewState view_;
     int rulerBandHeight_ = 0;
     double scrollY_ = 0.0;
@@ -850,8 +937,10 @@ private:
     void fillMoreMenu(juce::PopupMenu& menu);
     std::unique_ptr<ClipLoopPreview> clipLoop_;
     std::unique_ptr<HearNotes> hearNotes_;
-    CardStepper swingField_{"Swing"};
-    CardStepper humaniseField_{"Humanise"};
+    std::unique_ptr<CardStepper> swingOwner_, humaniseOwner_; // held by pointer: keeps the header narrow
+    std::unique_ptr<DrumClipExtras> extras_;
+    CardStepper& swingField_;
+    CardStepper& humaniseField_;
     LaneChipRow chips_;
     std::unique_ptr<EditorTabWalk> tabWalk_; // UI/Layout/EditorTabWalk.h
     std::array<LaneBand, kDrumLaneKindCount> bands_;

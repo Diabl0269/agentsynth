@@ -3,6 +3,7 @@
 
 #include "MalletModule.h"
 #include "Modules/ParameterText.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 
 namespace {
 
@@ -24,7 +25,7 @@ juce::AudioParameterFloat* MalletModule::addFloat(const char* id, const char* na
 }
 
 MalletModule::MalletModule()
-    : ModuleBase("Mallet", (int)kModTargets.size(), kNumChannels, StereoAudio::Declared) {
+    : ModuleBase("Mallet", (int)kModTargets.size(), kNumChannels, synth::WithSnapshots{.splitStereo = true}) {
     addParameter(materialParam = new juce::AudioParameterChoice(
                      "material", "Material",
                      juce::StringArray{"Marimba", "Vibraphone", "Xylophone", "Glockenspiel", "Bell"}, 0));
@@ -40,11 +41,24 @@ MalletModule::MalletModule()
     velBrightParam = addFloat("velBright", "Velocity Brightness", 0.0f, 1.0f, 0.5f);
     levelParam = addFloat("level", "Level", 0.0f, 1.0f, 0.8f);
     addMuteParameter();
+    addPitchKey("tune", 48.0f); // the knob's -24..24 span
+    addSnapshotParameters();
     mods_.bind(*this);
     enableVisualBuffer(true);
 }
 
+void MalletModule::applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool /*trusted*/) {
+    restorePitchKey([&](const char* id) { return storedParams.contains(id); });
+}
+
+void MalletModule::setStateInformation(const void* data, int sizeInBytes) {
+    ModuleBase::setStateInformation(data, sizeInBytes);
+    if (auto xml = getXmlFromBinary(data, sizeInBytes); xml != nullptr && xml->hasTagName("ModuleState"))
+        restorePitchKey([&](const char* id) { return xml->hasAttribute(id); });
+}
+
 void MalletModule::prepareToPlay(double sampleRate, int /*samplesPerBlock*/) {
+    prepareSnapshots(sampleRate);
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
     smoothedLevel_.reset(sampleRate_, 0.01);
     smoothedLevel_.setCurrentAndTargetValue(levelParam->get());
@@ -84,7 +98,7 @@ void MalletModule::noteOn(int note, float velocity, const juce::AudioBuffer<floa
     const float shift = at(velBrightParam) * (vel - 0.5f);
     synth::mallet::Strike s;
     s.material = materialParam->getIndex();
-    s.hz = synth::voices::noteHz(note, at(tuneParam), at(fineParam));
+    s.hz = synth::voices::noteHz(note, getPitchKey()->landStrike(note, tuneParam->get(), at(tuneParam)), at(fineParam));
     s.velocity = vel;
     s.decay = at(decayParam);
     s.damping = at(dampingParam);
@@ -138,12 +152,12 @@ void MalletModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::Mi
     // A pure source has no dry signal to pass through, so bypass and mute both clear. They stay two
     // branches, and either one cuts every bar that is still ringing.
     if (isBypassed()) {
-        buffer.clear();
+        clearOutputs(buffer);
         stopAll();
         return;
     }
     if (isMuted()) {
-        buffer.clear();
+        clearOutputs(buffer);
         stopAll();
         return;
     }
@@ -153,6 +167,7 @@ void MalletModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::Mi
     float* left = buffer.getWritePointer(0);
     float* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
 
+    getPitchKey()->beginBlock(getPlayHead());
     int position = 0;
     const auto renderTo = [&](int end) {
         for (int i = position; i < end; ++i) {
@@ -176,9 +191,6 @@ void MalletModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::Mi
             noteOff(message.getNoteNumber(), buffer, at);
     }
     renderTo(numSamples);
-    // The cables are spent: none leaves the module on a channel beyond the audio pair.
-    for (int ch = kNumChannels; ch < buffer.getNumChannels(); ++ch)
-        buffer.clear(ch, 0, numSamples);
 
     publishedVoices_.store(heldVoiceCount(), std::memory_order_relaxed);
 

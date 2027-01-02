@@ -10,6 +10,7 @@
 #include "Modules/ChannelStripModule.h"
 #include "Modules/MacroInletModule.h"
 #include "Modules/MacroOutletModule.h"
+#include "Modules/Snapshots/MacroSnapshots.h"
 #include <algorithm>
 
 namespace synth {
@@ -40,9 +41,40 @@ void addNodes(juce::AudioProcessorGraph& graph, OwnershipGraph& input, std::map<
             input.controlNodes.insert(key);
         if (type == ModuleType::Attenuverter)
             input.hiddenNodes.insert(key);
-        if (type == ModuleType::Sequencer || type == ModuleType::PolySequencer)
+        if (const auto* snapshots = module->getSnapshots(); snapshots != nullptr && snapshots->macro() != nullptr) {
+            input.controlNodes.insert(key);
+            input.hiddenNodes.insert(key);
+        }
+        if (type == ModuleType::Sequencer || type == ModuleType::PolySequencer || type == ModuleType::DrumSequencer)
             input.noteSources.insert(key);
     }
+}
+
+// A macro's snapshots modulate the modules they reach, and what modulates the ring modulates those too: the hidden node
+// is left out of the middle, so the ring's own lanes and an LFO's on it sit with the modules.
+void addMacroSnapshotEdges(juce::AudioProcessorGraph& graph, OwnershipGraph& input) {
+    std::map<juce::String, std::vector<juce::String>> modulesOf; // by the hidden node
+    for (auto* node : graph.getNodes())
+        if (const auto* snapshots = snapshotsOf(node->getProcessor());
+            snapshots != nullptr && snapshots->macro() != nullptr)
+            for (const auto& member : snapshots->macro()->members())
+                modulesOf[node->properties["uuid"].toString()].push_back(member);
+    if (modulesOf.empty())
+        return;
+    std::vector<std::pair<juce::String, juce::String>> edges;
+    const auto addModules = [&](const juce::String& from, const juce::String& map) {
+        for (const auto& member : modulesOf.at(map))
+            if (modulesOf.count(member) == 0) // an inner macro's modules are the outer one's as well
+                edges.push_back({from, member});
+    };
+    for (const auto& edge : input.modEdges)
+        if (modulesOf.count(edge.second) != 0)
+            addModules(edge.first, edge.second);
+        else
+            edges.push_back(edge);
+    for (const auto& [map, modules] : modulesOf)
+        addModules(map, map);
+    input.modEdges = std::move(edges);
 }
 
 // The cable that carries a signal over to a sidechain key. A key inside a macro is reached through the macros' ports:
@@ -118,6 +150,7 @@ OwnershipGraph LaneHomeModel::graphInput(const MacroSet& macros) const {
         if (r.hasSource && r.hasDest && from != keyOf.end() && to != keyOf.end())
             input.modEdges.push_back({from->second, to->second});
     }
+    addMacroSnapshotEdges(graph, input);
     addGroups(graph, doc_, macros, input);
     return input;
 }

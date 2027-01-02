@@ -11,10 +11,13 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/KeyGlide/KeyGlideHost.cpp
     Source/UI/Layout/KeyGlide/KeyHold.h
     Source/UI/Layout/KeyGlide/KeyHold.cpp
+    Source/UI/Layout/KeyGlide/ColourPick.h
+    Source/UI/Layout/KeyGlide/ColourPick.cpp
     Source/UI/Layout/KeyGlide/KeyedTween.h
     Source/UI/Layout/KeyGlide/KeyedTween.cpp
     Source/UI/Layout/KeyGlide/RestoredColourGlide.cpp
     Source/UI/Layout/KeyGlide/KeyedColourTween.h
+    Source/UI/Layout/KeyGlide/KeyedLevelsTween.h
     Source/UI/Layout/KeyGlide/KeyedPointTween.h
     Source/UI/Layout/KeyGlide/RestoreGlidingSlider.h
     Source/UI/Layout/KeyGlide/SliderValueGlide.h
@@ -32,6 +35,17 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/PointEditing/PointBoxSelect.h
     Source/UI/Layout/PointEditing/PointBoxSelect.cpp
     Source/UI/Layout/PointEditing/PointGroupMove.cpp
+    Source/UI/Layout/PointEditing/DoubleClickPress.h
+    Source/UI/Layout/PointEditing/PointCrowding.h
+    Source/UI/Layout/PointEditing/PointDotSizes.h
+    Source/UI/Layout/PointEditing/PointDotSizes.cpp
+    Source/UI/Layout/PointEditing/PointViewZoom.h
+    Source/UI/Layout/PointEditing/PointZoomView.h
+    Source/UI/Layout/PointEditing/PointZoomView.cpp
+    Source/UI/Layout/PointEditing/PointZoomBar.h
+    Source/UI/Layout/PointEditing/PointZoomBar.cpp
+    Source/UI/ModuleViews/FrequencyFineGrid.h
+    Source/UI/ModuleViews/CurveEditor/CurveEditorZoom.cpp
     Source/UI/Layout/PointEditing/PointScale.h
     Source/UI/Layout/PointEditing/PointScale.cpp
     Source/UI/Layout/PointEditing/SegmentBendDrag.h
@@ -47,8 +61,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/PointerChip/PointerChipPlacement.h
     Source/UI/Layout/PointerChip/PointerChipPlacement.cpp
     Source/UI/Timeline/AutomationLaneEditorBendDrag.cpp
-    Source/UI/ModuleViews/CurveEditor/CurveEditorBoxSelect.cpp
+    Source/UI/ModuleViews/EQCurveZoom.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorScale.cpp
+    Source/UI/ModuleViews/CurveEditor/CurveEditorShown.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorStateProbe.h
     Source/UI/ModuleViews/CurveEditor/CurveEditorStateProbe.cpp
     Source/UI/Layout/PointEditing/PointClipboard.h

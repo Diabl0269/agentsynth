@@ -3,6 +3,7 @@
 // the shape editor (stops that survive a refresh, the arrow-hold glide and its model).
 #include "../../../TestWait.h"
 #include "../../Accessibility/TabOrderHelpers.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Filter/CustomFilterPeakMorph.h"
@@ -45,13 +46,7 @@ void click(MorphMap& map, juce::Point<float> at) {
     map.mouseUp(curveLeftClick(map, at));
 }
 
-void doubleClick(MorphMap& map, juce::Point<float> at) {
-    map.mouseDown(curveLeftClick(map, at));
-    map.mouseUp(curveLeftClick(map, at));
-    map.mouseDown(curveLeftClick(map, at));
-    map.mouseDoubleClick(curveDoubleClick(map, at));
-    map.mouseUp(curveLeftClick(map, at));
-}
+void doubleClick(MorphMap& map, juce::Point<float> at) { synth::ui::test::sendDoubleClick(map, at); }
 
 /** Runs a test body with the animation mode set, and restores it. */
 struct ModeScope {
@@ -243,7 +238,7 @@ TEST(MorphMap, ReturnOnAFocusedDotOpensItsMenuWithEditFirstAndEditAsksToEditIt) 
     EXPECT_EQ(edited, 1);
 
     edited = -1;
-    rig.map.mouseDoubleClick(curveDoubleClick(rig.map, rig.map.toPixels(0.95f, 0.05f)));
+    doubleClick(rig.map, rig.map.toPixels(0.95f, 0.05f));
     EXPECT_EQ(edited, -1) << "empty space edits nothing";
 }
 
@@ -496,22 +491,24 @@ TEST(MorphMapKeyboard, FocusOnAStopSurvivesAKeyStep) {
 }
 
 // Regression test for FRO949: Delete on a dot left nothing focused, so the next Tab started from the top.
-TEST(MorphMapKeyboard, DeleteFocusesTheNextDotAndTheNewLastWhenTheLastWasDeleted) {
+TEST(MorphMapKeyboard, DeleteFocusesTheCursorAndSelectsNoOtherDot) {
     ShownEditor shown;
     if (!shown.canFocus())
         GTEST_SKIP() << "no keyboard focus in this environment";
     auto& map = shown.editor.getMap();
-    map.grabKeyboardFocus();
+    map.getDotStop(1)->grabKeyboardFocus();
 
     map.getDotStop(1)->keyPressed(key(juce::KeyPress::backspaceKey));
     ASSERT_EQ(map.getNumDots(), 2);
     EXPECT_EQ(map.getDots()[1].name, "oo");
-    EXPECT_TRUE(map.getDotStop(1)->hasKeyboardFocus(false)) << "the former dot 2 is now dot 2 of 2 and has focus";
+    EXPECT_TRUE(map.getCursorStop()->hasKeyboardFocus(false)) << "the curve shows the blend, not a shape nobody chose";
+    EXPECT_TRUE(map.isCursorSelected());
+    EXPECT_EQ(map.getSelected(), -1);
 
-    map.grabKeyboardFocus();
+    map.getDotStop(1)->grabKeyboardFocus();
     map.getDotStop(1)->keyPressed(key(juce::KeyPress::deleteKey));
     ASSERT_EQ(map.getNumDots(), 1);
-    EXPECT_TRUE(map.getDotStop(0)->hasKeyboardFocus(false)) << "deleting the last dot focuses the new last";
+    EXPECT_TRUE(map.getCursorStop()->hasKeyboardFocus(false)) << "also after the dot at the end of the list";
 }
 
 // Regression test for FRO945: a freshly opened shape window had nothing focused, so Tab did nothing.

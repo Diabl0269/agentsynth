@@ -15,6 +15,7 @@
 #include "AudioEngine/ModuleTitle.h"
 #include "MainComponent.h"
 #include "MidiRemote/MidiRemotePreferences.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Music/SongKey.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
@@ -387,6 +388,7 @@ void MainComponentCommandPalette::addActionEntries() {
     addAudioClipProcessEntries();
     addZoomFitEntries();
     addMidiFunctionEntries();
+    addAllEqsEntry();
 }
 
 // The timeline's zoom-to-fit verbs: not commands (they act on the timeline's own view), so their own rows with the
@@ -411,6 +413,17 @@ void MainComponentCommandPalette::addZoomFitEntries() {
                 mc_.timelinePanel.viewFit().run(kind);
         });
     }
+}
+
+// Not a command: the row does what the Mixer's "All EQs" button does, from the same channel.
+void MainComponentCommandPalette::addAllEqsEntry() {
+    PaletteEntry entry;
+    entry.kind = PaletteKind::Action;
+    entry.key = "action:allEqs";
+    entry.text = "All EQs";
+    entry.keywords = "eq equalizer equaliser parametric window mixer tracks compare spectrum";
+    entries_.push_back(entry);
+    runners_.push_back([this] { mc_.bottomDock.openAllEqs(); });
 }
 
 // The piano roll's note fixes (legato, fixed length, velocity, delete overlapping or duplicate notes): not commands
@@ -490,6 +503,19 @@ void MainComponentCommandPalette::addAudioClipProcessEntries() {
     };
     process("timelineClipReverse", "audio clip backwards riser process", true);
     process("timelineClipNormalize", "audio clip level loudest peak gain volume process", false);
+    const auto& editor = mc_.timelinePanel.getAudioClipEditor();
+    const bool canNormalizeTo =
+        editor.selectedPart().has_value()
+            ? editor.canApplySelectionEdit(synth::ui::AudioClipEditorComponent::SelectionEdit::Normalize)
+            : anyAudio;
+    row("timelineClipNormalizeTo", "audio clip level loudest peak target decibels set process", canNormalizeTo, [this] {
+        mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+        if (auto& open = mc_.timelinePanel.getAudioClipEditor(); open.selectedPart().has_value()) {
+            open.openNormalizeTo();
+            return;
+        }
+        mc_.timelinePanel.getClipLaneArea().clipProcess().openNormalizeToSelected();
+    });
     for (const auto& [actionId, semitones] :
          {std::pair{"timelineClipPitchUp", 1.0}, std::pair{"timelineClipPitchDown", -1.0}})
         row(actionId, "audio clip transpose key semitone higher lower shift tune", anyAudio, [this, step = semitones] {
@@ -551,7 +577,8 @@ void MainComponentCommandPalette::addPlaceEntries() {
 // Every module on the canvas by the title its card shows; a pick selects the card and centres the view on it.
 void MainComponentCommandPalette::addModuleEntries() {
     for (auto* node : mc_.audioEngine.getGraph().getNodes()) {
-        if (node == nullptr || dynamic_cast<const ModuleBase*>(node->getProcessor()) == nullptr)
+        if (node == nullptr || dynamic_cast<const ModuleBase*>(node->getProcessor()) == nullptr ||
+            synth::isMacroSnapshotsNode(node->getProcessor())) // it has no card to show
             continue;
         const auto uuid = node->properties["uuid"].toString();
         const auto title = synth::moduleTitle(*node);

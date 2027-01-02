@@ -104,6 +104,8 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
         return enterTopBar();
     if (rowFocus_.has_value() && handleRowKey(key))
         return true;
+    if (key == juce::KeyPress(juce::KeyPress::escapeKey) && collapseMultiSelection())
+        return true;
     // A Cmd, Ctrl or Alt arrow is another action's chord (Focus Transport Bar is Cmd+Shift+Up), so it bubbles on.
     // Before the arrows: the default pan chords are Option+Shift+Left / Option+Shift+Right.
     constexpr int kPanMods = juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier;
@@ -316,8 +318,12 @@ int MixerPanelComponent::columnIndexOf(const juce::Component* c) const {
 // read back from where the keys really are, never set by the press, and shows from the next key on (FocusVisible.h).
 void MixerPanelComponent::focusColumnFromClick(const juce::MouseEvent& e) {
     const int index = columnIndexOf(e.eventComponent);
-    if (index < 0)
+    if (index < 0) {
+        if (!e.mods.isCommandDown() && !e.mods.isShiftDown() && !e.mods.isPopupMenu() &&
+            isEmptyMixerSpace(e.eventComponent))
+            dropTrackSelection();
         return;
+    }
     if (index != focusedColumnIndex_) {
         exitRows();
         focusedColumnIndex_ = index;
@@ -567,6 +573,8 @@ void MixerPanelComponent::grabAccessibilityFocusForFocusedColumn() {
 }
 
 void MixerPanelComponent::syncFocusVisuals() {
+    if (focusedColumnIndex_ >= 0 && focusedColumnIndex_ < (int)columnEntries_.size())
+        lastFocusedStrip_ = columnEntries_[(size_t)focusedColumnIndex_].uuid;
     for (size_t i = 0; i < columnEntries_.size(); ++i) {
         const bool focused = (int)i == focusedColumnIndex_ && !keyboardAway_;
         auto& entry = columnEntries_[i];

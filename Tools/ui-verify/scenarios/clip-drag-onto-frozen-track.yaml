@@ -1,0 +1,49 @@
+# Feature: a clip cannot be dragged or Option-copied onto a frozen track; it stays put and a toast says why.
+#
+# What a user does:
+#   1. Freezes "Oscillator 1" with the snowflake chip and makes a clip on "Oscillator 2" below it.
+#   2. Drags that clip up onto the frozen row: it stays where it was and a warning toast says to unfreeze first.
+#   3. Does the same with Option held: no copy appears, during the drag or after the release.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: clip-drag-onto-frozen
+steps:
+  - copyFixture: {name: fro830-test.agsproj}
+  - openProject: {path: "${SCRATCH}/fro830-test.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  # A taller timeline, so both rows show whole.
+  - mouseDown: {id: dockResizeHandle}
+  - mouseMoveHeld: {id: dockResizeHandle, y: -130}
+  - mouseUp: {id: dockResizeHandle, y: 2}
+  - wait: {}
+  - click: {id: "timelineTrackHeader > trackFreezeButton"}
+  - expect: {id: statusBar, contains: {message: "Froze Oscillator 1"}, within_ms: 20000}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 200, y: 84, clicks: 2}
+  - wait: {}
+  - key: {keys: escape}
+  - wait: {settleMs: 2000}
+  - remember: {id: timelineClipPitches, field: clipDrawn, as: placed}
+  - mark: {check: 1, name: frozen-track-above-and-a-clip-below}
+  - mouseDown: {id: timelineClipLaneArea, x: 210, y: 84}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 300, y: 60}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 300, y: 28}
+  - expect: {id: toastState, contains: {severity: "warning", message: "Unfreeze Oscillator 1 to edit it"}, within_ms: 1000}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: held-over-the-frozen-row-nothing-moves}
+  - mouseUp: {id: timelineClipLaneArea, x: 300, y: 28}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipDrawn: {remembered: placed}}
+  - wait: {settleMs: 2500}
+  - mouseDown: {id: timelineClipLaneArea, x: 210, y: 84, mods: alt}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 300, y: 60, mods: alt}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 300, y: 28, mods: alt}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: option-held-over-the-frozen-row-offers-no-copy}
+  - mouseUp: {id: timelineClipLaneArea, x: 300, y: 28, mods: alt}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipDrawn: {remembered: placed}}
+  - mark: {check: 4, name: after-release-no-stray-copy}

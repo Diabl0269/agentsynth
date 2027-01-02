@@ -4,6 +4,7 @@
 
 #include "Modules/Shapes/FormulaNumbers.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 #include <algorithm>
@@ -39,6 +40,8 @@ void CurveEditorComponent::setCornersEditable(bool editable) {
 }
 
 bool CurveEditorComponent::setSelectedSmooth(bool smooth) {
+    if (readOnly_)
+        return false;
     CurveModel changed = model_;
     bool any = false;
     for (const int i : selection_.selected())
@@ -90,7 +93,10 @@ juce::PopupMenu CurveEditorComponent::makePointMenu() {
             if (safe != nullptr)
                 run(*safe);
         };
-        menu.addItem(std::move(item));
+        if (name == "Delete")
+            synth::ui::addDestructiveItem(menu, std::move(item));
+        else
+            menu.addItem(std::move(item));
     };
     add("Corner", "C", inner, !smooth, [](auto& editor) { editor.setSelectedSmooth(false); });
     add("Smooth", "C", inner, smooth, [](auto& editor) { editor.setSelectedSmooth(true); });
@@ -102,7 +108,7 @@ juce::PopupMenu CurveEditorComponent::makePointMenu() {
 }
 
 bool CurveEditorComponent::showPointMenu(int index, juce::Point<int> screenPosition) {
-    if (!corners_ || index < 0 || index >= model_.getNumNodes() || !model_.getNode(index).isMovable())
+    if (readOnly_ || !corners_ || index < 0 || index >= model_.getNumNodes() || !model_.getNode(index).isMovable())
         return false;
     if (!isSelected(index))
         setSelectedIndex(index);
@@ -111,6 +117,10 @@ bool CurveEditorComponent::showPointMenu(int index, juce::Point<int> screenPosit
 }
 
 bool CurveEditorComponent::showPointMenuForKeyboard() {
+    if (readOnly_) {
+        showReadOnlyHint();
+        return true;
+    }
     if (cursorIndex() < 0)
         selectNodeRelative(1);
     if (cursorIndex() < 0)
@@ -121,7 +131,7 @@ bool CurveEditorComponent::showPointMenuForKeyboard() {
 // The end points keep their place across; a point typed past a neighbour goes past it.
 void CurveEditorComponent::typePointPosition() {
     const int index = cursorIndex();
-    if (index < 0)
+    if (index < 0 || readOnly_)
         return;
     if (positionField_ == nullptr)
         positionField_ = std::make_unique<PointValueField>(*this);
@@ -140,7 +150,7 @@ void CurveEditorComponent::typePointPosition() {
 }
 
 void CurveEditorComponent::movePointTo(int index, juce::Point<double> place) {
-    if (index < 0 || index >= model_.getNumNodes())
+    if (readOnly_ || index < 0 || index >= model_.getNumNodes())
         return;
     const auto& node = model_.getNode(index);
     if (std::abs(node.x - place.x) < 1e-6 && std::abs((double)node.y - place.y) < 1e-6)

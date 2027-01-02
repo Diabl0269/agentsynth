@@ -14,6 +14,7 @@
 #include "Modules/FX/ReverbModule.h"
 #include "Modules/FX/RingModulatorModule.h"
 #include "Modules/FilterModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include <gtest/gtest.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <memory>
@@ -298,12 +299,12 @@ TEST(OutputLevelModules, LevelParameterIsAddedLast) {
 
         ASSERT_GE(levelIndex, 0) << testCase.name << " has no outputLevel parameter";
         // Only the base's own appended parameters may follow it: "muted" (addMuteParameter) and the shared
-        // "mix" / "pan" (addMixParameter / addPanParameter), and the morph map's later "morphZ" / "morph3d", all added
-        // after Level so no index moves.
+        // "mix" / "pan" (addMixParameter / addPanParameter), and the morph map's later "morphZ" / "morph3d" /
+        // "morph4".."morph6d" and the Snap controls, all added after Level so no index moves.
         for (int i = levelIndex + 1; i < params.size(); ++i)
             if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(params[i]))
                 EXPECT_TRUE(ranged->paramID == "muted" || ranged->paramID == "mix" || ranged->paramID == "pan" ||
-                            ranged->paramID == "morphZ" || ranged->paramID == "morph3d")
+                            ranged->paramID.startsWith("morph") || synth::isSnapParamId(ranged->paramID))
                     << testCase.name << " added outputLevel too early: " << ranged->paramID << " follows it";
     }
 }

@@ -10,9 +10,13 @@ target_sources(Core PRIVATE
     Source/AI/ProjectSounds.cpp
     Source/AI/QuickControls.h
     Source/AI/QuickControls.cpp
+    Source/AI/MacroHeaderEdit.h
+    Source/AI/MacroHeaderEdit.cpp
+    Source/AI/AIIntegrationService/AIIntegrationServiceMacroHeader.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceQuickControls.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditKeepStages.cpp
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditInsertCuts.cpp
+    Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditRows.cpp
     Source/AI/AIStateMapper/AIStateMapperMidiWiring.cpp
     Source/AI/AIStateMapper/AIStateMapperModuleTable.cpp
     Source/AI/AIStateMapper/AIStateMapperSavedJackEdges.cpp

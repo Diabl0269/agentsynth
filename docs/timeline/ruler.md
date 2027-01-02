@@ -27,25 +27,52 @@ arrangement must not turn the strip into a grey smear.
    on both halves, faded to 65% alpha and two points smaller than the bar number) once
    `pixelsPerBeat >= 48` (`kMinBeatLabelSpacingPx`).
 
-4. **Finer than a beat** — past 512 px per beat (only the timeline gets there) ticks and lane grid lines subdivide the
-   beat in milliseconds, then in samples, at least 80 px apart. `fineTickPlanFor()` / `fineTicksIn()`
-   (`TimelineZoomDepth.h`) decide both the ruler's ticks and the lanes'.
+4. **Finer than a beat**: past 512 px per beat (only the timeline gets there) ticks and lane grid lines subdivide the
+   beat, at least 80 px apart, in the unit the ruler reads in (next section).
+
+### Bars, Time or Both
+
+The ruler reads in the position readout's mode (`TimeDisplayMode`,
+[transport](transport.md#position-readout)); there is no second setting. Right-click the ruler and pick under "Ruler
+shows", click the readout, or use its key: `onTimeDisplayModeChosen` hands a menu pick to the transport bar, which saves
+it and tells the ruler back. **The unit never changes with the zoom:**
+
+| Mode | At every zoom | Finer than a beat |
+|---|---|---|
+| Bars and beats | bar and beat numbers | ticks, 960 to a beat (`"+120"`) |
+| Time | the clock time in place of the numbers | round milliseconds, each tick its full time (`"00:01.050"`) |
+| Both bars and time | the bar number with its time beside it | ticks, and the time of the position they count from |
+
+- **Bars** steps through 240, 120, 60, 30, 10, 5, 2 and 1 ticks. One tick is the finest step: closer in, the ticks only
+  spread out. It never shows milliseconds, and no mode shows samples.
+- **Time** keeps the bar and beat lines at normal zoom, so the grid stays musical. Its fine ticks sit on round times
+  from the start of the song, so they stay round across a tempo change or along a ramp.
+- **A clock time shows milliseconds only where its neighbour is under a second away** (`clockDecimalsFor`), so no two
+  labels read the same; finer steps than a millisecond add decimals. `layoutClockLabels()` (`TimelineClockLabels.h`) is
+  the pure rule.
+- **One plan:** `fineTickPlanFor()` / `forEachFineTick()` (`TimelineZoomDepth.h`) decide the ruler's ticks and the lane
+  grid's, so a line always stands under its label. Where the tempo moves within a beat its slowest tempo sets the step.
+- **A change of mode cross-fades** labels and lines over 160 ms (90 ms with Reduce Motion): `UnitMix` holds how much of
+  the bar numbers and of the times beside them shows, and the panel fades the lanes' lines by the same amounts. What two
+  modes share does not dim, and a second change on the way starts from where the first got to.
+- A tempo flag stands below the times, in the flag row ([The flag row](#the-flag-row)), so each time stays on its line.
+- A clip editor open in the lanes borrows this ruler, so it reads in the same mode.
 
 ### Labels finer than a beat
 
-A tick shows only its offset from the beat or bar line before it (`"+100"`, `"+19040"`); the position it counts from
-and the unit are written once, pinned at the left edge (`"1.3 · smp"`), in the spirit of Cubase's and Logic's rulers,
-which count bars, beats and finer divisions rather than repeating a time on each mark. `layoutFineRulerLabels()`
-(`TimelineZoomDepth.h`) is the pure rule, with widths from character counts, and `paintFineTicks()` only draws it:
+In Bars and Both a tick shows only its offset from the beat or bar line before it (`"+120"`); the position it counts
+from and the unit are written once, pinned at the left edge (`"1.3 · ticks"`), in the spirit of Cubase's and Logic's
+rulers, which count bars, beats and finer divisions rather than repeating a time on each mark. `layoutFineRulerLabels()`
+(`TimelineZoomDepth.h`) is the pure rule, with widths from character counts, and `paintFineLabels()` only draws it:
 
 - A whole beat keeps its usual `"1.4"` or bar number. As that line reaches the pinned label it pushes it out, and
-  carries the unit (`"1.4 · smp"`) until it takes over the left edge. A number the pinned label
+  carries the unit (`"1.4 · ticks"`) until it takes over the left edge. A number the pinned label
   would sit on is not drawn.
 - An offset fades out as it scrolls up to the pinned label, and is left out where it would touch a line's number, a
-  tempo flag or the label before it. The pinned label moves past a flag at the left edge.
+  label before it. Tempo flags sit in the row below and never hide a label.
 - Offsets count from the line that is drawn, so after a bar of 7/8 they start at its half beat.
-- Where a tempo change makes one side count `ms` and the other `smp`, the side that differs writes its unit.
-- The labels fade in over the first 64 px per beat past the ceiling, so zooming out does not pop them.
+- The labels fade in over the first 64 px per beat past the ceiling, so zooming out does not pop them. In Time the times
+  on the lines fade into the times on the ticks over the same stretch.
 
 They are painted text with no accessibility value of their own.
 
@@ -164,6 +191,24 @@ screen.
 markers with no new code, and untrusted marker data is gated by `synth::validateTimeline` — see
 [`ai/timeline-safety.md`](../ai/timeline-safety.md). The reserved-`"timeline"` refusal on the
 untrusted PATCH path is untouched.
+
+## The flag row
+
+Song markers and tempo flags share the ruler's bottom row, and `placeFlags()` (`TimelineRulerFlags.h`) is the one rule
+for where each goes; `TimelineRulerComponent::layoutFlagRow()` is what paint, hit testing and the tooltip read.
+
+- A flag starts on its beat: a 2 px stem at the beat, the body flush to it. The stem never moves for another flag.
+- A marker sharing a beat with a tempo flag stands just after it.
+- No two flags intersect, and none reaches the numbers' row or a punch tab. A flag with little room drops its glyph,
+  then cuts its text with "…", then keeps only its stem and a narrow tab. Zoom or an edit eases a flag to its new room
+  (`KeyedTween` on the body's offset and width; the beat itself is never eased), and no frame of the way overlaps.
+- A tempo flag is a pennant, square on the stem side and rounded on the other: a wash of the violet hue (stronger under
+  the pointer), the metronome button's quarter-note glyph when there is room, and the number only, with the time signature when the change has
+  one (`"140 7/8"`). Its stem is dashed when the tempo glides there and solid when it jumps.
+- Hovering a tempo flag shows the whole story in the tooltip (`"200 bpm · glides here from 92.24"`); hovering a
+  shortened marker shows its full name.
+- A marker's flag and its stem through the lanes fade in when the marker appears (added, redone, brought back by an
+  undo) and out when it goes (`TimelineRulerMarkerFades.cpp`). A leaving flag takes no click.
 
 ## The marker band
 

@@ -350,7 +350,7 @@ void TimelinePanelComponent::discardTrackDrag() {
 // id, so this stays right across the rebuild a drop causes.
 void TimelinePanelComponent::placeTrackHeaders() {
     const auto layout = rowLayout();
-    const int width = std::max(0, trackHeaderViewport_.getMaximumVisibleWidth());
+    const int width = trackHeaderList_.getWidth();
     const bool reordering = trackReorder_.isReordering();
     for (int i = 0; i < trackHeaderList_.headers.size(); ++i) {
         auto* header = trackHeaderList_.headers.getUnchecked(i);

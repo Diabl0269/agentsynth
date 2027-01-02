@@ -162,6 +162,7 @@ TEST(TimelineBarLayoutTest, ABarOfAnyWidthShowsAPlaybackControlWholeOrNotAtAll) 
                                                  &bar.getPlayStopButton(),
                                                  &bar.getRecordButton(),
                                                  &bar.getLoopButton(),
+                                                 &bar.getPunchButton(),
                                                  &bar.getMetronomeButton(),
                                                  &f.follow(),
                                                  &bar.getBpmLabel(),
@@ -285,6 +286,14 @@ TEST(TransportRowFoldTest, TheMenuDoesWhatTheFoldedControlsDid) {
     ASSERT_TRUE(record.has_value());
     record->action();
     EXPECT_EQ(records, 1);
+
+    int punches = 0;
+    bar.onPunchToggled = [&punches] { ++punches; };
+    ASSERT_FALSE(bar.getPunchButton().isVisible());
+    const auto punch = findItem(menu, "Punch In/Out");
+    ASSERT_TRUE(punch.has_value());
+    punch->action();
+    EXPECT_EQ(punches, 1);
 
     const auto erase = findItem(menu, "Erase Tool");
     ASSERT_TRUE(erase.has_value());

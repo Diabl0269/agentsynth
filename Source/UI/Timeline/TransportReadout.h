@@ -16,13 +16,13 @@ juce::String timeDisplayModeToString(TimeDisplayMode mode);
 TimeDisplayMode timeDisplayModeFromString(const juce::String& text);
 /** The mode in plain words, for tooltips, the screen reader and the hint. */
 juce::String timeDisplayModeName(TimeDisplayMode mode);
-/** Whether the ruler also labels its bars with their clock time in `mode`. */
+/** Whether the ruler shows clock times in `mode`. */
 bool timeDisplayShowsClock(TimeDisplayMode mode) noexcept;
 
-/** A clock time as "MM:SS" (tenths off) or "MM:SS.t" (tenths on), hours when it reaches one ("H:MM:SS"). Rounded
- *  once, in whole tenths (or seconds), then split, so 59.97 s reads 01:00.0, never 00:60.0. A negative or non-finite
- *  time reads as zero. */
-juce::String formatClock(double seconds, bool tenths);
+/** A clock time as "MM:SS" with `decimals` digits of a second after it ("MM:SS.mmm" for 3), hours when it reaches one
+ *  ("H:MM:SS"). Rounded once, in units of the last digit, then split, so 59.97 s reads 01:00.0, never 00:60.0. A
+ *  negative or non-finite time reads as zero. */
+juce::String formatClock(double seconds, int decimals);
 
 /** The readout's lines for `mode`: the bar position in Bars; "position / song length" in Time; both lines in Both. */
 juce::StringArray readoutLinesFor(TimeDisplayMode mode, const juce::String& barBeat, double positionSeconds,

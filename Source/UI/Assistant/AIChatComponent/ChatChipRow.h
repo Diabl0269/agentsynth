@@ -3,8 +3,10 @@
 #include "ChipRemoveKeys.h"
 #include "ReplyQuoteStrip.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Theme/Theme.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -58,16 +60,23 @@ public:
         bool always = false; // never counted into "+n"
         /** Which thing the chip is, so it is carried over when its words change (empty: matched by its words). */
         juce::String key = {};
-        /** For a selected chip naming one thing, the key that thing's pin would have. */
-        juce::String pinKey = {};
+        /** The keys of the things the chip names: a selected chip turns into the pinned one holding all of its. */
+        juce::StringArray itemKeys = {};
         Style style = Style::plain;
+        /** A glyph of the chip's own, in place of the row's (and of a pinned chip's pin). */
+        std::function<void(juce::Graphics&, juce::Rectangle<float>, const synth::theme::Colors&)> mark = {};
+        int items = 1;      ///< how many things "+n" counts it as
+        bool opens = false; ///< a press opens a list of its things (a chevron says so)
+        bool early = false; ///< counted into "+n" before any other chip, and drawn before "+n"
     };
 
     explicit ChatChipRow(Look look);
     ~ChatChipRow() override;
 
-    /** A chip was pressed. */
+    /** A chip that opens a list was pressed. */
     std::function<void(int)> onOpen;
+    /** "+n" was pressed; set it to make "+n" a button the keys reach. */
+    std::function<void()> onMore;
     /** A chip's x was pressed, or Backspace or Delete reached the chip or its x. */
     std::function<void(int)> onRemove;
     /** The chip at the index is lit (hovered or keyed onto), or -1 when none is. */
@@ -83,9 +92,14 @@ public:
     /** The height the chat reserves for the row and its gap now: 0 hidden, the full height shown, between mid-fade. */
     int slotHeight() const;
     /** The width each chip needs to show its whole words. */
-    std::vector<int> chipWidths() const;
+    std::vector<int> chipWidths(int rowWidth = std::numeric_limits<int>::max()) const;
     /** Which chips always show (Entry::always). */
     std::vector<bool> chipsAlwaysShown() const;
+    /** Which chips give way first (Entry::early), and how many lead the row. */
+    std::vector<bool> chipsEarly() const;
+    int leadingEarly() const;
+    /** How many things chip `index` stands for (Entry::items). */
+    int itemsOf(int index) const;
     /** What a new layout sets in motion. The rows share one line, so they all play the sum of their changes. */
     struct Change {
         bool leaves = false, moves = false, arrives = false;
@@ -105,13 +119,14 @@ public:
     int leavingCount() const;
     /** How many chips are drawn (the rest show as "+n"). */
     int shownCount() const;
-    /** Puts the keys on chip `index` when it is drawn; false when there is none. */
+    /** Puts the keys on chip `index`, else on the next thing drawn after it (a chip or "+n"); false when none. */
     bool focusChip(int index);
     /** The words of every chip, whole, joined by " | " (test mode). */
     juce::String texts() const;
 
     juce::Button& chip(int index);
     juce::Button& removeButton(int index);
+    juce::Button& moreButton();
     /** The pointer entering (true) or leaving (false) the chip, as a mouse move would report it. */
     void hoverForTesting(int index, bool over);
 
@@ -126,14 +141,17 @@ public:
 
 private:
     class ChipButton;
+    class MoreButton;
     struct Chip;
+    std::vector<juce::Component*> walk() const;
+    void step(const juce::Component& from, int by);
     void applyColours();
     void applyColours(Chip& chip);
     static bool sameChip(const Chip& chip, const Entry& entry);
     void relight();
     void dropChips();
     void apply(Chip& chip, const Entry& entry);
-    int naturalWidth(const Chip& chip) const;
+    int naturalWidth(const Chip& chip, const juce::String& words) const;
     juce::String labelFor(Chip& chip, int width) const;
     bool canMove() const;
     bool leave(juce::Component& source);
@@ -146,9 +164,9 @@ private:
     juce::Rectangle<int> morePlace_;
     int hidden_ = 0;
     std::vector<std::unique_ptr<Chip>> chips_;
-    juce::Label more_;
+    std::unique_ptr<MoreButton> more_;
     synth::ui::FadeVisibility fade_{this};
-    synth::ui::FadeVisibility moreFade_{&more_};
+    std::unique_ptr<synth::ui::FadeVisibility> moreFade_;
     std::vector<std::unique_ptr<synth::ui::FadeOutPicture>> leaving_;
     float change_ = 1.0f; // the part of the running change that has passed: leaving, then moves, then arrivals
     double leadMs_ = 0.0, moveMs_ = 0.0, arriveMs_ = 0.0;

@@ -141,7 +141,9 @@ with `label` or the parameter's name, and binds it with a **`HostedParameterAtta
 (`Source/UI/Graph/ModuleComponent/HostedParameterAttachment.h`):
 
 - slider range 0..1 normalised; text via `param.getText(value, 1024)` / `getValueForText` (not a
-  max length of 0: the VST3 wrapper truncates to it and would return an empty string);
+  max length of 0: the VST3 wrapper truncates to it and would return an empty string). Some plugins ignore
+  the value asked about and describe where the parameter is, catching up only a moment after a change, so the
+  number is read again for 0.2 s after each one;
 - a combo's items are `getAllValueStrings()` (or, for a slot forced to Choice on a parameter with none,
   its steps when there are 2..64) and index `i` of `N` items is normalised `i / (N - 1)` — the item
   count, never `getNumSteps()`, which is `0x7fffffff` for a parameter that does not override it;
@@ -171,6 +173,8 @@ with `label` or the parameter's name, and binds it with a **`HostedParameterAtta
   `ModuleComponent::onChooseKnobsRequested`, which opens the picker; its hand half (id
   `addControlsByMoving`) toggles [Add by moving a control in the plugin](#add-by-moving-a-control-in-the-plugin).
   With no automatable parameters the two controls are the whole body.
+- **Snapshots.** The header has the [Snapshots button](../modules/snapshots.md#a-hosted-plugins-card), off while no plugin
+  is loaded. While snapshots drive a parameter, `SnapshotKnobDisplay` writes its control and the attachment does not.
 - **Rebuild triggers.** The instance going live (a card is built before an async load publishes, so it
   starts with the buttons only), the per-instance override changing (`HostedPluginModule::onCardLayoutChanged`,
   a single slot the card owns), and `PluginCardLayoutStore::Listener::layoutChangedForPlugin` for this
@@ -200,7 +204,7 @@ fired from the same two sites as `onInstanceChanged` and with the same ordering 
 fires while the instance is still alive and before `reapRetired()` can free it, and the module's
 destructor fires it too, before it frees the instance. A poll could not win that race. The card is the
 observer (`ModuleComponent::HostedCardBinding`): gone unbinds every attachment synchronously and empties
-the body (the re-measure is deferred one loop turn, because a node delete fires this edge from the
+the body, the snapshots' display included (the re-measure is deferred one loop turn, because a node delete fires this edge from the
 module's destructor with the node already out of the graph); live rebuilds from `resolveHostedCardLayout`.
 
 `detachFromProcessor` leaves the observers first and unbinds, reaching the module only through a
@@ -473,7 +477,8 @@ Any parameter of a hosted plugin can take a mod cable, up to 48 at once per plug
 ### How it works
 
 A plugin parameter has no CV input, so `HostedPluginModule` carries `kMaxModSlots` (48) extra input channels above
-its 16 audio ones (`kModChannelBase` = 16; 64 in total, the graph's port limit). A slot is claimed for a parameter
+its 16 audio ones (`kModChannelBase` = 16; 64 in total, the port limit of a model's patch). The three Snap inputs of
+[module snapshots](../modules/snapshots.md#a-hosted-plugins-parameters) sit above them, at 64 to 66. A slot is claimed for a parameter
 when a cable needs one (`bindModSlot`), and is an ordinary knob-only `ModulationTarget` from then on: the mod channel
 maps to a `ModCV` port whose visible jack index is the raw channel, so no gutter jack appears. A slot with no cable
 left is freed by `AudioEngine::releaseUnconnectedHostedModSlots`, run from `removeModRouting` and every
@@ -482,7 +487,8 @@ left is freed by `AudioEngine::releaseUnconnectedHostedModSlots`, run from `remo
 Every block, before the plugin renders, the audio thread (`applyModSlots`, no locks, no allocation) writes
 `clamp(base + blockCV)` into each bound parameter. A value different from what it read back after its own last
 write was set by something else, and becomes the new base. After any re-sync (a state restore, a new instance) the
-read-backs are unknown, so nothing is mistaken for the user turning the control.
+read-backs are unknown, so nothing is mistaken for the user turning the control. While snapshots drive the parameter
+they write `base` themselves just before, and a value from elsewhere goes to a snapshot instead.
 
 The slot table (`modSlots`: slot, paramId, base) is saved in the node's extra state, so a project reopens with the
 resting value, not wherever the LFO happened to be. Undo and redo of a cable restore a node whose plugin is already

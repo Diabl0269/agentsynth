@@ -61,7 +61,9 @@ juce::AudioBuffer<float> render(const CvRun& run, void (*setup)(Module&) = nullp
                 buffer.setSample(run.cvChannel, i, run.cvValue);
         module.processBlock(buffer, midi);
         for (int ch = 2; ch < channels; ++ch)
-            EXPECT_LT(buffer.getRMSLevel(ch, 0, kBlockSize), 1.0e-6f) << "CV channel " << ch << " leaked";
+            EXPECT_EQ(buffer.findMinMax(ch, 0, kBlockSize),
+                      juce::Range<float>::emptyRange(ch == run.cvChannel ? run.cvValue : 0.0f))
+                << "CV channel " << ch << " is an input, not written";
     }
     return buffer;
 }

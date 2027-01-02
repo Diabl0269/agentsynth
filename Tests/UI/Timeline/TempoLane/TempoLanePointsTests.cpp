@@ -1,5 +1,5 @@
 // The tempo lane's points and the song's tempo made from each other: a ramp is a sloped segment, a jump a step, points
-// land on bars, and a meter change is never lost when its tempo point goes.
+// stay where they are drawn, and a meter change is never lost when its tempo point goes.
 
 #include "Transport/TempoMap.h"
 #include "UI/Timeline/TempoLane/TempoLanePoints.h"
@@ -48,15 +48,47 @@ TEST(TempoLanePointsTest, ARampIsASlopedSegmentAndAJumpAStep) {
     EXPECT_EQ(*back, doc);
 }
 
-TEST(TempoLanePointsTest, APointLandsOnItsNearestBarAndTheFirstPointIsBarOne) {
+// Regression test for FRO3486: a point went to its nearest bar line.
+TEST(TempoLanePointsTest, APointStaysAtItsBeatAndAFirstPointMovedInTimeIsStillBarOne) {
     const TransportDoc doc;
     const std::vector<AutomationLane::Breakpoint> points{{1.0, 100.0, 0.0f, kLinear}, {9.7, 70.0, 0.0f, kHold}};
     const auto back = synth::ui::tempoFromLanePoints(points, doc, mapOf(doc));
     ASSERT_TRUE(back.has_value());
     EXPECT_DOUBLE_EQ(back->bpm, 100.0);
     ASSERT_EQ(back->changes.count, 1);
-    EXPECT_EQ(back->changes.items[0].bar, 2); // beat 9.7 is nearest bar 3's line at beat 8
+    EXPECT_EQ(back->changes.items[0].position(), synth::TempoPosition(2, 1.7));
     EXPECT_TRUE(back->changes.items[0].ramp);
+}
+
+TEST(TempoLanePointsTest, AFirstPointMovedPastItsNeighbourGoesBackToTheStartAndADeletedOneHandsBarOneOver) {
+    const auto doc = songWith({{1, 90.0, 0, 0}, {3, 70.0, 0, 0}});
+    // Bar 1's 120 dragged past the 90 at beat 4 to beat 6.
+    const auto moved = synth::ui::tempoFromLanePoints(
+        {{4.0, 90.0, 0.0f, kHold}, {6.0, 120.0, 0.0f, kHold}, {12.0, 70.0, 0.0f, kHold}}, doc, mapOf(doc));
+    ASSERT_TRUE(moved.has_value());
+    EXPECT_EQ(*moved, doc);
+
+    const auto deleted =
+        synth::ui::tempoFromLanePoints({{4.0, 90.0, 0.0f, kHold}, {12.0, 70.0, 0.0f, kHold}}, doc, mapOf(doc));
+    ASSERT_TRUE(deleted.has_value());
+    EXPECT_DOUBLE_EQ(deleted->bpm, 90.0);
+}
+
+TEST(TempoLanePointsTest, EditingOnePointKeepsAnotherOnesPlacePastTheEndOfItsShortenedBar) {
+    TempoChange late{2, 80.0, 0, 0};
+    late.offset = 3.0; // bar 3 is 2/4: it plays just before bar 4
+    TempoChange hidden{2, 85.0, 0, 0};
+    hidden.offset = 2.5; // and this one never sounds
+    const auto doc = songWith({{2, 0.0, 2, 4}, hidden, late, {6, 100.0, 0, 0}});
+    auto points = synth::ui::tempoLanePoints(doc, mapOf(doc));
+    ASSERT_EQ(points.size(), 3u) << "two changes on one place show the one that plays";
+    EXPECT_DOUBLE_EQ(points[1].value, 80.0);
+    points[2].value = 110.0;
+    const auto back = synth::ui::tempoFromLanePoints(points, doc, mapOf(doc));
+    ASSERT_TRUE(back.has_value());
+    auto expected = doc;
+    expected.changes.items[3].bpm = 110.0;
+    EXPECT_EQ(*back, expected);
 }
 
 TEST(TempoLanePointsTest, DeletingATempoPointKeepsTheMeterChangeOnItsBar) {

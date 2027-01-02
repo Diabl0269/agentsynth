@@ -23,6 +23,7 @@ two or more units in `TimelineClipLaneInternal.h`:
 | `TimelineClipLanePainting.cpp` | Tool affordances (drag/draw/split-preview ghosts), the peaks cache, live-recording strip |
 | `LiveMidiTakeLayer.cpp` | A recording MIDI take's notes, drawn over the lane (and on the piano roll) until it commits ([transport](transport.md#notes-appear-while-a-midi-take-records)) |
 | `TimelineClipLaneWaveform.cpp` | Waveform painting: filled outline and RMS body paths; interpolated peaks zoomed in; the real samples from disk below one bucket per pixel (see app-wiring) |
+| `WaveformLevel.h` | How tall a sample draws once the clip's gain is counted, bent toward the edge above full scale |
 | `WaveformSampleCache.*`, `WaveformDraw.h` | The cached raw-sample blocks the zoomed-in waveform reads, the asset-rate sample span, and the filled-path column drawing shared with the live strip |
 | `TimelineClipLaneMouse.cpp` | Mouse handling, drag-preview/auto-scroll, double-click clip creation, file drag/drop |
 | `TimelineClipLaneSelection.cpp` | Selected-clip span query, panel-scoped `keyPressed`, marquee begin/update/end |
@@ -86,13 +87,15 @@ marquees or double-click-authors. Switching away from Select disables all of it;
 |---|---|
 | Click a clip | Selects it, replacing the selection unless Shift/Cmd/Ctrl, which toggles just that clip |
 | Click empty lane space | Deferred: only a press that never becomes a drag clears the selection on mouse-up — the same `pendingEmptyCanvasClick` trick `GraphEditor::mouseDown/mouseUp` uses for the canvas, so a drag is never mistaken for a deselect |
-| Drag from empty lane space | Marquee — intersection hit-test (`clipHitTestMarquee`), additive with Shift. There is no drag-to-pan here (scrolling is wheel-only, see [view](view.md#wheel-and-trackpad-bindings)), so a plain drag also starts a non-additive marquee |
+| Drag from empty lane space | Marquee — intersection hit-test (`clipHitTestMarquee`), additive with Shift or Cmd. There is no drag-to-pan here (scrolling is wheel-only, see [view](view.md#wheel-and-trackpad-bindings)), so a plain drag also starts a non-additive marquee |
 | Drag a clip's body | Moves it, and every other selected clip, by one Snap-quantised beat delta shared across the whole selection, computed from the clip that was grabbed and clamped so no clip's start goes below 0 (the clips are drawn standing there, and "Starts at bar 1" shows beside the pointer while the drag asks for earlier; no toast follows), **plus** one shared track-row delta (see **Cross-track drag**) |
 | **Alt** + drag a clip's body | Copy-drag: the originals stay exactly where they are, doc and screen both; release commits a `duplicateClip` + `moveClipToTrack` per dragged clip at the destination, and the **copies** end up selected. Alt is re-read on every drag event, so it can be pressed or released mid-drag to switch between copy and move without restarting the drag. There is no Alt-**click** action — copying a clip onto itself is not something anyone asks for by clicking. A copy that would run past the end of the section it lands in makes that section longer so the whole copy fits (see below); a plain move is trimmed instead |
 | Drag within 6 px of the right edge | Resizes the clip's length, Snap-quantised, floored at 1/16 beat, and held at the end of the section placement the clip starts in (`capToPlacementEnd`; while held, "Make the section longer first" shows beside the pointer and no toast follows; no sections, no cap); the left edge likewise stops at the start of the placement the clip starts in, with the same hint; what happens to a MIDI clip's notes is the **Sizing** mode (see **Edge sizing**) |
 | Drag within 6 px of the left edge | Moves the start and shrinks or grows the length so the **end** stays fixed; the notes follow the **Sizing** mode (see **Edge sizing**). One undo step restores geometry and notes |
 | **Option** + drag an edge | Stretches that one drag whatever the Sizing mode says (Logic, Reaper and Bitwig's key). Option is re-read on every drag event, on a bare modifier change and on every display frame of the drag, so pressing or releasing it mid-drag switches the drag in place, the pointer still or not |
-| Right-click a clip | `PopupMenu`: **Split at pointer** (enabled only when the Snap-quantised pointer lands strictly inside the clip), **Split at playhead** (Opt+X; the clicked clip, or the whole selection when it is one of several; greyed unless the playhead is strictly inside one of them), **Glue with next** (enabled only when a legal join target exists — greyed out, not hidden, so the menu's items never move around), **Duplicate**, **Duplicate linked** (greyed for an audio clip) and, on a linked clip only, **Make unique** ([linked clips](linked-clips.md)), **Fix clip** (a MIDI clip with notes; **Fix N clips** when the clicked clip is one of several selected; [below](#fix-clip)), **Fit to key** (a MIDI clip with notes and a key; moves every note to the nearest note of the clip's key as one undo step; greyed otherwise), **Fit all clips to key** (only when the clicked clip is one of two or more selected clips: fits each selected MIDI clip to its own key, the song key when it has none, as one undo step; audio clips and clips with no key are skipped; greyed when none can be fitted; `synth::fitClipsToTheirKeys`), **Back to original take** (a clip made from a hum; greyed while it is as sung), **Mute**/**Unmute** (one toggling item, labelled for what the click will do), **Rename…**, **Delete**, and — for an audio clip only (non-empty `assetRef`), below a separator — **Relink audio…**, **Convert to MIDI** and **Convert to MIDI, snapped** ([below](#convert-to-midi)) and, below another separator, **Reverse** and **Normalize** ([below](#reverse-and-normalize)), **Pitch up a semitone**, **Pitch down a semitone** and **Reset pitch** ([below](#pitch)), then, below another separator, **Render to audio track** ([render to audio track](render-to-audio.md); greyed with "(no mixer channel)" when the clip's track reaches no channel). It preserves the existing selection, the same rule `GraphEditor`'s cable and canvas menus follow |
+| Right-click a clip | `PopupMenu`: **Split at pointer** (enabled only when the Snap-quantised pointer lands strictly inside the clip), **Split at playhead** (Opt+X; the clicked clip, or the whole selection when it is one of several; greyed unless the playhead is strictly inside one of them), **Glue with next** (enabled only when a legal join target exists — greyed out, not hidden, so the menu's items never move around), **Duplicate**, **Duplicate linked** (greyed for an audio clip) and, on a linked clip only, **Make unique** ([linked clips](linked-clips.md)), **Copy to sequencer** (a submenu of the cards the clip fits, then new ones; it replaces the card's pattern and mutes the clip; greyed with the reason when there is none; [put in the song](../modules/drum-sequencer.md#put-in-the-song)), **Fix clip** (a MIDI clip with notes; **Fix N clips** when the clicked clip is one of several selected; [below](#fix-clip)), **Fit to key** (a MIDI clip with notes and a key; moves every note to the nearest note of the clip's key as one undo step; greyed otherwise), **Fit all clips to key** (only when the clicked clip is one of two or more selected clips: fits each selected MIDI clip to its own key, the song key when it has none, as one undo step; audio clips and clips with no key are skipped; greyed when none can be fitted; `synth::fitClipsToTheirKeys`), **Back to original take** (a clip made from a hum; greyed while it is as sung), **Mute**/**Unmute** (one toggling item, labelled for what the click will do), **Rename…**, **Delete**, and — for an audio clip only (non-empty `assetRef`), below a separator — **Relink audio…**, **Convert to MIDI** and **Convert to MIDI, snapped** ([below](#convert-to-midi)) and, below another separator, **Reverse** and **Normalize** ([below](#reverse-and-normalize)), **Pitch up a semitone**, **Pitch down a semitone** and **Reset pitch** ([below](#pitch)), then, below another separator, **Render to audio track** ([render to audio track](render-to-audio.md); greyed with "(no mixer channel)" when the clip's track reaches no channel). It preserves the existing selection, the same rule `GraphEditor`'s cable and canvas menus follow |
+| Drag a clip out of the lanes onto a sequencer card | Copies it there, the same as **Copy to sequencer**: the card lights when the clip fits it, the clip stays where it was and is muted; a card it does not fit changes nothing and a toast says why |
+| Drop a sequencer card's **Put in the song** button | Makes a clip of the card's pattern on the MIDI row under the pointer, or on a new track under the last one (`ClipSequencerLink`) |
 | Double-click a clip | Opens its editor (`onClipDoubleClicked` → `TimelinePanelComponent::openClipEditor`): an audio clip the audio clip editor (see **The audio clip editor**), a MIDI clip the drum machine on a Drum Kit track, else the piano roll |
 | Double-click empty lane space | Authors content on the row under the pointer — see **Adding content** |
 | Drop an audio or MIDI file from the OS | Imports the first one onto the audio or MIDI row under the cursor, or onto new tracks under the last one — see **Adding content** |
@@ -129,8 +132,9 @@ Option copy-drag moves ghosts, not the clips, so nothing glides until Option is 
 from their places to the drag's, and pressing it eases them back home. Plain under Reduce Motion and Animations Off.
 
 While stretching, a small pill on the clip's top right shows the new length as a percentage of the original audio's
-length (`synth::stretchShareOfOriginal`): a clip first stretched to 150% and dragged on to 200% reads "200%", and "100%"
-once it is back at the original length.
+(`synth::stretchShareOfOriginal`): a clip first stretched to 150% and dragged on to 200% reads "200%", and "100%"
+once it is back at the original. Audio is measured in time, so under a tempo change the figure is how long the new span
+takes, not how many beats it has; a MIDI clip's figure is its beats.
 An **audio** clip under **Trim** keeps its sound where it is in the song. Dragging its left edge hides or uncovers its
 beginning (the end stays): `sourceStartSeconds` moves with the edge by the playback mapping
 (`sourcePositionForClipBeat`, so a clip that follows the song's tempo and a tempo change are both right), and the edge
@@ -140,9 +144,10 @@ read from 0, so it can be trimmed and uncovered again, but not extended past tha
 audio travels with the left edge, so the clip only changes span. Under **Stretch** (the mode or Option) its audio is time-stretched to the new length at
 the same pitch, with the Signalsmith engine the Sounds view uses for loops: on the drop the lanes hand the new span to
 `onAudioClipStretchRequested`, and `MainComponentAudioImport::stretchAudioClip` renders the audio the clip plays now
-(`synth::audioStretchWindow`: from its source offset for its length at the current tempo) with
+(`synth::audioStretchWindow`: from its source offset for as long as the old span takes, played to last as long as the
+new span takes, both through any tempo change; fades stay on the same share of the audio) with
 `soundbrowser::renderStretchedWindow`, imports the copy like a dropped file (`<name>-stretch<percent>.wav` in the
-bundle's `Audio/`, or `Recordings/` before the first save) and points the clip at it from 0 s, fades scaled, as one undo
+bundle's `Audio/`, or `Recordings/` before the first save) and points the clip at it from 0 s, as one undo
 step (`synth::applyAudioClipStretch`). Undo plays the previous file again; every file stays in the project. The render
 blocks for about a second per minute of audio, so a clip over a minute (`kMaxStretchWindowSeconds`), or one whose file
 is missing, resizes instead and the status bar says why.
@@ -157,8 +162,8 @@ origin. `setClipAsset` to a different asset (relink, a destructive edit) clears 
 from the audio the clip then plays. Split, duplicate and copy/paste carry it; the unused-asset cleanup and the
 `Recordings/` adoption on save treat the origin ref like `assetRef`. It is saved as an optional `"stretchOrigin":
 {"assetRef", "offsetSeconds", "ratio"}` on the clip (written only when set; a project without it, or with an unreadable
-one, loads as none), and untrusted timeline input may not carry it. The drag previews the stretch already: an audio clip's
-waveform is always drawn from its stored span into the dragged rectangle.
+one, loads as none), and untrusted timeline input may not carry it. The drag previews the stretch already: the part of the
+file the clip shows is drawn over the dragged span, in the time the new span lasts, so the drop changes nothing on screen.
 
 **A clip that follows the tempo stretches without a render.** On a clip with a `sourceBpm`
 ([loops follow the tempo](#loops-follow-the-tempo)) a Stretch drag keeps the file and only scales the clip's tempo by
@@ -166,47 +171,9 @@ new length / old length (`synth::applyWarpedClipStretch`, fades scaled, one undo
 the new span; the status bar names the new tempo. A tempo that would leave 10 to 1000 BPM refuses the stretch and the
 clip resizes instead.
 
-## Fade and gain handles
+## Fade handles and the clip volume line
 
-A selected **audio** clip (a MIDI clip has none) shows three 10 px handles on its top edge: fade in (top left), clip gain and fade out (top right). The gain handle sits in the middle of the flat, full-level part between the
-fade-in end and the fade-out start, so it moves aside as a fade grows; where that part is too narrow to clear a fade handle it drops
-one row below the top edge, and where handles still overlap the one whose centre is nearest the pointer takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
-not drawn on a clip narrower than three handles plus 8 px or shorter than a handle plus 14 px (38 by 24 px on the lane). The class
-asks its surface everything through a small `Host` interface (document, undo, mapping and snap, which clips, their rects, the
-keyboard clip); the lane answers through `LaneHost`, a nested class of a friend of the lane so the lane header stays small, and the
-audio clip editor answers for itself, so both surfaces share the drag maths, commit, keys and painting.
-
-- **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, measured from where the pointer grabbed the handle (a handle at fade 0 sits a few px inside the edge, so the first move shifts the fade by the move only, never by that gap), on the snap grid, clamped to the clip's
-  length and so the two fades never cross. The fade is the linear ramp the audio engine plays (`TimelineAudioSourceModule::fadeGainAt`);
-  the clip has no curve field. The silenced part is shaded with the ramp line over the waveform.
-- **Gain.** Dragging the gain handle up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -60 to +12 dB
-  (the model accepts any value; the handle keeps to a usable range). The waveform is drawn as tall as the gain makes it. The value
-  shows in a pill under the handle while it is held ("Fade in 2 beats", "+3.5 dB"), and the handle's tooltip names the value and keys.
-- **Preview equals commit.** A drag keeps its values in the handle object, never in the document; the lane paints from them and the
-  release commits exactly them (`setClipFades` and `setClipGainDb`) in one `recordTimelineChange`, so one Cmd+Z undoes the drag. Esc
-  abandons it; a press on a handle with no movement adds no undo step. A handle takes the press before the clip's edge-resize zone and
-  body drag, and only with no modifier held.
-- **Keys.** Rebindable Timeline actions on the selected audio clip, one undo step each: `timelineClipFadeInShorter` / `Longer`
-  (Shift+Alt+Left / Right), `timelineClipFadeOutLonger` / `Shorter` (Ctrl+Alt+Left / Right; Ctrl+Alt+Shift off the Mac, where Cmd+Alt+arrows stay free), `timelineClipGainUp` / `Down`
-  (Shift+Up / Down; 0.5 dB). Fades step one grid division. The clip's screen-reader text adds ", gain -3.0 dB, fade in 1 beat".
-- **Crossfades.** Where two audio clips on one track overlap partway (e.start < l.start < e.end < l.end), the later clip fades in and
-  the earlier one fades out over the overlap, linearly, so the two gains sum to one (`synth::crossfadedFades`,
-  `Source/Timeline/AudioClipCrossfade.h`). `TimelineSnapshot::buildFrom` raises the played fades and the lane shades them from the same
-  function; the stored fades are never rewritten, and a longer fade of the clip's own is kept. A clip lying inside another or starting
-  at the same beat has no meeting edge and simply sums, as before. Muted clips are left out.
-- **Automatic edge ramp.** An edge that cuts into its file (the start of a clip that starts inside it, the end of a clip that
-  stops before the file does) plays a 4 ms linear ramp, so a trim or a split in the middle of a sound does not click. It is
-  never stored: it applies only where the edge has no fade or crossfade, and never at a seam where the neighbouring clip
-  carries on the same file at the same gain and `sourceBpm` (an untouched split plays sample for sample like the unsplit
-  clip; [pitch-shifted](#pitch) halves ramp anyway, their stretchers' phases do not meet). Change the tempo so the seam no longer lines up and both sides ramp. A clip too short for two ramps shares its
-  length between them. `Source/Timeline/AudioClipEdgeDeclick.h`: the snapshot records which edges are eligible and which
-  clips meet them; `TimelineAudioSourceModule` and the lane read `synth::clipEdgeRamps`, so the drawn shade (visible once
-  zoomed in far enough for 4 ms to be a pixel) is what plays. The handles stay on the stored fades. A frozen track's
-  playback gets none: the ramps are already in its file.
-- **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain), `clipEdgeRamps` (which
-  edges ramp) and `handleReadout`; the hidden
-  anchors `clipHandleFadeIn`, `clipHandleFadeOut` and `clipHandleGain` sit over the first selected audio clip's handles
-  (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`).
+An audio clip's fade handles, curve dots and volume line, on the lane and in the editor: [clip fades](clip-fades.md).
 
 ## The audio clip editor
 
@@ -219,7 +186,7 @@ the same leaving picture out (`FadeOutPicture`); `clipEditorOpen()`, `openClipEd
 the playhead's local client all include it, and opening any editor closes the other two.
 
 - **What it shows.** A header with the shared Clips back chip, the clip's name (`ClipEditorHeader.h`) and, on the right, the
-  gain and fades ("Gain -3.0 dB, fade in 2 beats, fade out 0 beats"; a live drag's values). Below the ruler band, the
+  gain and fades ("Gain -3.0 dB, fade in 2 beats (Curve +40%), fade out 0 beats"; a live drag's values). Below the ruler band, the
   clip, opened fitted to the width (16 px in from each side), in its track colour, with its waveform drawn by the lane's own painter
   (`TimelineClipLaneArea::paintWaveformFor`: the same peaks and sample caches, so zoomed this far it draws the real samples), as
   tall as the clip gain makes it, and the lane's fade shading and handles over it at 14 px. The playhead is drawn at the
@@ -237,9 +204,10 @@ the playhead's local client all include it, and opening any editor closes the ot
   Follow on, the view follows the playhead inside the span (Page or Smooth, as set); scrolling by hand holds it until play
   starts again or Follow is switched back on. A fade handle or a selection held at the left or right edge scrolls, and
   Follow waits until that drag is over.
-- **Edits.** The handles are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap setting at
-  the editor's zoom, the same preview kept apart from the document, the same one `recordTimelineChange` on release and the same
-  rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the current piece. The lane reads the
+- **Edits.** The handles and curve dots are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap
+  setting at the editor's zoom (Shift: fine and off the grid), the same preview kept apart from the document and heard while held,
+  the same one `recordTimelineChange` on release, the same double-click that straightens a curve and the same rebindable keys
+  (Shift+Alt+Left / Right / Up / Down, Ctrl+Alt+Left / Right / Up / Down or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the current piece. The lane reads the
   same document, so it shows the change at once.
 - **Selecting a part** (`AudioClipEditorSelection`, `AudioClipEditorSelectionEdits.cpp`). A drag across the waveform with the
   Select or Range tool selects a part, on the lanes' `RangeSelectionModel` and look (`RangeWash.h`): both ends snap to the
@@ -272,7 +240,8 @@ the playhead's local client all include it, and opening any editor closes the ot
   - **Reverse and Normalize on the part** (`AudioClipEditorPartEdits.cpp`) cut at both edges and do the clip menu's own
     [Reverse and Normalize](#reverse-and-normalize) to the pieces inside, each piece by itself (a part over two pieces
     reverses each in place; their order stays). Their keys, Shift+Opt+R and Shift+Opt+N, act on the part while there is
-    one, from the waveform and the strip. The cut and the change are **one undo step**; the audio is read first, so a
+    one, from the waveform, the strip and any other focus while the editor is on screen
+    ([where a key acts](../control/shortcuts-key-scope.md)); with no part selected a message asks for one. The cut and the change are **one undo step**; the audio is read first, so a
     refusal (silent, missing file, over five minutes) cuts nothing and shows the lanes' message. The same part **stays
     selected** with the strip up, to hear it, undo it or apply the other. Both are greyed over a gap. The waveform
     cross-fades to its new shape as after a cut, and again on undo. A reversed part gets the short edge fades of
@@ -307,18 +276,19 @@ the playhead's local client all include it, and opening any editor closes the ot
 - **Not in it yet.** Slicing, trimming inside the editor and warp markers.
 - **Test mode.** The editor's id is `timelineAudioClipEditor`; its hidden probe `audioClipEditorState` reports `open`, `clip`,
   `readout`, `pitch`, `pitchBox`, `handleReadout`, `dragging`, `focused`, `pieces`, `pixelsPerBeat`, `firstBeat`, `fitted`, `tool`, `mutedPieces`, `splitPreviewBeat`,
-  `selectionStart`, `selectionEnd` (-1 with nothing selected) and `strip`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
-  and `audioEditorHandleGain` sit over its handles (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`,
+  `selectionStart`, `selectionEnd` (-1 with nothing selected) and `strip`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`,
+  `audioEditorHandleGain`, `audioEditorHandleCurveIn` and `audioEditorHandleCurveOut` sit over its handles and dots (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`,
   `audio-clip-editor-view.yaml`, `audio-clip-editor-tools.yaml`, `audio-clip-editor-select.yaml`,
   `audio-clip-editor-part-edits.yaml`).
 
 ## Reverse and Normalize
 
 An audio clip's menu (right-click, or Shift+F10 on the keyboard clip), below Relink and Convert to MIDI, has **Reverse**
-and **Normalize**. Both act on every audio clip of the selection when the clicked clip is one of several (MIDI clips and
+, **Normalize** and **Normalize to...**. All act on every audio clip of the selection when the clicked clip is one of several (MIDI clips and
 clips on a frozen track are left out), as one undo step; both are rebindable Timeline actions (`timelineClipReverse`,
 Shift+Opt+R, and `timelineClipNormalize`, Shift+Opt+N) and rows in the command palette, greyed until an audio clip is
-selected; with a part selected in the open audio clip editor the palette rows act on that part. The undo history names them "Change clip audio" and "Change clip gain".
+selected; with a part selected in the open audio clip editor the palette rows act on that part. **Normalize to...**
+(`timelineClipNormalizeTo`, no key until one is assigned) is in the same menus and the palette. The undo history names them "Change clip audio" and "Change clip gain".
 
 - **Reverse follows the stretch pattern.** `MainComponentAudioImport::reverseAudioClips` reads the audio the clip plays now
   (from its source offset for its length, at its own tempo when it follows the song's, else the song's), writes it backwards
@@ -334,14 +304,22 @@ selected; with a part selected in the open audio clip editor the palette rows ac
   and the fades are part of the same undo step. A clip over five minutes (`kMaxReverseWindowSeconds`), or whose
   file is missing, is refused with a status-bar message and nothing changes.
 - **Normalize is a clip gain write, no audio.** `soundbrowser::windowPeak` reads the loudest sample of the same window and
-  `synth::normalizeGainFor` turns it into the gain that brings it to `kNormalizeTargetDb` (-1 dBFS, 1 dB of headroom), in 0.1 dB
-  steps and inside the handle's -60 to +12 dB range; a clip that needs more is held at +12 dB and the status bar says so.
+  `synth::normalizeGainFor` turns it into the gain that brings it to the remembered level, in 0.1 dB steps and inside the
+  handle's -96 to +36 dB range; a clip that needs more is held at +36 dB and the status bar names the level it fell short of.
   The write replaces any gain the clip had (it lowers a clip above the target), so the result is the same whatever the gain
   was; a silent clip is refused. Undo is the gain handle's own `setClipGainDb` step.
+- **The level is remembered.** The app setting `normalizeTargetDb` (-50 to 0 dBFS, -1 until another is picked, so two
+  normalized clips that crossfade do not clip) is what Normalize and its key use. **Normalize to...** opens a small panel
+  (`NormalizeLevelPanel`) with that level in one field: Return applies it, normalizes and remembers it; Escape changes
+  nothing. A value outside the range is refused in the panel.
+- **A level change ramps.** A gain that changes under a playing clip (Normalize, a handle, undo, redo) reaches
+  its new value over 10 ms at any block size (`TimelineAudioSourceModule::followEnvelope`); a start, a locate or a file
+  render takes it at once. Reverse, clip mute and an edit to a selected part (which cuts the clip into new pieces) are not covered and still step.
 - **The waveform fades, it never pops.** The lane records what each audio clip was last drawn from, preview included
   (`WaveformMorph`); when a refresh finds the clip on other audio or at another gain (Reverse, Normalize, Relink, any undo or
   redo of them), the old picture fades out over the new one in place (`FadeAmount`, 110 ms, 80 ms under Reduce Motion, at
-  once with Animations Off). A gain-handle drag draws its preview, so its commit changes nothing visible.
+  once with Animations Off). A gain-handle drag draws its preview, so its commit changes nothing visible, and an
+  undo of one glides the drawn gain, so it takes no cross-fade on top (`WaveformMorph::sync` skips a clip whose gain is easing).
 - **Tests**: `Tests/Timeline/AudioClipProcessTests.cpp`, `Tests/Project/ClipReverseNormalizeTests.cpp`,
   `Tests/UI/Timeline/TimelineClipLane/TimelineClipLaneProcessTests.cpp`; on a selected part
   `Tests/UI/Timeline/TimelinePanel/TimelinePanelAudioClipEditorPartEditTests.cpp` and `Tests/Timeline/ZeroCrossingTests.cpp`; scenario `Tools/ui-verify/scenarios/audio-clip-reverse-normalize.yaml`.
@@ -355,8 +333,8 @@ Info line). `Clip::pitchSemitones` is kept to the cent within two octaves each w
   clicking away drops an unapplied edit); `timelineClipPitchUp` / `timelineClipPitchDown` (Cmd+Up / Down, Ctrl off the Mac,
   rebindable) on the selected audio clips or the open one, each keeping its own offset; the clip menu's **Pitch up**,
   **Pitch down** and **Reset pitch**; the command palette. One undo step each. MIDI and frozen clips are skipped.
-- **Showing it.** A shifted clip draws `+3 st` at its bottom right, under the handles (it fades in, out and between
-  values); screen readers hear "pitch plus 3
+- **Showing it.** A shifted clip draws `+3 st` at its bottom right, clear of the fade handles that show on hover (it fades in, out and
+  between values); screen readers hear "pitch plus 3
   semitones". The waveform is unchanged.
 - **Playback.** The same live stretch as a loop that follows the tempo ([below](#loops-follow-the-tempo)), at ratio 1 when
   it keeps its own speed, offline export included. At 0 st a clip needing no stretch is the plain copy, bit for bit.
@@ -587,6 +565,11 @@ panel-scoped (an edit of the timeline's own selection). Tests: `TimelinePanelSpl
 The audio clip editor shows the same Split line (`UI/Timeline/SplitPreviewLine.h`) over its pieces: at the snapped
 beat, only where a click would cut, and gone when the pointer leaves, the tool changes or the view moves under it.
 
+Both previews wear the track's colour (dimmed on a muted track, like its clips): the Draw ghost is the row's colour,
+and the Split line, on the lane and in the editor alike, is a shade of the clip's colour pushed toward black or white until it stands 4.5:1 clear of the
+clip (`LiveTakeColours.h`). `LiveSurfaceTrackColourTests.cpp` reads every not-yet-committed surface back by pixel in
+each built-in theme.
+
 Both previews are gated on the previewed STATE changing, never on raw pointer movement, mirroring
 the paint-count discipline `TimelinePlayheadOverlay::requestRepaintStrip` establishes.
 `updateSplitPreview(pos)` recomputes the hovered clip plus snapped beat, compares against the
@@ -625,13 +608,46 @@ inner layer; nobody draws the waveform as a grey wash. So:
   per sample a dot fades in on every sample, full at 6 px.
 - **Zoom depth**: the timeline zooms to 8 px per sample ([view](view.md#beat-and-pixel-mapping)); only the columns and
   samples on screen are computed.
-- **Scale**: linear, so a part 6 dB quieter draws half as tall. No dB or log display.
-- **Live strip**: the same rule from the strip's own fill (accent over `bg-1`), so a take looks the same while it
-  records and once it is a clip.
+- **Scale**: linear, so a part 6 dB quieter draws half as tall. No dB or log display. The one exception is a clip its own
+  gain takes past full scale, next.
+- **Live strip**: the track's colour, the same hue the finished clip wears, so nothing changes hue at Stop. The body
+  is a faint tint of it over `bg-1` and the waveform is the track's own shade, moved toward black or white only as far
+  as it needs to stand clear of that body (`LiveTakeColours.h`).
 
 `waveformInkFor()` (`TimelineClipLaneWaveform.cpp`) is the one place the colours come from.
 `TimelineClipLaneWaveformLookTests.cpp` checks the contrast for every palette colour (plain, selected, muted) in
 every built-in theme, the core step, the linear scale and live/committed parity.
+
+### Louder than full scale
+
+A clip whose gain takes its peaks above full scale (0 dBFS) does not draw a flat block cut off at its edge.
+`WaveformLevel` maps each sample to a height:
+
+- At a gain of 0 dB or below, or when the clip's loudest peak stays under full scale, the height is the plain linear one.
+- Above that, heights are linear up to a knee and grow with the logarithm of the level from there, so the clip's loudest
+  peak just reaches the edge, nothing leaves the clip and a louder part always draws taller. The knee is found from how far
+  over the loudest peak goes, so the shape moves smoothly while the gain is dragged and does not jump at 0 dB. A logarithm
+  keeps parts apart even at +36 dB, where a soft clip curve would draw them all at the edge.
+- What plays above full scale is drawn in the theme's `error` red (`overLevelInkFor`), moved away from the clip and the
+  wave until it stands apart from both, strongest at the clip's edge.
+- Over the same stretches the clip's own outline turns red at the top and bottom, as thin as it was (`paintLoudEdge`,
+  `ClipLoudMark.h`). Hot spots close together light one stretch, its ends die away, and it grows in over the first
+  decibel past full scale, so nothing steps while the volume is dragged.
+- **The fades count.** The level is the clip's gain times its fades, bent or straight, raised by a crossfade
+  (`ClipFadeGainHandles::asPlayed`, `ClipLevelAlong`), so a part a fade brings under full scale is not marked. The
+  wave's height stays the gain's alone: the fade's shade shows the rest.
+
+The mark says "over full scale here": the clip's own level, before the track's fader and effects, so it is not a
+clipping light.
+
+It is the drawing only; the sound is untouched. The lane, the audio clip editor and the undo glide share it
+(`TimelineClipLaneBoostedWaveTests.cpp`, `TimelineClipLaneLoudMarkTests.cpp`); `DrawnLevelMatchesPlaybackTests.cpp`
+holds the level the mark reads to the one the engine plays.
+
+**Under a tempo change** an unwarped clip plays its file in real time, so the file does not run evenly across the
+clip: each pixel column is mapped to a beat and then to file seconds (`WaveformTime`), for the peaks, the exact sample
+columns and the sample line alike. A moved or stretched clip is drawn from where the drop will put it. A warped clip,
+and any clip in a song of one tempo, reads evenly.
 
 ## Waveform sidecar backfill
 
@@ -688,7 +704,7 @@ could by chance (`sqrt(kTuningChanceBound / notes)`). Drift inside a take is not
 **The clip keeps the take.** `Clip::humTake` holds the cut notes (seconds, fractional pitch as sung, level), the tempo,
 the take length and the fix settings. It is saved as an optional `"humTake": {"secondsPerBeat", "lengthBeats",
 "settings": {"tuning", "cleanUp", "octaves", "gridBeats", "gridAmount", "key"?}, "notes": [[startSec, endSec, midi,
-rmsDb]]}` on a MIDI clip. A project without it loads as before; a block with any missing or out-of-range value loads as
+rmsDb]], "heard"?: [[startSec, endSec]]}` on a MIDI clip. A project without it loads as before; a block with any missing or out-of-range value loads as
 none. Untrusted timeline input may not carry it. Duplicate, linked copies, copy/paste, track duplicate and undo carry
 it; splitting, joining, trimming the clip or giving it audio drops it.
 
@@ -714,7 +730,9 @@ the clip says "No melody found in this clip. Try a cleaner take with one voice."
 60-1000 Hz range, at most the first 10 minutes of the clip, and at most `TimelineDoc::kMaxNotesPerClip` notes.
 
 A clip that does not follow the song's tempo plays in real time, so in a song whose tempo changes each note's time
-is turned into beats through the tempo map (`MelodyOptions::beatAtSeconds`).
+is turned into beats through the tempo map (`MelodyOptions::beatAtSeconds`). The take then keeps the times as the
+beat times the tempo in `secondsPerBeat`, and the times as heard in `heard`, which clean up's thresholds (the gap that
+joins two fragments, the length under which a note is a stray) are measured in.
 
 The DSP is in `Source/Timeline/Melody/`: `PitchTracker` (YIN, streaming-capable), `NoteCutter` (vibrato and scoop do not
 split a note), `TakeTuning`, `TakeFixes` (the one quantiser), `TakeRefix`, `TakeKeys`, `MelodyQuantize` and the

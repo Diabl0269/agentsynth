@@ -13,7 +13,7 @@ namespace synth::ui {
 // opens a box on the shape. Message thread only.
 class ModulatorShapeBox : public juce::ComboBox {
 public:
-    static constexpr int kWidth = 32;
+    static constexpr int kWidth = 38;
     static constexpr int kHeight = 17;
 
     ModulatorShapeBox();

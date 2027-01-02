@@ -12,11 +12,11 @@
 // viewport is not judged.
 //
 // 1. Touching. Two leaves with the same parent must have at least 1 px between them (0 px is touching). Skipped: a pair
-//    where either part takes no mouse clicks at all (a deliberate overlay laid over a sibling, such as a painted layer
-//    or a caption drawn over a control), a pair of buttons joined on the facing edges (getConnectedEdgeFlags: they
-//    touch by design, but must not overlap), two rows of one list (both marked "stackedListRow": a list's rows stack
-//    edge to edge, the highlight filling each), and a caption/control pair, which rule 2 judges. A child inside its
-//    parent is never a pair: only siblings are compared, and a leaf has no children.
+//    where either part takes no mouse clicks at all, itself or in a child on show (a deliberate overlay laid over a
+//    sibling, such as a painted layer or a caption drawn over a control), a pair of buttons joined on the facing edges
+//    (getConnectedEdgeFlags: they touch by design, but must not overlap), two rows of one list (both marked
+//    "stackedListRow": a list's rows stack edge to edge, the highlight filling each), and a caption/control pair, which
+//    rule 2 judges. A child inside its parent is never a pair: only siblings are compared, and a leaf has no children.
 // 2. Caption gap. The pair for a juce::Label is its attached component when it has one; otherwise the nearest Slider,
 //    ComboBox, Button or TextEditor directly below it (horizontal overlap) or directly to its right (vertical overlap)
 //    within kPairReach px. The distance between the two must be kCaptionGap, the design system's `space-unit`
@@ -43,6 +43,7 @@
 #include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Mixer/MixerIconColumns.h"
@@ -186,7 +187,7 @@ void collectLeaves(juce::Component& root, juce::Component& node, const std::func
 bool takesClicks(juce::Component& c) {
     bool self = true, children = true;
     c.getInterceptsMouseClicks(self, children);
-    return self || children;
+    return self || (children && hasShowingChild(c));
 }
 
 // The space between two rectangles along one axis when they share the other; negative when they overlap; nothing when

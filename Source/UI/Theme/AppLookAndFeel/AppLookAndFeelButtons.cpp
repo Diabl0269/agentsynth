@@ -6,6 +6,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/IconButton.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/IconGlyphs.h"
 #include "UI/Theme/IconTileDepth.h"
 #include "UI/Theme/ReadableText.h"
@@ -72,12 +73,14 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     }
     const bool ownsFill = backgroundColour == (button.getToggleState() ? onFill : offFill);
     const auto amounts = ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
-    const juce::Colour fill = ButtonStateEase::blend(amounts, [&](bool on, bool hot, bool down) {
+    const auto fillFor = [&](bool on, bool hot, bool down) {
         const auto base = ownsFill ? (on ? onFill : offFill) : backgroundColour;
         return down ? base.darker(0.2f) : (hot ? base.brighter(0.12f) : base);
-    });
+    };
+    const juce::Colour fill = ButtonStateEase::blend(amounts, fillFor);
 
-    const float dim = paintsDimmed(button) ? kDisabledControlAlpha : 1.0f;
+    const float dim = button.isEnabled() && paintsDimmed(button) ? kDisabledControlAlpha
+                                                                 : 1.0f - (1.0f - kDisabledControlAlpha) * amounts.off;
     g.setColour(fill.withMultipliedAlpha(dim));
     // A fill stepped in from the ring keeps the ring's curve: its corner radius shrinks by how far it stands in, so the
     // band between the two is even all round (the same centre for both curves).
@@ -95,7 +98,10 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     // A button may name its own border (juce's usual outline id): a filled chip needs one that stands off the page.
     const auto border = button.isColourSpecified(juce::ComboBox::outlineColourId)
                             ? button.findColour(juce::ComboBox::outlineColourId)
-                            : c.border;
+                            : ButtonStateEase::blend(amounts, [&](bool on, bool hot, bool down) {
+                                  // A fill stepped in under the ring is no edge: the ring is drawn where it was.
+                                  return controlEdge(c, stepIn > 0.0f ? juce::Colour() : fillFor(on, hot, down));
+                              });
     g.setColour(border.withMultipliedAlpha(dim));
     g.drawRoundedRectangle(bounds, m.pillRadius, m.borderWidth);
     paintStateRing(g, bounds, onFill.withMultipliedAlpha(dim * amounts.ring), m.pillRadius);
@@ -119,9 +125,9 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
 juce::Colour AppLookAndFeel::textButtonInk(const juce::TextButton& button) {
     const auto textOff = button.findColour(juce::TextButton::textColourOffId);
     const auto textOn = button.findColour(juce::TextButton::textColourOnId);
-    const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
     // A ringed button's label takes the ring's colour, as the lit one takes the lit ink.
     const auto amounts = ButtonStateEase::current(button);
+    const float alpha = button.isEnabled() && paintsDimmed(button) ? kDisabledControlAlpha : 1.0f - 0.5f * amounts.off;
     const auto restInk =
         ButtonStateEase::mix(textOff, button.findColour(juce::TextButton::buttonOnColourId), amounts.ring);
     return ButtonStateEase::mix(restInk, textOn, amounts.on).withMultipliedAlpha(alpha);
@@ -276,8 +282,9 @@ juce::Colour framedWash(const synth::ui::IconButton& button, bool on) {
     return engaged ? button.getOnColour()->withAlpha(kOnWashAlpha) : juce::Colours::transparentBlack;
 }
 
-juce::Colour framedBorder(const Theme& theme, const synth::ui::IconButton& button, bool on) {
-    return on && button.getOnColour().has_value() ? *button.getOnColour() : theme.colors.border;
+juce::Colour framedBorder(const Theme& theme, const synth::ui::IconButton& button, bool on, bool hot) {
+    return on && button.getOnColour().has_value() ? *button.getOnColour()
+                                                  : controlEdge(theme.colors, framedFill(theme, hot));
 }
 
 // The hover/press wash of the Bare, Round and Danger styles (transparent at rest).
@@ -322,9 +329,10 @@ void paintIconButtonBackground(juce::Graphics& g, const synth::ui::IconButton& b
             g.setColour(wash);
             g.fillRoundedRectangle(bounds, radius);
         }
-        g.setColour(
-            ButtonStateEase::blend(amounts, [&](bool on, bool, bool) { return framedBorder(theme, button, on); }));
-        g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
+        g.setColour(ButtonStateEase::blend(
+            amounts, [&](bool on, bool hot, bool) { return framedBorder(theme, button, on, hot); }));
+        // On pixel centres: a 1 px line along a whole coordinate smears over two half-strength rows.
+        g.drawRoundedRectangle(bounds.reduced(0.5f), radius - 0.5f, theme.metrics.borderWidth);
         paintIconTileOver(g, bounds, radius, tileHue, amounts.on, 1.0f - amounts.on, theme);
         return;
     }
@@ -357,14 +365,23 @@ void paintIconButton(juce::Graphics& g, const synth::ui::IconButton& button, con
                      bool down) {
     using Style = synth::ui::IconButton::Style;
     const bool hot = button.isEnabled() && (highlighted || down);
-    const auto amounts = ButtonStateEase::update(button, hot, button.isEnabled() && down);
+    auto amounts = ButtonStateEase::update(button, hot, button.isEnabled() && down);
+    // Waiting (IconButton::setWaiting) is toggled on without the lit look: what is left of `on` is the lit part.
+    const float waiting = std::min(amounts.ring, amounts.on);
+    amounts.on -= waiting;
     paintIconButtonBackground(g, button, theme, amounts);
 
     const auto full = button.getLocalBounds().toFloat();
+    const auto waitingColour = button.getOnColour().value_or(theme.colors.accent);
+    if (waiting > 0.0f) {
+        g.setColour(waitingColour.withMultipliedAlpha(waiting));
+        g.drawRoundedRectangle(full.reduced(0.75f), theme.metrics.cornerRadiusSmall - 0.75f, 1.5f);
+    }
     const auto glyphArea = button.getStyle() == Style::Framed ? full.reduced(1.0f) : full;
-    synth::theme::paintGlyph(
-        g, button.currentGlyph(), glyphArea,
-        ButtonStateEase::blend(amounts, [&](bool on, bool h, bool) { return glyphColourFor(theme, button, on, h); }));
+    synth::theme::paintGlyph(g, button.currentGlyph(), glyphArea,
+                             ButtonStateEase::blend(amounts, [&](bool on, bool h, bool) {
+                                 return glyphColourFor(theme, button, on, h);
+                             }).interpolatedWith(waitingColour, waiting));
 
     // juce::Button::paint() hands paintButton() only isOver()/isDown(), never focus state, so the
     // ring is drawn here; Button repaints on focus changes itself.
@@ -440,9 +457,7 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
     // Toggled-on and hover ease (ButtonStateEase).
     const auto amounts = ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, false);
     const auto tick = button.findColour(juce::ToggleButton::tickColourId);
-    // The off outline reaches the 3:1 border floor on the surface and the window background, like a chip's border.
-    const auto restOutline = synth::theme::nudgeToContrast(button.findColour(juce::ToggleButton::tickDisabledColourId),
-                                                           {c.surface, c.bg0}, 3.0);
+    const auto restOutline = controlEdge(c, offFill);
     const auto outline = chip ? ButtonStateEase::mix(restOutline, c.accent, amounts.hover) : restOutline;
     const auto textOff = button.findColour(juce::ToggleButton::textColourId);
     // The lit pill is the accent to its edge, which would swallow the ring: while the ring shows, the fill and its rim
@@ -462,7 +477,7 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
         g.fillRoundedRectangle(body, bodyRadius);
     }
     g.setColour(ButtonStateEase::mix(outline, tick, filled));
-    g.drawRoundedRectangle(body, bodyRadius, theme.metrics.borderWidth);
+    g.drawRoundedRectangle(body.reduced(0.5f), bodyRadius - 0.5f, theme.metrics.borderWidth);
 
     const float textAlpha = juce::jmax(0.9f + 0.1f * amounts.hover, 0.9f + 0.1f * filled);
     const auto textColour = ButtonStateEase::mix(textOff, c.bg0, amounts.on).withMultipliedAlpha(textAlpha);

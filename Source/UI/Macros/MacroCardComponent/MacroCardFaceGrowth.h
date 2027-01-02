@@ -4,7 +4,7 @@
 // undo: the card glides to its new height while the controls grow in or shrink away with it, instead of the new face
 // appearing at once. docs/layout/macro-fold-motion.md#a-face-that-gets-a-row.
 
-#include "MacroFace.h"
+#include "Modules/CardLayout.h"
 #include "UI/Graph/CardBody/CardBodySwapMotion.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include <functional>

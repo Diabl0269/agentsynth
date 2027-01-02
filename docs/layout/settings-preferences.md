@@ -56,6 +56,8 @@ the Settings window is.
 | AI | "Show follow-up suggestions" (on by default, user setting `showFollowUpSuggestions`; [`chat-component.md`](../ai/chat-component.md#follow-ups)); "Apply plans by themselves" (off by default, user setting `applyPlansByThemselves`; [`plan-placement.md`](../ai/plan-placement.md#plans-that-apply-by-themselves)); "Keep added context after sending" (on by default, user setting `keepAddedContextAfterSending`; [`chat-pins.md`](../ai/chat-pins.md)); "MCP server: let AI agents on this computer edit your patch" (off by default, user setting `agentServerEnabled`, standalone only; while on: the address, how long the key lasts (user setting `agentServerKeyDays`), New key, and an agent menu with Copy setup; [`mcp-server.md`](../ai/mcp-server.md#turning-it-on)) |
 | Knowledge | "Use my Knowledge" (the AI Knowledge card's master switch, the same state), "Learn from my edits" (default on; only the switch exists), "Learned notes" with a Delete learned notes button, "Everything" with a Delete all Knowledge button (both ask first; Delete all offers Undo in a toast), and a footer saying what is read ([`knowledge.md`](../ai/knowledge.md#preferences--knowledge)) |
 
+Light lines, in the category hairline's colour and started at the text column, split the AI page into the chat switches, the agent server, its key and setup rows, and the agent AI switch. A line fades with the rows under it, and a group the filter or the switch hides leaves no line behind.
+
 ## How it is built
 
 - `PreferencesSettingsTab::Category` is the enum; `categoryCombo` lists it (combo id = enum value + 1).
@@ -171,7 +173,7 @@ and MIDI folded.
 | Remembered interfaces | every interface the app has seen | none |
 | Outputs | one switch per output channel (at least one stays on) | none |
 | Recording | "WAV 32-bit float" and "latency fixed automatically (−4.1 ms)", read-only | the same line |
-| MIDI | one switch per MIDI input (on until switched off, [rule](../architecture/audio-engine.md#midi-inputs)), MIDI output, the "Controllers: ..." caption | none |
+| MIDI | one switch per MIDI input (on until switched off, [rule](../architecture/audio-engine.md#midi-inputs)), MIDI output, per output a "Send clock to <output>" switch with a clock offset field ([MIDI clock out](../control/midi-clock.md)), the "Controllers: ..." caption | none |
 
 The Device section is built on `AudioDeviceManager` and `AudioDeviceSetup` directly (the stock
 `AudioDeviceSelectorComponent` cannot be split into sections). What the stock panel did that this does not: no

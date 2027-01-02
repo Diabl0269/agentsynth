@@ -104,6 +104,11 @@ public:
 
     /** Parameter values, with a jack's CV-resolved value overlaid while that jack drives it. */
     BandSnapshots getBandSnapshots() const;
+    /** Band `band` as an edit that moves it by an amount starts from: getBandSnapshots(), without what a modulated
+     *  snapshot ring adds. */
+    BandSnapshot getBandToEdit(int band) const;
+    /** A hand on the band's Freq, Gain and Q until the handle is let go (see holdParameter); hold a band once. */
+    std::shared_ptr<void> holdBand(int band);
     bool isBandEnabled(int band) const { return isValidBand(band) && bands[(size_t)band].on->get(); }
     /** True while band `band` is on or switched off and kept; false for a free slot. */
     bool isBandShown(int band) const;
@@ -269,7 +274,7 @@ private:
     int slopeOf(int band) const noexcept;
     static float readCV(const juce::AudioBuffer<float>& buffer, int channel, int numSamples) noexcept;
     void readTargetsAndCV(const juce::AudioBuffer<float>& buffer, int numSamples);
-    void clearCvOutputs(juce::AudioBuffer<float>& buffer) const noexcept;
+    int ownJackCount() const; // without the Snap jacks
     /** `numSamples` is the block about to be rendered; 0 settles every band on its settings. */
     void updateCoefficients(int numSamples);
     void updateDynamicBand(int band, float freqHz, float gainDb, float q, bool justOn, int numSamples) noexcept;

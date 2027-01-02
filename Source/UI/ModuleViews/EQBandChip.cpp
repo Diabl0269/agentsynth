@@ -3,6 +3,7 @@
 #include "EQBandChip.h"
 
 #include "EQBandKinds.h"
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Layout/ActionGlyphs.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusStepWithin.h"
@@ -37,7 +38,7 @@ constexpr float kDownStroke = 1.35f;
 } // namespace
 
 EQChipIconButton::EQChipIconButton(const juce::String& name)
-    : RightClickSafeButton<juce::Button>(name) {
+    : juce::Button(name) {
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
@@ -50,7 +51,7 @@ bool EQChipIconButton::keyPressed(const juce::KeyPress& key) {
             chip->passNextKeyOn();
         return false;
     }
-    return RightClickSafeButton<juce::Button>::keyPressed(key);
+    return juce::Button::keyPressed(key);
 }
 
 // A set tooltip (which a MIDI mapping extends) wins over the live one.
@@ -97,7 +98,9 @@ void EQChipDeleteCross::clicked() {
 
 EQBandChip::EQBandChip(int band)
     : juce::Button("Band")
-    , band_(band) {
+    , band_(band)
+    , type_(synth::eq::BandType::Peak)
+    , fromType_(synth::eq::BandType::Peak) {
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     glyphFade_.snapTo(true);

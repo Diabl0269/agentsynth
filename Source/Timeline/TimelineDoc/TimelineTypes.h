@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <juce_core/juce_core.h>
+#include <map>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -294,6 +295,9 @@ struct Clip {
     // Fades in beats from the clip's own start / end; never negative.
     double fadeInBeats = 0.0;
     double fadeOutBeats = 0.0;
+    // Each fade's bend, -1..1 (0 = straight), played and drawn by synth::fadeCurveGain. Saved only when not 0.
+    double fadeInCurve = 0.0;
+    double fadeOutCurve = 0.0;
 
     // Where inside the ASSET this clip starts reading, in seconds. Seconds rather than beats
     // because it indexes a recorded file, whose samples do not move when the tempo map does.
@@ -308,6 +312,9 @@ struct Clip {
     }
     double sourceBpm = 0.0;
     double pitchSemitones = 0.0; // audio only: shifted this far at the same speed
+    // On a track's own clip: the take lane its sound was picked or copied from. Only breaks a tie between lanes that
+    // hold the same sound (synth::litSpansOf); may name a lane that is gone. Saved only when set.
+    TakeLaneId pickedLane;
     // A muted clip contributes nothing to TimelineSnapshot, whatever Track::muted says. Additive.
     bool muted = false;
 
@@ -331,6 +338,9 @@ struct Clip {
     // Humanise: small deterministic random loudness and timing per hit, applied in the snapshot only.
     double humanise = 0.0; // 0..1
     OwnStep humaniseStep;
+    // Variation: how much of the beat changes on each pass (0 = as written). Applied while playing only.
+    static constexpr bool isValidShare(double share) noexcept { return share >= 0.0 && share <= 1.0; }
+    double variation = 0.0; // 0..1
     // The genre the Ideas popover last filled this clip with (an index of the Ideas styles); -1 = none. Shown nowhere
     // on the clip or timeline; it only keeps the popover's chip lit and leans the popover's takes. Never played.
     static constexpr int kNoDrumStyle = -1;
@@ -339,16 +349,19 @@ struct Clip {
         return style >= kNoDrumStyle && style <= kMaxDrumStyle;
     }
     int drumStyle = kNoDrumStyle;
-    // A drum's own pattern length and swing; absent = follows the clip. Sorted by pitch, unique; an entry with
-    // both defaults is removed.
+    // A drum's own pattern length, swing, density and chance; absent = follows the clip and plays as written. Sorted by
+    // pitch, unique; an entry with every default is removed.
     static constexpr int kMaxRowLengthSteps = 256;
     struct DrumRow {
         int pitch = 0;
-        int lengthSteps = 0; // 0 = the clip's length
-        double swing = -1.0; // < 0 = the clip's swing
+        int lengthSteps = 0;  // 0 = the clip's length
+        double swing = -1.0;  // < 0 = the clip's swing
+        double density = 0.5; // 0..1: below the default thins the drum's hits, above it adds some
+        double chance = 1.0;  // 0..1: scales every hit's own chance
         OwnStep lengthStep;
         OwnStep swingStep;
         bool operator==(const DrumRow&) const = default;
+        bool followsClip() const noexcept { return lengthSteps == 0 && swing < 0.0 && density == 0.5 && chance == 1.0; }
     };
     static constexpr bool isValidHumanise(double amount) noexcept { return amount >= 0.0 && amount <= 1.0; }
     static constexpr bool isValidRowLength(int steps) noexcept { return steps >= 0 && steps <= kMaxRowLengthSteps; }
@@ -412,6 +425,22 @@ struct ClipRow {
     constexpr bool operator==(const ClipRow&) const = default;
     constexpr bool operator<(const ClipRow& o) const noexcept {
         return track != o.track ? track < o.track : lane < o.lane;
+    }
+};
+
+// The live values of a clip's fades, fade curves and gain while a handle is dragged. TimelineDoc holds at most one;
+// TimelineSnapshot::buildFrom plays it in place of the stored values. Never saved, undone or revisioned.
+struct ClipMixPreview {
+    ClipId clip;
+    double fadeInBeats = 0.0;
+    double fadeOutBeats = 0.0;
+    double fadeInCurve = 0.0;
+    double fadeOutCurve = 0.0;
+    double gainDb = 0.0;
+
+    bool operator==(const ClipMixPreview& o) const noexcept {
+        return clip == o.clip && fadeInBeats == o.fadeInBeats && fadeOutBeats == o.fadeOutBeats &&
+               fadeInCurve == o.fadeInCurve && fadeOutCurve == o.fadeOutCurve && gainDb == o.gainDb;
     }
 };
 

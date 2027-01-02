@@ -2,6 +2,7 @@
 // (MainComponentCommandTable.cpp appends them after the focus and help rows).
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentPunchRecord.h"
 #include "MainComponent/MainComponentStatusBarTransport.h"
 #include "ShortcutManager/AppCommands.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -66,7 +67,7 @@ std::vector<Spec> buildPunchRows() {
          [](MainComponent& m) {
              auto& transport = m.getAudioEngine().getTransport();
              return applyPunchEdit(m, synth::togglePunch(transport.getDocumentState(), punchSelectionOf(m),
-                                                         transport.getPositionSnapshot().ppq, transport.getTempoMap()));
+                                                         transport.getDisplaySnapshot().ppq, transport.getTempoMap()));
          }},
         {AppCommands::transportPunchToLoop,
          "Set Punch Range to Loop",
@@ -171,9 +172,10 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          {},
          [](MainComponent& m) {
              auto& transport = m.audioEngine.getTransport();
-             if (!transport.isDisplayHeld() && !transport.getPositionSnapshot().playing) {
+             if (!transport.refusesUser() && !transport.getDisplaySnapshot().playing) {
                  transport.play();
                  m.countUsage(synth::telemetry::Feature::TimelineUsed); // the user started the timeline transport
+                 MainComponentPunchRecord::playPressed(m);
              }
              return true;
          }},
@@ -187,7 +189,7 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
              if (m.timelinePanel.stopClipLoopIfRunning())
                  return true;
              auto& transport = m.audioEngine.getTransport();
-             if (!transport.isDisplayHeld() && transport.getPositionSnapshot().playing)
+             if (!transport.refusesUser() && transport.getDisplaySnapshot().playing)
                  transport.stop();
              return true;
          }},

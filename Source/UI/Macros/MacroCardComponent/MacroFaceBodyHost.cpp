@@ -1,11 +1,13 @@
 // MacroFaceBodyHost.cpp -- the macro card answering for its face's card body.
 #include "MacroFaceBodyHost.h"
 #include "MacroCardComponent.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/PolarityMenuItem.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/Snapshots/SnapshotKnobDisplay.h"
 
 namespace synth {
 
@@ -94,6 +96,15 @@ MacroFaceBodyHost::Member& MacroFaceBodyHost::member(NodeID node) {
     return m;
 }
 
+std::vector<ui::SnapshotControl> MacroFaceBodyHost::snapshotControls() const {
+    std::vector<ui::SnapshotControl> controls;
+    for (const auto& [uid, m] : members_)
+        for (const auto& entry : m.registry.entries())
+            if (entry.param != nullptr)
+                controls.push_back({entry.component, entry.param, entry.paramId, entry.hosted, m.node});
+    return controls;
+}
+
 void MacroFaceBodyHost::bindLearnableControl(juce::Component& control, juce::RangedAudioParameter* param, NodeID node,
                                              bool includeChildren) {
     control.addMouseListener(this, includeChildren);
@@ -128,9 +139,9 @@ void MacroFaceBodyHost::State::addTestModeState(juce::DynamicObject& into) const
     for (const auto& [uid, m] : host_.members_) {
         for (const auto& ring : m.fades->rings(infos, m.node))
             if (const auto* control = host_.ringedControl(m.node, ring.info.destChannelIndex))
-                rings.add(
-                    control->param->getName(100) + ":" +
-                    juce::String(juce::jlimit(0.0f, 1.0f, control->param->getValue() + ring.info.modSignalValue), 3));
+                rings.add(control->param->getName(100) + ":" +
+                          juce::String(
+                              juce::jlimit(0.0f, 1.0f, restingValueOf(*control->param) + ring.info.modSignalValue), 3));
         for (const auto& e : m.registry.entries()) {
             if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(e.param)) {
                 if (e.mapped)

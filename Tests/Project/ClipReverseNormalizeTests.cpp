@@ -7,12 +7,22 @@
 #include "MainComponent/MainComponent.h"
 #include "MainComponent/MainComponentAudioImport.h"
 #include "Timeline/AudioClipProcess.h"
+#include "UI/Timeline/TimelineClipLaneArea/NormalizeLevelPanel.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
+#include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UserSettings.h"
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
 using synth::TrackKind;
+
+// Declared here rather than through UI/Layout/PopupHost.h, which pulls in far more than this file needs.
+namespace synth::ui::test_hooks {
+using PopoverLauncher = std::function<juce::CallOutBox*(std::unique_ptr<juce::Component>, juce::Rectangle<int>)>;
+PopoverLauncher& popoverLauncherForTest();
+} // namespace synth::ui::test_hooks
 
 namespace {
 
@@ -88,11 +98,12 @@ protected:
             s->setValue("aiPanelVisible", "0");
             s->setValue("minimapVisible", "1");
             s->setValue("bottomDockVisible", "0");
+            s->removeValue(synth::kNormalizeLevelSettingKey);
             s->saveIfNeeded();
         }
     }
     void SetUp() override {
-        recentProjectsGuard_.emplace(juce::StringArray{"recentProjects"});
+        recentProjectsGuard_.emplace(juce::StringArray{"recentProjects", synth::kNormalizeLevelSettingKey});
         resetKeys();
         root = synth::userSettingsRootDirectory().getChildFile("agentsynth-clip-process");
         root.deleteRecursively();
@@ -267,7 +278,7 @@ TEST_F(ClipReverseNormalizeTest, NormalizeReadsOnlyThePartTheClipPlaysAndEachCli
 
     EXPECT_NEAR(doc.getClip(loud)->gainDb, synth::normalizeGainFor(0.5f)->gainDb, 1e-9);
     EXPECT_NEAR(doc.getClip(quiet)->gainDb, synth::normalizeGainFor(0.25f)->gainDb, 1e-9);
-    EXPECT_EQ(p.mc.getStatusBar().getTransientMessageForTest(), "Normalized 2 clips");
+    EXPECT_EQ(p.mc.getStatusBar().getTransientMessageForTest(), "Normalized 2 clips to -1.0 dB");
 }
 
 TEST_F(ClipReverseNormalizeTest, NormalizeOfAVeryQuietClipHoldsAtTheGainLimitAndSaysSo) {
@@ -276,7 +287,7 @@ TEST_F(ClipReverseNormalizeTest, NormalizeOfAVeryQuietClipHoldsAtTheGainLimitAnd
     const auto id = addClip(p, "tiny", (juce::int64)kRate, 0.01, 0.0);
     MainComponentAudioImport::normalizeAudioClips(p.mc, {id});
     EXPECT_DOUBLE_EQ(p.mc.getTimelineDoc().getClip(id)->gainDb, synth::kClipGainMaxDb);
-    EXPECT_TRUE(p.mc.getStatusBar().getTransientMessageForTest().endsWith("held at the +12 dB gain limit"));
+    EXPECT_TRUE(p.mc.getStatusBar().getTransientMessageForTest().endsWith("held at the +36 dB gain limit"));
 }
 
 TEST_F(ClipReverseNormalizeTest, ASilentClipHasNoLevelToRaise) {
@@ -288,4 +299,68 @@ TEST_F(ClipReverseNormalizeTest, ASilentClipHasNoLevelToRaise) {
     EXPECT_EQ(p.mc.getStatusBar().getTransientMessageForTest(), "The clip is silent, so there is no level to raise");
     EXPECT_DOUBLE_EQ(p.mc.getTimelineDoc().getClip(id)->gainDb, 0.0);
     EXPECT_FALSE(p.mc.getUndoManager().canUndo());
+}
+
+// Holds the "Normalize to..." panel a popover would show, in a box on a plain component.
+struct CapturedPanel {
+    CapturedPanel() {
+        host.setSize(800, 800);
+        synth::ui::test_hooks::popoverLauncherForTest() = [this](std::unique_ptr<juce::Component> content,
+                                                                 juce::Rectangle<int> area) {
+            box.reset();
+            held = std::move(content);
+            box = std::make_unique<juce::CallOutBox>(*held, area, &host);
+            return box.get();
+        };
+    }
+    ~CapturedPanel() {
+        synth::ui::test_hooks::popoverLauncherForTest() = nullptr;
+        box.reset();
+        held.reset();
+    }
+    synth::ui::NormalizeLevelPanel* panel() { return dynamic_cast<synth::ui::NormalizeLevelPanel*>(held.get()); }
+    juce::Component host;
+    std::unique_ptr<juce::Component> held;
+    std::unique_ptr<juce::CallOutBox> box;
+};
+
+TEST_F(ClipReverseNormalizeTest, ALevelTypedInNormalizeToIsAppliedAndRememberedForPlainNormalize) {
+    Project p;
+    open(p, "level");
+    const auto id = addClip(p, "quiet", (juce::int64)kRate, 0.5, 0.0);
+    auto& doc = p.mc.getTimelineDoc();
+    auto& timeline = p.mc.getTimelinePanel();
+    auto& process = timeline.getClipLaneArea().clipProcess();
+    CapturedPanel captured;
+    timeline.getClipSelection().setSelection({}); // the import selects the clip it adds
+    EXPECT_FALSE(process.openNormalizeToSelected()) << "nothing selected, nothing to open";
+    timeline.getClipSelection().setSelection({id});
+    ASSERT_TRUE(process.openNormalizeToSelected());
+    ASSERT_NE(captured.panel(), nullptr);
+    auto& field = captured.panel()->fieldForTest();
+    EXPECT_EQ(field.getText(), "-1.0") << "the level in use until another is picked";
+    EXPECT_FALSE(field.getTitle().isEmpty());
+
+    field.setText("-60", false);
+    field.onReturnKey();
+    EXPECT_FALSE(captured.panel()->errorTextForTest().isEmpty()) << "outside the range: said, not applied";
+    EXPECT_DOUBLE_EQ(doc.getClip(id)->gainDb, 0.0);
+
+    field.setText("-6", false);
+    field.onReturnKey();
+    EXPECT_NEAR(doc.getClip(id)->gainDb, 6.0, 0.05);
+    EXPECT_EQ(p.mc.getStatusBar().getTransientMessageForTest(), "Normalized quiet to -6.0 dB (gain 6.0 dB)");
+
+    p.mc.getUndoManager().undo();
+    MainComponentAudioImport::normalizeAudioClips(p.mc, {id});
+    EXPECT_NEAR(doc.getClip(id)->gainDb, 6.0, 0.05) << "plain Normalize uses the remembered level";
+}
+
+TEST_F(ClipReverseNormalizeTest, ALimitedNormalizeNamesTheLevelItFellShortOf) {
+    Project p;
+    open(p, "short");
+    const auto id = addClip(p, "tiny", (juce::int64)kRate, 0.01, 0.0);
+    MainComponentAudioImport::normalizeAudioClips(p.mc, {id});
+    EXPECT_EQ(p.mc.getStatusBar().getTransientMessageForTest(),
+              "Normalized tiny short of -1.0 dB, held at the +36 dB gain limit");
 }

@@ -1,0 +1,55 @@
+# Feature: the curve in Edit shapes zooms in, so one dot of a dense drawn shape can be moved; crowded dots are small, never hidden.
+#
+# What a user does: opens a Custom LFO's Edit shapes window, draws a sine of many cycles with the pen (Grid off, so the
+# dots stand close: they are small and all there), goes back to the cursor, holds Cmd and turns the wheel over one dot
+# (the curve opens up round the pointer, the dots grow, a thin bar shows which part is in view), drags that ONE dot,
+# pinches back out a little, then presses Cmd+Shift+0: the whole curve is there again. The canvas behind never zooms.
+# Proof marks: 1 dense-dots-small, 2 zoomed-in-dots-full-size, 3 one-dot-dragged, 4 fit-shows-all.
+record: true
+motion: true
+save_project: curve-zoom-lfo-window
+steps:
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: return, target: "card:LFO 1 > Edit shapes"}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - click: {id: "Dip shape"}   # the blend is read only: draw on one shape
+  - wait: {settleMs: 600}
+  - expect: {id: "Shape curve > curveEditorState", zoom: "1.00", within_ms: 2000}
+  - click: {id: shapeToolButton}
+  - wait: {settleMs: 400}
+  - click: {id: Sine shape}
+  - wait: {settleMs: 400}
+  - mouseDown: {id: Shape curve, x: 12, y: 124}
+  - mouseMoveHeld: {id: Shape curve, x: 120, y: 120}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: 116}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: 86, mods: alt}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: 56, mods: alt}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: -44, mods: alt}
+  - mouseMoveHeld: {id: Shape curve, x: 232, y: -144, mods: alt}
+  - wait: {settleMs: 300}
+  - mouseUp: {id: Shape curve, x: 232, y: -144}
+  - wait: {settleMs: 600}
+  - key: {keys: "1", target: Shape curve}
+  - wait: {settleMs: 600}
+  - click: {id: Shape curve, x: 560, y: 350}   # lets go of the stroke, so the drag below moves one dot
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: dense-dots-small}
+  - screenshot: {name: dense-at-fit}
+  - glide: {name: wheel-zooms-in, frames: 30, instant: "the wheel: the view follows the fingers", do: {wheel: {id: Shape curve, x: 120, y: 120, dy: 0.25, mods: cmd, count: 28, everyMs: 16}}}
+  - wait: {settleMs: 500}
+  - hover: {id: Shape curve, x: 200, y: 300}
+  - wait: {settleMs: 400}
+  - screenshot: {name: zoomed-in}
+  - mark: {check: 2, name: zoomed-in-dots-full-size}
+  - drag: {from: Shape curve, fromX: 197, fromY: 116, to: Shape curve, toX: 204, toY: 70, steps: 16}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: one-dot-dragged}
+  - magnify: {id: Shape curve, x: 200, y: 120, scale: 0.97, count: 12, everyMs: 16}
+  - wait: {settleMs: 500}
+  - glide: {name: fit, frames: 20, do: {key: {keys: "cmd+shift+0", target: Shape curve}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Shape curve > curveEditorState", zoom: "1.00", within_ms: 2000}
+  - screenshot: {name: back-at-fit}
+  - mark: {check: 4, name: fit-shows-all}

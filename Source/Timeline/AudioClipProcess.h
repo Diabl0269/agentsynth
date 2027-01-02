@@ -8,13 +8,25 @@
 
 namespace synth {
 
-/** The level Normalize raises a clip's loudest peak to, in dBFS: 1 dB of headroom, so two normalized clips that
- *  overlap in a crossfade do not clip. */
+/** The level Normalize raises a clip's loudest peak to until the user picks another, in dBFS: 1 dB of headroom, so two
+ *  normalized clips that overlap in a crossfade do not clip. */
 constexpr double kNormalizeTargetDb = -1.0;
 
+/** The levels "Normalize to..." takes, and the app setting the last one is remembered under. */
+constexpr double kNormalizeMinDb = -50.0;
+constexpr double kNormalizeMaxDb = 0.0;
+inline constexpr const char* kNormalizeLevelSettingKey = "normalizeTargetDb";
+
+/** A typed or stored level, to 0.1 dB; nullopt when `text` is not a number from kNormalizeMinDb to kNormalizeMaxDb. */
+std::optional<double> parseNormalizeLevel(const juce::String& text);
+/** A level as the field, the setting and the status line write it: "-6.0". */
+juce::String normalizeLevelText(double levelDb);
+/** The level to normalize to for a stored setting value: kNormalizeTargetDb when it is missing or unusable. */
+double normalizeLevelFrom(const juce::String& stored);
+
 /** The range of a clip's gain (what the gain handle and keys keep to; the model itself accepts any value). */
-constexpr double kClipGainMinDb = -60.0;
-constexpr double kClipGainMaxDb = 12.0;
+constexpr double kClipGainMinDb = -96.0;
+constexpr double kClipGainMaxDb = 36.0;
 
 struct NormalizeGain {
     double gainDb = 0.0;

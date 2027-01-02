@@ -1,0 +1,47 @@
+# Feature: in the modulation curve window, a double-click on empty space adds the dot on the second PRESS, not after its release; with the
+# button still down the drag moves the new dot, and the add with its drag is one undo step.
+#
+# What a user does: opens a modulation's curve in its window, double-clicks an empty spot and keeps
+# the second press down (the dot is there under the pointer, selected), drags it (the dot follows), lets go, presses
+# Cmd+Z once (the dot is gone, not only its move), Cmd+Shift+Z (it is back where it was dropped), then double-clicks
+# another spot without dragging (exactly one more dot).
+# Proof marks: 1 dot-on-second-press (button still down; its clip is the dot growing in), 2 held-drag-moves-it (still down), 3 one-undo-removes-it,
+# 4 plain-double-click-adds-one.
+record: true
+motion: true
+save_project: press-adds-dot-mod-curve
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {}
+  - click: {id: toggleModMatrix}
+  - wait: {}
+  - click: {id: modCurve}
+  - wait: {}
+  - click: {id: "Enlarge curve editor"}
+  - wait: {settleMs: 800}
+  - expect: {id: modCurveWindow, showing: true, within_ms: 2000}
+  - expect: {id: curveEditorState, points: 2, xs: "0.00 1.00", within_ms: 2000}
+  - glide: {name: dot-grows-in, crop: {x: 620, y: 290, w: 200, h: 120}, do: {mouseDown: {id: modCurveWindowEditor, x: 200, y: 90, clicks: 2}}}
+  - wait: {settleMs: 500}
+  - expect: {id: curveEditorState, points: 3, xs: "0.00 0.35 1.00", selected: 1, cursor: 1, within_ms: 2000}
+  - mark: {check: 1, name: dot-on-second-press}
+  - mouseMoveHeld: {id: modCurveWindowEditor, x: 233, y: 126}
+  - mouseMoveHeld: {id: modCurveWindowEditor, x: 266, y: 163}
+  - mouseMoveHeld: {id: modCurveWindowEditor, x: 300, y: 200}
+  - wait: {settleMs: 300}
+  - expect: {id: curveEditorState, points: 3, xs: "0.00 0.54 1.00", within_ms: 2000}
+  - mark: {check: 2, name: held-drag-moves-it}
+  - mouseUp: {id: modCurveWindowEditor, x: 300, y: 200}
+  - wait: {settleMs: 500}
+  - expect: {id: curveEditorState, points: 3, xs: "0.00 0.54 1.00", within_ms: 2000}
+  - key: {keys: "cmd+z", target: modCurveWindow}
+  - wait: {settleMs: 700}
+  - expect: {id: curveEditorState, points: 2, xs: "0.00 1.00", within_ms: 2000}
+  - mark: {check: 3, name: one-undo-removes-it}
+  - key: {keys: "cmd+shift+z", target: modCurveWindow}
+  - wait: {settleMs: 700}
+  - expect: {id: curveEditorState, points: 3, xs: "0.00 0.54 1.00", within_ms: 2000}
+  - click: {id: modCurveWindowEditor, x: 400, y: 90, clicks: 2}
+  - wait: {settleMs: 700}
+  - expect: {id: curveEditorState, points: 4, xs: "0.00 0.54 0.73 1.00", within_ms: 2000}
+  - mark: {check: 4, name: plain-double-click-adds-one}

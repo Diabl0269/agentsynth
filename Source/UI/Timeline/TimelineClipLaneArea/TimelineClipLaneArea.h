@@ -21,6 +21,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -83,78 +84,13 @@ class TrackFreezeUi;
 struct ClipColourGlide;
 class ClipProcess;
 class ClipFixMenu;
+class ClipSequencerLink;
 struct TrackChannelLinkSurface;
 struct ClipLaneChange;
 struct WaveformInk;
+struct WaveformTime;
 class WaveformSampleCache;
 enum class WaveformSource : int;
-
-//==============================================================================
-// ---- The vertical time grid's THREE-LEVEL colour policy (shared, pure) ----
-//
-// Cubase's hierarchy: a bar line is unmistakable, a beat line is clearly there, and the current
-// snap subdivision is a quiet-but-readable hint. Before this existed each surface picked its own
-// alphas independently and the sub-beat level ended up a near-invisible hairline on every dark
-// theme — the whole reason it is a shared, testable function rather than three magic numbers at
-// three paint sites.
-//
-// It lives HERE, in the lane header, because the timeline's own vertical grid is painted by
-// TimelinePanelComponent::paint() (this component is a transparent child sitting directly over
-// that rect — see the class comment above; "no second place ever paints the grid" still holds).
-// synth::ui::PianoRollComponent, which owns its own mapping and therefore genuinely does paint its
-// own grid, includes this header for the same policy so the two surfaces can never drift.
-/** Which level of the time grid a vertical line belongs to, weakest to strongest. Ordered so the
- *  enum's own ordering IS the visual hierarchy — a test can assert monotonicity by walking it. */
-enum class GridLineLevel { Subdivision = 0, Beat, Bar };
-
-/** Below this spacing a whole LEVEL of gridlines is dropped rather than drawn as a wall of
- *  touching pixels — Cubase does exactly the same, and the alternative (drawing them anyway) is
- *  strictly worse than no grid at all, because a solid block of subdivision lines swamps the beat
- *  and bar lines it is supposed to sit under. 3 px is the point where two adjacent lines still read
- *  as two lines on a 1x display. */
-constexpr double kMinGridLinePixels = 3.0;
-
-/** True when lines `spacingBeats` apart at `pixelsPerBeat` are still readable — the density guard
- *  above. A non-positive or non-finite spacing (Snap::Off has no subdivision at all) never draws. */
-inline bool gridLevelIsReadable(double spacingBeats, double pixelsPerBeat) noexcept {
-    if (!std::isfinite(spacingBeats) || !std::isfinite(pixelsPerBeat) || spacingBeats <= 0.0)
-        return false;
-    return spacingBeats * pixelsPerBeat >= kMinGridLinePixels;
-}
-
-/** One level's opacity. Monotonic by construction (Bar >= Beat >= Subdivision) and deliberately
- *  well clear of zero at the bottom: the subdivision level is a HINT, not a hairline, and the bug
- *  this replaced was a 0.14 alpha applied to a token that is itself only a shade off the
- *  background. */
-inline float gridLineAlphaFor(GridLineLevel level) noexcept {
-    switch (level) {
-    case GridLineLevel::Subdivision:
-        return 0.28f;
-    case GridLineLevel::Beat:
-        return 0.50f;
-    case GridLineLevel::Bar:
-        return 0.85f;
-    }
-    return 0.28f;
-}
-
-/** How far a grid line is lifted from its theme token towards the background's contrasting end.
- *  Raising alpha alone cannot fix a dark theme: `border` there is a dark grey a shade or two off
- *  bg0/bg1, so even at alpha 1.0 it is nearly the background. Mixing halfway to the contrasting
- *  extreme (white on a dark theme, black on a light one) is what makes the line a LINE, while
- *  keeping the theme's own hue in it rather than introducing a new token nobody can re-skin. */
-constexpr float kGridLineContrastMix = 0.5f;
-
-/** The exact colour a grid line of `level` is drawn in.
- *  @param base       the theme token the surface already uses for its grid (Theme::Colors::border
- *                    on both the piano roll and the lanes) — no new token is introduced.
- *  @param background what that surface fills behind the grid (bg0 on both), consulted only to
- *                    decide which way "more contrast" points. */
-inline juce::Colour gridLineColourFor(GridLineLevel level, juce::Colour base, juce::Colour background) noexcept {
-    // contrasting(1.0f) is JUCE's "clearly visible against this colour" — black or white.
-    return base.interpolatedWith(background.contrasting(1.0f), kGridLineContrastMix).withAlpha(gridLineAlphaFor(level));
-}
-
 class TimelineClipLaneArea
     : public juce::Component
     , public juce::FileDragAndDropTarget
@@ -290,18 +226,13 @@ public:
 
     // ---- Authoring: audio files (double-click an audio row, or drop files on one) ----
 
-    // Fired with (audio track, floor-snapped start beat, the chosen/dropped file) — the OWNER
-    // imports it and creates the clip (MainComponent::importAudioFileToClip), because importing
-    // needs an AssetManager and the current bundle root, neither of which this class has (same
-    // division as onRelinkAudioRequested). Non-owning; may be unset, in which case both gestures
-    // are inert.
+    // Fired with (audio track, floor-snapped start beat, the chosen/dropped file): the OWNER imports it and creates
+    // the clip (MainComponent::importAudioFileToClip), which has the AssetManager. Unset: both gestures are inert.
     std::function<void(synth::ClipRow, double startBeat, juce::File)> onAudioFileDropped;
 
-    // How a double-click on an empty AUDIO row asks for a file. Defaults to a real async
-    // juce::FileChooser filtered to the formats a juce::AudioFormatManager can read; a test injects
-    // a lambda that calls `onChosen` synchronously with a fixture file (juce::FileChooser, like
-    // juce::PopupMenu::showMenuAsync, never runs in a test process). `onChosen` must not be called
-    // for a cancelled dialog.
+    // How a double-click on an empty AUDIO row asks for a file: by default an async juce::FileChooser for the formats
+    // a juce::AudioFormatManager reads; a test injects a lambda that calls `onChosen` at once, since a chooser never
+    // runs in a test process. `onChosen` must not be called for a cancelled dialog.
     using AudioFileChooser = std::function<void(std::function<void(const juce::File&)> onChosen)>;
     void setAudioFileChooser(AudioFileChooser chooser) { audioFileChooser_ = std::move(chooser); }
 
@@ -323,6 +254,7 @@ public:
     // The first droppable file only.
     void filesDropped(const juce::StringArray& files, int x, int y) override;
     bool takesStretchedLoops() const override { return true; }
+    PatternDropTarget* patternDropTarget() override;
 
     // The track row under the cursor highlighted for a file drop, or -1. Test hook.
     int getFileDropRowForTest() const noexcept { return fileDropRow_.track; }
@@ -615,8 +547,9 @@ public:
     double getDrawnNoteXForTest(synth::ClipId id, int index) const;
     KeyedRectTween& getClipGlideForTest() noexcept { return *clipGlide_; }
     ClipFadeGainHandles& getHandlesForTest() noexcept { return *handles_; }
-    ClipProcess& clipProcess() noexcept { return *process_; } // Reverse and Normalize
-    ClipFixMenu& clipFixes() noexcept { return *fixes_; }     // Fix clip, and tips at a clip
+    ClipProcess& clipProcess() noexcept { return *process_; }            // Reverse and Normalize
+    ClipFixMenu& clipFixes() noexcept { return *fixes_; }                // Fix clip, and tips at a clip
+    ClipSequencerLink& sequencerLink() noexcept { return *sequencers_; } // clips to and from a sequencer card
     // The audio clip editor draws its clip large with the lane's painter and caches; false when no waveform resolves.
     bool paintWaveformFor(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane);
     ClipLaneEnterExit& getEnterExitForTest() noexcept { return *enterExit_; }
@@ -657,6 +590,7 @@ private:
     friend class ClipFadeGainHandles;
     friend class ClipProcess;
     friend class ClipFixMenu;
+    friend class ClipSequencerLink;
     friend class ClipRenderDrop;
     friend class LiveMidiTakeLayer;
 
@@ -762,6 +696,9 @@ private:
     void updateMoveCursor();
     // Option pressed or released mid-drag: switches a Move drag between copy and move (DragGlide.cpp).
     void setCopyDrag(bool copy);
+    // A Move drag never lands on a frozen track: while any dragged clip would, nothing moves or is copied
+    // (DragGlide.cpp). `rowStep` is how many rows the pointer has moved, before any clip kind holds it back.
+    bool refuseFrozenDrop(const TimelineRowLayout& layout, int rowStep);
     // Where each clip a drag shows moving rests now.
     std::map<std::int64_t, juce::Rectangle<float>> dragRestRects() const;
 
@@ -788,7 +725,8 @@ private:
     void endMarquee();
 
     void paintRow(juce::Graphics& g, const ClipRowView& row, const TimelineRowLayout& layout);
-    void paintClip(juce::Graphics& g, const synth::Clip& clip, const ClipRowView& row, const TimelineRowLayout& layout);
+    void paintClip(juce::Graphics& g, const synth::Clip& clip, const ClipRowView& row, const TimelineRowLayout& layout,
+                   bool leavingSelected = false);
     void paintLitSpans(juce::Graphics& g, const synth::Clip& clip, const ClipRowView& row, juce::Rectangle<float> body,
                        juce::Rectangle<int> rect, juce::Colour fill);
     void paintMarquee(juce::Graphics& g);
@@ -796,25 +734,27 @@ private:
 
     // Paints a committed audio clip's waveform in `rect`, inked for `onLane` (or in `ink`); no-op if unresolved.
     void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane,
-                       const WaveformInk* ink = nullptr);
+                       const WaveformInk* ink = nullptr, double playRate = 1.0);
     static void paintWaveformColumns(juce::Graphics& g, juce::Rectangle<int> rect,
                                      const std::vector<std::pair<float, float>>& buckets, const std::vector<float>& rms,
                                      int numChannels, int firstBucket, int bucketCount, const WaveformInk& ink);
     bool paintWaveformFromSamples(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                  const synth::PeaksFile::Data& data, double bpm, double transportRate,
+                                  const synth::PeaksFile::Data& data, const WaveformTime& time, double transportRate,
                                   const WaveformInk& ink);
     // What paintWaveform draws for a clip `width` px wide (see waveformShapeFor / getWaveformShapeForTest).
     enum class WaveformShape { None, Summary, Columns };
     WaveformShape waveformShapeFor(const synth::Clip& clip, int width);
-    static void paintWaveformSummary(juce::Graphics& g, juce::Rectangle<int> rect, const synth::PeaksFile::Data& data,
-                                     int firstBucket, int bucketCount);
-    // Cache lookup/lazy-load for one assetRef; nullptr if empty, unresolvable or unreadable (misses are cached too;
-    // only invalidatePeaksCache()/refreshFromDoc() forget).
+    void drawWaveformShape(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                           const synth::PeaksFile::Data& data, const WaveformTime& time, double sampleRate,
+                           const WaveformInk& ink);
+    // Lazy-loads one assetRef's peaks, else nullptr (misses cached until invalidatePeaksCache()/refreshFromDoc()).
     const synth::PeaksFile::Data* findPeaksData(const juce::String& assetRef);
     // Cache lookup/lazy-resolve for one assetRef's existence; no resolver -> true (see setAssetExistsResolver).
     bool assetExists(const juce::String& assetRef);
-    // Hatch + dimmed fill for a clip whose assetRef does not resolve, plus a "missing: <name>" label if wide enough.
-    void paintMissingAssetPlaceholder(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect);
+    // Hatch + dimmed fill and "missing: <name>" label for an unresolved assetRef. `rect` is the clip's true rectangle
+    // (hatch phase, label), `shown` the span being painted (fill).
+    void paintMissingAssetPlaceholder(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                                      juce::Rectangle<int> shown);
     struct LiveStrip {
         LiveRecordingInfo info;
         std::vector<std::pair<float, float>> peaks;
@@ -844,6 +784,13 @@ private:
     void glideChangedClips(const ClipLaneChange& change, const std::map<std::int64_t, ClipPlace>& now,
                            const NoteStartsById& noteStartsNow);
     void glideFolderPreviews(const ClipRowShift& rows, double glideMs);
+    // Clips gone from the doc by an edit that animates nothing else: they shrink away (SectionGlide.cpp).
+    void exitRemovedClips(const std::map<std::int64_t, ClipPlace>& now);
+    // The selected clips this refresh found gone: their leaving pictures keep the selected look.
+    std::set<std::int64_t> removedSelected_;
+    // True when a clip that is new or longer now lies over these beats of `home`'s row: nothing was left empty.
+    bool spaceWasTaken(synth::ClipRow home, double start, double length,
+                       const std::map<std::int64_t, ClipPlace>& now) const;
     // The notes' relative starts at the same sync, and how a restore's glide moves each clip's notes (ClipNoteGlide).
     std::map<std::int64_t, std::vector<synth::ClipNoteStart>> clipNoteStarts_;
     std::map<std::int64_t, synth::ClipNoteGlide> noteGlide_;
@@ -853,6 +800,7 @@ private:
     std::unique_ptr<ClipColourGlide> clipColours_; // clip body colours by clip id: restore and mute
     std::unique_ptr<ClipProcess> process_;
     std::unique_ptr<ClipFixMenu> fixes_;
+    std::unique_ptr<ClipSequencerLink> sequencers_;
     const AppUndoManager* watchedUndo_ = nullptr;
     // Screen area the real clip menu opens at while showContextMenuForKeyboardFocus() runs; empty = at the mouse.
     std::optional<juce::Rectangle<int>> keyboardMenuAnchor_;
@@ -910,8 +858,9 @@ private:
     int previewRowDelta_ = 0;
     // Alt held NOW (re-read every drag event) — see mouseDown (TimelineClipLaneMouse.cpp) for the copy-drag contract.
     bool copyDrag_ = false;
-    std::unique_ptr<FadeAmount> copyGhostFade_;    // the copy ghosts' fade
-    std::unique_ptr<ClipRenderDrop> renderDrop_;   // a MIDI drag over an audio track renders there
+    synth::TrackId frozenDropTrack_;             // the frozen track refusing the Move drag now; invalid when none does
+    std::unique_ptr<FadeAmount> copyGhostFade_;  // the copy ghosts' fade
+    std::unique_ptr<ClipRenderDrop> renderDrop_; // a MIDI drag over an audio track renders there
     std::unique_ptr<ClipFadeGainHandles> handles_; // an audio clip's fade and gain handles
     std::unique_ptr<juce::Component> liveMidi_;    // the LiveMidiTakeLayer, created at first use
 

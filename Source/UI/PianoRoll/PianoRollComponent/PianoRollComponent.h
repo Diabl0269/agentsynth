@@ -410,13 +410,14 @@ public:
     juce::String getNoteStartsText() const;
     /** Snap, then swing / drift (percent) or copy a clip's feel; selected notes or all; one undo step. */
     bool performGroove(double swing, double drift, synth::ClipId feelFrom = {}, double amountPercent = 100.0);
-    bool showFeelPanel(); // the Feel panel under the Groove chip; false when there is nothing to copy from
+    bool showGroovePanel(); // under the Groove chip (Shift+Q); false when the grid is off or it closed the open one
     synth::ui::GrooveState* getGrooveStateForTest() const noexcept { return groove_.get(); }
     /** A Functions-menu verb on the selected notes, or every note when none is selected; one undo step, the notes
      *  glide. False when no note changes. */
     bool performMidiFunction(const synth::midifn::Request& request);
     PianoRollFixes& getFixes() const noexcept { return *fixes_; } // the fixes offered for the open clip
     pianoroll::NoteGlide& noteGlideForTest() noexcept { return *noteGlide_; }
+    synth::ui::NoteOverrideGlide& noteColourGlideForTest() noexcept { return *noteColours_; }
     juce::Rectangle<int> getNoteRect(synth::NoteId id) const;
     int yForPitch(int pitch) const noexcept;
     int pitchForY(int y) const noexcept;
@@ -640,11 +641,11 @@ private:
 
     void performQuantise();
     void performQuantiseLength();
-    void showGrooveMenu();
     std::vector<std::pair<synth::NoteId, double>> grooveMoves(double sw, double dr, synth::ClipId from, double a,
-                                                              bool x);
+                                                              const std::map<synth::NoteId, double>& units) const;
+    std::map<synth::NoteId, double> drawDriftUnits(); // one random draw, -1 to 1, per note of the open clip
     void paintGrooveGhosts(juce::Graphics& g);
-    void showFunctionsMenu();                                    // PianoRollMidiFunctions.cpp
+    void showFunctionsMenu(bool byKey = false);                  // PianoRollMidiFunctions.cpp
     void commitGlidingEdit(const std::function<void()>& mutate); // one undo step; the notes ease to their new place
     juce::String functionsTooltipText() const;
     std::optional<synth::midifn::Request> functionRequestForKey(const juce::KeyPress& key) const;
@@ -759,7 +760,7 @@ private:
     bool pitchVisibilityOn_ = false;
 
     // ---- Note colouring ----
-    synth::ui::NoteColourOverrides overrides_;
+    std::unique_ptr<synth::ui::NoteOverrideGlide> noteColours_; // null until the first setNoteColourOverrides()
 
     // ---- Keys column label density ----
     KeyLabelMode keyLabelMode_ = KeyLabelMode::AllNotes;
@@ -860,7 +861,7 @@ private:
     int drawPitch_ = 60;
 
     // ---- Marquee (any drag that STARTED on empty grid — see mouseDown's comment) ----
-    juce::Point<int> marqueeAnchor_;
+    juce::Point<double> marqueeAnchor_; // where the box started, as {beat, pitch row}: it scrolls with the notes
     juce::Rectangle<int> marqueeRect_;
     bool marqueeAdditive_ = false;
     std::vector<synth::NoteId> marqueeBaseSelection_;
@@ -976,7 +977,7 @@ private:
     juce::Rectangle<int> velocityGroupBounds_, velocityCaptionBounds_;
     synth::ui::VelocityLaneSlide velocityLaneSlide_; // the strip's open fraction + tween
     juce::Random humanizeRandom_;
-    std::unique_ptr<synth::ui::GrooveState> groove_; // the Feel panel and its ghosts (PianoRollGroove.cpp)
+    std::unique_ptr<synth::ui::GrooveState> groove_; // the Groove panel and its ghosts (PianoRollGroove.cpp)
 
     // Which header chip (if any) the pointer is currently over — see updateHeaderButtonHover.
     HeaderButtonId hoveredHeaderButton_ = HeaderButtonId::None;

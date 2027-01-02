@@ -1,5 +1,6 @@
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
+#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 
 // Concern: the "Chord symbols" combo (docs/modules/sequencer-design.md#poly-sequencer-chords; Panels & Windows) --
 // Standard (Cmaj7, Cm7, Cm7b5, default) / Spelled out (Cmin7) / Compact (the chart marks) / Lead sheet (the jazz

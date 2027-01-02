@@ -2,6 +2,7 @@
 
 #include "../Modules/ModuleBase.h" // the global findParameterByID(), non-plugin path
 #include "../Plugin/Hosting/HostedPluginModule.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 namespace synth {
 
@@ -90,9 +91,9 @@ double laneDefaultValueFor(const LaneParamResolution& resolution) {
 
 double laneCurrentValueFor(const LaneParamResolution& resolution) {
     if (resolution.rangedParam != nullptr)
-        return static_cast<double>(resolution.rangedParam->convertFrom0to1(resolution.rangedParam->getValue()));
+        return static_cast<double>(resolution.rangedParam->convertFrom0to1(shownValueOf(*resolution.rangedParam)));
     if (resolution.hostedParam != nullptr)
-        return static_cast<double>(resolution.hostedParam->getValue());
+        return static_cast<double>(shownValueOf(*resolution.hostedParam));
     return 0.0;
 }
 

@@ -5,14 +5,19 @@
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/PunchRecordingTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/PunchRollTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentPunchRecordTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderLivePreviewTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/LiveSurfaceTrackColourTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderInputFilterTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTrackMidiInputTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTrackAudioInputTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TakeCaptureWriterTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/InputTakeRecorderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/RtMidiCollectorTests.cpp # the lock-free MIDI input collector
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/MidiClockGeneratorTests.cpp # MIDI clock out (docs/control/midi-clock.md)
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/MidiClockOutTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentAudioTakesTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentAudioTakesLimitsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTrackMonitorTests.cpp

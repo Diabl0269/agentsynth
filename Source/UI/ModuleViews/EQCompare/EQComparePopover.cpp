@@ -183,8 +183,17 @@ int EQComparePopover::footHeight() const { return model_->isPlugin() ? kNoteHeig
 
 int EQComparePopover::wantedHeight() const {
     const int rows =
-        model_->channels().tracks.empty() ? kEmptyHeight : std::min(list_->getHeight(), kMostRowsShown * kRowHeight);
+        model_->channels().tracks.empty() ? kEmptyHeight : std::min(list_->getHeight(), mostRows_ * kRowHeight);
     return 2 * kListPad + kTitleRow + rows + footHeight();
+}
+
+void EQComparePopover::fitRoomAbove(int height) {
+    const int rows = (height - 2 * kListPad - kTitleRow - footHeight()) / kRowHeight;
+    if (rows < kFewestRowsShown)
+        return;
+    mostRows_ = std::min(rows, kMostRowsShown);
+    rebuild(false); // the scroll bar takes its width from the rows
+    setSize(kWidth, wantedHeight());
 }
 
 void EQComparePopover::compareChanged() {
@@ -268,7 +277,7 @@ void EQComparePopover::rebuild(bool animate) {
                    row.strips, press(row.id));
     }
     list.dropTheRest();
-    const int bar = y > kMostRowsShown * kRowHeight ? viewport_.getScrollBarThickness() + 2 : 0;
+    const int bar = y > mostRows_ * kRowHeight ? viewport_.getScrollBarThickness() + 2 : 0;
     list.setSize(kWidth - 2 * kListPad - bar, y);
     repaint();
 }

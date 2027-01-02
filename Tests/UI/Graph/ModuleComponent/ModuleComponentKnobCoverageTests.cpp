@@ -52,6 +52,7 @@ const std::set<juce::String> kSkippedModuleTypes = {
     "Macro Out",
     "Macro Midi In",
     "Macro Midi Out",
+    "Macro Snapshots",
     "Audio Input",
     "Audio Output",
     "Midi Input",
@@ -256,6 +257,10 @@ TEST_F(ModuleComponentTest, EveryModuleTypeKnobAcceptsADroppedModulationCable) {
                     // The Custom mode's Morph Z knob shows only with the map's 3D switch on.
                     if (auto* depth = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(mb, "morph3d")))
                         *depth = true;
+                    // Morph 4, 5 and 6 likewise need their own switch.
+                    for (const auto* id : {"morph4d", "morph5d", "morph6d"})
+                        if (auto* direction = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(mb, id)))
+                            *direction = true;
                 }
 
                 ModuleComponent card(processor.get(), juce::AudioProcessorGraph::NodeID(1), editor);
@@ -309,7 +314,7 @@ class DragReadoutGuard : public NeedsDisplayTest {};
 const std::set<juce::String> kNoCard = {"Macros",         "Macro In",    "Macro Out",     "Macro Midi In",
                                         "Macro Midi Out", "Audio Input", "Audio Output",  "Midi Input",
                                         "MIDI Keyboard",  "Poly MIDI",   "External MIDI", "Track In",
-                                        "Track Audio",    "Rec Tap",     "Hosted Plugin"};
+                                        "Track Audio",    "Rec Tap",     "Hosted Plugin", "Macro Snapshots"};
 
 // Shrink-only: a draggable control that shows no value while pressed, with the reason. Never add to it: a new control
 // shows its value (give it a text box or a readout). An entry whose control now shows one fails, so it leaves.

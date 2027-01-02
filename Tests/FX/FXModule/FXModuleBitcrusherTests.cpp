@@ -30,7 +30,7 @@ TEST_F(BitcrusherModuleTestFixture, ProcessBlockProducesOutput) {
     EXPECT_GT(rms, 0.0f);
 }
 
-TEST_F(BitcrusherModuleTestFixture, CVChannelsAreClearedAfterProcessing) {
+TEST_F(BitcrusherModuleTestFixture, ProcessingLeavesInputOnlyCVChannelsAlone) {
     juce::AudioBuffer<float> buffer(5, 512);
     buffer.clear();
     for (int ch = 0; ch < 5; ++ch)
@@ -42,7 +42,7 @@ TEST_F(BitcrusherModuleTestFixture, CVChannelsAreClearedAfterProcessing) {
 
     for (int ch = 2; ch < 5; ++ch) {
         for (int i = 0; i < 512; ++i) {
-            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "CV ch" << ch << " sample " << i;
+            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.5f) << "CV ch" << ch << " sample " << i;
         }
     }
 }

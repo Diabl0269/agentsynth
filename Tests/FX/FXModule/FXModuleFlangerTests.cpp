@@ -39,7 +39,7 @@ TEST_F(FlangerModuleTest, ProcessBlockProducesOutput) {
     EXPECT_TRUE(anyNonZero);
 }
 
-TEST_F(FlangerModuleTest, CVChannelsAreClearedAfterProcessing) {
+TEST_F(FlangerModuleTest, ProcessingLeavesInputOnlyCVChannelsAlone) {
     juce::AudioBuffer<float> buffer(4, 512);
     buffer.clear();
 
@@ -56,8 +56,8 @@ TEST_F(FlangerModuleTest, CVChannelsAreClearedAfterProcessing) {
     module->processBlock(buffer, midi);
 
     for (int i = 0; i < 512; ++i) {
-        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.0f);
-        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.0f);
+        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.3f);
+        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.2f);
     }
 }
 

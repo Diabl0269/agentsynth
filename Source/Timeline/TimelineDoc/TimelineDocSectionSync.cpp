@@ -48,13 +48,14 @@ bool sameClipContent(const Clip& a, const Clip& b) {
             return false;
     return nearlyEqual(a.startBeat, b.startBeat) && a.name == b.name && a.lengthBeats == b.lengthBeats &&
            a.assetRef == b.assetRef && a.gainDb == b.gainDb && a.fadeInBeats == b.fadeInBeats &&
-           a.fadeOutBeats == b.fadeOutBeats && a.sourceStartSeconds == b.sourceStartSeconds && a.muted == b.muted &&
-           a.stepsPerBar == b.stepsPerBar && a.drumStep == b.drumStep && a.swing == b.swing &&
-           a.humanise == b.humanise && a.drumStyle == b.drumStyle && a.drumRows == b.drumRows &&
-           a.swingStep == b.swingStep && a.humaniseStep == b.humaniseStep && a.mutedPitches == b.mutedPitches &&
-           a.soloPitches == b.soloPitches && a.scale == b.scale && a.scaleVisible == b.scaleVisible &&
-           a.noteRange == b.noteRange && a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm &&
-           a.pitchSemitones == b.pitchSemitones && a.ccLanes == b.ccLanes && melody::sameTake(a.humTake, b.humTake);
+           a.fadeOutBeats == b.fadeOutBeats && a.fadeInCurve == b.fadeInCurve && a.fadeOutCurve == b.fadeOutCurve &&
+           a.sourceStartSeconds == b.sourceStartSeconds && a.muted == b.muted && a.stepsPerBar == b.stepsPerBar &&
+           a.drumStep == b.drumStep && a.swing == b.swing && a.humanise == b.humanise && a.variation == b.variation &&
+           a.drumStyle == b.drumStyle && a.drumRows == b.drumRows && a.swingStep == b.swingStep &&
+           a.humaniseStep == b.humaniseStep && a.mutedPitches == b.mutedPitches && a.soloPitches == b.soloPitches &&
+           a.scale == b.scale && a.scaleVisible == b.scaleVisible && a.noteRange == b.noteRange &&
+           a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm && a.pitchSemitones == b.pitchSemitones &&
+           a.pickedLane == b.pickedLane && a.ccLanes == b.ccLanes && melody::sameTake(a.humTake, b.humTake);
 }
 
 bool samePlacementContent(const PlacementContent& a, const PlacementContent& b) {
@@ -521,7 +522,8 @@ void TimelineDoc::syncSections() {
         for (const auto& job : jobs) {
             auto* track = findTrack(job.track->id);
             for (const auto target : job.targets) {
-                stampTrack(*track, now.at(job.source.value), getPlacement(target)->startBeat, section.lengthBeats);
+                stampTrack(*track, contentForSibling(now.at(job.source.value), track->id, job.source, target),
+                           getPlacement(target)->startBeat, section.lengthBeats);
                 rewritten.insert(target.value);
                 if (std::find(lastStampedPlacements.begin(), lastStampedPlacements.end(), target) ==
                     lastStampedPlacements.end())
@@ -545,6 +547,7 @@ void TimelineDoc::syncSections() {
             storedStale.erase(section.id.value);
         }
     }
+    pendingSyncTempo.reset();
 }
 
 // ---------------------------------------------------------------- the scope --

@@ -6,9 +6,11 @@
 #include "UI/Layout/DialogTooltip.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/PointerState.h"
+#include "UI/Layout/PopoverContent.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
+#include <algorithm>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -351,8 +353,9 @@ class Impl final
 public:
     void setStyle(popup_motion::Style style) { style_ = std::move(style); }
 
-    Impl(juce::Component& window, popup_motion::Style style)
+    Impl(juce::Component& window, popup_motion::Style style, bool isMenu)
         : window_(&window)
+        , isMenu_(isMenu)
         , style_(std::move(style))
         , updater_(&window)
         , snapshotTask_(*this) {
@@ -366,6 +369,8 @@ public:
         snapshotTask_.cancelPendingUpdate();
         if (window_ != nullptr)
             window_->removeComponentListener(this);
+        if (repaintWatch_ != nullptr)
+            repaintWatch_->owner = nullptr;
     }
 
     void componentVisibilityChanged(juce::Component&) override {
@@ -450,9 +455,53 @@ private:
     struct SnapshotTask final : juce::AsyncUpdater {
         explicit SnapshotTask(Impl& o)
             : owner(o) {}
-        void handleAsyncUpdate() override { owner.capture(); }
+        void handleAsyncUpdate() override {
+            owner.capture();
+            owner.hideBeforeAChoiceDeletes();
+        }
         Impl& owner;
     };
+
+    // Sits where a component's cached image would and only listens: every repaint of the window or its rows retakes the
+    // leaving picture. The window owns it, so it can outlive its Impl.
+    struct RepaintWatch final : juce::CachedComponentImage {
+        RepaintWatch(Impl& o, juce::Component& w)
+            : owner(&o)
+            , window(w) {}
+        void paint(juce::Graphics& g) override { window.paintEntireComponent(g, false); }
+        bool invalidateAll() override { return repainted(); }
+        bool invalidate(const juce::Rectangle<int>&) override { return repainted(); }
+        void releaseResources() override {}
+        bool repainted() {
+            if (owner != nullptr)
+                owner->snapshotTask_.triggerAsyncUpdate();
+            return true; // the repaint goes on as usual
+        }
+        Impl* owner;
+        juce::Component& window;
+    };
+
+    // Choosing a row ends the menu's modal state and leaves the window visible; JUCE's own modal callback then deletes
+    // it, and the chosen action runs before a picture opened after the deletion could show: the menu vanished, came
+    // back and only then faded. The callback attached last runs first, so this one hides the window while it is whole,
+    // and it leaves as it does on Escape. Attached a turn after the menu shows, once it is modal.
+    void hideBeforeAChoiceDeletes() {
+        if (!isMenu_ || std::exchange(choiceWatched_, true))
+            return;
+        juce::ModalComponentManager::getInstance()->attachCallback(
+            window_,
+            juce::ModalCallbackFunction::create([safe = juce::Component::SafePointer<juce::Component>(window_)](int) {
+                if (auto* window = safe.getComponent())
+                    window->setVisible(false);
+            }));
+    }
+
+    // A menu that opens while another is up is that one's submenu.
+    bool isSubmenu() const {
+        return isMenu_ && std::any_of(registry().begin(), registry().end(), [this](const auto& entry) {
+                   return entry.second != this && entry.second->isMenu_ && entry.first->isVisible();
+               });
+    }
 
     // The scale of the style's body about its pivot. Buffered while scaled: the panel's shadow is a blur, too dear to
     // redraw on every frame of the tween.
@@ -539,6 +588,12 @@ private:
 
         if (!hasNativeTitleBar())
             snapshotTask_.triggerAsyncUpdate(); // a picture to leave with, even if dismissed at once
+
+        // JUCE deletes a submenu with no warning, so its picture must always be current (the lit row).
+        if (repaintWatch_ == nullptr && isSubmenu()) {
+            repaintWatch_ = new RepaintWatch(*this, *window_);
+            window_->setCachedComponentImage(repaintWatch_); // takes ownership
+        }
     }
 
     void armWatchdog(Phase phase) {
@@ -710,6 +765,14 @@ private:
         // The window is inside ~Component: its native window is still up while its own members are gone. Opening
         // another native window now makes the OS send activation and z-order messages to that half-destroyed peer
         // (a Windows-only access violation), so the ghost opens one turn later, once the window is fully deleted.
+        // macOS sends no such messages, so a submenu, which can only leave this way, is replaced there with no gap.
+#if JUCE_MAC
+        if (repaintWatch_ != nullptr) {
+            new Ghost(cache_, bounds, flags, dir_, startAlpha, prefersReducedMotion(), leavingLook(),
+                      cachePivot_); // self-deleting
+            return;
+        }
+#endif
         juce::MessageManager::callAsync([picture = cache_, bounds, flags, dir = dir_, startAlpha,
                                          reduce = prefersReducedMotion(), look = leavingLook(), pivot = cachePivot_] {
             new Ghost(picture, bounds, flags, dir, startAlpha, reduce, look, pivot); // self-deleting
@@ -717,6 +780,9 @@ private:
     }
 
     juce::Component* window_;
+    const bool isMenu_;
+    bool choiceWatched_ = false;
+    RepaintWatch* repaintWatch_ = nullptr; // a submenu's; owned by the window
     popup_motion::Style style_;
     juce::VBlankAnimatorUpdater updater_;
     AnimationDriver driver_;
@@ -738,14 +804,20 @@ private:
 
 } // namespace
 
-void PopupMotion::attach(juce::Component& window, popup_motion::Style style) {
+static void attachOnce(juce::Component& window, popup_motion::Style style, bool isMenu) {
     if (window.getProperties().contains(kAttachedProperty))
         return;
     window.getProperties().set(kAttachedProperty, true);
     if (auto* alert = dynamic_cast<juce::AlertWindow*>(&window))
-        installAlertKeys(*alert);       // every alert passes here once, with its buttons in
-    new Impl(window, std::move(style)); // owns itself: deleted by componentBeingDeleted
+        installAlertKeys(*alert);               // every alert passes here once, with its buttons in
+    new Impl(window, std::move(style), isMenu); // owns itself: deleted by componentBeingDeleted
 }
+
+void PopupMotion::attach(juce::Component& window, popup_motion::Style style) {
+    attachOnce(window, std::move(style), false);
+}
+
+void PopupMotion::attachMenu(juce::Component& menuWindow) { attachOnce(menuWindow, {}, true); }
 
 void PopupMotion::setStyle(juce::Component& window, popup_motion::Style style) {
     if (const auto it = registry().find(&window); it != registry().end())
@@ -805,7 +877,14 @@ void PopupMotion::dismissModal(juce::Component& window) {
     });
 }
 
+void PopupMotion::tellContentItLeaves(juce::CallOutBox& box) {
+    for (auto* child : box.getChildren())
+        if (auto* content = dynamic_cast<PopoverContent*>(child))
+            content->onPopoverLeaving();
+}
+
 void PopupMotion::dismissCallOut(juce::CallOutBox& box) {
+    tellContentItLeaves(box);
     dismiss(box, [safe = juce::Component::SafePointer<juce::CallOutBox>(&box)] {
         if (auto* b = safe.getComponent())
             b->dismiss();

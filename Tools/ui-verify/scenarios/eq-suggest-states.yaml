@@ -25,11 +25,11 @@ steps:
   - mark: {check: 2, name: smallest-window}
   - key: {keys: escape, target: eqWindowCurve}
   - expect: {id: eqSuggest, state: idle, barShown: false, within_ms: 1500}
-  - click: {id: eqCompare}
+  - click: {id: eqLinePick}
   - expect: {id: eqCompareList, showing: true, within_ms: 1500}
   - click: {id: "eqCompareRow:Vocal"}
   - click: {id: "eqCompareRow:Keys"}
-  - click: {id: eqCompare}
+  - click: {id: eqLinePick}
   - expect: {id: eqCompareList, exists: false, within_ms: 1500}
   - click: {id: eqSuggest}
   - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}

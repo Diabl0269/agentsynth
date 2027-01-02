@@ -1,4 +1,5 @@
 #include "KeyPickerParts.h"
+#include "UI/Theme/ControlEdge.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SearchMatch.h"
@@ -139,7 +140,8 @@ void KeyPickerButton::paintButton(juce::Graphics& g, bool over, bool down) {
         g.setColour(palette_.accent.withAlpha(down ? 0.3f : 0.15f));
         g.fillRoundedRectangle(bounds, 4.0f);
     }
-    g.setColour(enabled && over ? palette_.accent : palette_.border);
+    g.setColour(enabled && over ? palette_.accent
+                                : synth::theme::controlEdge(synth::theme::themeOf(*this).colors, palette_.field));
     g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
     g.setColour(enabled ? palette_.text : palette_.muted.withAlpha(0.6f));
     g.setFont(juce::Font(juce::FontOptions(kDetailFontSize)));

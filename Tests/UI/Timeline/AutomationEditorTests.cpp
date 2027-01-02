@@ -14,6 +14,7 @@
 //   3. MainComponent integration — right-click-any-knob's headless hook
 //      (MainComponent::automateParameter).
 
+#include "../Layout/PointEditing/DoubleClickSequence.h"
 #include "AI/AIProvider.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
@@ -330,7 +331,7 @@ TEST(AutomationLaneEditorTest, DoubleClickAddsPointOneStep) {
     const auto revBefore = f.doc.getRevision();
 
     const juce::Point<float> pos((float)f.state.beatToX(2.3), (float)f.editor.valueToY(37.0));
-    f.editor.mouseDoubleClick(leftClick(f.editor, pos));
+    synth::ui::test::sendDoubleClick(f.editor, pos);
 
     EXPECT_EQ(f.doc.getRevision(), revBefore + 1);
     const auto* lane = f.doc.getLane(f.laneId);
@@ -341,7 +342,7 @@ TEST(AutomationLaneEditorTest, DoubleClickAddsPointOneStep) {
 
     // A double-click ON an existing handle adds nothing: it deletes that point (one more revision).
     const auto handleCentre = centreOf(f.editor.getHandleRectForTest(2.0));
-    f.editor.mouseDoubleClick(leftClick(f.editor, handleCentre));
+    synth::ui::test::sendDoubleClick(f.editor, handleCentre);
     EXPECT_EQ(f.doc.getRevision(), revBefore + 2);
     EXPECT_TRUE(f.doc.getLane(f.laneId)->points.empty());
 }

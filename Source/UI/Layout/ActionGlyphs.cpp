@@ -149,6 +149,26 @@ void paintEnvelopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Co
                                                juce::PathStrokeType::rounded));
 }
 
+// A filled dot at the left, one straight line to the right edge and two curving out above and below.
+void paintMovesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    juce::Path lines;
+    lines.startNewSubPath(at(4.0f, 6.0f));
+    lines.lineTo(at(11.25f, 6.0f));
+    for (const float side : {-1.0f, 1.0f}) {
+        lines.startNewSubPath(at(3.25f, 6.0f + side * 1.25f));
+        lines.cubicTo(at(5.0f, 6.0f + side * 4.25f), at(7.0f, 6.0f + side * 4.25f), at(11.25f, 6.0f + side * 4.25f));
+    }
+    g.setColour(ink);
+    g.strokePath(lines, juce::PathStrokeType(kRingThickness * unit * strokeScale, juce::PathStrokeType::curved,
+                                             juce::PathStrokeType::rounded));
+    g.fillEllipse(juce::Rectangle<float>(3.5f * unit, 3.5f * unit).withCentre(at(2.25f, 6.0f)));
+}
+
 // Four bars of different heights standing on a baseline.
 void paintSpectrumGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
     const auto glyph = squareIn(area);
@@ -421,6 +441,29 @@ void paintScopeGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colou
     }
     g.setColour(ink);
     g.strokePath(wave, juce::PathStrokeType(1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+// Drawn in an 11 px box, smaller only in a smaller `area`, so the three dots keep their places at any size. A hollow
+// dot is stroked inside its own radius: filled or not, it reaches equally far.
+void paintSnapshotsGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, bool filled) {
+    constexpr float kBox = 11.0f;
+    constexpr float kStroke = 1.4f;
+    constexpr float kDotRadius = 1.35f;
+    constexpr float kHollowStroke = 0.8f;
+    constexpr juce::Point<float> kDots[] = {{3.1f, 3.1f}, {7.9f, 3.1f}, {5.5f, 7.9f}};
+    const float scale = juce::jmin(area.getWidth(), area.getHeight(), kBox) / kBox;
+    const auto box = area.withSizeKeepingCentre(kBox * scale, kBox * scale);
+    g.setColour(ink);
+    g.drawRoundedRectangle(box.reduced(kStroke * scale * 0.5f), 2.5f * scale, kStroke * scale);
+    for (const auto& dot : kDots) {
+        const auto centre = box.getPosition() + dot * scale;
+        const float radius = kDotRadius * scale;
+        const auto circle = juce::Rectangle<float>(radius * 2.0f, radius * 2.0f).withCentre(centre);
+        if (filled)
+            g.fillEllipse(circle);
+        else
+            g.drawEllipse(circle.reduced(kHollowStroke * scale * 0.5f), kHollowStroke * scale);
+    }
 }
 
 } // namespace synth::ui

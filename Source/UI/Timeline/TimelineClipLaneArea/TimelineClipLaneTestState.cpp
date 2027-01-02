@@ -55,8 +55,23 @@ const char* waveformSourceName(WaveformSource source) {
     return "none";
 }
 
+// "Take 1:0.0-2.0,4.0-8.0;Take 2:": the lit stretches of every take lane, in song beats.
+juce::String litTakesText(const synth::TimelineDoc& doc, const synth::TakeTime& time) {
+    juce::StringArray lanes;
+    for (const auto& track : doc.getTracks())
+        for (const auto& lane : track.takeLanes) {
+            juce::StringArray lit;
+            for (const auto& clip : lane.clips)
+                for (const auto& span : synth::litSpansOf(track, lane, clip, time))
+                    lit.add(juce::String(span.startBeat, 1) + "-" + juce::String(span.endBeat, 1));
+            lanes.add(lane.name + ":" + lit.joinIntoString(","));
+        }
+    return lanes.joinIntoString(";");
+}
+
 } // namespace
 
+// `litTakes`: litTakesText.
 // `clipAudio`, "Clip 1:Audio/a.wav,0.000,4.000,Audio/orig.wav@0.000*1.500;...": every audio clip's asset, source start
 // in seconds, length in beats and stretch origin ("-" when none), so a scenario can tell which file a clip plays.
 // `clipWaveform`, "Clip 1:columns;Clip 2:summary": what each audio clip's waveform is drawn as (none, summary,
@@ -112,6 +127,20 @@ void TimelineClipLaneArea::addTestModeProbe() {
             }
         into.setProperty("clipLabels", labels.joinIntoString(";"));
         into.setProperty("clipPlayed", played.joinIntoString(";"));
+        into.setProperty("litTakes", doc_ != nullptr ? litTakesText(*doc_, {secondsPerBeat(), songTempo().map}) : "");
+        // `clipStarts`, "Beat:0.000;Beat:4.000": where every clip starts, in beats; `mutedClips`: the muted ones by
+        // name.
+        juce::StringArray starts;
+        juce::StringArray muted;
+        if (doc_ != nullptr)
+            for (const auto& row : everyClipRowOf(*doc_))
+                for (const auto& clip : *row.clips) {
+                    starts.add(clip.name + ":" + juce::String(clip.startBeat, 3));
+                    if (clip.muted)
+                        muted.add(clip.name);
+                }
+        into.setProperty("clipStarts", starts.joinIntoString(";"));
+        into.setProperty("mutedClips", muted.joinIntoString(";"));
         into.setProperty("clipPitches", clips.joinIntoString(";"));
         into.setProperty("clipLengths", lengths.joinIntoString(";"));
         into.setProperty("clipDrawn", drawn.joinIntoString(";"));
@@ -127,7 +156,8 @@ void TimelineClipLaneArea::addTestModeProbe() {
                                        : drop == ClipRenderDrop::State::Blocked ? "blocked"
                                                                                 : "");
         into.setProperty("copyGhostFade", static_cast<double>(getCopyGhostFadeForTest()));
-        // `clipMix`, "Clip 1:fadeIn=1.000,fadeOut=0.000,gainDb=-3.0": every audio clip's stored fades (beats) and gain;
+        // `clipMix`, "Clip 1:fadeIn=1.000,fadeOut=0.000,gainDb=-3.0": every audio clip's stored fades (beats) and gain,
+        // with ",fadeInCurve=0.40" / ",fadeOutCurve=..." only when a fade is bent;
         // `handleReadout`: the value a held fade or gain handle shows, empty when none.
         juce::StringArray mix;
         // `clipEdgeRamps`, "Clip 1:in=0,out=1": which edges play the automatic ramp (AudioClipEdgeDeclick.h).
@@ -146,7 +176,11 @@ void TimelineClipLaneArea::addTestModeProbe() {
                 for (const auto& clip : *row.clips)
                     if (clip.assetRef.isNotEmpty())
                         mix.add(clip.name + ":fadeIn=" + juce::String(clip.fadeInBeats, 3) + ",fadeOut=" +
-                                juce::String(clip.fadeOutBeats, 3) + ",gainDb=" + juce::String(clip.gainDb, 1));
+                                juce::String(clip.fadeOutBeats, 3) + ",gainDb=" + juce::String(clip.gainDb, 1) +
+                                (clip.fadeInCurve != 0.0 ? ",fadeInCurve=" + juce::String(clip.fadeInCurve, 2)
+                                                         : juce::String()) +
+                                (clip.fadeOutCurve != 0.0 ? ",fadeOutCurve=" + juce::String(clip.fadeOutCurve, 2)
+                                                          : juce::String()));
         into.setProperty("clipMix", mix.joinIntoString(";"));
         // `clipPitch`, "Loop:+3 st": every shifted audio clip's pitch as the tag shows it.
         juce::StringArray pitched;

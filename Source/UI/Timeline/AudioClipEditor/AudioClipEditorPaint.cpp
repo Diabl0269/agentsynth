@@ -12,6 +12,7 @@
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 #include "UI/Timeline/TrackColour.h"
 #include <algorithm>
@@ -30,9 +31,13 @@ juce::String AudioClipEditorComponent::headerReadout() const {
     if (c == nullptr)
         return {};
     const auto v = handles_->valuesFor(*c); // a live drag shows its values here too
+    // A bent fade adds its curve: "fade in 2 beats (Curve +40%)".
+    const auto bend = [](double curve) {
+        return curve != 0.0 ? " (" + ClipFadeGainHandles::curveText(curve) + ")" : juce::String();
+    };
     return "Gain " + ClipFadeGainHandles::gainText(v.gainDb) + ", " +
-           ClipFadeGainHandles::fadeText("fade in", v.fadeInBeats) + ", " +
-           ClipFadeGainHandles::fadeText("fade out", v.fadeOutBeats);
+           ClipFadeGainHandles::fadeText("fade in", v.fadeInBeats) + bend(v.fadeInCurve) + ", " +
+           ClipFadeGainHandles::fadeText("fade out", v.fadeOutBeats) + bend(v.fadeOutCurve);
 }
 
 juce::String AudioClipEditorComponent::getAccessibilityValueText() const {
@@ -52,6 +57,7 @@ void AudioClipEditorComponent::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     g.fillAll(theme.colors.bg1);
     const auto* c = clip();
+    handles_->beginPaint();
     paintHeader(g, c);
     auto* d = doc();
     const auto* track = c != nullptr && d != nullptr ? d->getTrackForClip(clipId_) : nullptr;
@@ -76,6 +82,7 @@ void AudioClipEditorComponent::paint(juce::Graphics& g) {
         g.fillRect(juce::Rectangle<float>((float)strip.getCentreX() - kPlayheadLineWidth * 0.5f, (float)strip.getY(),
                                           kPlayheadLineWidth, (float)strip.getHeight()));
     }
+    handles_->paintHeldReadout(g);
     handles_->syncAnchors();
 }
 
@@ -124,11 +131,13 @@ void AudioClipEditorComponent::paintPiece(juce::Graphics& g, const synth::Clip& 
     g.setColour(current ? base.brighter(0.6f) : base.darker(0.3f));
     g.drawRoundedRectangle(body, 4.0f, current ? 1.5f : 1.0f);
 
+    const auto look = handles_->asPlayed(c, c, track, rect);
+    const auto onLane = theme.colors.bg1.overlaidWith(fill);
     bool drawn = false;
     {
         juce::Graphics::ScopedSaveState state(g);
         handles_->applyWaveformGain(g, c, rect);
-        drawn = lane_.paintWaveformFor(g, c, rect, theme.colors.bg1.overlaidWith(fill));
+        drawn = lane_.paintWaveformFor(g, look, rect, onLane);
     }
     if (!drawn) {
         g.setColour(theme.colors.textPrimary.withAlpha(0.8f));
@@ -136,7 +145,9 @@ void AudioClipEditorComponent::paintPiece(juce::Graphics& g, const synth::Clip& 
         g.drawText("No waveform: the audio file is missing or still loading", rect.getIntersection(getLocalBounds()),
                    juce::Justification::centred, true);
     }
-    handles_->paintOver(g, c, track, rect, current);
+    handles_->paintOver(g, c, track, rect);
+    if (drawn)
+        lane_.clipProcess().paintLoudEdgeOf(g, look, rect, onLane, {body, 4.0f, current ? 1.5f : 1.0f});
 }
 
 std::unique_ptr<juce::AccessibilityHandler> AudioClipEditorComponent::createAccessibilityHandler() {

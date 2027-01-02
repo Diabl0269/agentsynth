@@ -10,6 +10,8 @@
 #include "PianoRollInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/MidiFunctions.h"
+#include "UI/Layout/DestructiveRow.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/PianoRoll/NoteGlide.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 
@@ -19,14 +21,18 @@ using namespace synth::ui::detail;
 
 bool PianoRollComponent::performMidiFunction(const synth::midifn::Request& asked) {
     const auto* clip = doc_ != nullptr && clipId_.isValid() ? doc_->getClip(clipId_) : nullptr;
-    if (clip == nullptr || clip->notes.empty())
+    if (clip == nullptr || clip->notes.empty()) {
+        fixes_->sayWhyNothingHappened(PianoRollFixes::Needs::Notes);
         return false;
+    }
     auto request = asked;
     if (request.kind == synth::midifn::Kind::FixedLength && request.amount <= synth::midifn::kGridStep)
         request.amount = viewState_.divisionBeatsRaw(currentBeatsPerBar()); // only this verb reads the grid
     const auto changes = synth::midifn::plan(clip->notes, velocityTargetIds(), request);
-    if (changes.empty())
+    if (changes.empty()) {
+        fixes_->say("Nothing to change in these notes");
         return false;
+    }
 
     auto mutate = [this, changes] {
         for (const auto& change : changes) {
@@ -77,11 +83,13 @@ std::optional<synth::midifn::Request> PianoRollComponent::functionRequestForKey(
 }
 
 // Async (a mouse-down is still unwinding) and guarded by a SafePointer, since the roll can go away while it is open.
-void PianoRollComponent::showFunctionsMenu() {
+void PianoRollComponent::showFunctionsMenu(bool byKey) {
     const auto* clip = doc_ != nullptr && clipId_.isValid() ? doc_->getClip(clipId_) : nullptr;
     // With every note deleted the way back to the original take is still there.
-    if (clip == nullptr || (clip->notes.empty() && clip->humTake == nullptr))
+    if (clip == nullptr || (clip->notes.empty() && clip->humTake == nullptr)) {
+        fixes_->sayWhyNothingHappened(PianoRollFixes::Needs::Notes);
         return;
+    }
     const bool hasNotes = !clip->notes.empty();
     const auto& items = synth::midifn::menuItems();
     juce::PopupMenu menu;
@@ -100,20 +108,29 @@ void PianoRollComponent::showFunctionsMenu() {
     for (const auto& entry : order) {
         if (entry.front() == '#') {
             const auto& item = items[(std::size_t)std::stoi(entry.substr(1))];
-            menu.addItem((int)std::stoi(entry.substr(1)) + 1, item.label, hasNotes);
+            const int id = std::stoi(entry.substr(1)) + 1;
+            using Kind = synth::midifn::Kind;
+            if (item.request.kind == Kind::DeleteOverlaps || item.request.kind == Kind::DeleteDuplicates)
+                synth::ui::addDestructiveItem(menu, id, item.label, hasNotes);
+            else
+                menu.addItem(id, item.label, hasNotes);
         } else {
             menu.addSubMenu(entry, groups[entry]);
         }
     }
     fixes_->addMenuRows(menu);
     juce::Component::SafePointer<PianoRollComponent> safe(this);
-    menu.showMenuAsync(
-        juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(menuAnchor(functionsButtonBounds_))),
-        [safe](int result) {
-            if (safe == nullptr || result <= 0 || safe->fixes_->pickMenuRow(result))
-                return;
-            safe->performMidiFunction(synth::midifn::menuItems()[(std::size_t)result - 1].request);
-        });
+    const auto chip = localAreaToGlobal(menuAnchor(functionsButtonBounds_));
+    const auto options = juce::PopupMenu::Options().withTargetScreenArea(chip);
+    const auto picked = [safe](int result) {
+        if (safe == nullptr || result <= 0 || safe->fixes_->pickMenuRow(result))
+            return;
+        safe->performMidiFunction(synth::midifn::menuItems()[(std::size_t)result - 1].request);
+    };
+    if (byKey)
+        showMenuFromKey(menu, options, chip, picked);
+    else
+        menu.showMenuAsync(options, picked);
 }
 
 juce::String PianoRollComponent::functionsTooltipText() const {

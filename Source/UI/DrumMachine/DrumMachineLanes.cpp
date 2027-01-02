@@ -1,11 +1,13 @@
 // DrumMachineComponent: the lanes under the grid. A row of lane chips (Loudness, Chance, Repeat, Nudge, Condition)
-// with a "for <row>" note beside it; each chip grows or folds one `DrumHitLane` above the chips, the shown lanes
-// stacked under the grid in chip order. Every lane edits the notes of the row picked by its name. A lane's gesture (a
-// whole drag, or one key press) is ONE undo step through record(). docs/timeline/drum-machine.md#lanes-under-the-grid.
+// with a "for <row>" note and that drum's Density and Chance beside it; each chip grows or folds one `DrumHitLane`
+// above the chips, the shown lanes stacked under the grid in chip order. Every lane edits the notes of the row picked
+// by its name. A lane's gesture (a whole drag, or one key press) is ONE undo step through record().
+// docs/timeline/drum-machine.md#lanes-under-the-grid.
 
 #include "DrumMachineComponent.h"
 
 #include "DrumLaneScroller.h"
+#include "DrumPatternHost.h"
 #include "UI/Layout/FadeVisibility.h"
 #include <algorithm>
 #include <cmath>
@@ -72,8 +74,11 @@ void DrumMachineComponent::setSelectedPitch(int pitch) {
         return;
     selectedPitch_ = pitch;
     pushRowsToLabels();
+    showClipAmounts();
     refreshLane();
     repaint();
+    if (host_ != nullptr && host_->changed)
+        host_->changed();
 }
 
 // Hands every lane the hits of the picked row (the value each lane shows is the first note's of its cell).
@@ -112,7 +117,7 @@ void DrumMachineComponent::commitLane(DrumLaneKind kind, const std::vector<DrumH
     }
     if (edits.empty() || clip() == nullptr)
         return;
-    record([this, kind, edits] {
+    record([this, kind, edits](synth::ClipId) {
         for (const auto& [hits, value] : edits)
             applyDrumLaneValue(*doc_, kind, hits, value);
     });
@@ -134,6 +139,8 @@ juce::Range<int> DrumMachineComponent::stepXRange(int step) const {
 // times its reveal. The band under the rows is the lanes' window, then the chips row. The window is as tall as the
 // lanes, up to the cap; past that they scroll inside it.
 int DrumMachineComponent::laneViewportCap() const noexcept {
+    if (host_ != nullptr)
+        return kLaneHeight * kDrumLaneKindCount; // the card grows with its lanes, so they never scroll
     const int room = getHeight() - canvasTop() - LaneChipRow::kHeight - 2 * kBottomPad;
     return DrumLaneScroller::viewportCap(room, kMinGridHeight, kMinLaneHeight, kRowHeight);
 }
@@ -160,7 +167,7 @@ int DrumMachineComponent::laneHeightOf(DrumLaneKind kind) const noexcept {
 }
 
 int DrumMachineComponent::bottomBandHeight() const noexcept {
-    return LaneChipRow::kHeight + 2 * kBottomPad + laneViewportHeight();
+    return LaneChipRow::kHeight + 2 * kBottomPad + laneViewportHeight() + (host_ != nullptr ? kDrumHostFieldsRow : 0);
 }
 
 int DrumMachineComponent::gridHeight() const noexcept {
@@ -168,7 +175,7 @@ int DrumMachineComponent::gridHeight() const noexcept {
 }
 
 void DrumMachineComponent::layoutBottom() {
-    const int chipsTop = getHeight() - LaneChipRow::kHeight - kBottomPad;
+    const int chipsTop = getHeight() - LaneChipRow::kHeight - kBottomPad - (host_ != nullptr ? kDrumHostFieldsRow : 0);
     chips_.setBounds(kBottomPad, chipsTop, std::max(0, getWidth() - 2 * kBottomPad), LaneChipRow::kHeight);
     const int viewport = laneViewportHeight();
     laneScroller_->setGridHeightForState(gridHeight());
@@ -179,7 +186,9 @@ void DrumMachineComponent::layoutBottom() {
     laneScroller_->setLaneHeights(heights);
     const int chipsRight =
         chips_.getNumChips() > 0 ? chips_.getX() + chips_.getChip(chips_.getNumChips() - 1)->getRight() : 0;
-    forBounds_ = {chipsRight + 8, chipsTop, std::max(0, getWidth() - chipsRight - 16), LaneChipRow::kHeight};
+    // Only as wide as its chips (and a focus ring): it lies over the fields beside them, and would take their clicks.
+    chips_.setBounds(chips_.getBounds().withRight(std::min(chips_.getRight(), chipsRight + 4)));
+    layoutLaneFields({chipsRight + 8, chipsTop, std::max(0, getWidth() - chipsRight - 16), LaneChipRow::kHeight});
 }
 
 void DrumMachineComponent::setLaneShown(DrumLaneKind kind, bool shown) {
@@ -199,6 +208,7 @@ void DrumMachineComponent::startLaneMotion() {
     const auto settle = [this] {
         for (auto& band : bands_)
             band.reveal = band.from = band.to;
+        tellHost(host_, DrumHeightStage::landed);
         layoutBottom();
         laneScroller_->followOpening(1.0f);
         layoutRows();
@@ -208,11 +218,13 @@ void DrumMachineComponent::startLaneMotion() {
         settle();
         return;
     }
+    tellHost(host_, DrumHeightStage::starting);
     laneAnim_.start(
         vblank_, motionMs(kLaneMotionMs, kReducedMotionMs), easeOutCubic,
         [this](float t) {
             for (auto& band : bands_)
                 band.reveal = band.from + (band.to - band.from) * t;
+            tellHost(host_, DrumHeightStage::moving);
             layoutBottom();
             laneScroller_->followOpening(t);
             layoutRows();

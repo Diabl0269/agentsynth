@@ -4,9 +4,11 @@
 // units next to this one.
 #include "ModuleComponent.h"
 #include "AudioEngine/AudioEngine.h"
+#include "CardKeyPickers.h"
 #include "CardKnobSlider.h"
 #include "DualIOJackGlide.h"
 #include "ModuleComponentEQBandRow.h"
+#include "ModuleComponentEQCompare.h"
 #include "ModuleComponentHostedPluginCard.h"
 #include "ModuleComponentInternal.h"
 #include "ModuleComponentJackMemo.h"
@@ -27,9 +29,9 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
-#include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
+#include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
@@ -38,6 +40,7 @@
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ParameterHand.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
@@ -51,6 +54,8 @@
 #include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutCard.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>
@@ -274,14 +279,12 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         addAndMakeVisible(eqPopOutButton.get());
         spectrumToggle->toFront(false);
         eqPopOutButton->toFront(false);
+        eqCompare_ = std::make_unique<synth::ui::EQCardCompare>(*this, owner, getNodeId(), *eqCurveComponent);
     }
 
     // Attenuverter has no header at all; a macro-port widget has no header CHROME —
     // "no module header chrome and no body" — so neither gets bypass/mute/delete/Dual I/O buttons.
     if (getType(module) != ModuleType::Attenuverter && !isMacroPortType(getType(module))) {
-        // MidiLearnableDrawableButton: plain juce::DrawableButton fires its click on a
-        // RIGHT click too (Button::mouseDown/mouseUp have no isPopupMenu() guard), which would
-        // toggle bypass/mute/Dual I/O before the addMouseListener(this) below ever sees the press.
         bypassButton = std::make_unique<detail::HeaderChipButton>("Bypass", juce::DrawableButton::ImageFitted);
         bypassButton->setClickingTogglesState(true);
         bypassButton->setTooltip("Bypass");
@@ -312,6 +315,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         detail::insetHeaderIcons({bypassButton.get(), muteButton.get(), deleteButton.get(), dualIOButton.get()});
     }
 
+    snapshotsCard_ = synth::ui::SnapshotsCard::createFor(*this); // with the header's chips: the first layout places it
     createSamplerControls();
     createWavetableControls();
 
@@ -349,6 +353,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     if (auto* bank = dynamic_cast<ModuleBase*>(module); bank != nullptr && getType(module) == ModuleType::MacroControl)
         heightGlideForTest().jacksAt(bank->getVisibleOutputPortCount()); // the jacks fade with the count
     wireSequencerCard();
+    synth::ui::pollPitchKeyPill(*this, owner);
     applyHeaderButtonIcons();
     restoreCardView();           // after every panel exists and has had its first layout
     applyControlAccessibility(); // last: names every control the steps above built
@@ -361,6 +366,9 @@ ModuleComponent::~ModuleComponent() { detachFromProcessor(); }
 
 void ModuleComponent::detachFromProcessor() {
     stopTimer();
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->cardGoing();
+    synth::ui::detachDrumSequencerView(*this); // before the keyboard leaves the card, which ends an open drag
     setVisible(false);
 
     // Destroy attachments and remove our own parameter listener ONLY if the processor is still
@@ -397,6 +405,9 @@ void ModuleComponent::detachFromProcessor() {
     // while the instance is still alive (the module frees it once its node goes).
     releaseHostedPluginCard();
 
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->detach(processorAlive);
+    snapshotsCard_.reset();
     // The panels' fades hold a VBlank updater on their first panel, so they go before the panels do.
     scopeFade_.reset();
     if (morphCard_ != nullptr)
@@ -407,20 +418,15 @@ void ModuleComponent::detachFromProcessor() {
     // Destroy scope component first — it has its own timer reading from the module's VisualBuffer
     scopeComponent.reset();
     scopeToggle.reset();
-    // The LFO wave graph holds no module reference of its own, but its onGestureStart/
-    // onGestureEnd lambdas capture a SafePointer<ModuleComponent> and reach back into `module` --
-    // reset alongside every other module-referencing child.
+    // After the morph card, which edits through it.
+    modReadout_.reset(); // it listens for Esc on the curve
     lfoCurveEditor.reset();
     lfoGridCombo.reset();
     lfoShapesButton.reset();
     lfoToolsButton.reset();
-    // The pop-out EQ editor holds the module by reference and runs its own timer, so it must be
-    // torn down before the processor goes away. The dialog is self-owning; deleting it closes it.
-    if (eqWindow != nullptr)
-        delete eqWindow.getComponent();
-
-    // Same for the frequency-domain views: their 30 Hz timers poll the module for parameter
+    // The frequency-domain views: their 30 Hz timers poll the module for parameter
     // values and FFT samples, so they must go before the module pointer is dropped.
+    eqCompare_.reset(); // it draws behind the curve
     if (eqBand_ != nullptr)
         eqBand_->shutdown(processorAlive);
     eqBand_.reset(); // the strip and pill listen to the curve
@@ -437,7 +443,9 @@ void ModuleComponent::detachFromProcessor() {
     thresholdControl = nullptr;
     // The envelope editor is the body's Envelope view; its gesture callbacks reach back into `module`.
     envelopeCurveEditor = nullptr;
+    envelopeHands_.clear();
     envelopeGraphToggle.reset();
+    modReadout_.reset(); // after the curves it listens on are let go
     if (cardBody_ != nullptr)
         cardBody_->releaseViews(processorAlive);
 
@@ -567,20 +575,16 @@ void ModuleComponent::timerCallback() {
     // costs nothing beyond the guard check.
     updateEnvelopePlayhead();
     pollSequencerCard();
-    // Reverse-sync the LFO wave graph from an undo/redo or preset load this card didn't
-    // itself just write (writeLfoWaveFromCurve/applyLfoWavePreset/applyLfoWaveTool already keep
-    // lfoLastSeenWaveGeneration current for their OWN writes), then poll the playhead -- same
-    // gated 15 Hz tick as everything else here.
-    if (auto* lfo = dynamic_cast<LFOModule*>(module)) {
-        if (!lfoCurveGestureActive && lfo->getCustomWaveGeneration() != lfoLastSeenWaveGeneration)
-            syncLfoCurveFromModule();
-    }
-    updateLfoWavePlayhead();
+    synth::ui::pollPitchKeyPill(*this, owner);
+    if (lfoCurveEditor != nullptr)
+        pollCurveMarker();
     // A Macros knob renamed or re-curved by an undo, a redo or a load this card did not make itself.
     if (cardBody_ != nullptr && cardBody_->pollMacros())
         repaint();
     if (morphCard_ != nullptr)
         morphCard_->poll();
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->poll();
     if (instrumentChrome_ != nullptr)
         instrumentChrome_->poll();
 
@@ -925,4 +929,9 @@ juce::Slider* ModuleComponent::EqBandRow::newKnob() {
 void ModuleComponent::EqBandRow::wireKnobGestures(juce::Slider& knob, juce::RangedAudioParameter* param) {
     if (auto* gestures = dynamic_cast<synth::ui::CardControlGestures*>(&knob))
         card_.wireCardControlGestures(knob, *gestures, param);
+}
+
+void ModuleComponent::refreshCardConditions() {
+    if (cardBody_ != nullptr)
+        cardBody_->refreshConditions();
 }

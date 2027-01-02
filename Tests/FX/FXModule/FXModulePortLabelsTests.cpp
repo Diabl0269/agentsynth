@@ -12,6 +12,7 @@
 #include "Modules/FX/ReverbModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/ModTargetList.h"
 #include "Modules/OscillatorModule.h"
 #include "Modules/VCAModule.h"
 #include <gtest/gtest.h>
@@ -118,7 +119,8 @@ static void expectStereoCvJacks(ModuleBase& module, const std::vector<juce::Stri
         EXPECT_EQ(trailingTarget.channelIndex, trailingChannel);
         EXPECT_NE(module.parameterForModTarget(trailingTarget), nullptr) << trailingCv << " binds to no knob";
     }
-    EXPECT_EQ(module.getTotalNumInputChannels(), 2 + (int)cvLabels.size() + 2 * keyJacks + appended);
+    const int hiddenSnap = module.getSnapshots() != nullptr ? 3 : 0; // its channels, no jack without snapshots
+    EXPECT_EQ(module.getTotalNumInputChannels(), 2 + (int)cvLabels.size() + 2 * keyJacks + appended + hiddenSnap);
     if (hasKeyPair)
         EXPECT_EQ(module.getInputPortLabel(1 + (int)cvLabels.size()), "Key");
     if (trailing != 0)
@@ -177,7 +179,7 @@ TEST(PortLabelTests, ReverbPortLabels) {
         EXPECT_EQ(targets[i].name, labels[i]);
         EXPECT_EQ(targets[i].channelIndex, channels[i]);
     }
-    EXPECT_EQ(reverb.getTotalNumInputChannels(), 10);
+    EXPECT_EQ(reverb.getTotalNumInputChannels(), 10 + synth::kSnapJacks);
     setDualIO(reverb, true);
     ASSERT_EQ(reverb.getVisibleInputPortCount(), 2 + (int)labels.size());
     EXPECT_EQ(reverb.getInputPortLabel(0), "Left");

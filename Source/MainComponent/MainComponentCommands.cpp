@@ -13,6 +13,7 @@
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
+#include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
 
 //==============================================================================
 void MainComponent::paint(juce::Graphics& g) {
@@ -90,7 +91,8 @@ bool startedInside(const juce::Component& root) {
 // closed: the AI panel's keys open the panel first (their result lives inside it); every other key acts on the hidden
 // owner, and a toast says what it did with a button that shows the area, unless the action said so itself (the
 // timeline's own messages) or it is a cursor glide (a held key; the transport readout shows the move). A key the
-// owner cannot act on (a scale filter with no clip open) goes on, as it always did.
+// owner cannot act on (a scale filter with no clip open) goes on, as it always did. Last, a key of the clip editor that
+// is on screen runs there; with the editor hidden it is let go without a word.
 bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
     for (const auto& action : synth::globalActionsForKey(shortcutManager, key)) {
         const auto scope = *synth::shortcutScopeOf(action);
@@ -170,6 +172,7 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
             };
             showLabel = "Show Sounds";
             break;
+        case KeyOwner::audioClipEditor: // owns only visible-editor keys, run below
         case KeyOwner::none:
             break;
         }
@@ -198,5 +201,5 @@ bool MainComponent::forwardGlobalSurfaceKey(const juce::KeyPress& key) {
                          showLabel);
         return true;
     }
-    return false;
+    return bottomDock.isTimelineShowing() && synth::ui::runKeyOnOpenClipEditor(timelinePanel, shortcutManager, key);
 }

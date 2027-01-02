@@ -27,15 +27,15 @@ struct Instrument {
     const char* name;
     int note;       // a note that sounds for the whole measured span
     int cableCount; // the live cables: Level, plus Body (Pluck) or Tremolo (Mallet)
-    int inputs;     // every raw input channel the module declares
+    int inputs;     // every raw input channel the module declares, without the Snap inputs
     int targets;    // the modulation targets it lists
     std::function<std::unique_ptr<ModuleBase>()> make;
 };
 
 const std::vector<Instrument>& instruments() {
     static const std::vector<Instrument> all = {
-        {"Drum Kit", 49, 1, DrumKitModule::kPadModSlotBase + DrumKitModule::kMaxPadModSlots,
-         (int)DrumKitModule::kModTargets.size(),
+        {"Drum Kit", 49, 1, DrumKitModule::kClipModBase + (int)DrumKitModule::kClipModTargets.size(),
+         (int)(DrumKitModule::kModTargets.size() + DrumKitModule::kClipModTargets.size()),
          [] { return std::make_unique<DrumKitModule>(); }}, // the crash rings past 0.3 s
         {"Pluck", 48, 2, (int)PluckModule::kModTargets.size(), (int)PluckModule::kModTargets.size(),
          [] { return std::make_unique<PluckModule>(); }},
@@ -90,7 +90,7 @@ TEST(InstrumentLevelModCable, LevelIsAKnobOnlyTargetOnTheFirstInputChannel) {
     for (const auto& instrument : instruments()) {
         SCOPED_TRACE(instrument.name);
         auto module = instrument.make();
-        EXPECT_EQ(module->getTotalNumInputChannels(), instrument.inputs);
+        EXPECT_EQ(module->getTotalNumInputChannels(), instrument.inputs + synth::kSnapJacks);
         EXPECT_EQ(module->getVisibleInputPortCount(), 0) << "no gutter jack";
         EXPECT_EQ(module->mapInputChannel(0).role, PortRole::ModCV);
         EXPECT_EQ(module->bypassDryChannel(0), -1) << "bypass passes no cable through as audio";
@@ -158,7 +158,7 @@ TEST(InstrumentLevelModCable, AProjectFromBeforeTheLevelCableOpensWithItsCablesI
             kit = node;
     ASSERT_NE(kit, nullptr);
     EXPECT_EQ(kit->getProcessor()->getTotalNumInputChannels(),
-              DrumKitModule::kPadModSlotBase + DrumKitModule::kMaxPadModSlots);
+              DrumKitModule::kClipModBase + (int)DrumKitModule::kClipModTargets.size() + synth::kSnapJacks);
 
     using Edge = std::tuple<juce::String, int, juce::String, int>;
     std::set<Edge> touching;
@@ -256,13 +256,13 @@ TEST(InstrumentLevelModCable, BodyAndTremoloAreKnobOnlyTargetsOnTheSecondChannel
         SCOPED_TRACE(id);
         auto module = instrument->make();
         const auto targets = module->getModulationTargets();
-        ASSERT_EQ(targets.size(), (size_t)module->getTotalNumInputChannels());
+        ASSERT_EQ(targets.size(), (size_t)(module->getTotalNumInputChannels() - synth::kSnapJacks));
         EXPECT_EQ(targets[1].paramId, id);
         EXPECT_EQ(targets[1].name, label);
         EXPECT_EQ(targets[1].channelIndex, 1);
         EXPECT_TRUE(targets[1].knobOnly);
         EXPECT_EQ(module->modulationChannelForParam(id), 1);
-        EXPECT_EQ(module->getInputPortLabel(1), label);
+        EXPECT_EQ(module->getInputPortLabel(module->mapInputChannel(1).visibleJackIndex), label);
         EXPECT_EQ(module->mapInputChannel(1).role, PortRole::ModCV);
         EXPECT_EQ(module->bypassDryChannel(1), -1);
     }
@@ -297,7 +297,8 @@ TEST(InstrumentLevelModCable, APluckFromBeforeTheBodyCableOpensWithNoCables) {
         if (node->getProcessor()->getName() == "Pluck")
             pluck = node;
     ASSERT_NE(pluck, nullptr);
-    EXPECT_EQ(pluck->getProcessor()->getTotalNumInputChannels(), (int)PluckModule::kModTargets.size());
+    EXPECT_EQ(pluck->getProcessor()->getTotalNumInputChannels(),
+              (int)PluckModule::kModTargets.size() + synth::kSnapJacks);
     for (const auto& c : graph.getConnections())
         if (c.destination.nodeID == pluck->nodeID)
             EXPECT_EQ(c.destination.channelIndex, juce::AudioProcessorGraph::midiChannelIndex) << "only MIDI feeds it";

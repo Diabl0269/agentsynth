@@ -10,6 +10,8 @@
 
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 
 #include <map>
 #include <set>
@@ -108,6 +110,8 @@ void GraphEditor::reanchorCablesToKnobTargets(std::vector<VisibleCable>& cables)
         if (const auto end = dstComp->parkedCableEnd(cable.destChannel, rank)) {
             cable.p2 = dstComp->getBounds().getPosition().toFloat() + *end;
             cable.parkedEnd = true;
+            if (const auto* snapshots = dstComp->getSnapshotsCard())
+                cable.endsOnSnapshotsButton = snapshots->isSnapChannel(cable.destChannel);
             dotsOn[dstComp].push_back(*end);
         }
     }
@@ -128,6 +132,9 @@ void GraphEditor::setHoveredModTarget(std::optional<HoveredModTarget> target) {
             return;
         if (auto* comp = moduleComponentForNode(t->nodeId))
             comp->repaint();
+        else if (auto* snapshots = canvasMemo_->snapshotPanels().cardFor(t->nodeId); // a macro's own ring
+                 snapshots != nullptr)
+            snapshots->repaintPanel();
     };
     repaintTargetCard(hoveredModTarget_);
     hoveredModTarget_ = target;

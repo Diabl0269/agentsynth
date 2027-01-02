@@ -2,14 +2,14 @@
 # Runs the Windows job's tests (one process) under a watchdog. A test that never ends or keeps taking memory starves
 # the runner until GitHub loses it, and the job log is lost with it. So the run is stopped first, naming the test it
 # was in: no new output for WINDOWS_TEST_IDLE_SECONDS, more than WINDOWS_TEST_MAX_MB of memory, or over
-# WINDOWS_TEST_SECONDS in all. The slowest single test takes about 120 s, the whole run 30 to 40 minutes.
+# WINDOWS_TEST_SECONDS in all. The slowest single test takes about 120 s, the whole run about 55 minutes.
 # See docs/development/ci-pipeline.md. Usage: ci-windows-run-tests.sh <path-to-Tests.exe>
 set -uo pipefail
 
 binary="${1:?usage: ci-windows-run-tests.sh <Tests binary>}"
 idle_limit="${WINDOWS_TEST_IDLE_SECONDS:-600}"
 max_mb="${WINDOWS_TEST_MAX_MB:-6000}"
-limit="${WINDOWS_TEST_SECONDS:-3300}"
+limit="${WINDOWS_TEST_SECONDS:-4500}"
 poll="${WINDOWS_TEST_POLL_SECONDS:-15}"
 log="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/agentsynth-windows-tests.log"
 

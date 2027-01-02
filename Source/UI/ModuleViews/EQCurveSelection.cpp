@@ -5,6 +5,10 @@
 // The model's keys must run in order along the line, and a band's slot is not its place in frequency (a duplicate lands
 // in the lowest free slot), so Shift+arrow and Cmd+A run the model on each band's rank in frequency among the bands
 // that are on and translate back.
+//
+// The solo lives here too, as the selection carries it along: the S key, the headphones button and the Option-click
+// start and end it, and the curve that started it ends it. The look of a soloed dot is EQCurveGlide.cpp (the ease) and
+// EQCurvePaint.cpp.
 
 #include "EQCurveComponent.h"
 #include "EQCurveHoldState.h"
@@ -73,6 +77,7 @@ void EQCurveComponent::setSelection(std::vector<int> bands, int cursor, int anch
 void EQCurveComponent::setSelectedBand(int band) {
     band = juce::jlimit(-1, Module::kMaxBands - 1, band);
     setSelection(band < 0 ? std::vector<int>{} : std::vector<int>{band}, band, band);
+    revealBand(band);
 }
 
 namespace {
@@ -112,6 +117,7 @@ void EQCurveComponent::extendSelectionRelative(int direction) {
         slots.push_back(order[(size_t)r]);
     setSelection(std::move(slots), order[(size_t)*model.cursor()],
                  order[(size_t)model.anchor().value_or(*model.cursor())]);
+    revealBand(selectedBand);
 }
 
 bool EQCurveComponent::selectAllBands() {
@@ -219,6 +225,7 @@ bool EQCurveComponent::moveBandsFrom(const std::vector<std::pair<int, juce::Poin
         const auto& now = lastBands[(size_t)band];
         if (freq == now.freqHz && gain == now.gainDb)
             continue;
+        holdBand(band);
         eqModule.setBandFreq(band, freq);
         eqModule.setBandGain(band, gain);
         moved = true;
@@ -229,4 +236,62 @@ bool EQCurveComponent::moveBandsFrom(const std::vector<std::pair<int, juce::Poin
     if (moved && start.size() == 1)
         holdReadout(start.front().first); // one band moved: its value shows; a group shows none
     return moved;
+}
+
+// The selected bands that sound; the ones that are off have no region to hear.
+std::uint32_t EQCurveComponent::soloableSelection() const {
+    std::uint32_t bands = 0;
+    for (const int band : getSelectedBands())
+        if (eqModule.isBandEnabled(band))
+            bands |= Module::bandBit(band);
+    return bands;
+}
+
+bool EQCurveComponent::isSelectionSoloed() const {
+    const auto& picked = getSelectedBands();
+    return std::any_of(picked.begin(), picked.end(), [this](int band) { return isBandSoloed(band); });
+}
+
+// The module keeps one solo for all the curves on it; `ownsSolo_` marks the one this curve started, which is the only
+// one it ends on its own (Escape, a selection that has no band to follow, its destruction).
+void EQCurveComponent::startSolo(std::uint32_t bands) {
+    if (bands == 0)
+        return;
+    eqModule.setSoloBands(bands);
+    ownsSolo_ = true;
+    ownedSolo_ = bands;
+    syncSolo();
+}
+
+void EQCurveComponent::endSolo() {
+    ownsSolo_ = false;
+    eqModule.clearSolo();
+    syncSolo();
+}
+
+// With nothing to solo the key still ends the solo this curve started.
+bool EQCurveComponent::toggleSoloSelection() {
+    const auto bands = soloableSelection();
+    if (bands == 0) {
+        if (!ownsSolo_)
+            return false;
+        endSolo();
+        return true;
+    }
+    if (eqModule.getSoloBands() == bands)
+        endSolo();
+    else
+        startSolo(bands);
+    return true;
+}
+
+// A solo this curve started follows a selection that grows, shrinks or loses a band. Picking other bands altogether
+// ends it, so the next band is heard in the mix first. A box passes through selections nobody asked for (none, then
+// one band at a time), so its result counts once, on release.
+void EQCurveComponent::followSelectionSolo() {
+    const auto bands = soloableSelection();
+    if ((bands & ownedSolo_) == 0)
+        endSolo();
+    else if (bands != ownedSolo_ || bands != eqModule.getSoloBands())
+        startSolo(bands);
 }

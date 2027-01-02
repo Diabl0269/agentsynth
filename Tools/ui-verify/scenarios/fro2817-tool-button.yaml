@@ -1,0 +1,58 @@
+# Feature: in Edit shapes the tool button shows the tool you are on (icon and name), never lit: press a digit (1 to 8) and it
+# reads that tool; click it and the tool list opens with the current tool marked.
+record: true
+motion: true
+save_project: FRO2817 tool button
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - key: {keys: return, target: Edit shapes}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - click: {id: "ah shape"}                                    # the blend is read only: draw on one shape
+  - wait: {settleMs: 600}
+  - expect: {id: shapeToolButton, contains: {title: "Select tool"}}
+  - slow_motion: {factor: 3}
+  - glide: {name: key-4, frames: 20, do: {key: {keys: "4", target: Shape curve}}}
+  - slow_motion: {factor: 1}
+  - expect: {id: shapeToolButton, contains: {title: "Sine tool"}}
+  - mark: {check: 1, name: key-shows-sine}
+  - key: {keys: "1", target: Shape curve}
+  - expect: {id: shapeToolButton, contains: {title: "Select tool"}}
+  - wait: {settleMs: 300}
+  - screenshot: {name: tool-select}
+  - key: {keys: "2", target: Shape curve}
+  - expect: {id: shapeToolButton, contains: {title: "Free tool"}}
+  - wait: {settleMs: 300}
+  - screenshot: {name: tool-free}
+  - key: {keys: "3", target: Shape curve}
+  - expect: {id: shapeToolButton, contains: {title: "Line tool"}}
+  - wait: {settleMs: 300}
+  - screenshot: {name: tool-line}
+  - key: {keys: "5", target: Shape curve}
+  - expect: {id: shapeToolButton, contains: {title: "Triangle tool"}}
+  - wait: {settleMs: 300}
+  - screenshot: {name: tool-triangle}
+  - key: {keys: "6", target: Shape curve}
+  - expect: {id: shapeToolButton, contains: {title: "Saw tool"}}
+  - wait: {settleMs: 300}
+  - screenshot: {name: tool-saw}
+  - key: {keys: "7", target: Shape curve}
+  - expect: {id: shapeToolButton, contains: {title: "Square tool"}}
+  - wait: {settleMs: 300}
+  - screenshot: {name: tool-square}
+  - glide: {name: click-list, do: {click: {id: shapeToolButton}}}
+  - wait: {settleMs: 600}
+  - expect: {id: shapeToolRowSelect, exists: true}
+  - mark: {check: 2, name: list-marks-square}

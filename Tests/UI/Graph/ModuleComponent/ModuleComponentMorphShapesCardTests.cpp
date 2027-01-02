@@ -4,6 +4,7 @@
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../Layout/PartsMoveSurface.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../CardBody/CardCanvas.h"
@@ -24,6 +25,7 @@
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 
@@ -227,9 +229,7 @@ TEST_F(ModuleComponentTest, DoubleClickingEmptyMapSpaceAddsAShapeFromTheCard) {
     map.mouseDown(mouseOn(map, at));
     map.mouseUp(mouseOn(map, at));
     EXPECT_EQ(rig.filter->getCustomShapes().shapes.size(), 3u) << "a single click adds nothing";
-    map.mouseDown(mouseOn(map, at));
-    map.mouseDoubleClick(mouseOn(map, at));
-    map.mouseUp(mouseOn(map, at));
+    synth::ui::test::sendDoubleClick(map, at);
     EXPECT_EQ(rig.filter->getCustomShapes().shapes.size(), 4u);
 }
 
@@ -256,14 +256,15 @@ TEST_F(ModuleComponentTest, EditButtonDoubleClickOnADotAndOnTheResponseViewOpenT
     EXPECT_EQ(opened.back()->getSelected(), 1);
     EXPECT_EQ(opened.back()->getWindowTitle(), "Filter shapes: " + rig.card->cardTitle());
 
-    // The cursor starts at the middle, nearest the third shape (0.5, 0.8)?  No: nearest is the one by distance.
+    // Nothing is selected, so the card shows the blend and the window opens on the cursor.
     rig.custom().getEditButton().onClick();
     ASSERT_EQ(opened.size(), 2u);
-    EXPECT_EQ(opened.back()->getSelected(), rig.custom().nearestShapeToCursor());
+    EXPECT_EQ(opened.back()->getSelected(), -1);
 
-    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.filter, "morphX")) = 0.8f;
-    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.filter, "morphY")) = 0.25f;
-    EXPECT_EQ(rig.custom().nearestShapeToCursor(), 1);
+    map.select(2);
+    rig.custom().getEditButton().onClick();
+    ASSERT_EQ(opened.size(), 3u);
+    EXPECT_EQ(opened.back()->getSelected(), 2);
     test_hooks::shapeEditorWindowHookForTest() = nullptr;
 }
 
@@ -832,7 +833,8 @@ struct DepthCardRig {
     MorphShapesCard& custom() { return *card->getMorphCard(); }
     void press3D() {
         custom().get3DToggle().triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        synth::test::flushMessageQueue(); // the click, which queues the card's new layout
+        synth::test::flushMessageQueue(); // the layout
         card->timerCallback();
     }
 };

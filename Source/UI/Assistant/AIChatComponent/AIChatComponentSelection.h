@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AIChatComponent.h"
+#include "ChatChipGroups.h"
 #include "ChatChipRow.h"
 #include "ChatPins.h"
 #include "SelectionContext.h"
@@ -9,6 +10,7 @@
 
 namespace synth {
 
+class ChatChipList;
 class AddContextButton;
 class ChatDropOutline;
 class ChatFieldDrop;
@@ -43,8 +45,13 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     const selectionctx::Snapshot& shown() const { return shown_; }
     /** The live selection as last read. */
     const selectionctx::Snapshot& live() const { return live_; }
-    /** Hides chip `index`'s kind until that kind's selection changes. */
+    /** A chip's x: unpins every thing of a group, or hides a live kind until its selection changes. */
     void remove(int index);
+    /** Opens the list of everything added, on chip `index`'s first thing; -1 for "+n" (its first hidden thing). A
+     *  second call while it is open closes it. */
+    void openList(int index);
+    /** The open list, null when none is. */
+    ChatChipList* list() const;
     /** The ask-about-selection key or menu item: every kind shows again and the keys go to the request field;
      *  `add` is pinned. */
     void askAbout(const std::vector<selectionctx::Part>& add = {});
@@ -166,6 +173,15 @@ private:
     bool isHidden(const selectionctx::Part& part) const;
     bool liveWasShown() const; // false: a selection made since the last read has no chip yet
     void relight(int index);
+    void lightPins(std::vector<selectionctx::Part> now);
+    std::vector<chipgroups::Item> listItems() const;
+    void removeListed(const juce::String& key);
+    void removeAllListed();
+    void refreshList();
+    void closeList();
+    juce::Component* listReturnFocus();
+    ChatChipRow::Entry pinEntry(const chipgroups::Group& group) const;
+    ChatChipRow::Entry liveEntry(const selectionctx::Part& part) const;
     void unpin(const selectionctx::Part& pin);
     void clearPins();
     bool keepsPins() const;
@@ -178,16 +194,21 @@ private:
     std::function<selectionctx::Snapshot()> provider_;
     selectionctx::Snapshot live_;
     selectionctx::Snapshot shown_;
-    enum class Source { point, pin, live };
-    std::vector<Source> from_;                  // where each part of shown_ came from, in step with it
-    std::vector<selectionctx::Part> pinsShown_; // the pins as last read
-    juce::StringArray dropped_;                 // unpinned but still selected: not shown until selected afresh
-    std::optional<selectionctx::Part> keyPin_;  // the control the key named last: a second press takes it off again
-    juce::StringArray keyAdded_;                // what the key pinned: it takes off no other pin
-    std::vector<selectionctx::Part> points_;    // the boxes drawn, by number
-    int litPoint_ = 0;                          // the point whose chip is hovered or has the keys, 0 none
-    std::optional<selectionctx::Part> litPin_;  // the pin whose chip is hovered or has the keys
-    std::vector<selectionctx::Part> hidden_;    // a kind sent or removed, at the value it had then
+    using Source = chipgroups::Source;
+    std::vector<Source> from_;                   // where each part of shown_ came from, in step with it
+    std::vector<chipgroups::Group> groups_;      // one per chip, in the order drawn
+    struct ListPopover;                          // the open list's popover (AIChatComponentSelectionGroups.cpp)
+    std::shared_ptr<ListPopover> list_;          // made on the first open
+    std::vector<selectionctx::Kind> listLive_;   // live kinds "+n" had hidden when the list opened
+    std::optional<selectionctx::Kind> listFrom_; // the group whose chip opened the list; none for "+n"
+    std::vector<selectionctx::Part> pinsShown_;  // the pins as last read
+    juce::StringArray dropped_;                  // unpinned but still selected: not shown until selected afresh
+    std::optional<selectionctx::Part> keyPin_;   // the control the key named last: a second press takes it off again
+    juce::StringArray keyAdded_;                 // what the key pinned: it takes off no other pin
+    std::vector<selectionctx::Part> points_;     // the boxes drawn, by number
+    int litPoint_ = 0;                           // the point whose chip is hovered or has the keys, 0 none
+    std::vector<selectionctx::Part> litPins_;    // the pins whose chip or list row is hovered or has the keys
+    std::vector<selectionctx::Part> hidden_;     // a kind sent or removed, at the value it had then
     selectionctx::Snapshot armed_;
     selectionctx::Snapshot current_;
     int asks_ = 0;

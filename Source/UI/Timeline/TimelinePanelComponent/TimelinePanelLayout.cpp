@@ -14,6 +14,7 @@
 #include "UI/Timeline/EditToolStrip.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TimelineGridLines.h"
 
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -203,7 +204,7 @@ void TimelinePanelComponent::setSnapEnabled(bool enabled) {
     viewState_.snapEnabled = enabled;
     persistSnapChoice();
     snapToggleButton_.setToggleState(enabled, juce::dontSendNotification);
-    ruler_.repaint();
+    ruler_.viewChanged();
     sectionStrip_->repaint();
     tempoLane_->viewChanged();
     repaint();
@@ -385,7 +386,7 @@ void TimelinePanelComponent::zoomHorizontalAroundX(double factor, double anchorX
     }
     viewState_.maxPixelsPerBeat = synth::ui::timelineMaxPixelsPerBeat(tempo, viewState_.xToBeat(anchorX));
     viewState_.zoomAroundX(factor, anchorX);
-    ruler_.repaint();
+    ruler_.viewChanged();
     sectionStrip_->repaint();
     tempoLane_->viewChanged();
     repaint();
@@ -485,6 +486,8 @@ void TimelinePanelComponent::resized() {
     ruler_.setBounds(lanes.removeFromTop(rulerHeight));
     // The tempo lane hangs from the ruler's bottom edge across the header column and the lanes; 0 px while a clip
     // editor covers the lanes (it maps the ruler through its own zoom).
+    // Never so tall that its own resize edge or the first track row leaves the panel.
+    tempoLane_->setAvailableHeight(lanes.getHeight() - clipLaneArea_.getRowHeight());
     const int tempoHeight = rollOpen ? 0 : tempoLane_->drawnHeight();
     tempoLane_->setHeaderWidth(trackHeaderWidth);
     tempoLane_->setBounds(trackHeaderBounds_.getX(), lanes.getY(), trackHeaderWidth + lanes.getWidth(), tempoHeight);
@@ -507,14 +510,14 @@ void TimelinePanelComponent::resized() {
     // not grow. ... and stops one pixel short of the width handle that runs down the column's right edge.
     auto addArea = strip.withTrimmedTop(stripHeight).withTrimmedBottom(tempoHeight).reduced(2, 0);
     addArea.setRight(std::min(addArea.getRight(), trackHeaderWidthHandle_.getX() - 1));
-    // The Tempo button shares the Add row, left of Add, the same chip in the same row (both ToolbarButtons), so the two
-    // line up exactly; the lane grows from under this row. The two chips keep the row's 4 px apart so they never touch.
+    // Add takes the row; the icon-only Tempo button sits at its right end, the same chip in the same row (both
+    // ToolbarButtons), so the two line up exactly; the lane grows from under this row. The chips keep 4 px apart.
     auto& tempoButton = tempoLane_->toggleButton();
     tempoButton.setVisible(!rollOpen);
     if (!rollOpen) {
         tempoButton.setBounds(
-            addArea.removeFromLeft(std::min(tempoButton.getPreferredWidth(), addArea.getWidth() / 2)));
-        addArea.removeFromLeft(4);
+            addArea.removeFromRight(std::min(tempoButton.getPreferredWidth(), addArea.getWidth() / 2)));
+        addArea.removeFromRight(4);
     }
     addTrackButton_.setBounds(addArea);
     trackHeaderViewport_.setBounds(headerColumn);
@@ -662,7 +665,7 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
 
     // Bar/beat/subdivision grid across the lanes region (below the ruler), using the SAME shared
     // TimelineViewState the ruler paints from. Colours come from the shared three-level policy in
-    // TimelineClipLaneArea.h (gridLineColourFor / gridLevelIsReadable) — the piano roll paints its
+    // TimelineGridLines.h (gridLineColourFor / gridLevelIsReadable) — the piano roll paints its
     // grid from the same policy, so the two surfaces can't drift apart in visibility. The policy
     // lifts `border` toward the background's contrasting colour before applying the per-level
     // alpha, because on dark themes `border` alone sits too close to bg0 to read at any alpha.
@@ -697,21 +700,27 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
                                           synth::ui::gridLevelIsReadable(division, viewState_.pixelsPerBeat);
 
         // Past the default ceiling the view holds less than a beat or two, so the grid follows the ruler's fine ticks.
-        std::vector<synth::ui::FineTick> fineTicks;
-        if (transport != nullptr) {
-            const auto snap = transport->getPositionSnapshot();
-            synth::ui::forEachFineTick(transport->getTempoMap(), viewState_.pixelsPerBeat, snap.sampleRate, startBeat,
-                                       endBeat, [&](const auto& tick, const auto&) { fineTicks.push_back(tick); });
-        }
+        const auto paintFineLines = [&](synth::ui::TimeDisplayMode mode, juce::Colour colour) {
+            if (transport == nullptr || colour.isTransparent())
+                return;
+            g.setColour(colour);
+            synth::ui::forEachFineTick(
+                transport->getTempoMap(), mode, viewState_.pixelsPerBeat, beatsPerBar, startBeat, endBeat,
+                [&](const auto& tick, const auto&) {
+                    if (!tick.onLine)
+                        g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(viewState_.beatToX(tick.beat)),
+                                           (float)top, (float)bottom);
+                });
+        };
 
         const auto barColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Bar, border, bg);
         const auto beatColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Beat, border, bg);
         const auto subColour = synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Subdivision, border, bg);
 
-        g.setColour(subColour.withMultipliedAlpha(kFineGridLineAlpha));
-        for (const auto& tick : fineTicks)
-            g.drawVerticalLine(xOrigin + (int)TimelineViewState::pixelOf(viewState_.beatToX(tick.beat)), (float)top,
-                               (float)bottom);
+        const auto units = ruler_.getUnitMix();
+        const auto fineColour = subColour.withMultipliedAlpha(kFineGridLineAlpha);
+        paintFineLines(synth::ui::TimeDisplayMode::Bars, fineColour.withMultipliedAlpha(units.musical));
+        paintFineLines(synth::ui::TimeDisplayMode::Time, fineColour.withMultipliedAlpha(units.time()));
 
         synth::forEachBar(
             viewState_.meter, beatsPerBar, startBeat, endBeat, [&](std::int64_t, double barBeat, double barLength) {
@@ -795,12 +804,11 @@ void TimelinePanelComponent::paint(juce::Graphics& g) {
     // untouched.
     if (doc_ != nullptr && !gridLanesBounds_.isEmpty() && viewState_.pixelsPerBeat > 0.0) {
         const double widthPx = (double)gridLanesBounds_.getWidth();
-        for (const auto& marker : doc_->getMarkers()) {
-            const double x = viewState_.beatToX(marker.beat);
+        for (const auto& stem : ruler_.drawnMarkerStems()) {
+            const double x = viewState_.beatToX(stem.beat);
             if (x < 0.0 || x > widthPx)
                 continue;
-            g.setColour(ruler_.getDrawnMarkerColour(marker.id, juce::Colour(marker.colourArgb))
-                            .withAlpha(kMarkerLaneStemAlpha));
+            g.setColour(stem.colour.withMultipliedAlpha(kMarkerLaneStemAlpha));
             g.fillRect((float)(gridLanesBounds_.getX() + (int)std::llround(x)), (float)gridLanesBounds_.getY(),
                        synth::ui::kMarkerStemWidth, (float)gridLanesBounds_.getHeight());
         }

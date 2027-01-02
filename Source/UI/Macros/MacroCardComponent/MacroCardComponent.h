@@ -7,7 +7,6 @@
 #include "UI/Graph/GraphEditor/GraphEditorTypes.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/KeyboardContextMenu.h"
-#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -27,7 +26,12 @@ struct MacroFaceHeader;
 } // namespace synth
 namespace synth::ui {
 class FadeVisibility;
+class MacroCardPortGlide; // UI/Macros/MacroCardComponent/MacroCardPortGlide.h
+struct MacroPortRow;      // the same header
+class MacroSnapshotsHost;
 class ShownFade;
+class SnapshotsCard;
+struct SnapshotControl;
 } // namespace synth::ui
 namespace synth::ui::asksynthy {
 struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
@@ -179,6 +183,19 @@ public:
     void resized() override;
     void lookAndFeelChanged() override; // the face's waveform glyphs take the new theme
 
+    // ---- The macro's snapshots (MacroCardSnapshots.cpp; docs/modules/snapshots.md#on-a-macros-card) ----
+    /** The card's Snapshots button and panel. */
+    synth::ui::SnapshotsCard& getSnapshotsCard() const noexcept { return *snapshots_; }
+    /** GraphEditor::syncMacroCards calls it for every card: the macro, its modules or its snapshots may be others. */
+    void syncSnapshots();
+    /** The face's controls a snapshot may drive. */
+    std::vector<synth::ui::SnapshotControl> faceSnapshotControls() const;
+    /** Moves the keys to `target` (a headless test that set a focus records it instead). */
+    void focusForKeyboard(juce::Component& target);
+    juce::AudioProcessorGraph::NodeID armedNode() const noexcept { return armedNode_; }
+    const juce::String& armedParamId() const noexcept { return armedParamId_; }
+    double armedSinceMs() const noexcept { return armedSinceMs_; }
+
     /** Opens the inline rename editor over the card. Public so a test can drive it without
      *  synthesising a right-click + menu selection. */
     void beginRename();
@@ -246,13 +263,13 @@ public:
      *  Otherwise it just takes the rows as they are and drops any ghost. */
     void refreshPortRows(bool animate);
     /** How many ghost rows are drawn now, and how shown they are (1 = whole, 0 = gone). */
-    int getLeavingPortRowCountForTest() const noexcept { return (int)leavingRows_.size(); }
+    int getLeavingPortRowCountForTest() const noexcept;
     float getLeavingPortShownForTest() const;
     void stepPortExitForTest(double ms);
 
     /** The glide of a port shape change (a stereo split or join): where rows and cable ends are drawn now. */
     const synth::ui::MacroCardPortGlide& portGlide() const noexcept { return *portGlide_; }
-    void stepPortGlideForTest(double ms) { portGlide_->stepForTest(ms); }
+    void stepPortGlideForTest(double ms);
     /** Leaves out of a cable retract/grow diff the cables a card's port glide moves. */
     static void dropCablesPortGlidesCarry(std::vector<graph_editor_types::VisibleCable>& cables,
                                           const juce::OwnedArray<MacroCardComponent>& cards,
@@ -297,6 +314,15 @@ private:
     std::optional<StripGlide> stripGlide_;
     int cabledStrip_ = 0; // the strip the cables were last told about
     void dropStaleStripGlide();
+
+    // ---- The Snapshots button (MacroCardSnapshots.cpp) ----
+    void makeSnapshots();
+    void placeSnapshotsButton();
+    int snapshotsSlot() const;
+    bool pressSnapshotsDot(const juce::MouseEvent& e);
+    std::unique_ptr<juce::MouseListener> snapshotsMenuPress_; // outlives the button it listens to
+    std::unique_ptr<synth::ui::SnapshotsCard> snapshots_;     // made with the card
+    synth::ui::MacroSnapshotsHost* snapshotsHost_ = nullptr;
 
     // ---- Between the port names (MacroCardBetween.cpp) ----
     void syncWave();
@@ -364,6 +390,7 @@ private:
         bool cableStarted = false;
     };
     bool armPortPress(const juce::MouseEvent& e);
+    void startBodyDrag(const juce::MouseEvent& e);
     void dragPortPress(const juce::MouseEvent& e);
     std::optional<PortPress> portPress_;
     // Folds away this card's own port panel (and a deferred open) before the card expands or hides.
@@ -385,6 +412,7 @@ private:
     juce::ComponentDragger dragger;
     juce::Point<int> dragStartPosition;
     bool bodyDragActive = false;
+    bool heldCmdPress_ = false; // a Cmd press, neither a click nor a drag yet
 
     std::unique_ptr<juce::TextEditor> nameEditor;
 

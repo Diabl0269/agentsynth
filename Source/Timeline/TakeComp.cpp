@@ -12,7 +12,6 @@ namespace synth {
 
 namespace {
 constexpr double kEps = 1e-9;
-constexpr double kHalfCrossfade = kCompCrossfadeBeats / 2.0;
 constexpr double kSamePlaceSeconds = 0.0005;
 
 double endOf(const Clip& clip) noexcept { return clip.startBeat + clip.lengthBeats; }
@@ -48,32 +47,34 @@ Clip sliceOf(Clip clip, double fromBeat, double toBeat, const TakeTime& time) {
     if (toBeat < endOf(clip) - kEps) {
         clip.lengthBeats = toBeat - clip.startBeat;
         clip.fadeOutBeats = 0.0;
+        clip.fadeOutCurve = 0.0;
     }
     if (fromBeat > clip.startBeat + kEps) {
         setStart(clip, fromBeat, time);
         clip.fadeInBeats = 0.0;
+        clip.fadeInCurve = 0.0;
     }
     return clip;
 }
 
-// Already playing this stretch, and nothing else with it.
-bool playsAlready(const std::vector<Clip>& played, const Clip& take, double from, double to, const TakeTime& time) {
-    double reached = from + kHalfCrossfade;
+// Already playing this stretch from this lane, and nothing else with it but the next seam's lead-in.
+bool playsAlready(const std::vector<Clip>& played, const Clip& take, TakeLaneId lane, double from, double to,
+                  const TakeTime& time) {
+    double reached = from;
     for (const auto& clip : played) {
-        if (endOf(clip) <= from + kHalfCrossfade + kEps || clip.startBeat >= to - kHalfCrossfade - kEps)
+        if (endOf(clip) <= from + kEps || clip.startBeat >= to - kCompCrossfadeBeats - kEps)
             continue;
         if (clip.muted || clip.gainDb != take.gainDb || clip.pitchSemitones != take.pitchSemitones ||
-            clip.startBeat > reached + kEps || !samePlace(clip, take, clip.startBeat, time))
+            clip.pickedLane != lane || clip.startBeat > reached + kEps || !samePlace(clip, take, clip.startBeat, time))
             return false;
         reached = std::max(reached, endOf(clip));
     }
-    return reached >= to - kHalfCrossfade - kEps;
+    return reached >= to - kCompCrossfadeBeats - kEps;
 }
 
-// What is left of the played clips around a cleared stretch, and how much sound each side has under the cut.
+// What is left of the played clips around a cleared stretch, and how much sound the later side has under the cut.
 struct Cleared {
     std::vector<Clip> clips;
-    double roomBefore = 0.0;
     double roomAfter = 0.0;
 };
 
@@ -88,10 +89,8 @@ Cleared clearStretch(const std::vector<Clip>& played, double from, double to, co
         }
         const bool before = from - clip.startBeat > kCompCrossfadeBeats + kEps;
         const bool after = endOf(clip) - to > kCompCrossfadeBeats + kEps;
-        if (before) {
+        if (before)
             out.clips.push_back(sliceOf(clip, clip.startBeat, from, time));
-            out.roomBefore = std::max(out.roomBefore, endOf(clip) - from);
-        }
         if (after) {
             auto piece = sliceOf(clip, to, endOf(clip), time);
             if (before)
@@ -105,16 +104,18 @@ Cleared clearStretch(const std::vector<Clip>& played, double from, double to, co
 
 bool joins(const Clip& a, const Clip& b, double beat, const TakeTime& time) noexcept {
     return !a.muted && !b.muted && a.gainDb == b.gainDb && a.pitchSemitones == b.pitchSemitones &&
-           samePlace(a, b, beat, time);
+           a.pickedLane == b.pickedLane && samePlace(a, b, beat, time);
 }
 
-// Half the overlap at a seam: never past either side's own sound, never more than a quarter of either clip.
-double seamHalf(const Clip& a, const Clip& b, double roomA, double roomB) noexcept {
-    return std::max(0.0, std::min({kHalfCrossfade, roomA, roomB, a.lengthBeats / 4.0, b.lengthBeats / 4.0}));
+// How far before a seam the later clip comes in. The crossfade ends at the seam: past it the earlier take would be
+// heard starting its next note, and the later one would have its own first note faded. Never before the later clip's
+// own sound, never more than half of either clip.
+double seamLead(const Clip& earlier, const Clip& later, double room) noexcept {
+    return std::max(0.0, std::min({kCompCrossfadeBeats, room, earlier.lengthBeats / 2.0, later.lengthBeats / 2.0}));
 }
 
 // Puts `piece`, a stretch of `take`, into the cleared place: joined to a neighbour that plays on in the same file,
-// else overlapping it a little so the two crossfade.
+// else the later of the two starts a little early so they crossfade up to the seam.
 void placePiece(Cleared& cleared, Clip piece, const Clip& take, const TakeTime& time) {
     const double from = piece.startBeat;
     const double to = endOf(piece);
@@ -131,9 +132,7 @@ void placePiece(Cleared& cleared, Clip piece, const Clip& take, const TakeTime& 
             piece = std::move(whole);
             clips.erase(it);
         } else {
-            const double half = seamHalf(*it, piece, cleared.roomBefore, from - take.startBeat);
-            it->lengthBeats += half;
-            setStart(piece, from - half, time);
+            setStart(piece, from - seamLead(*it, piece, from - take.startBeat), time);
         }
     }
     if (const auto it = neighbour([&](const Clip& c) { return std::abs(c.startBeat - to) <= kEps; });
@@ -143,29 +142,68 @@ void placePiece(Cleared& cleared, Clip piece, const Clip& take, const TakeTime& 
             piece.fadeOutBeats = it->fadeOutBeats;
             clips.erase(it);
         } else {
-            const double half = seamHalf(piece, *it, endOf(take) - to, cleared.roomAfter);
-            piece.lengthBeats += half;
-            setStart(*it, to - half, time);
+            setStart(*it, to - seamLead(piece, *it, cleared.roomAfter), time);
         }
     }
     clips.push_back(std::move(piece));
 }
 
 bool startsBefore(const Clip& a, const Clip& b) noexcept { return a.startBeat < b.startBeat; }
+
+// The stretches where a clip of the lane holds what `played` plays. A muted take claims nothing: it is never lit.
+std::vector<LitSpan> matchesIn(const TakeLane& lane, const Clip& played, const TakeTime& time) {
+    std::vector<LitSpan> out;
+    for (const auto& take : lane.clips) {
+        const LitSpan span{std::max(played.startBeat, take.startBeat), std::min(endOf(played), endOf(take))};
+        if (!take.muted && overlaps(played, take) && samePlace(played, take, span.startBeat, time))
+            out.push_back(span);
+    }
+    return out;
+}
+
+std::vector<LitSpan> without(const std::vector<LitSpan>& spans, const LitSpan& taken) {
+    std::vector<LitSpan> out;
+    for (const auto& span : spans) {
+        if (std::min(span.endBeat, taken.startBeat) > span.startBeat + kEps)
+            out.push_back({span.startBeat, std::min(span.endBeat, taken.startBeat)});
+        if (std::max(span.startBeat, taken.endBeat) < span.endBeat - kEps)
+            out.push_back({std::max(span.startBeat, taken.endBeat), span.endBeat});
+    }
+    return out;
+}
+
+// What is left of `span` for `lane` once the lanes that come before it have taken theirs: the one `played` was picked
+// from, then the track's order.
+std::vector<LitSpan> unclaimed(const Track& track, const TakeLane& lane, const Clip& played, LitSpan span,
+                               const TakeTime& time) {
+    std::vector<LitSpan> left{span};
+    if (lane.id == played.pickedLane)
+        return left;
+    bool earlier = true;
+    for (const auto& other : track.takeLanes) {
+        if (other.id == lane.id)
+            earlier = false;
+        else if (earlier || other.id == played.pickedLane)
+            for (const auto& taken : matchesIn(other, played, time))
+                left = without(left, taken);
+    }
+    return left;
+}
 } // namespace
 
-bool compInto(std::vector<Clip>& played, const std::vector<Clip>& lane, double fromBeat, double toBeat,
-              const TakeTime& time, const std::function<ClipId()>& freshId) {
+bool compInto(std::vector<Clip>& played, const std::vector<Clip>& lane, TakeLaneId laneId, double fromBeat,
+              double toBeat, const TakeTime& time, const std::function<ClipId()>& freshId) {
     bool changed = false;
     for (const auto& take : lane) {
         const double from = std::max(fromBeat, take.startBeat);
         const double to = std::min(toBeat, endOf(take));
-        if (to - from <= kEps || playsAlready(played, take, from, to, time))
+        if (to - from <= kEps || playsAlready(played, take, laneId, from, to, time))
             continue;
         auto piece = sliceOf(take, from, to, time);
         piece.id = freshId();
         piece.muted = false;
         piece.linkGroup = 0;
+        piece.pickedLane = laneId;
         auto cleared = clearStretch(played, from, to, time, freshId);
         placePiece(cleared, std::move(piece), take, time);
         std::stable_sort(cleared.clips.begin(), cleared.clips.end(), startsBefore);
@@ -173,6 +211,21 @@ bool compInto(std::vector<Clip>& played, const std::vector<Clip>& lane, double f
         changed = true;
     }
     return changed;
+}
+
+void settlePickedLanes(const Track& track, std::vector<Clip>& played, const TakeTime& time) {
+    for (auto& clip : played) {
+        const TakeLane* first = nullptr;
+        bool stands = false;
+        for (const auto& lane : track.takeLanes) {
+            if (matchesIn(lane, clip, time).empty())
+                continue;
+            first = first != nullptr ? first : &lane;
+            stands |= lane.id == clip.pickedLane;
+        }
+        if (!stands && first != nullptr)
+            clip.pickedLane = first->id;
+    }
 }
 
 std::vector<LitSpan> litSpansOf(const Track& track, const TakeLane& lane, const Clip& clip, const TakeTime& time) {
@@ -186,10 +239,12 @@ std::vector<LitSpan> litSpansOf(const Track& track, const TakeLane& lane, const 
         const LitSpan span{std::max(played.startBeat, clip.startBeat), std::min(endOf(played), endOf(clip))};
         if (!samePlace(played, clip, span.startBeat, time))
             continue;
-        if (!out.empty() && span.startBeat <= out.back().endBeat + kEps)
-            out.back().endBeat = std::max(out.back().endBeat, span.endBeat);
-        else
-            out.push_back(span);
+        for (const auto& own : unclaimed(track, lane, played, span, time)) {
+            if (!out.empty() && own.startBeat <= out.back().endBeat + kEps)
+                out.back().endBeat = std::max(out.back().endBeat, own.endBeat);
+            else
+                out.push_back(own);
+        }
     }
     return out;
 }

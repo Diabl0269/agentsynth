@@ -7,6 +7,8 @@ namespace synth::theme {
 // Record red, and deliberately theme-independent: a hardware record LED is red on every desk, and an engaged record
 // button drawn in a theme's accent stops reading as "armed". Shared by the timeline and the status bar.
 inline constexpr juce::uint32 kRecordRedArgb = 0xFFE53935;
+// What a screen reader adds to either Record button while it is engaged and nothing is recorded yet.
+inline constexpr const char* kRecordWaitingDescription = "Waiting to record. Press to cancel";
 
 // The glyphs drawn as plain paths instead of IconLibrary SVGs, so they render the same in the
 // headless test build (where the embedded SVGs are null). They are the glyph set of
@@ -17,6 +19,7 @@ enum class Glyph {
     RecordIdle,
     RecordOn,
     Loop,
+    Punch, // the punch range: two brackets round a record dot
     ReturnToStart,
     Metronome,
     Close,
@@ -63,6 +66,7 @@ enum class Glyph {
     ReplyAdd,        // a speech bubble with a plus: add this reply to the message (the AI panel)
     Edit,            // a pencil, tip down-left: edit this message (the AI panel)
     Sync,            // a note between two beat lines: the speed follows the song tempo
+    DashedLine,      // a dashed wave: show what plays behind the edited curve (the morph map cards)
     ViewDrumGrid,    // two rows of three pads: the drum machine view
     ViewNotes        // note bars at different heights: the piano roll view
 };

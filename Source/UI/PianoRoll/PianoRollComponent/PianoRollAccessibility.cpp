@@ -148,6 +148,7 @@ void PianoRollComponent::initHeaderChips() {
         auto chip = std::make_unique<PianoRollHeaderChip>(spec.title, [this, id] { return headerTooltipText(id); });
         chip->setComponentID(spec.componentId);
         chip->setClickingTogglesState(spec.toggles);
+        chip->setTriggeredByPopupMenuClicks(id == HeaderButtonId::Functions || id == HeaderButtonId::Humanize);
         chip->onClick = [this, id] { activateHeaderButton(id); };
         chip->onFocusChange = [this] {
             if (fixes_ != nullptr) // null while the roll is torn down
@@ -260,7 +261,7 @@ void PianoRollComponent::activateHeaderButton(HeaderButtonId which) {
         quantisePitchesToActiveScale(); // silently a no-op with no scale chosen, like the chip's dim
         break;
     case HeaderButtonId::Groove:
-        showGrooveMenu();
+        showGroovePanel();
         break;
     case HeaderButtonId::Functions:
         showFunctionsMenu();

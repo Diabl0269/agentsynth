@@ -14,26 +14,29 @@
 class AppUndoManager;
 class ShortcutManager;
 namespace synth::ui {
+struct EQDrawnResponse;
 template <typename T>
 class KeyedTween;
 class KeyHold;
+class DoubleClickPress;
+class PointZoomView;
 } // namespace synth::ui
 
 /** Interactive response curve for ParametricEQModule: every one of its 24 band slots, in the traditional DAW idiom.
  *
- *  Mouse: double-click empty space adds a band (slots 1-4 by frequency, then the lowest free slot as a Bell),
- *  double-click a dot removes it, drag moves it (x frequency, y gain), scroll over it changes Q, right-click opens
- *  the type menu, Option-click solos a band, a drag on empty space boxes the bands inside it (Shift/Cmd/Ctrl adds,
- *  a bare click clears), Shift/Cmd-click toggles one, and dragging a selected band moves the whole selection.
- *  Keyboard (the curve is a Tab stop; the keys in the EQ section of
- *  Settings are rebindable, shown here with their defaults): Left/Right select the previous/next band, Alt+Left/Right
- *  a band's frequency, Alt+Up/Down its gain (held, they glide, one undo step; two arrows go diagonal),
- *  Shift+Left/Right extends the selection, Cmd+A selects every band, Up/Down its width (Q), S solos it, T opens its
- * type menu, + adds a band, Backspace removes it (like Delete: the next band takes the selection), Cmd+D duplicates it;
- * Ctrl+Shift+arrows move it by a finer step (Shift also makes a width step finer). Fixed keys: 1-4 select a band and
- * switch it on, Page Up/Down Q, Return switches it on or off, Delete removes the selection like Backspace, Escape ends
- * a solo this curve started. Every gesture is one undo step through onGestureStart/onGestureEnd. A screen reader reads
- * the selected band, e.g. "Band 7, Bell, 2.4 kHz, +3.0 dB, Q 0.7".
+ *  Mouse: double-click empty space adds a band on the second press, held it drags (slots 1-4 by frequency, then
+ *  the lowest free slot as a Bell), double-click a dot removes it, drag moves it (x frequency, y gain), scroll over it
+ * changes Q, right-click opens the type menu, Option-click solos a band, a drag on empty space boxes the bands inside
+ * it (Shift/Cmd/Ctrl adds, a bare click clears), Shift/Cmd-click toggles one, and dragging a selected band moves the
+ * whole selection. Keyboard (the curve is a Tab stop; the keys in the EQ section of Settings are rebindable, shown here
+ * with their defaults): Left/Right select the previous/next band, Alt+Left/Right a band's frequency, Alt+Up/Down its
+ * gain (held, they glide, one undo step; two arrows go diagonal), Shift+Left/Right extends the selection, Cmd+A selects
+ * every band, Up/Down its width (Q), S solos it, T opens its type menu, + adds a band, Backspace removes it (like
+ * Delete: the next band takes the selection), Cmd+D duplicates it; Ctrl+Shift+arrows move it by a finer step (Shift
+ * also makes a width step finer). Fixed keys: 1-4 select a band and switch it on, Page Up/Down Q, Return switches it on
+ * or off, Delete removes the selection like Backspace, Escape ends a solo this curve started. Every gesture is one undo
+ * step through onGestureStart/onGestureEnd. A screen reader reads the selected band, e.g. "Band 7, Bell, 2.4 kHz, +3.0
+ * dB, Q 0.7".
  *
  *  The mouse handlers are thin wrappers over addPointAt / removeBand / dragBandTo / nudgeBandQ, which are public so
  *  the interaction can be unit-tested directly. The bands are read through the module's band snapshots, never through
@@ -95,6 +98,8 @@ public:
     /** The key that runs EQ action `actionId` as it reads now ("S", "Cmd+D"); empty when unbound. */
     static juce::String keyHint(const ShortcutManager* manager, const char* actionId);
     juce::String getTooltip() override;
+    /** True keeps the help tip away, for an overlay that is showing a tip of its own over the plot. */
+    void setHelpTipHidden(bool hidden) noexcept { helpTipHidden_ = hidden; }
 
     /** Called around every parameter-changing gesture so the host can bracket it in one undo step. Optional. */
     std::function<void()> onGestureStart;
@@ -113,9 +118,17 @@ public:
         repaint();
     }
     bool getShowSpectrum() const { return showSpectrum; }
+    /** True holds the drawn spectrum still: what the EQ plays now is not what the user hears. */
+    void setSpectrumPaused(bool paused) { spectrumPaused = paused; }
 
     /** Lets an undo or redo glide the dots and the curve to the restored bands (EqBandGlide.h). Must outlive this. */
     void setUndoManager(AppUndoManager* manager);
+    /** The curve and its dots as drawn now, as plain data. */
+    std::shared_ptr<const synth::ui::EQDrawnResponse> drawnResponse() const;
+    /** Draws `from` and glides to this EQ's own curve over KeyedTween::kMs: dots in both move, the others fade. Reduce
+     *  Motion, Animations Off and a hidden curve land at once. Clicks always go to the real bands. */
+    void glideFrom(std::shared_ptr<const synth::ui::EQDrawnResponse> from);
+    synth::ui::KeyedTween<juce::Point<float>>& getSwitchGlideForTest() noexcept;
 
     /** Where band `band`'s dot is drawn now (it trails the real band while a glide runs), and how opaque. */
     juce::Point<float> getDrawnBandPosition(int band) const { return bandPosition(dotBands_[(size_t)band]); }
@@ -170,12 +183,15 @@ public:
      *  frames the whole plot and the grid, curve, spectrum and dots all sit inside it. Every mapping below,
      *  the hit tests and the dots are in component coordinates on this rectangle. */
     juce::Rectangle<float> plotArea() const;
+    /** The plot as wide as the whole frequency axis is drawn: the plot itself, or, zoomed in, wider than it and
+     *  reaching past it on the sides out of view. x maps on this one (EQCurveZoom.cpp). */
+    juce::Rectangle<float> axisArea() const;
     /** Component x of `freq` and y of `db` on the plot. */
-    float xForFreq(float freq) const { return plotArea().getX() + freqToXStatic(freq, plotArea().getWidth()); }
+    float xForFreq(float freq) const { return axisArea().getX() + freqToXStatic(freq, axisArea().getWidth()); }
     float yForDb(float db) const { return plotArea().getY() + dbToYStatic(db, plotArea().getHeight()); }
     float freqAtX(float x) const {
-        const auto plot = plotArea();
-        return synth::ui::FrequencyGrid::xToFreq(x - plot.getX(), plot.getWidth());
+        const auto axis = axisArea();
+        return synth::ui::FrequencyGrid::xToFreq(x - axis.getX(), axis.getWidth());
     }
     float gainAtY(float y) const {
         const auto plot = plotArea();
@@ -186,11 +202,28 @@ public:
      *  edge of the component so a dot at 20 Hz, 20 kHz or +-24 dB is whole, its ring and halo included. */
     juce::Point<float> bandPosition(const ParametricEQModule::BandSnapshot& band) const {
         const auto plot = plotArea();
+        const auto axis = axisArea();
         const float edge = kDotEdgeClear * dotScale();
-        const auto hold = [edge](float v, float size) { return juce::jlimit(edge, juce::jmax(edge, size - edge), v); };
-        return {hold(plot.getX() + freqToXStatic(band.freqHz, plot.getWidth()), (float)getWidth()),
-                hold(plot.getY() + dbToYStatic(band.gainDb, plot.getHeight()), (float)getHeight())};
+        const auto hold = [edge](float v, float from, float to) {
+            return juce::jlimit(from + edge, juce::jmax(from + edge, to - edge), v);
+        };
+        return {hold(axis.getX() + freqToXStatic(band.freqHz, axis.getWidth()), axis.getX() - plot.getX(),
+                     axis.getRight() + (float)getWidth() - plot.getRight()),
+                hold(plot.getY() + dbToYStatic(band.gainDb, plot.getHeight()), 0.0f, (float)getHeight())};
     }
+
+    // ---------- zoom (EQCurveZoom.cpp, PointZoomView.h) ----------
+
+    /** Cmd+wheel, a pinch and the zoom keys show a part of the frequency axis. Off by default (the card), and then
+     *  they go to the component behind. View state only: no undo step, nothing saved. */
+    void setZoomEnabled(bool enabled);
+    synth::ui::PointZoomView* getZoomView() const noexcept { return zoom_.get(); }
+    bool isZoomed() const;
+    /** The zoom keys; true when `key` is one. The window asks before the app does. */
+    bool zoomKeyPressed(const juce::KeyPress& key);
+    /** Called after the view moved, for an overlay that holds pixel places. Optional. */
+    std::function<void()> onViewMoved;
+    void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
 
     // ---------- interaction primitives (public so tests can drive them directly) ----------
 
@@ -375,19 +408,37 @@ private:
     /** Retargets every dot's solo look to the module's solo and tells the listeners when it changed. */
     void syncSolo();
     int addBandAt(float freqHz, float gainDb, bool asBell = false);
+    int slotForNewBand(float freqHz) const;
+    int writeNewBand(float freqHz, float gainDb, bool asBell);
+    bool addBandOnPress(const juce::MouseEvent& e); // true when this press added a band and holds it
+    std::unique_ptr<synth::ui::DoubleClickPress> doubleClick_;
     void refreshAccessibilityValue();
     void beginGesture() {
         if (onGestureStart)
             onGestureStart();
     }
-    void endGesture() {
-        if (onGestureEnd)
-            onGestureEnd();
-    }
+    void endGesture();
+    /** Call inside an open gesture, before the first write of the band. */
+    void holdBand(int band);
+    /** (slot, (frequency Hz, gain dB)) of each band, as a move by an amount starts from. */
+    std::vector<std::pair<int, juce::Point<float>>> placesToMove(const std::vector<int>& bands) const;
     /** Pulls fresh band values from the module and redraws at once, so a drag tracks the pointer. */
     void refreshFromModule();
     static bool bandsDiffer(const ParametricEQModule::BandSnapshots& a, const ParametricEQModule::BandSnapshots& b);
     void recomputeMagnitudes();
+    float drawnDbAt(double place) const; // the drawn curve at a place (0..1) between the samples
+    void viewChanged();
+    bool pressHoldsTheView() const;
+    /** True when the wheel zoomed, panned or must not change a Q. */
+    bool zoomFromWheel(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel);
+    /** Pans to the band when it is out of view, unless the pointer is editing. */
+    void revealBand(int band, bool glide = true);
+    void revealRestored(const ParametricEQModule::BandSnapshots& before);
+    juce::Point<float> heldInView(juce::Point<float> point) const;
+    void scrollAtEdge(const juce::MouseEvent& e);
+    void paintFineGrid(juce::Graphics& g, float w, float h) const;
+    void drawSwitch(); // glideFrom()'s share of the drawn curve and dots
+    juce::Colour switchedColour(int band, juce::Colour own) const;
 
     bool updateSpectrum();
     void paintSpectrum(juce::Graphics& g, float w, float h, juce::Colour colour);
@@ -410,6 +461,8 @@ private:
     std::unique_ptr<HoldState> hold_;
     struct GlideState; // EqBandGlide + RestoreWatch, defined in EQCurveGlide.cpp (their headers reach far)
     std::unique_ptr<GlideState> glide_;
+    std::unique_ptr<synth::ui::PointZoomView> zoom_;
+    double boxPressPlace_ = 0.0;                   // where a box was pressed, on the 0..1 axis
     ParametricEQModule::BandSnapshots dotBands_{}; // as drawn now
     std::array<float, ParametricEQModule::kMaxBands> dotAlpha_{};
     std::array<synth::eq::BandType, ParametricEQModule::kMaxBands> morphFromType_{};
@@ -428,6 +481,7 @@ private:
     bool glideMoves_ = false;                                   // the next sync eases moved dots (a keyboard step)
     juce::String announcedValueText;
     int hoveredBand = -1;
+    bool helpTipHidden_ = false;
     int chipHoveredBand_ = -1;
     std::array<double, ParametricEQModule::kMaxBands> readoutHoldUntilMs_{}; // per band: show its readout until then
     std::function<double()> readoutClock_;
@@ -440,6 +494,7 @@ private:
     // The spectrum is the curve's backdrop by design, so it defaults on; once silence has let it fall to the floor,
     // updateSpectrum() stops asking for repaints, so it costs nothing when nothing is playing.
     bool showSpectrum = true;
+    bool spectrumPaused = false;
     bool spectrumWasActive = false;
     juce::dsp::FFT fft{fftOrder};
     juce::dsp::WindowingFunction<float> window{fftSize, juce::dsp::WindowingFunction<float>::hann};

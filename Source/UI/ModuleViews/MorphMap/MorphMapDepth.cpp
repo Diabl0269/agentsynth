@@ -64,6 +64,7 @@ void MorphMap::set3D(bool on, bool animate) {
 
 void MorphMap::stepDepthMotionForTest(double ms) {
     revealDriver_.stepForTest(ms);
+    extraDriver_.stepForTest(ms);
     modFadeDriver_.stepForTest(ms);
 }
 
@@ -71,25 +72,27 @@ int MorphMap::depthTarget() const noexcept {
     return !cursorSelected_ && selected_ >= 0 && selected_ < (int)dots_.size() ? selected_ : -1;
 }
 
-float MorphMap::drawnDotDepth(int index) const { return depthTween_.drawnAt(index, {dots_[(size_t)index].z, 0.0f}).x; }
-
-float MorphMap::getShownDepth() const {
-    const int target = depthTarget();
-    return target >= 0 ? drawnDotDepth(target) : depthTween_.drawnAt(kCursorKey, {ringDepth_, 0.0f}).x;
+/** How far dot `index` is from the ring across depth and every direction that counts, 0..1. */
+float MorphMap::hiddenDistance(int index) const {
+    float sum = 0.0f;
+    for (int axis = 0; axis < kHiddenAxes; ++axis)
+        if (axis == 0 || isAxisActive(axis)) {
+            const float d = drawnHidden(index, axis) - drawnHidden(-1, axis);
+            sum += d * d;
+        }
+    return juce::jmin(1.0f, std::sqrt(sum));
 }
 
 float MorphMap::getDotDepthScale(int index) const {
     if (index < 0 || index >= (int)dots_.size() || reveal_ <= 0.0f)
         return 1.0f;
-    const float ring = depthTween_.drawnAt(kCursorKey, {ringDepth_, 0.0f}).x;
-    return 1.0f - kShrinkPerDepth * std::abs(drawnDotDepth(index) - ring) * reveal_;
+    return 1.0f - kShrinkPerDepth * hiddenDistance(index) * reveal_;
 }
 
 float MorphMap::getDotDepthAlpha(int index) const {
     if (index < 0 || index >= (int)dots_.size() || reveal_ <= 0.0f)
         return 1.0f;
-    const float ring = depthTween_.drawnAt(kCursorKey, {ringDepth_, 0.0f}).x;
-    return 1.0f - kDimPerDepth * std::abs(drawnDotDepth(index) - ring) * reveal_;
+    return 1.0f - kDimPerDepth * hiddenDistance(index) * reveal_;
 }
 
 juce::Colour MorphMap::getDepthSliderColour() const {
@@ -97,17 +100,17 @@ juce::Colour MorphMap::getDepthSliderColour() const {
     return target >= 0 ? getDrawnDotColour(target) : synth::theme::themeOf(*this).colors.accent;
 }
 
-void MorphMap::setDepth(float z, bool glide) {
+void MorphMap::setDepth(float z, bool glide, int axis) {
     z = juce::jlimit(0.0f, 1.0f, z);
-    const float before = depthTween_.drawnAt(kCursorKey, {ringDepth_, 0.0f}).x;
-    if (z == ringDepth_ && !glide)
+    const float before = drawnHidden(-1, axis);
+    if (z == hiddenValue(-1, axis) && !glide)
         return;
-    ringDepth_ = z;
+    storeHidden(-1, axis, z);
     depthTween_.forceAnimateForTest(animatesOffScreenForTest());
     if (glide)
-        depthTween_.retarget(kCursorKey, {before, 0.0f}, {z, 0.0f}, true);
+        depthTween_.retarget(hiddenKey(-1, axis), {before, 0.0f}, {z, 0.0f}, true);
     else
-        depthTween_.erase(kCursorKey);
+        depthTween_.erase(hiddenKey(-1, axis));
     refreshStopNames();
     repaint();
 }
@@ -132,46 +135,51 @@ void MorphMap::startModFade() {
         [this, to] { depthModAlpha_ = to; });
 }
 
-/** Sets the target's depth: the selected dot's, or the ring's. */
-void MorphMap::moveDepth(float z) {
+/** Sets the target's place on hidden axis `axis`: the selected dot's, or the ring's. */
+void MorphMap::moveDepth(float z, int axis) {
     const int target = depthTarget();
-    const float current = target >= 0 ? dots_[(size_t)target].z : ringDepth_;
-    if (z == current)
+    if (z == hiddenValue(target, axis))
         return;
-    depthTween_.erase(target >= 0 ? target : kCursorKey);
-    if (target >= 0)
-        dots_[(size_t)target].z = z;
-    else
-        ringDepth_ = z;
+    depthTween_.erase(hiddenKey(target, axis));
+    storeHidden(target, axis, z);
     refreshStopNames();
     refreshReadoutText();
     repaint();
     if (target >= 0) {
-        if (onDotDepthMoved)
+        if (axis == 0 && onDotDepthMoved)
             onDotDepthMoved(target, z);
-    } else if (onDepthMoved) {
+        else if (axis > 0 && onDotExtraMoved)
+            onDotExtraMoved(target, axis, z);
+    } else if (axis == 0 && onDepthMoved) {
         onDepthMoved(z);
+    } else if (axis > 0 && onExtraMoved) {
+        onExtraMoved(axis, z);
     }
 }
 
-/** One key step of depth on the stop with `stopIndex` is one gesture bracket, like an arrow step. */
+/** One key step on the stop with `stopIndex` is one gesture bracket, like an arrow step: a bar's stop steps its own
+    direction, Page Up / Down on a dot or the ring steps depth. A greyed bar takes the key and does nothing. */
 bool MorphMap::stepDepth(float dz, int stopIndex) {
     if (!depthOn_)
         return false;
+    const int axis = juce::jmax(0, -4 - stopIndex);
+    if (!isAxisActive(axis))
+        return true;
     if (stopIndex >= 0)
         select(stopIndex);
     else if (stopIndex == -1)
-        setCursorSelected(true);
-    const int target = depthTarget();
-    const float from = target >= 0 ? dots_[(size_t)target].z : ringDepth_;
+        selectCursor();
+    const float from = hiddenValue(depthTarget(), axis);
     const float to = juce::jlimit(0.0f, 1.0f, from + dz);
     if (to == from)
         return true;
     endWheelGesture();
     const Gesture kind = depthGesture();
+    gestureAxis_ = axis;
     if (onGestureStart)
         onGestureStart(kind);
-    moveDepth(to);
+    moveDepth(to, axis);
+    readoutAxis_ = axis;
     showReadout(ReadoutFor::StripZ);
     holdReadoutBriefly();
     if (onGestureEnd)
@@ -202,11 +210,13 @@ void MorphMap::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelD
     } else if (!wheelGestureOpen_) {
         wheelGestureOpen_ = true;
         dragGesture_ = depthGesture();
+        gestureAxis_ = 0;
         if (onGestureStart)
             onGestureStart(dragGesture_);
     }
     const int target = depthTarget();
-    moveDepth(juce::jlimit(0.0f, 1.0f, (target >= 0 ? dots_[(size_t)target].z : ringDepth_) + dz));
+    moveDepth(juce::jlimit(0.0f, 1.0f, hiddenValue(target, 0) + dz));
+    readoutAxis_ = 0;
     showReadout(ReadoutFor::StripZ);
     if (holding)
         return;

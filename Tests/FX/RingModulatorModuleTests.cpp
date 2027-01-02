@@ -224,7 +224,7 @@ TEST_F(RingModulatorModuleTest, BypassAndMuteAreUnaffectedByDualIO) {
         }
         for (int ch = 2; ch < 5; ++ch)
             for (int i = 0; i < kBlockSize; ++i)
-                ASSERT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "CV ch " << ch << " must be cleared on bypass";
+                ASSERT_FLOAT_EQ(buffer.getSample(ch, i), 0.5f) << "CV ch " << ch << " is an input, not written";
 
         RingModulatorModule muted;
         setBool(muted, "dualIO", dual);
@@ -316,7 +316,7 @@ TEST_F(RingModulatorModuleTest, MixDefaultIsFullyWet) {
     EXPECT_NEAR(mix->get(), 1.0f, 1.0e-5f);
 }
 
-TEST_F(RingModulatorModuleTest, ProcessBlockProducesOutputAndClearsCV) {
+TEST_F(RingModulatorModuleTest, ProcessBlockProducesOutputAndLeavesInputOnlyCVAlone) {
     juce::AudioBuffer<float> buffer(5, kBlockSize);
     buffer.clear();
     fillSines(buffer, 440.0f, 220.0f, kSampleRate);
@@ -339,9 +339,9 @@ TEST_F(RingModulatorModuleTest, ProcessBlockProducesOutputAndClearsCV) {
     EXPECT_TRUE(anyNonZero);
 
     for (int i = 0; i < kBlockSize; ++i) {
-        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.0f);
-        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.0f);
-        EXPECT_FLOAT_EQ(buffer.getSample(4, i), 0.0f);
+        EXPECT_FLOAT_EQ(buffer.getSample(2, i), 0.4f);
+        EXPECT_FLOAT_EQ(buffer.getSample(3, i), 0.4f);
+        EXPECT_FLOAT_EQ(buffer.getSample(4, i), 0.4f);
     }
 }
 

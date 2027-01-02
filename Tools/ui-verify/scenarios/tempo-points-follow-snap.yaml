@@ -1,0 +1,87 @@
+# Gap: every tempo point jumped to a bar line, whatever the timeline's Snap said.
+#
+# What a user does: starts a new project, shows the timeline in the main area and opens the tempo lane with the Tempo
+# button right of Add. Snap is at 1/4: a double-click on beat 3 of bar 3 adds a point that stays there, a drag up and
+# down sets its tempo, and the ruler shows its flag at that beat. The BPM label reads 120 on beat 2 and the new tempo on
+# beat 3. With Snap off (its button) the point drags to a place between two beats, and the tempo changes there. One Cmd+Z
+# glides it back to beat 3. The point and its flag are then shown in each theme.
+record: true
+motion: true
+save_project: tempo points follow snap
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTempoLaneButton}
+  - expect: {id: timelineTempoCurve, showing: true, within_ms: 2000}
+  - expect: {id: timelineSnapCombo, text: "1/4"}
+  - wait: {settleMs: 600}
+  # Bar 3 is beats 8 to 12 at 24 px a beat, so its beat 3 is x 240; the press is a few pixels beside it.
+  - click: {id: timelineTempoCurve, x: 245, y: 14, clicks: 2}
+  - wait: {settleMs: 600}
+  - drag: {from: timelineTempoCurve, fromX: 240, fromY: 14, to: timelineTempoCurve, toX: 243, toY: 40}
+  - wait: {settleMs: 800}
+  - click: {id: timelineRuler, x: 217, y: 23}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "120.0"}, within_ms: 2000}
+  - remember: {id: timelineTransportBpmLabel, field: text, as: onBeatTwo}
+  - click: {id: timelineRuler, x: 295, y: 23}   # just past the flag, which would open its editor
+  - expect: {id: timelineTransportBpmLabel, text: {differsFrom: onBeatTwo}, within_ms: 2000}
+  - remember: {id: timelineTransportBpmLabel, field: text, as: newTempo}
+  - click: {id: timelineRuler, x: 6, y: 23}                 # the playhead off the point, then the hand away
+  - hover: {id: "card:Audio Output"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 1-snapped-on-beat-3}
+  - mark: {check: 1, name: snapped-on-beat-3}
+  - click: {id: timelineSnapToggle}
+  - expect: {id: timelineSnapToggle, toggleState: false}
+  - glide:
+      name: free-drag
+      crop: {x: 440, y: 80, w: 480, h: 116}
+      do: {drag: {from: timelineTempoCurve, fromX: 240, fromY: 40, to: timelineTempoCurve, toX: 305, toY: 40, steps: 24}}
+  - wait: {settleMs: 800}
+  - click: {id: timelineRuler, x: 295, y: 23}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "120.0"}, within_ms: 2000}
+  - click: {id: timelineRuler, x: 390, y: 23}
+  - expect: {id: timelineTransportBpmLabel, text: {differsFrom: onBeatTwo}, within_ms: 2000}
+  - click: {id: timelineRuler, x: 6, y: 23}                 # the playhead off the point, then the hand away
+  - hover: {id: "card:Audio Output"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 2-free-between-beats}
+  - mark: {check: 2, name: free-drag}
+  - slowMotion: {factor: 6}                                  # the 160 ms glide, slowed so the frames show it
+  - glide: {name: undo-puts-it-back, crop: {x: 440, y: 80, w: 480, h: 116}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 1200}
+  - slowMotion: {factor: 1}
+  - click: {id: timelineRuler, x: 236, y: 23}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "120.0"}, within_ms: 2000}
+  - click: {id: timelineRuler, x: 295, y: 23}
+  - expect: {id: timelineTransportBpmLabel, text: {remembered: newTempo}, within_ms: 2000}
+  - click: {id: timelineRuler, x: 6, y: 23}                 # the playhead off the point, then the hand away
+  - hover: {id: "card:Audio Output"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 3-undo-back-on-beat-3}
+  - mark: {check: 3, name: undo-puts-it-back}
+  # The flag names its place, and its editor is for exactly that change.
+  - click: {id: timelineRuler, x: 250, y: 28}
+  - wait: {settleMs: 600}
+  - hover: {id: "Tempo from here, in beats per minute"}       # the hand goes to the popover, off the ruler
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: 4-editor-inside-the-bar}
+  - key: {keys: escape, target: "Tempo from here, in beats per minute"}
+  - wait: {settleMs: 600}
+  - look: {theme: neon}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 5-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 5-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 5-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 5-obsidian}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "120.0"}, within_ms: 2000}

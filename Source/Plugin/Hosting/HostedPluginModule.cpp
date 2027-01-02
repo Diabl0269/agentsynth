@@ -1,5 +1,7 @@
 #include "HostedPluginModule.h"
+#include "HostedParameterId.h"
 #include "HostedPluginNotes.h"
+#include "Modules/Snapshots/HostedSnapshots.h"
 #include <algorithm>
 
 namespace synth {
@@ -17,7 +19,7 @@ constexpr int kReapRetryDelayMs = 250;
 
 HostedPluginModule::HostedPluginModule()
     : ModuleBase("Hosted Plugin", kMaxPluginInputChannels + kMaxModSlots, kMaxPluginOutputChannels,
-                 StereoAudio::Declared)
+                 synth::WithSnapshots{.splitStereo = true})
     , notes_(std::make_unique<HostedPluginNotes>()) {
     // The inputs above the 16 audio channels are the modulation slots (see bindModSlot); they are never jacks.
     for (int k = 0; k < kMaxModSlots; ++k) {
@@ -33,6 +35,7 @@ HostedPluginModule::HostedPluginModule()
     // inputs / 2 outputs; see getVisibleOutputPortCount(). The plugin's own parameters live on the inner
     // instance, so this one never shifts their indices.
     owedMidi_.ensureSize(kRestartMidiBytes + HostedPluginNotes::kMaxNoteOffBytes);
+    addHostedSnapshots();
 }
 
 HostedPluginModule::~HostedPluginModule() {
@@ -49,6 +52,7 @@ HostedPluginModule::~HostedPluginModule() {
     // window that owns an editor built on our instance, so the window has to be given the chance to
     // drop that editor synchronously, here, before the lines below free what it was built on.
     fireInstanceEdge(/*live*/ false);
+    hostedSnapshots()->unbind();
 
     if (ownedInstance_ != nullptr)
         ownedInstance_->releaseResources();
@@ -74,8 +78,9 @@ void HostedPluginModule::loadPlugin(const juce::PluginDescription& description, 
     // Nothing but a state restore may carry a blob into a load: the blob belongs to the plugin it was
     // saved from, and applying it to a DIFFERENT plugin hands third-party code someone else's bytes.
     pendingBlob_.reset();
-    setCardLayoutOverride({});   // like the blob, a card layout belongs to the plugin it was made for
-    modSlotsFromVar({});         // and so do the parameters its cables modulate
+    setCardLayoutOverride({}); // like the blob, a card layout belongs to the plugin it was made for
+    modSlotsFromVar({});       // and so do the parameters its cables modulate
+    clearSnapshots();
     savedOutputs_ = juce::var(); // and so does the choice of which outputs show: a fresh load shows the main bus only
     outputsRestored_ = false;
     outputsFolded_ = false;
@@ -121,6 +126,7 @@ void HostedPluginModule::loadPlugin(const PluginIdentity& identity, HostedPlugin
     pendingBlob_.reset(); // see the description overload
     setCardLayoutOverride({});
     modSlotsFromVar({});
+    clearSnapshots();
     savedOutputs_ = juce::var();
     outputsRestored_ = false;
     outputsFolded_ = false;
@@ -180,6 +186,11 @@ void HostedPluginModule::turnBackOn(HostedPluginBackend& backend) {
 }
 
 void HostedPluginModule::unloadPlugin() {
+    unloadKeepingSnapshots();
+    clearSnapshots();
+}
+
+void HostedPluginModule::unloadKeepingSnapshots() {
     ++loadGeneration_; // cancel anything in flight
     loading_ = false;
     suspendedForSleep_ = false;
@@ -315,6 +326,7 @@ void HostedPluginModule::publishInstance(std::unique_ptr<juce::AudioPluginInstan
 
     // After the retire (the audio thread can no longer reach the old instance) and before the publish below.
     resolveModSlots(*instance);
+    hostedSnapshots()->bind(*instance);
 
     auto* raw = instance.get();
     ownedInstance_ = std::move(instance);
@@ -398,6 +410,7 @@ void HostedPluginModule::retireActiveInstance() {
     // After the edge, so an editor or card that is being torn down can still end a gesture on a bound parameter.
     if (ownedInstance_ != nullptr && onInstanceGoing)
         onInstanceGoing();
+    hostedSnapshots()->unbind();
 
     if (ownedInstance_ != nullptr)
         retired_.push_back({std::move(ownedInstance_), blockCounter_.load(std::memory_order_acquire)});
@@ -479,6 +492,7 @@ void HostedPluginModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
     currentSampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
     currentBlockSize_ = samplesPerBlock > 0 ? samplesPerBlock : 512;
     prepared_ = true;
+    prepareSnapshots(currentSampleRate_);
 
     // A live instance follows the host's stream format. The graph prepares its nodes with the audio
     // callback stopped, so re-preparing in place is safe and keeps the published pointer valid.
@@ -564,9 +578,12 @@ void HostedPluginModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
         notesInstance_ = instance;
     }
 
+    if (instance != nullptr)
+        playHostedSnapshots(*instance, numSamples);
+
     if (isMuted()) {
         notes_->skipped(midiMessages);
-        buffer.clear();
+        clearOutputs(buffer);
         return;
     }
 
@@ -614,7 +631,7 @@ void HostedPluginModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
     // Hidden channels are silenced every block — the other half of the fixed-maximum/visible-count
     // pattern (the Macro rule). Without it, whatever the upstream node put on channel 9 of a stereo
     // plugin's node would sail on downstream.
-    for (int channel = instanceOutputs; channel < numChannels; ++channel)
+    for (int channel = instanceOutputs; channel < std::min(numChannels, kMaxPluginOutputChannels); ++channel)
         buffer.clear(channel, 0, numSamples);
 }
 
@@ -623,7 +640,9 @@ void HostedPluginModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
 //==============================================================================
 
 juce::String HostedPluginModule::getInputPortLabel(int channelIndex) const {
-    const int visible = getVisibleInputPortCount();
+    const int visible = audioInputJacks();
+    if (const auto snap = snapInputLabel(channelIndex, visible))
+        return *snap;
     if (visibleInputs_.load(std::memory_order_relaxed) == 2 && visible == 1)
         return "Audio";
     if (visible == 2)
@@ -632,11 +651,14 @@ juce::String HostedPluginModule::getInputPortLabel(int channelIndex) const {
 }
 
 LogicalPort HostedPluginModule::mapInputChannel(int rawChannel) const {
-    // A modulation slot is reached only through its knob; its "jack" index is the raw channel itself, past every
-    // audio jack, so it never shares a jack with audio and never draws one.
+    if (const auto snap = snapInputPort(rawChannel, audioInputJacks()))
+        return *snap;
+
+    // A modulation slot is reached only through its knob; its "jack" index follows the raw channel, past every audio
+    // and Snap jack, so it never shares a jack with one and never draws one.
     if (isModChannel(rawChannel)) {
         LogicalPort port;
-        port.visibleJackIndex = rawChannel;
+        port.visibleJackIndex = rawChannel + kSnapAxes;
         port.role = PortRole::ModCV;
         port.isPolyGroupHead = true;
         port.polyVoiceSpan = 1;
@@ -648,7 +670,7 @@ LogicalPort HostedPluginModule::mapInputChannel(int rawChannel) const {
         return mapStereoPairInput(rawChannel, 0);
 
     LogicalPort port;
-    const int visible = getVisibleInputPortCount();
+    const int visible = audioInputJacks();
     port.visibleJackIndex = (visible > 0) ? juce::jlimit(0, visible - 1, rawChannel) : 0;
     port.role = PortRole::Audio;
     port.isPolyGroupHead = (rawChannel < visible);
@@ -713,10 +735,7 @@ const std::vector<HostedPluginModule::InstanceParameterInfo>& HostedPluginModule
 
         InstanceParameterInfo info;
         info.index = i;
-        if (auto* hosted = dynamic_cast<juce::HostedAudioProcessorParameter*>(param))
-            info.paramId = hosted->getParameterID();
-        if (info.paramId.isEmpty())
-            info.paramId = "legacy:" + juce::String(i); // no stable id at all: see the struct comment
+        info.paramId = hostedParameterId(*param); // "legacy:<index>" with no stable id: see the struct comment
         info.displayName = param->getName(256);
         result.push_back(std::move(info));
     }
@@ -739,17 +758,14 @@ juce::var HostedPluginModule::getExtraState() const {
     // The live instance's state if we have one, otherwise the blob we were restored with — so
     // re-saving a patch on a machine that lacks the plugin preserves its settings rather than
     // silently resetting them to nothing.
-    juce::MemoryBlock blob;
-    if (auto* instance = activeInstance_.load(std::memory_order_acquire)) {
-        // Message thread, on an instance this module owns. (The atomic hands back a non-const
-        // pointer even from this const method, so getStateInformation's non-constness is moot.)
-        instance->getStateInformation(blob);
-    } else {
-        blob = pendingBlob_;
-    }
+    juce::String encoded;
+    if (auto* instance = activeInstance_.load(std::memory_order_acquire))
+        encoded = encodedPluginState(*instance); // message thread, on an instance this module owns
+    else if (pendingBlob_.getSize() > 0)
+        encoded = pendingBlob_.toBase64Encoding();
 
-    if (blob.getSize() > 0)
-        object->setProperty("pluginState", blob.toBase64Encoding());
+    if (encoded.isNotEmpty())
+        object->setProperty("pluginState", encoded);
 
     if (!cardLayoutOverride_.isVoid())
         object->setProperty("cardLayout", cardLayoutOverride_.clone());
@@ -792,8 +808,10 @@ void HostedPluginModule::setExtraState(const juce::var& state) {
     if (encoded.isNotEmpty())
         pendingBlob_.fromBase64Encoding(encoded);
 
+    // The snapshots were restored just before this, so nothing here clears them.
+    hostedSnapshots()->stateRestored();
     if (!identity.isValid()) {
-        unloadPlugin();
+        unloadKeepingSnapshots();
         return;
     }
 

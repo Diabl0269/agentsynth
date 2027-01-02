@@ -96,7 +96,7 @@ swoop on a bird call. Tests: `Tests/AI/LfoCurveTrustTests.cpp`.
 The LFO's Custom wave can also be a list of shapes the `morphX` / `morphY` params blend between, in the
 Filter's list format below (`{"shapes": [{"name", "position", "curve"}, ...]}`, the curve being the points
 object above, a bad curve becoming the triangle). It is read under the same caps as the Filter's: at most
-16 shapes, 64 points a curve, 3 map values clamped to 0..1, a name of at most 24 characters of letters,
+16 shapes, 64 points a curve, 6 map values clamped to 0..1, a name of at most 24 characters of letters,
 digits, space and `-`, every other key ignored. A state with a `shapes` key but no usable shape leaves the
 current shapes unchanged; the bare curve object above still sets one shape. The blend is inverse-distance
 over the map, as the Filter's. Tests: `Tests/AI/LfoCustomShapesTrustTests.cpp`.
@@ -261,6 +261,53 @@ rules exactly: emitted only when set, applied on the trusted path only (the rest
 stripped from the model-bound patch context, dropped from a `.agsnip` file and kept by the in-app
 clipboard. An id this build does not know reads as unset. Pinned by `Tests/UI/Graph/ControlStyle/ControlStyleNodeTests.cpp`.
 
+## Per-node `snapshots`
+
+A node of a type with [module snapshots](../modules/snapshots.md) may carry a `"snapshots"` object:
+
+```json
+"snapshots": {
+  "version": 1,
+  "keptOut": ["mix"],
+  "items": [
+    {"name": "Dry", "colourIndex": 0, "position": [0.0, 0.5, 0.5], "values": {"time": 0.25, "feedback": 0.4}}
+  ]
+}
+```
+
+`position` and `values` are normalised, 0 to 1; `values` is keyed by parameter id. The key is emitted only while the
+module has snapshots, and so are the `snapX`, `snapY`, `snapZ` and `snap3D` params. `"params"` then holds the resting
+values.
+
+`"perNote"` (`{"version": 1, "mode": "byHand", "smoothness": 0.25, "keys": [[60, 1]]}`) is there while [notes move
+the ring](../modules/snapshots.md#notes-that-move-the-ring) or were set up to; `keys` pairs a MIDI note with a place in
+`items`. Absent means Off. An unknown mode reads as Off and a key without its snapshot is dropped.
+
+A Hosted Plugin's items also carry `"plugin": {"<parameter id>": 0.4}`, normalised, with only the parameters that
+[differ between the snapshots](../modules/snapshots.md#a-hosted-plugins-parameters); `"leftOut"` beside `items` names
+those that found no room. Ids the loaded plugin does not know are kept.
+
+It is app data. A model's patch that carries it is refused (`PatchValidationError::SnapshotsNotAllowed`), the schema
+never mentions it, and the model-bound context leaves out both the key and the Snap params. The trusted path applies
+it: undo, projects, presets, the clipboard, and also a `.agsnip` file, since it is only names and numbers. Reading
+sanitises: 64 snapshots, 64-character names, positions and values clamped to 0 to 1, unknown ids dropped, a missing or
+unreadable value read as the parameter's default.
+
+The hidden node that holds [a macro's snapshots](../modules/snapshots.md#one-map-for-a-whole-macro), type `"Macro
+Snapshots"`, carries the same key. Beside `items` it has `"members"`, the uuids of the modules the map reaches, and each
+item has `"members": {"<uuid>": {"values": {}, "plugin": {}}}`, both as above; `keptOut` and `leftOut` name a parameter as
+`"<uuid>/<parameter id>"`. The macro names the node with its optional `"snapshotNode"` key. A model may not create the
+type (`InternalModuleNotAllowed`), and the model-bound context leaves out the node, its cables and the attenuverters that
+only feed it. In a snippet the uuids are the snippet's own node ids.
+
+Hosted Plugin's Snap channels are 64 to 66, above the port limit of a model's patch (`kMaxPortIndex`); one that names
+a port from 64 up on a Hosted Plugin is refused, as a connection or a modulation.
+
+A cable into a Snap channel, or into a Pitch input the module has only for its snapshots, of a module that ends up without snapshots is dropped on apply.
+
+Pinned by `Tests/Modules/Snapshots/SnapshotStorageTests.cpp` and `SnapshotNotesStorageTests.cpp`; for plugins by `Tests/Plugin/Snapshots/HostedSnapshotStorageTests.cpp`; for macros by
+`Tests/Modules/Snapshots/MacroSnapshotPlaybackTests.cpp` and `MacroSnapshotCopyTests.cpp`.
+
 ## Reserved keys and forward compatibility
 
 Parameter values are a flat scalar map, permanently. Time-varying data lives under the reserved
@@ -347,6 +394,9 @@ Proof: `Tools/ui-verify/scenarios/ai-custom-module-apply.yaml`.
 
 A plan root may instead carry `"quickControls"`: controls of a sound the project already has, to put on the front of its
 card. It has its own gate and must be the plan's only change: [quick-controls](quick-controls.md).
+
+A plan root may also carry `"macroHeader"`: the icon, title size and between-the-ports choice of a custom module's
+card. See [card header from the chat](card-header.md).
 
 ## Type strings round-trip
 

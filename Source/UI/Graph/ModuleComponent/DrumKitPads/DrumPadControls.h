@@ -142,7 +142,7 @@ public:
     ColourSwatchButton& colourSwatch() noexcept { return swatch_; }
     /** The swatch or the recolour key asked for pad `index`'s colour picker. */
     std::function<void(int index)> onPickColour;
-    /** Re-reads the bound pad's colour; once per poll, so an undo or redo eases it and a later edit does not. */
+    /** Re-reads the bound pad's colour; once per poll, so an undo or a colour pick eases it, a drag does not. */
     void refreshColour();
     void setUndoManager(AppUndoManager* undo); // an undo or redo of a colour eases
     RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }

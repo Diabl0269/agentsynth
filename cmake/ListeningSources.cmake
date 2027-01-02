@@ -5,6 +5,15 @@ target_sources(Core PRIVATE
     Source/AudioEngine/Listening/ListenTap.cpp
     Source/AudioEngine/Listening/ClashDetector.h
     Source/AudioEngine/Listening/ClashDetector.cpp
+    Source/AudioEngine/Listening/ClashPlace.h
+    Source/AudioEngine/Listening/ClashPlaces.h
+    Source/AudioEngine/Listening/ClashPlaces.cpp
+    Source/AudioEngine/Listening/ClashScanResult.h
+    Source/AudioEngine/Listening/ClashScanResult.cpp
+    Source/Transport/ClashScanRunner.cpp
+    Source/Transport/ClashScanRunner.h
+    Source/Transport/ClashScanSession.cpp
+    Source/Transport/ClashScanSession.h
     Source/AudioEngine/Listening/ChannelSpectrum.h
     Source/AudioEngine/Listening/ChannelSpectrum.cpp
     Source/AudioEngine/Listening/ChannelListener.h

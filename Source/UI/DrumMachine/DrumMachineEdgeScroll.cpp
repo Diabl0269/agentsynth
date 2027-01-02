@@ -24,10 +24,14 @@ bool DrumMachineComponent::gridDragFollows() const noexcept {
 // speed.
 void DrumMachineComponent::trackGridDrag(juce::Point<int> pointer) {
     edgeLane_ = nullptr;
+    if (host_ != nullptr)
+        return; // a page is whole on the card: there is nothing past its edge to scroll to
     edgeScroll_->track(gridDragFollows(), pointer, gridRegion(), gesture_.kind != Gesture::Kind::EdgeDrag);
 }
 
 void DrumMachineComponent::trackLaneDrag(DrumHitLane& lane, juce::Point<int> pointer, juce::Point<int> press) {
+    if (host_ != nullptr)
+        return;
     edgeLane_ = &lane;
     edgeScroll_->press(getLocalPoint(&lane, press));
     const auto bars = getLocalArea(&lane, lane.getLocalBounds()).withTrimmedLeft(kLabelColumnWidth);

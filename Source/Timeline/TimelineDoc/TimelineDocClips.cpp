@@ -100,6 +100,7 @@ bool TimelineDoc::moveClipToTrack(ClipId id, ClipRow destRow, double newStartBea
     if (static_cast<int>(dest->size()) >= kMaxClipsPerTrack)
         return false;
 
+    const auto sourceRow = getRowForClip(id);
     return applyMutation([&] {
         // Same lift-and-re-insert as moveClip, just landing in a different row's vector. `dest`
         // is another vector, which erasing from `owner` cannot invalidate, and notes ride
@@ -107,6 +108,9 @@ bool TimelineDoc::moveClipToTrack(ClipId id, ClipRow destRow, double newStartBea
         const auto index = clip - owner->data();
         Clip moved = std::move(*clip);
         moved.startBeat = newStartBeat;
+        // A take dragged onto a track remembers its lane; a clip on a lane has none of its own to remember.
+        if (sourceRow.isLane() || destRow.isLane())
+            moved.pickedLane = destRow.isLane() ? TakeLaneId{} : sourceRow.lane;
         owner->erase(owner->begin() + index);
         const auto pos = std::lower_bound(dest->begin(), dest->end(), moved, clipLess);
         dest->insert(pos, std::move(moved));
@@ -262,11 +266,11 @@ Clip::DrumRow& drumRowFor(Clip& clip, int pitch) {
     return *it;
 }
 
-// Drops the entry for `pitch` once both of its settings are back to following the clip.
+// Drops the entry for `pitch` once all of its settings are back to following the clip.
 void pruneDrumRow(Clip& clip, int pitch) {
     const auto it = std::find_if(clip.drumRows.begin(), clip.drumRows.end(),
                                  [pitch](const Clip::DrumRow& row) { return row.pitch == pitch; });
-    if (it != clip.drumRows.end() && it->lengthSteps == 0 && it->swing < 0.0)
+    if (it != clip.drumRows.end() && it->followsClip())
         clip.drumRows.erase(it);
 }
 } // namespace
@@ -316,6 +320,50 @@ bool TimelineDoc::setClipRowSwing(ClipId id, int pitch, double swing, OwnStep st
         edited.swing = swing;
         edited.swingStep = step;
         pruneDrumRow(*clip, pitch);
+        syncLinkedClips(*clip);
+        return true;
+    });
+}
+
+// Shared by the two shares of a drum row: `field` of `pitch` becomes `share`.
+bool TimelineDoc::setClipRowShare(ClipId id, int pitch, double share, double Clip::DrumRow::* field) {
+    if (pitch < 0 || pitch > 127 || !std::isfinite(share) || !Clip::isValidShare(share))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr)
+        return false;
+    const auto it = std::find_if(clip->drumRows.begin(), clip->drumRows.end(),
+                                 [pitch](const Clip::DrumRow& row) { return row.pitch == pitch; });
+    if ((it == clip->drumRows.end() ? Clip::DrumRow{} : *it).*field == share)
+        return true;
+
+    return applyMutation([&] {
+        drumRowFor(*clip, pitch).*field = share;
+        pruneDrumRow(*clip, pitch);
+        syncLinkedClips(*clip);
+        return true;
+    });
+}
+
+bool TimelineDoc::setClipRowDensity(ClipId id, int pitch, double density) {
+    return setClipRowShare(id, pitch, density, &Clip::DrumRow::density);
+}
+
+bool TimelineDoc::setClipRowChance(ClipId id, int pitch, double chance) {
+    return setClipRowShare(id, pitch, chance, &Clip::DrumRow::chance);
+}
+
+bool TimelineDoc::setClipVariation(ClipId id, double variation) {
+    if (!std::isfinite(variation) || !Clip::isValidShare(variation))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr)
+        return false;
+    if (clip->variation == variation)
+        return true;
+
+    return applyMutation([&] {
+        clip->variation = variation;
         syncLinkedClips(*clip);
         return true;
     });
@@ -419,6 +467,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, c
         return {};
 
     return applyMutation([&]() -> std::pair<ClipId, ClipId> {
+        noteSyncTempo(song != nullptr ? song->map : nullptr);
         const double rightStart = clip->startBeat + atBeat;
         const double rightLength = clip->lengthBeats - atBeat;
         const juce::String rightName = clip->name;
@@ -453,9 +502,11 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, c
         right.assetRef = clip->assetRef;
         right.gainDb = clip->gainDb;
         right.fadeOutBeats = clip->fadeOutBeats;
+        right.fadeOutCurve = clip->fadeOutCurve;
         right.sourceStartSeconds = clip->sourceStartSeconds;
         right.sourceBpm = clip->sourceBpm;
         right.pitchSemitones = clip->pitchSemitones;
+        right.pickedLane = clip->pickedLane;
         // A warped clip knows its own beat length, so it advances even without a song tempo.
         if (clip->assetRef.isNotEmpty() && (song != nullptr || clip->sourceBpm > 0.0))
             right.sourceStartSeconds +=
@@ -470,6 +521,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, c
         right.swing = clip->swing;
         right.swingStep = clip->swingStep;
         right.humanise = clip->humanise;
+        right.variation = clip->variation;
         right.humaniseStep = clip->humaniseStep;
         right.drumStyle = clip->drumStyle;
         right.drumRows = clip->drumRows;
@@ -480,6 +532,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, c
         right.noteRange = clip->noteRange;
         right.stretchOrigin = clip->stretchOrigin;
         clip->fadeOutBeats = 0.0;
+        clip->fadeOutCurve = 0.0;
 
         // `clip` (and therefore `id`, the original/left id) stays valid; only insert may
         // reallocate, and we don't dereference `clip` again after this point.
@@ -533,6 +586,7 @@ bool TimelineDoc::joinClips(ClipId a, ClipId b) {
         // untouched — the survivor's state is the one that survives — while each merged note keeps
         // its own muted flag through the struct copies above.
         clipA->fadeOutBeats = clipB->fadeOutBeats;
+        clipA->fadeOutCurve = clipB->fadeOutCurve;
         // The glued clip is new content, so it leaves its link group (b's group loses b with it).
         clipA->linkGroup = 0;
         clipA->humTake.reset();
@@ -572,9 +626,12 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.gainDb = clip->gainDb;
         dup.fadeInBeats = clip->fadeInBeats;
         dup.fadeOutBeats = clip->fadeOutBeats;
+        dup.fadeInCurve = clip->fadeInCurve;
+        dup.fadeOutCurve = clip->fadeOutCurve;
         dup.sourceStartSeconds = clip->sourceStartSeconds;
         dup.sourceBpm = clip->sourceBpm;
         dup.pitchSemitones = clip->pitchSemitones;
+        dup.pickedLane = clip->pickedLane;
         // Copied field by field rather than by struct assignment (the ids must not be), so `muted`
         // has to be listed here explicitly — a duplicate of a muted clip is muted.
         dup.muted = clip->muted;
@@ -583,6 +640,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.swing = clip->swing;
         dup.swingStep = clip->swingStep;
         dup.humanise = clip->humanise;
+        dup.variation = clip->variation;
         dup.humaniseStep = clip->humaniseStep;
         dup.drumStyle = clip->drumStyle;
         dup.drumRows = clip->drumRows;
@@ -707,6 +765,33 @@ bool TimelineDoc::setClipFades(ClipId id, double fadeInBeats, double fadeOutBeat
         clip->fadeOutBeats = fadeOutBeats;
         return true;
     });
+}
+
+bool TimelineDoc::setClipFadeCurves(ClipId id, double fadeInCurve, double fadeOutCurve) {
+    if (!isValidFadeCurve(fadeInCurve) || !isValidFadeCurve(fadeOutCurve))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr)
+        return false;
+    if (clip->fadeInCurve == fadeInCurve && clip->fadeOutCurve == fadeOutCurve)
+        return true;
+
+    return applyMutation([&] {
+        clip->fadeInCurve = fadeInCurve;
+        clip->fadeOutCurve = fadeOutCurve;
+        return true;
+    });
+}
+
+// The preview sits beside the document, not in it: toVar never sees it, so an undo step or a save cannot capture it,
+// and it neither bumps the revision nor tells the listeners (autosave, the dirty flag and the panel's rebuilds stay
+// quiet while a handle is dragged). The one hook republishes the timeline, so the audio thread hears it at once.
+void TimelineDoc::setClipMixPreview(const std::optional<ClipMixPreview>& preview) {
+    if (preview == mixPreview_)
+        return;
+    mixPreview_ = preview;
+    if (onMixPreviewChanged)
+        onMixPreviewChanged();
 }
 
 } // namespace synth

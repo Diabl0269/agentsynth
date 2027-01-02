@@ -6,6 +6,7 @@
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
@@ -91,8 +92,8 @@ private:
         g.setColour(c.accent.withAlpha(chosen ? 1.0f : 0.55f));
         g.strokePath(FrameThumbs::path(strip_.thumbs_.of(strip_.frames_[(size_t)index]), box.reduced(6.0f, 7.0f)),
                      juce::PathStrokeType(1.5f));
-        g.setColour(chosen ? c.accent : c.border);
-        g.drawRoundedRectangle(box, kCorner, chosen ? 1.5f : 1.0f);
+        g.setColour(chosen ? c.accent : theme::controlEdge(c, c.bg0));
+        g.drawRoundedRectangle(chosen ? box : box.reduced(0.5f), kCorner, chosen ? 1.5f : 1.0f);
     }
 
     FrameStrip& strip_;

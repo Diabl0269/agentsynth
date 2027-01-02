@@ -147,9 +147,11 @@ const std::vector<Registered> kRegistered = {
     {"ModuleLibraryComponent", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"SoundBrowserComponent", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"AiCardDragSource", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
+    {"StepGridTools", {"exempt: starts a drag-and-drop, the drop target owns the preview"}},
     {"DrawPenButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"MetronomeButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"ShapeDrawPenButton", {"exempt: a drag only cancels the press-and-hold timer"}},
+    {"ColourPickerPopup", {"exempt: a listener on its sliders, whose value each slider writes; it commits nothing"}},
     {"ClipSizingButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"SnapModeButton", {"exempt: a drag only cancels the press-and-hold timer"}},
     {"MixerColourDot", {"exempt: forwards the drag to MixerColumnHeader (guarded there)"}},
@@ -181,6 +183,7 @@ const char* const kCanvasCards =
 
 const std::vector<Follows> kFollow = {
     {"AiCardDragSource", kDragAndDrop},
+    {"StepGridTools", kDragAndDrop},
     {"SamplerMapBlocks", "follow-exempt: the keyboard is a fixed strip, the drag never scrolls or zooms the view"},
     {"SamplerKeyStrip", "follow-exempt: the card's key strip is fixed, the drag never scrolls or zooms the view"},
     {"PointOverlay", "follow-exempt: a box drawn over the work area, which the wheel still scrolls and zooms; the box "
@@ -219,7 +222,7 @@ const std::vector<Follows> kFollow = {
     {"ModCurveRangeHandle", kValueInRange},
     {"ModDotAmountBar", kValueInRange},
     {"ModulatorBand", kValueInRange},
-    {"EQCurveComponent", kValueInRange},
+    {"EQCurveComponent", "follow:PointEditorZoom.ABandHeldAtTheEdgeOfAZoomedEqScrollsTheViewWithIt"},
     {"MeterColourStopsEditor", kValueInRange},
     {"BpmDragLabel", kValueInRange},
     {"EdgeResizeHandle", kResizer},
@@ -234,12 +237,12 @@ const std::vector<Follows> kFollow = {
     {"MetronomeButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"ShapeDrawPenButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"HeaderChip", "follow-exempt: a button: a drag moves nothing, the override only ignores the right mouse button"},
+    {"ColourPickerPopup", "follow-exempt: a listener on sliders, whose value is within their range"},
     {"ClipSizingButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"SnapModeButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"ModuleLibraryComponent", kDragAndDrop},
     {"SoundBrowserComponent", kDragAndDrop},
-    {"CurveEditorComponent", "follow-exempt: a card on the canvas with no scroll or zoom of its own; the point clamps "
-                             "to a range frozen for the drag"},
+    {"CurveEditorComponent", "follow:PointEditorZoom.ADotHeldAtTheEdgeOfAZoomedCurveScrollsTheViewWithIt"},
     {"FrameStrip", "follow:FrameStripDrag.AFrameHeldAtTheEdgeScrollsTheRowAndStaysUnderThePointer"},
     {"HarmonicBars", "follow-exempt: 32 bars drawn whole, a height inside a fixed range"},
     {"StepGridComponent", "follow-exempt: a fixed page, paging is explicit; a paint stroke cannot leave the page"},

@@ -6,16 +6,21 @@
 // any variant's output changes. A parameter heard in no variant fails, unless it is in kSilentByDesign
 // with a reason that can be checked; an allow-list entry that some variant does hear fails as stale.
 
+#include "../StubPluginInstance.h"
+#include "../TestWait.h"
 #include "../UniqueTempDir.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include "Modules/DrumSequencer/DrumSequencerModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/Lfo/LfoCustomShapes.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/SamplerModule.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Plugin/Hosting/HostedPluginModule.h"
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
@@ -43,7 +48,13 @@ struct Variant {
 };
 
 /** "<Module type>/<parameter id>" -> why no variant can make moving it audible, with where to check. */
-const std::map<std::string, std::string> kSilentByDesign = {};
+const std::map<std::string, std::string> kSilentByDesign = {
+    {"Drum Kit/clipDensity", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
+    {"Drum Kit/clipVariation", "picks which hits of the clips on this kit play; heard in DrumKitClipLinkTests"},
+    {"Macro Snapshots/snapX", "moves the modules of its macro and makes no sound; heard in MacroSnapshotGateTests"},
+    {"Macro Snapshots/snapY", "moves the modules of its macro and makes no sound; heard in MacroSnapshotGateTests"},
+    {"Macro Snapshots/snapZ", "moves the modules of its macro and makes no sound; heard in MacroSnapshotGateTests"},
+};
 
 /** A host that is playing, so tempo-synced modules run. */
 class TestHead : public juce::AudioPlayHead {
@@ -90,6 +101,23 @@ juce::File testWav() {
         return f;
     }();
     return file;
+}
+
+/** Every shape at its own place on Morph 4, 5 and 6, so moving any one of them changes the blend. */
+template <typename Shapes>
+void spreadOverDirections(Shapes& shapes) {
+    while (shapes.size() < 7)
+        shapes.push_back(shapes.front());
+    for (size_t i = 0; i < shapes.size(); ++i) {
+        shapes[i].position.resize(6, 0.5f);
+        for (size_t axis = 3; axis < 6; ++axis)
+            shapes[i].position[axis] = i == axis ? 1.0f : 0.0f;
+    }
+}
+
+void turnDirectionsOn(juce::AudioProcessor& m) {
+    for (const auto* id : {"morph3d", "morph4d", "morph5d", "morph6d"})
+        set(m, id, 1);
 }
 
 std::vector<Variant> envelopeVariants() {
@@ -140,6 +168,14 @@ std::vector<Variant> effectVariants(const std::string& type) {
                 shapes.shapes[i].position[2] = i == 0 ? 0.0f : 1.0f;
             }
             filter.setCustomShapes(shapes);
+        }));
+        v.push_back(plain("custom type, Morph 4 to 6", [](juce::AudioProcessor& m) {
+            set(m, "filterType", 7);
+            auto& filter = dynamic_cast<FilterModule&>(m);
+            auto shapes = filter.getCustomShapes();
+            spreadOverDirections(shapes.shapes);
+            filter.setCustomShapes(shapes);
+            turnDirectionsOn(m);
         }));
         v.push_back(Variant{"pitch patched",
                             [](juce::AudioProcessor& m) { set(m, "keyTrack", 50); },
@@ -230,6 +266,20 @@ std::vector<Variant> controlVariants(const std::string& type) {
                 {"high", synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::RampDown), {0.9f, 0.9f, 1.0f}});
             dynamic_cast<LFOModule&>(m).setCustomShapes(list);
         }));
+        v.push_back(plain("custom, Morph 4 to 6", [](juce::AudioProcessor& m) {
+            set(m, "mode", 0);
+            set(m, "shape", LFOModule::kCustomShapeIndex);
+            synth::LfoCustomShapes list;
+            for (int i = 0; i < 7; ++i)
+                list.shapes.push_back(
+                    {"s" + juce::String(i),
+                     synth::LfoCustomWave::preset(i % 2 == 0 ? synth::LfoCustomWave::Preset::RampUp
+                                                             : synth::LfoCustomWave::Preset::RampDown),
+                     {0.5f, 0.5f}});
+            spreadOverDirections(list.shapes);
+            dynamic_cast<LFOModule&>(m).setCustomShapes(list);
+            turnDirectionsOn(m);
+        }));
         v.push_back(plain("Hz, retrig", [](juce::AudioProcessor& m) {
             set(m, "mode", 0);
             set(m, "retrig", 1);
@@ -248,6 +298,20 @@ std::vector<Variant> hostedVariants(const std::string& type) {
             auto pattern = seq.getPattern();
             pattern.seed = 1; // a fixed seed, so Chance rolls the same dice every render
             seq.setPattern(pattern);
+            set(m, "run", 1);
+        }));
+    else if (type == "Drum Sequencer")
+        v.push_back(plain("running", [](juce::AudioProcessor& m) {
+            auto bank = synth::DrumSequencerBank::empty(1); // a fixed seed, so Variation rolls the same every render
+            for (int i = 0; i < 16; ++i) {
+                synth::MidiNote note;
+                note.id = synth::NoteId{i + 1};
+                note.startBeat = i * 0.25;
+                note.lengthBeats = 0.1;
+                note.pitch = 36;
+                bank.patterns[0].clip.notes.push_back(note);
+            }
+            dynamic_cast<synth::DrumSequencerModule&>(m).setExtraState(bank.toVar());
             set(m, "run", 1);
         }));
     else if (type == "Channel Strip")
@@ -274,6 +338,13 @@ std::vector<Variant> hostedVariants(const std::string& type) {
         });
         chord.notes = {57, 61, 64};
         v.push_back(chord);
+        // Detune, Blend and Width need copies to act on, and Note Glide a second note to slide to.
+        Variant unison = plain("sample, four copies, two notes", [](juce::AudioProcessor& m) {
+            dynamic_cast<SamplerModule&>(m).loadSampleFile(testWav());
+            set(m, "unison", 4);
+        });
+        unison.notes = {57, 64};
+        v.push_back(unison);
         Variant instrument = plain("instrument, two notes", [](juce::AudioProcessor& m) {
             dynamic_cast<SamplerModule&>(m).loadInstrumentFromFiles({testWav().getFullPathName()});
         });
@@ -306,6 +377,50 @@ std::vector<Variant> hostedVariants(const std::string& type) {
     return v;
 }
 
+/** A hosted plugin with one knob, its volume. */
+class GainPlugin : public synth::test::StubPluginInstance {
+public:
+    GainPlugin()
+        : StubPluginInstance(2, 2, "Gain", 1, "VST3", {{"gain", "Gain", 0.5f}}) {}
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override {
+        buffer.applyGain(getParameters()[0]->getValue());
+    }
+};
+
+void loadGainPlugin(synth::HostedPluginModule& module) {
+    static synth::test::StubBackend backend([] { return std::make_unique<GainPlugin>(); });
+    synth::PluginIdentity identity;
+    identity.format = "VST3";
+    identity.name = "Gain";
+    identity.uid = 1;
+    module.loadPlugin(identity, backend);
+    ASSERT_TRUE(synth::test::waitUntil([&] { return module.hasInstance(); }));
+}
+
+/** Two snapshots in opposite corners of the map, so moving the ring along any axis blends towards one. */
+void storeTwoSnapshots(juce::AudioProcessor& m) {
+    auto* snapshots = synth::snapshotsOf(&m);
+    set(m, "snap3D", 1);
+    if (auto* sampler = dynamic_cast<SamplerModule*>(&m))
+        sampler->loadSampleFile(testWav());
+    if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(&m)) {
+        loadGainPlugin(*hosted);
+        auto low = snapshots->capture("Low"), high = low;
+        low.position = {0.0f, 0.0f, 0.0f};
+        high.position = {1.0f, 1.0f, 1.0f};
+        low.plugin.set("gain", 0.2f);
+        high.plugin.set("gain", 0.8f);
+        snapshots->setList({low, high});
+        return;
+    }
+    const size_t n = snapshots->params().size();
+    std::vector<float> low(n, 0.2f), high(n, 0.8f);
+    for (size_t i = 0; i < n; ++i) // a Sampler whose Start meets its End plays nothing
+        if (const auto& id = snapshots->params()[i]->paramID; id == "start" || id == "end")
+            low[i] = high[i] = id == "end" ? 1.0f : 0.0f;
+    snapshots->setList({{"Low", 0, {0.0f, 0.0f, 0.0f}, low}, {"High", 1, {1.0f, 1.0f, 1.0f}, high}});
+}
+
 /** The default state first, then the extra states this module needs. */
 std::vector<Variant> variantsFor(const std::string& type) {
     std::vector<Variant> v{plain("default", {})};
@@ -315,6 +430,15 @@ std::vector<Variant> variantsFor(const std::string& type) {
     for (auto* group : {&generatorVariants, &effectVariants, &controlVariants, &hostedVariants})
         for (auto extra : (*group)(type))
             v.push_back(std::move(extra));
+    if (const auto module = synth::AIStateMapper::createModule(type); synth::snapshotsOf(module.get()) != nullptr)
+        // The VCA's CV jack is its gate: with nothing on it there is no sound to compare.
+        v.push_back(Variant{"two snapshots",
+                            storeTwoSnapshots,
+                            type == "VCA" ? std::vector<std::pair<int, float>>{{1, 1.0f}}
+                                          : std::vector<std::pair<int, float>>{},
+                            true,
+                            true,
+                            {57}});
     return v;
 }
 

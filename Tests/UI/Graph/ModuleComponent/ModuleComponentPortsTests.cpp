@@ -129,7 +129,8 @@ TEST_F(ModuleComponentTest, BodyContentClearsEveryPortLabel) {
     for (auto* child : moduleComponent.getChildren()) {
         // Header buttons live in the title bar by design; everything else is body content.
         if (dynamic_cast<juce::DrawableButton*>(child) != nullptr ||
-            child == moduleComponent.findChildWithID("scopeToggle"))
+            child == moduleComponent.findChildWithID("scopeToggle") ||
+            child == moduleComponent.findChildWithID("snapshotsButton"))
             continue;
         // A jack's accessible stand-in sits on the jack on purpose; it paints nothing.
         if (moduleComponent.getPortAccessiblesForTest().contains(child))

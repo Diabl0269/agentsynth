@@ -68,39 +68,91 @@ void AIChatComponent::Steer::startWait(const Session& session) {
 }
 
 void AIChatComponent::Steer::cancelStreams(SongSteering& steering) {
-    for (int n = 0; n < (int)steering.builds.size(); ++n)
-        if (const auto id = std::exchange(steering.builds[(size_t)n].request, {}); id.value != 0)
+    for (auto& build : steering.builds)
+        if (const auto id = std::exchange(build.request, {}); id.value != 0)
             chat.aiService.cancelRequest(id);
+}
+
+// The server is told about every running build, the change before the song it was made from: it keeps the song at its
+// full price unless the change is given up with it. All are marked waiting first, as a reply may come at once.
+void AIChatComponent::Steer::giveUp(SongSteering& steering, const Session& session) {
+    std::vector<std::pair<int, AIProvider::RequestId>> running;
+    for (int n = (int)steering.builds.size(); --n >= 0;)
+        if (const auto id = std::exchange(steering.builds[(size_t)n].request, {}); id.value != 0) {
+            steering.builds[(size_t)n].charge = SongSteering::Build::Charge::waiting;
+            running.emplace_back(n, id);
+        }
+    for (const auto& [number, id] : running)
+        chat.aiService.cancelSongBuild(id, chargeFor(session, number));
+}
+
+AIIntegrationService::SongChargeCallback AIChatComponent::Steer::chargeFor(const Session& session, int number) {
+    juce::Component::SafePointer<AIChatComponent> safeThis(&chat);
+    const auto keep = session->steering;
+    return [safeThis, session, keep, number](std::optional<int> uses) {
+        if (auto* self = safeThis.getComponent())
+            self->steer_->onCharged(session, keep, number, uses);
+    };
+}
+
+// The reply to a cancel: the usage count has changed, and every sentence naming the cost is written again.
+void AIChatComponent::Steer::onCharged(const Session& session, const std::shared_ptr<SongSteering>& keep, int number,
+                                       std::optional<int> uses) {
+    using Charge = SongSteering::Build::Charge;
+    if (chat.accountServicePtr != nullptr)
+        chat.accountServicePtr->refreshEntitlement();
+    auto& build = keep->builds[(size_t)number];
+    build.charge = uses.has_value() ? Charge::known : Charge::unknown;
+    build.charged = uses.value_or(0);
+    const int index = indexOf(session);
+    if (session->steering != keep || index < 0)
+        return; // built again, or the chat moved on
+    if (session->cancelled && session->phase == Phase::failed)
+        session->stoppedLine = keep->stopCost(keep->stopped).sentence("This build");
+    else if (keep->stopNotice.isNotEmpty() && session->notice == keep->stopNotice)
+        session->notice = keep->stopNotice = keep->stoppedChangeNotice();
+    if (number == keep->droppedBuild && keep->offer == Offer::refused && keep->serial == keep->droppedSerial) {
+        refuse(session, failedChangeText(*keep, number, false), true);
+        keep->droppedSerial = keep->serial;
+    }
+    chat.refreshSongBubble((size_t)index);
 }
 
 void AIChatComponent::Steer::stop(const Session& session) {
     const auto keep = session->steering; // a card shown for a test has none
     const bool songIsIn = keep != nullptr && !keep->songs.empty();
-    int lost = session->reply.units;
     if (keep != nullptr) {
-        lost = keep->usesSpent();
-        for (const auto& song : keep->songs)
-            lost -= keep->builds[(size_t)song.build].reply.units;
         keep->over = true;
         if (const auto asking = std::exchange(keep->asking, {}); asking.value != 0)
             chat.aiService.cancelRequest(asking);
-        cancelStreams(*keep);
+        keep->stopped.clear();
+        // A first build that dropped earlier is named here: nothing has told its cost yet.
+        if (!songIsIn && keep->builds.front().charge != SongSteering::Build::Charge::notAsked)
+            keep->stopped.push_back(0);
+        for (int n = 0; n < (int)keep->builds.size(); ++n)
+            if (keep->builds[(size_t)n].request.value != 0)
+                keep->stopped.push_back(n);
+        if (keep->held) // here but never put in: it cost its price
+            keep->stopped.push_back(keep->held->build);
         setOffer(session, Offer::none);
     }
     session->buildEndMs = juce::Time::getMillisecondCounter();
     const int index = indexOf(session);
     if (songIsIn && index >= 0) {
         showBuilt((size_t)index, session);
-        session->notice = "The change was stopped.";
-        if (lost > 0)
-            session->notice << " Its " << lost << (lost == 1 ? " use is not returned." : " uses are not returned.");
+        giveUp(*keep, session);
+        session->notice = keep->stopNotice = keep->stoppedChangeNotice();
         return;
     }
     session->phase = Phase::failed;
     session->cancelled = true;
-    session->usesToSay = lost;
-    if (keep != nullptr)
+    if (keep != nullptr) {
         session->reply = keep->builds.front().reply; // the plan the token builds
+        giveUp(*keep, session);
+        session->stoppedLine = keep->stopCost(keep->stopped).sentence("This build");
+    } else {
+        session->stoppedLine = SongStopCost{false, true, session->reply.units}.sentence("This build");
+    }
     session->model.markFailed("Cancelled", false);
 }
 
@@ -119,18 +171,22 @@ void AIChatComponent::Steer::leave() {
         steering.held.reset();
         if (const auto asking = std::exchange(steering.asking, {}); asking.value != 0)
             chat.aiService.cancelRequest(asking);
-        cancelStreams(steering);
+        giveUp(steering, message.song);
         if (steering.offer != Offer::none)
             setOffer(message.song, Offer::none);
     }
 }
 
+// The chat is half destroyed, so the replies are not listened to.
 void AIChatComponent::Steer::quit() {
     for (const auto& message : chat.messages)
         if (message.song != nullptr && message.song->steering != nullptr) {
-            message.song->steering->over = true; // first: a cancelled request may answer at once
-            cancelStreams(*message.song->steering);
-            if (const auto asking = message.song->steering->asking; asking.value != 0)
+            auto& steering = *message.song->steering;
+            steering.over = true; // first: a cancelled request may answer at once
+            for (int n = (int)steering.builds.size(); --n >= 0;)
+                if (const auto id = std::exchange(steering.builds[(size_t)n].request, {}); id.value != 0)
+                    chat.aiService.cancelSongBuild(id, {});
+            if (const auto asking = steering.asking; asking.value != 0)
                 chat.aiService.cancelRequest(asking);
         }
 }
@@ -152,6 +208,7 @@ AIIntegrationService::SongBuildCallbacks AIChatComponent::Steer::callbacksFor(co
         return self != nullptr && session->steering == keep ? self->steer_->onArrival(session, number)
                                                             : AIIntegrationService::SongArrival::discard;
     };
+    callbacks.onDroppedCharge = chargeFor(session, number);
     callbacks.onFinished = [safeThis, session, keep, number](const Outcome& outcome) {
         if (auto* self = safeThis.getComponent(); self != nullptr && session->steering == keep)
             self->steer_->onFinished(session, number, outcome);
@@ -209,6 +266,8 @@ void AIChatComponent::Steer::onFinished(const Session& session, int number, cons
     case Kind::cancelled:
     case Kind::expired:
     case Kind::quotaExceeded:
+        if (outcome.dropped)
+            build.charge = SongSteering::Build::Charge::waiting; // the server is being told: onCharged() says
         build.refunded = outcome.refunded;
         build.paid = !outcome.refunded && (outcome.httpStatus < 400 || steering.chain.build(number).stepsKnown);
         steering.chain.failed(number, outcome.message, outcome.refunded);
@@ -302,12 +361,27 @@ void AIChatComponent::Steer::changeEnded(const Session& session, int number, con
     }
     if (chat.accountServicePtr != nullptr)
         chat.accountServicePtr->refreshEntitlement(); // the uses may be back
-    const int units = steering.builds[(size_t)number].reply.units;
+    const auto text = failedChangeText(steering, number, outcome.refunded);
+    refuse(session, text, true);
+    if (outcome.dropped) {
+        steering.droppedBuild = number;
+        steering.droppedSerial = steering.serial;
+    }
+}
+
+juce::String AIChatComponent::Steer::failedChangeText(const SongSteering& steering, int number, bool refunded) const {
+    using Charge = SongSteering::Build::Charge;
+    const auto& build = steering.builds[(size_t)number];
+    const int price = build.reply.units;
+    const bool started = steering.chain.build(number).stepsKnown;
     juce::String uses;
-    if (units > 0 && (started || outcome.refunded)) // before its first line nobody here knows what was taken
-        uses = outcome.refunded ? (units == 1 ? "Its use was returned. " : "Its uses were returned. ")
-                                : (units == 1 ? "Its use is not returned. " : "Its uses are not returned. ");
-    refuse(session, "The change could not be made. " + uses + "The song goes on as planned.", true);
+    if (price > 0 && refunded)
+        uses = price == 1 ? "Its use was returned. " : "Its uses were returned. ";
+    else if (build.charge != Charge::notAsked && price > 0)
+        uses = steering.stopCost({number}).sentence("It") + " ";
+    else if (price > 0 && started) // the server said it kept them
+        uses = "It used " + juce::String(price) + (price == 1 ? " use. " : " uses. ");
+    return "The change could not be made. " + uses + "The song goes on as planned.";
 }
 
 // -- where the build stands

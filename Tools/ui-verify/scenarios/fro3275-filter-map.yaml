@@ -1,0 +1,32 @@
+# The Custom filter's own map shows its notes too: By pitch in the shape window, two held notes, a dot for each on the
+# window's map and on the card's.
+motion: true
+record: true
+save_project: FRO3275 filter map
+pop_check: {off: "notes sound and the note dots move throughout"}
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/filter-custom-held-notes.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Filter > Edit shapes"}
+  - expect: {id: Notes move the cursor, exists: true, within_ms: 5000}
+  - wait: {settleMs: 600}
+  - click: {id: By pitch}
+  - wait: {settleMs: 500}
+  - key: {keys: space}
+  - expect: {id: statusBar, above: {voices: 0}, within_ms: 3000}
+  - wait: {ms: 1200}
+  - screenshot: {id: screen, scale: 2, name: window-map}
+  - mark: {check: 4, name: filter-window-map, before_s: 3}
+  - key: {keys: cmd+w}
+  - wait: {settleMs: 600}
+  - glide: {name: filter-card-map, frames: 16, do: {getState: {id: "card:Filter > morphMap"}}}
+  - screenshot: {id: "card:Filter", scale: 2, name: filter-card}
+  - mark: {check: 4, name: filter-card-map, before_s: 3}
+  - key: {keys: space}
+  - expect: {id: statusBar, voices: 0, within_ms: 3000}
+  - glide: {name: notes-leave-the-card, frames: 30, do: {getState: {id: "card:Filter > morphMap"}}}
+  - wait: {ms: 1000}
+  - screenshot: {id: screen, scale: 2, name: stopped-no-notes}

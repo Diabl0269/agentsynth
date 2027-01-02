@@ -49,6 +49,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/ShapeEditor/Formula/ShapeFormulaRow.cpp
     Source/UI/ModuleViews/ShapeEditor/Formula/ShapeFormulaRow.h
     Source/UI/ModuleViews/ShapeEditor/ShapeListEditorFormula.cpp
+    Source/UI/ModuleViews/ShapeEditor/ShapeListAdapter.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeSaveFlow.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeSaveFlow.h
     Source/UI/ModuleViews/ShapeEditor/ShapeSavePrompts.cpp
@@ -71,6 +72,7 @@ include(cmake/GrainPictureSources.cmake)
 include(cmake/ButtonTooltipSources.cmake) # appends the shared button words and the tooltip rule helper
 # The modulation curve views keep their own list for the same reason.
 include(cmake/ModCurveUISources.cmake)
+include(cmake/ModReadoutUISources.cmake)
 # The Mod Matrix source picker's create rows.
 include(cmake/ModMatrixPickerCreateSources.cmake)
 include(cmake/ModMatrixRowMotionSources.cmake)

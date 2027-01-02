@@ -1,0 +1,49 @@
+# A macro's snapshots in the four themes: the panel open on a blend, then the lit button.
+motion: true
+record: true
+save_project: Macro snapshots themes
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/macro-snapshots.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "macroCard:Growl > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "macroCard:Growl > Cutoff", to: "macroCard:Growl > Cutoff", toY: 110}
+  - wait: {settleMs: 300}
+  - drag: {from: "macroCard:Growl > Mix", to: "macroCard:Growl > Mix", toY: 150}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > morphStripX"}
+  - wait: {settleMs: 500}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: open-daylight}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 600}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "macroCard:Growl", scale: 3, name: button-lit-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "macroCard:Growl", scale: 3, name: button-lit-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "macroCard:Growl", scale: 3, name: button-lit-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "macroCard:Growl", scale: 3, name: button-lit-daylight}

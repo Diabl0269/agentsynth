@@ -24,6 +24,7 @@
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRegionOutlineFade.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/TextFit.h"
 #include "UI/Layout/TextLinkButton.h"
@@ -232,7 +233,7 @@ void AIChatComponent::openUpgradePage() {
 }
 
 AIChatComponent::~AIChatComponent() {
-    knowledge_->slot.close();
+    knowledge_->closeCard();
     knowledge_->store.removeChangeListener(knowledge_->listener.get());
     aiService.setKnowledgeSource({}); // the source reads this component's store
     inputField.removeKeyListener(&inputKeys_);
@@ -605,9 +606,10 @@ juce::Rectangle<int> AIChatComponent::titleLineBounds() const {
 // Focus-region outline (Source/UI/Layout/FocusRegion.h) -- see the paintOverChildren declaration's
 // comment in the header for why this can't just be tacked onto the end of paint() above.
 void AIChatComponent::paintOverChildren(juce::Graphics& g) {
-    // The edge shared with the canvas and the bottom panel, over the children so no row covers it.
+    // The edges shared with the toolbar, the canvas and the bottom panel, over the children so no row covers them.
     g.setColour(synth::theme::panelEdgeColour(synth::theme::themeOf(*this).colors));
     g.fillRect(0, 0, 1, getHeight());
+    g.fillRect(0, 0, getWidth(), 1);
     outline_->paint(g);
 }
 

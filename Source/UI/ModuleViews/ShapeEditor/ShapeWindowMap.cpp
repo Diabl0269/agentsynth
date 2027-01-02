@@ -44,12 +44,13 @@ void ShapeWindowMap::shapeDragOver(bool over, const juce::String& name) {
     repaint();
 }
 
-void ShapeWindowMap::shapeDropped(const synth::shapes::LibraryShape& shape) {
+bool ShapeWindowMap::shapeDropped(const synth::shapes::LibraryShape& shape) {
     if (!dropHooks.dropped)
-        return;
+        return false;
     const int dot = dotAt(dropPoint_.toFloat());
     const auto at = toMap(dropPoint_.toFloat());
     dropHooks.dropped(shape, dot, {juce::jlimit(0.0f, 1.0f, at.x), juce::jlimit(0.0f, 1.0f, at.y)});
+    return true;
 }
 
 juce::String ShapeWindowMap::getDropHint() const {

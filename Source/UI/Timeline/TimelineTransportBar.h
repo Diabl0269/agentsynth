@@ -42,7 +42,7 @@ class TapTempo;  // Transport/TapTempo.h
 // outcome — see docs/architecture/app-wiring.md#app-wiring--who-owns-the-timeline-and-every-hook-that-keeps-it-in-step
 // (MidiRecorder wiring entry).
 //
-// No SVG assets: the transport glyphs (return to start, play/stop, record, loop, metronome) are drawn as plain
+// No SVG assets: the transport glyphs (return to start, play/stop, record, loop, punch, metronome) are drawn as plain
 // juce::Path/juce::Rectangle shapes in GlyphButton::paintButton, each inside a centred square with
 // generous inset (see GlyphButton). Record engaged is the one theme-independent colour on the bar —
 // see kRecordRedArgb.
@@ -100,6 +100,10 @@ public:
     // calls setToggleState on it. Idempotent: juce::Button's own setToggleState is already a no-op
     // (repaint-wise) when the state isn't actually changing.
     void setRecordingState(bool recording) noexcept;
+    /** Record is engaged but nothing is recorded yet (a take that waits for Play or for the punch-in): the button stays
+     *  toggled on, so a press cancels, and shows an outline instead of the solid red. setRecordingState() ends it. */
+    void setRecordingWaiting();
+    bool isRecordingWaiting() const noexcept { return recordButton_.isWaiting(); }
     bool isRecordingForTest() const noexcept { return recordButton_.getToggleState(); }
 
     // Record red, and DELIBERATELY theme-independent — a hardware record LED is red on every desk,
@@ -186,8 +190,12 @@ public:
 
     // Return to Start: a click asks the owner to run the app's own `transportReturnToStart` command, so the
     // button and the command (shortcut, MIDI) can never drift apart. Unset (tests, headless), it just locates
-    // the transport to beat 0. Not a MIDI Learn target: the four glyph buttons above are the only ones.
+    // the transport to beat 0. Not a MIDI Learn target: the other glyph buttons are.
     std::function<void()> onReturnToStart;
+
+    /** A click on the Punch button: the owner runs the app's `transportTogglePunch` command, which also picks a range
+     *  when there is none. Unset, a click does nothing. */
+    std::function<void()> onPunchToggled;
 
     // Fired after the Play / Stop button (or Space, which clicks it) starts the transport; not on stop.
     std::function<void()> onPlayStarted;
@@ -227,6 +235,7 @@ public:
     juce::Button& getPlayStopButton() noexcept { return playStopButton_; }
     juce::Button& getRecordButton() noexcept { return recordButton_; }
     juce::Button& getLoopButton() noexcept { return loopButton_; }
+    juce::Button& getPunchButton() noexcept { return punchButton_; }
     juce::Label& getBpmLabel() noexcept { return bpmLabel_; }
     juce::Label& getTimeSigLabel() noexcept { return timeSigLabel_; }
     SongKeyField& getSongKeyField() noexcept { return songKeyField_; }
@@ -242,9 +251,9 @@ public:
 
     /** "MIDI Learn 'Play/Stop'..." etc — fires with the doc's action id
      *  ("transportTogglePlayStop" / "transportRecord" / "transportToggleLoop" /
-     *  "transportToggleMetronome", docs/control/midi-remote.md#action-targets). A null callback is
-     *  the "headless build / host never wired" no-op every other MIDI Learn menu already has.
-     *  Wired to MidiLearnController::armAction(actionId). */
+     *  "transportTogglePunch" / "transportToggleMetronome", docs/control/midi-remote.md#action-targets). A null
+     * callback is the "headless build / host never wired" no-op every other MIDI Learn menu already has. Wired to
+     * MidiLearnController::armAction(actionId). */
     std::function<void(const juce::String& actionId)> onMidiLearnRequested;
     /** "Forget MIDI". Wired to MidiLearnController::forgetAction(actionId). */
     std::function<void(const juce::String& actionId)> onMidiForgetRequested;
@@ -265,7 +274,7 @@ public:
     /** Test/inspection: the action id a right-click on `component` would open MIDI Learn for, or
      *  empty — mirrors ModuleComponent::findMidiLearnableParamForTest. */
     juce::String findMidiLearnableActionForTest(const juce::Component* component) const;
-    /** The four glyph buttons, each with its action id, for the pick-target overlay. */
+    /** The learnable glyph buttons, each with its action id, for the pick-target overlay. */
     void collectPickCandidates(std::vector<PickCandidate>& out) const;
     /** Sets a glyph button's own tooltip text. A MIDI-mapped button keeps its "MIDI: <label>" line under it, so the
      *  owner that rewrites these (a shortcut change) never drops the line. */
@@ -301,14 +310,12 @@ public:
     void refreshMidiLearnBadges();
 
 private:
-    // One of the five transport buttons: a neutral ToolbarButton that draws its own Path glyph, picked by the action it
+    // One of the transport buttons: a neutral ToolbarButton that draws its own Path glyph, picked by the action it
     // triggers and by getToggleState() (play or stop, an outlined or a filled record dot). Lit it is the accent, the
     // record button always kRecordRedArgb.
-    // Right-click-safe (synth::ui::midilearn::RightClickSafeButton, Source/UI/MidiRemote/MidiLearnMenu.h)
-    // so a MIDI Learn menu can open on any of them without also toggling playback/record/loop/metronome.
-    class GlyphButton : public synth::ui::midilearn::RightClickSafeButton<SpaceClaimingButton<ToolbarButton>> {
+    class GlyphButton : public SpaceClaimingButton<ToolbarButton> {
     public:
-        enum class Glyph { PlayStop, Record, Loop, Metronome, ReturnToStart, Tap };
+        enum class Glyph { PlayStop, Record, Loop, Punch, Metronome, ReturnToStart, Tap };
         GlyphButton(const juce::String& name, Glyph glyph);
         Glyph getGlyph() const noexcept { return glyph_; }
         bool paintsOwnGlyph() const override { return true; }
@@ -345,10 +352,10 @@ private:
      *  updateFromTransport()'s existing 10 Hz poll so the breathing outline actually animates. */
     void repaintArmedMidiLearnOutline();
     void paintMidiLearnOverlays(juce::Graphics& g);
-    /** The four glyph buttons' fixed action ids — a plain switch rather than a per-button stored
+    /** The glyph buttons' fixed action ids — a plain switch rather than a per-button stored
      *  field, since the mapping never changes after construction. */
     static juce::String actionIdForGlyph(GlyphButton::Glyph glyph);
-    /** "Play/Stop" / "Record" / "Loop" / "Metronome" — the menu's "MIDI Learn '<name>'..." text. */
+    /** "Play/Stop" / "Record" / "Loop" / "Punch" / "Metronome" — the menu's "MIDI Learn '<name>'..." text. */
     static juce::String displayNameForGlyph(GlyphButton::Glyph glyph);
     /** The glyph button for `actionId`, or null — the inverse of actionIdForGlyph(). */
     GlyphButton* glyphButtonForAction(const juce::String& actionId);
@@ -408,6 +415,7 @@ private:
     GlyphButton playStopButton_{"timelineTransportPlayStop", GlyphButton::Glyph::PlayStop};
     GlyphButton recordButton_{"timelineTransportRecord", GlyphButton::Glyph::Record};
     GlyphButton loopButton_{"timelineTransportLoop", GlyphButton::Glyph::Loop};
+    GlyphButton punchButton_{"timelineTransportPunch", GlyphButton::Glyph::Punch};
     MetronomeButton metronomeButton_;
     juce::Component::SafePointer<juce::Component> followButton_; // see setFollowButton
     BpmDragLabel bpmLabel_{*this};
@@ -416,6 +424,7 @@ private:
     SongKeyField songKeyField_;
 
     std::unique_ptr<TransportReadout> readout_;
+    std::unique_ptr<juce::Component> stateProbe_; // what the record and punch buttons show, for test mode
     int readoutRepaintCount_ = 0;
     TimeDisplayMode timeDisplayMode_{}; // Bars
     juce::String readoutKey_;

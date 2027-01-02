@@ -319,3 +319,35 @@ TEST(PunchMidiTest, PunchOffRecordsAsBefore) {
     ASSERT_TRUE(rig.recorder.stopAndCommit(rig.doc, rig.undo));
     EXPECT_EQ(rig.pitchesIn(2.0, 3.0), (std::vector<int>{60}));
 }
+
+// ---- A take made in one loop pass, as a punch recorded by playing is -------------------------------------------
+
+TEST(PunchMidiTest, ATakeOfOnePassDropsWhatALaterPassPlays) {
+    Rig rig;
+    rig.transport.setLoop(0.0, 4.0, true);
+    ASSERT_TRUE(rig.transport.play());
+    auto punch = window(1.0, 2.0);
+    punch.onlyPass = 0;
+    rig.start(punch);
+    rig.renderTo(3.0, {{1.25, true, 60}, {1.5, false, 60}});
+    while (rig.transport.getPositionSnapshot().ppq > 1.0) // round the loop, back to its start
+        rig.recorder.captureBlock({}, rig.transport.tick(kBlock));
+    rig.renderTo(3.0, {{1.25, true, 72}, {1.5, false, 72}});
+    ASSERT_TRUE(rig.recorder.stopAndCommit(rig.doc, rig.undo));
+    EXPECT_EQ(rig.pitchesIn(1.0, 2.0), (std::vector<int>{60}));
+}
+
+TEST(PunchMidiTest, ATakeOfOnePassEndsWhereThePlayheadIsMoved) {
+    Rig rig;
+    ASSERT_TRUE(rig.transport.play());
+    auto punch = window(1.0, 4.0);
+    punch.onlyPass = 0;
+    rig.start(punch);
+    rig.renderTo(2.0, {{1.25, true, 60}, {1.5, false, 60}});
+    rig.transport.locateBeat(3.0);
+    rig.recorder.captureBlock({}, rig.transport.tick(kBlock));
+    rig.renderTo(3.9, {{3.25, true, 72}, {3.5, false, 72}});
+    ASSERT_TRUE(rig.recorder.stopAndCommit(rig.doc, rig.undo));
+    EXPECT_EQ(rig.pitchesIn(1.0, 2.0), (std::vector<int>{60}));
+    EXPECT_EQ(rig.pitchesIn(2.0, 8.0), (std::vector<int>{52, 54})) << "past the jump nothing is recorded or replaced";
+}

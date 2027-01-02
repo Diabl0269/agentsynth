@@ -56,6 +56,10 @@ Enum readWord(const juce::var& from, const juce::Identifier& key, const juce::St
 
 } // namespace
 
+const juce::StringArray& MacroFaceHeader::iconWords() { return kIconWords; }
+const juce::StringArray& MacroFaceHeader::titleWords() { return kTitleWords; }
+const juce::StringArray& MacroFaceHeader::betweenWords() { return kBetweenWords; }
+
 juce::var MacroFaceHeader::toVar() const {
     const MacroFaceHeader plain;
     auto* obj = new juce::DynamicObject();
@@ -224,6 +228,7 @@ MacroFaceParamLookup macroFaceParamsInGraph(juce::AudioProcessorGraph& graph) {
             case ModuleType::MacroOutlet:
             case ModuleType::MacroMidiInlet:
             case ModuleType::MacroMidiOutlet:
+            case ModuleType::MacroSnapshots:
                 return std::nullopt;
             default:
                 break;

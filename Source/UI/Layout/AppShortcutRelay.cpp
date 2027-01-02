@@ -122,7 +122,8 @@ std::optional<HistoryKey> historyKeyFor(const ShortcutManager* shortcuts, const 
 
 /** The same resolution MainComponent::keyPressed uses: the first action bound to the key that has a command, else a
     global surface action (a timeline tool digit, J, P, F ...), which the main window runs on its owner from any focus,
-    a tool window's included (docs/control/shortcuts-key-scope.md). A key the window uses itself (the shape
+    a tool window's included (docs/control/shortcuts-key-scope.md), else a key of the clip editor on screen. With that
+    editor hidden the key is not relayed, so the window does not swallow it. A key the window uses itself (the shape
     window's digits, its Snap key, the sampler map's P) never gets here. */
 bool isWindowForwardableShortcut(const ShortcutManager& shortcuts, const juce::KeyPress& key) {
     for (const auto& action : shortcuts.getActionsForKeyPress(key)) {
@@ -131,7 +132,9 @@ bool isWindowForwardableShortcut(const ShortcutManager& shortcuts, const juce::K
             continue;
         return !actsOnTheMainWindowOnly(command);
     }
-    return !synth::globalActionsForKey(shortcuts, key).isEmpty();
+    if (!synth::globalActionsForKey(shortcuts, key).isEmpty())
+        return true;
+    return shortcuts.visibleEditorTakesKey && shortcuts.visibleEditorTakesKey(key);
 }
 
 /** The target is the main component, found from the anchor when the key arrives (the card may have moved windows or

@@ -12,6 +12,8 @@ namespace synth::ui {
  * Binds ONE hosted-plugin parameter (a juce::HostedAudioProcessorParameter, never a RangedAudioParameter,
  * so juce::SliderParameterAttachment cannot be used) to one widget, live in both directions.
  * Bound by a Slider (0..1), a ToggleButton (on = value >= 0.5) or a ComboBox (item = value string).
+ * While module snapshots drive the parameter their display writes the widget (SnapshotKnobDisplay), and this shows only
+ * what a hand sets elsewhere, in the plugin's own window.
  * Message thread only, except parameterValueChanged/parameterGestureChanged, which may arrive on any thread.
  * The widget must outlive the attachment; the parameter must outlive it OR be released with detach() first.
  * See docs/control/plugin-card-layout.md#card-rendering-as-built-fro128.
@@ -19,6 +21,7 @@ namespace synth::ui {
 class HostedParameterAttachment final
     : private juce::AudioProcessorParameter::Listener
     , private juce::AsyncUpdater
+    , private juce::Timer
     , private juce::Slider::Listener
     , private juce::ComboBox::Listener
     , private juce::Button::Listener {
@@ -63,6 +66,7 @@ private:
     void parameterValueChanged(int, float newValue) override;
     void parameterGestureChanged(int, bool starting) override;
     void handleAsyncUpdate() override;
+    void timerCallback() override;
 
     void sliderValueChanged(juce::Slider*) override;
     void sliderDragStarted(juce::Slider*) override;
@@ -72,6 +76,7 @@ private:
 
     void bind();
     bool isBeingEdited() const;
+    float valueToShow() const;
     void showValue(float normalized);
     void writeComplete(float normalized);
     void openGesture();
@@ -83,6 +88,7 @@ private:
     juce::ToggleButton* toggle_ = nullptr;
     juce::ComboBox* combo_ = nullptr;
     int comboCount_ = 0;
+    int textLooksLeft_ = 0;
 
     std::atomic<float> pendingValue_{0.0f};
     bool ignoreCallbacks_ = false;

@@ -13,6 +13,8 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineOps.cpp
     Source/Timeline/TimelineOpsClear.cpp
     Source/Timeline/TimelineOpsClear.h
+    Source/Timeline/TimelineOpsEffects.cpp
+    Source/Timeline/TimelineOpsEffects.h
     Source/Timeline/TimelineOps.h
     Source/Timeline/TimelineOpsLaneRepair.cpp
     Source/Timeline/TimelineOpsLaneRepair.h
@@ -25,6 +27,7 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineDoc/SectionPalette.h
     Source/Timeline/TimelineDoc/TimelineDocSections.cpp
     Source/Timeline/TimelineDoc/TimelineDocSectionSync.cpp
+    Source/Timeline/TimelineDoc/TimelineDocSectionSourceOffsets.cpp
     Source/Timeline/TimelineDoc/TimelineDocSectionVariations.cpp
     Source/Timeline/TimelineDoc/TimelineDocSectionSerialization.cpp
     Source/Timeline/TimelineValidatorSections.cpp
@@ -40,6 +43,8 @@ target_sources(Core PRIVATE
     Source/Timeline/PunchReplace.h
     Source/Transport/PunchCommands.cpp
     Source/Transport/PunchCommands.h
+    Source/Transport/PunchRoll.cpp
+    Source/Transport/PunchRoll.h
     Source/Timeline/TimelineDoc/TimelineDocTakes.cpp
     Source/Timeline/TimelineDoc/TimelineDocTakeSerialization.cpp
     Source/Timeline/TimelineDoc/TimelineVarReaders.h

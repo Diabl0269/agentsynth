@@ -640,7 +640,8 @@ private:
         // line for them. planSkippedCount of them dropped something, the rest adjusted a value.
         juce::StringArray planNotes;
         int planSkippedCount = 0;
-        juce::var planPlayed; // ProjectEditResult::playedPlan: the tracks a reply to this card names
+        juce::String planNotDone = {}; // "Not done: ...", empty for none
+        juce::var planPlayed;          // ProjectEditResult::playedPlan: the tracks a reply to this card names
 
         // Elapsed wait ms for bubbles that ended an in-flight request; -1 = no marker
         // (history restore, apply-failure messages).
@@ -649,6 +650,7 @@ private:
         // True once the card's Apply succeeded; saved with the history (kPlanAppliedMarker).
         bool planApplied = false;
         bool planPresetSaved = false; // the card's Save as preset ran; kept for this session only, not in history
+        bool planUndone = false;      // taken back (card Undo or Cmd+Z): a redrawn card reads Undone
         // Session-only: the patch phase as rows (replacing that many leading previewLines), and the card's Undo state.
         std::vector<PlanChangeRow> planRows;
         int planPatchLines = 0;

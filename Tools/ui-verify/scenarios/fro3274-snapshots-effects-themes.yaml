@@ -1,0 +1,50 @@
+# The snapshots panel on a Reverb and the ticked "Keep out of snapshots" item, in all four themes.
+motion: true
+pop_check: {off: "theme changes restyle the whole window in one step; the motion is filmed in fro3274-snapshots-effects"}
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-effects.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Reverb > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Reverb > Room Size", to: "card:Reverb > Room Size", toY: -40}
+  - wait: {settleMs: 300}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Reverb > Room Size", button: right}
+  - wait: {settleMs: 400}
+  - hover: {id: "menu > Keep out of snapshots"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Reverb > Room Size", button: right}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: obsidian}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Reverb > Room Size", button: right}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: neon}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Reverb > Room Size", button: right}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: warm}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Reverb > Room Size", button: right}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: daylight}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}

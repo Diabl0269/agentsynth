@@ -5,6 +5,7 @@
 // lane, and the picture on top (the Filter's response view is card chrome, the dynamics cards' gain-reduction meter is
 // a view). docs/layout/module-card-layout.md#default-layouts.
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 
 namespace synth {
@@ -30,10 +31,12 @@ CardLayout filterLayout() {
              {param("resonance"), param("drive"), showWhen(param("shift"), "filterType", {"Custom"}),
               showWhen(param("depth"), "filterType", {"Custom"}),
               underColumns(showWhen(param("resonanceMode"), "filterType", {"Custom"}))}),
-        smallKnobs(lane("motion", "Motion",
-                        {param("keyTrack"), showWhen(param("morphX"), "filterType", {"Custom"}),
-                         showWhen(param("morphY"), "filterType", {"Custom"}),
-                         showWhen(param("morphZ"), "morph3d", {"true"})})),
+        smallKnobs(
+            lane("motion", "Motion",
+                 {param("keyTrack"), showWhen(param("morphX"), "filterType", {"Custom"}),
+                  showWhen(param("morphY"), "filterType", {"Custom"}), showWhen(param("morphZ"), "morph3d", {"true"}),
+                  showWhen(param("morph4"), "morph4d", {"true"}), showWhen(param("morph5"), "morph5d", {"true"}),
+                  showWhen(param("morph6"), "morph6d", {"true"})})),
         outLane({param("mix"), param("pan"), labelled(param("outputLevel"), "Output")}),
     };
     return layout;
@@ -103,7 +106,7 @@ CardDimRule filterDepthRule() {
                          auto* depth = findParameterByID(&module, "morph3d");
                          auto* type = findParameterByID(&module, "filterType");
                          return depth != nullptr && type != nullptr &&
-                                (depth->getValue() < 0.5f || type->getText(type->getValue(), 64) != "Custom");
+                                (restingValueOf(*depth) < 0.5f || type->getText(restingValueOf(*type), 64) != "Custom");
                      }};
     rule.hides = true;
     rule.collapses = true;
@@ -113,7 +116,9 @@ CardDimRule filterDepthRule() {
 } // namespace
 
 void registerFilterDynamicsCardLayouts(DefaultCardLayouts& defaults) {
-    defaults.add("Filter", filterLayout(), 10, {filterDepthRule()});
+    auto filterRules = morphDirectionRules({"filterType"});
+    filterRules.push_back(filterDepthRule());
+    defaults.add("Filter", filterLayout(), 11, std::move(filterRules));
     defaults.add("Compressor", compressorLayout(), 3);
     defaults.add("Limiter", limiterLayout(), 3);
     defaults.add("Gate", gateLayout(), 3);

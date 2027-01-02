@@ -8,6 +8,7 @@
 #include "UI/MidiRemote/ControllerSurface/ControllerSurfacePageStrip.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/FadeVisibility.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -183,7 +184,7 @@ void ControllerSurfacePageStrip::showDeletePageMenu(int page) {
     if (page <= 1) // page 1 always exists -- nothing to offer
         return;
     auto menu = juce::PopupMenu();
-    menu.addItem("Delete page", [this, page] {
+    synth::ui::addDestructiveItem(menu, "Delete page", [this, page] {
         if (onDeletePageRequested)
             onDeletePageRequested(page);
     });

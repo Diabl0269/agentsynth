@@ -32,8 +32,10 @@ public:
     MixerZonesPane();
     ~MixerZonesPane() override;
 
-    /** The full channel list in the mixer's own order, with each channel's current zone and hidden flag. */
-    void setChannels(std::vector<MixerZoneChannel> channels);
+    /** The full channel list in the mixer's own order; `restored` when an undo or redo caused it (colours ease). */
+    void setChannels(std::vector<MixerZoneChannel> channels, bool restored = false);
+    /** One channel's new colour without rebuilding the list (a colour being picked); an unknown id is ignored. */
+    void setChannelColour(const juce::String& channelId, juce::Colour colour, bool restored);
 
     std::function<void(const juce::String& channelId, synth::MixerZone zone)> onSetZone;
     /** A row dropped into another group: `channelId` joins `zone` just before `beforeId` (the channel the preview
@@ -111,7 +113,7 @@ private:
     // ---- List content -- MixerZonesPane.cpp ----
     bool passesFilter(const MixerZoneChannel& channel) const;
     std::vector<Item> buildItems() const;
-    void rebuildList();
+    void rebuildList(bool restored = false);
     void layoutList();
     void refreshSummary();
     void setChip(Chip chip);

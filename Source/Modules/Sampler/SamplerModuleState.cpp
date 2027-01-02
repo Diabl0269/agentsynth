@@ -3,6 +3,7 @@
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/Sampler/SamplerGrainFeed.h"
+#include "Modules/Sampler/SamplerUnison.h"
 #include "Modules/SamplerModule.h"
 
 // Instrument-mode parameters sit after every older one (saved projects keep their order); time knobs are skewed.
@@ -47,20 +48,35 @@ void SamplerModule::addGranularMotionParameters() {
 }
 
 void SamplerModule::applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) {
+    restorePitchKey([&](const char* key) { return storedParams.contains(key); });
     if (trusted && !storedParams.contains("chords"))
         *chordsParam = false;
+    // A state without them predates them: one copy and no slide, whatever this module holds now.
+    if (trusted && !storedParams.contains("unison"))
+        *unisonParam = 1;
+    if (trusted && !storedParams.contains("sampleGlide"))
+        *noteGlideParam = 0.0f;
 }
 
 void SamplerModule::setStateInformation(const void* data, int sizeInBytes) {
     ModuleBase::setStateInformation(data, sizeInBytes);
-    if (auto xml = getXmlFromBinary(data, sizeInBytes);
-        xml != nullptr && xml->hasTagName("ModuleState") && !xml->hasAttribute("chords"))
+    const auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (xml == nullptr || !xml->hasTagName("ModuleState"))
+        return;
+    restorePitchKey([&](const char* key) { return xml->hasAttribute(key); });
+    if (!xml->hasAttribute("chords"))
         *chordsParam = false;
+    if (!xml->hasAttribute("unison"))
+        *unisonParam = 1;
+    if (!xml->hasAttribute("sampleGlide"))
+        *noteGlideParam = 0.0f;
 }
 
 // Fine's CV adds semitones (kFineCVCh in both render paths) to a knob held in cents.
 float SamplerModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
     if (&param == fineParam)
+        return synth::modlaw::offsetCv(base, value, synth::modlaw::kCentsPerCv);
+    if (&param == detuneParam)
         return synth::modlaw::offsetCv(base, value, synth::modlaw::kCentsPerCv);
     return ModuleBase::cvForModulatedValue(param, base, value);
 }
@@ -68,33 +84,43 @@ float SamplerModule::cvForModulatedValue(const juce::RangedAudioParameter& param
 std::vector<ModulationTarget> SamplerModule::getModulationTargets() const {
     // Trigger (ch 0) is deliberately absent: a gate must arrive un-attenuated, so it must not be auto-wrapped in an
     // attenuverter.
-    return {{"Pitch", kPitchCVCh},
-            {"Start", kPositionCVCh},
-            {"Grain Size", kGrainSizeCVCh},
-            {"Density", kDensityCVCh},
-            {"Spray", kSprayCVCh},
-            {"Level", kLevelCVCh},
-            {"Root Note", kRootNoteCVCh, "rootNote"},
-            {"End", kEndCVCh, "end"},
-            {"Fine", kFineCVCh, "fine"},
-            // Reached through their knobs only: the knobs show in Instrument mode, so no gutter jacks.
-            {"Attack", kAttackCVCh, "attack", true},
-            {"Release", kReleaseCVCh, "release", true},
-            {"Tone", kToneCVCh, "tone", true},
-            {"Feel", kFeelCVCh, "feel", true},
-            {"Voices", kVoicesCVCh, "voices", true},
-            {"Glide", kGlideCVCh, "glide", true},
-            // The Granular motion knobs are on the card in every mode (dimmed outside Granular): reached through them.
-            {"Pitch Spread", kPitchSpreadCVCh, "pitchSpread", true},
-            {"Stereo Spread", kStereoSpreadCVCh, "stereoSpread", true},
-            {"Scan", kScanCVCh, "scan", true}};
+    return withSnapTargets(
+        {{"Pitch", kPitchCVCh},
+         {"Start", kPositionCVCh},
+         {"Grain Size", kGrainSizeCVCh},
+         {"Density", kDensityCVCh},
+         {"Spray", kSprayCVCh},
+         {"Level", kLevelCVCh},
+         {"Root Note", kRootNoteCVCh, "rootNote"},
+         {"End", kEndCVCh, "end"},
+         {"Fine", kFineCVCh, "fine"},
+         // Reached through their knobs only: the knobs show in Instrument mode, so no gutter jacks.
+         {"Attack", kAttackCVCh, "attack", true},
+         {"Release", kReleaseCVCh, "release", true},
+         {"Tone", kToneCVCh, "tone", true},
+         {"Feel", kFeelCVCh, "feel", true},
+         {"Voices", kVoicesCVCh, "voices", true},
+         {"Glide", kGlideCVCh, "glide", true},
+         // The Granular motion knobs are on the card in every mode (dimmed outside Granular): reached through them.
+         {"Pitch Spread", kPitchSpreadCVCh, "pitchSpread", true},
+         {"Stereo Spread", kStereoSpreadCVCh, "stereoSpread", true},
+         {"Scan", kScanCVCh, "scan", true},
+         // Unison and Note Glide live in the More row: reached through their knobs only.
+         {"Unison", kUnisonCVCh, "unison", true},
+         {"Detune", kDetuneCVCh, "detune", true},
+         {"Blend", kBlendCVCh, "blend", true},
+         {"Width", kWidthCVCh, "width", true},
+         {"Note Glide", kNoteGlideCVCh, "sampleGlide", true}});
 }
 
 juce::String SamplerModule::getInputPortLabel(int i) const {
-    static const char* const labels[] = {
-        "Trig",   "Pitch",   "Start", "Grain Size", "Density", "Spray", "Level",        "Root Note",     "End", "Fine",
-        "Attack", "Release", "Tone",  "Feel",       "Voices",  "Glide", "Pitch Spread", "Stereo Spread", "Scan"};
+    static const char* const labels[] = {"Trig",  "Pitch",     "Start",  "Grain Size", "Density",      "Spray",
+                                         "Level", "Root Note", "End",    "Fine",       "Attack",       "Release",
+                                         "Tone",  "Feel",      "Voices", "Glide",      "Pitch Spread", "Stereo Spread",
+                                         "Scan",  "Unison",    "Detune", "Blend",      "Width",        "Note Glide"};
     static_assert(std::size(labels) == kNumChannels, "one label per input channel");
+    if (const auto snap = snapInputLabel(i, kNumChannels))
+        return *snap;
     return (i >= 0 && i < kNumChannels) ? juce::String(labels[i]) : ModuleBase::getInputPortLabel(i);
 }
 
@@ -107,7 +133,7 @@ LogicalPort SamplerModule::mapInputChannel(int raw) const {
         p.polyVoiceSpan = 1;
         return p;
     }
-    return ModuleBase::mapInputChannel(raw);
+    return snapInputPort(raw, kNumChannels).value_or(ModuleBase::mapInputChannel(raw));
 }
 
 // A file still decoding (a project opening) is what the module holds: a save or undo snapshot taken before it lands
@@ -209,6 +235,10 @@ void SamplerModule::resetPlayback() {
     triggerEverConnected = false;
     grainCloud->reset();
     scanOffset = 0.0;
+    unison->stack.reset();
+    unison->heads = {};
+    unison->glide.reset();
+    unison->glideTarget = 1.0f;
     chordVoices->reset();
     chordActive = false;
     chordTail = false;

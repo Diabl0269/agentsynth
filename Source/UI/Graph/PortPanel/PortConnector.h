@@ -19,6 +19,11 @@
 
 class ModuleBase;
 
+namespace synth {
+class ConnectionIndex;
+struct PitchSource;
+} // namespace synth
+
 namespace synth::ui {
 
 class PortConnector {
@@ -30,9 +35,9 @@ public:
 
     /** Wires `srcId`'s output `srcJack` to `dstId`'s input `dstJack` (VISIBLE jack indices; a MIDI jack passes the
      *  MIDI channel index) with the rules of a completed cable drag. `recordUndo` false leaves the undo step to the
-     *  caller. With `slideFrom` (a canvas point) the cables a macro-boundary drop makes slide in from there. A Custom
-     *  Filter in By hand or By pitch that this cable gives a Pitch source for the first time gets its Pitch cable in
-     * the same undo step; no other cable ever does. */
+     *  caller. With `slideFrom` (a canvas point) the cables a macro-boundary drop makes slide in from there. A module
+     *  whose per-note mode needs pitch and that this cable gives a Pitch source for the first time gets its Pitch
+     *  cable in the same undo step; no other cable ever does. */
     static Result connectJacks(GraphEditor& editor, juce::AudioProcessorGraph::NodeID srcId, int srcJack,
                                juce::AudioProcessorGraph::NodeID dstId, int dstJack, bool isMidi, bool recordUndo,
                                std::optional<juce::Point<float>> slideFrom = std::nullopt);
@@ -54,10 +59,12 @@ public:
 
     /** A new module of factory type `typeName`, cabled to `jack`, as ONE undo step: beside `jack`'s card on its first
      *  jack that can take the cable, or with `drop` at that point on that named jack. A `drop` inside an expanded
-     *  macro's border joins that macro. The new node, or an invalid id when it could not be made. */
+     *  macro's border joins that macro. With `growFrom` (canvas coordinates) the card grows out of that rect. The new
+     *  node, or an invalid id when it could not be made. */
     static juce::AudioProcessorGraph::NodeID addModuleAndConnect(GraphEditor& editor, const PortRef& jack,
                                                                  const juce::String& typeName,
-                                                                 std::optional<DropTarget> drop = std::nullopt);
+                                                                 std::optional<DropTarget> drop = std::nullopt,
+                                                                 juce::Rectangle<int> growFrom = {});
 
     /** The visible jack of `module` named `port` on its `wantInput` side: a jack label, a modulation target's name (a
      *  knob) or "Audio" for its first audio jack. MIDI answers the MIDI channel index; -1 when it has none. */
@@ -70,19 +77,21 @@ public:
     /** The raw output channel a routing reads for visible output `jack` of `node`; -1 when the node is gone. */
     static int rawSourceChannel(GraphEditor& editor, juce::AudioProcessorGraph::NodeID node, int jack);
 
-    /** Cables the Pitch source of the voice chain feeding `filter` into the filter's Pitch input, by the path of a
-     *  hand-drawn cable and with no undo record of its own. False when no module upstream has a Pitch source or the
-     *  filter's Pitch input is already cabled. */
-    static bool connectFilterPitch(GraphEditor& editor, juce::AudioProcessorGraph::NodeID filter);
+    /** The Pitch source of the voices `module` plays, for its per-note modes: over the audio into a Custom Filter, and
+     *  over the whole voice chain for a module whose notes go to its snapshots. */
+    static std::optional<synth::PitchSource> notePitchSource(GraphEditor& editor, const synth::ConnectionIndex& cables,
+                                                             juce::AudioProcessorGraph::NodeID module);
+    /** Cables that source into the module's Pitch input, by the path of a hand-drawn cable and with no undo record of
+     *  its own. False when there is no source, no Pitch input or already a cable in it. */
+    static bool connectNotePitch(GraphEditor& editor, juce::AudioProcessorGraph::NodeID module);
 
 private:
-    /** Custom Filters set to By hand or By pitch that have no Pitch cable and no Pitch source upstream yet. */
-    static std::vector<juce::AudioProcessorGraph::NodeID> filtersWaitingForPitch(GraphEditor& editor);
-    /** Gives each of `waiting` its Pitch cable when a Pitch source has appeared upstream since; true when any was made.
-     */
-    static bool cableFiltersNowFed(GraphEditor& editor, const std::vector<juce::AudioProcessorGraph::NodeID>& waiting,
+    /** Modules whose per-note mode needs a Pitch cable and that have neither the cable nor a source for it yet. */
+    static std::vector<juce::AudioProcessorGraph::NodeID> modulesWaitingForPitch(GraphEditor& editor);
+    /** Gives each of `waiting` its Pitch cable when a Pitch source has appeared since; true when any was made. */
+    static bool cableModulesNowFed(GraphEditor& editor, const std::vector<juce::AudioProcessorGraph::NodeID>& waiting,
                                    bool recordUndo);
-    /** connectJacks' rules for the two jacks, before the Pitch cables of the filters the new cable feeds. */
+    /** connectJacks' rules for the two jacks, before the Pitch cables the new one makes available. */
     static Result connectJacksByRules(GraphEditor& editor, juce::AudioProcessorGraph::NodeID srcId, int srcJack,
                                       juce::AudioProcessorGraph::NodeID dstId, int dstJack, bool isMidi,
                                       bool recordUndo, std::optional<juce::Point<float>> slideFrom);

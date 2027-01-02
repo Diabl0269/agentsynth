@@ -1,0 +1,27 @@
+# The clip name stays at the clip's top left whatever the fades and the selection; the fade handles sit below it.
+record: true
+save_project: clip-name-stays-put
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - mark: {check: 1, name: not-selected}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40}
+  - wait: {}
+  - expect: {id: clipHandleFadeIn, visible: true, within_ms: 2000}
+  - mark: {check: 2, name: selected-no-fade}
+  - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 56, toY: 40}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: mid-fade}
+  - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 150, toY: 20}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=4.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: full-fade}

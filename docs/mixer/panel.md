@@ -620,11 +620,11 @@ bus.
   with the toggle state; the tooltip says "Hide Sends" / "Show Sends" plus the current binding. With the
   mixer focused, **Ctrl+I / Ctrl+S / Ctrl+E** (Ctrl+Alt+letter on Windows/Linux) do the same, rebindable
   in the Mixer shortcut category ([shortcuts](../control/shortcuts.md#mixer)).
-- **Right: Reset Meters and Add Bus.** Inline `ToolbarButton`s too, all [neutral chips](../layout/chrome.md#neutral-chips); every icon in this bar sits centred in its chip, lit or unlit, ring or none ([centred glyph](../layout/chrome.md#toolbar-buttons)). "Reset Meters" calls
+- **Right: All EQs, Reset Meters and Add Bus.** "All EQs" opens [the All EQs window](../layout/visualizers.md#opening-the-window) on the selected channel. Inline `ToolbarButton`s too, all [neutral chips](../layout/chrome.md#neutral-chips); every icon in this bar sits centred in its chip, lit or unlit, ring or none ([centred glyph](../layout/chrome.md#toolbar-buttons)). "Reset Meters" calls
   `resetAllMeterReadouts()`; "Add Bus" calls `createBus()` then `rebuild()`, so the new bus's column is there at once.
 - **Labels.** "Show button labels" applies here: off, each chip slides to its icon alone (name in the tooltip, bar
   still 32 px, accessible names unchanged), live in a detached window too (`setToolbarLabelsShown`).
-- **Tab stops.** The three toggles, Reset Meters and Add Bus are each their own Tab stop, with a name and a tooltip;
+- **Tab stops.** The three toggles, All EQs, Reset Meters and Add Bus are each their own Tab stop, with a name and a tooltip;
   see [Header controls and names](#header-controls-and-names). Tab on the mixer enters them as one group and the arrows move inside it ([top bar keys](top-bar-keys.md#tab-the-top-bar-is-one-stop)).
 
 While a section divider is dragged, the panel paints a mono "5 rows" bubble beside the dragged
@@ -659,6 +659,9 @@ inside the scrolling group only (tracks among tracks, buses among buses); a pinn
 hooks. A new project starts with Master
 pinned right.
 
+**Colour.** A row's swatch follows its channel's colour live, like the strip's dot: it eases on a picked colour, an
+undo and a redo, and follows a colour dragged in the picker ([colours glide](../layout/undo-glide.md)).
+
 **Show/hide.** Every row has an eye toggle. A hidden channel gets no column at all
 (`MixerPanelComponent::rebuild()` skips it) and disappears from the mixer entirely; its Timeline track is
 untouched. The pane shows "N hidden · Show all". **Alt-click** an eye shows only that channel (Master
@@ -685,7 +688,7 @@ rows (clamped, an accent outline, and the screen reader's cursor moves with it),
 the cursor's channel (not Master), **Alt+Up / Alt+Down** move it to the previous or next group (the
 keyboard twin of dragging it across one heading), and **Esc** or **Right** hands focus back to the mixer (to the strip it came from). Tab stays the region cycle: the pane is not a region of its own. Keys the list
 does not use (M/S/R, the section toggles) fall through to the mixer panel, so they still act on the
-focused column. Closing the pane with Cmd+Shift+B while it has focus returns focus to the mixer.
+focused column. Closing the pane with Cmd+Shift+B while it has focus returns focus to the mixer, on the strip it came from. The key works the same in every placement ([which pane it acts on](../layout/side-pane.md#the-shortcut)).
 
 ## Shared sections
 
@@ -806,7 +809,7 @@ bypass button and delete cross on every insert and send row, hidden at rest ([ic
 - **Cmd+Up** (`mixerFocusTopBar`, rebindable) puts a key ring on the top bar: [top bar keys](top-bar-keys.md).
 - **E** (`mixerOpenEq`, rebindable) opens the focused strip's EQ window while the EQ section is shown. It
   is E rather than Return because Return already selects the focused column on the canvas. The window is the
-  card's own pop-out editor (`ModuleComponent::openEqWindow()`), reached through
+  [All EQs window](../layout/visualizers.md#the-all-eqs-window) the card opens too, reached through
   `MixerPanelComponent::onOpenEqWindow`, which tests replace.
 
 ### Keyboard walk through the send and insert rows
@@ -866,7 +869,7 @@ labelled by the Cmd-hold [shortcut hints](../control/shortcuts.md#shortcut-hints
 
 ### Header controls and names
 
-The toolbar's Inserts, Sends and EQ toggles, Reset Meters and Add Bus, the side pane's Filter channels field and
+The toolbar's Inserts, Sends and EQ toggles, All EQs, Reset Meters and Add Bus, the side pane's Filter channels field and
 its All / Tracks / Buses chips are each their own Tab stop, with a `setTitle` name and a tooltip. A key that
 one of them does not use bubbles to the panel, so the column keys still work after a click on one. Return
 triggers a button (`juce::Button::keyPressed`); Space presses it and is consumed (`SpaceClaimingButton`, see

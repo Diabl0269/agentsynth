@@ -1,0 +1,49 @@
+# Feature: a dense automation lane keeps every dot; they shrink as they crowd and grow as the timeline zooms in.
+#
+# What a user does: opens a Cutoff lane, draws a sine of many cycles with the Draw tool (Snap off), picks the Select tool,
+# zooms the timeline out with Cmd+wheel (the dots ease smaller, none vanishes), then zooms in on the shape (they grow back
+# to full size).
+# Proof marks: 1 dense-lane-dots-small, 2 zoomed-out-reads-as-a-line, 3 zoomed-in-dots-full-size.
+record: true
+motion: true
+save_project: lane-dots-shrink
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {}
+  - click: {id: timelineToolSelect}
+  - click: {id: timelineToolDraw, button: right}
+  - wait: {settleMs: 400}
+  - click: {id: timelineShapeRowSine}
+  - wait: {settleMs: 400}
+  - click: {id: timelineToolDraw}
+  - wait: {settleMs: 400}
+  - click: {id: timelineSnapToggle, instant: "Snap is a switch: the button and the grid change at once"}
+  - expect: {id: timelineSnapToggle, toggleState: false, within_ms: 1000}
+  - mouseDown: {id: automationLaneEditor, x: 20, y: 30}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 400, y: 20}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: 10}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: 9, mods: alt}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: -5, mods: alt}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 800, y: -15, mods: alt}
+  - wait: {settleMs: 300}
+  - mouseUp: {id: automationLaneEditor, x: 800, y: -15}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolSelect}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: dense-lane-dots-small}
+  - glide: {name: zoom-out, frames: 30, instant: "the wheel: the timeline follows the fingers", do: {wheel: {id: automationLaneEditor, x: 100, y: 30, dy: -0.05, mods: cmd, count: 6, everyMs: 16}}}
+  - wait: {settleMs: 600}
+  - hover: {id: automationLaneEditor, x: 1100, y: 30}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: zoomed-out-reads-as-a-line}
+  - glide: {name: zoom-in, frames: 40, instant: "the wheel: the timeline follows the fingers", do: {wheel: {id: automationLaneEditor, x: 100, y: 30, dy: 0.1, mods: cmd, count: 20, everyMs: 16}}}
+  - wait: {settleMs: 600}
+  - hover: {id: automationLaneEditor, x: 1100, y: 30}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: zoomed-in-dots-full-size}

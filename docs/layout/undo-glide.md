@@ -60,7 +60,39 @@ module's card, a mixer column or a mod matrix row.
 
 An undo or redo moves every changed visual property (position, size, colour, count) with the shared glide; colours ease through `KeyedColourTween`.
 
-`KeyedColourTween` (`Layout/KeyGlide/KeyedColourTween.h`) is `KeyedTween` over `TweenColour` (linear 0..1 channels), so it has the same 160 ms `easeOutCubic`, the same Animations Off, hidden-owner and Reduce Motion rules (a colour lands at once under Reduce Motion: `fadeWhenReduced` is false) and the default whole-owner repaint. The morph map keys each dot's RESOLVED colour (the picked one, else its palette slot) in `colourTween_` and starts a glide only on a restore with the same dot count; the live colour picker preview stays instant. The shape window's chips glide the same way (each chip owns a tween), triggered by the same `RestoreWatch`. A track's colour glides on every surface that shows it, each on its own `RestoredColourGlide` (`Layout/KeyGlide/RestoredColourGlide.h`: a `KeyedColourTween` plus the app's `RestoreWatch`), so the header stripe and swatch, the clips, the mixer strip's dot and stripe, the automation lane stripe and curve, and the modulator row's tag move in step without shared state; a section's colour (its strip blocks and the lane edge lines), a marker's (its flag and stem), the By hand key strip's shape dots and the routing pane's track stripe glide the same way; a macro's colour (its open border and name chip, its collapsed card, and the card of a macro its track's colour picker recolours with the track) and each port's jack (card and docked widget) glide on one `MacroColourGlide` (`Graph/MacroGroupController/MacroColourGlide.h`, owned by `MacroGroupController`, synced from `syncMacroCards`); every fill derives from the drawn colour, the model keeps the resting one. Guards: the `Morph map dot colour`, `Shape window chip colour` and `Track colour (...)`, `Automation lane colour (header)` and `Modulator row colour`, `Section colour (strip)`, `Ruler marker colour`, `Per-note key strip colour` and `Track colour (routing pane)`, `Module card colour`, `Macro card colour`, `Macro port colour` and `Linked macro colour` entries in `UndoGlideSurfaces`; the shrink-only `colourSurfacesNotYetCovered()` is empty, and a new colour surface needs an entry, not a line there.
+`KeyedColourTween` (`Layout/KeyGlide/KeyedColourTween.h`) is `KeyedTween` over `TweenColour` (linear 0..1 channels), so it has the same 160 ms `easeOutCubic`, the same Animations Off, hidden-owner and Reduce Motion rules (a colour lands at once under Reduce Motion: `fadeWhenReduced` is false) and the default whole-owner repaint. The morph map keys each dot's RESOLVED colour (the picked one, else its palette slot) in `colourTween_` and starts a glide only on a restore with the same dot count, or on a colour picked in one step (next section). The shape window's chips glide the same way (each chip owns a tween), triggered by the same `RestoreWatch`. A track's colour glides on every surface that shows it, each on its own `RestoredColourGlide` (`Layout/KeyGlide/RestoredColourGlide.h`: a `KeyedColourTween` plus the app's `RestoreWatch`), so the header stripe and swatch, the clips, the mixer strip's dot and stripe, the automation lane stripe and curve, and the modulator row's tag move in step without shared state; a section's colour (its strip blocks and the lane edge lines), a marker's (its flag and stem), the By hand key strip's shape dots and the routing pane's track stripe glide the same way; a macro's colour (its open border and name chip, its collapsed card, and the card of a macro its track's colour picker recolours with the track) and each port's jack (card and docked widget) glide on one `MacroColourGlide` (`Graph/MacroGroupController/MacroColourGlide.h`, owned by `MacroGroupController`, synced from `syncMacroCards`); every fill derives from the drawn colour, the model keeps the resting one. Guards: the `Morph map dot colour`, `Shape window chip colour` and `Track colour (...)`, `Automation lane colour (header)` and `Modulator row colour`, `Section colour (strip)`, `Ruler marker colour`, `Per-note key strip colour` and `Track colour (routing pane)`, `Module card colour`, `Macro card colour`, `Macro port colour` and `Linked macro colour` entries in `UndoGlideSurfaces`; the shrink-only `colourSurfacesNotYetCovered()` is empty, and a new colour surface needs an entry, not a line there.
+
+## A picked colour glides, a dragged one does not
+
+A colour picked in `ColourPickerPopup` in one step fades on every surface that shows it, over the same 160 ms: a
+favourite, a typed value, an arrow key, a press in the square, the hue bar or on a slider, and Escape (or an undo) putting
+the old colour back. A drag in the square, the hue bar or a slider, and the scroll wheel on a slider, land at once: the
+colour stays under the pointer. A press eases because it can jump far; the first drag movement after it ends that ease and
+follows directly, so the drag never trails. Reduce Motion and Animations Off land everything at once.
+
+The colour itself is never tweened in the popup. Several tracks or pads picked together each ease from their own drawn
+colour, and closing the popup does not cut the ease short. The popup only says which kind of change it is writing:
+`previewNow(colour, dragged)` holds a `ColourPick` (`Layout/KeyGlide/ColourPick.h`) while the owner writes the model.
+
+- The curve beside a morph map eases every other colour change (a switch of the shown shape), so it asks
+  `ColourPick::draggedSince` and jumps on a drag instead; the card's name line dot eases picks, undo and redo on its
+  own `RestoredColourGlide`.
+- A surface that syncs in the same call reads `ColourPick::isPicking()`. `RestoredColourGlide::note()` does this for its
+  owners: it eases inside a pick and drops a running ease on any other new colour.
+- A surface that syncs later (the morph map's poll, the shape window, the mixer's rebuild) keeps an `int` and asks
+  `ColourPick::takeSince()` beside its `RestoreWatch`. A drag after the pick makes the answer no.
+- The close puts the old colour back and then records the new one as the undo step. Both writes sit inside one pick, so
+  each surface goes on from the colour it is drawn in and neither write shows.
+- A port's previewed colour is not in the model, so `MacroColourGlide::previewPort()` hands it to the glide. The note
+  colours of Settings and the piano roll ease through `NoteOverrideGlide`.
+
+Not covered: the meter colour stops and the cable colours in Settings, whose surfaces draw stored colours with no tween
+(cable colours also use a plain `juce::ColourSelector`, not this popup).
+
+Guards: `PickerColourSurfaces` (`Tests/UI/Layout/PickerColourSurfaces*`) walks every picker user and every place each one
+shows in: between the two colours on a pick, final at once on a drag, no flash at the close, back on Escape, instant under
+Reduce Motion. Its source scan fails when a new `ColourPickerPopup` is built and not registered. `ColourPickGestures` holds
+which gesture is which.
 
 ## Cables after their card
 
@@ -145,6 +177,9 @@ stops when settled. A surface that refreshes from its model asks a `RestoreWatch
 whether the refresh belongs to a restore (inside one, or the first after one finished) and, if so, retargets each moved key
 from its old drawn place to the new one. An ordinary edit keeps landing at once.
 
+- **A clip a card's button made.** Put in the song grows the clip out of the button; an undo shrinks it back into the button
+  and a redo grows it out again (`ClipLaneEnterExit::setGrowOrigin`, `scaledTowardRect` in `Layout/MotionOrigin.h`). With the
+  button off screen the clip comes and goes like any other.
 - **Morph map.** `ShapeMapController::refresh()` and `syncCursor()` hand the restore flag to `MorphMap::setDots`/`setCursor`;
   a dot (keyed by index, same count) and the cursor glide in map units.
 - **Curve editor.** `CurveEditorComponent::setModel(model, glideMoved)`: the same node count and mode glides each node dot;
@@ -156,7 +191,7 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   selected curve after a restore. A segment's bend glides too: `glideBendsFrom` keys each changed bend in `bendTween_` (a
   `KeyedPointTween`, the bend in x) and the line, fill and rings are drawn from `drawnModel()`, the model with the drawn
   bends. Guards: the `Curve editor drawn stretch` entry in `UndoGlideSurfaces` and `EveryUndoableCurvePropertyGlidesOnUndoAndRedo`.
-- **Add and delete in the curve editor.** A dot added (double-click on empty space) or deleted (Delete key, double-click on
+- **Add and delete in the curve editor.** A dot added (the second press of a double-click on empty space) or deleted (Delete key, double-click on
   the dot, the right-click menu's Delete Point, a multi-select delete) eases the line into its new shape the way undo does,
   through one helper: `CurveEditorComponent::lineBeforeEdit()` captures the line as drawn before the edit and
   `glideLineFrom()` hands it to the morph (`morphFrom`, so Reduce Motion and Animations Off are the shared ones, and a
@@ -203,7 +238,7 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   line, a later one between, it settles on the new line, and Reduce Motion lands it at once.
   A finished section edit and a repeat stamp glide clips too (a stamp only those in the placements it rewrote), and a
   clip that arrives on a known track or leaves grows from and shrinks toward its section block's origin (a clip with
-  no arriving or leaving block: its own left edge in, its centre out;
+  no arriving or leaving block: its own centre both ways, so a redo is the undo played backwards;
   [sections](../timeline/sections.md#motion)): `ClipLaneEnterExit` keeps a copy of every clip at each sync and draws the leaving ones with the real `paintClip`
   under a scale (180 ms; Reduce Motion an 80 ms fade; Off nothing), repainting through `repaintMotionArea` so the
   frame guard below sees those repaints too. Mechanism: [sections](../timeline/sections.md#motion).
@@ -351,3 +386,14 @@ drop from the Add panel) holds `GlideHold` so the glide is not started twice. Un
 canvas that is not on screen the write lands at once. `OnCardWriteGlide` (`OnCardControlMotionTests.cpp`) pins one
 write kind per case, with motion (first frame is where it was, a glide is in flight, the end is where it landed) and
 under Reduce Motion (landed at once). A width change (the card's edge stepped between its width steps by key, or fitted to a control added or removed) is one more write of this kind; a drag of the edge has already shown its width by the release, which moves nothing: the card's right edge and every control glide on the same 160 ms frames ([card-width-steps.md](card-width-steps.md#motion), `OnCardWidth.TheWidthChangeGlidesOnTheCardsEdgeAndLandsOnTheStep`).
+
+## Clips that are removed
+
+A clip that is removed, by Delete or Backspace, the clip menu, the Erase tool, Cut, a range delete, the audio editor or
+the assistant, shrinks toward its own middle where it rested (180 ms; a fade under Reduce Motion, nothing with
+Animations Off), and Cmd+Z grows it back (`ClipLaneEnterExit`, `TimelineClipLaneArea::exitRemovedClips`). The lane
+decides this in its one refresh from the document, not per delete path, so a new path gets the motion without doing
+anything. A clip that a range delete's close-gap slides into the hole glides over the same time. Removals that arrive
+one notification at a time leave together, and a second delete lets the first carry on from where it is drawn. Nothing
+is pictured where nothing was left empty (a glue, a recording or a rewrite lies over the old clip), for clips that go
+with a removed track or take lane, for clips on a shut lane or folder, or on a load. A split or a trim removes no clip.

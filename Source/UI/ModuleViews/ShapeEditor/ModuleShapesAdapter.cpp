@@ -2,12 +2,22 @@
 #include "ModuleShapesAdapter.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 namespace synth::ui {
 
 namespace {
 constexpr const char* kCursorIds[] = {"morphX", "morphY"};
-constexpr const char* kDepthIds[] = {"morphZ"};
+constexpr const char* kHiddenIds[] = {"morphZ", synth::morph::kExtraValueIds[0], synth::morph::kExtraValueIds[1],
+                                      synth::morph::kExtraValueIds[2]};
+
+synth::morph::ExtraCursor extraOf(const ModuleBase& module) {
+    if (const auto* filter = dynamic_cast<const FilterModule*>(&module))
+        return filter->getModulatedExtra();
+    if (const auto* lfo = dynamic_cast<const LFOModule*>(&module))
+        return lfo->getModulatedExtra();
+    return {};
+}
 
 float readParameter(juce::AudioProcessor& module, const char* id) {
     if (auto* p = dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&module, id)))
@@ -34,7 +44,7 @@ ModuleShapesAdapter::~ModuleShapesAdapter() {
     if (cursorGestureOpen_)
         endParameterGestures(kCursorIds);
     if (depthGestureOpen_)
-        endParameterGestures(kDepthIds);
+        endParameterGestures({&kHiddenIds[depthAxis_], 1});
 }
 
 void ModuleShapesAdapter::endParameterGestures(std::span<const char* const> ids) {
@@ -117,7 +127,9 @@ bool ModuleShapesAdapter::is3D() const {
     return false;
 }
 
-float ModuleShapesAdapter::getCursorDepth() const {
+float ModuleShapesAdapter::getCursorDepth(int axis) const {
+    if (axis > 0)
+        return extraOf(module_).value[(size_t)(axis - 1)];
     if (const auto* filter = dynamic_cast<const FilterModule*>(&module_))
         return filter->getModulatedMorphZ();
     if (const auto* lfo = dynamic_cast<const LFOModule*>(&module_))
@@ -125,13 +137,13 @@ float ModuleShapesAdapter::getCursorDepth() const {
     return 0.5f;
 }
 
-void ModuleShapesAdapter::setCursorDepth(float depth) {
-    auto* z = findParameterByID(&module_, "morphZ");
+void ModuleShapesAdapter::setCursorDepth(float depth, int axis) {
+    auto* z = findParameterByID(&module_, kHiddenIds[axis]);
     if (z == nullptr)
         return;
     const bool oneShot = !depthGestureOpen_ && !cursorGestureOpen_;
     if (oneShot)
-        beginDepthGesture();
+        beginDepthGesture(axis);
     if (cursorGestureOpen_)
         z->beginChangeGesture();
     z->setValueNotifyingHost(z->convertTo0to1(depth));
@@ -141,14 +153,15 @@ void ModuleShapesAdapter::setCursorDepth(float depth) {
         endDepthGesture();
 }
 
-void ModuleShapesAdapter::beginDepthGesture() {
+void ModuleShapesAdapter::beginDepthGesture(int axis) {
     if (depthGestureOpen_)
         return;
     depthGestureOpen_ = true;
+    depthAxis_ = axis;
     gestureNode_ = graph_.getNodeForId(nodeId_);
     if (undo_ != nullptr)
         depthUndo_ = undo_->beginGesture(graph_);
-    if (auto* z = findParameterByID(&module_, "morphZ"))
+    if (auto* z = findParameterByID(&module_, kHiddenIds[axis]))
         z->beginChangeGesture();
 }
 
@@ -156,11 +169,27 @@ void ModuleShapesAdapter::endDepthGesture() {
     if (!depthGestureOpen_)
         return;
     depthGestureOpen_ = false;
-    endParameterGestures(kDepthIds);
+    endParameterGestures({&kHiddenIds[depthAxis_], 1});
     if (!cursorGestureOpen_)
         gestureNode_ = nullptr;
     if (undo_ != nullptr)
         undo_->endGesture(graph_, depthUndo_);
+}
+
+unsigned ModuleShapesAdapter::directionsOn() const { return extraOf(module_).mask; }
+
+void ModuleShapesAdapter::setDirectionOn(int direction, bool on) {
+    auto* param = findParameterByID(&module_, synth::morph::kExtraSwitchIds[direction]);
+    if (param == nullptr || (synth::restingValueOf(*param) > 0.5f) == on)
+        return;
+    std::shared_ptr<void> step;
+    if (undo_ != nullptr)
+        step = undo_->beginGesture(graph_);
+    param->beginChangeGesture();
+    param->setValueNotifyingHost(on ? 1.0f : 0.0f);
+    param->endChangeGesture();
+    if (undo_ != nullptr)
+        undo_->endGesture(graph_, step);
 }
 
 } // namespace synth::ui

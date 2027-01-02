@@ -9,7 +9,7 @@ FIR kernel designed from user-drawn magnitude shapes. The rest of the Filter is 
 Code: `Source/Modules/Filter/` — `CustomFilterShapes` (data model), `CustomFilterKernelDesigner`
 (minimum-phase design), `PartitionedConvolver` (convolution), `CustomFilterEngine` (handoff, blend,
 redesign policy; its per-voice path in `CustomFilterEngineVoices.cpp`), `CustomFilterBlend` (the blend as
-numbers), `CustomFilterCutoff` (what Cutoff and Resonance mean, as pure functions), `CustomFilterPerNote` (per-note settings) and `CustomFilterVoiceCursors` (per-voice note spotting and
+numbers), `CustomFilterCutoff` (what Cutoff and Resonance mean, as pure functions), `MorphPerNote` (per-note settings) and `MorphVoiceCursors` (per-voice note spotting and
 glide). `FilterModule::processCustomMode` wires it in. Shapes
 reach the module through its extra state (`setCustomShapes` / `setExtraState`) and are edited in the
 [shape editor window](#shape-editor-window).
@@ -47,7 +47,7 @@ curve means live in `Source/Modules/Shapes/` and both modules use them:
 - `morph::Shape` (name, `LfoCustomWave` curve, map position) is `CustomFilterShape`; `morph::blendWeights` is the
   inverse-distance blend below (`CustomFilterEngine::blendWeights` calls it); `morph::shapeToVar`,
   `shapesFromVar` (trusted and untrusted caps) and `sanitiseShapes` are the JSON and sanitising rules of both lists.
-  The caps (`kMaxShapes` 64, 16 untrusted, 24-character names, 3 map values) are `CustomFilterShapes::k...` aliases.
+  The caps (`kMaxShapes` 64, 16 untrusted, 24-character names, 6 map values) are `CustomFilterShapes::k...` aliases.
 - `LockFreeHandoff<T>` is the pending slot and retire FIFO that `CustomFilterEngine` uses to give the audio thread a
   new table without allocating or freeing there; `LfoShapeBlender` uses the same one.
 - The shape list editor window and morph map take any `ShapeListAdapter`: `FilterShapesAdapter` and `LfoShapesAdapter`.
@@ -62,6 +62,8 @@ What stays per module: the Filter's dB/Hz curve meaning, presets, defaults and f
 | `morphX`, `morphY` | 0–1 | 0.5 | The morph cursor on the shape map |
 | `morphZ` | 0–1 | 0.5 | The cursor's depth, the map's third direction; counts only while `morph3d` is on. CV jack ch35 |
 | `morph3d` | on/off | off | The map's **3D** pill: see [3D](#3d) |
+| `morph4`, `morph5`, `morph6` | 0–1 | 0.5 | The cursor's place on three more directions; each counts only as in [Morph 4, 5 and 6](#morph-4-5-and-6). CV jacks ch36-38 |
+| `morph4d`, `morph5d`, `morph6d` | on/off | off | Which of those directions the map has (the **+** pill) |
 | `shift` | −48..+48 st | 0 | Moves the whole response along frequency: bin f reads the curve at f / 2^(shift/12) |
 | `depth` | 0–2 | 1 | Multiplies every dB value; 0 is flat (0 dB), 2 doubles every boost and cut |
 | `cutoff` | 20–20000 Hz | 440 | Moves the whole drawn response along frequency, on top of Shift: a further `12 × log2(cutoff / 440)` semitones, so 440 Hz (the default) moves nothing and 1760 Hz moves it up two octaves |
@@ -258,7 +260,7 @@ or freed on the audio thread (`CustomFilterEngine.ShapeEditsReachTheAudioThreadW
 Each note can sit at its own place on the morph map instead of sharing the Morph X/Y cursor, in mono and in poly
 alike.
 The setting is **Notes move the cursor** in the [shape editor window](#shape-editor-window)'s bottom bar
-(`CustomFilterPerNote`, saved in the extra state):
+(`MorphPerNote`, saved in the extra state):
 
 - **Off** (default): one shared cursor, exactly the single-kernel path above.
 - **By hand**: a key map gives each MIDI note a shape (or none). A note with no shape follows the shared cursor.
@@ -286,13 +288,15 @@ uncabled, cables that input from the Pitch source of the voice chain feeding the
 Pitch that drives the Oscillator upstream, found on a Poly Oscillator's Pitch input or on whatever input a Pitch
 output feeds, which is how a mono Oscillator's pitch CV is found; `upstreamPitchSource`, `Source/Mixer/ChannelFlows/UpstreamPitchSource.cpp`),
 by the same path as a hand-drawn cable (mono reads only voice 0's ch19), in the same undo step as the mode change, so one undo takes
-both back. The same cable is also made when a new connection gives a Filter already in **By hand** or **By pitch** (type Custom) its first Pitch source: dropping the cable that completes the voice chain (for example Poly MIDI onto the Oscillator's Pitch input, or the Oscillator onto the Filter) cables the Filter's Pitch input in the same undo step as that drop (`PortConnector::connectJacks`, `PortConnectorFilterPitch.cpp`; through `connectPorts`). Only that event does it: loading a project never adds the cable, and a Pitch cable you deleted stays deleted when you later cable something unrelated. An input that is already cabled
+both back. The same cable is also made when a new connection gives a Filter already in **By hand** or **By pitch** (type Custom) its first Pitch source: dropping the cable that completes the voice chain (for example Poly MIDI onto the Oscillator's Pitch input, or the Oscillator onto the Filter) cables the Filter's Pitch input in the same undo step as that drop (`PortConnector::connectJacks`, `PortConnectorNotePitch.cpp`, [Per-note Pitch cable](../layout/cables.md#per-note-pitch-cable); through `connectPorts`). Only that event does it: loading a project never adds the cable, and a Pitch cable you deleted stays deleted when you later cable something unrelated. An input that is already cabled
 gets no second cable; **Random** needs none. A line under the mode switch says why a mode cannot work yet: "Needs a
 Pitch cable: wire a Pitch source (like Poly MIDI) to the Filter's Pitch input. Audio alone carries none." (By hand or
 By pitch, Pitch uncabled, and no source to take it from, or the cable was removed later). A mono Oscillator with no
 Pitch cable is such a case: its pitch jack is an input, it sends no pitch on, and its audio holds none. The line fades in and out and follows the cabling at 10 Hz.
 
-**How a note is spotted.** The Filter has no gate input and takes no MIDI; it sees each voice's Pitch (ch19-26; ch19 alone in mono)
+**How a note is spotted.** The spotting, the choice of shape and the glide are `MorphVoiceCursors`
+(`Source/Modules/Shapes/`), shared with [module snapshots](snapshots.md), where a module's Gate input can start a
+note too. The Filter has no gate input and takes no MIDI; it sees each voice's Pitch (ch19-26; ch19 alone in mono)
 and audio. A voice starts a new note when its pitch settles (moves less than 0.1 semitone across a block) more
 than half a semitone away from its current note's pitch, or when its audio returns after a silent block (below
 about -80 dBFS on both legs). An audio return with a pitch still moving waits for the pitch to settle, so a
@@ -317,6 +321,9 @@ every 20 blocks, Smoothness 1, the budget used every block) 6.3%. Nothing is all
 
 **Handoff.** Mode and smoothness cross to the audio thread as relaxed atomics; the 128-entry key map crosses the
 way the LFO's custom table does, a pending copy under a `SpinLock` that the audio thread only try-locks.
+
+**Dots for the map.** `FilterModule::getCustomNoteDots()` gives where each voice's note is on the map, read without a
+lock; it is null while the Custom type does not play.
 
 ## Saved state
 
@@ -382,8 +389,8 @@ Named curves outside any one Filter: the user's saved shapes and a factory set, 
 One picker for every place a module holds shapes (`ShapePicker.h`, `makeShapePickerMenu`): a menu whose rows are a
 52 x 20 thumbnail of the curve (`paintShapeThumbnail`, the same drawing as the Sounds view's Shapes rows), the name and
 a Badge, under **Your shapes** then **Factory shapes**. It opens from the **Pick shape** button beside Edit shapes in the
-Custom section of the Filter and LFO cards (`MorphShapesCard`; the selected dot, else the shape nearest the morph cursor, takes the pick as ONE
-undo step and the pick joins Used recently) and from the shape window's **Pick shape** (the same name and tooltip, `synth::ui::actiontext`). Enter or Space on the button
+Custom section of the Filter and LFO cards (`MorphShapesCard`; the shape the curve shows takes the pick as ONE
+undo step; the button is greyed while that is the blend and the pick joins Used recently) and from the shape window's **Pick shape** (the same name and tooltip, `synth::ui::actiontext`). Enter or Space on the button
 opens it, arrows move, Enter picks, Escape closes; each row is named "<name>, <badge>" and the button has a title, a
 tooltip and the shared focus ring.
 
@@ -415,10 +422,10 @@ slider drag is one undo step (the settings are part of the module's extra state)
 
 - **Keys and names.** Tab order after Draw: Notes move the cursor (Left/Right/Home/End pick a mode), Smoothness
   (Left/Right step 5 ms of glide), Octave down, the key strip, Octave up, Done. The key strip is one Tab stop:
-  Left/Right move the focused key (and shift the octave past either end), Space or Return cycles it, Delete or
-  Backspace clears it, Page Up/Down shift the octave; the focused key draws the focus ring. To a screen reader it
-  is a group named "Key map" holding one button per key, titled "C3: ah" or "C3: no shape"; each control has a
-  tooltip naming what it does.
+  Left/Right move the focused key (and shift the octave past either end), Space or Return cycles it (right after a
+  click on a key Space plays the song instead), Delete or Backspace clears it, Page Up/Down shift the octave; the
+  focused key draws the focus ring. To a screen reader it is a group named "Key map" holding one button per key,
+  titled "C3: ah" or "C3: no shape"; each control has a tooltip naming what it does.
 
 - **Curve axes.** Across: 20 Hz to 20 kHz on a log axis, with 100, 1k and 10k labelled. Up: dB, with the 0 dB line
   (curve y = 0.8) drawn bright and +6, -12, -24 and -36 dB marked; the fill runs to the 0 dB line. A curve holds at most
@@ -559,7 +566,7 @@ points placed on its shape: both ends, every prominent peak with its dip and fla
 double-click a dot to delete it, press Return on a dot (or choose Edit in its right-click menu, which also has Duplicate,
 Rename and Delete) to open the editor on it. The menu opens beside the dot; in the shape editor window it has no Edit
 (a press already selected the dot). Right-click a Morph X or Y slider, on the card or in the window, for the usual knob menu of
-that parameter (Automate, MIDI Learn). Delete on a focused dot removes it and focuses the next dot; the last shape
+that parameter (Automate, MIDI Learn). Delete on a focused dot removes it and focuses the morph cursor (the curve shows the blend); the last shape
 never goes, by any of these routes. A dot that is added (or brought back by an undo) grows in with the 8% bounce over
 200 ms and a removed one shrinks out over 180 ms (`MorphMap.cpp`, dots keyed by name, one `AnimationDriver`); Reduce
 Motion makes both an 80 ms fade and Animations: Off lands at once. Cmd+Z and Cmd+Shift+Z of a dot or cursor move glide it back and forth (160 ms `easeOutCubic`, `MorphMap::setDots`/`setCursor` with the restore flag `ShapeMapController` passes; a plain Reduce Motion or Animations: Off lands at once; [undo-glide.md](../layout/undo-glide.md)). Pressing a dot or the cursor off its centre keeps the
@@ -575,6 +582,9 @@ step causes one) keeps the dot stops it has, so the focused dot stays focused. T
 double-click to delete, Return to edit", "Morph cursor - drag to blend shapes". Two sliders hugging the map set Morph X and Y alone. Keys and focus order are in
 [visualizers.md](../layout/visualizers.md#morphmap).
 
+While a [per-note mode](#per-note-cursors) plays, the map (on the card and in the window) also shows each sounding note as
+a small named dot at its voice's place: [Notes on the map](../layout/visualizers.md#notes-on-the-map).
+
 ### 3D
 
 The **3D** pill beside Show Morph Map (on the Filter and LFO cards) adds a third direction, **Morph Z**. It is greyed,
@@ -585,9 +595,9 @@ whatever depths are stored; a cable on Morph Z stays routed and works again when
 - **Data.** A shape gets a third `position` value only once its depth is set; a missing one is 0.5. Moving,
   duplicating or inserting a dot keeps depths. The blend weights count the depth distance too
   (`morph::blendWeights3D`); a note that sits on a shape takes that shape's depth, a note with no shape follows the
-  cursor. The blend preview, the response curve, the curve view and "nearest shape" all use the modulated depth.
+  cursor. The blend preview, the response curve and the curve view all use the modulated depth.
 - **Map.** A vertical Morph Z slider, filling from the bottom, grows out of the plot's right edge; the right margin goes
-  from 6 px to the left side's 31 px, so the plot is 25 px narrower. A square map is then 25 px less tall than wide,
+  from 6 px to the left side's 31 px, so the plot is 25 px narrower. A square map is then 11 px less tall than wide (the plot also gives 14 px at the top to the caption naming what the bars set),
   on the card and in the shape window. It sets the cursor's depth, or a selected dot's: then the fill takes the dot's
   colour, the value chip names the shape and the modulation bar fades out. A dot shrinks and dims the further its depth
   is from the cursor's.
@@ -597,11 +607,35 @@ whatever depths are stored; a cable on Morph Z stays routed and works again when
   pans the canvas. Spoken names include the depth.
 - **Card.** A **Morph Z** knob joins Morph X and Y while 3D is on, so the card is one knob column wider.
 - **Motion.** The slider and margin slide in 160 ms (`MorphMap::set3D`; Reduce Motion fades, Animations: Off lands).
-  The card's new width lands at once, as for any control a condition adds.
+  A width the card gains or loses (a knob column, as Morph 6 adds) glides ([Card width](../layout/animation.md#what-moves-and-how)).
+  Turning 3D off eases the card's curve to what the cursor now hears.
+
+### Morph 4, 5 and 6
+
+With 3D on, a **+** pill after it adds one more direction at a time, up to three. They are places a shape can sit that a
+flat picture cannot show: every shape keeps a value on each, and the closer the cursor is on all of them, the more the
+shape is heard. Morph *n* counts only with 3D on, its switch on and at least *n* + 1 shapes (5, 6 and 7); `+` is greyed,
+saying how many shapes it needs, until then. One rule for every value is `morph::effectiveMask`, used by the sound, the
+response curve, the shown blend, the map and the tooltips. A switched-on direction that stops counting (a shape was
+removed) keeps its values and its cable: its bar and knob are greyed with the reason, and the sound is exactly the 3D
+one until the count is back.
+
+- **Setting a place.** Every bar (Morph Z and 4 to 6) sets the same thing: the selected shape's place, or the cursor's
+  place when the cursor is the selection. A caption above the plot says which ("Bars: ah" or "Bars: Position"), the
+  bar's tooltip and spoken name say it too, and the knobs always set the cursor's. The selection halo marks
+  the same thing, on that dot or on the ring, in 2D as well as in 3D. To place a shape: click its dot, drag
+  the bars; to move toward it, click the ring and drag the bars (or cable Morph *n*).
+- **Data.** A shape's `position` grows to six values; missing ones are 0.5 and nothing is truncated. A new shape takes
+  the cursor's place on every switched-on direction, one inserted between two takes the value halfway, and Four corners
+  changes x and y only.
+- **Removing.** Right-click a bar, or Shift+F10 on it, and pick **Remove this direction** (one undo step). The card's curve and response picture ease to their new shape, as on an undo (the picture also on an add; `ResponseCurveEase`). The dots keep
+  their values, so adding it back restores them.
+- **Card.** A knob per direction joins the Morph lane (the filter and LFO revisions of the default layout include them);
+  dot size and brightness follow the distance over depth and every counting direction together.
 
 ## Card
 
-With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`, revision 9; the logic is
+With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`, revision 11; the logic is
 `MorphShapesCard`, `Source/UI/Graph/ModuleComponent/MorphShapesCard/`, which the LFO card reuses for its Custom shape). It is a collaborator, not `ModuleComponent` members: it owns the Edit shapes and Pick shape buttons, the Show Morph Map and Show Curve pills, the morph map and the curve view, gets the card's hooks through its `Host`, and `ModuleComponent` holds one pointer to it (`getMorphCard()`):
 
 - **Lanes.** The lanes are the same in every type: Cutoff, Shape (Resonance, Drive), Motion (Key Track), Out (Mix, Pan,
@@ -614,9 +648,9 @@ With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`
   on a knob lands on its ring. Every other type has exactly the lanes it had, Key Track drawn small.
 - **Response view** ("Show Response", the picture on top of the card, shown by default): draws the blended curve at the cursor with Shift, Cutoff,
   Depth and Resonance applied (`customfilter::responseGridDb`, the numbers the kernel is designed from), follows the
-  cursor, the shapes, the knobs and their modulation (each control's CV as the last audio block applied it), and draws the cutoff marker (a thin vertical line) like the other types. Double-clicking it opens the shape editor on the shape nearest the cursor.
+  cursor, the shapes, the knobs and their modulation (each control's CV as the last audio block applied it), and draws the cutoff marker (a thin vertical line) like the other types. Double-clicking it opens the shape editor on what the curve view shows.
 - **Edit shapes** button (a row under the body, with **Pick shape** beside it) opens the [shape editor window](#shape-editor-window) on the
-  selected dot, else the shape nearest the cursor (`MorphShapesCard::targetShapeIndex`; a drop on the card outside its map and curve view still replaces that same dot).
+  selected dot, or on the blend with the cursor selected (`MorphShapesCard::shownShape`; a drop on the card outside its map replaces that same shape, and is refused on the blend).
 - **Pills.** **Show Morph Map** and **Show Curve** are a row of their own directly under Edit shapes, centred, in the
   footer's pill style, fading with the buttons; the mode row keeps the Type menu, Poly and Show Scope. Show Morph Map
   shows only in Custom; the choice is remembered on the module (`CardViewState::showMorphMap`, saved as
@@ -625,13 +659,14 @@ With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`
 - **Morph map** (the card's whole content width x 176, under the pills; an exact square of at most 400 px when **Square map** is on: right-click a dot or empty space for **Square map (this module)** (saved as `cardView.squareMap`) and **Square map (all Filter and LFO modules)** (the app-wide default `squareMorphMaps`, which also clears the module's own choice; the module's choice beats the default). The height glides through `squareFade_`; the plot's dots stay inside its border at every corner, see [visualizers](../layout/visualizers.md)) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
   hugging it; the right edge is left free. The slider thumbs sit at the cursor; a drag, a click or the arrow keys set
   that one parameter (one host gesture and one undo step).
-- **Curve view** (252 x 110, under the map; `MorphShapesCardCurve.cpp`): the selected dot's shape
-  (a click, Tab or an arrow walk selects it; the AX name says which dot) on log-frequency and dB axes
-  (`FilterShapesAdapter::getAxisGuides`). While the cursor is the selection it follows the cursor as before: with it on a dot (within 0.06
-  map units, or the only shape) it shows and edits that shape in place: a drag goes through the adapter's
-  `beginEdit` / `setShapes` / `endEdit`, so it is one undo step, the sound and the Edit shapes window follow, and
-  double-clicking empty space opens the window. **With the cursor selected and between dots it shows the blend the cursor hears and is read-only**
-  (no pointer or keyboard editing; its screen-reader name says so). The LFO card keeps its own in-card editor (`ModuleComponentLfoCard.cpp`).
+- **Curve view** (252 x 110, under the map; `MorphShapesCardCurve.cpp`), on log-frequency and dB axes
+  (`FilterShapesAdapter::getAxisGuides`): what it shows is the [one rule](#what-the-curve-shows) below. A drag goes through
+  the adapter's `beginEdit` / `setShapes` / `endEdit`, so it is one undo step, and the sound and the Edit shapes window
+  follow; double-clicking empty space opens the window. The LFO card has its own large curve in its place
+  (`MorphShapesCard::Host::bigCurve`).
+- **Show Blend Line** (the dashed-wave button in the map's empty bottom-left corner, off by default,
+  `CardViewState::showBlendLine`, saved as `"cardView"."blendLine"`) draws the blend as a dashed line behind the edited
+  shape. It is greyed, with the reason in its tooltip, under two shapes and while Show Curve is off.
 - **Four corners.** The map's and Edit shapes' menus lay four shapes into the corners in one step
   ([visualizers](../layout/visualizers.md#morphmap)).
 - **Morph X / Y knobs own the cables.** The knobs show in Custom whether or not the map does; the map's sliders move
@@ -649,5 +684,26 @@ With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`
   through the card body's conditional fade. Reduce Motion is the short plain fade and Animations: Off lands at once
   ([animation](../layout/animation.md#fading-things-in-and-out)).
 - **Keys.** Tab walks the Shape lane (Resonance, Drive, Shift, Depth, Resonance Mode), Motion top to bottom, Out, then
-  Edit shapes, Pick shape, the two pills, the map (each dot, the cursor, the X and Y sliders) and the curve view; keys
+  Edit shapes, Pick shape, the two pills, the map (each dot, the cursor, the X and Y sliders), Show Blend Line and the curve view; keys
   are in [visualizers.md](../layout/visualizers.md#morphmap).
+
+### What the curve shows
+
+One rule for the four curves beside a morph map (the Filter's curve view, the LFO card's curve, and the shape window of
+each), answered by `ShapeMapController::shownShape()` and carried out by `ShownShapeCurve`
+(`Source/UI/ModuleViews/ShapeEditor/`):
+
+- **A selected dot shows its own shape**, editable, in the dot's colour, wherever the cursor is. Buttons that act on one
+  shape (Pick shape, and in the window Duplicate, Delete, Rename, Save shape, Ring helpers) act on it.
+- **The cursor selected, or nothing, shows the blend**, read only: no points, a paler fill, drawn from the modulated
+  cursor (`ShapeListAdapter::blendCurve`, every point of the table that plays, so a moving blend never jumps the way a
+  curve thinned to a few points does), also on top of a dot. It stays a Tab stop and says "read
+  only" to a screen reader. A press, a key or a tool on it changes nothing and shows "This is the blend. Click a dot to
+  edit its shape."; the buttons that need a shape are greyed with the reason in the tooltip.
+- **One shape**: that shape, editable.
+
+The selection belongs to the shape, not to its place in the list (`MorphMap::keepSelection`): adding or deleting another
+dot keeps it, a deleted selected shape hands it to the cursor, and the undo that brings the shape back selects it again.
+Every edit reads the list first and is dropped when the shape it was drawn for is no longer there. The curve is not
+recomputed while the cursor, its depth and the list stand still. A new view that owns a morph map joins
+`morphHosts()` in `Tests/UI/ModuleViews/ShapeEditor/MorphHostRigs.h`; the sweep fails until it does.

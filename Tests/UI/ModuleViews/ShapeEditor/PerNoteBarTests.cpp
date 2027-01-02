@@ -9,7 +9,7 @@
 
 using namespace synth::ui;
 using namespace synth::ui::test;
-using Mode = synth::CustomFilterPerNote::Mode;
+using Mode = synth::MorphPerNote::Mode;
 
 namespace {
 
@@ -60,7 +60,7 @@ TEST(PerNoteBar, DraggingSmoothnessIsHeardLiveAndIsOneUndoStep) {
     slider.mouseDown(curveLeftClick(slider, from));
     slider.mouseDrag(curveLeftDrag(slider, {from.x + (to.x - from.x) * 0.5f, y}, from));
     const float halfway = r.rig.filter->getCustomPerNote().smoothness;
-    EXPECT_GT(halfway, synth::CustomFilterPerNote::kDefaultSmoothness) << "heard while dragging";
+    EXPECT_GT(halfway, synth::MorphPerNote::kDefaultSmoothness) << "heard while dragging";
     slider.mouseDrag(curveLeftDrag(slider, to, from));
     slider.mouseUp(curveLeftDrag(slider, to, from));
     EXPECT_GT(r.rig.filter->getCustomPerNote().smoothness, halfway);
@@ -126,6 +126,36 @@ TEST(PerNoteBar, ClickingAKeyCyclesItsShapeAndEachClickIsOneUndoStep) {
     EXPECT_EQ(strip.getShapeFor(c4 + 1), -1) << "undo reaches the strip";
 }
 
+TEST(PerNoteBar, AGreyedKeyStripIsPaintedDimmed) {
+    synth::ui::NoteKeyStrip strip;
+    strip.setSize(204, 62);
+    const auto key = strip.getKeyBounds(strip.getBaseNote());
+    const auto alphaOfAWhiteKey = [&] {
+        juce::Image image(juce::Image::ARGB, 204, 62, true, juce::SoftwareImageType());
+        juce::Graphics g(image);
+        strip.paint(g);
+        return image.getPixelAt(key.getX() + 4, 20).getFloatAlpha();
+    };
+    EXPECT_GT(alphaOfAWhiteKey(), 0.95f);
+    strip.setEnabled(false);
+    EXPECT_LT(alphaOfAWhiteKey(), 0.6f);
+}
+
+// Give a key its shape with the mouse, then Space to hear it: the song plays and the key keeps its shape. Once a key
+// has walked the strip, Space is its press again.
+TEST(PerNoteBar, SpaceAfterAClickOnAKeyIsLeftForTheTransport) {
+    BarRig r;
+    clickSegment(r.bar.getModeSwitch(), (int)Mode::ByHand);
+    auto& strip = r.bar.getKeyStrip();
+    strip.setBaseNote(60);
+    clickKey(strip, 60);
+    EXPECT_FALSE(strip.keyPressed(key(juce::KeyPress::spaceKey)));
+    EXPECT_EQ(r.rig.filter->getCustomPerNote().keys[60], 0);
+    EXPECT_TRUE(strip.keyPressed(key(juce::KeyPress::rightKey)));
+    EXPECT_TRUE(strip.keyPressed(key(juce::KeyPress::spaceKey)));
+    EXPECT_EQ(r.rig.filter->getCustomPerNote().keys[61], 0);
+}
+
 TEST(PerNoteBar, TheKeyStripWorksFromTheKeyboard) {
     BarRig r;
     clickSegment(r.bar.getModeSwitch(), (int)Mode::ByHand);
@@ -184,11 +214,11 @@ TEST(PerNoteBar, AMonoFilterTakesEveryModeWithNoPolyHint) {
     synth::setProcessorPoly(r.rig.filter, false);
     ASSERT_FALSE(synth::isProcessorPoly(r.rig.filter));
     EXPECT_FALSE(r.bar.getModeSwitch().getTooltip().contains("Poly"));
-    for (int m = 1; m < synth::CustomFilterPerNote::kNumModes; ++m) {
+    for (int m = 1; m < synth::MorphPerNote::kNumModes; ++m) {
         clickSegment(r.bar.getModeSwitch(), m);
         EXPECT_EQ(r.rig.filter->getCustomPerNote().mode, (Mode)m);
         EXPECT_NE(r.rig.adapter->pitchInput(), PitchInput::MissingNoSource) << "no hooks: treated as cabled";
-        EXPECT_FALSE(r.bar.isHintShown()) << synth::CustomFilterPerNote::modeLabel((Mode)m);
+        EXPECT_FALSE(r.bar.isHintShown()) << synth::MorphPerNote::modeLabel((Mode)m);
     }
 }
 
@@ -203,6 +233,7 @@ TEST(PerNoteBar, AnAdapterWithoutPerNoteShowsNoBar) {
         int getMaxShapes() const override { return 8; }
         std::optional<curvegrid::AxisGuides> getAxisGuides() const override { return std::nullopt; }
         ShapeItem makeShapeAt(float x, float y) const override { return {"new", {}, {x, y}}; }
+        synth::LfoCustomWave blendCurveAt(const ShapeCursor&) const override { return {}; }
         juce::String getWindowTitle() const override { return "Shapes"; }
     };
     ShapeListEditor editor(std::make_shared<Plain>(), 0);

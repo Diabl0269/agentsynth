@@ -1,0 +1,80 @@
+# FRO3241: the All EQs window in every theme, under Reduce Motion (nothing slides), re-skinned while it is open.
+#
+# What a user does: opens the Guitar's EQ, switches Bass's EQ off and ticks the Drums folder, then looks at the window
+# with its track list and at the name menu with the list hidden, in Obsidian, Neon, Warm and Daylight.
+motion: true
+record: true
+save_project: all-eqs-themes
+pop_check: {undo: false}   # the walk edits one thing, the Bass's power, and nothing here is about undo
+steps:
+  - look: {motion: reduced}
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: true, within_ms: 3000}
+  - click: {id: "allEqsRow:Bass > Switch off Bass EQ for the whole song"}
+  - click: {id: "allEqsRow:Drums > Compare with Drums"}
+  - expect: {id: eqCompareLayer, compared: 3, within_ms: 1500}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: obsidian-list}
+  - click: {id: allEqsListButton}
+  - expect: {id: eqLineName, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - click: {id: eqLineName}
+  - expect: {id: eqEditList, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: obsidian-name-menu}
+  - key: {keys: escape, target: eqEditList}
+  - expect: {id: eqEditList, exists: false, within_ms: 1500}
+  - click: {id: allEqsListButton}
+  - expect: {id: allEqsRows, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - look: {theme: neon}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: neon-list}
+  - click: {id: allEqsListButton}
+  - expect: {id: eqLineName, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - click: {id: eqLineName}
+  - expect: {id: eqEditList, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: neon-name-menu}
+  - key: {keys: escape, target: eqEditList}
+  - expect: {id: eqEditList, exists: false, within_ms: 1500}
+  - click: {id: allEqsListButton}
+  - expect: {id: allEqsRows, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - look: {theme: warm}
+  - wait: {settleMs: 800}
+  - mark: {check: 5, name: warm-list}
+  - click: {id: allEqsListButton}
+  - expect: {id: eqLineName, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - click: {id: eqLineName}
+  - expect: {id: eqEditList, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - mark: {check: 6, name: warm-name-menu}
+  - key: {keys: escape, target: eqEditList}
+  - expect: {id: eqEditList, exists: false, within_ms: 1500}
+  - click: {id: allEqsListButton}
+  - expect: {id: allEqsRows, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - look: {theme: daylight}
+  - wait: {settleMs: 800}
+  - mark: {check: 7, name: daylight-list}
+  - click: {id: allEqsListButton}
+  - expect: {id: eqLineName, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - click: {id: eqLineName}
+  - expect: {id: eqEditList, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - mark: {check: 8, name: daylight-name-menu}
+  - key: {keys: escape, target: eqEditList}
+  - expect: {id: eqEditList, exists: false, within_ms: 1500}
+  - click: {id: allEqsListButton}
+  - expect: {id: allEqsRows, showing: true, within_ms: 1500}
+  - wait: {settleMs: 500}

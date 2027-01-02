@@ -4,6 +4,7 @@
 // the render runs behind its timer exactly as it does in the app, with no progress window.
 #include "../Layout/BottomDockActiveTabResetGuard.h"
 #include "../MidiRemote/MidiRemoteMockProvider.h"
+#include "../SourceScan.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
@@ -18,12 +19,15 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/EditTool.h"
 #include "UI/Timeline/FrozenTrackLook.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackFreezeButton.h"
 #include "UI/Timeline/TrackFreezeUi.h"
+#include <algorithm>
 #include <gtest/gtest.h>
+#include <regex>
 
 using synth::TrackId;
 using synth::ui::TimelineClipLaneArea;
@@ -77,6 +81,11 @@ protected:
     synth::TimelineDoc& doc() { return mc->getTimelineDoc(); }
     const synth::Track* track(TrackId id) { return doc().getTrack(id); }
     juce::String status() { return mc->getStatusBar().getTransientMessageForTest(); }
+    // A refusal is a warning toast over the timeline, never a status-bar line (docs/timeline/freeze.md).
+    juce::String refusal() {
+        EXPECT_EQ(mc->getToastHostForTest().view().getSeverityForTest(), synth::ui::ToastComponent::Severity::warning);
+        return mc->getToastHostForTest().view().getMessageForTest();
+    }
     bool isFrozen(TrackId id) { return track(id)->freeze.active(); }
 
     // An Oscillator instrument track holding one clip over beats 0..8 with two notes, so the render has sound.
@@ -195,13 +204,13 @@ TEST_F(TrackFreezeUiTest, TheChipSaysWhatItDoesAndNamesTheShortcutTheMacWay) {
     EXPECT_EQ(chip.getTitle(), "Unfreeze " + track(lead)->name);
 }
 
-TEST_F(TrackFreezeUiTest, ATrackThatCannotFreezeShowsWhyInTheStatusBarAndStartsNothing) {
+TEST_F(TrackFreezeUiTest, ATrackThatCannotFreezeShowsWhyInAToastAndStartsNothing) {
     const auto lead = addLead();
     const auto name = track(lead)->name;
     ASSERT_TRUE(doc().setTrackMuted(lead, true));
     mc->getUndoManager().clearUndoHistory();
     clickChip(*header(lead));
-    EXPECT_EQ(status(), "Unmute " + name + " to freeze it");
+    EXPECT_EQ(refusal(), "Unmute " + name + " to freeze it");
     EXPECT_TRUE(MainComponentRenderToAudio::isIdleForTest(*mc)) << "no render was started";
     EXPECT_FALSE(isFrozen(lead));
     EXPECT_FALSE(mc->getUndoManager().canUndo());
@@ -287,7 +296,7 @@ TEST_F(TrackFreezeUiTest, AFrozenTracksClipsRefuseADragAResizeAndTheirKeysAndSay
     mc->getStatusBar().showMessage("");
     dragLane(rect.getCentre(), rect.getCentre() + juce::Point<int>(60, 0));
     EXPECT_EQ(docState(), before) << "a drag of a frozen clip moves nothing";
-    EXPECT_EQ(status(), "Unfreeze " + name + " to edit it");
+    EXPECT_EQ(refusal(), "Unfreeze " + name + " to edit it");
 
     panel->freezeUi().forgetRefusalForTest();
     mc->getStatusBar().showMessage("");
@@ -382,7 +391,7 @@ TEST_F(TrackFreezeUiTest, AFrozenClipsHandlesAndRangeEditsAreRefusedToo) {
     mc->getStatusBar().showMessage("");
     lane.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
     EXPECT_EQ(docState(), before) << "deleting a range over a frozen track leaves its clips";
-    EXPECT_EQ(status(), "Unfreeze " + track(lead)->name + " to edit it");
+    EXPECT_EQ(refusal(), "Unfreeze " + track(lead)->name + " to edit it");
     lane.setActiveTool(synth::ui::EditTool::Select);
 }
 
@@ -501,4 +510,169 @@ TEST(FrozenTrackLookTest, TheSharedHelpersMoveFromLiveToFrozenAndBack) {
     EXPECT_EQ(freezeChipTitle("Lead", false), "Freeze Lead");
     EXPECT_EQ(freezeChipTitle("Lead", true), "Unfreeze Lead");
     EXPECT_EQ(frozenEditMessage("Lead"), "Unfreeze Lead to edit it");
+}
+
+// Regression test for FRO2875: the freeze and render refusals said why in the status bar's corner, where nobody looks.
+// A refusal goes through MainComponentRenderToAudio::refuse (a warning toast over the timeline); the status bar keeps
+// only the success and cancel lines, so a new refusal cannot land there by a direct call.
+TEST(RefusalToastGuard, OnlySuccessAndCancelLinesGoToTheStatusBarInTheRenderAndFreezeFiles) {
+    const std::regex call(R"(statusBar\.showMessage\(\s*([^\n]{0,40}))");
+    const std::vector<std::string> allowed{"\"Froze \"",           "\"Unfroze \"",
+                                           "\"Rendered",           "target != nullptr ? \"Rendered",
+                                           "\"Render cancelled\"", "message)"};
+    int seen = 0;
+    for (const auto& [path, text] : synth::test::source_scan::sourceTexts()) {
+        if (path.find("MainComponentRenderToAudio") == std::string::npos)
+            continue;
+        for (std::sregex_iterator it(text.begin(), text.end(), call), end; it != end; ++it) {
+            const std::string rest = (*it)[1].str();
+            const bool ok = std::any_of(allowed.begin(), allowed.end(),
+                                        [&](const std::string& prefix) { return rest.rfind(prefix, 0) == 0; });
+            ++seen;
+            EXPECT_TRUE(ok) << path
+                            << ": a refusal must call MainComponentRenderToAudio::refuse, not the status bar: " << rest;
+        }
+    }
+    EXPECT_GT(seen, 3) << "the scan found the success lines it guards";
+}
+
+TEST(RefusalToastGuard, TheFrozenEditMessageRoutesThroughRefuse) {
+    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& setup = texts.at("Source/MainComponent/MainComponentSetupTimeline.cpp");
+    const auto at = setup.find("freezeUi().onMessage");
+    ASSERT_NE(at, std::string::npos);
+    const auto body = setup.substr(at, 200);
+    EXPECT_NE(body.find("MainComponentRenderToAudio::refuse"), std::string::npos);
+    EXPECT_EQ(body.find("statusBar"), std::string::npos);
+}
+
+// Regression test for FRO3426: an Option-drag onto a frozen row used to leave a copy behind beside its source.
+TEST_F(TrackFreezeUiTest, AnOptionDragOntoAFrozenRowCopiesNothing) {
+    const auto lead = addLead();
+    const auto other = addLead();
+    markFrozen(other);
+    auto& lane = panel->getClipLaneArea();
+    const auto from = lane.getClipRect(clipOf(lead)).getCentre();
+    const auto to = juce::Point<int>(from.x + 120, lane.getClipRect(clipOf(other)).getCentreY());
+    const auto before = docState();
+    const juce::ModifierKeys option(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+
+    panel->freezeUi().forgetRefusalForTest();
+    lane.mouseDown(makeClickEvent(lane, from.toFloat(), option));
+    lane.mouseDrag(makeDragEvent(lane, to.toFloat(), from.toFloat(), option));
+    EXPECT_TRUE(lane.getDragGhostRectsForTest().empty()) << "no copy is offered over a frozen row";
+    EXPECT_EQ(refusal(), "Unfreeze " + track(other)->name + " to edit it") << "said during the drag";
+    lane.mouseUp(makeClickEvent(lane, to.toFloat(), option));
+
+    EXPECT_EQ(track(lead)->clips.size(), 1u) << "no stray copy beside the source";
+    EXPECT_EQ(docState(), before);
+}
+
+TEST_F(TrackFreezeUiTest, ADragOntoAFrozenRowHoldsStillAndCarriesOnWhenItLeaves) {
+    const auto lead = addLead();
+    const auto other = addLead();
+    markFrozen(other);
+    auto& lane = panel->getClipLaneArea();
+    const auto from = lane.getClipRect(clipOf(lead)).getCentre();
+    const auto frozenRow = juce::Point<int>(from.x + 120, lane.getClipRect(clipOf(other)).getCentreY());
+    const auto back = juce::Point<int>(from.x + 120, from.y);
+    const auto before = docState();
+    const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+
+    panel->freezeUi().forgetRefusalForTest();
+    lane.mouseDown(makeClickEvent(lane, from.toFloat(), left));
+    lane.mouseDrag(makeDragEvent(lane, frozenRow.toFloat(), from.toFloat(), left));
+    EXPECT_EQ(lane.getEffectiveGeometryForTest(clipOf(lead)), std::make_optional(std::make_pair(0.0, 8.0)))
+        << "held where it was, sideways too";
+    EXPECT_EQ(refusal(), "Unfreeze " + track(other)->name + " to edit it");
+    lane.mouseUp(makeClickEvent(lane, frozenRow.toFloat(), left));
+    EXPECT_EQ(docState(), before) << "a release over the frozen row moves nothing";
+
+    lane.mouseDown(makeClickEvent(lane, from.toFloat(), left));
+    lane.mouseDrag(makeDragEvent(lane, frozenRow.toFloat(), from.toFloat(), left));
+    lane.mouseDrag(makeDragEvent(lane, back.toFloat(), from.toFloat(), left));
+    EXPECT_GT(lane.getEffectiveGeometryForTest(clipOf(lead))->first, 0.0) << "off the frozen row the drag carries on";
+    lane.mouseUp(makeClickEvent(lane, back.toFloat(), left));
+    EXPECT_GT(track(lead)->clips.front().startBeat, 0.0);
+}
+
+TEST_F(TrackFreezeUiTest, OneSelectedClipLandingOnAFrozenRowHoldsTheWholeSelection) {
+    const auto first = addLead();
+    const auto second = addLead();
+    const auto frozen = addLead();
+    markFrozen(frozen);
+    auto& lane = panel->getClipLaneArea();
+    const auto from = lane.getClipRect(clipOf(first)).getCentre();
+    const auto oneDown = juce::Point<int>(from.x + 120, lane.getClipRect(clipOf(second)).getCentreY());
+    const auto before = docState();
+    const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+
+    panel->getClipSelection().setSelection({clipOf(first), clipOf(second)});
+    dragLane(from, oneDown);
+    EXPECT_EQ(docState(), before) << "the second clip would land on the frozen track";
+
+    panel->getClipSelection().setSelection({clipOf(first), clipOf(frozen)});
+    lane.mouseDown(makeClickEvent(lane, from.toFloat(), left));
+    lane.mouseDrag(makeDragEvent(lane, juce::Point<float>(from.x + 120.0f, (float)from.y), from.toFloat(), left));
+    lane.mouseUp(makeClickEvent(lane, juce::Point<float>(from.x + 120.0f, (float)from.y), left));
+    EXPECT_EQ(docState(), before) << "a selected frozen clip holds a sideways move too";
+}
+
+TEST_F(TrackFreezeUiTest, ATakeLaneClipAndAFrozenTracksTakeLaneAreRefusedTheSameWay) {
+    const auto lead = doc().addTrack(synth::TrackKind::Audio, "Vox"); // only audio tracks have take lanes
+    const auto other = doc().addTrack(synth::TrackKind::Audio, "Gtr");
+    const auto ownLane = doc().addTakeLane(lead);
+    const auto otherLane = doc().addTakeLane(other);
+    ASSERT_TRUE(ownLane.isValid() && otherLane.isValid());
+    const auto take = doc().addClip(synth::ClipRow{lead, ownLane}, 0.0, 4.0, "Take");
+    const auto otherTake = doc().addClip(synth::ClipRow{other, otherLane}, 8.0, 4.0, "Other take");
+    ASSERT_TRUE(take.isValid() && otherTake.isValid());
+    panel->takeLanes().setExpanded(lead, true);
+    panel->takeLanes().setExpanded(other, true);
+    markFrozen(other);
+    auto& lane = panel->getClipLaneArea();
+    ASSERT_FALSE(lane.getClipRect(take).isEmpty());
+    ASSERT_FALSE(lane.getClipRect(otherTake).isEmpty());
+    const auto from = lane.getClipRect(take).getCentre();
+    const auto to = juce::Point<int>(from.x + 120, lane.getClipRect(otherTake).getCentreY());
+    const auto before = docState();
+
+    panel->freezeUi().forgetRefusalForTest();
+    dragLane(from, to);
+
+    EXPECT_EQ(docState(), before);
+    EXPECT_EQ(refusal(), "Unfreeze Gtr to edit it");
+}
+
+TEST_F(TrackFreezeUiTest, AMidiClipDraggedOntoAFrozenAudioTrackIsRefusedNotRendered) {
+    const auto lead = addLead();
+    const auto audio = doc().addTrack(synth::TrackKind::Audio, "Vox");
+    const auto held = doc().addClip(audio, 16.0, 4.0, "Held");
+    ASSERT_TRUE(held.isValid());
+    markFrozen(audio);
+    auto& lane = panel->getClipLaneArea();
+    const auto from = lane.getClipRect(clipOf(lead)).getCentre();
+    const auto to = juce::Point<int>(from.x + 120, lane.getClipRect(held).getCentreY());
+    const auto before = docState();
+
+    panel->freezeUi().forgetRefusalForTest();
+    dragLane(from, to);
+
+    EXPECT_EQ(refusal(), "Unfreeze Vox to edit it");
+    EXPECT_TRUE(MainComponentRenderToAudio::isIdleForTest(*mc)) << "no render started";
+    EXPECT_EQ(docState(), before);
+}
+
+TEST_F(TrackFreezeUiTest, AFileHeldOverAFrozenRowSaysWhyBeforeTheDrop) {
+    const auto lead = addLead();
+    markFrozen(lead);
+    auto& lane = panel->getClipLaneArea();
+    const auto over = lane.getClipRect(clipOf(lead)).getCentre();
+    const juce::StringArray files{bundleDir.getSiblingFile("part.mid").getFullPathName()};
+
+    panel->freezeUi().forgetRefusalForTest();
+    lane.fileDragMove(files, over.x, over.y);
+
+    EXPECT_EQ(refusal(), "Unfreeze " + track(lead)->name + " to edit it");
+    lane.fileDragExit(files);
 }

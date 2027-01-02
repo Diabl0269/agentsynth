@@ -8,6 +8,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/ShapeEditor/PerNoteBar.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
@@ -327,10 +328,12 @@ const std::vector<Entry>& surfaces() {
         {"Automation lane drag release", true, [] { return makeLaneDragRelease(); }},
         {"Tempo lane jump to ramp", true, [] { return makeTempoLaneRamp(); }},
         {"Tempo lane ramp added", true, [] { return makeTempoLaneRampAdded(); }},
+        {"Tempo lane point moved off the grid", true, [] { return makeTempoLanePointMoved(); }},
         {"Timeline clip edge", true, [] { return std::make_unique<ClipTrimSurface>(); }},
         {"Section move: clips", true, [] { return makeSectionMoveClips(); }},
         {"Section strip block", false, [] { return makeSectionStripBlock(); }},
         {"LFO card curve point", true, [] { return makeLfoCardPoint(); }},
+        {"LFO card curve point of a chosen shape", true, [] { return makeLfoCardChosenShapePoint(); }},
         {"EQ card curve band", true, [] { return makeEqCardCurve(); }},
         {"EQ window curve band", true, [] { return makeEqWindowCurve(); }},
         {"EQ mixer thumbnail curve", true, [] { return makeEqMixerThumbnail(); }},

@@ -12,10 +12,14 @@
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroColourGlide.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TrackChannelLinkController.h"
 #include "UndoGlideSurfaces.h"
+#include <gtest/gtest.h>
 
 namespace undo_glide_test {
 
@@ -192,6 +196,56 @@ private:
     synth::TrackId track_;
     juce::String macroId_;
 };
+
+// An open macro's port is a widget of its own. The surface above reads the collapsed card's jack; this one reads the
+// widget's pixels, so a port that painted its resting colour would fail here.
+TEST(PickerColourSurfaces, ADockedPortPaintsTheColourOnItsWay) {
+    const OffScreenGlides offScreen;
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+    synth::ui::setReducedMotionForTest(false);
+    {
+        const MacroRig rig(false);
+        auto& macros = rig.editor().getMacroController();
+        const auto port =
+            macros.addMacroPort(rig.macroId(), true, synth::MacroPortKind::AudioCV, MacroPortShape::Mono, 1, "In");
+        rig.editor().updateComponents();
+        ModuleComponent* widget = nullptr;
+        for (auto* card : rig.editor().getModuleComponents())
+            if (card != nullptr && card->getModule() != nullptr &&
+                macros.macroPortOwnerFor(card->getNodeId()).port != nullptr)
+                widget = card;
+        ASSERT_NE(widget, nullptr);
+        const auto picture = [widget] {
+            juce::Image image(juce::Image::ARGB, widget->getWidth(), widget->getHeight(), true,
+                              juce::SoftwareImageType());
+            juce::Graphics g(image);
+            widget->paintEntireComponent(g, false);
+            return image;
+        };
+        const auto same = [](const juce::Image& a, const juce::Image& b) {
+            for (int y = 0; y < a.getHeight(); ++y)
+                for (int x = 0; x < a.getWidth(); ++x)
+                    if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                        return false;
+            return true;
+        };
+        const auto before = picture();
+        {
+            const synth::ui::ColourPick pick(synth::ui::ColourPick::Kind::Pick);
+            rig.editor().previewMacroPortColour(rig.macroId(), port, juce::Colour(0xff20e040));
+        }
+        auto& glide = colours(rig.editor()).glide();
+        glide.stepForTest(40.0);
+        const auto mid = picture();
+        glide.stepForTest(1000.0);
+        const auto after = picture();
+        EXPECT_FALSE(same(before, after)) << "the jack changed colour";
+        EXPECT_FALSE(same(mid, before)) << "it has left the old colour";
+        EXPECT_FALSE(same(mid, after)) << "it has not jumped to the new one";
+    }
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
 
 } // namespace
 

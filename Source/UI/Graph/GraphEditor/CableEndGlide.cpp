@@ -18,27 +18,36 @@ CableEndGlide::~CableEndGlide() { driver_.stop(); }
 // motion; under Reduce Motion it is the plain short linear move, and under Animations Off or off screen the end
 // lands at once.
 void CableEndGlide::begin(ModuleComponent& card, bool unfolding) {
+    start(card, card.getNodeId().uid, unfolding, [&card, unfolding](const VisibleCable& cable) {
+        return !unfolding && cable.landsOnKnob ? card.foldedJackCentre(cable.destChannel) : std::nullopt;
+    });
+}
+
+void CableEndGlide::beginMove(juce::Component& card, juce::AudioProcessorGraph::NodeID node) {
+    start(card, node.uid, /*unfolding*/ true, [](const VisibleCable&) { return std::nullopt; });
+}
+
+void CableEndGlide::start(juce::Component& card, juce::uint32 node, bool unfolding, const FoldedEnd& foldedEnd) {
     if (!synth::ui::FadeVisibility::canAnimateIn(&card)) {
         finish();
         return;
     }
     const auto& drawn = cablesNow_();
     std::vector<Entry> next;
-    const auto record = [&](ModuleComponent& owner, const VisibleCable& cable,
+    const auto record = [&](juce::Component& owner, juce::uint32 ownerNode, const VisibleCable& cable,
                             std::optional<juce::Point<float>> folded) {
-        next.push_back({&owner, cable.id, cable.p2 - owner.getPosition().toFloat(), folded});
+        next.push_back({&owner, ownerNode, cable.id, cable.p2 - owner.getPosition().toFloat(), folded});
     };
     for (const auto& old : entries_)
         if (old.card != nullptr && old.card.getComponent() != &card)
             for (const auto& cable : drawn)
                 if (cable.id == old.id) {
-                    record(*old.card, cable, old.foldedRelative);
+                    record(*old.card, old.node, cable, old.foldedRelative);
                     break;
                 }
     for (const auto& cable : drawn)
-        if (cable.destNodeId == card.getNodeId().uid)
-            record(card, cable,
-                   !unfolding && cable.landsOnKnob ? card.foldedJackCentre(cable.destChannel) : std::nullopt);
+        if (cable.destNodeId == node)
+            record(card, node, cable, foldedEnd(cable));
     if (next.empty()) {
         finish();
         return;
@@ -79,7 +88,7 @@ void CableEndGlide::applyTo(std::vector<VisibleCable>& cables) const {
         if (entry.card == nullptr)
             continue;
         for (auto& cable : cables) {
-            if (cable.id != entry.id || cable.destNodeId != entry.card->getNodeId().uid)
+            if (cable.id != entry.id || cable.destNodeId != entry.node)
                 continue;
             const auto from = entry.card->getPosition().toFloat() + entry.oldRelative;
             const auto to =

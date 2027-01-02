@@ -93,6 +93,8 @@ TEST(CardBodyLoad, EveryModuleTypeWithAHiddenParameterOpensAsSaved) {
         auto processor = synth::AIStateMapper::createModule(type);
         if (processor == nullptr || dynamic_cast<AttenuverterModule*>(processor.get()) != nullptr)
             continue; // an Attenuverter draws no card
+        if (type == "Macro Snapshots")
+            continue; // nor does a macro's snapshot node
         if (synth::isOutputDockProcessor(processor.get()))
             continue; // the output dock is placed by reflowOutputDock, never at its saved x
         CardCanvas c;

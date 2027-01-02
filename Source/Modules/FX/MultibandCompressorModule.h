@@ -62,6 +62,7 @@ public:
     static float releaseMs(int band, float time) noexcept;
 
 private:
+    int ownJackCount() const; // without the Snap jacks
     struct Controls;
     Controls readBlockControls(const juce::AudioBuffer<float>& buffer);
     void updateCrossover(float lowHz, float highHz) noexcept;

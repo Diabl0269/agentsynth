@@ -6,6 +6,7 @@
 #include "MidiRemote/ContinuousTarget.h"
 #include "MidiRemote/RemoteEngine/RemoteEngine.h"
 #include "MidiRemote/RemoteEngine/RemoteEngineInternal.h"
+#include "Modules/Snapshots/RestingValue.h"
 
 #include <algorithm>
 
@@ -129,10 +130,10 @@ void RemoteEngine::applyToParameter(const RemoteMappingSnapshot::Slot& slot, con
 
     if (event.kind == RemoteEventKind::relativeDelta) {
         // Relative encodings bypass takeover entirely.
-        target = juce::jlimit(0.0f, 1.0f, slot.param->getValue() + event.value);
+        target = juce::jlimit(0.0f, 1.0f, synth::shownValueOf(*slot.param) + event.value);
     } else {
         const float hw = detail::mapThroughRange(event.value, slot.rangeMin, slot.rangeMax);
-        const float cur = slot.param->getValue();
+        const float cur = synth::shownValueOf(*slot.param);
         const Takeover resolved = slot.takeover == Takeover::useDefault ? defaultTakeover_ : slot.takeover;
 
         target = hw;

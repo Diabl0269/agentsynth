@@ -10,6 +10,7 @@
 #include "UI/Layout/ClipLoopPreview.h"
 
 #include "AppUndoManager.h"
+#include "PianoRollFixes.h"
 #include "PianoRollInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
@@ -134,9 +135,11 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
     // modifier set (see matchesAction/ShortcutManager::keyPressMatches) and never as a character.
     if (matchesAction(key, "pianoRollQuantisePitches",
                       modKey('q', juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier))) {
-        // Returns the action's OWN applicability, so the key falls through when there is no scale to
-        // quantise into rather than being silently swallowed.
-        return quantisePitchesToActiveScale();
+        if (!clipId_.isValid())
+            return false;
+        if (!quantisePitchesToActiveScale())
+            fixes_->sayWhyNothingHappened(PianoRollFixes::Needs::Key);
+        return true;
     }
     if (matchesAction(key, "pianoRollQuantise", plainKey('q'))) {
         flashQuantiseButton();
@@ -152,13 +155,13 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
         performQuantiseLength();
         return true;
     }
-    // Shift+Q: the Groove chip's menu, opened at the chip (Tab then Return reaches the same chip).
+    // Shift+Q: the Groove chip's panel, opened at the chip (Tab then Return reaches the same chip).
     if (matchesAction(key, "pianoRollQuantiseGroove", modKey('q', juce::ModifierKeys::shiftModifier))) {
-        showGrooveMenu();
+        showGroovePanel();
         return true;
     }
     if (matchesAction(key, "pianoRollMidiFunctions", modKey('f', juce::ModifierKeys::shiftModifier))) {
-        showFunctionsMenu();
+        showFunctionsMenu(true);
         return true;
     }
     if (const auto request = functionRequestForKey(key)) {

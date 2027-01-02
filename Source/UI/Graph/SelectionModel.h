@@ -79,13 +79,16 @@ inline juce::Rectangle<int> marqueeRectFrom(juce::Point<int> anchor, juce::Point
     return juce::Rectangle<int>(anchor, current);
 }
 
+/** Screen px a Cmd press may wobble and still be a click rather than a drag. */
+constexpr int kHeldPressDragThreshold = 4;
+
 /** Ids of every box the marquee touches.
  *
  *  Intersection, not containment: clipping a module's edge selects it. That is the forgiving
  *  behaviour every node editor uses — requiring full enclosure makes wide modules (a 560 px
  *  Sequencer) practically unselectable at low zoom.
  *
- *  A degenerate (zero-width or zero-height) marquee touches nothing, so a plain Shift-click on
+ *  A degenerate (zero-width or zero-height) marquee touches nothing, so a plain Cmd-click on
  *  empty canvas clears the selection instead of selecting whatever sits under the cursor.
  */
 inline std::vector<SelectionModel::NodeID> hitTestMarquee(juce::Rectangle<int> marquee,

@@ -21,7 +21,8 @@ struct TrackInputActivity {
  * Filled accent while input the track takes is arriving; a struck warning ring while notes arrive on a channel it
  * does not listen to, latched until one passes, the input or channel changes, or the track is disarmed (so it can be
  * hovered or focused). Fed by the panel's meter tick, so it repaints only when its state changes. It takes no
- * mouse: the row owns the tooltip.
+ * mouse: the row owns the tip that explains it (getRowTip), which stays while the dot comes and goes. The dot's own
+ * tooltip holds only the filtered text.
  */
 class TrackActivityDot
     : public juce::Component
@@ -38,6 +39,10 @@ public:
 
     State getState() const noexcept { return state_; }
 
+    /** What the armed row says about this dot: empty while there is no dot to explain. */
+    const juce::String& getRowTip() const noexcept { return rowTip_; }
+    void setRowTip(const juce::String& tip) { rowTip_ = tip; }
+
     void paint(juce::Graphics& g) override;
 
 private:
@@ -47,6 +52,7 @@ private:
     bool armed_ = false;
     TrackInputActivity last_;
     int holdTicks_ = 0;
+    juce::String rowTip_;
     FadeVisibility fade_{this};
     FadeAmount ring_{*this}; // 0 paints the filled dot, 1 the struck ring; a swap crossfades
 };

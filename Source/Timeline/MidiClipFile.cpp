@@ -483,7 +483,8 @@ void MidiClipFile::setTempoFromMap(ArrangementExportOptions& options, const Temp
         if (i > 0) {
             const double bpm =
                 s.ramps() ? map.averageBpm(s.startBeat, s.startBeat + std::min(kRampStepBeats, s.lengthBeats)) : s.bpm;
-            options.tempoEvents.push_back({s.startBeat, bpm, s.numerator, s.denominator, false});
+            // A tempo change inside a bar writes no signature: a reader would start a new bar there.
+            options.tempoEvents.push_back({s.startBeat, bpm, s.numerator, s.denominator, !s.startsOnBarLine()});
         }
         if (!s.ramps())
             continue;

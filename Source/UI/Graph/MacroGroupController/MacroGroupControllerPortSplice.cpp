@@ -14,6 +14,7 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/MacroInletModule.h"
 #include "Modules/MacroOutletModule.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 
 namespace {
 /** Every node inside `macro` for crossing purposes: its own modules plus everything in its child macros (a child's
@@ -109,6 +110,9 @@ std::vector<MacroGroupController::MacroPortCrossingGroup> MacroGroupController::
         // is ALSO about to become a member, both edges stay wholly internal (unported); otherwise
         // this IS a real crossing and the attenuverter itself stands in as the "external" node.
         auto* externalNode = graph.getNodeForId(externalId);
+        // A cable to the ring of a macro's snapshots lands on the macro's own card, inside or not: never a port.
+        if (externalNode != nullptr && synth::isMacroSnapshotsNode(externalNode->getProcessor()))
+            continue;
         if (externalNode != nullptr && dynamic_cast<AttenuverterModule*>(externalNode->getProcessor()) != nullptr) {
             juce::AudioProcessorGraph::NodeID farNode;
             bool foundFar = false;
@@ -123,6 +127,9 @@ std::vector<MacroGroupController::MacroPortCrossingGroup> MacroGroupController::
                     break;
                 }
             }
+            const auto* far = foundFar ? graph.getNodeForId(farNode) : nullptr;
+            if (far != nullptr && synth::isMacroSnapshotsNode(far->getProcessor()))
+                continue;
             if (foundFar && isMember(farNode))
                 continue; // both real endpoints of this mod chain are members; nothing crosses
             // else: fall through and splice exactly like any other crossing, treating the

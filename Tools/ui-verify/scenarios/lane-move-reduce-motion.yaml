@@ -24,7 +24,7 @@ steps:
   - click: {id: "Show Audio 1 automation (2 lanes)"}
   - wait: {}
   - expect: {id: "Ratio automation lane", bounds: {x: 200, y: 194, w: 240, h: 40}, within_ms: 2000}
-  - expect: {id: "Attack automation lane", bounds: {x: 200, y: 288, w: 240, h: 40}, within_ms: 2000}
+  - expect: {id: "Attack automation lane", bounds: {x: 200, y: 290, w: 240, h: 40}, within_ms: 2000}
   - screenshot: {name: before}
   # 2. The lane header: no wait between the key and the check, so a glide would be caught mid-way.
   - key: {keys: alt+down, target: Ratio automation lane}
@@ -33,9 +33,9 @@ steps:
   - screenshot: {name: header-alt-down}
   - key: {keys: alt+up, target: Ratio automation lane}
   - expect: {id: "Ratio automation lane", bounds: {x: 200, y: 194, w: 240, h: 40}}
-  - expect: {id: "Attack automation lane", bounds: {x: 200, y: 288, w: 240, h: 40}}
+  - expect: {id: "Attack automation lane", bounds: {x: 200, y: 290, w: 240, h: 40}}
   - screenshot: {name: header-alt-up}
   # 3. The modulator row.
-  - key: {keys: alt+down, target: LFO 2 mod lane on Ratio}
-  - expect: {id: "LFO 2 mod lane on Attack", showing: true, hasFocus: true}
+  - key: {keys: alt+down, target: LFO 2 to Compressor 1 Ratio}
+  - expect: {id: "LFO 2 to Compressor 1 Attack", showing: true, hasFocus: true}
   - screenshot: {name: row-alt-down}

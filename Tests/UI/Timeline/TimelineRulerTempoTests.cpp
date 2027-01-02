@@ -5,10 +5,10 @@
 #include "UI/Theme/ThemeManager.h"
 #include "UI/Timeline/TempoChangeEditor.h"
 #include "UI/Timeline/TimelineRulerComponent.h"
+#include "UI/Timeline/TransportReadout.h"
 #include <algorithm>
-#include <cmath>
-#include <cstdlib>
 #include <gtest/gtest.h>
+#include <set>
 
 using synth::TransportService;
 using synth::ui::TempoChangeEditor;
@@ -40,11 +40,11 @@ TEST(TimelineRulerTempoTest, ApplyingAChangeShowsItsFlagAtTheBarAndRemovingTakes
 
     const auto chips = rig.ruler.buildTempoChips();
     ASSERT_EQ(chips.size(), 1u);
-    EXPECT_EQ(chips[0].bar, 8);
-    EXPECT_EQ(chips[0].text, "90 bpm  3/4");
-    EXPECT_GT(chips[0].bounds.getX(), (float)rig.view.beatToX(32.0));
-    EXPECT_LE(chips[0].bounds.getBottom(), synth::ui::rulerLabelRowHeight(30)) << "clear of the marker band";
-    EXPECT_EQ(rig.ruler.tempoChipBarAt(chips[0].bounds.getCentre()), 8);
+    EXPECT_EQ(chips[0].position, synth::TempoPosition(8));
+    EXPECT_EQ(chips[0].text, "90 3/4");
+    EXPECT_FLOAT_EQ(chips[0].bounds.getX(), (float)rig.view.beatToX(32.0));
+    EXPECT_GE(chips[0].bounds.getY(), synth::ui::rulerLabelRowHeight(30)) << "below the numbers";
+    EXPECT_EQ(rig.ruler.tempoChipAt(chips[0].bounds.getCentre()), synth::TempoPosition(8));
 
     rig.ruler.removeTempoChange(8);
     EXPECT_TRUE(rig.ruler.buildTempoChips().empty());
@@ -93,16 +93,8 @@ TEST(TimelineRulerTempoTest, TheRampSwitchMakesTheChangeGlideInAndNeedsATempo) {
     EXPECT_FALSE(first.rampToggleForTest().isEnabled());
 }
 
-namespace {
-float contrast(juce::Colour a, juce::Colour b) {
-    return (float)std::max({std::abs(a.getRed() - b.getRed()), std::abs(a.getGreen() - b.getGreen()),
-                            std::abs(a.getBlue() - b.getBlue())}) /
-           255.0f;
-}
-} // namespace
-
 // Regression test for FRO2871: a ramp's flag on the ruler looked the same as a jump's.
-TEST(TimelineRulerTempoTest, ARampsFlagCarriesItsSlopeAndAJumpsDoesNotInEveryTheme) {
+TEST(TimelineRulerTempoTest, ARampsStemIsDashedAndAJumpsIsSolidInEveryTheme) {
     const synth::theme::ThemeManager themes;
     for (const auto& theme : themes.getThemes()) {
         synth::theme::AppLookAndFeel lookAndFeel;
@@ -112,20 +104,17 @@ TEST(TimelineRulerTempoTest, ARampsFlagCarriesItsSlopeAndAJumpsDoesNotInEveryThe
         synth::TempoChangeList changes;
         synth::TempoChange down{4, 60.0, 0, 0};
         down.ramp = true;
-        synth::TempoChange up{12, 160.0, 0, 0};
-        up.ramp = true;
         changes.put(down);
         changes.put({8, 100.0, 0, 0});
-        changes.put(up);
         ASSERT_TRUE(rig.transport.setTempoChanges(changes));
         rig.ruler.syncTempoChips();
         rig.ruler.stepTempoChipFadesForTest(1000.0);
         const auto chips = rig.ruler.buildTempoChips();
-        ASSERT_EQ(chips.size(), 3u) << theme.name;
+        ASSERT_EQ(chips.size(), 2u) << theme.name;
         EXPECT_EQ(chips[0].slope, -1);
+        EXPECT_FLOAT_EQ(chips[0].dash, 1.0f);
         EXPECT_EQ(chips[1].slope, 0);
-        EXPECT_EQ(chips[2].slope, 1);
-        EXPECT_GT(chips[0].bounds.getWidth(), chips[1].bounds.getWidth()) << "room for the glyph beside the same text";
+        EXPECT_FLOAT_EQ(chips[1].dash, 0.0f);
 
         juce::Image image(juce::Image::ARGB, rig.ruler.getWidth(), rig.ruler.getHeight(), true,
                           juce::SoftwareImageType());
@@ -133,21 +122,14 @@ TEST(TimelineRulerTempoTest, ARampsFlagCarriesItsSlopeAndAJumpsDoesNotInEveryThe
             juce::Graphics g(image);
             rig.ruler.paintEntireComponent(g, true);
         }
-        // Inside the glyph's box (3 px in from the flag's edges): its upper-left and lower-left corners.
-        const auto corners = [&](const synth::ui::TimelineRulerComponent::TempoChip& chip) {
-            const int x = (int)std::ceil(chip.bounds.getX() + 4.0f);
-            const int top = (int)std::ceil(chip.bounds.getY() + 3.0f);
-            const int bottom = (int)std::floor(chip.bounds.getBottom() - 4.0f);
-            return std::pair{image.getPixelAt(x, top), image.getPixelAt(x, bottom)};
+        const auto coloursDownTheStem = [&](const synth::ui::TimelineRulerComponent::TempoChip& chip) {
+            std::set<juce::uint32> seen;
+            for (int y = (int)chip.bounds.getY(); y < (int)chip.bounds.getBottom() - 1; ++y)
+                seen.insert(image.getPixelAt((int)chip.anchorX, y).getARGB());
+            return seen.size();
         };
-        const auto [downTop, downBottom] = corners(chips[0]);
-        EXPECT_GT(contrast(downTop, downBottom), 0.15f) << theme.name << ": slowing down, the glyph starts high";
-        const auto [upTop, upBottom] = corners(chips[2]);
-        EXPECT_GT(contrast(upBottom, upTop), 0.15f) << theme.name << ": speeding up, the glyph starts low";
-        EXPECT_LT(contrast(upTop, downBottom), 0.06f) << theme.name << ": the empty corners are the flag's wash";
-        const auto [jumpTop, jumpBottom] = corners(chips[1]);
-        EXPECT_LT(contrast(jumpTop, downBottom), 0.06f) << theme.name << ": a jump's flag has no glyph";
-        EXPECT_LT(contrast(jumpBottom, downBottom), 0.06f) << theme.name;
+        EXPECT_GT(coloursDownTheStem(chips[0]), 1u) << theme.name << ": dashes and gaps";
+        EXPECT_EQ(coloursDownTheStem(chips[1]), 1u) << theme.name << ": one unbroken line";
         rig.ruler.setLookAndFeel(nullptr);
     }
 }
@@ -173,18 +155,18 @@ bool samePixels(const juce::Image& a, const juce::Image& b) {
 TEST(TimelineRulerTempoTest, ClockTimesAreDrawnWhenShownAndFollowTheTempo) {
     Rig rig;
     const auto barsOnly = paintRuler(rig.ruler);
-    rig.ruler.setShowClockLabels(true);
-    EXPECT_FLOAT_EQ(rig.ruler.getClockLabelAmountForTest(), 1.0f) << "off screen it lands at once";
+    rig.ruler.setTimeDisplayMode(synth::ui::TimeDisplayMode::Both);
+    EXPECT_FLOAT_EQ(rig.ruler.getUnitMix().beside, 1.0f) << "off screen it lands at once";
     rig.ruler.refreshClockLabels();
     const auto at120 = paintRuler(rig.ruler);
     EXPECT_FALSE(samePixels(barsOnly, at120));
     ASSERT_TRUE(rig.transport.setBpm(61.0));
     EXPECT_FALSE(samePixels(at120, paintRuler(rig.ruler)));
-    rig.ruler.setShowClockLabels(false);
+    rig.ruler.setTimeDisplayMode(synth::ui::TimeDisplayMode::Bars);
     EXPECT_TRUE(samePixels(barsOnly, paintRuler(rig.ruler)));
 }
 
-TEST(TimelineRulerTempoTest, AClockTimeGivesWayToATempoFlag) {
+TEST(TimelineRulerTempoTest, ClockTimesNeverReachATempoFlag) {
     Rig rig;
     synth::TempoChangeList changes;
     synth::TempoChange change;
@@ -197,6 +179,6 @@ TEST(TimelineRulerTempoTest, AClockTimeGivesWayToATempoFlag) {
     ASSERT_EQ(chips.size(), 1u);
     const auto flag = chips.front().bounds.getSmallestIntegerContainer();
     const auto barsOnly = paintRuler(rig.ruler).getClippedImage(flag);
-    rig.ruler.setShowClockLabels(true);
+    rig.ruler.setTimeDisplayMode(synth::ui::TimeDisplayMode::Both);
     EXPECT_TRUE(samePixels(barsOnly, paintRuler(rig.ruler).getClippedImage(flag)));
 }

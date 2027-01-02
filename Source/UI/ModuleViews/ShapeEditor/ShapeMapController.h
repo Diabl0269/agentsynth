@@ -26,6 +26,14 @@ public:
 
     /** Pushes the adapter's shapes and cursor into the map; what an undo or redo moved glides. */
     void refresh();
+    /** refresh() when the list changed since the last one, whoever changed it. */
+    void refreshIfStale();
+    /** What the curve beside this map shows, the one rule every shape view follows: the selected dot's shape wherever
+     *  the cursor is, the only shape of a list of one, or -1 for the blend (read only) while the cursor is the
+     *  selection. A list with no cursor has no blend and shows its selected shape. */
+    int shownShape() const;
+    /** The cursor is on shape `index`, so close that what plays is that shape. */
+    bool ringSitsOn(int index) const;
     /** The menu item's text. */
     static constexpr const char* kFourCornersText = "Four corners";
     /** Pushes only the cursor (a glide after an undo or redo, otherwise at once); true when it moved. */
@@ -55,6 +63,8 @@ public:
     /** The cursor as the module hears it; while that reading is still the one from before fourCorners(), where the
      *  ring was put. */
     juce::Point<float> getHeardCursor() const;
+    /** getHeardCursor() with the depth and the extra directions: the one cursor every shown blend is computed at. */
+    ShapeCursor getBlendCursor() const;
 
 private:
     void pushDots(bool glide, bool keepSelection = false);
@@ -66,14 +76,20 @@ private:
     void commitDotColour(int index, std::optional<juce::uint32> original, std::optional<juce::uint32> chosen);
 
     bool syncDepth(bool glide);
+    bool syncDirections(int shapeCount);
+    void placeOnDirections(ShapeItem& shape) const;
     bool restoreSince(RestoreWatch& watch) const;
     bool followFrame();
+    /** The sounding notes' dots; true while they move. */
+    bool syncNotes();
 
     MorphMap& map_;
     ShapeListAdapter& adapter_;
+    std::optional<int> refreshedGeneration_;
     RestoreWatch shapesWatch_;
     RestoreWatch cursorWatch_;
     MotionFramePump followPump_;
+    bool dotEditOpen_ = false; // the map holds a dot gesture, which brackets every edit made inside it
 };
 
 } // namespace synth::ui

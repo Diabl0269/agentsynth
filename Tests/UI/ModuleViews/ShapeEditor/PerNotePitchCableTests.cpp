@@ -15,7 +15,7 @@
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 
 using namespace synth::ui;
-using Mode = synth::CustomFilterPerNote::Mode;
+using Mode = synth::MorphPerNote::Mode;
 using NodeID = juce::AudioProcessorGraph::NodeID;
 
 namespace {

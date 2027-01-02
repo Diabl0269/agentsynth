@@ -31,7 +31,7 @@ inline std::optional<MakeSectionSpan> makeSectionKeySpan(const TimelineClipLaneA
     if (const auto range = lanes.getRangeSpan(); range && range->endBeat > range->startBeat)
         span = MakeSectionSpan{range->startBeat, range->endBeat, true};
     else if (transport != nullptr) {
-        const auto snap = transport->getPositionSnapshot();
+        const auto snap = transport->getDisplaySnapshot();
         if (snap.looping && snap.loopEndPpq > snap.loopStartPpq && snap.loopStartPpq >= 0.0)
             span = MakeSectionSpan{snap.loopStartPpq, snap.loopEndPpq, false};
     }

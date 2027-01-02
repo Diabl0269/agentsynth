@@ -208,9 +208,13 @@ private:
     // JUCE picks the side that is nearest at each size, so a box that grows would jump from under its button to beside
     // it. Content that says how large it gets has its side picked once, and place() keeps the box there.
     void pickSide() {
+        if (juce::Desktop::getInstance().getDisplays().getDisplayForRect(area_) == nullptr)
+            return;
+        if ((options_.preferAbove && takeRoomAbove()) || (options_.preferRight && takeRoomOn({1, 0})))
+            return;
         const auto* content = dynamic_cast<const PopoverContent*>(&content_);
         const auto largest = content != nullptr ? content->largestSize() : juce::Point<int>();
-        if (largest.isOrigin() || juce::Desktop::getInstance().getDisplays().getDisplayForRect(area_) == nullptr)
+        if (largest.isOrigin())
             return;
         int least = std::numeric_limits<int>::max();
         for (const juce::Point<int> side : {juce::Point<int>{0, 1}, {0, -1}, {1, 0}, {-1, 0}})
@@ -219,6 +223,28 @@ private:
                 side_ = side;
             }
         place();
+    }
+
+    // Above the button when the content fits there, after it has had the chance to shorten itself.
+    bool takeRoomAbove() {
+        const juce::Point<int> above{0, -1};
+        auto* content = dynamic_cast<PopoverContent*>(&content_);
+        if (content != nullptr)
+            content->fitRoomAbove(roomOn(above).getHeight() - 2 * getBorderSize());
+        return takeRoomOn(above);
+    }
+
+    // On that side when the content fits there at its largest.
+    bool takeRoomOn(juce::Point<int> side) {
+        const auto* content = dynamic_cast<const PopoverContent*>(&content_);
+        auto size = content != nullptr ? content->largestSize() : juce::Point<int>();
+        if (size.isOrigin())
+            size = {content_.getWidth(), content_.getHeight()};
+        if (missingRoom(side, size) != 0)
+            return false;
+        side_ = side;
+        place();
+        return true;
     }
 
     // The part of the screen on `side` of the button, with the border the arrow takes up.
@@ -285,6 +311,8 @@ private:
     void visibilityChanged() override {
         if (isVisible())
             letEscapeReachBoxFrom(content_);
+        else
+            PopupMotion::tellContentItLeaves(*this); // a press elsewhere hides the box with no fade of its own
     }
 
     // Editors made later (a label's editor) take focus when they appear.

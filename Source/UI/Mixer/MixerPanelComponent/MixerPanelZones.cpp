@@ -9,6 +9,7 @@
 #include "MixerPanelInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Assistant/AskSynthyMenu.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -165,7 +166,7 @@ void MixerPanelComponent::publishChannelsToPane(const synth::MixerSnapshot& snap
     channelIds_.clear();
     for (const auto& channel : channels)
         channelIds_.push_back(channel.id);
-    zonesPane_.setChannels(std::move(channels));
+    zonesPane_.setChannels(std::move(channels), restoredRebuild_);
 }
 
 // A side-pane row dropped elsewhere in its group. A track channel's place in the mixer IS its track's place
@@ -343,7 +344,7 @@ void MixerPanelComponent::showChannelMenu(const juce::String& channelId, std::op
         if (shortcuts_ != nullptr)
             remove.shortcutKeyDescription =
                 ShortcutManager::keyPressToDisplayString(shortcuts_->getBinding("timelineDeleteFocusedTrack"));
-        menu.addItem(std::move(remove));
+        synth::ui::addDestructiveItem(menu, std::move(remove));
     }
     // Channel link (docs/mixer/channel-link.md): the selected strips move their faders, mute and solo together. Shown
     // on a strip fed by one track; Unlink on a linked one, Link only while two or more strips are selected, this one

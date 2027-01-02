@@ -21,6 +21,7 @@ namespace synth::ui {
 
 class FineDrag; // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
 
+class DoubleClickPress;
 class LaneToolCursors; // Source/UI/Timeline/AutomationLanes/LaneToolCursors.h
 
 struct TrackHeaderHost;
@@ -45,7 +46,7 @@ class ModulatorBand
 public:
     static constexpr float kBandAlpha = 0.28f;
     static constexpr double kNudgeStep = 0.01;      // Up/Down
-    static constexpr double kLargeNudgeStep = 0.10; // Shift+Up/Down
+    static constexpr double kFineNudgeStep = 0.001; // Shift+Up/Down
 
     explicit ModulatorBand(TimelineViewState& viewState);
     ~ModulatorBand() override;
@@ -134,7 +135,6 @@ private:
     void syncProxy();
     void rebuildProxyLane(float defaultValue);
     void commitProxy();
-    void createLaneWithPoint(double beat, double value);
     void writeToRealDoc(const std::vector<synth::AutomationLane::Breakpoint>& points);
 
     TimelineViewState& viewState_;
@@ -166,6 +166,8 @@ private:
     bool knobDragging_ = false;
     bool knobCancelled_ = false; // Esc ended the drag: the rest of the gesture is ignored
     double knobDragStart_ = 0.0;
+    bool editorHasPress_ = false; // this press adds the lane's first point: the editor gets the rest of the gesture
+    std::unique_ptr<DoubleClickPress> doubleClick_;
     std::unique_ptr<FineDrag> fine_; // Shift slows the amount drag
     PointValueBubble bubble_{*this}; // the amount above the pointer during that drag, as on a lane's flat line
 

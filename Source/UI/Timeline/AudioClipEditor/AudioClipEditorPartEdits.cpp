@@ -8,6 +8,10 @@
 
 namespace synth::ui {
 
+namespace {
+const juce::KeyPress kKeepFallback('k', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+}
+
 void AudioClipEditorComponent::processSelectedPart(SelectionEdit edit) {
     auto* d = doc();
     const auto part = selectedPart();
@@ -26,6 +30,28 @@ void AudioClipEditorComponent::processSelectedPart(SelectionEdit edit) {
         selectPiece(inside.front());
 }
 
+// The part keys with nothing selected: says what they need, so they never do nothing in silence.
+bool AudioClipEditorComponent::sayPartNeeded(const juce::KeyPress& key) {
+    if (!keyMatches(key, "timelineClipKeepSelection", kKeepFallback) &&
+        !keyMatches(key, clipprocess::kReverseActionId, clipprocess::kReverseFallback) &&
+        !keyMatches(key, clipprocess::kNormalizeActionId, clipprocess::kNormalizeFallback) &&
+        !keyMatches(key, clipprocess::kNormalizeToActionId, {}))
+        return false;
+    if (onShowMessage)
+        onShowMessage("Select a part of the audio first");
+    return true;
+}
+
+void AudioClipEditorComponent::openNormalizeTo() {
+    if (!canApplySelectionEdit(SelectionEdit::Normalize))
+        return;
+    lane_.clipProcess().openNormalizeTo(localAreaToGlobal(getLocalBounds().withSizeKeepingCentre(8, 8)), *this,
+                                        [safe = juce::Component::SafePointer<AudioClipEditorComponent>(this)] {
+                                            if (safe != nullptr)
+                                                safe->applySelectionEdit(SelectionEdit::Normalize);
+                                        });
+}
+
 bool AudioClipEditorComponent::handlePartProcessKey(const juce::KeyPress& key) {
     if (keyMatches(key, clipprocess::kReverseActionId, clipprocess::kReverseFallback)) {
         applySelectionEdit(SelectionEdit::Reverse);
@@ -33,6 +59,10 @@ bool AudioClipEditorComponent::handlePartProcessKey(const juce::KeyPress& key) {
     }
     if (keyMatches(key, clipprocess::kNormalizeActionId, clipprocess::kNormalizeFallback)) {
         applySelectionEdit(SelectionEdit::Normalize);
+        return true;
+    }
+    if (keyMatches(key, clipprocess::kNormalizeToActionId, {})) {
+        openNormalizeTo();
         return true;
     }
     return false;

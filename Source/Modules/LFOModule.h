@@ -7,6 +7,7 @@
 #include "LfoRateDivisions.h"
 #include "ModuleBase.h"
 #include "ParameterText.h"
+#include "Shapes/MorphShapes.h"
 #include <atomic>
 #include <juce_core/juce_core.h>
 #include <optional>
@@ -17,6 +18,7 @@
  *  Channel layout (mono):
  *    In  ch0 Rate CV | ch1 Level CV | ch2 Smooth CV | ch3 Phase CV | ch4 Fade In CV
  *        ch5 Morph X CV | ch6 Morph Y CV | ch7 Morph Z CV (knob-only: no gutter jack)
+ *        ch8-10 Morph 4, 5, 6 CV (knob-only too)
  *    Out ch0 CV      | ch1-7 silent pass-throughs (prevent AudioProcessorGraph buffer aliasing,
  *                       docs/modules/poly-channel-layout.md)
  *
@@ -28,19 +30,21 @@ class LFOModule : public ModuleBase {
 public:
     // Declared output count must be >= the highest CV input channel this module reads (Fade In,
     // ch4), per docs/modules/poly-channel-layout.md, or JUCE aliases ch1-4 onto ch0's buffer.
-    static constexpr int kNumInputs = 8;
-    static constexpr int kNumOutputs = 8;
+    static constexpr int kNumInputs = 11;
+    static constexpr int kNumOutputs = 11;
     static constexpr int kPhaseChannel = 3;
     static constexpr int kFadeInChannel = 4;
     static constexpr int kMorphXChannel = 5;
     static constexpr int kMorphYChannel = 6;
     static constexpr int kMorphZChannel = 7;
+    static constexpr int kMorph4Channel = 8; // Morph 5 and 6 follow
 
     // The Custom-waveform section only shows on the card while shape == this index.
     static constexpr int kCustomShapeIndex = 5;
 
     LFOModule()
-        : ModuleBase("LFO", kNumInputs, kNumOutputs) { // Rate/Level/Smooth/Phase/Fade In CV in, 1 Control Output
+        : ModuleBase("LFO", kNumInputs, kNumOutputs,
+                     synth::WithSnapshots{}) { // Rate/Level/Smooth/Phase/Fade In CV in, 1 Control Output
         // Enable visual buffer for scope display
         enableVisualBuffer(true);
 
@@ -100,9 +104,12 @@ public:
                          new juce::AudioParameterFloat("morphZ", "Morph Z", juce::NormalisableRange<float>(0.0f, 1.0f),
                                                        0.5f, synth::fractionPercentAttributes()));
         addParameter(morph3dParam = new juce::AudioParameterBool("morph3d", "3D", false));
+        directions_.addTo(*this, synth::fractionPercentAttributes());
+        addSnapshotParameters();
     }
 
     void prepareToPlay(double sampleRate, int /*samplesPerBlock*/) override {
+        prepareSnapshots(sampleRate);
         currentSampleRate = sampleRate;
         shSmoother.reset(sampleRate, 0.05); // 50ms default ramp for smooth glide
         // Level scales the emitted CV directly, so an automated step steps every destination
@@ -123,14 +130,14 @@ public:
         // source has no dry audio path to pass through, so bypass clears here rather than
         // returning early — but it stays its own branch so the two cases can never be conflated.
         if (isBypassed()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
         }
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
@@ -152,6 +159,8 @@ public:
         morphYCV.store(morphYCv, std::memory_order_relaxed);
         const float morphZCv = blockCV(buffer, kMorphZChannel);
         morphZCV.store(morphZCv, std::memory_order_relaxed);
+        const auto extraCv = readExtraCv(buffer);
+        directions_.storeCv(extraCv);
 
         auto* channelData0 = buffer.getWritePointer(0);
 
@@ -212,7 +221,8 @@ public:
                 modulateNormalised(*morphXParam, morphXParam->get(), morphXCv),
                 modulateNormalised(*morphYParam, morphYParam->get(), morphYCv),
                 morph3dParam->get() ? std::optional(modulateNormalised(*morphZParam, morphZParam->get(), morphZCv))
-                                    : std::nullopt);
+                                    : std::nullopt,
+                directions_.modulated(morph3dParam->get(), extraCv, &modulateNormalised));
 
         for (int sample = 0; sample < buffer.getNumSamples(); ++sample) {
             const float level = smoothedLevel.getNextValue();
@@ -304,12 +314,11 @@ public:
 
         // ch1-4 (Level/Glide/Phase/Fade In CV in) are silent pass-throughs on the way out, same as Sample &
         // Hold's ch1-6 — clearing them stops the raw CV values leaking downstream as output.
-        for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
-            buffer.clear(ch, 0, buffer.getNumSamples());
+        clearOutputsFrom(1, buffer);
 
         // Once per block, not per sample -- the same convention ADSRModule's own
-        // playheadProgress uses (ADSRModule.h) -- for ModuleComponent::updateLfoWavePlayhead to
-        // poll from its existing gated 15 Hz timer.
+        // playheadProgress uses (ADSRModule.h) -- for the card's curve and the shapes window to
+        // poll from their gated timers.
         // The playhead shows where the wave is actually being read, i.e. including the Phase offset.
         const float shownPhase = phase + smoothedPhase.getCurrentValue();
         uiPhase_.store(shownPhase - std::floor(shownPhase), std::memory_order_relaxed);
@@ -331,12 +340,16 @@ public:
     ModuleType getModuleType() const override { return ModuleType::LFO; }
 
     juce::String getInputPortLabel(int i) const override {
-        const juce::String labels[] = {"Rate", "Level", "Smooth", "Phase", "Fade In", "Morph X", "Morph Y", "Morph Z"};
+        const juce::String labels[] = {"Rate",    "Level",   "Smooth",  "Phase",   "Fade In", "Morph X",
+                                       "Morph Y", "Morph Z", "Morph 4", "Morph 5", "Morph 6"};
+        if (const auto snap = snapInputLabel(i, kNumInputs))
+            return *snap;
         return (i >= 0 && i < kNumInputs) ? labels[i] : ModuleBase::getInputPortLabel(i);
     }
 
     // Only ch0 (CV out) is visible; ch1-6 are silent pass-throughs (see class comment).
     int getVisibleOutputPortCount() const override { return 1; }
+    int getVisibleInputPortCount() const override { return kNumInputs + snapJackCount(); }
 
     // Every raw input channel this module declares must be claimed here, or an unclaimed one
     // below getVisibleInputPortCount() becomes a phantom poly-group head
@@ -350,7 +363,7 @@ public:
             p.polyVoiceSpan = 1;
             return p;
         }
-        return ModuleBase::mapInputChannel(raw);
+        return snapInputPort(raw, kNumInputs).value_or(ModuleBase::mapInputChannel(raw));
     }
 
     LogicalPort mapOutputChannel(int raw) const override {
@@ -370,14 +383,17 @@ public:
     // jack to its knob; a jack name need not equal its knob name, so it would not match without it. The three Morph
     // targets are knob-only (no gutter row): a cable lands on the knob's ring, so the LFO card keeps its jack column.
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Rate", 0, "rateHz"},
-                {"Level", 1, "level"},
-                {"Smooth", 2, "glide"},
-                {"Phase", kPhaseChannel, "phase"},
-                {"Fade In", kFadeInChannel, "fadeIn"},
-                {"Morph X", kMorphXChannel, "morphX", true},
-                {"Morph Y", kMorphYChannel, "morphY", true},
-                {"Morph Z", kMorphZChannel, "morphZ", true}};
+        return withSnapTargets({{"Rate", 0, "rateHz"},
+                                {"Level", 1, "level"},
+                                {"Smooth", 2, "glide"},
+                                {"Phase", kPhaseChannel, "phase"},
+                                {"Fade In", kFadeInChannel, "fadeIn"},
+                                {"Morph X", kMorphXChannel, "morphX", true},
+                                {"Morph Y", kMorphYChannel, "morphY", true},
+                                {"Morph Z", kMorphZChannel, "morphZ", true},
+                                {"Morph 4", kMorph4Channel, "morph4", true},
+                                {"Morph 5", kMorph4Channel + 1, "morph5", true},
+                                {"Morph 6", kMorph4Channel + 2, "morph6", true}});
     }
 
     // ---- Custom waveform (message thread only, except where noted) ------------
@@ -428,6 +444,12 @@ public:
     std::optional<float> getDisplayMorphZ() const {
         return isMorph3D() ? std::optional<float>(getModulatedMorphZ()) : std::nullopt;
     }
+    /** Morph 4..6 as set on their knobs; `mask` is the directions switched on while 3D is. */
+    synth::morph::ExtraCursor getCurrentExtra() const { return directions_.knobs(isMorph3D()); }
+    /** The same as the sound plays it: knobs plus CV, as of the last block (any thread). */
+    synth::morph::ExtraCursor getModulatedExtra() const {
+        return directions_.lastModulated(isMorph3D(), &modulateNormalised);
+    }
     /** Written once per block by processBlock (audio thread); read by the card's gated 15 Hz
      *  playhead poll. */
     float getPhaseForUI() const noexcept { return uiPhase_.load(std::memory_order_relaxed); }
@@ -464,6 +486,13 @@ public:
 private:
     /** The LFO rate in Hz for this block: the Rate knob (plus its CV) in Hz mode, the tempo
         division in Sync mode. */
+    static synth::morph::DirectionParams::Values readExtraCv(const juce::AudioBuffer<float>& buffer) {
+        synth::morph::DirectionParams::Values cv{};
+        for (int i = 0; i < synth::morph::kExtraDirections; ++i)
+            cv[(size_t)i] = blockCV(buffer, kMorph4Channel + i);
+        return cv;
+    }
+
     float resolveRateHz(float rateCv) {
         float rate = 0.0f;
         if (!modeParam->get()) { // Hz
@@ -521,6 +550,7 @@ private:
     juce::AudioParameterFloat* morphYParam;
     juce::AudioParameterFloat* morphZParam;
     juce::AudioParameterBool* morph3dParam;
+    synth::morph::DirectionParams directions_;
     std::atomic<float> morphXCV{0.0f};
     std::atomic<float> morphYCV{0.0f};
     std::atomic<float> morphZCV{0.0f};

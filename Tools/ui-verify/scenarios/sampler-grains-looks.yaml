@@ -15,12 +15,13 @@ steps:
   - wait: {settleMs: 400}
   - click: {id: cardMoreRow}
   - wait: {settleMs: 600}
-  - hover: {id: Patch canvas, x: 1100, y: 250}   # the More row's tooltip off the card
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the More row's tooltip off the card
   - wait: {settleMs: 600}
   # Silent until a note: the MIDI input is cabled in, so the Sampler does not free-run.
   - expect: {id: "card:Sampler > Sample waveform", grainFramesRunning: false, grainsDrawn: 0}
   - drag: {from: "card:Sampler > Stereo Spread", to: "card:Sampler > Stereo Spread", fromX: 28, fromY: 30, toX: 28, toY: -60}
   - drag: {from: "card:Sampler > Pitch Spread", to: "card:Sampler > Pitch Spread", fromX: 28, fromY: 30, toX: 28, toY: -30}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
   - audioPump: {note: 60, down: true}
   - audioPump: {note: 64, down: true}
   - audioPump: {note: 67, down: true}
@@ -54,6 +55,7 @@ steps:
   - audioPump: {note: 67, down: false}
   - wait: {settleMs: 1500}
   - click: {id: Mode, x: 30, y: 12}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
   - wait: {settleMs: 600}
   - audioPump: {note: 60, down: true}
   - wait: {settleMs: 800}
@@ -62,6 +64,7 @@ steps:
   - mark: {check: 3, name: sample-mode}
   - audioPump: {note: 60, down: false}
   - click: {id: Mode, x: 164, y: 12}
+  - hover: {id: "card:Audio Output", x: 150, y: 90}   # the pointer and its tooltip off the card
   - wait: {settleMs: 900}
   - screenshot: {name: instrument-mode}
   - mark: {check: 3, name: instrument-mode}

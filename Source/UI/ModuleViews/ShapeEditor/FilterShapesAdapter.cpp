@@ -1,9 +1,11 @@
 // FilterShapesAdapter.cpp -- the Filter's Custom shapes behind the generic shape list interface.
 #include "FilterShapesAdapter.h"
 #include "Modules/Filter/CustomFilterBlend.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "PitchGrid.h"
 #include "UI/ModuleViews/CurveEditor/CurveGrid.h"
+#include "UI/ModuleViews/FrequencyFineGrid.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -48,13 +50,25 @@ int FilterShapesAdapter::getMaxShapes() const { return CustomFilterShapes::kMaxS
  * filter does now. */
 ShapeItem FilterShapesAdapter::makeShapeAt(float x, float y) const {
     const auto blend = customfilter::blendedGridDb(filter_.getCustomShapes(), filter_.getModulatedMorphX(),
-                                                   filter_.getModulatedMorphY(), filter_.getDisplayMorphZ());
+                                                   filter_.getModulatedMorphY(), filter_.getDisplayMorphZ(),
+                                                   filter_.getModulatedExtra());
     ShapeItem item;
     item.curve = customfilter::curveFromGridDb(blend, 16);
     item.position = {x, y};
     if (const auto z = filter_.getDisplayMorphZ())
         item.position.push_back(*z); // it sits where its sound was heard
     return item;
+}
+
+LfoCustomWave FilterShapesAdapter::blendCurveAt(const ShapeCursor& cursor) const {
+    const auto blend =
+        customfilter::blendedGridDb(filter_.getCustomShapes(), cursor.at.x, cursor.at.y, cursor.depth, cursor.extra);
+    LfoCustomWave wave;
+    wave.points.reserve(blend.size());
+    for (size_t i = 0; i < blend.size(); ++i)
+        wave.points.push_back({(float)i / (float)(blend.size() - 1),
+                               juce::jlimit(0.0f, 1.0f, CustomFilterShapes::dbToY(blend[i])), 0.0f});
+    return wave;
 }
 
 /** Frequency across (100, 1k and 10k labelled on the log axis) and dB up, with 0 dB as the bright line. */
@@ -68,6 +82,14 @@ std::optional<curvegrid::AxisGuides> FilterShapesAdapter::getAxisGuides() const 
                 {CustomFilterShapes::dbToY(-12.0f), "-12"},
                 {CustomFilterShapes::dbToY(-24.0f), "-24"},
                 {CustomFilterShapes::dbToY(-36.0f), "-36"}};
+    guides.fineX = [](double from, double to, double pxPerUnit) {
+        const float octave = CustomFilterShapes::hzToX(2000.0f) - CustomFilterShapes::hzToX(1000.0f);
+        std::vector<curvegrid::FineGuide> lines;
+        for (const auto& line : fineFrequencyLines(CustomFilterShapes::xToHz((float)from),
+                                                   CustomFilterShapes::xToHz((float)to), pxPerUnit * octave))
+            lines.push_back({CustomFilterShapes::hzToX(line.hz), line.label, line.alpha, line.labelAlpha});
+        return lines;
+    };
     return guides;
 }
 
@@ -94,10 +116,11 @@ const std::vector<float>* FilterShapesAdapter::updateSpectrum() {
 /** The card's Show response curve: the shapes blended at the morph cursor, shifted, scaled and given the resonant
     bell, from the module's live (modulated) values. */
 std::vector<float> FilterShapesAdapter::responseDb() const {
-    return synth::customfilter::responseGridDb(
-        filter_.getCustomShapes(), filter_.getModulatedMorphX(), filter_.getModulatedMorphY(),
-        filter_.getModulatedShift(), filter_.getModulatedDepth(), filter_.getCurrentCutoff(),
-        filter_.getModulatedResonance(), filter_.getResonanceMode(), filter_.getDisplayMorphZ());
+    return synth::customfilter::responseGridDb(filter_.getCustomShapes(), filter_.getModulatedMorphX(),
+                                               filter_.getModulatedMorphY(), filter_.getModulatedShift(),
+                                               filter_.getModulatedDepth(), filter_.getCurrentCutoff(),
+                                               filter_.getModulatedResonance(), filter_.getResonanceMode(),
+                                               filter_.getDisplayMorphZ(), filter_.getModulatedExtra());
 }
 
 std::vector<ShapeStartFrom> FilterShapesAdapter::getStartFrom() const {
@@ -122,19 +145,27 @@ ShapeDrawRange FilterShapesAdapter::getDrawRange() const {
     return {CustomFilterShapes::dbToY(-18.0f), CustomFilterShapes::dbToY(6.0f), 3};
 }
 
-CustomFilterPerNote FilterShapesAdapter::getPerNote() const { return filter_.getCustomPerNote(); }
+MorphPerNote FilterShapesAdapter::getPerNote() const { return filter_.getCustomPerNote(); }
 
 /** The settings are part of the module's extra state, so beginEdit/endEdit record them like a shape edit. */
-void FilterShapesAdapter::setPerNote(const CustomFilterPerNote& perNote) { filter_.setCustomPerNote(perNote); }
+void FilterShapesAdapter::setPerNote(const MorphPerNote& perNote) { filter_.setCustomPerNote(perNote); }
 
 /** Mono and Poly alike: a mono Filter's notes come from its one Pitch input (ch19). */
 PitchInput FilterShapesAdapter::pitchInput() const { return hooks_.state ? hooks_.state() : PitchInput::Connected; }
 
+MorphNoteDots::Dots FilterShapesAdapter::noteDots() const {
+    const auto* dots = filter_.getCustomNoteDots();
+    return dots != nullptr ? onlyHeld(dots->read(), held_) : MorphNoteDots::Dots{};
+}
+
+void FilterShapesAdapter::pollHeldNotes() {
+    const bool plays = hooks_.held && getPerNote().mode != MorphPerNote::Mode::Off;
+    held_ = plays ? hooks_.held() : std::nullopt;
+}
+
 /** The mode write and the cable are one structural undo step, so one undo takes both back. */
-bool FilterShapesAdapter::setPerNoteConnectingPitch(const CustomFilterPerNote& perNote) {
-    const bool wantsPitch =
-        perNote.mode == CustomFilterPerNote::Mode::ByHand || perNote.mode == CustomFilterPerNote::Mode::ByPitch;
-    if (!wantsPitch || undo_ == nullptr || !hooks_.connect || pitchInput() != PitchInput::Missing)
+bool FilterShapesAdapter::setPerNoteConnectingPitch(const MorphPerNote& perNote) {
+    if (!needsPitch(perNote.mode) || undo_ == nullptr || !hooks_.connect || pitchInput() != PitchInput::Missing)
         return ShapeListAdapter::setPerNoteConnectingPitch(perNote);
     undo_->recordStructuralChange(graph_, [this, &perNote] {
         filter_.setCustomPerNote(perNote);

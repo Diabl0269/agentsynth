@@ -26,6 +26,7 @@
 #include "UI/Graph/ModuleComponent/HostedParameterAttachment.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <gtest/gtest.h>
@@ -128,6 +129,13 @@ std::vector<T*> childrenOfType(juce::Component& parent) {
         if (auto* typed = dynamic_cast<T*>(child))
             found.push_back(typed);
     return found;
+}
+
+/** The toggles of plugin parameters, not the header's own buttons. */
+int numParameterToggles(juce::Component& card) {
+    const auto toggles = childrenOfType<juce::ToggleButton>(card);
+    return (int)std::count_if(toggles.begin(), toggles.end(),
+                              [](auto* t) { return t->getComponentID().startsWith("hostedToggle:"); });
 }
 
 template <typename T>
@@ -277,7 +285,7 @@ TEST(HostedPluginCardTest, AnEmptyLayoutIsJustTheTwoButtons) {
 
     EXPECT_TRUE(childrenOfType<juce::Slider>(*card).empty());
     EXPECT_TRUE(childrenOfType<juce::ComboBox>(*card).empty());
-    EXPECT_TRUE(childrenOfType<juce::ToggleButton>(*card).empty());
+    EXPECT_EQ(numParameterToggles(*card), 0);
 
     auto* openEditor = childWithId<juce::TextButton>(*card, "openPluginEditor");
     auto* split = childWithId<synth::ui::SplitButton>(*card, "addControls");
@@ -420,6 +428,29 @@ TEST(HostedParameterAttachmentTest, SliderRoundTripsValueAndText) {
     // double-click resets to the parameter's own default
     EXPECT_TRUE(slider.isDoubleClickReturnEnabled());
     EXPECT_NEAR(slider.getDoubleClickReturnValue(), static_cast<double>(param->getDefaultValue()), 1e-9);
+}
+
+// Some plugins' getText ignores the value it is asked about and catches up with the parameter a moment later.
+TEST(HostedParameterAttachmentTest, TheNumberUnderATurnedKnobIsNotOneStepBehind) {
+    static juce::String pluginsText;
+    pluginsText = "old";
+    struct LateText : synth::test::StubHostedParameter {
+        using StubHostedParameter::StubHostedParameter;
+        juce::String getText(float, int) const override { return pluginsText; }
+    };
+    struct Instance : StubPluginInstance {
+        Instance()
+            : StubPluginInstance(2, 2) {
+            addHostedParameter(std::make_unique<LateText>("k", "Knob", 0.5f));
+        }
+    } instance;
+    juce::Slider slider;
+    HostedParameterAttachment attachment(*instance.getParameters().getLast(), slider);
+    slider.setValue(0.25, juce::sendNotificationSync);
+    auto* number = dynamic_cast<juce::Label*>(slider.getChildComponent(0));
+    ASSERT_NE(number, nullptr);
+    juce::Timer::callAfterDelay(60, [] { pluginsText = "new"; });
+    EXPECT_TRUE(pumpUntil([&] { return number->getText() == "new"; })) << number->getText();
 }
 
 TEST(HostedParameterAttachmentTest, ToggleRoundTripsBothWays) {
@@ -707,7 +738,7 @@ TEST(HostedPluginCardTest, UnloadingThePluginUnbindsTheCardAndEmptiesItsBody) {
     rig.module->unloadPlugin();
 
     EXPECT_TRUE(childrenOfType<juce::Slider>(*card).empty());
-    EXPECT_TRUE(childrenOfType<juce::ToggleButton>(*card).empty());
+    EXPECT_EQ(numParameterToggles(*card), 0);
     EXPECT_NE(childWithId<juce::TextButton>(*card, "openPluginEditor"), nullptr) << "the chrome stays";
     EXPECT_NE(childWithId<synth::ui::SplitButton>(*card, "addControls"), nullptr);
     synth::test::waitUntil([&] { return (card->getHeight()) < (heightWithKnobs); });

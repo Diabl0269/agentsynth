@@ -146,7 +146,7 @@ void OscillatorModule::advanceAsleep(juce::AudioBuffer<float>& buffer) noexcept 
     if (gliding)
         voice.smoothedFreq.setCurrentAndTargetValue(lastBaseFreq);
     fillPanRamp(numSamples);
-    buffer.clear();
+    clearOutputs(buffer);
     clearPendingRestarts();
     voiceCountLatch.publish(blockPeakHeld > 0 ? 1 : 0, numSamples, currentSampleRate);
 }

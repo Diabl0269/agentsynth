@@ -58,7 +58,7 @@ bool menuContains(const juce::PopupMenu& menu, const juce::String& text) {
 
 // ============================================================================
 // Coverage: right-click on each of the four buttons shows the MIDI block with the right action id,
-// and never also fires the button's own transport action (RightClickSafeButton's guard).
+// and never also fires the button's own transport action (juce::Button's popup guard).
 // ============================================================================
 
 TEST(TransportBarMidiLearnTests, RightClickPlayStopShowsMidiLearnAndDoesNotTogglePlayback) {
@@ -94,6 +94,17 @@ TEST(TransportBarMidiLearnTests, RightClickLoopShowsMidiLearnAndDoesNotToggleLoo
     const auto menu = rightClickChild(bar, bar.getLoopButton());
     EXPECT_TRUE(menuContains(menu, "MIDI Learn 'Loop'..."));
     EXPECT_EQ(bar.getLoopButton().getToggleState(), wasLooping);
+}
+
+TEST(TransportBarMidiLearnTests, RightClickPunchShowsMidiLearnAndDoesNotTogglePunch) {
+    synth::ui::TimelineTransportBar bar;
+    bar.setSize(500, 28);
+    bar.onMidiLearnRequested = [](const juce::String&) {};
+    int presses = 0;
+    bar.onPunchToggled = [&presses] { ++presses; };
+    const auto menu = rightClickChild(bar, bar.getPunchButton());
+    EXPECT_TRUE(menuContains(menu, "MIDI Learn 'Punch'..."));
+    EXPECT_EQ(presses, 0);
 }
 
 TEST(TransportBarMidiLearnTests, RightClickMetronomeShowsMidiLearnAndDoesNotToggleMetronome) {

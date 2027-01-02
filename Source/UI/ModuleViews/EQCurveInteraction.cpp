@@ -3,6 +3,8 @@
 
 #include "EQCurveComponent.h"
 #include "EQCurveHoldState.h"
+#include "UI/Layout/PointEditing/DoubleClickPress.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 
 #include <algorithm>
 #include <cmath>
@@ -37,24 +39,32 @@ int EQCurveComponent::hitTestBand(juce::Point<float> p) const {
     return nearest;
 }
 
-// Slots 1-4 keep their home-frequency picking (and their own types); past four the lowest free slot is reused as a
-// Bell. The band's settings are written before it switches on, so it never plays its old shape.
-int EQCurveComponent::addBandAt(float freqHz, float gainDb, bool asBell) {
-    int band = eqModule.findBandForNewPoint(freqHz);
-    const bool extra = band < 0;
-    if (extra)
-        band = eqModule.findFreeBand();
-    if (band < 0)
-        return -1;
+// The slot a band added at `freqHz` takes, -1 when all are on: slots 1-4 keep their home-frequency picking, past four
+// the lowest free slot.
+int EQCurveComponent::slotForNewBand(float freqHz) const {
+    const int home = eqModule.findBandForNewPoint(freqHz);
+    return home >= 0 ? home : eqModule.findFreeBand();
+}
 
-    beginGesture();
-    if (extra || asBell)
+// Slots 1-4 keep their own types; a slot past them is reused as a Bell. The band's settings are written before it
+// switches on, so it never plays its old shape. The caller brackets it and has checked that a slot is free.
+int EQCurveComponent::writeNewBand(float freqHz, float gainDb, bool asBell) {
+    const int band = slotForNewBand(freqHz);
+    if (asBell || eqModule.findBandForNewPoint(freqHz) < 0)
         eqModule.setBandType(band, synth::eq::BandType::Peak);
     eqModule.setBandFreq(band, freqHz);
     eqModule.setBandGain(band, gainDb);
     eqModule.setBandQ(band, Module::kDefaultQ);
     eqModule.resetBandDynamics(band);
     eqModule.setBandEnabled(band, true);
+    return band;
+}
+
+int EQCurveComponent::addBandAt(float freqHz, float gainDb, bool asBell) {
+    if (slotForNewBand(freqHz) < 0)
+        return -1;
+    beginGesture();
+    const int band = writeNewBand(freqHz, gainDb, asBell);
     endGesture();
 
     // Refresh first: selecting an off band whose cached settings are stale would draw its chip at the old frequency.
@@ -99,7 +109,7 @@ bool EQCurveComponent::duplicateSelectedBand() {
     const int slot = eqModule.findFreeBand();
     if (slot < 0)
         return false;
-    const auto source = eqModule.getBandSnapshots()[(size_t)selectedBand];
+    const auto source = eqModule.getBandToEdit(selectedBand);
     beginGesture();
     eqModule.setBandType(slot, source.type);
     eqModule.setBandSlope(slot, source.slopeDbPerOct);
@@ -134,10 +144,31 @@ void EQCurveComponent::removeBand(int band) {
     }
 }
 
+void EQCurveComponent::endGesture() {
+    hold_->hands.clear(); // their own undo steps fold into the open one
+    if (onGestureEnd)
+        onGestureEnd();
+}
+
+void EQCurveComponent::holdBand(int band) {
+    if (auto& hand = hold_->hands[band]; hand == nullptr)
+        hand = eqModule.holdBand(band);
+}
+
+std::vector<std::pair<int, juce::Point<float>>> EQCurveComponent::placesToMove(const std::vector<int>& bands) const {
+    std::vector<std::pair<int, juce::Point<float>>> out;
+    for (const int band : bands) {
+        const auto now = eqModule.getBandToEdit(band);
+        out.push_back({band, {now.freqHz, now.gainDb}});
+    }
+    return out;
+}
+
 void EQCurveComponent::dragBandTo(int band, juce::Point<float> p) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
     raiseBands({}, band);
+    holdBand(band);
     eqModule.setBandFreq(band, freqAtX(p.x));
     eqModule.setBandGain(band, gainAtY(p.y));
     refreshFromModule();
@@ -148,8 +179,9 @@ void EQCurveComponent::nudgeBandQ(int band, float amount) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
     raiseBands({}, band);
-    const float updated = lastBands[(size_t)band].q * std::pow(2.0f, amount);
+    const float updated = eqModule.getBandToEdit(band).q * std::pow(2.0f, amount);
     beginGesture();
+    holdBand(band);
     eqModule.setBandQ(band, updated);
     endGesture();
     refreshFromModule();
@@ -159,10 +191,7 @@ void EQCurveComponent::nudgeBandQ(int band, float amount) {
 // Every selected band that is on moves, each stopping at its own limit; the dots ease to their new places. A press that
 // moves nothing (every band at its end) opens no undo step.
 bool EQCurveComponent::nudgeSelectedBand(float octaves, float dbDelta) {
-    const auto bands = movableSelection();
-    std::vector<std::pair<int, juce::Point<float>>> start;
-    for (const int band : bands)
-        start.push_back({band, {lastBands[(size_t)band].freqHz, lastBands[(size_t)band].gainDb}});
+    const auto start = placesToMove(movableSelection());
     bool changes = false;
     for (const auto& [band, place] : start) {
         const float freq = juce::jlimit(Module::kMinFreq, Module::kMaxFreq, place.x * std::pow(2.0f, octaves));
@@ -294,13 +323,16 @@ void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
         EQCurveComponent& curve;
         ~Resync() { curve.syncReadouts(); } // the dragged band's readout follows the press, whichever path returns
     } resync{*this};
+    doubleClick_->press(e);
     dragBand = hitTestBand(e.position);
     collapseOnRelease_ = false;
     dragStart_.clear();
     const bool additive = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
     if (dragBand < 0) {
-        if (!e.mods.isPopupMenu())
+        if (!e.mods.isPopupMenu() && !addBandOnPress(e)) {
+            boxPressPlace_ = (e.position.x - axisArea().getX()) / axisArea().getWidth();
             hold_->box.press(e.getPosition(), additive, hold_->selection.selected());
+        }
         return;
     }
     raiseBands({}, dragBand);
@@ -342,10 +374,15 @@ void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
 }
 
 void EQCurveComponent::mouseDrag(const juce::MouseEvent& e) {
+    doubleClick_->drag(e);
     if (dragBand < 0) {
         dragBoxTo(e.position);
+        if (hold_->box.isActive())
+            scrollAtEdge(e);
         return;
     }
+    if (doubleClick_->waitsForDrag())
+        return; // the band this press added keeps growing in where it is
     // A click that wobbles a pixel or two is still a click: until the pointer is past the drag threshold a press on one
     // of several selected bands moves nothing and keeps waiting to collapse the group onto that band on release.
     if (!gestureActive && collapseOnRelease_ && !e.mouseWasDraggedSinceMouseDown())
@@ -354,18 +391,20 @@ void EQCurveComponent::mouseDrag(const juce::MouseEvent& e) {
         beginGesture();
         gestureActive = true;
         collapseOnRelease_ = false;
-        dragStart_.clear();
-        for (const int band : hold_->selection.selected())
-            if (lastBands[(size_t)band].enabled)
-                dragStart_.push_back({band, {lastBands[(size_t)band].freqHz, lastBands[(size_t)band].gainDb}});
+        std::vector<int> dragged = hold_->selection.selected();
+        std::erase_if(dragged, [this](int band) { return !lastBands[(size_t)band].enabled; });
+        dragStart_ = placesToMove(dragged);
     }
     if (dragStart_.size() > 1)
-        dragSelectionTo(e.position);
+        dragSelectionTo(heldInView(e.position));
     else
-        dragBandTo(dragBand, e.position);
+        dragBandTo(dragBand, heldInView(e.position));
+    scrollAtEdge(e);
 }
 
 void EQCurveComponent::mouseUp(const juce::MouseEvent&) {
+    if (zoom_ != nullptr)
+        zoom_->endDrag();
     if (gestureActive) {
         endGesture();
         gestureActive = false;
@@ -383,16 +422,18 @@ void EQCurveComponent::mouseUp(const juce::MouseEvent&) {
 }
 
 void EQCurveComponent::mouseDoubleClick(const juce::MouseEvent& e) {
+    if (doubleClick_->isHandled(e))
+        return;
     const int band = hitTestBand(e.position);
     if (band >= 0)
         removeBand(band);
     else if (onMarginDoubleClick && !plotArea().contains(e.position))
         onMarginDoubleClick(e); // the margin around the plot is the card's background, not the curve
-    else
-        addPointAt(e.position);
 }
 
 void EQCurveComponent::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
+    if (zoomFromWheel(e, wheel))
+        return;
     int band = hitTestBand(e.position);
     if (band < 0)
         band = selectedBand;
@@ -401,4 +442,20 @@ void EQCurveComponent::mouseWheelMove(const juce::MouseEvent& e, const juce::Mou
         return;
     }
     nudgeBandQ(band, wheel.deltaY * kQScrollSensitivity);
+}
+
+// `e` landed on no dot. The margin around the plot belongs to the owner when it takes that double-click.
+bool EQCurveComponent::addBandOnPress(const juce::MouseEvent& e) {
+    if (!doubleClick_->isSecondPress() || (onMarginDoubleClick && !plotArea().contains(e.position)))
+        return false;
+    const float freqHz = freqAtX(e.position.x);
+    if (slotForNewBand(freqHz) < 0)
+        return false;
+    beginGesture();
+    gestureActive = true;
+    dragBand = writeNewBand(freqHz, gainAtY(e.position.y), false);
+    doubleClick_->added();
+    refreshFromModule();
+    setSelectedBand(dragBand);
+    return true;
 }

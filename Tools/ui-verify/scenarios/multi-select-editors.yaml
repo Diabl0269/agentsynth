@@ -1,0 +1,82 @@
+# One multi-select rule in the editors: the drum grid paints on a plain drag, so Cmd-drag draws its box and
+# Cmd+Shift-drag adds; the piano roll and the timeline have nothing else on a plain drag, so it draws the box.
+motion: true
+record: true
+pop_check: {undo: false}
+save_project: multi-select-editors
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 1500}
+  - click: {id: timelineDrumMachine, x: 172, y: 62}
+  - click: {id: timelineDrumMachine, x: 330, y: 62}
+  - wait: {}
+  - mouseDown: {id: timelineDrumMachine, x: 172, y: 62, mods: cmd}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 290, y: 74, mods: cmd}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 409, y: 86, mods: cmd}
+  - mark: {check: 1, name: drum-cmd-drag-box}
+  - mouseUp: {id: timelineDrumMachine, x: 409, y: 86, mods: cmd, instant: "the selection box marquee ends on release, as every box select does"}
+  - expect: {id: drumMachineState, selectedCount: 8, hitCount: 2, within_ms: 1500}
+  - mouseDown: {id: timelineDrumMachine, x: 568, y: 62, mods: [cmd, shift]}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 647, y: 62, mods: [cmd, shift]}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 726, y: 62, mods: [cmd, shift]}
+  - mouseUp: {id: timelineDrumMachine, x: 726, y: 62, mods: [cmd, shift], instant: "the selection box marquee ends on release, as every box select does"}
+  - expect: {id: drumMachineState, selectedCount: 11, hitCount: 2, within_ms: 1500}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: drum-cmd-shift-added}
+  # Cmd-click takes one selected cell out and puts it back
+  - click: {id: timelineDrumMachine, x: 172, y: 62, mods: cmd}
+  - expect: {id: drumMachineState, selectedCount: 10, hitCount: 2, within_ms: 1500}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - mark: {check: 3, name: drum-cmd-click-dropped-one}
+  - click: {id: timelineDrumMachine, x: 172, y: 62, mods: cmd}
+  - expect: {id: drumMachineState, selectedCount: 11, hitCount: 2, within_ms: 1500}
+  # accents still work: Shift-click accents a hit
+  - click: {id: timelineDrumMachine, x: 330, y: 62, mods: shift}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - expect: {id: drumMachineState, hitCount: 2, within_ms: 1500}
+  - mark: {check: 4, name: drum-shift-click-accent}
+  # a taller dock, so the notes stay in view while the box is drawn
+  - mouseDown: {id: dockResizeHandle, y: 2}
+  - mouseMoveHeld: {id: dockResizeHandle, y: -198}
+  - mouseUp: {id: dockResizeHandle, y: 2, instant: "the dock edge settles as the panel stops growing"}
+  - wait: {settleMs: 900}
+  - click: {id: window, x: 665, y: 534}
+  - wait: {settleMs: 900}
+  - mark: {check: 2, name: piano-roll-before-box}
+  - mouseDown: {id: window, x: 600, y: 760}
+  - mouseMoveHeld: {id: window, x: 450, y: 680}
+  - mouseMoveHeld: {id: window, x: 290, y: 592}
+  - mark: {check: 2, name: piano-roll-plain-drag-box}
+  - mouseUp: {id: window, x: 290, y: 592, instant: "the selection box marquee ends on release, as every box select does"}
+  - wait: {}
+  - expect: {id: pianoRollZoomState, selectedNotes: 2, within_ms: 1500}
+  - hover: {id: window, x: 1100, y: 300}
+  - wait: {settleMs: 900}
+  - mark: {check: 2, name: piano-roll-selected}
+  - mouseDown: {id: dockResizeHandle, y: 2}
+  - mouseMoveHeld: {id: dockResizeHandle, y: 202}
+  - mouseUp: {id: dockResizeHandle, y: 2, instant: "the dock edge settles as the panel stops shrinking"}
+  - wait: {settleMs: 900}
+  - click: {id: window, x: 268, y: 734}
+  - wait: {settleMs: 900}
+  - click: {id: window, x: 900, y: 815}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, selectedClips: "", within_ms: 1500}
+  - mark: {check: 3, name: timeline-nothing-selected}
+  - mouseDown: {id: window, x: 520, y: 862}
+  - mouseMoveHeld: {id: window, x: 410, y: 830}
+  - mouseMoveHeld: {id: window, x: 300, y: 800}
+  - mark: {check: 3, name: timeline-plain-drag-box}
+  - mouseUp: {id: window, x: 300, y: 800, instant: "the selection box marquee ends on release, as every box select does"}
+  - expect: {id: timelineClipPitches, selectedClips: "Beat 1", within_ms: 1500}
+  - hover: {id: window, x: 1100, y: 450}
+  - wait: {settleMs: 900}
+  - mark: {check: 3, name: timeline-clip-selected}

@@ -78,13 +78,17 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.gainDb = clip->gainDb;
         entry.fadeInBeats = clip->fadeInBeats;
         entry.fadeOutBeats = clip->fadeOutBeats;
+        entry.fadeInCurve = clip->fadeInCurve;
+        entry.fadeOutCurve = clip->fadeOutCurve;
         entry.sourceStartSeconds = clip->sourceStartSeconds;
         entry.sourceBpm = clip->sourceBpm;
         entry.pitchSemitones = clip->pitchSemitones;
+        entry.pickedLane = entry.originalRow.isLane() ? entry.originalRow.lane : clip->pickedLane;
         entry.stepsPerBar = clip->stepsPerBar;
         entry.drumStep = clip->drumStep;
         entry.swing = clip->swing;
         entry.humanise = clip->humanise;
+        entry.variation = clip->variation;
         entry.swingStep = clip->swingStep;
         entry.humaniseStep = clip->humaniseStep;
         entry.drumStyle = clip->drumStyle;
@@ -144,7 +148,7 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
 
     double playheadBeat = 0.0;
     if (transport_ != nullptr)
-        playheadBeat = transport_->getPositionSnapshot().ppq;
+        playheadBeat = transport_->getDisplaySnapshot().ppq;
     const double snappedPlayhead = viewState_.snapBeat(playheadBeat, currentBeatsPerBarForPaste());
 
     // Resolved ONCE, before the mutation: the target row for every entry, so the loop below does
@@ -191,6 +195,7 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 doc_->setClipAsset(newId, entry.assetRef, entry.sourceStartSeconds);
             doc_->setClipGainDb(newId, entry.gainDb);
             doc_->setClipFades(newId, entry.fadeInBeats, entry.fadeOutBeats);
+            doc_->setClipFadeCurves(newId, entry.fadeInCurve, entry.fadeOutCurve);
             doc_->setClipMuted(newId, entry.muted);
             if (entry.stepsPerBar != synth::Clip::kDefaultStepsPerBar)
                 doc_->setClipStepsPerBar(newId, entry.stepsPerBar);
@@ -200,11 +205,15 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 doc_->setClipSwing(newId, entry.swing, entry.swingStep);
             if (entry.humanise != 0.0)
                 doc_->setClipHumanise(newId, entry.humanise, entry.humaniseStep);
+            if (entry.variation != 0.0)
+                doc_->setClipVariation(newId, entry.variation);
             if (entry.drumStyle != synth::Clip::kNoDrumStyle)
                 doc_->setClipDrumStyle(newId, entry.drumStyle);
             for (const auto& row : entry.drumRows) {
                 doc_->setClipRowLength(newId, row.pitch, row.lengthSteps, row.lengthStep);
                 doc_->setClipRowSwing(newId, row.pitch, row.swing, row.swingStep);
+                doc_->setClipRowDensity(newId, row.pitch, row.density);
+                doc_->setClipRowChance(newId, row.pitch, row.chance);
             }
             for (const int pitch : entry.mutedPitches)
                 doc_->setClipPitchMuted(newId, pitch, true);
@@ -222,6 +231,8 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 doc_->setClipSourceBpm(newId, entry.sourceBpm);
             if (entry.pitchSemitones != 0.0)
                 doc_->setClipPitchSemitones(newId, entry.pitchSemitones);
+            if (entry.pickedLane.isValid() && !targets[i].isLane())
+                doc_->setClipPickedLane(newId, entry.pickedLane);
             trimmed = doc_->capClipToPlacement(newId) || trimmed; // a paste never runs past its section's end
             newIds.push_back(newId);
         }
@@ -420,13 +431,17 @@ bool TimelinePanelComponent::copyRange() {
             entry.gainDb = fragment->gainDb;
             entry.fadeInBeats = fragment->fadeInBeats;
             entry.fadeOutBeats = fragment->fadeOutBeats;
+            entry.fadeInCurve = fragment->fadeInCurve;
+            entry.fadeOutCurve = fragment->fadeOutCurve;
             entry.sourceStartSeconds = fragment->sourceStartSeconds;
             entry.sourceBpm = fragment->sourceBpm;
             entry.pitchSemitones = fragment->pitchSemitones;
+            entry.pickedLane = row.isLane() ? row.lane : fragment->pickedLane;
             entry.stepsPerBar = fragment->stepsPerBar;
             entry.drumStep = fragment->drumStep;
             entry.swing = fragment->swing;
             entry.humanise = fragment->humanise;
+            entry.variation = fragment->variation;
             entry.swingStep = fragment->swingStep;
             entry.humaniseStep = fragment->humaniseStep;
             entry.drumStyle = fragment->drumStyle;

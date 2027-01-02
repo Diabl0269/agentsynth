@@ -77,7 +77,7 @@ bool TimelinePanelComponent::handleRootFocusKey(const juce::KeyPress& key) {
     // Up from the panel root climbs to the top bar (tools, snap, follow, transport); Down from the bar comes back.
     if (key == juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::noModifiers, 0))
         return topBarKeys_->enter();
-    if (key.isKeyCode(juce::KeyPress::downKey)) {
+    if (key == juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::noModifiers, 0)) {
         topBarKeys_->onDown();
         return true;
     }
@@ -117,7 +117,7 @@ bool TimelinePanelComponent::enterTrackClips(synth::ClipRow row) {
     if (clips == nullptr)
         return false;
 
-    const double playheadBeat = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
+    const double playheadBeat = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : 0.0;
     const auto clipId = clipnav::firstClipFrom(*clips, playheadBeat);
     if (!clipId.isValid())
         return false;

@@ -7,6 +7,9 @@
 
 namespace synth::ui {
 
+/** The tick of a ticked channel, in the current colour. */
+void paintTickMark(juce::Graphics& g, juce::Rectangle<float> area);
+
 /** A check box drawn as a list row. Return ticks it; Space is left to the app. A folder or bus with only some of its
  *  tracks ticked shows a dash. */
 class EQCompareRow : public juce::ToggleButton {

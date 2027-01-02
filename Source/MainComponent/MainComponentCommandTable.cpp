@@ -21,8 +21,11 @@
 
 namespace {
 // Option+R types a symbol in a text field, so a focused editor keeps the key.
-bool renameUnlessTyping(CanvasCardKeyboard& cards) {
-    return !synth::ui::isTextEditorFocused() && cards.renameSelectedModule();
+bool renameUnlessTyping(GraphEditor& editor) {
+    if (synth::ui::isTextEditorFocused())
+        return false;
+    const auto row = synth::ui::focusedRowNode();
+    return row.isEmpty() ? editor.getCardKeyboard().renameSelectedModule() : editor.getCardKeyboard().renameNode(row);
 }
 
 // GraphEditor's public zoom entry point (zoomAroundCentre) takes a WHEEL DELTA, because that is
@@ -177,7 +180,7 @@ bool MainComponent::performPasteSelection(bool growSection) {
         // same source pasteClipsAtPlayhead reads for the clip surface -- so a paste with the
         // transport parked lands under the playhead the user can actually see, rather than at
         // whatever beat the last playback happened to stop pushing at.
-        timelinePanel.getPianoRoll().setPlayheadBeat(audioEngine.getTransport().getPositionSnapshot().ppq);
+        timelinePanel.getPianoRoll().setPlayheadBeat(audioEngine.getTransport().getDisplaySnapshot().ppq);
         if (timelinePanel.getPianoRoll().pasteNotesAtPlayhead())
             statusBar.showMessage("Pasted notes at the playhead");
         else
@@ -667,8 +670,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildEditAndGraphCommandR
          [](MainComponent& m) { return m.performLocateMaster(); }},
         {AppCommands::renameSelectedModule, "Rename", "Rename the focused name, else the selected module card or macro",
          "Edit", "renameSelectedModule",
-         [](const MainComponent& m) { return m.graphEditor.getCardKeyboard().canRenameSelectedModule(); },
-         [](MainComponent& m) { return renameUnlessTyping(m.graphEditor.getCardKeyboard()); }},
+         [](const MainComponent& m) { return m.graphEditor.getCardKeyboard().canRename(synth::ui::focusedRowNode()); },
+         [](MainComponent& m) { return renameUnlessTyping(m.graphEditor); }},
         {AppCommands::replaceSelectedModule, "Replace Module With...",
          "Swap the selected module for another type or plugin, or on a lane change its source or parameter", "Edit",
          "replaceSelectedModule", [](const MainComponent& m) { return m.canReplaceModuleFromShortcut(); },
@@ -900,10 +903,10 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTimelineAndPanelComm
              m.showBottomDockTabFromShortcut(synth::ui::BottomDockComponent::Tab::Canvas);
              return true;
          }},
-        // A no-op (that still consumes the key) when the active tab has no side pane.
+        // A no-op (that still consumes the key) when there is no side pane to act on (toggleActiveSidePane).
         {AppCommands::toggleSidePane,
          "Show/Hide Side Pane",
-         "Show or hide the side pane of the active bottom-panel tab",
+         "Show or hide the side pane of the Mixer or Timeline you are using",
          "View",
          "toggleSidePane",
          {},

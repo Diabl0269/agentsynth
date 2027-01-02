@@ -10,6 +10,7 @@
 #include "MainComponentInternal.h"
 #include "MainComponentTouchedControl.h"
 #include "MidiRemote/Surface/SurfaceController.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
@@ -567,7 +568,7 @@ double MainComponentAudioImport::audioFileLengthInBeats(const MainComponent& mc,
         return 0.0;
 
     const double seconds = (double)reader->lengthInSamples / reader->sampleRate;
-    const auto snap = mc.audioEngine.getTransport().getPositionSnapshot();
+    const auto snap = mc.audioEngine.getTransport().getDisplaySnapshot();
     const double bpm = sourceBpm > 0.0 ? sourceBpm : snap.bpm > 0.0 ? snap.bpm : 120.0;
     return seconds * bpm / 60.0;
 }
@@ -731,7 +732,7 @@ void MainComponent::automateParameter(juce::AudioProcessorGraph::NodeID nodeId, 
     synth::AutomationLane::RangeSnapshot range;
     range.minValue = param->getNormalisableRange().start;
     range.maxValue = param->getNormalisableRange().end;
-    range.defaultValue = param->convertFrom0to1(param->getValue());
+    range.defaultValue = param->convertFrom0to1(synth::shownValueOf(*param));
     const synth::LaneId laneId = addLaneUndoable(uuid, paramId, -1, range, std::nullopt);
     if (!laneId.isValid())
         return;

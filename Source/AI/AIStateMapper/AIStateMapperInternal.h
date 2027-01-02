@@ -16,7 +16,7 @@
 #include "../../Modules/FX/ChorusModule.h"
 
 #include "../../Modules/ComparatorModule.h"
-#include "../../Modules/DrumKit/DrumKitModule.h"
+#include "../../Modules/DrumSequencer/DrumSequencerModule.h"
 #include "../../Modules/EnvelopeFollowerModule.h"
 #include "../../Modules/FX/BitcrusherModule.h"
 #include "../../Modules/FX/CompressorModule.h"
@@ -37,7 +37,6 @@
 #include "../../Modules/MacroMidiInletModule.h"
 #include "../../Modules/MacroMidiOutletModule.h"
 #include "../../Modules/MacroOutletModule.h"
-#include "../../Modules/Mallet/MalletModule.h"
 #include "../../Modules/MasterModule.h"
 #include "../../Modules/MathModule.h"
 #include "../../Modules/MidiCcModule.h"
@@ -45,13 +44,13 @@
 #include "../../Modules/ModuleBase.h"
 #include "../../Modules/NoiseModule.h"
 #include "../../Modules/OscillatorModule.h"
-#include "../../Modules/Pluck/PluckModule.h"
 #include "../../Modules/PolyMidiModule.h"
 #include "../../Modules/PolySequencerModule.h"
 #include "../../Modules/RecordTapModule.h"
 #include "../../Modules/SampleHoldModule.h"
 #include "../../Modules/SamplerModule.h"
 #include "../../Modules/SequencerModule.h"
+#include "../../Modules/Snapshots/MacroSnapshotsModule.h"
 #include "../../Modules/TimelineAudioSourceModule.h"
 #include "../../Modules/TimelineMidiSourceModule.h"
 #include "../../Modules/VCAModule.h"
@@ -81,6 +80,9 @@ using ModuleFactoryFunc = std::function<std::unique_ptr<juce::AudioProcessor>()>
 
 // Built out of line, so this header does not pull the EQ into every file that includes it.
 std::unique_ptr<juce::AudioProcessor> makeParametricEq();
+std::unique_ptr<juce::AudioProcessor> makeDrumKit();
+std::unique_ptr<juce::AudioProcessor> makePluck();
+std::unique_ptr<juce::AudioProcessor> makeMallet();
 
 // Factory map for module creation
 inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory() {
@@ -125,11 +127,13 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         {"Macros", []() { return std::make_unique<MacroControlModule>(); }},
         {"Sample & Hold", []() { return std::make_unique<SampleHoldModule>(); }},
         {"Comparator", []() { return std::make_unique<ComparatorModule>(); }},
+        // Loads, saves and cables like any module; kNonAuthorableModuleTypes below keeps it away from the model.
+        {"Drum Sequencer", []() { return std::make_unique<DrumSequencerModule>(); }},
         {"MIDI CC", []() { return std::make_unique<MidiCcModule>(); }},
         {"Sampler", []() { return std::make_unique<SamplerModule>(); }},
-        {"Drum Kit", []() { return std::make_unique<DrumKitModule>(); }},
-        {"Pluck", []() { return std::make_unique<PluckModule>(); }},
-        {"Mallet", []() { return std::make_unique<MalletModule>(); }},
+        {"Drum Kit", makeDrumKit},
+        {"Pluck", makePluck},
+        {"Mallet", makeMallet},
         {"Wavetable", []() { return std::make_unique<WavetableOscillatorModule>(); }},
         {"External MIDI", []() { return std::make_unique<ExternalMidiModule>(); }},
         // A third-party VST3/AU plugin as a module. In the factory so our own saves reload it (the
@@ -154,6 +158,8 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         // MacroMidiInletModule's class comment for why), same reason for being in the factory.
         {"Macro MIDI In", []() { return std::make_unique<MacroMidiInletModule>(); }},
         {"Macro MIDI Out", []() { return std::make_unique<MacroMidiOutletModule>(); }},
+        // The hidden node behind a macro's snapshot map (docs/modules/snapshots.md).
+        {"Macro Snapshots", []() { return std::make_unique<MacroSnapshotsModule>(); }},
         // The mixer's channel strip and mix bus (docs/mixer/mixer.md#node-types). In the factory so our own
         // saves round-trip a patch that has them; kNonAuthorableModuleTypes below keeps them away from
         // the model — see docs/mixer/mixer.md#ai-authorability.
@@ -215,6 +221,9 @@ inline const std::set<juce::String> kNonAuthorableModuleTypes = {
     // MacroMidiInletModule's class comment for why it is a separate type at all.
     "Macro MIDI In",
     "Macro MIDI Out",
+    // The hidden node behind a macro's snapshot map. It names the user's own modules by uuid and holds values for all
+    // of them, so a model-authored one would reach across the project; per-module snapshots are refused the same way.
+    "Macro Snapshots",
     // The mixer's channel strip (docs/mixer/mixer.md#ai-authorability). A strip's meaning is the channel the app built
     // around it — its shape, its place at the end of a chain, the track it may be linked to — and
     // its solo flag rides in trusted extra state. "The AI can build a channel" is an app-side
@@ -223,6 +232,9 @@ inline const std::set<juce::String> kNonAuthorableModuleTypes = {
     // The mix bus. A singleton spliced in front of the output by the app (synth::ensureMasterNode);
     // a model-authored second Master would split the mix and defeat the solo gate on Direct.
     "Master",
+    // The Drum Sequencer's patterns live in "state", which a model cannot write for this type: one it authored would
+    // be an empty beat that plays nothing.
+    "Drum Sequencer",
 };
 
 inline bool isInternalOnlyModule(const juce::String& typeName) { return kNonAuthorableModuleTypes.count(typeName) > 0; }
@@ -234,6 +246,13 @@ inline bool isUnexposedParam(juce::AudioProcessor& processor, const juce::String
     return module != nullptr && !module->isParameterExposed(paramId);
 }
 
+// True for a cable a patch may not make: into a Snap channel of a module that has no snapshots (left over from a
+// snippet whose snapshots were dropped, or a model's guess).
+inline bool isHiddenSnapInput(juce::AudioProcessor* processor, int channel) {
+    const auto* module = dynamic_cast<const ModuleBase*>(processor);
+    return module != nullptr && module->isHiddenSnapChannel(channel);
+}
+
 // The band number in a Parametric EQ band parameter's id ("band12Freq" is 12), 0 for any other id.
 int eqBandOf(const juce::String& paramId);
 
@@ -243,17 +262,8 @@ int eqBandOf(const juce::String& paramId);
 juce::uint32 untouchedEqBands(const juce::AudioProcessor& processor);
 
 // The parameter as the model may see it, or null for one it never sees: the Drum Kit's per-pad parameters, which
-// its group ids (kickLevel, closedDecay ...) write.
-inline juce::RangedAudioParameter* modelVisibleParam(juce::AudioProcessor& processor,
-                                                     juce::AudioProcessorParameter* param) {
-    auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
-    if (ranged != nullptr && dynamic_cast<DrumKitModule*>(&processor) != nullptr &&
-        DrumKitModule::isPadParamId(ranged->paramID))
-        return nullptr;
-    if (ranged != nullptr && isUnexposedParam(processor, ranged->paramID))
-        return nullptr;
-    return ranged;
-}
+// its group ids (kickLevel, closedDecay ...) write, and its clip knobs.
+juce::RangedAudioParameter* modelVisibleParam(juce::AudioProcessor& processor, juce::AudioProcessorParameter* param);
 
 // Whether a merge patch's "type" designates the module that already lives under that node id.
 // Two namespaces meet here: the factory key graphToJSON writes, and the processor's display name.
@@ -393,12 +403,12 @@ using NodeIdMap = std::map<int, juce::AudioProcessorGraph::NodeID>;
 // True when `scope` keeps `nodeId` out of the patch's raw-uid namespace (hidden, or bound to a plan id).
 bool scopeHidesNode(const PatchIdScope* scope, juce::AudioProcessorGraph::NodeID nodeId);
 
-// Merge mode: every live node a patch may address by raw uid, then the scope's plan ids on top.
-void seedMergeIdMap(const juce::AudioProcessorGraph& graph, const PatchIdScope* scope, NodeIdMap& idMap);
+// Merge mode: every live node a patch may address by raw uid, then the scope's plan ids on top. An untrusted patch does
+// not reach the wiring of a macro's snapshots.
+void seedMergeIdMap(const juce::AudioProcessorGraph& graph, const PatchIdScope* scope, bool trusted, NodeIdMap& idMap);
 
-// The node a "remove" entry denotes, or nullopt for one the scope hides.
-std::optional<juce::AudioProcessorGraph::NodeID> removalTarget(const NodeIdMap& idMap, const PatchIdScope* scope,
-                                                               int patchId);
+// The node a "remove" entry denotes, or nullopt for one the patch may not reach.
+std::optional<juce::AudioProcessorGraph::NodeID> removalTarget(const NodeIdMap& idMap, int patchId);
 
 // The destination channel a modulation entry names: "destParam" resolved on `destProcessor`, else
 // "destPort" (0 when absent). nullopt when "destParam" does not resolve.

@@ -198,3 +198,19 @@ TEST(MixerZonesVisibilityTests, EveryPaneControlHasATitleAndDescription) {
     EXPECT_TRUE(row->getEyeForTest().getTitle().isNotEmpty());
     EXPECT_TRUE(row->getEyeForTest().getDescription().isNotEmpty());
 }
+
+TEST(MixerZonesVisibilityTests, TheListsRowsKeepTheVisibleWidthAsTheScrollbarComesAndGoes) {
+    MixerZonesRig r(8);
+    auto& pane = r.panel->getZonesPaneForTest();
+    auto& content = pane.getListContentForTest();
+    auto* viewport = content.findParentComponentOfClass<juce::Viewport>();
+    ASSERT_NE(viewport, nullptr);
+    // The rows change, not the pane: a filter that leaves one row takes the bar away, clearing it brings it back.
+    pane.setSize(pane.getWidth(), 200);
+    for (const juce::String filter : {"master", "", "master", ""}) {
+        pane.getFilterForTest().setText(filter, false);
+        pane.getFilterForTest().onTextChange();
+        ASSERT_EQ(viewport->getVerticalScrollBar().isVisible(), filter.isEmpty()) << filter;
+        EXPECT_EQ(content.getWidth(), viewport->getMaximumVisibleWidth()) << filter;
+    }
+}

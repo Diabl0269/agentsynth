@@ -36,6 +36,7 @@ TEST(StepGridTools, EveryButtonHasTheBoardsTooltipAsItsNameAndTakesFocus) {
         {Tool::Up, "Move every note up one scale note"},
         {Tool::Down, "Move every note down one scale note"},
         {Tool::FitToScale, "Rewrite the notes into the scale"},
+        {Tool::PutInSong, "Copy the pattern to a clip at the playhead, or drag this to a place on a track"},
     };
     for (const auto& [tool, text] : expected) {
         auto& button = c.grid->getTools().getButton(tool);
@@ -54,7 +55,7 @@ TEST(StepGridTools, TheRowIsItsOwn28PixelRowAtTheTopWithTheButtonsCentred) {
     EXPECT_EQ(tools.getHeight(), 28);
     EXPECT_GE(c.grid->getPageStrip().getY(), 28);
     const auto& hear = tools.getHearNotes().button();
-    const auto& last = tools.getButton(Tool::FitToScale);
+    const auto& last = tools.getButton(Tool::PutInSong);
     EXPECT_NEAR(hear.getX(), tools.getWidth() - last.getRight(), 1) << "centred";
 }
 
@@ -386,7 +387,7 @@ TEST(StepGridTools, HearNotesAndTheToolsAreOneCentredGroupWithNoOverlap) {
     synth::ui::StepGridTools tools;
     tools.setSize(900, synth::ui::StepGridTools::kRowHeight);
     auto& hear = tools.getHearNotes().button();
-    auto& last = tools.getButton(Tool::FitToScale);
+    auto& last = tools.getButton(Tool::PutInSong);
     EXPECT_NEAR(hear.getX(), tools.getWidth() - last.getRight(), 1) << "equal margins either side";
     EXPECT_GT(hear.getX(), 0);
     int previousRight = hear.getRight();

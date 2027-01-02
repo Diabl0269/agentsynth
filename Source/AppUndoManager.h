@@ -46,7 +46,9 @@ public:
 
     /** An edit that joins an already recorded step landed late (gain staging): the document changed without a push. */
     void noteDeferredEdit() {
+        beforeEdit();
         ++editSerial_;
+        ++soundSerial_;
         undoManager.sendChangeMessage();
     }
 
@@ -153,7 +155,9 @@ public:
      *  for why. Clears the capture and every open gesture's share of it; void if nothing was captured. */
     juce::var takeCapturedGraphBeforeState();
 
-    /** Pushes one graph undo step from an earlier graphToJSON to now; false (none) when they match. */
+    /** The graph as a step goes back to it, for recordGraphChangeSince(). */
+    juce::var captureBefore(juce::AudioProcessorGraph& graph);
+    /** Pushes one graph undo step from an earlier captureBefore() to now; false (none) when they match. */
     bool recordGraphChangeSince(juce::AudioProcessorGraph& graph, const juce::var& beforeState);
 
     /**
@@ -355,6 +359,7 @@ public:
     public:
         explicit ScopedUndoGroup(AppUndoManager& manager)
             : manager_(manager) {
+            manager_.beforeEdit();
             if (manager_.groupDepth_++ == 0)
                 manager_.undoManager.beginNewTransaction();
         }
@@ -378,6 +383,14 @@ public:
      *  the one captured at save/load/new time recomputes the truth on every notification, so a stale
      *  one is harmless. See `MainComponent::markDocumentClean`. */
     int getEditSerial() const { return editSerial_; }
+
+    /** As getEditSerial(), but a step that moved nothing but the loop or the punch range leaves it alone, and so do
+     * that step's undo and redo: while it stands still, a render of the song would sound the same. */
+    int getSoundSerial() const noexcept { return soundSerial_; }
+
+    /** Runs `hook` as any edit, undo or redo begins, before it changes anything where the manager can tell: an offline
+     *  render the app stays usable during ends itself here. May run several times for one edit. Null takes it away. */
+    void setBeforeEdit(std::function<void()> hook) { beforeEdit_ = std::move(hook); }
 
     int getRestoreSerial() const noexcept { return restoreSerial_; }
 
@@ -426,9 +439,11 @@ private:
     int applyHistorySteps(int count);
     // THE one push: nothing else calls undoManager.perform(). `label` names the step it opens (see the .cpp).
     bool performAction(juce::UndoableAction* action);
-    bool performAction(juce::UndoableAction* action, const undo_label::StepLabel& label);
+    bool performAction(juce::UndoableAction* action, const undo_label::StepLabel& label, bool changesSound = true);
     int stepSerial_ = 0; // the id of the last step named
+    void beforeEdit();
     juce::var captureGraph(juce::AudioProcessorGraph& graph) {
+        beforeEdit();                          // most edits begin with the picture of what they are about to change
         return graphSnapshots_.capture(graph); // every graph snapshot, never a fresh graphToJSON
     }
 
@@ -446,11 +461,15 @@ private:
     synth::GraphSnapshotCache graphSnapshots_;
     // See getEditSerial(). Incremented by performAction() and by a successful undo/redo.
     int editSerial_ = 0;
+    int soundSerial_ = 0;       // see getSoundSerial()
+    std::set<int> silentSteps_; // ids of the steps that leave it alone
+    std::function<void()> beforeEdit_;
     int restoreSerial_ = 0;
     int editSerialAtRestore_ = -1; // editSerial_ after the last undo or redo, -1 once an edit begins
     int groupDepth_ = 0;           // > 0 inside a ScopedUndoGroup: beginTransaction() opens nothing new
     // The one place a record*Change call opens its undo transaction, so a ScopedUndoGroup can fold them into one.
     void beginTransaction(const juce::String& name = {}) {
+        beforeEdit();
         editSerialAtRestore_ = -1; // an edit has begun: a view it rebuilds mid-edit is not showing a restore
         if (groupDepth_ == 0)
             undoManager.beginNewTransaction(name);

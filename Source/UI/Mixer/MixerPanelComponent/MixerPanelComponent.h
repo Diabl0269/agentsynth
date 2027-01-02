@@ -143,6 +143,9 @@ public:
     bool unlinkChannel(const juce::String& channelId);
     /** The ids of the shown strips whose track is selected in the mixer, in column order. */
     std::vector<juce::String> selectedStripIds() const;
+    /** Opens the All EQs window on the selected channel's EQ, else the channel that last held the keys, else the first
+     *  EQ of the list. `opener` is the control it grows from, when one was pressed. */
+    void openAllEqs(juce::Component* opener = nullptr);
     void showAllChannels();
     /** Shows only this channel, or restores the previous hidden set when it already is the only one. */
     void soloShowChannel(const juce::String& channelId);
@@ -338,6 +341,8 @@ public:
     /** Strip columns constructed since this panel was made (a kept column is not counted). */
     int getStripColumnsBuiltForTest() const noexcept { return stripColumnsBuilt_; }
     MixerMasterColumn* getMasterColumnForTest() const { return masterColumn_.get(); }
+    void pressEmptySpaceForTest();
+    void pressMasterForTest();
     /** True from the first drag step of a column reorder until its drop has finished settling. */
     /** A dropped send row's settle is waiting for the rebuild that will consume it. */
     bool hasPendingSendSettleForTest() const noexcept { return pendingSendSettle_.row >= 0; }
@@ -493,7 +498,9 @@ private:
     RestoreWatch colourWatch_; // whether a track colour refresh is an undo or redo (the header colour eases)
     std::shared_ptr<const MixerTrackSelectionHost> selectionHost_;
     int rebuildCount_ = 0;                       // backs getRebuildCountForTest()
-    std::vector<juce::uint32> trackColoursSeen_; // doc track colours at the last rebuild()/refreshTrackColours()
+    std::vector<juce::uint32> trackColoursSeen_; // track and macro colours at the last rebuild()/refreshTrackColours()
+    int colourPickSeen_ = -1;                    // ColourPick::takeSince()
+    bool pickedRebuild_ = false; // the running rebuild is the first since a colour pick: replaced dots go on easing
     /** rebuild() with the snapshot already built (and its saved bus order applied) by the caller. */
     void rebuildFrom(synth::MixerSnapshot snapshot);
     synth::MixerSnapshot snapshotShown_; // what the last rebuild() laid out; rebuildIfStale() compares to it
@@ -578,6 +585,10 @@ private:
     bool toggleFocusedTrackSelection(); // Cmd+Space
     bool moveSelectedStrips(int direction); // Option+Left / Option+Right
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip
+    void dropTrackSelection();              // nothing washed
+    void collapseSelectionTo(int columnIndex);
+    bool collapseMultiSelection(); // Escape
+    bool isEmptyMixerSpace(const juce::Component* pressed) const;
     std::vector<synth::TrackId> tracksToMove() const;
     void settleColumnsAfterMove(const std::vector<juce::String>& uuids);
     // A rebuild that only reorders strips (MixerPanelColumnDrag.cpp): where they stood, then their glide.
@@ -812,6 +823,7 @@ private:
 
     std::vector<ColumnEntry> columnEntries_;
     int focusedColumnIndex_ = -1;
+    juce::String lastFocusedStrip_;       // outlives the column focus (openAllEqs)
     std::optional<MixerRowSpan> rowSpan_; // several rows selected; rowFocus_ is one of them
     bool rowsMoved_ = false;              // a one-step row move is committing: the next rebuild glides its rows
     std::optional<MixerRowRef> rowFocus_; // set only while the focused column's rows hold the keys

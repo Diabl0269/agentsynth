@@ -1,0 +1,41 @@
+# A plan that replaces the patch shows one Removed row saying how many modules go, above the rows it adds.
+record: true
+motion: true
+test_account: true
+save_project: ai edit plan replace
+save_project_chat: true
+steps:
+  - click: {id: "No thanks"}
+  - click: {id: "New empty project"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  # What you already have: an oscillator through a filter and a chorus.
+  # A new project numbers these three 17, 18 and 19 (Audio Output is 16), which the second answer names.
+  - aiAnswer: {text: '{"mode":"merge","nodes":[{"id":101,"type":"Oscillator"},{"id":102,"type":"Filter","params":{"cutoff":9000}},{"id":103,"type":"Chorus"}],"connections":[{"src":101,"srcPort":0,"dst":102,"dstPort":0},{"src":102,"srcPort":0,"dst":103,"dstPort":0}]}'}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 5000}
+  - click: {id: "Apply edit plan"}
+  - wait: {settleMs: 900}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 1500}
+  - aiServer: {mode: ok, text: '{"mode":"replace","nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],"connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]}'}
+  - click: {id: "Message to the AI assistant", instant: "the message box takes the caret and focus ring at once"}
+  - type: {text: "start over with one oscillator"}
+  - key: {keys: return}
+  - expect: {id: "planGroup:removed", showing: true, within_ms: 8000}
+  - hover: {id: window, x: 700, y: 60}
+  - wait: {settleMs: 900}
+  - expect: {id: "planGroup:removed", contains: {title: "Removed, 1"}}
+  - mark: {check: 1, name: current-patch-removed}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: replace-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: replace-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: replace-daylight}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: replace-obsidian}

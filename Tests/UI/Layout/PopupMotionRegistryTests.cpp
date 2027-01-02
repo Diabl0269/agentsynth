@@ -53,6 +53,8 @@ const std::vector<Opener> kRegistered = {
     {"Source/UI/Theme/AppLookAndFeel/AppLookAndFeelWindowMotion.cpp",
      3,
      {"test:PopupMotionLookAndFeel.PopupMenuWindowHookAttachesAndKeepsAPeerlessMenuStill",
+      "test:PopupMenuChoose.AMenuIsStillOnScreenWhileItsChoiceRunsAndFadesOnce",
+      "test:PopupMenuChoose.ASubmenuLeavesOnAPictureOfItselfWithItsRowLit",
       "test:PopupMotionLookAndFeel.CallOutBoxIsAttachedAsItAsksForItsBorder"}},
     {"Source/UI/Layout/NoteLengthMenu/NoteLengthPopup.cpp",
      2,
@@ -94,6 +96,9 @@ const std::vector<Opener> kRegistered = {
     {"Source/UI/Chrome/ConfirmDontAskDialog.cpp",
      1,
      {"test:PopupDismissPaths.AnAlertPromptFadesOnEscapeAndStaysOpenOnAClickOutsideOrDeactivation"}},
+    {"Source/UI/ModuleViews/AllEqs/AllEqsWindow.cpp",
+     1,
+     {"test:AllEqs.TheEqDeletedWhileTheWindowFadesOutIsNeverTouchedAgain"}},
     {"Source/UI/ModuleViews/ShapeEditor/ShapeEditorWindow.cpp",
      1,
      {"test:ShapeWindowLifecycle.EscDoneAndTheCloseButtonEachCloseItAndItDeletesItself"}},
@@ -138,7 +143,7 @@ bool testIsRegistered(const std::string& fullName) {
 
 TEST(PopupMotionUsers, EveryUserIsRegistered) {
     const auto scanned =
-        countCallSites(std::regex(R"(PopupMotion::(?:attach|dismiss|dismissModal|dismissCallOut)\s*\()"),
+        countCallSites(std::regex(R"(PopupMotion::(?:attach|attachMenu|dismiss|dismissModal|dismissCallOut)\s*\()"),
                        "Source/UI/Layout/PopupMotion.");
     ASSERT_GT(scanned.size(), 15u) << "the scan found almost nothing: have the PopupMotion entry points been renamed?";
 

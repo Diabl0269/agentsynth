@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CurveModel.h"
+#include "UI/Layout/PointEditing/PointViewZoom.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
 #include <vector>
@@ -31,6 +32,8 @@ struct CurveGeometryConfig {
      *  default (the envelope card's plateau convention). The LFO card sets this to 0 so a step in
      *  a custom waveform draws as a true vertical line rather than a visible plateau. */
     float zeroSegmentPx = kDefaultZeroSegmentPx;
+    /** The part of the visible range on screen: the mapping stretches so that this part fills the plot. */
+    PointViewZoom view;
 };
 
 /** Pure pixel mapping for a `CurveModel` over a pixel rectangle — testable without a
@@ -41,7 +44,8 @@ struct CurveGeometryConfig {
  *  `kZeroSegmentPx` on screen (the model value stays 0 — this is a display convention only);
  *  the remaining width (the bounds less `kNodeInsetPx` on each side) is shared among the real-duration
  *  segments in proportion to `duration / visibleRange`, where `visibleRange >= totalDuration` leaves headroom on the
- *  right of the last node to drag it further out.
+ *  right of the last node to drag it further out. With a zoomed `view` every width is stretched alike, zero-duration
+ *  ones included, so the whole picture scales round the pointer.
  */
 class CurveEditorGeometry {
 public:
@@ -52,6 +56,8 @@ public:
     /** A node dot's drawn radius, and the widest it grows (selected or hovered, plus its 2 px outline). */
     static constexpr float kNodeRadiusPx = 5.0f;
     static constexpr float kNodeMaxExtentPx = kNodeRadiusPx + 1.5f + 1.0f;
+    /** Half the side of a corner, the radius of a smooth point, where corners are drawn as squares. */
+    static constexpr float kCornerRadiusPx = 4.0f;
     /** Horizontal inset so the first and last node (at the component's left and right ends) draw whole. */
     static constexpr float kNodeInsetPx = 8.0f;
     static_assert(kNodeInsetPx >= kNodeMaxExtentPx, "the inset must hold a whole dot");
@@ -59,6 +65,17 @@ public:
     CurveEditorGeometry(const CurveModel& model, juce::Rectangle<float> bounds, CurveGeometryConfig config = {});
 
     double getVisibleRange() const noexcept { return visibleRange_; }
+    /** The x axis' pixels at fit: the plot less the room for a whole dot at each side. */
+    juce::Rectangle<float> getAxisArea() const noexcept { return bounds_; }
+    const PointViewZoom& getView() const noexcept { return config_.view; }
+    /** Whether something at pixel `x` can show in the plot, `reach` px to each side of it included. At fit always. */
+    bool isOnScreen(float x, float reach = 0.0f) const noexcept {
+        return config_.view.isFit() ||
+               (x >= bounds_.getX() - kNodeInsetPx - reach && x <= bounds_.getRight() + kNodeInsetPx + reach);
+    }
+    /** Where to sample a segment drawn from `x0` to `x1`, as progresses 0..1: `steps` even ones, and in a zoomed view,
+     *  on the part that shows, as many more as keep a bend round. */
+    std::vector<float> segmentSamples(float x0, float x1, int steps) const;
 
     // ---------- x <-> time (piecewise across segments) ----------
     float xForTime(double time) const;
@@ -100,13 +117,16 @@ private:
     int segmentForX(float x) const;
 
     const CurveModel& model_;
-    juce::Rectangle<float> bounds_;
+    juce::Rectangle<float> bounds_; // the plot on screen
+    // The whole axis, mostly beyond the plot when zoomed in; the same as bounds_ at fit.
+    double axisLeft_ = 0.0;
+    double axisWidth_ = 0.0;
     CurveGeometryConfig config_;
 
     double visibleRange_ = 1.0;
     // nodeXPx_[i] is node i's pixel x; size is numNodes. A trailing "tail" beyond the last node
     // (the drag headroom) is handled separately in xForTime/timeForX.
-    std::vector<float> nodeXPx_;
+    std::vector<double> nodeXPx_;
 };
 
 } // namespace synth::ui

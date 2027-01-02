@@ -57,6 +57,7 @@ void MainComponentStatusBarTransport::sync(MainComponent& owner) {
                                                 : transport.getDocumentState().loopEnabled;
     // Record and Metronome from the bar's own buttons, which are kept current while the panel is closed; Loop from the
     // transport, because the bar's Loop light only follows while the panel shows.
+    statusBar.setRecordWaiting(bar.isRecordingWaiting());
     statusBar.updateTransportSwitches(bar.getRecordButton().getToggleState(), loop,
                                       bar.getMetronomeButton().getToggleState());
 

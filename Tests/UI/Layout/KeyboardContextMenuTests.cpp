@@ -30,6 +30,7 @@
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/MorphMap/MorphMapPalette.h"
 #include "UI/ModuleViews/ShapeEditor/PitchGridRows.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeWindowPrefs.h"
@@ -239,9 +240,10 @@ TEST(KeyboardContextMenuKeyPath, LibraryOpensTheMenuOfTheFocusedSnippetRow) {
     library.setKeyboardFocusedIndexForTest(betaRow);
 
     pressShiftF10(r.mc, &library);
-    ASSERT_EQ(items.size(), 2u);
+    ASSERT_EQ(items.size(), 3u);
     EXPECT_EQ(items[0], "Export...");
-    EXPECT_EQ(items[1], "Delete Snippet");
+    EXPECT_EQ(items[1], "") << "the line above the deleting row";
+    EXPECT_EQ(items[2], "Delete Snippet");
     ASSERT_TRUE(runItem(captured, "Delete Snippet"));
     EXPECT_EQ(deleted, "Beta") << "the menu is for the keyboard-focused row";
 }

@@ -254,6 +254,11 @@ void SearchPillField::focusLost(FocusChangeType type) {
     updateRing();
 }
 
+void SearchPillField::setPlain(bool plain) {
+    plain_ = plain;
+    repaint();
+}
+
 void SearchPillField::updateRing() {
     fades_->ring.fadeTo(hasKeyboardFocus(false) ? 1.0f : 0.0f, kRingFadeMs, easeOutCubic);
 }
@@ -278,7 +283,8 @@ void SearchPillField::paint(juce::Graphics& g) {
         });
     const float ring = (showsFocusRing(*this) && !fades_->ring.isRunning()) ? 1.0f : fades_->ring.alpha();
 
-    if (ring > 0.0f) {
+    // Plain, the host's outline is the one ring and the caret says the keys are here.
+    if (!plain_ && ring > 0.0f) {
         const float thickness = focusRingThickness(theme);
         g.beginTransparencyLayer(ring);
         g.setColour(c.bg0);
@@ -287,10 +293,12 @@ void SearchPillField::paint(juce::Graphics& g) {
         g.endTransparencyLayer();
     }
 
-    g.setColour(c.surface);
-    g.fillRoundedRectangle(pill, kRadius);
-    g.setColour(c.border.interpolatedWith(c.accent, ring));
-    g.drawRoundedRectangle(pill.reduced(0.5f), kRadius - 0.5f, theme.metrics.borderWidth);
+    if (!plain_) {
+        g.setColour(c.surface);
+        g.fillRoundedRectangle(pill, kRadius);
+        g.setColour(c.border.interpolatedWith(c.accent, ring));
+        g.drawRoundedRectangle(pill.reduced(0.5f), kRadius - 0.5f, theme.metrics.borderWidth);
+    }
 
     paintMagnifier(g, getMagnifierBounds().toFloat(), c.textMuted);
 

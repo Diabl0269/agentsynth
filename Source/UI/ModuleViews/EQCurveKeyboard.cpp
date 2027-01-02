@@ -106,6 +106,8 @@ bool EQCurveComponent::matchesStepAction(const juce::KeyPress& key, const char* 
 // The rest of the keys and gestures are in the EQ window's hint line and key list and the module help
 // (docs/modules/fx-modules.md, "Parametric EQ curve keys"), not in a hover tip that covers the plot.
 juce::String EQCurveComponent::getTooltip() {
+    if (helpTipHidden_)
+        return {};
     if (hoveredBand >= 0)
         return "Band " + juce::String(hoveredBand + 1) + ": drag to move, scroll for width";
     juce::StringArray parts;

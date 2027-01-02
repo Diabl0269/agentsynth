@@ -7,6 +7,7 @@
 // Port labels live with the other FX modules in FXModuleTests.cpp.
 
 #include "Modules/FX/PitchShifterModule.h"
+#include "Modules/ModTargetList.h"
 #include <gtest/gtest.h>
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -140,7 +141,7 @@ TEST(PitchShifterModuleTest, ModuleTypeAndCategoryAreCorrect) {
 
 TEST(PitchShifterModuleTest, ChannelLayoutMatchesPortLabels) {
     PitchShifterModule module;
-    EXPECT_EQ(module.getTotalNumInputChannels(), 10);
+    EXPECT_EQ(module.getTotalNumInputChannels(), 10 + synth::kSnapJacks);
     EXPECT_EQ(module.getTotalNumOutputChannels(), 2);
 }
 
@@ -346,7 +347,7 @@ TEST(PitchShifterModuleTest, MixCVBlendsTowardsDry) {
     EXPECT_NEAR(peakFrequency(out, 600, 1100), 880.0, 6.0) << "Mix CV must be able to open the wet path fully";
 }
 
-TEST(PitchShifterModuleTest, CVChannelsAreClearedAfterProcessing) {
+TEST(PitchShifterModuleTest, ProcessingLeavesInputOnlyCVChannelsAlone) {
     PitchShifterModule module;
     module.prepareToPlay(kSampleRate, kBlockSize);
 
@@ -361,7 +362,7 @@ TEST(PitchShifterModuleTest, CVChannelsAreClearedAfterProcessing) {
 
     for (int ch = 2; ch < kNumChannels; ++ch)
         for (int i = 0; i < kBlockSize; ++i)
-            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "CV ch" << ch << " sample " << i;
+            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.5f) << "CV ch" << ch << " sample " << i;
 }
 
 // ---------------------------------------------------------------------------

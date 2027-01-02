@@ -74,13 +74,13 @@ above a dot shows while the pointer is over the dot or its chip, while it is dra
 
 | Gesture | Effect |
 |---|---|
-| Double-click empty space | Adds a point: slots 1-4 by home frequency (`findBandForNewPoint`), then the lowest free slot as a Bell parked at the click (`findFreeBand`), up to 24 |
+| Double-click empty space | Adds a point on the second press, and holding that press drags it ([one undo step](../control/point-editing.md#the-add-on-the-second-press)): slots 1-4 by home frequency (`findBandForNewPoint`), then the lowest free slot as a Bell parked at the click (`findFreeBand`), up to 24 |
 | Double-click a point | Removes it (disables that band; its settings are kept) |
 | Overlapping points | The band touched last (press, drag, key or wheel edit, selection by mouse, keys or chip) is drawn on top, with its halo and readout; bands never touched keep slot order. A press grabs the topmost dot drawn under the pointer (`getStackOrder`, `hitTestBand`). The order belongs to the view: the card and the window each keep their own, and it is not saved |
 | Drag a point | Sets frequency (x) and gain (y); dragging one of several selected bands moves them all by the same octaves and dB (each stops at its own limit) |
 | Drag a box on empty space | Selects the bands inside it (Shift, Cmd or Ctrl adds); a bare click on empty space ends a group, keeping the selected band; Shift- or Cmd-click on a dot adds or removes it |
 | Scroll over a point | Widens or narrows it (Q), multiplicatively |
-| Right-click a point | Opens the type menu (`EQBandTypeMenu`, through `launchPopover`, growing from the dot): the eight types, and for a cut the nine slopes, with "Delete band" under the types (the same removal as Backspace, one undo step). A choice is one undo step |
+| Right-click a point | Opens the type menu (`EQBandTypeMenu`, through `launchPopover`, growing from the dot): the eight types, and for a cut the nine slopes, with "Delete band" under the types, set apart in red ([destructive rows](theming.md#destructive-rows)) (the same removal as Backspace, one undo step). A choice is one undo step |
 | Hover | Halos the handle and shows its floating readout; hovering the band's chip does the same to its dot |
 | Click elsewhere in the card or window | Ends a group selection, keeping the selected band (its chip stays open; a press on a control or the curve is theirs). A click on the canvas or another card changes nothing: the open chip follows the selected band, never focus |
 
@@ -214,31 +214,116 @@ never shown on hover; the title and description still reach a screen reader.
 
 ## EQWindow
 
-`Source/UI/ModuleViews/EQWindow.h`. The pop-out editor for a Parametric EQ, opened from the card's
-"Open EQ Window" button. It is a content-only `juce::Component`, the same pattern as
-`SettingsWindow`; the caller wraps it in a `juce::DialogWindow` via `LaunchOptions::launchAsync()`.
-It hosts a second `EQCurveComponent` over the same module at 820x494 (resizable), the band strip under it, and a
-toolbar of the spectrum toggle, the Compare button and the Suggest button (`kReservedToolbarSlotWidth` is their room),
-and a hint line between the curve and the chips (below). Escape ends a solo the window's curve started, else stops a
+`Source/UI/ModuleViews/EQWindow.h`. The editor for one Parametric EQ: a content-only `juce::Component`, the body of
+[the All EQs window](#the-all-eqs-window).
+It hosts a second `EQCurveComponent` over the same module (resizable), the band strip under it and a hint line between
+the two (below). Its spectrum toggle and Suggest button belong to the window around it (`bindControls`). Escape ends a solo the window's curve started, else stops a
 Suggest or drops its suggestion, else closes the window. The curve in this window edits with the same keys as the
 card's curve (see the EQ curve's Keyboard table above); Tab visits the curve, the band chips (the selected one's power
-and headphones), the spectrum toggle, Compare, Suggest and a suggestion's row, with the clash labels of a comparison and the hint line's link
-between the curve and the chips.
+and headphones), with the clash labels of a comparison and the hint line's link between the curve and the chips.
 
-`ModuleComponent` holds the dialog as a `Component::SafePointer` and **deletes it in
-`detachFromProcessor()`** — the window references the module, so leaving it open across a graph
-rebuild would dangle. Re-clicking the button brings the existing window to front rather than opening
-a second one.
+### The All EQs window
+
+`Source/UI/ModuleViews/AllEqs/`. One window edits every EQ in the project. A card's button, the Mixer's EQ curve and
+the Mixer's E key all call `AllEqsHost::showEq(uuid)`; a second EQ switches the open window, the same one only brings it
+to front. It is not modal, so the canvas and the Mixer stay usable behind it, and its bounds are saved
+(`allEqsWindowBounds`).
+
+### Opening the window
+
+The Mixer's **All EQs** button (top bar, just before Reset Meters, popped-out Mixer too) and the "All EQs" row of the
+command search both call `MixerPanelComponent::openAllEqs`: the selected channel's first EQ, else that of the strip that
+last held the keys, else the first EQ of the list (`AllEqsHost::showForChannel`). With no EQ in the project the window
+opens empty, with the list and its hint. Closing it gives the keys back to the control that had them. From the button the content grows out of the button; the window itself does not
+move, so its saved place is never one of mid-animation.
+
+**Previous and next** (Cmd+[ and Cmd+], `allEqsPrevious` / `allEqsNext`) live only in this window. They walk the EQs in
+[the track list's](#the-track-list) order, stop at both ends, and count from a switch still on its way. The list's filter
+field hands them on instead of typing the bracket.
+
+- `AllEqsHost` lives as long as the canvas (`CanvasCardKeyboard::getAllEqs()`). It remembers the edited EQ by uuid and
+  holds the Compare ticks (`EqTicks`), so a tick the current EQ cannot use is hidden, not lost.
+  Ticks belong to the open window: a new one starts with none, unless [the card](#compare-on-the-card) that opens it has
+  its own.
+- `AllEqsShell` is the window's content and holds one body, an `EQWindow`. A switch **destroys** the old body before it
+  makes the new one, which ends a solo its curve started. The spectrum choice carries over, the band selection does not.
+- `AllEqsToolbar` holds the list button, the spectrum toggle (the card's glyph), [Scan song](#scanning-the-whole-song)
+  and Suggest. They outlive every body:
+  `AllEqsShell::setBody` binds them to the new one, `detachBody` lets go before the old one goes, and with no EQ they are
+  disabled. Under 500 px the captions give way to icons with tooltips. A suggestion's row slides out under the toolbar.
+- `EqBodyState` is what a rebuilt body gets back: selection and the control of the body that had the keyboard.
+
+A switch the user asks for happens on the next message, because the control that asked may be inside the old body.
+
+**The curve glides** from the old EQ's response to the new one over 160 ms; a band both have travels, one only one of
+them has fades. The old body is gone by then: `EqBodyState` carries its drawn curve as plain data
+(`EQDrawnResponse`) to `EQCurveComponent::glideFrom`. Opening the window does not glide; Reduce Motion and Animations
+Off land at once.
+
+**Lifetime.** The shell holds the edited `Node::Ptr`, so a removed node's module outlives the curve drawn over it. Every
+route that removes nodes calls `beforeNodesRemoved(ids)` (or `beforeAnyNodeRemoved()` when it cannot name them), which
+drops an open drag's undo step. `GraphEditor::updateComponents()` then calls `graphSettled()`: the same module changes
+nothing; a new module under the same uuid (an undo that rebuilt the graph) gets a new body with its state back; an EQ
+that is gone gives way to the next one down [the track list](#the-track-list) (else the nearest above); with none left
+the window stays, says so and offers to add one. Loading another project closes it at once.
+
+The window opens at 1125x526: a 32 px toolbar, then the list (305 px) beside the line above the curve (34 px) and the
+820x460 body. Without the list it is 820 wide; its smallest content is 480 wide.
+
+### The line above the curve
+
+`AllEqsEditLine` says what is edited and what it is compared with: `Editing [name] compared with [chips] +N [pickers]
+[Swap]`. A track with several EQs names the EQ too.
+
+- **Chips** follow the order of ticking; the cross unticks. At most 4 with the list shown, 3 with it hidden, 1 in a
+  window under 500 px; fewer when they do not fit, never none. The rest is `+N`, which names them in its tooltip and
+  opens the Compare list.
+- **With nothing compared** the line says the EQ is on its own; with the list hidden it offers **Pick tracks**.
+- **With the list hidden** the name is a button for the Edit menu (`EqEditPopover`, one row per EQ) and **Pick tracks**
+  or **+ Track** opens the Compare list. Showing or hiding the list closes both menus.
+- **Swap** is there when exactly one channel is compared and it has an EQ: it edits that channel's first EQ.
+- **The ticks follow a switch.** Picking a ticked channel to edit (list, Edit menu, Swap) puts the channel edited before
+  in its place (`swapTicksForSwitch`, from `AllEqsHost::editEq`). Another EQ of one channel, a card, an undo or a
+  deletion leave the ticks alone.
+- **Nothing pops**: items fade in and out and slide to their places; at once under Reduce Motion.
+
+### The track list
+
+`AllEqsTrackList`, at the left of the shell in a [`SidePane`](side-pane.md): every channel of the project in track
+order, then buses and Master, then the EQs no channel holds under "Not in the mixer". `EqDirectory` is the pure model
+behind it: the rows, and which EQ comes next when one goes. A channel with several EQs lists each under its own row.
+
+- **Edit**: the name switches the window to that EQ; beside it the EQ's curve (`MixerEqThumbnail` in its line style,
+  6 dB to either edge) and its power, one undo step. A channel without an EQ offers **Add EQ**, which puts one at the end
+  of its chain and edits it, in one undo step (`addToChain`, which the Mixer's "+ Insert" uses too). Where the chain
+  cannot be edited row by row the button is disabled and its tooltip says why.
+- **Compare**: a box per channel, the same ticks as the Compare list of the line above the curve, since both change the one
+  `EQCompareModel`. A folder or bus box stands for the tracks in it and shows a dash when only some are ticked;
+  "Playing at the same time" does the same for those tracks. A channel the EQ plays into has a disabled box
+  (`CompareChannels::playsInto`).
+- **Filter**: by name; Escape clears it first, then does what it does in the body.
+- **Keys**: the rows are one Tab stop. Up, Down, Home and End move the cursor, Return edits (or adds an EQ), Right ticks,
+  Left unticks, P switches the EQ off or on. Space stays play/stop, on the button that shows the list too.
+- **Room**: the list hides itself in a window too narrow for it and the smallest body (785 px) and comes back with the
+  room; that never changes the stored choice. Pressing its button while there is no room widens the window.
+
+**Lifetime.** Every row listens to its EQ's module. `beforeNodesRemoved` and `beforeAnyNodeRemoved` make every row let go,
+whichever nodes go, and `graphSettled()` binds them again. A row also holds its `Node::Ptr`, so a removal route that
+forgets the call still frees nothing a row listens to.
 
 ### EQ window sizes and hints
+
+**Zoom.** The window's curve zooms along the frequency axis ([keys and gestures](../control/point-editing.md#zoom)); the card's does not. `EQCurveZoom.cpp` widens the axis rectangle (`axisArea()`) that `xForFreq` and `freqAtX` map through, while `plotArea()` stays the plot on screen and clips; the dB labels stay at its left edge.
 
 Opening the window must never show less than the card. The card's curve draws at its own pixel sizes and the canvas zoom scales it on screen; the window's curve multiplies every dot size, the grab radius, the readout (offset, box, text) and the grid labels by one factor, `EQCurveComponent::dotScale()` (`EQDotMetrics.h`, turned on by `setScalesWithWindow()`). The factor is `max(1, the card's on-screen scale)` plus a growth that follows the square root of the curve's area (0 at the smallest window, about 0.3 at the opening size, at most 0.75), so a resize moves it smoothly and a zoomed-in canvas raises it. `EQDotSizeTests` holds it, and `WindowNotSmallerThanCard` lists every window the app opens: a new one is added there, checked or named as a gap.
 
 The hint line (`EQHintLine`, 22 px, the window only) says what the selection can do: nothing selected (or only an off band), add and box-select; one band, its mouse gestures and its solo and remove keys; several, move, add or drop, solo, remove. Its words and keys come from `EQHints.h`, read from the live bindings; each part starts with a capital, a part that does not fit is left out whole, and a change cross-fades over 130 ms (at once under Reduce Motion or Animations Off). The "All keys" pill at its right end is a Tab stop (Return; Space stays play/stop) that opens `EQKeyList`, every gesture and key, in the shared popover: it grows from the pill and Esc closes it, leaving the window open.
 
+The words under the curve grow with the window too. Up to the opening size the hint line, the band chips and the key list are their own size; above it `EQWindow::textScaleFor` magnifies each as a whole, in step with the curve's dots and grid labels (to about 1.33). The factor comes from the window's size, not the curve's, so a taller strip cannot feed back into it. The toolbar, the line above the curve, the track list and the zoom bar (which draws no text) stay app size, and the card's own strip stays at 1. `EQWindowTextScale` (in `EQDotSizeTests.cpp`) holds the proportion.
+
 ### Comparing with other tracks
 
-The window's Compare button opens a list of the project's other channels. Each ticked one is drawn behind the curve in
+The window's track list and its Compare list (opened from the line above the curve) name the project's other channels. Each ticked one is drawn behind the curve in
 its own colour, as it sounds after its fader, and the places where it clashes with the edited channel turn red. Who is
 in the list and what "playing at the same time" means: [What an EQ can be compared
 with](../architecture/channel-listening.md#what-an-eq-can-be-compared-with); what counts as a clash is the same doc's.
@@ -247,9 +332,9 @@ The code is in `Source/UI/ModuleViews/EQCompare/`. `EQCompare` owns the parts an
 
 | Part | Does |
 |---|---|
-| `EqCompareSource` | the project: channels and taps by uuid, and a broadcast when either may have changed. The app sets one on `CanvasCardKeyboard`; without one there is no button |
+| `EqCompareSource` | the project: channels and taps by uuid, and a broadcast when either may have changed. The app sets one on `CanvasCardKeyboard`; without one there is nothing to compare |
 | `EQCompareModel` | the ticks and the newest frame. Calls `ChannelListener::setChannels` only when the set of taps changed, and keeps the old frame until the new set has one |
-| `EQComparePopover` | the list: tracks playing at the same time, folders and buses, then tracks, with no limit |
+| `EQComparePopover`, `EQCompareMenu` | the list: tracks playing at the same time, folders and buses, then tracks, with no limit; and what opens it from any button |
 | `EQCompareLook` | the lines and the red, every change eased over 160 ms. Drawn from the curve's one hook, `paintBehindCurve` |
 | `EQCompareLabels` | pure: which clashes get a label, and where |
 | `EQCompareLayer` | sits on the curve: the timer, the labels, their tip and their keys |
@@ -275,9 +360,67 @@ The code is in `Source/UI/ModuleViews/EQCompare/`. `EQCompare` owns the parts an
 
 Guards: `EQCompare*` in `Tests/UI/ModuleViews/EQCompare/` and `CompareChannels.*`.
 
+### Compare on the card
+
+The Parametric EQ card has the same Compare in the row above its curve, left of the two icon toggles:
+`EQCardCompare` (`Source/UI/Graph/ModuleComponent/ModuleComponentEQCompare.*`), the parts above and no copy of them.
+
+- **Compare** (**Compare N** with N tracks ticked, accent border and fill then) opens the same list; Escape, a click
+  away and the button close it. It is the card's first keyboard stop: Return or Space opens it with focus in the list,
+  and Escape gives focus back.
+  Here the list opens **above** the button, so the curve and the names stay in view while ticking; with little room above
+  it shows fewer rows (never under six), and with less than that it opens beside the button.
+- Beside it, the compared tracks' names with their colour dots: up to three, then "+N", whose tip names the rest. Long
+  names are cut to the room before the icons (`EQComparedNames`). The card never changes size.
+  The button's width and fill and the names ease over 160 ms; Reduce Motion lands at once.
+- The lines and red areas are drawn behind the card's curve. The card names **no clash on the plot**
+  (`EQCompareLayer::setNamesClashes`); the tip over a red area stays.
+  While that tip shows, the curve's own help tooltip is kept away, on the card and in the window.
+- **Ticks** belong to the EQ, by uuid, for as long as the canvas lives (`EQCardTicks`, beside `AllEqsHost` in
+  `CanvasCardKeyboard`). They survive a card built again (undo, a graph rebuild), are not saved, make no undo step, and
+  are dropped when the EQ is deleted or another project loads.
+- Opening the window from the card **copies** its ticks into the window's; with none ticked, an open window keeps its
+  own. Changes on either side do not come back.
+- A card with nothing ticked asks nothing of the project and listens to nothing. A hidden card (a folded macro) stops
+  listening. With no project to compare with there is no button.
+
+Guards: `EqCardCompare*` in `Tests/UI/Graph/ModuleComponent/`; the `eq-card-compare-*` scenarios.
+
+### Scanning the whole song
+
+**Scan song** in the toolbar plays the whole song silently, faster than realtime, and counts where each track clashes
+with the edited one. What a scan is, what ends it and what makes it out of date:
+[channel-listening.md](../architecture/channel-listening.md#scanning-the-whole-song). The window's side is in
+`Source/UI/ModuleViews/EQScan/`; `AllEqsHost` alone listens to the scan (`AllEqsHostScan.cpp`) and hands every part a
+plain value to show:
+
+| Part | Shows |
+|---|---|
+| `EqScanButton` | "Scan song", the percent over a fill while it runs, "Scan again" once the song has changed. As wide as its longest words, so nothing beside it moves |
+| `EqClashCount` | how many places a track clashes in, on its row of [the list](#the-track-list) |
+| `EqScanResultLine` | what the scan found, at the foot of the list; also said to a screen reader when a scan ends |
+| `EqClashPlacesPopover`, `EqClashPlacesMenu` | a track's places, right of its count: a lane of the song with its sections and the playhead, and a row per place |
+| `EqScanText` | every word of it |
+
+- **Pressing** Scan song opens a hidden list, since the counts are there; a press while it runs stops it. While no scan
+  can start (recording, an empty song) the button is dim, its tooltip says why, and a press says it under the list too.
+- **While it runs** the sound is not at its usual speed, so Compare, Suggest and the spectrum hold still. The counts of
+  the scan before stay until the new ones are there.
+- **Only single tracks have a count**: not the edited one, not a folder or a bus. A track that never clashes has none.
+- **Out of date**, the counts are dashed and grey, never red, and still open; the popover says so in its foot.
+- **A place** says its bars, where in the spectrum it is loudest, and Go. Going there loops those bars and moves the
+  playhead; playback neither starts nor stops. "Playing here" marks the place gone to for as long as its loop is set.
+- **Keys**: Tab goes from the rows to the count of the cursor's row; Return opens it. In the popover Up, Down, Home and
+  End walk, Return goes, Left and Right step to the place before or after and go. Escape closes only the popover and
+  gives the count the keys back. Space stays play and stop.
+- **The popover closes** when the list hides, another EQ is edited, a scan starts, or its track or the window goes.
+- **Animations**: the counts, the words and the popover's marks fade; at once under Reduce Motion.
+
+Guards: `EqScan*` and `AllEqsScan*` in `Tests/UI/ModuleViews/EQScan/`; the `eq-scan-*` scenarios.
+
 ### Suggesting bands
 
-The window's Suggest button listens to 8 seconds of what the EQ puts out and offers up to a few broad bands that even it
+The toolbar's Suggest button listens to 8 seconds of what the EQ puts out and offers up to a few broad bands that even it
 out. They show as a dashed curve with hollow dots over the user's own and are heard at once; nothing is written until
 Apply. How the bands are found: [Suggesting bands](../modules/fx-modules.md#suggesting-bands); how they are heard without
 being saved or printed: [Trying a suggestion](../modules/fx-modules.md#trying-a-suggestion).
@@ -495,6 +638,27 @@ fits the knobs again. A stage whose knob is zero is drawn 3% of the axis wide in
 segment, so a CV lifting it off zero never shifts the grid (`ModuleComponentEnvelopeCardTests.cpp`). This is how Serum's
 lock-to-fit and Logic's Sculpture autozoom behave: the view fits what you set, not the modulation.
 
+## What a source moves
+
+A source draws one shape; what that does to a knob is a number in the knob's own units. The **Show what this moves**
+button (a dot with three lines, `CardIconToggle::Glyph::moves`) opens a panel beside the card that lists every knob the
+source drives: the module and knob name, a bar of the knob's travel (the reach of the cables as a band, the value as a
+tick) and the value with its unit. It sits at the end of the LFO's curve toolbar (on the Shape row for every other
+shape, cross-fading with the toolbar), beside Show Envelope on the ADSR, and beside Reset in the enlarged modulation
+curve window, which lists only that cable's knob. With no cable it is greyed and its tooltip says why.
+
+- **Values** (`ModReadoutModel`) come from the module's own published value where it has one (the Filter's
+  `getCurrentCutoff` and friends, the ADSR stages, the Wavetable's Position and Warp), else the knob plus what every
+  cable on it adds. Other sources on the same knob are part of the number; the row's tooltip says how many. With the
+  cable off, the source bypassed or the envelope at rest, the row is dimmed.
+- **Order**: the knob connected last comes first; a direct cable has no order and comes last.
+- **Lifetime** (`ModReadoutTrigger`): one panel is open at a time. It refreshes on the canvas's 30 Hz tick (no timer of
+  its own), stays open while the curve is drawn on, and closes on the button, Escape, a press elsewhere, a pan or
+  scroll that takes the button away, or when no knob is left. It grows from the button and shrinks back into it
+  (`ModDotPanelFrame`'s motion, a fade with Reduce Motion).
+- **Keys**: Return on the button opens it with the first row focused; Up and Down move between rows; Return on a row
+  brings that module into view; Escape closes it and the focus returns to the button.
+
 ## CurveEditorComponent
 
 `Source/UI/ModuleViews/CurveEditor/`. A generic breakpoint curve editor: a curve drawn through
@@ -518,6 +682,11 @@ their double-click.
 `start + (end - start) * shape(progress, bend)`, using `synth::EnvelopeGenerator::shape` by default;
 the model accepts an alternative shape function. This is deliberate: the curve the editor draws is
 exactly what the envelope's DSP plays, never a separately re-derived approximation.
+
+**Zoom.** `setZoomEnabled(true)`, which only the editor windows call, lets the x axis zoom and pan
+([`control/point-editing.md`](../control/point-editing.md#zoom)). The view is part of `CurveGeometryConfig`, so paint,
+grid, labels, hit-test and every gesture go through it; the grid gets finer while zoomed, and the line past the view is
+clipped at the plot.
 
 **Keyboard.** The editor is a Tab stop with the accent focus ring; the keys act only inside it and
 are not rebindable actions. They are the shared point-editor map ([`control/point-editing.md`](../control/point-editing.md)).
@@ -581,7 +750,8 @@ Five display and interaction rules:
   nearest within `kHitRadiusPx` (10 px), a tie going to the higher one (`pickStacked`, `PointStack.h`).
   The order is view state: not saved, no undo step. An automation lane follows the same rule (`handleStackOrder`,
   `hitTestHandle`): the last point under its selection cursor on top and drawn even in a crowd, then selected, then
-  drawn, then crowded-out points, later beats above earlier. Nodes take priority over bend handles, checked first and
+  drawn, later beats above earlier. Where dots crowd both take the nearest one, so every dot can be picked
+  ([crowded dots](../control/point-editing.md#crowded-dots)). Nodes take priority over bend handles, checked first and
   unconditionally, so a handle is never returned while any node is in radius. A node with neither
   axis movable — a Fixed-topology origin, for example — is never hit.
 - **No bend handle on a zero-duration segment, a non-bendable segment, or one whose start and end
@@ -639,6 +809,19 @@ Five display and interaction rules:
   undo record) always sees the change already applied. The envelope card never reads state inside
   its own `onGestureEnd`, so this is invisible to it.
 
+**One curve of several** (`CurveEditorShown.cpp`), for an owner
+that swaps curves through one editor ([what the curve shows](../modules/custom-filter.md#what-the-curve-shows)):
+
+- **`show(Shown, ShowHow)`** takes a curve with its colour and whether it is read only. `switchShape` glides the line and
+  the colour from the old curve over 160 ms while the old points shrink out and the new ones grow in, all on the drawn
+  line; Reduce Motion cross-fades the two curves. `follow` is the same read-only curve a moment later and leaves a
+  running glide alone; `restore` is an undo or redo of the same curve. The playhead keeps its place in time.
+- **Read only**: no points and a paler fill; it stays focusable. A press or an editing key is used up and shows the
+  owner's hint over the plot for 2.6 s (and announces it), so Delete never reaches the canvas behind.
+- **`setReferenceLine(model)`** draws a dashed line behind the curve, faded in and out; the playhead's dot rides it.
+- **`setMarkerDotAllowed(false)`** when the shown curve is not what plays: the marker is its vertical line alone,
+  whatever the marker style.
+
 **No `juce::Timer` of its own.** It repaints only when the model, hover/selection, or playhead
 actually change. `setPlayhead(std::optional<Playhead>)`, where
 `Playhead { int segment; float progress; }`, is a plain setter drawing a marker dot on the curve
@@ -653,9 +836,9 @@ rule](animation.md#the-time-bounded-animation-rule).
 `addPointAt`, `removeNode`), the same pattern as `EQCurveComponent`: `mouseDown` hit-tests and
 records the target with no gesture opened yet, since a plain click that never becomes a drag would
 otherwise push an empty undo step; `mouseDrag` opens the gesture on its first call; `mouseUp` closes
-it. Double-click adds (Free mode, empty space), removes (Free mode, a node), or resets a bend handle
+it. The second press of a double-click adds (Free mode, empty space) and holds the new node; a double-click removes (Free mode, a node), or resets a bend handle
 to 0 (either mode). A press on empty space (no node, no handle) is a box select, not a gesture: no undo step
-opens (`CurveEditorBoxSelect.cpp`, [`point-editing.md`](../control/point-editing.md#mouse)).
+opens (`CurveEditorSelection.cpp`, [`point-editing.md`](../control/point-editing.md#mouse)).
 
 ## MorphMap
 
@@ -694,4 +877,29 @@ cursor's callbacks. The plot runs to the right edge, less a 6 px margin (`kPlotM
 lands on a slider (it lands on the Morph X / Y knob), and a right-click opens that knob's menu (`stripAt`,
 `stripAnchor`). Tab order: the map, each
 dot, the cursor, the X slider, the Y slider. With the module's 3D switch on, a third slider (Morph Z) takes the right
-edge and is the last Tab stop: see [3D](../modules/custom-filter.md#3d) (`MorphMapDepth.cpp`).
+edge: see [3D](../modules/custom-filter.md#3d) (`MorphMapDepth.cpp`). Directions 4 to 6 add a bar each to its right
+(`MorphMapDirections.cpp`, `setDirections`), every bar 20 px apart, and a caption above the plot names what they set; the
+bars are the last Tab stops, in order: see [Morph 4, 5 and 6](../modules/custom-filter.md#morph-4-5-and-6).
+
+### Notes on the map
+
+`MorphMapNotes`, one per map. It draws a `MorphNoteDots::Dots` (eight voices, read without a lock from the module) as a
+small dot with the note's name ("C3") for each sounding voice, so the Filter's map, its window and the
+[snapshots](../modules/snapshots.md#on-the-card) map show notes the same way.
+
+- **Place.** A note in the open is drawn where its voice is. One that would cover a dot, the cursor, a name or another
+  note stands beside it instead, in a small grid (below, above, right or left, whichever covers least), and its offset
+  eases as it moves in or out of the crowd. A note on a snapshot has that dot's colour; one that follows the cursor is
+  hollow.
+- **Not a note.** Sound with no pitch that sits on the cursor (an Oscillator left running before the first key) has no
+  dot; one that Random sent to a snapshot has a dot with no name. Where only the keys can tell, a voice whose key is up
+  is no note either (`ShapeListAdapter::pollHeldNotes`).
+- **Motion.** Grows in and shrinks out with the controls' motion, glides because the voice glides. Reduce Motion fades,
+  Animations Off is instant.
+- **Cost.** Fed by `ShapeMapController` on the display frames the cursor already uses; a frame that moves nothing repaints
+  nothing, and with nothing sounding the frames stop.
+- Painted, not components: a press goes to what is under it. The key strip and the note's own sound carry the same facts
+  for a screen reader.
+
+Tests: `MorphMapNotesTests.cpp`, `SnapshotsNoteDotsTests.cpp`.
+

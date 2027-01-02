@@ -1,4 +1,6 @@
 #include "Modules/Sampler/SamplerVoicePool.h"
+#include "Modules/Sampler/SamplerUnison.h"
+#include "Music/PitchMovementSnap.h"
 #include <algorithm>
 #include <cmath>
 
@@ -41,10 +43,22 @@ struct StealView {
 struct VoicePool::BlockContext {
     const Instrument* inst;
     double sampleRate;
-    double pitchSemis;
+    double pitchSemis; // the knobs' part; pitchFor adds what the cable moves a voice
     float tone;
     float feel;
+    const PitchKey* key = nullptr;
+    float cableSemis = 0.0f;
+    int segmentStart = 0; // where the unison gain ramps begin
+
+    double pitchFor(int note) const noexcept {
+        return key != nullptr ? pitchSemis + (double)snapPitchMovement(note, cableSemis, *key) : pitchSemis;
+    }
 };
+
+void VoicePool::UnisonStackDelete::operator()(UnisonStack* stack) const noexcept { delete stack; }
+
+VoicePool::VoicePool()
+    : unison_(new UnisonStack()) {}
 
 void VoicePool::prepare(double sampleRate) {
     sampleRate_ = sampleRate > 0.0 ? sampleRate : 44100.0;
@@ -66,6 +80,8 @@ void VoicePool::stopAll() {
     pedalDown_ = false;
     monoCount_ = 0;
     lastNote_ = -1;
+    unison_->reset();
+    heard_ = false;
 }
 
 int VoicePool::activeVoiceCount() const {
@@ -334,6 +350,104 @@ void VoicePool::stepGlide(Voice& v, int frames) const {
     v.glideFrames -= frames;
 }
 
+// As renderVoice, with the voice read by several heads at detuned rates through the one envelope and filter. Each
+// head loops and ends by itself; the voice ends when the last one has.
+bool VoicePool::renderUnisonVoice(Voice& v, const BlockContext& ctx, float* left, float* right, int start, int end) {
+    const Region& region = ctx.inst->regions[(size_t)v.regionIndex];
+    const auto& audio = region.sample->audio;
+    const int numFrames = audio.getNumSamples();
+    const float* srcL = audio.getReadPointer(0);
+    const float* srcR = audio.getNumChannels() > 1 ? audio.getReadPointer(1) : srcL;
+
+    const double pitchSemis = ctx.pitchFor(v.note);
+    const auto incrementNow = [&] { return std::exp2((v.semis + v.glideOffset + pitchSemis) / 12.0) * v.rateRatio; };
+    double inc = incrementNow();
+    int glided = 0;
+    float cutoff = kMinCutoffHz * std::pow(kMaxCutoffHz / kMinCutoffHz, ctx.tone);
+    cutoff *= std::exp2(ctx.feel * (v.velocity01 - 0.5f) * 2.0f);
+    const bool filtered = cutoff < kFilterBypassHz;
+    const float coef = 1.0f - std::exp(-juce::MathConstants<float>::twoPi *
+                                       std::min(cutoff, (float)(ctx.sampleRate * 0.45)) / (float)ctx.sampleRate);
+
+    double loopStart = 0.0, loopEnd = (double)(numFrames - 1);
+    if (region.loopStart >= 0 && region.loopEnd > region.loopStart + 1 && region.loopEnd < numFrames) {
+        loopStart = (double)region.loopStart;
+        loopEnd = (double)region.loopEnd;
+    }
+    const bool loops = region.loop == RegionSpec::Loop::Continuous ||
+                       (region.loop == RegionSpec::Loop::Sustain && (v.keyDown || v.pedalHeld));
+
+    auto& heads = v.heads;
+    const int copies = unison_->mix.renderCount;
+    heads.join(copies, v.position);
+    const float hz = unisonNoteHz((float)(v.note + v.glideOffset + pitchSemis));
+    const float from = heads.coherence;
+    const float to = advanceCoherence(heads, *unison_, hz, end - start, sampleRate_);
+    const float coherenceStep = (to - from) / (float)(end - start);
+
+    for (int i = start; i < end; ++i) {
+        if (v.glideFrames > 0 && i > start && (i - start) % kGlideChunkFrames == 0) {
+            stepGlide(v, kGlideChunkFrames);
+            glided += kGlideChunkFrames;
+            inc = incrementNow();
+        }
+        if (v.stage == Stage::Attack) {
+            v.env += v.attackStep;
+            if (v.env >= 1.0f) {
+                v.env = 1.0f;
+                v.stage = Stage::Sustain;
+            }
+        } else if (v.stage == Stage::Release) {
+            v.env *= v.releaseCoef;
+            if (v.env <= kSilenceEnv)
+                return false;
+        }
+        const int at = i - ctx.segmentStart;
+        float l = 0.0f, r = 0.0f;
+        bool sounding = false;
+        for (int u = 0; u < copies; ++u) {
+            double& position = u == 0 ? v.position : heads.position[u];
+            const double headInc = inc * (double)unison_->ratios[u];
+            if (loops) {
+                if (position >= loopEnd)
+                    position -= loopEnd - loopStart;
+            } else if (position >= (double)(numFrames - 1)) {
+                continue;
+            }
+            sounding = true;
+            float headL = interpolateCatmullRom(srcL, numFrames, position);
+            float headR = srcR == srcL ? headL : interpolateCatmullRom(srcR, numFrames, position);
+            const double fadeSpan = (double)kEndFadeFrames * headInc;
+            if (!loops && (double)(numFrames - 1) - position < fadeSpan) {
+                const float fade = (float)(((double)(numFrames - 1) - position) / fadeSpan);
+                headL *= fade;
+                headR *= fade;
+            }
+            l += headL * (unison_->mix.leftStart[u] + unison_->mix.leftStep[u] * (float)at);
+            r += headR * (unison_->mix.rightStart[u] + unison_->mix.rightStep[u] * (float)at);
+            position += headInc;
+        }
+        if (!sounding)
+            return false;
+        const float divisor = unison_->mix.divisorAt((float)at, from + coherenceStep * (float)(i - start));
+        l /= divisor;
+        r /= divisor;
+        if (filtered) {
+            v.lowpassL += coef * (l - v.lowpassL);
+            v.lowpassR += coef * (r - v.lowpassR);
+            l = v.lowpassL;
+            r = v.lowpassR;
+        }
+        const float g = v.env * v.gain;
+        left[i] += l * g;
+        right[i] += r * g;
+        if (v.watch.quietAfter(std::max(std::fabs(l), std::fabs(r)) * g))
+            return false;
+    }
+    stepGlide(v, end - start - glided);
+    return true;
+}
+
 // Renders one voice's frames; false when the voice has ended.
 bool VoicePool::renderVoice(Voice& v, const BlockContext& ctx, float* left, float* right, int start, int end) {
     const Region& region = ctx.inst->regions[(size_t)v.regionIndex];
@@ -342,9 +456,8 @@ bool VoicePool::renderVoice(Voice& v, const BlockContext& ctx, float* left, floa
     const float* srcL = audio.getReadPointer(0);
     const float* srcR = audio.getNumChannels() > 1 ? audio.getReadPointer(1) : srcL;
 
-    const auto incrementNow = [&] {
-        return std::exp2((v.semis + v.glideOffset + ctx.pitchSemis) / 12.0) * v.rateRatio;
-    };
+    const double pitchSemis = ctx.pitchFor(v.note);
+    const auto incrementNow = [&] { return std::exp2((v.semis + v.glideOffset + pitchSemis) / 12.0) * v.rateRatio; };
     double inc = incrementNow();
     int glided = 0;
     float cutoff = kMinCutoffHz * std::pow(kMaxCutoffHz / kMinCutoffHz, ctx.tone);
@@ -413,16 +526,25 @@ void VoicePool::render(float* left, float* right, int start, int end, const Voic
     if (instrument_ == nullptr)
         return;
     lastReleaseSeconds_ = p.releaseSeconds;
-    const BlockContext ctx{instrument_, sampleRate_, p.pitchSemis, juce::jlimit(0.0f, 1.0f, p.tone),
-                           juce::jlimit(0.0f, 1.0f, p.feel)};
+    BlockContext ctx{
+        instrument_, sampleRate_, p.pitchSemis, juce::jlimit(0.0f, 1.0f, p.tone), juce::jlimit(0.0f, 1.0f, p.feel),
+        p.key,       p.cableSemis};
+    ctx.segmentStart = start;
+    const bool stacked =
+        end > start && unison_->advance(p.unison, end - start, sampleRate_, heard_ && activeVoiceCount() > 0);
     for (auto& v : voices_) {
         if (!v.active)
             continue;
-        if (!renderVoice(v, ctx, left, right, start, end)) {
+        if (!stacked)
+            v.heads.restart();
+        const bool alive =
+            stacked ? renderUnisonVoice(v, ctx, left, right, start, end) : renderVoice(v, ctx, left, right, start, end);
+        if (!alive) {
             v.active = false;
             v.pedalHeld = v.keyDown = false;
         }
     }
+    heard_ = activeVoiceCount() > 0;
 }
 
 } // namespace synth::sampler

@@ -143,6 +143,7 @@ void ChordVoices::renderVoice(Voice& v, const ChordFrame& frame, juce::Random& s
         GrainSpawn next = frame.spawn;
         next.increment = frame.reverse ? -v.increment : v.increment;
         next.scanOffset = v.scanOffset;
+        next.heldNote = v.note;
         v.cloud.tick(next, frame.density, frame.sampleRate, spray, motion);
     }
 

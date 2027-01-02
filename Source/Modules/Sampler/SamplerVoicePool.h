@@ -7,8 +7,58 @@
 #include <array>
 #include <bitset>
 #include <cstdint>
+#include <memory>
+
+namespace synth {
+struct PitchKey; // Music/PitchMovementSnap.h
+}
 
 namespace synth::sampler {
+
+/** The unison knobs after their CV. `count` 1 is no unison. */
+struct UnisonSpec {
+    int count = 1;
+    float detuneCents = 0.0f;
+    float blend = 1.0f; // 0..1
+    float width = 0.0f; // 0..1
+};
+
+/** The read heads of one note beyond its first, and how far they have drifted. */
+struct UnisonHeads {
+    static constexpr int kMaxHeads = 8;
+    double position[kMaxHeads]{};
+    float fade[kMaxHeads]{1.0f}; // a copy that ran off a one-shot's end ramps out on its own
+    bool ended[kMaxHeads]{};
+    int live = 1;         // heads placed; index 0 is the note's own read head
+    int driftSamples = 0; // since the heads were last together
+    float coherence = 1.0f;
+
+    /** A new note: only the first head, the rest join it. */
+    void restart() noexcept {
+        live = 1;
+        driftSamples = 0;
+        coherence = 1.0f;
+        ended[0] = false;
+        fade[0] = 1.0f;
+    }
+
+    /** Places every head up to `count` that is not placed yet on the first one. */
+    void join(int count, double at) noexcept {
+        if (live >= count) {
+            live = count; // a copy that has faded out is placed afresh next time
+            return;
+        }
+        for (int u = live; u < count; ++u) {
+            position[u] = at;
+            ended[u] = false;
+            fade[u] = 1.0f;
+        }
+        live = count;
+        driftSamples = 0;
+    }
+};
+
+struct UnisonStack;
 
 struct VoiceParams {
     float attackSeconds = 0.001f;
@@ -16,16 +66,21 @@ struct VoiceParams {
     float tone = 1.0f; // 0..1, 1 = fully open (no filter)
     float feel = 0.0f; // 0..1, how much velocity shapes level and brightness
     int maxVoices = 16;
-    bool releaseSound = false; // fire the instrument's release-trigger regions on note-off
-    double pitchSemis = 0.0;   // transpose + fine + CV, applied to every voice live
-    float glideSeconds = 0.0f; // a note slides from the previous note's pitch over this long; 0 = jumps
-    bool mono = false;         // one note at a time: a key struck while another is held glides to it, no new attack
+    bool releaseSound = false;     // fire the instrument's release-trigger regions on note-off
+    double pitchSemis = 0.0;       // transpose + fine + CV, applied to every voice live
+    const PitchKey* key = nullptr; // set: `cableSemis` lands on it, from each voice's own note
+    float cableSemis = 0.0f;       // with a key only: the Pitch cable's part, left out of `pitchSemis`
+    float glideSeconds = 0.0f;     // a note slides from the previous note's pitch over this long; 0 = jumps
+    bool mono = false;             // one note at a time: a key struck while another is held glides to it, no new attack
+    UnisonSpec unison;             // detuned copies of every voice; they share its envelope, filter and voice slot
 };
 
 class VoicePool {
 public:
     static constexpr int kMaxVoices = 32;
     static constexpr int kMonoStack = 16;
+
+    VoicePool();
 
     /** Stops every voice. */
     void prepare(double sampleRate);
@@ -91,6 +146,7 @@ private:
         float releaseCoef = 0.999f;
         float lowpassL = 0.0f, lowpassR = 0.0f;
         synth::voices::PeakWatch watch;
+        UnisonHeads heads; // the unison copies' read positions; `position` is the first one's
     };
 
     struct BlockContext;
@@ -108,6 +164,7 @@ private:
     void releaseKey(Voice& v, const VoiceParams& p);
     float releaseSecondsFor(const Voice& v, const VoiceParams& p) const;
     bool renderVoice(Voice& v, const BlockContext& ctx, float* left, float* right, int start, int end);
+    bool renderUnisonVoice(Voice& v, const BlockContext& ctx, float* left, float* right, int start, int end);
 
     const Instrument* instrument_ = nullptr;
     double sampleRate_ = 44100.0;
@@ -123,6 +180,12 @@ private:
     // between its hits; a new instrument starts every key on its first take.
     std::array<std::array<int, 128>, 2> roundRobin_{};
     float lastReleaseSeconds_ = 0.3f;
+    struct UnisonStackDelete {
+        void operator()(UnisonStack* stack) const noexcept;
+    };
+    // One set of copy gains for every voice, advanced once per rendered stretch. Made with the pool.
+    std::unique_ptr<UnisonStack, UnisonStackDelete> unison_;
+    bool heard_ = false; // a voice was still sounding after the last render, so copies added now fade in
 };
 
 } // namespace synth::sampler

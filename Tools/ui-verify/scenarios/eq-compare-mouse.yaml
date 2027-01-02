@@ -1,11 +1,14 @@
 # Comparing tracks in the EQ window with the mouse. The project is ten tracks of real sound playing as a loop: Drums (a
 # folder of Kick, Snare and Hats), Bass, Guitar, Keys, Pad, Vocal, Lead, Strings, and Synths, a bus of Keys and Pad.
 #
-# What a user does: opens the Guitar's EQ window, plays the song, opens Compare and ticks Vocal and Keys: their spectra
+# What a user does: opens the Guitar's EQ window, plays the song, opens Pick tracks and ticks Vocal and Keys: their spectra
 # show behind the curve and the places where they clash with the Guitar turn red, with a name each. Ticks "Playing at the
 # same time" for all eight at once. Rests on a clash name (a tip says what clashes), double-clicks it (a band is added
 # there), undoes it, and unticks everything.
 motion: true
+# The window does not block the main window, so the automatic undo check's click on its Undo button takes the keys out of
+# the window mid-walk.
+pop_check: {undo: false}
 record: true
 save_project: eq-compare-mouse
 steps:
@@ -14,11 +17,13 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - click: {id: allEqsListButton}
+  - expect: {id: eqLinePick, showing: true, within_ms: 1500}
   - wait: {settleMs: 500}
-  - expect: {id: eqCompare, text: "Compare", open: false}
+  - expect: {id: eqLinePick, text: "Pick tracks", open: false}
   - key: {keys: space, target: eqWindowCurve}
   - wait: {settleMs: 1200}
-  - glide: {name: list-opens, frames: 12, do: {click: {id: eqCompare}}}
+  - glide: {name: list-opens, frames: 12, do: {click: {id: eqLinePick}}}
   - expect: {id: eqCompareList, showing: true, within_ms: 1500}
   - expect: {id: "eqCompareRow:Drums", exists: true}
   - expect: {id: "eqCompareRow:Synths", exists: true}
@@ -28,20 +33,20 @@ steps:
   - click: {id: "eqCompareRow:Vocal"}
   - click: {id: "eqCompareRow:Keys"}
   - expect: {id: eqCompareLayer, compared: 2, listening: true, within_ms: 1500}
-  - expect: {id: eqCompare, text: "Compare 2", within_ms: 1500}
+  - expect: {id: eqLinePick, text: "+ Track", within_ms: 1500}
   - wait: {settleMs: 1500}
-  - click: {id: eqCompare}
+  - click: {id: eqLinePick}
   - expect: {id: eqCompareList, exists: false, within_ms: 1500}
   - expect: {id: "eqClash:0", exists: true, within_ms: 5000}
   - wait: {settleMs: 1500}
   - mark: {check: 2, name: two-tracks-clashes-named}
-  - click: {id: eqCompare}
+  - click: {id: eqLinePick}
   - expect: {id: eqCompareList, showing: true, within_ms: 1500}
   - click: {id: "eqCompareRow:Playing at the same time"}
   - expect: {id: eqCompareLayer, compared: 8, within_ms: 1500}
   - wait: {settleMs: 800}
   - mark: {check: 3, name: playing-at-the-same-time-ticks-eight}
-  - click: {id: eqCompare}
+  - click: {id: eqLinePick}
   - expect: {id: eqCompareList, exists: false, within_ms: 1500}
   - wait: {settleMs: 2000}
   - expect: {id: "eqClash:0", exists: true, within_ms: 5000}
@@ -57,11 +62,11 @@ steps:
   - glide: {name: undo-band, frames: 12, do: {key: {keys: cmd+z, target: eqWindowCurve}}}
   - wait: {settleMs: 600}
   - mark: {check: 8, name: band-undone}
-  - click: {id: eqCompare}
+  - click: {id: eqLinePick}
   - expect: {id: eqCompareList, showing: true, within_ms: 1500}
   - click: {id: "eqCompareRow:Playing at the same time"}
   - expect: {id: eqCompareLayer, compared: 0, listening: false, labelCount: 0, within_ms: 3000}
-  - expect: {id: eqCompare, text: "Compare", within_ms: 1500}
-  - click: {id: eqCompare}
+  - expect: {id: eqLinePick, text: "Pick tracks", within_ms: 1500}
+  - click: {id: eqLinePick}
   - wait: {settleMs: 600}
   - mark: {check: 7, name: compare-off-leaves-the-plain-curve}

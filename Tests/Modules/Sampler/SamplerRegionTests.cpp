@@ -105,9 +105,9 @@ TEST(SamplerRegion, ParametersJacksAndNeutralDefaults) {
     EXPECT_EQ(module.mapInputChannel(SamplerModule::kFineCVCh).role, PortRole::ModCV);
 
     const auto targets = module.getModulationTargets();
-    ASSERT_GE(targets.size(), 11u);
-    EXPECT_EQ(targets[targets.size() - 11].paramId, "end");
-    EXPECT_EQ(targets[targets.size() - 10].paramId, "fine");
+    ASSERT_GE(targets.size(), 9u);
+    EXPECT_EQ(targets[7].paramId, "end"); // later jacks are appended, so these keep their places
+    EXPECT_EQ(targets[8].paramId, "fine");
     // The reverse and chords switches are bools, and none of the module's other bools has a jack.
     for (const auto& t : targets) {
         EXPECT_NE(t.paramId, "reverse");

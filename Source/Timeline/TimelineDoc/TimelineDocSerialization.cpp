@@ -35,7 +35,13 @@ bool readPitchList(const juce::var& v, std::vector<int>& out) {
     return true;
 }
 
-// A clip's per-drum overrides: absent -> none; present, an array of {pitch, length?, swing?} with distinct pitches.
+// Absent = unchanged; present, a number in 0..1.
+bool readShare(const juce::DynamicObject& obj, const char* key, double& out) {
+    return readOptionalDouble(obj.getProperty(key), out) && std::isfinite(out) && Clip::isValidShare(out);
+}
+
+// A clip's per-drum overrides: absent -> none; present, an array of {pitch, length?, swing?, density?, chance?} with
+// distinct pitches.
 bool readDrumRows(const juce::var& v, Clip& clip) {
     auto& out = clip.drumRows;
     const juce::Array<juce::var>* list = nullptr;
@@ -52,9 +58,10 @@ bool readDrumRows(const juce::var& v, Clip& clip) {
         if (!readInt(rowObj->getProperty("pitch"), row.pitch) || row.pitch < 0 || row.pitch > 127 ||
             !readOptionalInt(rowObj->getProperty("length"), row.lengthSteps) ||
             !Clip::isValidRowLength(row.lengthSteps) || !readOptionalDouble(rowObj->getProperty("swing"), row.swing) ||
-            (rowObj->hasProperty("swing") && !Clip::isValidSwing(row.swing)))
+            (rowObj->hasProperty("swing") && !Clip::isValidSwing(row.swing)) ||
+            !readShare(*rowObj, "density", row.density) || !readShare(*rowObj, "chance", row.chance))
             return false;
-        if (row.lengthSteps == 0 && row.swing < 0.0)
+        if (row.followsClip())
             return false; // a row with nothing to say is never written
         if (!readRowSteps(*rowObj, row, clip))
             return false;
@@ -64,23 +71,6 @@ bool readDrumRows(const juce::var& v, Clip& clip) {
     return std::adjacent_find(out.begin(), out.end(), [](const Clip::DrumRow& a, const Clip::DrumRow& b) {
                return a.pitch == b.pitch;
            }) == out.end();
-}
-
-void writeDrumRows(juce::DynamicObject& obj, const Clip& clip) {
-    if (clip.drumRows.empty())
-        return;
-    juce::Array<juce::var> items;
-    for (const auto& row : clip.drumRows) {
-        juce::DynamicObject::Ptr r = new juce::DynamicObject();
-        r->setProperty("pitch", row.pitch);
-        if (row.lengthSteps != 0)
-            r->setProperty("length", row.lengthSteps);
-        if (row.swing >= 0.0)
-            r->setProperty("swing", row.swing);
-        writeRowSteps(*r, row, clip);
-        items.add(juce::var(r.get()));
-    }
-    obj.setProperty("drumRows", items);
 }
 
 // "hit/of", both whole numbers, hit <= of <= 8.
@@ -118,22 +108,10 @@ bool readNoteFlags(const juce::DynamicObject& obj, MidiNote& note) {
     return readOptionalBool(obj.getProperty("muted"), note.muted) && readNoteDrumFields(obj, note);
 }
 
-void writeNoteDrumFields(juce::DynamicObject& obj, const MidiNote& note) {
-    if (note.chance != 100)
-        obj.setProperty("chance", note.chance);
-    if (note.repeat != 1)
-        obj.setProperty("repeat", note.repeat);
-    if (note.flam)
-        obj.setProperty("flam", true);
-    if (note.nudge != 0.0)
-        obj.setProperty("nudge", note.nudge);
-    if (note.condHit != 1 || note.condOf != 1)
-        obj.setProperty("condition", juce::String(note.condHit) + "/" + juce::String(note.condOf));
-}
-
 bool clipAudioFieldsValid(const Clip& clip) {
     return isValidAssetRefString(clip.assetRef) && std::isfinite(clip.gainDb) &&
            isFiniteAtOrAfterZero(clip.fadeInBeats) && isFiniteAtOrAfterZero(clip.fadeOutBeats) &&
+           isValidFadeCurve(clip.fadeInCurve) && isValidFadeCurve(clip.fadeOutCurve) &&
            isFiniteAtOrAfterZero(clip.sourceStartSeconds) && std::isfinite(clip.sourceBpm) &&
            Clip::isValidSourceBpm(clip.sourceBpm) && isValidClipPitch(clip.pitchSemitones) &&
            (clip.pitchSemitones == 0.0 || !clip.assetRef.isEmpty());
@@ -152,8 +130,8 @@ bool readClipDrumFields(const juce::DynamicObject& obj, Clip& clip) {
     if (!readOptionalDouble(obj.getProperty("swing"), clip.swing) || !Clip::isValidSwing(clip.swing))
         return false;
     if (!readOptionalDouble(obj.getProperty("humanise"), clip.humanise) || !std::isfinite(clip.humanise) ||
-        !Clip::isValidHumanise(clip.humanise) || !readDrumRows(obj.getProperty("drumRows"), clip) ||
-        !readClipSteps(obj, clip))
+        !Clip::isValidHumanise(clip.humanise) || !readShare(obj, "variation", clip.variation) ||
+        !readDrumRows(obj.getProperty("drumRows"), clip) || !readClipSteps(obj, clip))
         return false;
     if (!readOptionalInt(obj.getProperty("drumStyle"), clip.drumStyle) || !Clip::isValidDrumStyle(clip.drumStyle))
         return false;
@@ -180,6 +158,8 @@ void writeClipDrumFields(juce::DynamicObject& obj, const Clip& clip) {
         obj.setProperty("swing", clip.swing);
     if (clip.humanise > 0.0)
         obj.setProperty("humanise", clip.humanise);
+    if (clip.variation > 0.0)
+        obj.setProperty("variation", clip.variation);
     if (clip.drumStyle != Clip::kNoDrumStyle)
         obj.setProperty("drumStyle", clip.drumStyle);
     writeClipSteps(obj, clip);
@@ -467,11 +447,16 @@ juce::var writeClipVar(const Clip& clip) {
     c->setProperty("gainDb", clip.gainDb);
     c->setProperty("fadeInBeats", clip.fadeInBeats);
     c->setProperty("fadeOutBeats", clip.fadeOutBeats);
+    if (clip.fadeInCurve != 0.0) // the curves only when bent, so a project with straight fades saves as it always did
+        c->setProperty("fadeInCurve", clip.fadeInCurve);
+    if (clip.fadeOutCurve != 0.0)
+        c->setProperty("fadeOutCurve", clip.fadeOutCurve);
     c->setProperty("sourceStartSeconds", clip.sourceStartSeconds);
     if (clip.sourceBpm > 0.0)
         c->setProperty("sourceBpm", clip.sourceBpm); // only a warped clip carries it
     if (clip.pitchSemitones != 0.0)
         c->setProperty("pitchSemitones", clip.pitchSemitones); // only a shifted clip carries it
+    writeClipPickedLane(*c, clip);
     writeClipDrumFields(*c, clip);
     writeClipScaleFields(*c, clip);
     writeClipStretchOrigin(*c, clip);
@@ -525,12 +510,14 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
         !readOptionalDouble(cObj->getProperty("gainDb"), clip.gainDb) ||
         !readOptionalDouble(cObj->getProperty("fadeInBeats"), clip.fadeInBeats) ||
         !readOptionalDouble(cObj->getProperty("fadeOutBeats"), clip.fadeOutBeats) ||
+        !readOptionalDouble(cObj->getProperty("fadeInCurve"), clip.fadeInCurve) ||
+        !readOptionalDouble(cObj->getProperty("fadeOutCurve"), clip.fadeOutCurve) ||
         !readOptionalDouble(cObj->getProperty("sourceStartSeconds"), clip.sourceStartSeconds) ||
         !readOptionalDouble(cObj->getProperty("sourceBpm"), clip.sourceBpm) ||
         !readOptionalDouble(cObj->getProperty("pitchSemitones"), clip.pitchSemitones))
         return false;
-    if (!clipAudioFieldsValid(clip) || !readClipDrumFields(*cObj, clip) || !readClipScaleFields(*cObj, clip) ||
-        !readClipControllerFields(*cObj, clip))
+    if (!clipAudioFieldsValid(clip) || !readClipPickedLane(*cObj, clip) || !readClipDrumFields(*cObj, clip) ||
+        !readClipScaleFields(*cObj, clip) || !readClipControllerFields(*cObj, clip))
         return false;
 
     const juce::Array<juce::var>* noteList = nullptr;
@@ -886,7 +873,7 @@ bool TimelineDoc::fromVar(const juce::var& state) {
         return false;
 
     floorTrackCounters(parsed, parsedNextTrackId, parsedNextClipId, parsedNextLaneId, parsedNextNoteId);
-    settleTakeLaneIds(parsed, parsedNextLaneId, parsedNextClipId);
+    settleTakeLanes(parsed, parsedNextLaneId, parsedNextClipId);
     for (const auto& marker : parsedMarkers)
         parsedNextMarkerId = std::max(parsedNextMarkerId, marker.id.value + 1);
 

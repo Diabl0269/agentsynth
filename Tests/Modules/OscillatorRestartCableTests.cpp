@@ -7,6 +7,7 @@
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
+#include <memory>
 
 namespace {
 
@@ -19,8 +20,11 @@ void setActual(juce::AudioProcessor& m, const char* id, float actual) {
     p->setValueNotifyingHost(p->convertTo0to1(actual));
 }
 
+// The module is on the heap: it is about 330 KB, and three Rigs in one test frame nearly filled the 1 MB main-thread
+// stack Windows gives by default, so the test segfaulted with no crash report.
 struct Rig {
-    OscillatorModule osc;
+    std::unique_ptr<OscillatorModule> owned = std::make_unique<OscillatorModule>();
+    OscillatorModule& osc = *owned;
     explicit Rig(float randomPhase = 0.0f) {
         setActual(osc, "randomPhase", randomPhase);
         setActual(osc, "unison", 3.0f);
@@ -42,6 +46,8 @@ struct Rig {
     }
 };
 
+static_assert(sizeof(Rig) < 1024, "a test holds several Rigs on its stack: keep the module on the heap");
+
 float maxDiff(const std::vector<float>& a, const std::vector<float>& b) {
     float d = 0.0f;
     for (size_t i = 0; i < a.size(); ++i)
@@ -55,7 +61,7 @@ TEST(OscillatorRestartCable, PhaseAndRandAreKnobOnlyTargetsOnChannelsAfterFixedR
     OscillatorModule osc;
     EXPECT_EQ(OscillatorModule::kFixedRateCVChannel, 28);
     EXPECT_EQ(OscillatorModule::kNumInputs, 31);
-    EXPECT_EQ(osc.getTotalNumInputChannels(), 31);
+    EXPECT_EQ(osc.getTotalNumInputChannels(), 31 + 3) << "and Snap X/Y/Z";
     EXPECT_EQ(osc.modulationChannelForParam("phase"), 29);
     EXPECT_EQ(osc.modulationChannelForParam("randomPhase"), 30);
     EXPECT_EQ(osc.getInputPortLabel(29), "Phase");

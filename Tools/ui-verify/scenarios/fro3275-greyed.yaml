@@ -1,0 +1,60 @@
+# Why the notes' section is greyed: a Delay plays all notes together; a Noise needs Poly on. Turning Poly off with By hand
+# set keeps the keys where they are and says why; undoing it brings the section back.
+motion: true
+record: true
+save_project: FRO3275 greyed
+pop_check: {off: "the greyed line fades while a card re-lays its jacks"}
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-held-notes.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Delay > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Delay > Feedback", to: "card:Delay > Feedback", toY: -30}
+  - wait: {settleMs: 400}
+  - glide: {name: section-greyed-on-a-delay, frames: 14, do: {click: {id: "snapshotsPanel > snapshotsAdd"}}}
+  - hover: {id: window, x: 1000, y: 20}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: greyed-on-a-delay}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: delay-panel}
+  - click: {id: "snapshotsPanel > snapshotsClose"}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - glide: {name: by-hand-opens-the-keys, frames: 16, do: {click: {id: "snapshotsNotes > By hand"}}}
+  - wait: {settleMs: 600}
+  - glide: {name: poly-off, frames: 14, do: {click: {id: "card:Noise > Poly"}}}
+  - hover: {id: window, x: 1000, y: 20}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: greyed-with-poly-off}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: poly-off-panel}
+  - expect: {id: "snapshotsNotes > Notes move the ring", enabled: false}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {ms: 500}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: poly-off-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {ms: 500}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: poly-off-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {ms: 500}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: poly-off-daylight}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {ms: 500}
+  - screenshot: {id: snapshotsPanel, scale: 3, name: poly-off-obsidian}
+  - glide: {name: poly-on, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 700}
+  - expect: {id: "snapshotsNotes > Notes move the ring", enabled: true}
+  - mark: {check: 3, name: poly-on-again}
+  - key: {keys: cmd+shift+z}   # the saved project opens on the greyed section
+  - wait: {settleMs: 700}
+  - expect: {id: "snapshotsNotes > Notes move the ring", enabled: false}

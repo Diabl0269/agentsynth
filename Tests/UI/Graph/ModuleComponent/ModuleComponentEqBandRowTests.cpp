@@ -12,11 +12,13 @@
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 
 #include "Modules/FX/ParametricEQModule.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardBodyLanes.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQBandChip.h"
 #include "UI/ModuleViews/EQBandStrip.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
@@ -531,8 +533,9 @@ TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesInARowAbove
 TEST_F(ModuleComponentTest, TheEqCardsWindowButtonDrawsTheSharedDetachGlyphInsideItsChip) {
     AudioEngine engine;
     GraphEditor editor(engine);
-    ParametricEQModule eq;
-    ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
+    const auto node =
+        engine.getGraph().addNode(std::make_unique<ParametricEQModule>()); // the window shows EQs in the graph
+    ModuleComponent card(node->getProcessor(), node->nodeID, editor);
     auto* window = dynamic_cast<synth::ui::CardIconToggle*>(childById(card, "eqPopOut"));
     ASSERT_NE(window, nullptr);
     EXPECT_TRUE(window->getTooltip().containsIgnoreCase("double-click")) << window->getTooltip();
@@ -554,8 +557,9 @@ TEST_F(ModuleComponentTest, TheEqCardsWindowButtonDrawsTheSharedDetachGlyphInsid
     int onMask = 0;
     int differingOnMask = 0;
     int differingOffMask = 0;
-    for (int y = juce::roundToInt(chip.getY()) + 1; y < juce::roundToInt(chip.getBottom()) - 1; ++y)
-        for (int x = juce::roundToInt(chip.getX()) + 1; x < juce::roundToInt(chip.getRight()) - 1; ++x) {
+    const auto inside = chip.toNearestInt().reduced(2); // clear of the chip's own edge
+    for (int y = inside.getY(); y < inside.getBottom(); ++y)
+        for (int x = inside.getX(); x < inside.getRight(); ++x) {
             const bool inked = image.getPixelAt(x, y) != fill;
             if (mask.getPixelAt(x, y).getAlpha() > 200) {
                 ++onMask;
@@ -574,8 +578,9 @@ TEST_F(ModuleComponentTest, TheEqCardsWindowButtonDrawsTheSharedDetachGlyphInsid
 TEST_F(ModuleComponentTest, TheEqCardsWindowIconOpensTheEqWindowAndOnAHeadlessHostDoesNothing) {
     AudioEngine engine;
     GraphEditor editor(engine);
-    ParametricEQModule eq;
-    ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
+    // On the canvas: the window finds the EQ by its node.
+    const auto node = engine.getGraph().addNode(std::make_unique<ParametricEQModule>());
+    ModuleComponent card(node->getProcessor(), node->nodeID, editor);
     auto* window = dynamic_cast<synth::ui::CardIconToggle*>(childById(card, "eqPopOut"));
     ASSERT_NE(window, nullptr);
     if (nativeWindowsAbortHere())
@@ -585,12 +590,7 @@ TEST_F(ModuleComponentTest, TheEqCardsWindowIconOpensTheEqWindowAndOnAHeadlessHo
         SUCCEED() << "no display: the icon opened nothing and the process is alive";
         return;
     }
-    EQWindow* opened = nullptr;
-    for (int i = 0; i < juce::TopLevelWindow::getNumTopLevelWindows() && opened == nullptr; ++i)
-        if (auto* top = dynamic_cast<juce::DialogWindow*>(juce::TopLevelWindow::getTopLevelWindow(i)))
-            opened = dynamic_cast<EQWindow*>(top->getContentComponent());
-    ASSERT_NE(opened, nullptr) << "the icon opens the EQ window";
-    delete opened->getParentComponent();
+    EXPECT_NE(editor.getCardKeyboard().getAllEqs().getBody(), nullptr) << "the icon opens the EQ window";
 }
 
 // The Out lane: Mix, Pan, Output in one row at the right, a title centred over them and a hairline between it and the

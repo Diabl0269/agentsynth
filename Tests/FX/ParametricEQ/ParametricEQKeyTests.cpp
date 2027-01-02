@@ -2,6 +2,7 @@
 // keys on fixed channels, each band on its own one; a band whose key has no cable listens to the EQ's own sound; and
 // "hear what it listens to", which replaces a solo.
 
+#include "Modules/ModTargetList.h"
 #include "ParametricEQTestHelpers.h"
 
 using namespace eqtest;
@@ -67,7 +68,7 @@ float settledPeak(const std::vector<float>& x) {
 TEST(ParametricEQKeys, TheEightKeysSitOnFixedChannelsAboveEveryOldOne) {
     ParametricEQModule eq;
     EXPECT_EQ(ParametricEQModule::kFirstKeyChannel, 77);
-    EXPECT_EQ(eq.getTotalNumInputChannels(), 93);
+    EXPECT_EQ(eq.getTotalNumInputChannels(), 93 + synth::kSnapJacks);
     for (int raw = 0; raw < 77; ++raw)
         EXPECT_EQ(eq.sidechainKeyIndexOf(raw), -1) << raw;
     for (int raw = 77; raw < 93; ++raw) {

@@ -19,36 +19,31 @@ namespace synth::ui {
 namespace {
 using State = EQSuggestModel::State;
 constexpr int kTimerHz = 60;
-constexpr int kAfterButton = 6;
 constexpr double kNoteMs = 7000.0;
 constexpr double kAmountMs = 2500.0;
 
 bool movesFreely() { return motionMs(1.0, 0.0) > 0.0; }
 } // namespace
 
-EQSuggest::EQSuggest(juce::Component& window, EQCurveComponent& curve, EQHintLine& hint, EqCompareSource& source,
+EQSuggest::EQSuggest(EQSuggestControls& controls, EQCurveComponent& curve, EQHintLine& hint, EqCompareSource& source,
                      const juce::String& eqUuid, EQCompare& compare)
-    : window_(window)
+    : controls_(controls)
     , curve_(curve)
     , hint_(hint)
     , compare_(compare)
     , model_(curve.getModule(), source, eqUuid, compare.getModel()) {
-    window_.addAndMakeVisible(button_);
-    window_.addChildComponent(bar_);
-    button_.onClick = [this] { press(); };
-    button_.onStateChange = [this] { noteBlocked(); }; // the pointer or the keys arrive: say it before the press
-    bar_.onAmount = [this](float amount, bool byDrag) {
+    controls_.button.onClick = [this] { press(); };
+    controls_.button.onStateChange = [this] {
+        noteBlocked();
+    }; // the pointer or the keys arrive: say it before the press
+    controls_.bar.onAmount = [this](float amount, bool byDrag) {
         const juce::ScopedValueSetter<bool> guard(dragging_, byDrag);
         model_.setAmount(amount);
         sayFor(suggestAmountHint(), kAmountMs);
     };
-    bar_.onHear = [this](bool after) { model_.setAfter(after); };
-    bar_.onDismiss = [this] { model_.stop(); };
-    bar_.onApply = [this] { apply(); };
-    barFade_.onFrame = [this] {
-        if (onBarRoomChanged)
-            onBarRoomChanged();
-    };
+    controls_.bar.onHear = [this](bool after) { model_.setAfter(after); };
+    controls_.bar.onDismiss = [this] { model_.stop(); };
+    controls_.bar.onApply = [this] { apply(); };
     model_.onChange = [this] { modelChanged(); };
     model_.onNote = [this](EQSuggestModel::Note note) {
         EqHint line;
@@ -64,7 +59,7 @@ EQSuggest::EQSuggest(juce::Component& window, EQCurveComponent& curve, EQHintLin
         return ghost_.presence();
     };
     compare_.getLayer().moreDots = [this] {
-        const auto plot = curve_.plotArea();
+        const auto plot = curve_.axisArea();
         auto centres = ghost_.dotCentres(plot.getWidth(), plot.getHeight(), [this](float hz) { return usersDb(hz); });
         for (auto& centre : centres)
             centre += plot.getPosition();
@@ -81,13 +76,13 @@ EQSuggest::~EQSuggest() {
     compare_.getLayer().moreDots = nullptr;
     model_.onChange = nullptr;
     model_.onNote = nullptr;
-    button_.onStateChange = nullptr;
+    controls_.release();
 }
 
 void EQSuggest::reportState() {
-    synth::testmode::setStateProvider(button_, [this](juce::DynamicObject& into) {
+    synth::testmode::setStateProvider(controls_.button, [this](juce::DynamicObject& into) {
         constexpr const char* names[] = {"idle", "waiting", "listening", "showing"};
-        into.setProperty("text", button_.getButtonText());
+        into.setProperty("text", controls_.button.getButtonText());
         into.setProperty("state", names[(int)model_.state()]);
         into.setProperty("seconds", model_.heardSeconds());
         into.setProperty("bands", (int)model_.offersWithRoom().size());
@@ -96,23 +91,11 @@ void EQSuggest::reportState() {
         into.setProperty("after", model_.isAfter());
         into.setProperty("canHear", model_.canHear());
         into.setProperty("preview", curve_.getModule().isPreviewShowing());
-        into.setProperty("settled", ghost_.isSettled() && !barFade_.isFading());
-        into.setProperty("barShown", bar_.isVisible());
+        into.setProperty("settled", ghost_.isSettled() && !controls_.barFade.isFading());
+        into.setProperty("barShown", controls_.bar.isVisible());
         into.setProperty("hint", hint_.getHint().spoken());
         into.setProperty("blocked", model_.blockedBy().has_value());
     });
-}
-
-juce::Rectangle<int> EQSuggest::layOut(juce::Rectangle<int> slot) {
-    button_.setBounds(slot.removeFromLeft(std::min(slot.getWidth(), EQSuggestButton::idealWidth())));
-    slot.removeFromLeft(std::min(slot.getWidth(), kAfterButton));
-    return slot;
-}
-
-int EQSuggest::barRoom() const {
-    if (!bar_.isVisible())
-        return 0;
-    return movesFreely() ? juce::roundToInt((float)kBarRoom * barFade_.progress()) : kBarRoom;
 }
 
 float EQSuggest::usersDb(float hz) const {
@@ -149,7 +132,7 @@ void EQSuggest::apply() {
     ghost_.land([bands, output](float hz) { return ParametricEQModule::responseDb(bands, output, hz); });
     if (!filled.empty())
         curve_.setSelection(filled, filled.front(), filled.front());
-    if (bar_.hasKeyboardFocus(true))
+    if (controls_.bar.hasKeyboardFocus(true))
         curve_.grabKeyboardFocus(); // the next arrow already moves the new bands
     modelChanged();
 }
@@ -159,9 +142,14 @@ void EQSuggest::eqCurveChanged() {
     noteBlocked();
 }
 
+void EQSuggest::setScanning(bool scanning) {
+    model_.setScanning(scanning);
+    noteBlocked();
+}
+
 void EQSuggest::noteBlocked() {
     const auto why = model_.blockedBy();
-    if (!button_.setBlocked(why ? suggestNoteText(*why) : juce::String()))
+    if (!controls_.button.setBlocked(why ? suggestNoteText(*why) : juce::String()))
         return;
     if (!why) { // the reason it gave no longer holds
         sayingMs_ = 0.0;
@@ -170,20 +158,10 @@ void EQSuggest::noteBlocked() {
     run();
 }
 
-void EQSuggest::showBar(bool shown) {
-    if (shown == barFade_.isShown())
-        return;
-    if (!shown && bar_.hasKeyboardFocus(true))
-        button_.grabKeyboardFocus();
-    barFade_.setShown(shown);
-    if (onBarRoomChanged)
-        onBarRoomChanged();
-}
-
 void EQSuggest::modelChanged() {
     const auto state = model_.state();
     const auto offers = model_.offersWithRoom();
-    button_.show(state, model_.heardSeconds());
+    controls_.button.show(state, model_.heardSeconds());
     const bool arrived = state == State::Showing && shown_ != State::Showing;
     if (state == State::Showing) {
         std::vector<EQSuggestGhost::Band> bands;
@@ -193,11 +171,11 @@ void EQSuggest::modelChanged() {
         ghost_.setAmount(model_.amount(), dragging_ || arrived);
         ghost_.setHeard(model_.isAfter());
         if (arrived)
-            bar_.setValues(model_.amount(), model_.isAfter());
+            controls_.bar.setValues(model_.amount(), model_.isAfter());
     } else {
         ghost_.leave();
     }
-    showBar(state == State::Showing);
+    controls_.showBar(state == State::Showing);
     if (arrived) {
         juce::AccessibilityHandler::postAnnouncement("Suggested: " + suggestedBandsText(offers, model_.amount()),
                                                      juce::AccessibilityHandler::AnnouncementPriority::medium);
@@ -249,15 +227,15 @@ void EQSuggest::timerCallback() {
 void EQSuggest::step(double dtMs) {
     model_.step(dtMs * 0.001);
     if (model_.isListening())
-        button_.show(model_.state(), model_.heardSeconds());
-    if (model_.state() == State::Showing && bar_.setCanHear(model_.canHear()))
+        controls_.button.show(model_.state(), model_.heardSeconds());
+    if (model_.state() == State::Showing && controls_.bar.setCanHear(model_.canHear()))
         rest();
     if (sayingMs_ > 0.0 && (sayingMs_ -= dtMs) <= 0.0)
         rest();
 
     const double film = dtMs / (double)motionFilmScale();
     const bool animate = movesFreely();
-    const bool easing = button_.step(film, animate);
+    const bool easing = controls_.button.step(film, animate);
     const bool drawn = ghost_.step(film, animate, animationsOff());
     if (drawn)
         curve_.repaint();

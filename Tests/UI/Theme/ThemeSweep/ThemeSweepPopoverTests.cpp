@@ -4,10 +4,13 @@
 // PopoverRegistry.h must be listed here, either swept or exempt with a reason; a new popover content that is in neither
 // fails ThemeSweepPopovers.EveryPopoverContentIsListed (docs/layout/theming.md, "Theme sweep guard").
 #include "../../Layout/PopoverRegistry.h"
+#include "../../ModuleViews/AllEqs/FakeEqListProject.h"
 #include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
+#include "../../ModuleViews/EQScan/ClashPlacesPopoverFixture.h"
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
 #include "Transport/TransportService.h"
+#include "UI/Assistant/AIChatComponent/ChatChipList.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
@@ -18,9 +21,8 @@
 #include "UI/ModuleViews/EQKeyList.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
-#include "UI/PianoRoll/GrooveFeelPanel.h"
+#include "UI/PianoRoll/Groove/GroovePanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/PopoverTheme.h"
 #include "UI/Theme/ThemeLoader.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
@@ -28,6 +30,7 @@
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TempoChangeEditor.h"
+#include "UI/Timeline/TimelineClipLaneArea/NormalizeLevelPanel.h"
 #include <functional>
 #include <gtest/gtest.h>
 #include <map>
@@ -75,6 +78,14 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
         list.push_back({"MakeASoundPanel",
                         [] { return std::make_unique<synth::ui::MakeASoundPanel>("Create adds a new track."); },
                         {}});
+        list.push_back({"ChatChipList",
+                        [] {
+                            auto content = std::make_unique<synth::ChatChipList>();
+                            content->setItems({{"a", synth::selectionctx::Kind::cards, "LFO 1"},
+                                               {"b", synth::selectionctx::Kind::clips, "Intro"}});
+                            return content;
+                        },
+                        {}});
         list.push_back({"UsageCard",
                         [] {
                             auto summary = synth::UsageSummary::of(true, 7, 30);
@@ -110,18 +121,35 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                         },
                         {}});
         list.push_back({"EQComparePopover", [] { return synth::test::makeComparePopover(); }, {}});
+        list.push_back({"EqClashPlacesPopover", [] { return synth::test::makeClashPlacesPopover(); }, {}});
+        list.push_back({"EqEditPopover", [] { return synth::test::makeEqEditPopover(); }, {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
-        list.push_back({"GrooveFeelPanel",
+        list.push_back(
+            {"GroovePanel",
+             [] {
+                 return std::make_unique<synth::ui::GroovePanel>(
+                     synth::ui::GrooveOffer{"1/8",
+                                            {{"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
+                                             {"Bass", "Notes snap to its 1/4 grid"}},
+                                            true,
+                                            "Track is muted, so you won't hear it."},
+                     synth::ui::GrooveChoice{synth::ui::GrooveMode::Feel});
+             },
+             {}});
+        list.push_back({"NormalizeLevelPanel",
                         [] {
-                            return std::make_unique<synth::ui::GrooveFeelPanel>(
-                                std::vector<synth::ui::GrooveFeelPanel::Source>{
-                                    {"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
-                                    {"Bass", "Notes snap to its 1/4 grid"}},
-                                0, 100);
+                            auto panel = std::make_unique<synth::ui::NormalizeLevelPanel>(-1.0);
+                            panel->fieldForTest().setText("5", false); // out of range: the error line is painted too
+                            panel->apply();
+                            return panel;
                         },
                         {}});
-        list.push_back(
-            {"QuantiseAmountPanel", [] { return std::make_unique<synth::ui::QuantiseAmountPanel>("1/8", 100); }, {}});
+        list.push_back({"QuantiseAmountPanel",
+                        [] {
+                            return std::make_unique<synth::ui::QuantiseAmountPanel>(
+                                "1/8", 100, false, "Track is muted, so you won't hear it.");
+                        },
+                        {}});
         list.push_back({"MetronomeOptionsPanel",
                         [] { return std::make_unique<synth::ui::MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
                         {}});

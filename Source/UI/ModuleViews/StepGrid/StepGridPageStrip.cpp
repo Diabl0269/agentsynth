@@ -8,6 +8,7 @@
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 
 namespace synth::ui {
 
@@ -52,11 +53,20 @@ void StepGridPageStrip::setPages(int count, int viewed, int playing, int steps) 
         repaint();
 }
 
+void StepGridPageStrip::setStepsPerPage(int steps) {
+    if (steps == perPage_)
+        return;
+    perPage_ = steps;
+    setTooltip("Pages of " + juce::String(steps) +
+               " steps. Click a page to view it; Left and Right move, Enter views the page");
+    repaint();
+}
+
 // The bar under the pointer says which steps it holds; elsewhere the strip's own tooltip.
 juce::String StepGridPageStrip::getTooltip() {
     // Only a pointer really over the strip names a page (see StepGridComponent::getTooltip).
     const int page = isMouseOver(true) ? pageAt(synth::ui::pointerIn(*this)) : -1;
-    return page >= 0 ? stepgrid::pageDescription(page, steps_) : juce::SettableTooltipClient::getTooltip();
+    return page >= 0 ? stepgrid::pageDescription(page, steps_, perPage_) : juce::SettableTooltipClient::getTooltip();
 }
 
 void StepGridPageStrip::resized() { follow_.setBounds(getWidth() - kFollowWidth, 0, kFollowWidth, getHeight()); }
@@ -105,10 +115,10 @@ void StepGridPageStrip::paint(juce::Graphics& g) {
             fill = fill.interpolatedWith(c.accent, 0.6f * pulseAmount_);
         g.setColour(fill);
         g.fillRoundedRectangle(bar, 4.0f);
-        g.setColour(playing ? c.accent : c.border);
+        g.setColour(playing ? c.accent : synth::theme::controlEdge(c, c.surfaceHi));
         g.drawRoundedRectangle(bar.reduced(0.5f), 4.0f, 1.0f);
         g.setColour(viewed ? c.textPrimary : c.textMuted);
-        g.drawText(stepgrid::pageLabel(i, steps_), bar.toNearestInt(), juce::Justification::centred);
+        g.drawText(stepgrid::pageLabel(i, steps_, perPage_), bar.toNearestInt(), juce::Justification::centred);
     }
 }
 

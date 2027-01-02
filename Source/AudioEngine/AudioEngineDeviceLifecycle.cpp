@@ -5,6 +5,7 @@
 #include "AudioEngine/AuditionMonitor.h"
 #include "AudioEngine/CableProbe.h"
 #include "AudioEngine/DirectOutBus.h"
+#include "AudioEngine/MidiClockOut.h"
 #include "AudioEngine/MidiInputChoices.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
@@ -12,6 +13,7 @@
 #include "AudioEngine/TrackWorkerRender.h"
 #include "DeviceInputEnable.h"
 #include "DeviceStateInputs.h"
+#include "MacroSnapshotLatch.h"
 #include "Mixer/MasterLoudness.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/AudioInputModule.h"
@@ -34,6 +36,7 @@ AudioEngine::AudioEngine(HostMode mode)
     , cableProbe_(std::make_unique<synth::CableProbe>())
     , watchedTap_(std::make_unique<synth::CableTap>())
     , directOuts_(std::make_unique<synth::DirectOutBus>())
+    , midiClock_(std::make_unique<synth::MidiClockOut>())
     , masterLoudness_(std::make_unique<synth::MasterLoudness>()) {
     midiInputChoices_ = std::make_unique<synth::MidiInputChoices>();
     // Install the transport as the graph's playhead exactly once, here. JUCE's
@@ -229,12 +232,14 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
     if (source == &mainProcessorGraph) {
         heardVoiceNodes_.reset();
         trackWorkers_->graphChanged(mainProcessorGraph);
+        refreshMacroSnapshots(); // a paste or a new map on the canvas reaches no publishTimeline()
         refreshSidechainKeys();
         refreshNormalling();
         refreshMidiWiring();
         refreshExternalMidiNodes();
         refreshAudioInputGate();
         refreshOutputRouting();
+        askForTimelineWhenDrumKitTracksChange();
         return;
     }
 
@@ -311,6 +316,7 @@ void AudioEngine::shutdown() {
     // destructor would keep the just-cleared graph's processors alive for no reason.
     timelineSnapshots.reclaimAllUnsafe();
     automationBindings_.reclaimAllUnsafe();
+    macroSnapshots_.reclaimAllUnsafe();
     // Same precondition and same place: nothing can render any more, so the streamer's
     // prefetch thread can be stopped and every open reader closed.
     clipStreamer_.releaseAll();

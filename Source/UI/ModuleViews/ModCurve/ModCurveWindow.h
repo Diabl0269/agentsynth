@@ -11,10 +11,13 @@
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
+#include "UI/Layout/PointEditing/PointZoomBar.h"
 #include <functional>
 #include <memory>
 
 namespace synth::ui {
+
+class ModReadoutTrigger;
 
 class ModCurveWindowContent final : public juce::Component {
 public:
@@ -23,6 +26,9 @@ public:
     static constexpr int kMinHeight = 300;
 
     explicit ModCurveWindowContent(std::shared_ptr<ModCurveEditTarget> target);
+    ~ModCurveWindowContent() override;
+    /** "What this cable moves" beside Reset; null for a Macros knob, which has no cable of its own. */
+    ModReadoutTrigger* readoutButton() noexcept { return readoutButton_.get(); }
 
     ModCurveEditorView& view() noexcept { return view_; }
     juce::TextButton& presetChip(int index) { return *chips_.at((size_t)index); }
@@ -55,6 +61,8 @@ public:
     void focusFirstControl();
     /** Puts the bound key in the Snap button's tooltip; again once the anchor is known. */
     void refreshSnapTooltip();
+    /** The thin bar under the curve while it is zoomed in. */
+    PointZoomBar& zoomBar() noexcept { return zoomBar_; }
     /** The Snap key's effect: flips Snap as the button does, moves the grid, and says "Snap on" / "Snap off". */
     void flipSnapFromKey();
 
@@ -70,14 +78,17 @@ public:
 
 private:
     void close();
+    void useCurve(const synth::ModCurve& curve);
     void syncChips();
     void applyGrid();
     std::shared_ptr<ModCurveEditTarget> target_;
     ModCurveEditorView view_;
+    PointZoomBar zoomBar_; ///< After view_, whose curve it follows.
     std::vector<ModCurvePresetStore::Entry> builtIns_;
     std::vector<std::unique_ptr<juce::TextButton>> chips_;
     juce::TextButton resetButton_{"Reset"};
     juce::TextButton doneButton_{"Done"};
+    std::unique_ptr<ModReadoutTrigger> readoutButton_;
     SnapToggleButton snapButton_;
     SnapModeButton snapModeButton_{"modCurveSnapMode", "modCurveSnapMode"};
     WindowSnapKey snapKey_;

@@ -4,6 +4,7 @@
 #include "CustomFilterCutoff.h"
 #include "CustomFilterDrive.h"
 #include "CustomFilterPeakMorph.h"
+#include "Modules/Shapes/MorphNoteDots.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -12,7 +13,8 @@ namespace synth {
 
 CustomFilterEngine::CustomFilterEngine()
     : drive_(std::make_unique<CustomFilterDrive>())
-    , ladderDrive_(std::make_unique<CustomFilterDrive>()) {
+    , ladderDrive_(std::make_unique<CustomFilterDrive>())
+    , dots_(std::make_unique<MorphNoteDots>()) {
     setShapes(CustomFilterShapes::defaultShapes());
 }
 
@@ -37,6 +39,8 @@ std::unique_ptr<CustomFilterEngine::ShapeTable> CustomFilterEngine::renderTable(
         table->x.push_back(shape.position.size() > 0 ? shape.position[0] : 0.5f);
         table->y.push_back(shape.position.size() > 1 ? shape.position[1] : 0.5f);
         table->z.push_back(morph::depthOf(shape.position));
+        for (int k = 0; k < morph::kExtraDirections; ++k)
+            table->extra[(size_t)k].push_back(morph::valueOn(shape.position, morph::kFirstExtraAxis + k));
     }
     table->orderByX.resize((size_t)table->count);
     std::iota(table->orderByX.begin(), table->orderByX.end(), 0);
@@ -82,12 +86,13 @@ void CustomFilterEngine::resetState() noexcept {
     leavePerVoice();
 }
 
-void CustomFilterEngine::blendWeights(const ShapeTable& table, float x, float y, float* out,
-                                      std::optional<float> z) noexcept {
-    if (z)
-        morph::blendWeights3D(table.x.data(), table.y.data(), table.z.data(), table.count, x, y, *z, out);
-    else
-        morph::blendWeights(table.x.data(), table.y.data(), table.count, x, y, out);
+void CustomFilterEngine::blendWeights(const ShapeTable& table, float x, float y, float* out, std::optional<float> z,
+                                      const morph::ExtraCursor& extra) noexcept {
+    const morph::ShapeAxes axes{table.x.data(),
+                                table.y.data(),
+                                table.z.data(),
+                                {table.extra[0].data(), table.extra[1].data(), table.extra[2].data()}};
+    morph::blendWeightsAt(axes, table.count, x, y, z, extra, out);
 }
 
 /** Cutoff is compared as the shift it causes, so one epsilon in semitones covers every frequency. */
@@ -97,13 +102,14 @@ bool CustomFilterEngine::toneMoved(const Controls& a, const Controls& b) noexcep
            std::abs(customfilter::cutoffShiftSemitones(a.cutoffHz) - customfilter::cutoffShiftSemitones(b.cutoffHz)) >
                kShiftEpsilon ||
            std::abs(a.resonance - b.resonance) > kResonanceEpsilon || a.resonanceMode != b.resonanceMode ||
-           a.morph3d != b.morph3d;
+           a.morph3d != b.morph3d || a.extra.mask != b.extra.mask;
 }
 
 bool CustomFilterEngine::needsDesign(const Controls& c) const noexcept {
     return tableChanged_ || std::abs(c.morphX - designed_.morphX) > kMorphEpsilon ||
            std::abs(c.morphY - designed_.morphY) > kMorphEpsilon ||
-           (c.morph3d && std::abs(c.morphZ - designed_.morphZ) > kMorphEpsilon) || toneMoved(c, designed_);
+           (c.morph3d && std::abs(c.morphZ - designed_.morphZ) > kMorphEpsilon) ||
+           c.extra.movedFrom(designed_.extra, kMorphEpsilon) || toneMoved(c, designed_);
 }
 
 /** Blends the shapes' dB curves, their peaks moved together (CustomFilterPeakMorph; never their kernels: a sum of
@@ -111,7 +117,8 @@ bool CustomFilterEngine::needsDesign(const Controls& c) const noexcept {
     The per-voice path designs through here too, so both hear the same blend as blendedGridDb draws. */
 void CustomFilterEngine::designKernel(const Controls& c) noexcept {
     const ShapeTable& table = *tables_.current();
-    blendWeights(table, c.morphX, c.morphY, weights_.data(), c.morph3d ? std::optional(c.morphZ) : std::nullopt);
+    blendWeights(table, c.morphX, c.morphY, weights_.data(), c.morph3d ? std::optional(c.morphZ) : std::nullopt,
+                 c.extra);
     customfilter::blendShapes(table, weights_.data(), blendedDb_.data());
     designer_.design(blendedDb_.data(), c.shiftSemitones, c.depth, c.resonance, c.cutoffHz, c.resonanceMode,
                      kernel_.data());
@@ -141,7 +148,7 @@ void CustomFilterEngine::process(float* const* channels, int numChannels, int nu
         return;
     drive_->process(channels, numChannels, numSamples, controls.driveStart, controls.driveEnd);
     const auto settings = readPerNoteSettings();
-    if (voices != nullptr && numVoices > 0 && settings.mode != CustomFilterPerNote::Mode::Off) {
+    if (voices != nullptr && numVoices > 0 && settings.mode != MorphPerNote::Mode::Off) {
         processPerVoice(channels, numChannels, numSamples, controls, voices, numVoices, settings);
         return;
     }

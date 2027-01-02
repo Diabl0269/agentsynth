@@ -5,6 +5,7 @@
 #include "ModuleBase.h"
 #include "Modules/ParameterText.h"
 #include "ParameterText.h"
+#include "Shapes/MorphShapes.h"
 #include <atomic>
 #include <juce_dsp/juce_dsp.h>
 #include <optional>
@@ -41,16 +42,17 @@ public:
     static constexpr int kShiftCVChannel = kMorphYCVChannel + 1;    // 30
     static constexpr int kDepthCVChannel = kShiftCVChannel + 1;     // 31
     // Level, Mix and Pan of the shared output stage, appended the same way; their knobs land the cable.
-    static constexpr int kLevelCVChannel = kDepthCVChannel + 1; // 32
-    static constexpr int kMixCVChannel = kLevelCVChannel + 1;   // 33
-    static constexpr int kPanCVChannel = kMixCVChannel + 1;     // 34
-    static constexpr int kMorphZCVChannel = kPanCVChannel + 1;  // 35
-    static constexpr int kNumChannels = kMorphZCVChannel + 1;   // 36, in and out
-    static constexpr float kKeyTrackRefHz = 261.63f;            // middle C: no shift at any Key Track
-    static constexpr int kLegCount = 2;                         // 0 = Audio L, 1 = Audio R
-    static constexpr int kNumVisibleInputs = 2 + kNumCVInputs;  // Audio L, Audio R, then CV
-    static constexpr int kExtraJacks = 10;     // Pitch, Key Track, Morph X/Y, Shift, Depth, Level, Mix, Pan, Morph Z
-    static constexpr int kCustomTypeIndex = 7; // "Custom", appended last
+    static constexpr int kLevelCVChannel = kDepthCVChannel + 1;   // 32
+    static constexpr int kMixCVChannel = kLevelCVChannel + 1;     // 33
+    static constexpr int kPanCVChannel = kMixCVChannel + 1;       // 34
+    static constexpr int kMorphZCVChannel = kPanCVChannel + 1;    // 35
+    static constexpr int kMorph4CVChannel = kMorphZCVChannel + 1; // 36; Morph 5 and 6 follow
+    static constexpr int kNumChannels = kMorph4CVChannel + 3;     // 39, in and out
+    static constexpr float kKeyTrackRefHz = 261.63f;              // middle C: no shift at any Key Track
+    static constexpr int kLegCount = 2;                           // 0 = Audio L, 1 = Audio R
+    static constexpr int kNumVisibleInputs = 2 + kNumCVInputs;    // Audio L, Audio R, then CV
+    static constexpr int kExtraJacks = 13; // Pitch, Key Track, Morph X/Y, Shift, Depth, Level, Mix, Pan, Morph Z/4/5/6
+    static constexpr int kCustomTypeIndex = 7;       // "Custom", appended last
     static constexpr int kLegacyFilterTypeCount = 7; // choices before Custom existed
 
     /** Raw channel carrying CV jack `cv` (0 = Cutoff, 1 = Resonance, 2 = Drive). Mono packs the CV
@@ -61,13 +63,13 @@ public:
     static constexpr int legBaseChannel(int leg) { return leg == 0 ? 0 : kRightBase; }
 
     FilterModule()
-        // 36 in / 36 out: Audio L on 0-7, shared CV on 8-10, Audio R on 11-18, Pitch on 19-26, Key
+        // 39 in / 39 out: Audio L on 0-7, shared CV on 8-10, Audio R on 11-18, Pitch on 19-26, Key
         // Track CV on 27, Morph X/Y, Shift, Depth CV on 28-31 and Level, Mix, Pan CV on 32-34. Declaring the
         // outputs above every CV input channel also makes JUCE hand this node private copies of
         // shared CV buffers, so the end-of-block CV clear can only ever zero our own copy.
-        // StereoAudio::Declared: 36 outputs, so the Auto shape test cannot see this module's stereo
+        // StereoAudio::Declared: 39 outputs, so the Auto shape test cannot see this module's stereo
         // pair — its right leg is the kRightBase block, and it ships SPLIT.
-        : ModuleBase("Filter", kNumChannels, kNumChannels, StereoAudio::Declared) {
+        : ModuleBase("Filter", kNumChannels, kNumChannels, synth::WithSnapshots{.splitStereo = true}) {
         // Equal knob travel moves equal octaves. Projects, automation and the Cutoff CV all work in hertz, so
         // this curve changes how the knob feels and never what a saved cutoff sounds like.
         addParameter(cutoffParam =
@@ -119,7 +121,9 @@ public:
                          new juce::AudioParameterFloat("morphZ", "Morph Z", juce::NormalisableRange<float>(0.0f, 1.0f),
                                                        0.5f, synth::fractionPercentAttributes()));
         addParameter(morph3dParam = new juce::AudioParameterBool("morph3d", "3D", false));
+        directions_.addTo(*this, synth::fractionPercentAttributes());
         enableVisualBuffer(true);
+        addSnapshotParameters();
     }
 
     /** A stored node saved before Resonance Mode existed has no key for it and keeps Peak, the only behaviour it
@@ -142,6 +146,7 @@ public:
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         lastSampleRate = sampleRate;
         juce::dsp::ProcessSpec monoSpec = {sampleRate, static_cast<juce::uint32>(samplesPerBlock), 1};
         // Both legs are prepared up front — a module's channel count is fixed for its lifetime, so
@@ -189,7 +194,7 @@ public:
         }
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             pushVisuals(buffer, buffer.getNumSamples());
             return;
         }
@@ -210,9 +215,11 @@ public:
         notePlayedPitch(buffer);
 
         if (filterTypeParam->getIndex() == kCustomTypeIndex) {
+            ownTonesLive_ = false;
             processCustomMode(buffer, numSamples);
         } else {
             customWasActive = false;
+            moveOwnTones(buffer, numSamples);
             applyLadderDrive(buffer, numSamples, polyParam->get());
             if (!polyParam->get())
                 processMonoMode(buffer, numSamples, numChannels);
@@ -247,30 +254,36 @@ public:
     /** The Custom type's targets are knob-only: no gutter row, a cable lands on the knob's ring. */
     std::vector<ModulationTarget> getModulationTargets() const override {
         if (polyParam->get())
-            return {{"Cutoff", 8, "cutoff"},
-                    {"Resonance", 9, "resonance"},
-                    {"Drive", 10, "drive"},
-                    {"Key Track", kKeyTrackCVChannel, "keyTrack"},
-                    {"Morph X", kMorphXCVChannel, "morphX", true},
-                    {"Morph Y", kMorphYCVChannel, "morphY", true},
-                    {"Shift", kShiftCVChannel, "shift", true},
-                    {"Depth", kDepthCVChannel, "depth", true},
-                    {"Level", kLevelCVChannel, "outputLevel", true},
-                    {"Mix", kMixCVChannel, "mix", true},
-                    {"Pan", kPanCVChannel, "pan", true},
-                    {"Morph Z", kMorphZCVChannel, "morphZ", true}};
-        return {{"Cutoff", 1, "cutoff"},
-                {"Resonance", 2, "resonance"},
-                {"Drive", 3, "drive"},
-                {"Key Track", kKeyTrackCVChannel, "keyTrack"},
-                {"Morph X", kMorphXCVChannel, "morphX", true},
-                {"Morph Y", kMorphYCVChannel, "morphY", true},
-                {"Shift", kShiftCVChannel, "shift", true},
-                {"Depth", kDepthCVChannel, "depth", true},
-                {"Level", kLevelCVChannel, "outputLevel", true},
-                {"Mix", kMixCVChannel, "mix", true},
-                {"Pan", kPanCVChannel, "pan", true},
-                {"Morph Z", kMorphZCVChannel, "morphZ", true}};
+            return withSnapTargets({{"Cutoff", 8, "cutoff"},
+                                    {"Resonance", 9, "resonance"},
+                                    {"Drive", 10, "drive"},
+                                    {"Key Track", kKeyTrackCVChannel, "keyTrack"},
+                                    {"Morph X", kMorphXCVChannel, "morphX", true},
+                                    {"Morph Y", kMorphYCVChannel, "morphY", true},
+                                    {"Shift", kShiftCVChannel, "shift", true},
+                                    {"Depth", kDepthCVChannel, "depth", true},
+                                    {"Level", kLevelCVChannel, "outputLevel", true},
+                                    {"Mix", kMixCVChannel, "mix", true},
+                                    {"Pan", kPanCVChannel, "pan", true},
+                                    {"Morph Z", kMorphZCVChannel, "morphZ", true},
+                                    {"Morph 4", kMorph4CVChannel, "morph4", true},
+                                    {"Morph 5", kMorph4CVChannel + 1, "morph5", true},
+                                    {"Morph 6", kMorph4CVChannel + 2, "morph6", true}});
+        return withSnapTargets({{"Cutoff", 1, "cutoff"},
+                                {"Resonance", 2, "resonance"},
+                                {"Drive", 3, "drive"},
+                                {"Key Track", kKeyTrackCVChannel, "keyTrack"},
+                                {"Morph X", kMorphXCVChannel, "morphX", true},
+                                {"Morph Y", kMorphYCVChannel, "morphY", true},
+                                {"Shift", kShiftCVChannel, "shift", true},
+                                {"Depth", kDepthCVChannel, "depth", true},
+                                {"Level", kLevelCVChannel, "outputLevel", true},
+                                {"Mix", kMixCVChannel, "mix", true},
+                                {"Pan", kPanCVChannel, "pan", true},
+                                {"Morph Z", kMorphZCVChannel, "morphZ", true},
+                                {"Morph 4", kMorph4CVChannel, "morph4", true},
+                                {"Morph 5", kMorph4CVChannel + 1, "morph5", true},
+                                {"Morph 6", kMorph4CVChannel + 2, "morph6", true}});
     }
     /** Audio R sits next to Audio L rather than after Drive, so the two legs read as a pair. Visible
         jack order is presentation only — connections persist by raw channel index, so the CV jacks
@@ -279,13 +292,18 @@ public:
         const int audioJacks = splitAudioJackCount();
         if (i >= 0 && i < audioJacks)
             return splitAudioLabel(i);
-        const juce::String cvLabels[] = {"Cutoff", "Resonance", "Drive", "Pitch", "Key Track", "Morph X", "Morph Y",
-                                         "Shift",  "Depth",     "Level", "Mix",   "Pan",       "Morph Z"};
+        const juce::String cvLabels[] = {"Cutoff",  "Resonance", "Drive",   "Pitch",  "Key Track", "Morph X",
+                                         "Morph Y", "Shift",     "Depth",   "Level",  "Mix",       "Pan",
+                                         "Morph Z", "Morph 4",   "Morph 5", "Morph 6"};
         const int cv = i - audioJacks;
+        if (auto snap = snapInputLabel(cv, kNumCVInputs + kExtraJacks))
+            return *snap;
         return (cv >= 0 && cv < kNumCVInputs + kExtraJacks) ? cvLabels[cv] : ModuleBase::getInputPortLabel(i);
     }
     juce::String getOutputPortLabel(int i) const override { return splitAudioLabel(i); }
-    int getVisibleInputPortCount() const override { return splitAudioJackCount() + kNumCVInputs + kExtraJacks; }
+    int getVisibleInputPortCount() const override {
+        return splitAudioJackCount() + kNumCVInputs + kExtraJacks + snapJackCount();
+    }
     int getVisibleOutputPortCount() const override { return splitAudioJackCount(); }
     int rightAudioLegChannel() const override { return kRightBase; }
     // Audio L/R are read in place at ch0(-7)/kRightBase(+) above -- a genuine stereo
@@ -302,6 +320,8 @@ public:
         and the shared CV inputs between them keeping the raw channels they have always had. Both
         legs are input AND output channels — this module filters what it is handed in place. */
     LogicalPort mapInputChannel(int raw) const override {
+        if (auto snap = snapInputPort(raw, splitAudioJackCount() + kNumCVInputs + kExtraJacks))
+            return *snap;
         if (auto audio = mapAudioLeg(raw))
             return *audio;
 
@@ -329,7 +349,7 @@ public:
             return p;
         }
         if (raw >= kKeyTrackCVChannel &&
-            raw < kNumChannels) { // Key Track, Morph X/Y, Shift, Depth, Level, Mix, Pan, Morph Z
+            raw < kNumChannels) { // Key Track, Morph X/Y, Shift, Depth, Level, Mix, Pan, Morph Z/4/5/6
             LogicalPort p;
             p.visibleJackIndex = pitchJack + 1 + (raw - kKeyTrackCVChannel);
             p.role = PortRole::ModCV;
@@ -387,7 +407,7 @@ public:
     }
 
     bool isAutoPromotableModTarget(int dstChannel) const override {
-        if (polyParam->get())
+        if (polyParam->get() && !snapInputPort(dstChannel, 0))
             return false;
         return ModuleBase::isAutoPromotableModTarget(dstChannel);
     }
@@ -428,6 +448,12 @@ public:
     std::optional<float> getDisplayMorphZ() const {
         return isMorph3D() ? std::optional<float>(getModulatedMorphZ()) : std::nullopt;
     }
+    /** Morph 4..6 as set on their knobs; `mask` is the directions switched on while 3D is. */
+    synth::morph::ExtraCursor getCurrentExtra() const { return directions_.knobs(isMorph3D()); }
+    /** The same as the sound plays it: knobs plus CV, as of the last block (any thread). */
+    synth::morph::ExtraCursor getModulatedExtra() const {
+        return directions_.lastModulated(isMorph3D(), &modulateNormalised);
+    }
     float getModulatedShift() const {
         return modulateNormalised(*shiftParam, shiftParam->get(), shiftCV.load(std::memory_order_relaxed)) +
                keyTrackShift.load(std::memory_order_relaxed);
@@ -451,10 +477,12 @@ public:
     int getCustomDesignCount() const { return customEngine.getDesignCount(); }
     /** Message thread only: whether (and how) each poly note gets its own place on the morph map. Setting it
         bumps getCustomShapesGeneration(). */
-    const synth::CustomFilterPerNote& getCustomPerNote() const { return customEngine.getPerNote(); }
-    void setCustomPerNote(const synth::CustomFilterPerNote& perNote) { customEngine.setPerNote(perNote); }
+    const synth::MorphPerNote& getCustomPerNote() const { return customEngine.getPerNote(); }
+    void setCustomPerNote(const synth::MorphPerNote& perNote) { customEngine.setPerNote(perNote); }
     /** Audio thread / tests: the per-voice cursors of the per-note modes. */
-    const synth::CustomFilterVoiceCursors& getCustomVoiceCursors() const { return customEngine.getVoiceCursors(); }
+    const synth::MorphVoiceCursors& getCustomVoiceCursors() const { return customEngine.getVoiceCursors(); }
+    /** Any thread: where each note is on the shapes' map now; null while the Custom type does not play. */
+    const synth::MorphNoteDots* getCustomNoteDots() const;
 
     /** The Custom shapes plus "perNote" (when it is not the default), or nothing while both are the defaults. Model
         output uses setUntrustedExtraState. */
@@ -471,7 +499,7 @@ public:
     }
     void setExtraState(const juce::var& state) override {
         customEngine.setShapes(synth::CustomFilterShapes::fromVar(state));
-        customEngine.setPerNote(synth::CustomFilterPerNote::fromVar(state.getProperty("perNote", {})));
+        customEngine.setPerNote(synth::MorphPerNote::fromVar(state.getProperty("perNote", {})));
     }
     /** The shape list is pure bounded data (curve points, map coordinates, a short whitelisted name), so
      *  model-authored patches may set it too; anything unusable leaves the current shapes alone. Of "perNote"
@@ -481,7 +509,7 @@ public:
         if (synth::CustomFilterShapes::fromUntrustedVar(state, parsed))
             customEngine.setShapes(parsed);
         auto perNote = customEngine.getPerNote();
-        if (synth::CustomFilterPerNote::fromUntrustedVar(state.getProperty("perNote", {}), perNote))
+        if (synth::MorphPerNote::fromUntrustedVar(state.getProperty("perNote", {}), perNote))
             customEngine.setPerNote(perNote);
     }
     /** Host-state blobs written before "Custom" was appended decode over the old choice count. */
@@ -511,6 +539,10 @@ private:
         ladderDriveWasActive = true;
         ladderDriveWasPoly = poly;
 
+        if (ownTonesLive_) {
+            driveOwnTones(buffer, numSamples);
+            return;
+        }
         std::array<float*, synth::CustomFilterEngine::kMaxChannels> channels{};
         const int voices = poly ? MAX_VOICES : 1;
         for (int leg = 0; leg < kLegCount; ++leg)
@@ -522,6 +554,17 @@ private:
                                         juce::jlimit(1.0f, 10.0f, from + 9.0f * cv),
                                         juce::jlimit(1.0f, 10.0f, smoothedDrive.getCurrentValue() + 9.0f * cv));
     }
+
+    // A voice's own cutoff, resonance, drive and key track while notes move the snapshot ring (FilterModuleNotes.cpp).
+    struct OwnTone {
+        juce::SmoothedValue<float> cutoff, resonanceKnob, drive, keyTrack;
+        float cutoffHz = 440.0f, resonance = 0.0f; // this block's, cables and Key Track in
+        float driveStart = 1.0f, driveEnd = 1.0f;
+    };
+    std::array<OwnTone, kNumVoices> ownTones_;
+    bool ownTonesLive_ = false;
+    void moveOwnTones(const juce::AudioBuffer<float>& buffer, int numSamples);
+    void driveOwnTones(juce::AudioBuffer<float>& buffer, int numSamples);
 
     void processMonoMode(juce::AudioBuffer<float>& buffer, int numSamples, int numChannels) {
         const float* cvCutoffCh = (numChannels > 1) ? buffer.getReadPointer(1) : nullptr;
@@ -684,14 +727,17 @@ private:
 
                 // Key Track moves each voice's cutoff by its own pitch (the value its Pitch channel
                 // ends the block on); both legs of a voice share it.
-                const float voiceF = keyTrackedCutoff(f, keyTrack, blockEndPitch(buffer, v));
+                const auto& own = ownTones_[(size_t)v];
+                const float voiceF =
+                    ownTonesLive_ ? own.cutoffHz : keyTrackedCutoff(f, keyTrack, blockEndPitch(buffer, v));
+                const float voiceRes = ownTonesLive_ ? own.resonance : res;
                 ladderSetters[leg][v].setCutoff(ladders[leg][v], voiceF);
-                ladderSetters[leg][v].setResonance(ladders[leg][v], res);
+                ladderSetters[leg][v].setResonance(ladders[leg][v], voiceRes);
                 settleIfIdle(leg, v);
 
                 if (isNotchMode) {
                     svfsForNotch[leg][v].setCutoffFrequency(voiceF);
-                    svfsForNotch[leg][v].setResonance(0.707f + res * 15.0f);
+                    svfsForNotch[leg][v].setResonance(0.707f + voiceRes * 15.0f);
                     svfsForNotch[leg][v].setType(juce::dsp::StateVariableTPTFilterType::bandpass);
                     float* audioData = buffer.getWritePointer(ch);
                     for (int i = 0; i < numSamples; ++i) {
@@ -728,6 +774,7 @@ private:
         c.morphY = modulateNormalised(*morphYParam, morphYParam->get(), blockCV(buffer, kMorphYCVChannel));
         c.morphZ = modulateNormalised(*morphZParam, morphZParam->get(), blockCV(buffer, kMorphZCVChannel));
         c.morph3d = morph3dParam->get();
+        c.extra = directions_.modulated(c.morph3d, readExtraCv(buffer), &modulateNormalised);
         c.shiftSemitones = modulateNormalised(*shiftParam, shiftParam->get(), blockCV(buffer, kShiftCVChannel));
         c.depth = modulateNormalised(*depthParam, depthParam->get(), blockCV(buffer, kDepthCVChannel));
         const float cutoffCV = juce::jlimit(-1.0f, 1.0f, blockCV(buffer, cvChannelFor(0, poly)));
@@ -760,6 +807,13 @@ private:
         customEngine.process(channels.data(), (int)channels.size(), numSamples, c, voiceInputs.data(), voices);
     }
 
+    static synth::morph::DirectionParams::Values readExtraCv(const juce::AudioBuffer<float>& buffer) {
+        synth::morph::DirectionParams::Values cv{};
+        for (int i = 0; i < synth::morph::kExtraDirections; ++i)
+            cv[(size_t)i] = blockCV(buffer, kMorph4CVChannel + i);
+        return cv;
+    }
+
     /** Publishes what this block's CV added to each Custom control, for the response view and the map cursor: one
         relaxed store each, no lock, read on the message thread through the getModulated* getters. */
     void storeCustomModulation(const juce::AudioBuffer<float>& buffer, float cutoffHz, float resCV, float driveCVValue,
@@ -770,6 +824,7 @@ private:
         morphXCV.store(blockCV(buffer, kMorphXCVChannel), std::memory_order_relaxed);
         morphYCV.store(blockCV(buffer, kMorphYCVChannel), std::memory_order_relaxed);
         morphZCV.store(blockCV(buffer, kMorphZCVChannel), std::memory_order_relaxed);
+        directions_.storeCv(readExtraCv(buffer));
         shiftCV.store(blockCV(buffer, kShiftCVChannel), std::memory_order_relaxed);
         depthCV.store(blockCV(buffer, kDepthCVChannel), std::memory_order_relaxed);
         keyTrackShift.store(keyTrackSemitones, std::memory_order_relaxed);
@@ -777,7 +832,7 @@ private:
 
     /** What the per-note modes need from each of the first `voices` voices before filtering: its Pitch at the
         block's first and last sample, and whether either leg carries sound (above about -80 dBFS). The Filter has no
-        gate, so these are how it spots a note (CustomFilterVoiceCursors::detectNote). Mono reads voice 0 only: its
+        gate, so these are how it spots a note (MorphVoiceCursors::detectNote). Mono reads voice 0 only: its
         ch1-7 are not voices. */
     void readVoiceInputs(const juce::AudioBuffer<float>& buffer, int numSamples, int voices) {
         for (int v = 0; v < voices; ++v) {
@@ -911,6 +966,7 @@ private:
     juce::AudioParameterFloat* morphYParam = nullptr;
     juce::AudioParameterFloat* morphZParam = nullptr;
     juce::AudioParameterBool* morph3dParam = nullptr;
+    synth::morph::DirectionParams directions_;
     juce::AudioParameterFloat* shiftParam = nullptr;
     juce::AudioParameterFloat* depthParam = nullptr;
     synth::CustomFilterEngine customEngine;

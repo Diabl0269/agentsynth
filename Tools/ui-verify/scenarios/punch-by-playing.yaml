@@ -1,0 +1,88 @@
+# Punch in/out by playing: with the Punch button on and a track armed, Play alone records the range. Both Record buttons
+# wait (an outline), turn solid at In and go back at Out while the song plays on.
+#
+# What a user does: adds an Oscillator track and arms it, puts the playhead on bar 3, clicks Punch beside Loop (the bar
+# becomes the range and the red flags appear), returns to the start and presses Play. Notes are played before, inside and
+# after the range; only the one inside is recorded. Punch off: the flags turn grey, and playing through records nothing.
+record: true
+motion: true
+save_project: punch-by-playing
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - wait: {settleMs: 1000}
+  - click: {id: "Oscillator 1 > trackArmButton"}
+  - wait: {}
+  - click: {id: timelineRuler, x: 194, y: 23}
+  - wait: {settleMs: 400}
+  - glide: {name: punch-lights, frames: 20, do: {click: {id: timelineTransportPunch}}}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineTransportState, punch: true, record: "off", within_ms: 1500}
+  - click: {id: timelineTransportReturnToStart}
+  - wait: {settleMs: 400}
+  - screenshot: {name: punch-on}
+  # The glide's frames can take longer than the two bars before In, so it gets a pass of its own, with nothing played.
+  - glide: {name: record-waits, frames: 20, do: {click: {id: timelineTransportPlayStop}}}
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineTransportState, playing: false, record: "off", within_ms: 1500}
+  - expect: {id: timelineClipPitches, clipPitches: ""}
+  - click: {id: timelineTransportReturnToStart}
+  - wait: {settleMs: 400}
+  - click: {id: timelineTransportPlayStop}
+  - expect: {id: timelineTransportState, record: waiting, within_ms: 1500}
+  - expect: {id: statusBar, record: waiting, within_ms: 1500}
+  - expect: {id: statusBar, contains: {message: "recording starts at bar 3"}, within_ms: 1500}
+  - screenshot: {name: waiting}
+  - midiInject: {source: test-keys, bytes: [0x90, 48, 100]}
+  - wait: {settleMs: 200}
+  - midiInject: {source: test-keys, bytes: [0x80, 48, 0]}
+  - expect: {id: timelineTransportState, record: recording, within_ms: 6000}
+  - expect: {id: statusBar, record: recording, within_ms: 1000}
+  - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
+  - wait: {settleMs: 300}
+  - screenshot: {name: recording}
+  - midiInject: {source: test-keys, bytes: [0x80, 60, 0]}
+  - expect: {id: timelineTransportState, record: "off", within_ms: 4000}
+  - expect: {id: statusBar, record: "off", within_ms: 1000}
+  - midiInject: {source: test-keys, bytes: [0x90, 72, 100]}
+  - wait: {settleMs: 300}
+  - midiInject: {source: test-keys, bytes: [0x80, 72, 0]}
+  - expect: {id: timelineClipPitches, contains: {clipPitches: ":60"}, within_ms: 2000}
+  - expect: {id: timelineClipPitches, contains: {clipLengths: ":4"}, within_ms: 2000}
+  - expect: {id: timelineTransportState, playing: true}
+  - mark: {check: 1, name: punched-by-playing}
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 400}
+  - screenshot: {name: one-take-in-the-range}
+  - key: {keys: cmd+z}
+  - expect: {id: timelineClipPitches, clipPitches: "", within_ms: 2000}
+  - key: {keys: cmd+shift+z}
+  - expect: {id: timelineClipPitches, contains: {clipPitches: ":60"}, within_ms: 2000}
+  - click: {id: timelineTransportPunch}
+  - expect: {id: timelineTransportState, punch: false, within_ms: 1500}
+  - click: {id: timelineTransportReturnToStart}
+  - wait: {settleMs: 400}
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 4600} # past bar 3
+  - expect: {id: timelineTransportState, record: "off"}
+  - expect: {id: statusBar, record: "off"}
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: punch-off-records-nothing}
+  # The same waiting outline on the light theme.
+  - click: {id: timelineTransportPunch}
+  - click: {id: Light Mode}
+  - wait: {settleMs: 800}
+  - click: {id: timelineTransportReturnToStart}
+  - wait: {settleMs: 400}
+  - click: {id: timelineTransportPlayStop}
+  - expect: {id: timelineTransportState, record: waiting, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - screenshot: {name: waiting-light}
+  - click: {id: timelineTransportPlayStop}

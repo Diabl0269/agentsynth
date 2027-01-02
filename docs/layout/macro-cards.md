@@ -136,7 +136,7 @@ macro's outline to move the macro instead of panning" (`"moveMacroOnHullDrag"`, 
 on, an unmodified left press on empty space inside an expanded hull (`macroHullAt`) starts the SAME
 group drag the chip starts (one shared lambda in `mouseDown`, so `beginSelectionDrag` /
 `dragSelectionBy` / `finalizeSelectionDrag` and one undo step are the only implementation). The chip
-and an attenuverter under the cursor still win, Shift still starts a marquee, and a macro with fewer
+and an attenuverter under the cursor still win, Cmd still starts a marquee, and a macro with fewer
 than two members keeps panning (a group drag cannot arm on one member). A press that never moves
 still just selects the macro (a click on the hull of an already-selected macro clears the selection instead, since the hull reads as empty canvas; a double-click keeps it selected). Off, the hull pans as described above.
 
@@ -186,6 +186,9 @@ on this now-live card and the next gesture anywhere moves the macro instead of w
 grabbed. The expanded hull's chip keeps using the modal `promptRenameMacro` dialog, since there is
 no card there to host an inline editor.
 
+**A press on a collapsed card gives the canvas the keyboard**, as a press on a module card does, so Alt+C, Delete and the
+arrows act on the card and not on the search field or button used before it.
+
 **A collapsed card is the picked colour.** The body is the macro's colour at full strength (`macro_card::bodyFill`),
 the same colour the picker's swatch shows. Every ink on it is black or white, whichever has the higher contrast on
 that colour (`macro_card::inkOn`, `MacroCardInk.h`): title, member count, port names, the '+'/'-' glyphs, the fold
@@ -232,6 +235,8 @@ from the graph (a folded macro hides its inner cables), never the member list.
   come from `synth::ui::cardHeaderChipBounds(width, slot, centreY)`, the function a module card's header uses, so the
   size, the 24 px pitch and the ground (`paintCardChip`) cannot drift between the cards. Each is a `CardIconToggle`: a
   focus ring, a title, and a tooltip that names its key as bound now ("Edit Layout (E)", "Show the modules inside (U)").
+- **Snapshots is the leftmost chip**, on every folded card, as on a module card: beside the pencil, or beside the fold
+  arrow on a card without a face. It opens the macro's [snapshots panel](../modules/snapshots.md#on-a-macros-card).
 - **The dots never move anything.** Bypass and mute are 8 px dots left of the chips, in two fixed slots kept whether or
   not either is lit. The name ends before them, cut with an ellipsis, and the tooltip then gives it whole.
 - **The arrow rides the fold.** Folding and opening draw the chip at the card's or border's current corner, turning

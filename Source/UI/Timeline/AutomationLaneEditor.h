@@ -45,32 +45,34 @@ class TransportService; // Forward declaration (Source/Transport/TransportServic
 // state and returns true; returns false when idle so the key falls through to the panel.
 //
 // Four tools (member `tool_`), normally chosen by the timeline's edit tool (setEditTool): Pointer (drag a handle to
-// move it; drag a segment to scrub its left point's tension; double-click empty space adds a point), Pencil (freehand
-// drag, thinned via synth::AutomationRecorder's RDP helper on mouse-up), Line (drag previews a straight line, commits
-// as its two snapped endpoints), Eraser (drag deletes every handle touched, in one mutation).
-// Pointer tool: the point under the pointer, or being dragged, shows a value bubble above it (text from
-// valueToText); the grab cursor shows only while a drag is under way (a point, the selection, the curve, an empty
-// lane's line); pressing the flat line of a lane with NO points and dragging vertically sets the lane's constant value,
-// committed once on mouse-up. Points select like clips and notes (LanePointSelection): click selects, Shift/Cmd-click
-// toggles, a plain drag on empty space draws a box, Escape clears; dragging a selected point moves the whole selection,
-// Delete/Backspace removes it, each one undo step. Keys follow docs/control/point-editing.md: Left/Right step the
-// keyboard cursor point, Alt+arrows move the selection, Up/Down change its value, Ctrl+T inserts a point halfway
-// to the next one.
-// Cmd+A/C/X/V reach it as the app's edit commands (MainComponent routes them to the focused lane editor). With two or
-// more points selected a stretch box with four edge handles (LanePointStretch) surrounds them: the side handles scale
-// the selection's beats about the opposite edge (the edge pushes the next unselected points along), the top and bottom
-// ones scale its values; Alt+Shift+Left/Right/Up/Down do the same from the keyboard. The drag previews and commits once
-// on mouse-up, Escape cancels. Double-clicking a point (or Return with the keyboard cursor on one) opens a
-// PointValueField beside it: type a value, Return sets that one point's value (clamped to the lane's range, one undo
-// step), Escape cancels. Right-click a segment shows its curve (Hold/Jump/Linear; inside a selected stretch, every
+// move it; drag a segment to scrub its left point's tension; the second press of a double-click on empty
+// space adds a point and holds it), Pencil (freehand drag, thinned via synth::AutomationRecorder's RDP helper on
+// mouse-up), Line (drag previews a straight line, commits as its two snapped endpoints), Eraser (drag deletes every
+// handle touched, in one mutation). Pointer tool: the point under the pointer, or being dragged, shows a value bubble
+// above it (text from valueToText); the grab cursor shows only while a drag is under way (a point, the selection, the
+// curve, an empty lane's line); pressing the flat line of a lane with NO points and dragging vertically sets the lane's
+// constant value, committed once on mouse-up. Points select like clips and notes (LanePointSelection): click selects,
+// Shift/Cmd-click toggles, a plain drag on empty space draws a box, Escape clears; dragging a selected point moves the
+// whole selection, Delete/Backspace removes it, each one undo step. Keys follow docs/control/point-editing.md:
+// Left/Right step the keyboard cursor point, Alt+arrows move the selection, Up/Down change its value, Ctrl+T inserts a
+// point halfway to the next one. Cmd+A/C/X/V reach it as the app's edit commands (MainComponent routes them to the
+// focused lane editor). With two or more points selected a stretch box with four edge handles (LanePointStretch)
+// surrounds them: the side handles scale the selection's beats about the opposite edge (the edge pushes the next
+// unselected points along), the top and bottom ones scale its values; Alt+Shift+Left/Right/Up/Down do the same from the
+// keyboard. The drag previews and commits once on mouse-up, Escape cancels. Return with the keyboard cursor on a point
+// opens a PointValueField beside it: type a value, Return sets that one point's value (clamped to the lane's range, one
+// undo step), Escape cancels. Right-click a segment shows its curve (Hold/Jump/Linear; inside a selected stretch, every
 // segment of it) via the headless applySegmentCurveChoice() hook (menus don't run in tests); right-click a handle shows
 // Delete point; right-click anywhere else (and Shift+F10) asks for the lane's own menu through onLaneMenuRequested. A
 // right-click inside the lane's selected range also offers Create custom LFO (addRangeMenuItems): on empty space it is
 // the whole menu, on a handle or segment it follows that menu's items.
 namespace synth::ui {
 
+class DoubleClickPress;
 class LaneBendDrag;
 
+struct PointDot;
+class PointDotSizes;
 struct PointKeyAction;
 
 class LaneToolCursors; // Source/UI/Timeline/AutomationLanes/LaneToolCursors.h
@@ -145,6 +147,9 @@ public:
      *  the ruler and the other lanes and stops following the playhead. May be null. */
     std::function<void()> onViewScrolledByDrag;
 
+    /** The point on beat 0 never moves in time, alone or in a group; its value still does. */
+    void setFirstPointFixed(bool fixed) noexcept { firstPointFixed_ = fixed; }
+
     // Non-owning setters; same null-safety contract as every other timeline sub-component.
     void setTimelineDoc(synth::TimelineDoc* doc) noexcept {
         doc_ = doc;
@@ -200,6 +205,8 @@ public:
     /** Tests: the line as drawn now (left to right, in pixels) and the glide of points coming or going. */
     std::vector<juce::Point<float>> getDrawnLineForTest() const;
     LanePointGlide& getPointGlideForTest() noexcept { return glide_; }
+    // The points the lane shows, with one a press is still adding.
+    const std::vector<LaneBreakpoint>& getPointsForTest() const { return *lanePoints(); }
     /** The beat and value the keyboard drag has the grabbed point at (the committed point's when idle). */
     double getPreviewBeatForTest() const noexcept { return previewBeat_; }
     bool isBendPreviewHoldForTest() const noexcept { return previewHold_; }
@@ -281,8 +288,9 @@ public:
     // resolve — what a test uses to compute where to synthesize a mouse event, mirroring
     // TimelineClipLaneArea::getClipRect / PianoRollComponent::getNoteRect.
     juce::Rectangle<int> getHandleRectForTest(double beat) const;
-    // How many point handles are drawn at the current zoom (crowded ones are left out).
-    int visibleHandleCountForTest() const;
+    // The radius each dot is drawn with now, in beat order, and the glide of a size that jumped.
+    std::vector<float> drawnDotRadiiForTest() const;
+    PointDotSizes& getDotSizesForTest() noexcept { return *dotSizes_; }
     bool isDragActiveForTest() const noexcept { return dragMode_ != DragMode::None || shapeGesture_.isActive(); }
     // The edge scroll's timer: one tick as the timer runs it, and whether it is running.
     void tickEdgeScrollForTest();
@@ -367,7 +375,11 @@ private:
     std::vector<LaneBreakpoint> tweenedPoints(const std::vector<LaneBreakpoint>& points) const;
     void strokeCurve(juce::Graphics& g, const std::vector<LaneBreakpoint>& points, const synth::AutomationLane& lane,
                      juce::Colour colour, float thickness) const;
+    // ---- Dot sizes (AutomationLaneEditorDrawnPoints.cpp) ----
     std::vector<juce::Point<float>> handleScreenPositions(const synth::AutomationLane& lane) const;
+    bool isPointActive(double beat, const std::map<double, LaneBreakpoint>& moved) const;
+    std::vector<PointDot> dotsAtRest() const;
+    void glideDotSizes();
 
     // Hover/bubble: follows the point under `pos` (none = hidden), and floats over (beat, value) with its text.
     void updateHover(juce::Point<int> pos);
@@ -393,12 +405,26 @@ private:
     LaneEditTarget editTarget() const;
     void grabPoint(const HandleHit& hit);
     void collapsePendingToPoint();
+
+    // ---- The add on the second press of a double-click (AutomationLaneEditorPressAdd.cpp) ----
+    bool beginPressAdd(const juce::MouseEvent& e);
+    void mergeHeldAdd();
+    std::optional<synth::AutomationLane> laneWithHeldAdd(const synth::AutomationLane& lane) const;
+    void landHeldAdd(const LaneBreakpoint& at);
+    void dropHeldAdd();
+    std::unique_ptr<DoubleClickPress> doubleClick_;
+    std::optional<LaneBreakpoint> heldAdd_;     // where the press put it; the document has it only after the release
+    std::vector<LaneBreakpoint> pointsWithAdd_; // what lanePoints() answers while heldAdd_ is set
     // A plain press on one point of a group has not chosen between a click and a drag yet: a click on release picks
     // just that point, a drag (past the jitter threshold) moves the group. The pressed point's beat while it waits.
     std::optional<double> pendingCollapseBeat_;
     // A press inside the stretch box (not on a handle or a point) drags the whole selection.
     bool beginBoxMove(juce::Point<int> pos);
     std::vector<LaneBreakpoint> dragMovedPoints() const;
+    // movePoints within the lane's range, with the point on beat 0 held in time when it is fixed.
+    std::vector<LaneBreakpoint> shiftPoints(const std::vector<LaneBreakpoint>& points, double beatDelta,
+                                            double valueDelta) const;
+    bool firstPointFixed_ = false;
     // The beat delta that moves `moving` by `delta` without landing on another point (settleBeatDelta).
     // It stops one tick short of a point it would otherwise pass, unless a pass gesture is held.
     double settledBeatDelta(const std::vector<LaneBreakpoint>& moving, double delta) const;
@@ -550,7 +576,7 @@ private:
 
     // ---- Eraser preview (beats of the handles touched so far this drag) ----
     std::set<double> erasedBeats_;
-    std::optional<double> hoveredBeat_; // the handle under the pointer, always drawn
+    std::optional<double> hoveredBeat_; // the handle under the pointer, always full size
 
     AutomationLaneShapeGesture shapeGesture_{*this, viewState_};
     PointValueBubble bubble_{*this};
@@ -585,6 +611,7 @@ private:
     LanePointGlide glide_{*this};
     std::vector<juce::Point<float>> morphFrom_; // the line a glide of points coming or going started from
     KeyedPointTween pointTween_{*this};
+    std::unique_ptr<PointDotSizes> dotSizes_;
     KeyedPointTween tensionTween_{*this};
     KeyedPointTween shapeTween_{*this};
     std::map<KeyedPointTween::Key, int> shapeFrom_;

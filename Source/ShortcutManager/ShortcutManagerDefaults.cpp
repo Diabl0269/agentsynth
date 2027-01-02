@@ -314,9 +314,9 @@ void ShortcutManager::addGraphDefaultBindings() {
 
 void ShortcutManager::addClipLevelDefaultBindings() {
     // An audio clip's fades and gain: the handle moves the way the arrow points (Shift+Alt for the fade in, Ctrl+Alt
-    // for the fade out), Shift+Up/Down for the gain. The same chords belong to other categories (drum machine, piano
-    // roll). Off the Mac Cmd IS Ctrl, and Cmd+Alt+Left/Right stays free (the removed tab-step keys), so the fade out
-    // takes Ctrl+Alt+Shift there.
+    // for the fade out), Up/Down with the same chord bends that fade's curve, Shift+Up/Down sets the gain. The same
+    // chords belong to other categories (drum machine, piano roll). Off the Mac Cmd IS Ctrl, and Cmd+Alt+Left/Right
+    // stays free (the removed tab-step keys), so the fade out takes Ctrl+Alt+Shift there.
     const juce::ModifierKeys shiftAlt{juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier};
     const juce::ModifierKeys ctrlAlt{defaultsPlatform == DefaultsPlatform::Mac
                                          ? juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier
@@ -328,6 +328,10 @@ void ShortcutManager::addClipLevelDefaultBindings() {
     bindings["timelineClipFadeOutShorter"] = juce::KeyPress(juce::KeyPress::rightKey, ctrlAlt, 0);
     bindings["timelineClipGainUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0);
     bindings["timelineClipGainDown"] = juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0);
+    bindings["timelineClipFadeInCurveUp"] = juce::KeyPress(juce::KeyPress::upKey, shiftAlt, 0);
+    bindings["timelineClipFadeInCurveDown"] = juce::KeyPress(juce::KeyPress::downKey, shiftAlt, 0);
+    bindings["timelineClipFadeOutCurveUp"] = juce::KeyPress(juce::KeyPress::upKey, ctrlAlt, 0);
+    bindings["timelineClipFadeOutCurveDown"] = juce::KeyPress(juce::KeyPress::downKey, ctrlAlt, 0);
     // Cmd+Up / Down (Ctrl off the Mac): an audio clip's pitch a semitone up or down. The Alt arrow chords belong to the
     // track moves and the fades.
     bindings["timelineClipPitchUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::commandModifier, 0);
@@ -337,6 +341,8 @@ void ShortcutManager::addClipLevelDefaultBindings() {
         juce::KeyPress('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
     bindings["timelineClipNormalize"] =
         juce::KeyPress('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+    // Normalize to a typed level: no key until the user gives it one.
+    bindings["timelineClipNormalizeTo"] = juce::KeyPress();
     // Shift+Opt+K: the audio clip editor's Keep only this.
     bindings["timelineClipKeepSelection"] =
         juce::KeyPress('k', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
@@ -654,6 +660,8 @@ void ShortcutManager::addEqDefaultBindings() {
     bindings["eqAddBand"] = juce::KeyPress('+', none, 0);
     bindings["eqRemoveBand"] = juce::KeyPress(juce::KeyPress::backspaceKey, none, 0);
     bindings["eqDuplicateBand"] = juce::KeyPress('d', juce::ModifierKeys::commandModifier, 0);
+    bindings["allEqsPrevious"] = juce::KeyPress('[', juce::ModifierKeys::commandModifier, 0);
+    bindings["allEqsNext"] = juce::KeyPress(']', juce::ModifierKeys::commandModifier, 0);
 }
 
 void ShortcutManager::addPianoRollDefaultBindings() {
@@ -816,6 +824,9 @@ void ShortcutManager::addShapeEditorDefaultBindings() {
     int digit = '1';
     for (const char* tool : {"Select", "Free", "Line", "Sine", "Triangle", "Saw", "Square", "Steps"})
         bindings["shapeEditorTool" + juce::String(tool)] = juce::KeyPress(digit++, juce::ModifierKeys::noModifiers, 0);
+    // The curve and EQ windows' way back from a zoom; plain Cmd+0 focuses the main view.
+    bindings["pointEditorZoomFit"] =
+        juce::KeyPress('0', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
 }
 
 void ShortcutManager::addLayoutEditorDefaultBindings() {

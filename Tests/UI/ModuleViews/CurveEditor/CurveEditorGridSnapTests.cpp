@@ -3,6 +3,7 @@
 // zeroSegmentPx, the right-click context-menu hook, and CurveModel::playheadForX. The envelope
 // card never touches any of these -- see CurveEditorInteractionTests.cpp for its own coverage,
 // unaffected by any of this.
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "CurveEditorTestHelpers.h"
 #include <gtest/gtest.h>
 
@@ -55,7 +56,7 @@ TEST(CurveEditorGridSnapTest, SnapRoundsAddedPointToGrid) {
     const float offX = geometry.xForTime(0.26); // near 0.25, not on it
     const float offY = geometry.yForLevel(0.29f);
 
-    comp.mouseDoubleClick(curveDoubleClick(comp, {offX, offY}));
+    synth::ui::test::sendDoubleClick(comp, {offX, offY});
 
     bool foundSnapped = false;
     for (int i = 0; i < comp.getModel().getNumNodes(); ++i) {

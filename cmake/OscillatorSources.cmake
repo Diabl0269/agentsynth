@@ -8,6 +8,7 @@ target_sources(Core PRIVATE
     Source/Modules/Oscillator/OscillatorModuleMono.cpp
     Source/Modules/Oscillator/OscillatorModuleNotes.cpp
     Source/Modules/Oscillator/OscillatorModulePoly.cpp
+    Source/Modules/Oscillator/OscillatorModuleVoiceKnobs.cpp
     Source/Modules/Oscillator/OscillatorModuleRate.cpp
     Source/Modules/Oscillator/OscillatorModuleRestartCv.cpp
     Source/Modules/Oscillator/OscillatorModuleSleep.cpp
@@ -18,6 +19,9 @@ target_sources(Core PRIVATE
     Source/Modules/Oscillator/OscillatorModuleWaves.cpp
     Source/Modules/Oscillator/HeldNotes.h
     Source/Modules/Oscillator/PitchGlide.h
+    Source/Modules/PitchKey/PitchKeySwitch.h
+    Source/Modules/PitchKey/PitchKeySwitch.cpp
+    Source/Music/PitchMovementSnap.h
     Source/Modules/UnisonVoicing.h
     Source/Modules/UnisonMix.h
     Source/Modules/RestartGhosts.h
@@ -25,5 +29,6 @@ target_sources(Core PRIVATE
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleUnison.cpp
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleLiveDisplay.cpp
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleVoicing.cpp
+    Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleVoiceKnobs.cpp
     Source/Modules/WavetableOscillatorModule/WavetableOscillatorModuleFm.cpp
 )

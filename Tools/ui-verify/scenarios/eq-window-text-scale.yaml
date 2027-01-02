@@ -1,0 +1,54 @@
+# The text under the EQ window's curve (hint line, band chips, key list) grows with the window along with the dots,
+# and is never bigger than it opened at when the window is smaller.
+#
+# What a user does: opens a Parametric EQ's window, adds six bands, then shrinks the window, widens it step by step and
+# opens "All keys".
+# Proof marks: 1 default-size, 1 minimum-size, 2 resizing, 2 large-size, 2 large-all-keys, 2 back-to-default.
+record: true
+save_project: eq-window-text-scale
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: eqWindowCurve, x: 60, y: 200, clicks: 2}
+  - wait: {settleMs: 300}
+  - click: {id: eqWindowCurve, x: 160, y: 120, clicks: 2}
+  - wait: {settleMs: 300}
+  - click: {id: eqWindowCurve, x: 280, y: 260, clicks: 2}
+  - wait: {settleMs: 300}
+  - click: {id: eqWindowCurve, x: 400, y: 150, clicks: 2}
+  - wait: {settleMs: 300}
+  - click: {id: eqWindowCurve, x: 520, y: 300, clicks: 2}
+  - wait: {settleMs: 300}
+  - click: {id: eqWindowCurve, x: 640, y: 100, clicks: 2}
+  - wait: {settleMs: 300}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowStrip, bandCount: 6, within_ms: 2000}
+  - mark: {check: 1, name: default-size}
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 320}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: minimum-size}
+  - resizeWindow: {id: eqWindowCurve, width: 620, height: 400}
+  - wait: {settleMs: 700}
+  - resizeWindow: {id: eqWindowCurve, width: 760, height: 490}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: resizing}
+  - resizeWindow: {id: eqWindowCurve, width: 900, height: 580}
+  - wait: {settleMs: 700}
+  - resizeWindow: {id: eqWindowCurve, width: 1040, height: 670}
+  - wait: {settleMs: 700}
+  - resizeWindow: {id: eqWindowCurve, width: 1200, height: 780}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: large-size}
+  - click: {id: eqWindowAllKeys}
+  - expect: {id: eqKeyList, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: large-all-keys}
+  - key: {keys: escape, target: eqKeyList}
+  - expect: {id: eqKeyList, exists: false, within_ms: 3000}
+  - resizeWindow: {id: eqWindowCurve, width: 1125, height: 526}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: back-to-default}

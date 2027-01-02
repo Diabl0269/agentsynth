@@ -64,7 +64,7 @@ TEST(TimelineTransportBarReturnToStartTest, EveryGlyphButtonHasAnAccessibleName)
     synth::ui::TimelineTransportBar bar;
     bar.setSize(500, 28);
     for (auto* button : {&bar.getReturnToStartButton(), &bar.getPlayStopButton(), &bar.getRecordButton(),
-                         &bar.getLoopButton(), &bar.getMetronomeButton()})
+                         &bar.getLoopButton(), &bar.getPunchButton(), &bar.getMetronomeButton()})
         EXPECT_TRUE(button->getTitle().isNotEmpty()) << button->getComponentID();
 }
 
@@ -86,5 +86,5 @@ TEST(TimelineTransportBarReturnToStartTest, IsNotAMidiLearnTarget) {
     EXPECT_FALSE(bar.findMidiLearnableActionForTest(&bar.getPlayStopButton()).isEmpty());
     std::vector<synth::ui::PickCandidate> candidates;
     bar.collectPickCandidates(candidates);
-    EXPECT_EQ(candidates.size(), 5u) << "the five MIDI-learnable buttons only";
+    EXPECT_EQ(candidates.size(), 6u) << "the six MIDI-learnable buttons only";
 }

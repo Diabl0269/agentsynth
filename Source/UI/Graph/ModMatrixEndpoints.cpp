@@ -1,51 +1,20 @@
 // ModMatrixEndpoints.cpp -- what the Mod Matrix's source and destination lists offer per module.
 #include "ModMatrixEndpoints.h"
+#include "AudioEngine/ModulationPortReading.h"
 
 #include "AudioEngine/ModuleTitle.h"
 #include "Modules/MacroInletModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
+#include "UI/Graph/ModulationNameParts.h"
 #include <algorithm>
 
 namespace synth::ui {
 
-namespace {
-juce::String roleLabel(PortRole role) {
-    switch (role) {
-    case PortRole::Pitch:
-        return "Pitch";
-    case PortRole::Gate:
-        return "Gate";
-    case PortRole::ModCV:
-        return "CV";
-    case PortRole::Midi:
-        return "MIDI";
-    case PortRole::Sidechain:
-        return "Sidechain";
-    case PortRole::Audio:
-        return "Audio";
-    default:
-        return {};
-    }
-}
-} // namespace
-
 std::vector<ModSourceOutput> modSourceOutputs(const ModuleBase& module) {
     std::vector<ModSourceOutput> out;
-    const int numRaw = module.getTotalNumOutputChannels();
-    for (int jack = 0; jack < module.getVisibleOutputPortCount(); ++jack) {
-        const auto targets = module.getJackTargets(jack, /*isInput=*/false);
-        for (const auto& t : targets) {
-            if (t.rawHeadChannel < 0 || t.rawHeadChannel >= numRaw)
-                continue;
-            if (std::any_of(out.begin(), out.end(), [&](const auto& o) { return o.channel == t.rawHeadChannel; }))
-                continue;
-            auto label = module.getOutputPortLabel(jack);
-            if (targets.size() > 1 && roleLabel(t.role).isNotEmpty())
-                label += " " + roleLabel(t.role);
-            out.push_back({t.rawHeadChannel, label});
-        }
-    }
+    for (auto& output : synth::moduleModOutputs(module))
+        out.push_back({output.channel, output.label});
     // A single entry reads as just the module's name.
     if (out.size() == 1)
         out.front().label = {};
@@ -72,7 +41,7 @@ std::vector<ModulationTarget> modDestinationCandidates(ModuleBase* module) {
 }
 
 juce::String hostedSlotLabel(const juce::String& cardTitle, const juce::String& slotName) {
-    return cardTitle + " - " + slotName;
+    return synth::modJoin(cardTitle, slotName);
 }
 
 juce::String hostedSlotLabel(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID node, int channel) {
@@ -185,22 +154,14 @@ RoutingEndpoint realEndpointBehindPorts(const synth::ConnectionIndex& cables, ju
                     : RoutingEndpoint{edge->destination.nodeID, edge->destination.channelIndex};
 }
 
-// A direct cable out of a macro port has no attenuverter to walk from, so the walk starts at the cable's own source
-// and steps back along the one cable into each port. A port fed by several cables is shared: it stays the answer.
-// Where the walk ends on an attenuverter, the cable is the far leg of that attenuverter's own routing (a chain whose
+// A direct cable out of a macro port has no attenuverter to walk from, so the walk starts at the cable's own source.
+// Where it ends on an attenuverter, the cable is the far leg of that attenuverter's own routing (a chain whose
 // attenuverter sits before the port), which the chain already stands for.
 RoutingEndpoint realSourceBehindPorts(const synth::ConnectionIndex& cables, RoutingEndpoint from,
                                       const std::function<bool(juce::AudioProcessorGraph::NodeID)>& isPort,
                                       std::vector<juce::AudioProcessorGraph::NodeID>* passedPorts) {
-    while (from.valid() && isPort(from.node)) {
-        const auto& in = cables.into(from.node);
-        if (in.size() != 1)
-            break;
-        if (passedPorts != nullptr)
-            passedPorts->push_back(from.node);
-        from = {in.front().source.nodeID, in.front().source.channelIndex};
-    }
-    return from;
+    const auto real = synth::sourceBehindPorts(cables, {from.node, from.channel}, isPort, passedPorts);
+    return {real.nodeID, real.channelIndex};
 }
 
 ResolvedRouting resolveRouting(juce::AudioProcessorGraph& graph, const ModulationRouting& routing,

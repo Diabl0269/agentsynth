@@ -2,9 +2,11 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/TrackFolders.h"
+#include "TimelineTrackHeaderCompact.h"
 #include "TimelineTrackHeaderInternal.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
@@ -71,15 +73,6 @@ static void setControlShown(synth::ui::FadeVisibility& fade, bool shown, bool ar
         fade.snapTo(shown);
 }
 
-void detail::layoutPluginOffBadge(PluginOffBadge& badge, juce::Rectangle<int>& row, int gap) {
-    const float p = badge.progress();
-    const int width = juce::roundToInt(static_cast<float>(PluginOffBadge::kSize) * p);
-    badge.setBounds(
-        row.removeFromRight(width).withSizeKeepingCentre(width, juce::jmin(PluginOffBadge::kSize, row.getHeight())));
-    if (p > 0.0f)
-        row.removeFromRight(juce::roundToInt(static_cast<float>(gap) * p));
-}
-
 // Re-reads which of the track's plugins are switched off after a crash and fades the badge to match; true when the
 // badge appeared or went (its slot in the row opens or closes). `snap`: land at once (the row is still arriving).
 static bool syncPluginOffBadge(synth::ui::PluginOffBadge& badge, const synth::ui::TrackChannelLinkSurface* link,
@@ -124,8 +117,10 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
                                  {.trigger = &colourSwatch_});
     };
 
+    initCompact();
     addAndMakeVisible(nameLabel_);
     nameLabel_.setComponentID("trackNameLabel");
+    nameLabel_.setBorderSize({0, 5, 0, 5}); // a 14 px row gives the whole height to the text
     nameLabel_.setTooltip("Double-click to rename this track");
     // Double-click to rename — a single click must stay free for selecting the track row (the
     // mouseDown()/onSelectRequested; the label forwards its presses to this row).
@@ -176,10 +171,10 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
     foldArrow_.onPopupMenuRequested = [this] { pressForMenu(); };
     initHeightHandle();
     // The chips and the arrow fade as the track gains or loses them; their widths follow the fade so the row slides.
-    for (auto* fade : {&foldArrowFade_, &channelChipFade_, &voiceToggleFade_, &drumButtonFade_})
+    for (auto* fade : {&foldArrowFade_, &bindingChipFade_, &channelChipFade_, &voiceToggleFade_, &drumButtonFade_})
         fade->onFrame = [this] { resized(); };
 
-    // Drum Kit tracks only (refreshFromDoc shows it); it opens the drum machine on the clip under the playhead.
+    // Drum Kit tracks only (refreshFromDoc shows it); it opens the drum machine at the playhead.
     addChildComponent(drumButton_);
     drumButton_.onClick = [this] {
         if (onDrumMachineRequested)
@@ -213,6 +208,7 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
 
     addAndMakeVisible(bindingChip_);
     bindingChip_.setComponentID("trackBindingChip");
+    bindingChip_.setTriggeredByPopupMenuClicks(true);
     bindingChip_.onClick = [this] { handleChipClick(true); };
 
     // The channel chip. Visibility and text are doc/graph-driven (refreshFromDoc); the click
@@ -225,7 +221,7 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
     };
 
     // The name row reads swatch, fold arrow, name; the arrow is shorter than the label and would sort after it.
-    synth::ui::setReadingFocusOrder({&colourSwatch_, &foldArrow_, &nameLabel_});
+    synth::ui::setReadingFocusOrder({&colourSwatch_, &foldArrow_, &nameLabel_, &compact_->mark});
 
     // The voice toggle: shown only for a track whose voice graph has something poly-capable (refreshFromDoc).
     addChildComponent(voiceToggle_);
@@ -334,8 +330,9 @@ void TimelineTrackHeaderComponent::openMidiDestinationsPicker() {
     auto popup = buildMidiDestinationPicker();
     if (popup == nullptr)
         return; // no host — nothing to build a picker against
-    synth::ui::launchPopover(std::move(popup), bindingChip_.getScreenBounds(), &bindingChip_,
-                             {.closeOnUndo = true, .trigger = &bindingChip_});
+    auto& anchor = bindingAnchor();
+    synth::ui::launchPopover(std::move(popup), anchor.getScreenBounds(), &anchor,
+                             {.closeOnUndo = true, .trigger = dynamic_cast<juce::Button*>(&anchor)});
 }
 
 //==============================================================================
@@ -375,8 +372,9 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     const auto* folder = synth::mutingFolderOf(doc_, *t);
     const bool byFolder = showMuteState(muteButton_, showMuted, folder != nullptr ? folder->name : "");
     muteButton_.setTooltip(byFolder ? mutedByFolderTooltip(folder->name) : juce::String("Mute this track"));
-    // The stripe and swatch dim by the one drawn-muted rule. An undo or redo, or a change of that state, eases them
-    // from the colour drawn now; a picker preview or another edit lands at once (RestoredColourGlide, DrawnMuted.h).
+    // The stripe and swatch dim by the one drawn-muted rule. An undo, a redo, a colour pick or a change of that
+    // state eases them from the colour drawn now; a drag in the picker or another edit lands at once
+    // (RestoredColourGlide, DrawnMuted.h).
     const bool drawnMuted = DrawnMuteStates::read(doc_, linkSurface()).trackMuted(trackId_);
     const auto wasColour = resolvedColour_;
     resolvedColour_ = drawnTrackColour(*t, trackIndex(), drawnMuted);
@@ -387,7 +385,7 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     monitorButton_.setVisible(t->kind == synth::TrackKind::Audio);
     monitorButton_.setState(t->monitorMode, t->armed, t->name);
     freezeButton_->setState(t->freeze.active(), t->name, bindingText("timelineFreezeTrack", kFreezeKey));
-    freezeButton_->setVisible(t->kind == synth::TrackKind::Midi || t->kind == synth::TrackKind::Audio); // never changes
+    compact_->freeze = t->kind == synth::TrackKind::Midi || t->kind == synth::TrackKind::Audio; // never changes
 
     if (isFolderHeader()) {
         refreshFolderRow(*t);
@@ -398,10 +396,8 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     }
     // 5.2: every track whose notes/audio play into a channel shows the chip -- linked or not.
     const bool showChannelChip = channelInfo_.hasChannel && t->kind != synth::TrackKind::Automation;
-    if (channelChipFade_.isShown() != showChannelChip) {
-        setControlShown(channelChipFade_, showChannelChip, arriving_);
-        resized(); // the chip shares the bottom row with the binding chip
-    }
+    setBottomControl(compact_->channel, channelChipFade_,
+                     showChannelChip); // shares the bottom row with the binding chip
     if (showChannelChip) {
         channelChip_.setChannelName(channelInfo_.channelName);
         channelChip_.setTooltip(channelInfo_.linked
@@ -415,16 +411,10 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
         host_ != nullptr && !isSectionHeader() ? host_->getTrackPolyState(trackId_) : TrackPolyState::none;
     if (polyState != TrackPolyState::none)
         voiceToggle_.setState(polyState, t->name, bindingText("trackHeaderTogglePoly", plainKey('p')));
-    if (voiceToggleFade_.isShown() != (polyState != TrackPolyState::none)) {
-        setControlShown(voiceToggleFade_, polyState != TrackPolyState::none, arriving_);
-        resized(); // the toggle shares the bottom row with the binding chip
-    }
+    setBottomControl(compact_->voice, voiceToggleFade_, polyState != TrackPolyState::none);
 
     const bool showDrumButton = host_ != nullptr && !isSectionHeader() && host_->isDrumKitTrack(trackId_);
-    if (drumButtonFade_.isShown() != showDrumButton) {
-        setControlShown(drumButtonFade_, showDrumButton, arriving_);
-        resized(); // the button shares the bottom row with the binding chip
-    }
+    setBottomControl(compact_->drum, drumButtonFade_, showDrumButton);
 
     // Every track has the arrow (open, an empty track shows just "+ Add automation..."); the Unassigned
     // section only while it holds lanes.
@@ -433,7 +423,9 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
 
     // The Automation track is the "Patch" section header: it hosts lanes no
     // track plays, so a node binding, a colour, M/S/R and a rename all mean nothing for it.
+    compact_->show = !isSectionHeader();
     if (isSectionHeader()) {
+        compact_->binding = compact_->channel = compact_->voice = compact_->drum = compact_->freeze = false;
         bindingChipFade_.setShown(false);
         for (juce::Component* hidden :
              {static_cast<juce::Component*>(&colourSwatch_), static_cast<juce::Component*>(&voiceToggle_),
@@ -448,7 +440,7 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
         nameLabel_.setEditable(false, false, false);
         nameLabel_.setTooltip("Automation of modules no track plays");
     } else {
-        bindingChipFade_.setShown(true);
+        setBottomControl(compact_->binding, bindingChipFade_, true);
 
         // Chip text/state/tooltip. Three cases, two of them amber. The tooltip is what carries the
         // "this shows a binding, it does not add a module" explanation the button text has no room for.
@@ -468,6 +460,7 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
             bindingChip_.setTooltip("This track plays through the '" + displayName +
                                     "' node in the graph. Click to choose a different node.");
         }
+        compact_->mark.setTexts(bindingChip_.getButtonText(), bindingChip_.getTooltip());
     }
 
     applyThemeDerivedColours();
@@ -654,7 +647,7 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
     }
     // P flips this row's Poly voice toggle, the same request as a click on it; a row with no toggle lets P bubble
     // to the panel's loop-selection key.
-    if (voiceToggle_.isVisible() && matchesAction(key, "trackHeaderTogglePoly", plainKey('p'))) {
+    if (compact_->voice && matchesAction(key, "trackHeaderTogglePoly", plainKey('p'))) {
         voiceToggle_.press();
         return true;
     }
@@ -669,7 +662,7 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
     if (handleTrackClipboardKey(key))
         return true;
     // Cmd+Opt+F freezes or unfreezes THIS row's track, like its chip; a folder and the section header have none.
-    if (freezeButton_->isVisible() && matchesAction(key, "timelineFreezeTrack", kFreezeKey)) {
+    if (compact_->freeze && matchesAction(key, "timelineFreezeTrack", kFreezeKey)) {
         if (onFreezeRequested)
             onFreezeRequested(trackId_);
         return true;
@@ -806,7 +799,7 @@ void TimelineTrackHeaderComponent::showBindingMenu() {
     auto menu = buildTrackBindingMenu(options, currentUuid, t != nullptr && t->kind == synth::TrackKind::Midi);
 
     juce::Component::SafePointer<TimelineTrackHeaderComponent> safeThis(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&bindingChip_), [safeThis](int result) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&bindingAnchor()), [safeThis](int result) {
         if (auto* self = safeThis.getComponent())
             self->applyBindingMenuChoice(result);
     });
@@ -850,13 +843,15 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
         addGroupItem(menu);
         if (self != nullptr && self->folder.isValid())
             menu.addItem(kUngroupFolderMenuId, "Ungroup Folder");
-        if (self != nullptr && freezeButton_->isVisible()) {
+        if (self != nullptr && compact_->freeze) {
             juce::PopupMenu::Item freeze(freezeMenuText(self->freeze.active()));
             freeze.itemID = kFreezeTrackMenuId;
             freeze.shortcutKeyDescription = bindingText("timelineFreezeTrack", kFreezeKey);
             menu.addItem(std::move(freeze));
         }
         detail::addMakeSoundItem(menu, self, bindingText("timelineMakeSound", kMakeSoundKey), makeSoundChoice());
+        menu.addSeparator();
+        addHiddenControlItems(menu);
         menu.addSeparator();
     }
     // The keyboard path to the row height, each item naming its rebindable shortcut.
@@ -880,7 +875,7 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
     if (!isSectionHeader())
         deleteItem.shortcutKeyDescription =
             bindingText("timelineDeleteFocusedTrack", synth::ui::defaultDeleteTrackKey());
-    menu.addItem(std::move(deleteItem));
+    synth::ui::addDestructiveItem(menu, std::move(deleteItem));
     return detail::withAskSynthyItem(const_cast<TimelineTrackHeaderComponent&>(*this), std::move(menu));
 }
 

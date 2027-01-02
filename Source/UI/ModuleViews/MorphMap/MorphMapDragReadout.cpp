@@ -3,6 +3,7 @@
 // map, never over it, and it holds the app's hover tips off while it is up so one gesture never shows two readouts
 // (docs/layout/animation.md#tooltips).
 #include "MorphMap.h"
+#include "MorphMapNotes.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/PointerChip/DragReadout.h"
 #include "UI/Layout/PointerChip/PointerChip.h"
@@ -76,10 +77,12 @@ juce::String MorphMap::readoutTextFor() const {
         return number(cursor_.y);
     case ReadoutFor::StripZ: {
         const int target = depthTarget();
+        const auto value = number(hiddenValue(target, readoutAxis_));
         if (target < 0)
-            return number(ringDepth_);
-        const auto& dot = dots_[(size_t)target];
-        return (dot.name.isEmpty() ? "Shape " + juce::String(target + 1) : dot.name) + ": depth " + number(dot.z);
+            return value;
+        const juce::String what =
+            readoutAxis_ == 0 ? "depth " : words_.axis + " " + juce::String(readoutAxis_ + 3) + " ";
+        return targetName() + ": " + what + value;
     }
     case ReadoutFor::Cursor:
         return "X: " + number(cursor_.x) + ", Y: " + number(cursor_.y);
@@ -110,8 +113,8 @@ void MorphMap::placeReadout() {
         level = {strip.getCentreX(), strip.getY() + strip.getHeight() * getDrawnCursor().y};
         order = {Side::Left, Side::Right, Side::Below, Side::Above};
     } else if (readoutFor_ == ReadoutFor::StripZ) {
-        const auto strip = getStripBounds(Axis::Z);
-        level = {strip.getCentreX(), strip.getBottom() - strip.getHeight() * getShownDepth()};
+        const auto strip = getHiddenStripBounds(readoutAxis_);
+        level = {strip.getCentreX(), strip.getBottom() - strip.getHeight() * getShownDepth(readoutAxis_)};
         order = {Side::Right, Side::Left, Side::Below, Side::Above};
     } else {
         level = readoutFor_ == ReadoutFor::Cursor ? getCursorCentre() : getDotCentre(readoutDot_);
@@ -202,6 +205,12 @@ public:
         into.setProperty("dragReadoutOverMap", box.intersects(map_.getLocalBounds().toFloat()));
         const auto order = map_.getStackOrder();
         into.setProperty("topDot", order.empty() ? -1 : order.back());
+        juce::Array<juce::var> notes;
+        for (const auto& n : map_.getNotes().drawn())
+            if (!n.leaving)
+                notes.add(n.name + "@" + juce::String(n.shape));
+        into.setProperty("noteDots", notes.size());
+        into.setProperty("notes", notes);
     }
 
 private:

@@ -18,6 +18,7 @@
 #include "UI/ModuleViews/ModCurve/ModCurveWindow.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPanel.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include <functional>
 #include <set>
@@ -76,12 +77,13 @@ inline void forEachCurveEditorSurface(const std::function<void(CurveEditorCompon
         *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(filter, "filterType")) =
             FilterModule::kCustomTypeIndex;
         ModuleComponent card(filter, node->nodeID, editor);
-        // The card's view edits the shape under the morph cursor; between dots it is a read-only blend.
-        const auto first = CustomFilterShapes::defaultShapes().shapes.front();
-        *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(filter, "morphX")) = first.position[0];
-        *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(filter, "morphY")) = first.position[1];
         card.timerCallback();
         ASSERT_NE(card.getMorphCard(), nullptr);
+        // The card's view edits the shape whose dot is selected; with the cursor selected it is a read-only blend.
+        auto& map = card.getMorphCard()->getMap();
+        map.mouseDown(curveLeftClick(map, map.getDotCentre(0)));
+        map.mouseUp(curveLeftClick(map, map.getDotCentre(0)));
+        ASSERT_FALSE(card.getMorphCard()->getCurveView().isReadOnly());
         check(card.getMorphCard()->getCurveView(), "Filter card curve");
     }
     {

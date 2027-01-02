@@ -63,6 +63,7 @@ UndoHistoryPanel::UndoHistoryPanel(AppUndoManager& undo)
                                               [this](int id) { jumpTo(id); });
     list_->setComponentID("undoHistoryList");
     list_->setPaintsFocusOutline(false); // the panel draws the one focus ring
+    list_->setFlat(true);                // and is the only box around the list
     list_->setAccessibleNames("Undo History steps", "Search undo steps");
     list_->setSearchPlaceholder("Search steps");
     list_->onDismissRequested = [this] {
@@ -156,6 +157,7 @@ void UndoHistoryPanel::paint(juce::Graphics& g) {
     g.fillAll(theme.colors.bg0);
     g.setColour(synth::theme::panelEdgeColour(theme.colors));
     g.fillRect(0, 0, 1, getHeight()); // the edge it shares with the canvas
+    g.fillRect(0, 0, getWidth(), 1);  // and the toolbar
 }
 
 // The accent outline every focus-region root draws while the keys are inside it, easing out when they leave.

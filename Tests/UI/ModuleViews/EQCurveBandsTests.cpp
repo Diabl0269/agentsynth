@@ -1,18 +1,22 @@
 // EQCurveBandsTests.cpp -- the Parametric EQ curve and its band strip with all 24 bands: real mouse gestures past the
 // fourth slot, the type menu and its single undo step, kind colours, spoken names and the strip's chips.
 #include "../../TestWait.h"
+#include "../Layout/PointEditing/DoubleClickSequence.h"
 #include "../Theme/ThemeSweep/ThemeSweepSupport.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "EQChipTestSupport.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "UI/Layout/CentredLabel.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/EQBandKinds.h"
 #include "UI/ModuleViews/EQBandStrip.h"
 #include "UI/ModuleViews/EQBandTypeMenu.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
+#include "UI/ModuleViews/EQDrawnResponse.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -85,7 +89,7 @@ struct PopoverCapture {
 TEST(EQCurveBands, DoubleClickOnEmptySpaceAddsABandPastFourAsABellParkedAtTheClick) {
     Rig rig(4);
     const auto p = at(*rig.curve, 2000.0f, -6.0f);
-    rig.curve->mouseDoubleClick(mouse(*rig.curve, p));
+    synth::ui::test::sendDoubleClick(*rig.curve, p);
     ASSERT_TRUE(rig.eq.isBandEnabled(4)) << "slot 5 is the lowest free one";
     EXPECT_EQ(rig.eq.getBandType(4), BandType::Peak);
     EXPECT_NEAR(rig.eq.getBandSnapshots()[4].freqHz, 2000.0f, 30.0f);
@@ -97,7 +101,7 @@ TEST(EQCurveBands, DoubleClickOnEmptySpaceAddsABandPastFourAsABellParkedAtTheCli
 
 TEST(EQCurveBands, TheFirstFourSlotsStillPickTheirHomeFrequency) {
     Rig rig;
-    rig.curve->mouseDoubleClick(mouse(*rig.curve, at(*rig.curve, 60.0f, 0.0f)));
+    synth::ui::test::sendDoubleClick(*rig.curve, at(*rig.curve, 60.0f, 0.0f));
     EXPECT_TRUE(rig.eq.isBandEnabled(0));
     EXPECT_FALSE(rig.eq.isBandEnabled(4));
 }
@@ -127,7 +131,7 @@ TEST(EQCurveBands, ABandPastFourCanBeHitDraggedWheeledAndRemovedWithTheMouse) {
     rig.curve->mouseWheelMove(mouse(*rig.curve, target), wheel);
     EXPECT_GT(rig.eq.getBandSnapshots()[16].q, q);
 
-    rig.curve->mouseDoubleClick(mouse(*rig.curve, target));
+    synth::ui::test::sendDoubleClick(*rig.curve, target);
     EXPECT_FALSE(rig.eq.isBandEnabled(16));
 }
 
@@ -579,11 +583,9 @@ TEST(EQBandStrip, ChipsWrapToMoreRowsWhenTheWidthAsksForIt) {
     EXPECT_EQ(small.heightForWidth(400), 22) << "a few chips fit one row";
 }
 
-TEST(EQBandStrip, TheWindowHostsTheStripAndKeepsARoomForCompareAndSuggest) {
+TEST(EQBandStrip, TheWindowHostsTheStripUnderTheCurve) {
     ParametricEQModule eq;
     EQWindow window(eq);
-    EXPECT_EQ(window.getReservedToolbarSlot().getWidth(), EQWindow::kReservedToolbarSlotWidth);
-    EXPECT_GE(window.getReservedToolbarSlot().getX(), window.getSpectrumToggle().getRight());
     EXPECT_LE(window.getStrip().getBottom(), window.getHeight());
     EXPECT_GE(window.getStrip().getY(), window.getCurve().getBottom());
 }
@@ -774,3 +776,94 @@ TEST(EQDotSweep, EveryNumberAndDotReadsAndSitsInTheMiddleInEveryTheme) {
 }
 
 } // namespace eq_dot_sweep
+
+// ---- The glide from one EQ's curve to the next (docs/layout/visualizers.md#the-all-eqs-window) ----
+
+namespace {
+struct Curves {
+    juce::ScopedJuceInitialiser_GUI gui;
+    ParametricEQModule from, to;
+    EQCurveComponent before{from}, after{to};
+
+    Curves() {
+        from.setBandType(0, ParametricEQModule::BandType::Peak);
+        from.setBandFreq(0, 100.0f);
+        from.setBandGain(0, 12.0f);
+        from.setBandEnabled(0, true);
+        to.setBandType(0, ParametricEQModule::BandType::Peak);
+        to.setBandFreq(0, 1000.0f);
+        to.setBandEnabled(0, true);
+        before.setSize(600, 300);
+        after.setSize(600, 300);
+        before.timerCallback();
+        after.timerCallback();
+        after.getSwitchGlideForTest().forceAnimateForTest(true);
+    }
+    float peak(const std::vector<float>& db) { return *std::max_element(db.begin(), db.end()); }
+    float peak() { return peak(after.drawnResponse()->db); }
+};
+} // namespace
+
+TEST(AllEqsCurveSwitch, TheCurveAndItsDotsStartAtTheOldResponseAndLandOnTheNew) {
+    Curves c;
+    const float rest = c.peak();
+    ASSERT_LT(rest, 1.0f);
+    c.after.glideFrom(c.before.drawnResponse());
+    EXPECT_NEAR(c.peak(), 12.0f, 0.5f);
+    EXPECT_NEAR(c.after.drawnResponse()->dots[0].freqHz, 100.0f, 1.0f);
+    c.after.getSwitchGlideForTest().stepForTest(80.0);
+    EXPECT_GT(c.peak(), rest);
+    EXPECT_LT(c.peak(), 12.0f);
+    c.after.getSwitchGlideForTest().completeForTest();
+    EXPECT_NEAR(c.peak(), rest, 0.01f);
+    EXPECT_NEAR(c.after.drawnResponse()->dots[0].freqHz, 1000.0f, 0.5f);
+}
+
+TEST(AllEqsCurveSwitch, ADotOnlyOneOfTheTwoHasFades) {
+    Curves c;
+    c.from.setBandEnabled(1, true);
+    c.to.setBandEnabled(2, true);
+    c.before.timerCallback();
+    c.after.timerCallback();
+    c.after.glideFrom(c.before.drawnResponse());
+    c.after.getSwitchGlideForTest().stepForTest(80.0);
+    const auto mid = c.after.drawnResponse();
+    for (int band : {1, 2}) {
+        EXPECT_GT(mid->alpha[(size_t)band], 0.0f) << band;
+        EXPECT_LT(mid->alpha[(size_t)band], 1.0f) << band;
+        EXPECT_TRUE(mid->dots[(size_t)band].enabled) << band;
+    }
+    c.after.getSwitchGlideForTest().completeForTest();
+    EXPECT_FALSE(c.after.drawnResponse()->dots[1].enabled);
+    EXPECT_FLOAT_EQ(c.after.drawnResponse()->alpha[2], 1.0f);
+}
+
+TEST(AllEqsCurveSwitch, ReduceMotionLandsAtOnce) {
+    Curves c;
+    const float rest = c.peak();
+    synth::ui::setReducedMotionForTest(true);
+    c.after.glideFrom(c.before.drawnResponse());
+    EXPECT_NEAR(c.peak(), rest, 0.01f);
+    EXPECT_FALSE(c.after.getSwitchGlideForTest().isAnimating());
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+TEST(EQBandTypeMenu, TheDeleteRowStandsApartInRed) {
+    juce::MessageManager::getInstance();
+    synth::theme::AppLookAndFeel look;
+    synth::ui::EQBandTypeMenu menu(synth::eq::BandType::Peak, 12);
+    menu.setLookAndFeel(&look);
+    auto* row = menu.deleteRowForTest();
+    EXPECT_GE(row->getY(), menu.typeRowForTest(synth::eq::BandType::Tilt)->getBottom() + 4)
+        << "room for the line above";
+    EXPECT_LE(row->getBottom(), menu.getHeight());
+    const auto ink = synth::ui::destructiveInk(synth::theme::themeOf(*row));
+    const auto image = row->createComponentSnapshot(row->getLocalBounds(), true, 1.0f, juce::SoftwareImageType());
+    bool red = false;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x)
+            red = red || (std::abs(image.getPixelAt(x, y).getRed() - ink.getRed()) <= 6 &&
+                          std::abs(image.getPixelAt(x, y).getGreen() - ink.getGreen()) <= 6);
+    EXPECT_TRUE(red);
+    menu.setLookAndFeel(nullptr);
+}

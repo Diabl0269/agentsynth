@@ -13,6 +13,7 @@ add_executable(Tests
     TestMain.cpp
     WindowsCrashReportTests.cpp
     UI/Layout/LayoutUtilTests.cpp
+    UI/Layout/ViewportWidthTests.cpp
     UI/Layout/LayoutUtilDisplacementTests.cpp
     UI/Layout/LayoutUtilOutputDockTests.cpp
     UI/Layout/HierarchicalArrangeTests.cpp
@@ -333,6 +334,7 @@ add_executable(Tests
     UI/Graph/ModuleComponent/EnvelopeCardTempoSyncTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentLfoCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentFilterCurveViewTests.cpp
+    UI/Graph/ModuleComponent/ModuleComponentMorphDirectionsTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMorphShapesCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentLfoMorphCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMidiLearnTests.cpp
@@ -352,6 +354,7 @@ add_executable(Tests
     UI/Assistant/AIChatComponent/AIChatComponentHistoryTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentLargeHistoryTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentEditPlanTests.cpp
+    UI/Assistant/AIChatComponent/AIChatComponentEditPlanGroupsTests.cpp
     UI/Assistant/AIChatComponent/AIChatAccessibilityTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentExportTests.cpp
     UI/Assistant/AIChatComponent/AIChatComponentBuildAgainTests.cpp
@@ -520,6 +523,7 @@ add_executable(Tests
     Project/SnippetManager/SnippetManagerPersistenceTests.cpp
     Project/SnippetManager/SnippetManagerCardLayoutTests.cpp
     UI/Graph/MultiSelectTests.cpp
+    UI/MultiSelectGestureTests.cpp
     UI/Graph/ModuleStepOrderTests.cpp
     UI/Graph/CardNavigationTests.cpp
     Macros/MacroGroupController/MacroGroupControllerTests.cpp
@@ -899,6 +903,11 @@ if(WIN32)
         COMMENT "Copying WinSparkle.dll next to Tests"
     )
 endif()
+# Windows gives the main thread 1 MB of stack, macOS and Linux 8 MB. A test that keeps a few large modules as locals
+# fits on those and segfaults only here, without a crash report (no stack is left to print one).
+if(MSVC)
+    target_link_options(Tests PRIVATE /STACK:8388608)
+endif()
 # Writes Tests.pdb (MSVC) so the in-process crash reporter (WindowsCrashReport.h) can print function names.
 # Off by default; the Windows CI job turns it on. /DEBUG turns off the linker's default /OPT, so restore it.
 option(AGENTSYNTH_TEST_PDB "Link Tests with /DEBUG so crash stacks are symbolized (MSVC)" OFF)
@@ -960,6 +969,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/ParametricEQTests.cmake) # the Parametric EQ
 include(${CMAKE_CURRENT_SOURCE_DIR}/MotionPolishTests.cmake) # the last instant changes that now animate
 include(${CMAKE_CURRENT_SOURCE_DIR}/CurveEditorTests.cmake) # curve editor multi-select, per-note Pitch cable
 include(${CMAKE_CURRENT_SOURCE_DIR}/SequencerTests.cmake) # the sequencers' pattern, playback and legacy adoption
+include(${CMAKE_CURRENT_SOURCE_DIR}/DrumSequencerTests.cmake) # the Drum Sequencer engine and the Density rule
+include(${CMAKE_CURRENT_SOURCE_DIR}/PatternCopyTests.cmake) # a sequencer pattern as a clip and back
 include(${CMAKE_CURRENT_SOURCE_DIR}/TokenStoreTests.cmake) # the refresh-token stores' tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/HostedPluginTests.cmake) # the hosted plugin node, its card and mod slots
 include(${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowserTests.cmake) # the sound index and the Sounds view

@@ -16,6 +16,7 @@ class ModuleComponent;
 namespace synth::ui {
 
 class ModDotController;
+class SnapshotsCard;
 
 class ModDotTabPanel final
     : public juce::Component
@@ -60,6 +61,8 @@ private:
     };
 
     ModuleComponent* cardComponent() const;
+    SnapshotsCard* macroSnapshots() const; // a folded macro's, whose Snapshots button parks its cables
+    std::vector<int> parkedChannels() const;
     void addGroups(const std::vector<int>& channels);
     void openKnob(int channel);
     void step(const ModDotSourcesPage& from, int direction);

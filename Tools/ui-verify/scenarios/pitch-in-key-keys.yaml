@@ -1,0 +1,34 @@
+# The Song key switch from the keyboard: Return flips it, Tab goes switch, arrow, Pitch, and Esc closes the picker and
+# keeps the key.
+record: true
+motion: true
+pop_check: {undo: false} # its click on the undo button takes the focus this walk follows; pitch-in-key-sampler checks undo
+save_project: pitch in key keys
+steps:
+  - openProject: {path: "${FIXTURES}/pitch-in-key.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: "card:Sampler > Song key"}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Sampler > Song key", toggleState: false, hasFocus: true}
+  - mark: {check: 4, name: switch-focused-off}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Sampler > Song key", toggleState: true}
+  - mark: {check: 4, name: switch-focused-on}
+  - key: {keys: tab, instant: "the focus ring moves to the next stop"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Choose key", hasFocus: true}
+  - mark: {check: 4, name: arrow-focused}
+  - key: {keys: return}
+  - expect: {id: keyPicker, showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: picker-from-keys}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Sampler > Choose key", hasFocus: true}
+  - key: {keys: tab, instant: "the focus ring moves to the next stop"}
+  - wait: {}
+  - expect: {id: "card:Sampler > Pitch", hasFocus: true}
+  - mark: {check: 4, name: pitch-focused}

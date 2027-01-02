@@ -1,6 +1,7 @@
 # An armed MIDI track gave no sign that notes were arriving, or that they arrived on a channel it does not listen to,
 # so a synth on the wrong channel looked like a dead cable. Its header now shows a dot on the kind badge: filled while
-# notes it takes arrive, a struck warning ring (and a tip saying which channel) while they arrive on another.
+# notes it takes arrive, a struck warning ring (and a tip saying which channel) while they arrive on another. The dot
+# shows too briefly to point at, so the armed row itself carries the tip, also while nothing arrives.
 #
 # What a user does: starts a project with one Oscillator track, arms it, sets its Input channel to 1, plays a note on
 # channel 1, then, with the keyboard on the track's row, notes come in on channel 3, then on channel 1 again. The
@@ -35,6 +36,13 @@ steps:
   - hover: {id: window, x: 1100, y: 500}                    # the pointer off the controls, so no hover tip covers the row
   - wait: {settleMs: 1200}
   - screenshot: {name: 0-armed-nothing-arriving}
+  # No dot yet: pointing at the badge where it will be says what it is for.
+  - hover: {id: "Oscillator 1 > trackActivityDot"}
+  - wait: {settleMs: 1500}
+  - expect: {id: timelineTrackHeader, tooltip: "The dot lights when notes reach this track", within_ms: 2000}
+  - mark: {check: 1, name: an-idle-armed-row-says-what-the-dot-is}
+  - hover: {id: window, x: 1100, y: 500}
+  - wait: {settleMs: 1200}
   - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
   - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, within_ms: 2000}
   - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
@@ -59,6 +67,7 @@ steps:
   - key: {keys: down}                                       # up leaves for the Add button, down is back on the row
   - hover: {id: window, x: 1100, y: 500}
   - wait: {settleMs: 1200}
+  - mark: {check: 2, name: the-keyboard-reads-the-tip-on-a-quiet-row}
   - midiInject: {source: test-keys, bytes: [0x92, 62, 100]}
   - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, tooltip: "Notes arriving on channel 3, track listens to channel 1", within_ms: 2000}
   - wait: {settleMs: 600}
@@ -66,9 +75,11 @@ steps:
   - key: {keys: escape}                                     # Esc puts the keyboard tip away
   - wait: {settleMs: 800}
   - screenshot: {id: screen, name: esc-put-the-tip-away}
+  - expect: {id: tooltipWindow, tipText: ""}
   - midiInject: {source: test-keys, bytes: [0x82, 62, 0]}
   - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
   - expect: {id: "Oscillator 1 > trackActivityDot", tooltip: "", within_ms: 2000}
+  - expect: {id: tooltipWindow, tipText: ""}               # the passing note did not bring the tip back
   - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
   - wait: {settleMs: 100}
   - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}

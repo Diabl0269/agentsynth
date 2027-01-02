@@ -18,6 +18,7 @@ OrphanControllerComponent::OrphanControllerComponent() {
 
     relinkButton_.setComponentID("orphanRelinkButton");
     relinkButton_.setTooltip("Point this project's assignments at a controller that is on this machine");
+    relinkButton_.setTriggeredByPopupMenuClicks(true);
     relinkButton_.onClick = [this] {
         if (onRelinkRequested)
             onRelinkRequested(relinkButton_);
@@ -26,6 +27,7 @@ OrphanControllerComponent::OrphanControllerComponent() {
 
     recreateButton_.setComponentID("orphanRecreateButton");
     recreateButton_.setTooltip("Create a controller from this project's assignments");
+    recreateButton_.setTriggeredByPopupMenuClicks(true);
     recreateButton_.onClick = [this] {
         if (onRecreateRequested)
             onRecreateRequested(recreateButton_);

@@ -5,15 +5,19 @@
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "PitchGridRows.h"
 #include "ShapeDrawing.h"
+#include "ShapeDropCurve.h"
 #include "ShapeListEditorInternal.h"
+#include "ShownShapeCurve.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Layout/PopupHost.h"
-#include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
+#include "UI/ModuleViews/CurveEditor/CurveGrid.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
 #include "UI/Settings/AccountButtonStyle.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -23,6 +27,8 @@
 #include <vector>
 
 namespace synth::ui {
+
+std::optional<curvegrid::AxisGuides> ShapeListAdapter::getAxisGuides() const { return std::nullopt; }
 
 namespace {
 constexpr int kMargin = 14;
@@ -39,6 +45,11 @@ constexpr juce::uint32 kStatusShowMs = 4000;
 void styleButton(juce::TextButton& button, const juce::String& explanation) {
     button.setTitle(button.getButtonText());
     setButtonTooltip(button, explanation);
+}
+
+juce::String curveDescription(const ShapeListAdapter& adapter) {
+    return adapter.getPreferenceKind() == "lfo" ? "Waveform of the LFO shape"
+                                                : "Frequency response curve of the filter shape";
 }
 } // namespace
 
@@ -68,7 +79,9 @@ private:
 
 ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int selected)
     : adapter_(std::move(adapter))
-    , controller_(map_, *adapter_) {
+    , controller_(map_, *adapter_)
+    , curveOwned_(std::make_unique<ShapeDropCurveEditor>())
+    , curve_(*curveOwned_) {
     setComponentID("shapeListEditor");
     setTitle(adapter_->getWindowTitle());
     setWantsKeyboardFocus(false);
@@ -84,39 +97,33 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     chips_->setExplicitFocusOrder(2);
 
     curve_.setTitle("Shape curve");
-    curve_.setDescription("Frequency response of the selected shape; drag points to reshape it");
-    curve_.setTooltip("Shape curve: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
-                      ": finely)");
+    refreshCurveTooltip();
     curve_.setVisibleRangeOverride(1.0);
     curve_.setZeroSegmentPx(0.0f);
     curve_.setTimeLabelFormatter([](double) { return juce::String(); });
     curve_.setAxisGuides(adapter_->getAxisGuides());
     curve_.setFillBaselineLevel(adapter_->getReferenceLevel());
     addAndMakeVisible(curve_);
-    curve_.onGestureStart = [this] {
-        finishTyping();
-        curveGestureOpen_ = true;
-        adapter_->beginEdit();
-    };
+    curve_.setZoomEnabled(true);
+    zoomBar_.attachTo(*curve_.getZoomView());
+    addAndMakeVisible(zoomBar_);
     curve_.onInsertRefused = [this](const juce::String& why) { showStatus(why); };
-    curve_.onNodeChanged = [this](int) { writeCurve(); };
-    curve_.onBendChanged = [this](int) { writeCurve(); };
-    curve_.onPointsChanged = [this] { writeCurve(); };
-    curve_.onGestureEnd = [this] {
-        writeCurve();
-        adapter_->endEdit();
-        curveGestureOpen_ = false;
-        showFormula();
+    shownCurve_ = std::make_unique<ShownShapeCurve>(curve_, controller_, *adapter_);
+    shownCurve_->setDescription(curveDescription(*adapter_));
+    shownCurve_->onGesture = [this](bool open) {
+        if (open)
+            finishTyping();
+        else
+            showFormula();
+    };
+    shownCurve_->onEdited = [this] {
+        shapes_ = adapter_->getShapes();
+        lastGeneration_ = adapter_->getGeneration();
     };
 
     styleButton(addButton_, "A new shape in a free spot on the map");
-    styleButton(duplicateButton_, "A copy of the selected shape");
-    styleButton(deleteButton_, "Remove the selected shape (one always stays)");
-    styleButton(renameButton_, "Name the selected shape");
-    styleButton(pickShapeButton_, actiontext::kPickShapeTip); // the card's Pick shape: one action, one text
-    styleButton(drawButton_, {});                             // updatePenButton gives it the tooltip of the pen state
-    styleButton(saveShapeButton_, "Keep the selected shape's curve under a name, in the Sounds tab's Shapes");
-    styleButton(ringButton_, "Place dots at a note's harmonic ratios so the filter rings at those pitches");
+    drawButton_.setComponentID("shapeToolButton");
+    styleButton(drawButton_, {}); // updatePenButton gives it the tooltip of the pen state
     styleButton(doneButton_, actiontext::kDoneCloseWindowTip);
     int order = 3;
     buildToolbar(order);
@@ -136,13 +143,9 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     duplicateButton_.onClick = [this] { controller_.duplicateShape(selected_); };
     deleteButton_.onClick = [this] { controller_.deleteShape(selected_); };
     renameButton_.onClick = [this] { map_.beginRename(selected_); };
+    pickShapeButton_.setTriggeredByPopupMenuClicks(true);
     pickShapeButton_.onClick = [this] { openPickShapeMenu(); };
-    drawButton_.onClick = [this] {
-        if (pen_.has_value())
-            setPen(std::nullopt); // pressing it again leaves draw mode
-        else
-            openDrawFlyout();
-    };
+    drawButton_.onClick = [this] { openDrawFlyout(); };
     drawButton_.onOpenMenu = [this] { openDrawFlyout(); };
     drawButton_.onHoldReleased = [this](juce::Point<int> screenPoint) {
         if (auto* flyout = dynamic_cast<DrawShapeFlyout*>(drawFlyout_.getComponent()))
@@ -153,6 +156,7 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     curve_.setDrawBand(adapter_->getDrawRange().lo, adapter_->getDrawRange().hi, adapter_->getDrawRange().cycles);
     restorePen();
     restoreCycleWidth();
+    ringButton_.setTriggeredByPopupMenuClicks(true);
     ringButton_.onClick = [this] { openRingMenu(); };
     saveShapeButton_.onClick = [this] { saveSelectedShape(); };
     doneButton_.onClick = [this] {
@@ -176,7 +180,9 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
         doneButton_.setExplicitFocusOrder(order);
     }
 
-    controller_.onSelect = [this](int index) { setSelected(index); };
+    controller_.onSelect = [this](int) { followSelection(); };
+    map_.onCursorSelected = [this](bool) { followSelection(); };
+    controller_.onFollowFrame = [this] { shownCurve_->sync(); };
     controller_.onEdit = [this](int index) { setSelected(index); };
     controller_.onChanged = [this] {
         shapes_ = adapter_->getShapes();
@@ -187,7 +193,9 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     map_.dropHooks.accepts = [this](synth::shapes::ShapeKind kind) { return acceptsLibraryShape(kind); };
     map_.dropHooks.hasRoom = [this] { return (int)adapter_->getShapes().size() < adapter_->getMaxShapes(); };
     // A shape dropped on the curve replaces the selected dot's curve, as Pick shape does.
-    curve_.dropHooks.accepts = [this](synth::shapes::ShapeKind kind) { return acceptsLibraryShape(kind); };
+    curve_.dropHooks.accepts = [this](synth::shapes::ShapeKind kind) {
+        return selected_ >= 0 && acceptsLibraryShape(kind);
+    };
     curve_.dropHooks.targetName = [this] {
         return selected_ >= 0 && selected_ < (int)shapes_.size() ? shapes_[(size_t)selected_].name : juce::String();
     };
@@ -222,11 +230,11 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     };
 
     shapes_ = adapter_->getShapes();
-    selected_ = juce::jlimit(0, juce::jmax(0, (int)shapes_.size() - 1), selected);
     lastGeneration_ = adapter_->getGeneration();
-    curveWatch_ = RestoreWatch(adapter_->restoreSerial());
     chipsWatch_ = RestoreWatch(adapter_->restoreSerial());
     setSize(kWidth, perNote_ != nullptr ? kPerNoteHeight : kHeight);
+    controller_.refresh();
+    setSelected(selected);
     syncAll();
     if (spectrumToggle_ != nullptr) {
         spectrumProbe_ = std::make_unique<SpectrumStateProbe>(*this);
@@ -263,34 +271,42 @@ void ShapeListEditor::stepChipColourGlideForTest(double ms) {
 
 ShapeDrawRange ShapeListEditor::getDrawRange() const { return adapter_->getDrawRange(); }
 
-/** Picks the shape the curve editor shows; the map's selection and the chips follow. */
 void ShapeListEditor::setSelected(int index) {
     finishTyping();
-    index = juce::jlimit(0, juce::jmax(0, (int)shapes_.size() - 1), index);
-    selected_ = index;
-    map_.setSelected(index);
-    chips_->setSelected(index);
-    loadSelectedCurve();
+    if (index < 0 && adapter_->hasCursor())
+        map_.selectCursor();
+    else
+        map_.setSelected(juce::jlimit(0, juce::jmax(0, (int)shapes_.size() - 1), index));
+    followSelection();
+}
+
+/** The map holds the selection; the chips, the curve, its formula and the buttons follow it. */
+void ShapeListEditor::followSelection() {
+    finishTyping(); // it goes to the shape it was typed on
+    selected_ = controller_.shownShape();
+    chips_->setSelected(selected_);
+    shownCurve_->sync();
+    showFormula();
     updateButtonStates();
 }
 
-void ShapeListEditor::loadSelectedCurve() {
-    if (curveGestureOpen_ || shapes_.empty())
-        return;
-    const bool restored = curveWatch_.take(adapter_->isRestoring(), adapter_->restoreSerial());
-    curve_.setModel(curveModelFromWave(shapes_[(size_t)selected_].curve), restored);
-    showFormula();
+/** True, with the reason on the curve, when the selection is the cursor and so there is no shape to act on. */
+bool ShapeListEditor::refuseWithoutShape() {
+    if (selected_ >= 0 && selected_ < (int)shapes_.size())
+        return false;
+    curve_.showReadOnlyHint();
+    return true;
 }
 
 /** Everything the list drives: the chips, the map and the curve. */
 void ShapeListEditor::syncAll() {
-    selected_ = juce::jlimit(0, juce::jmax(0, (int)shapes_.size() - 1), selected_);
-    const bool restored = chipsWatch_.take(adapter_->isRestoring(), adapter_->restoreSerial());
-    chips_->setShapes(shapes_, restored);
+    const bool picked = ColourPick::takeSince(chipPickSeen_);
+    const bool eased = chipsWatch_.take(adapter_->isRestoring(), adapter_->restoreSerial()) || picked;
+    chips_->setShapes(shapes_, eased);
     controller_.refresh();
     if (perNote_ != nullptr)
-        perNote_->refresh(shapes_, restored); // its key dots follow the chips
-    setSelected(selected_);
+        perNote_->refresh(shapes_, eased); // its key dots follow the chips
+    followSelection();
     resized();
 }
 
@@ -314,11 +330,12 @@ void ShapeListEditor::timerCallback() {
     }
     pollResponse();
     controller_.pollCursor(); // the map's cursor follows Morph X/Y modulation, at display rate while it moves
-    if (map_.is3D() != laidOut3D_)
+    if (map_.is3D() != laidOut3D_ || map_.getShownDirections() != laidOutDirections_)
         resized(); // the map's height follows its margins
     if (pitchRows_ != nullptr)
         pitchRows_->poll();
-    if (curveGestureOpen_ || adapter_->getGeneration() == lastGeneration_)
+    shownCurve_->sync();
+    if (shownCurve_->isGestureOpen() || adapter_->getGeneration() == lastGeneration_)
         return;
     refresh();
 }
@@ -344,20 +361,22 @@ void ShapeListEditor::clearStatus() {
         statusLabel_.setText({}, juce::dontSendNotification);
 }
 
+/** The buttons that act on one shape grey while the curve shows the blend, and say what to do. */
 void ShapeListEditor::updateButtonStates() {
     const bool several = (int)shapes_.size() > 1;
-    deleteButton_.setEnabled(several);
-    addButton_.setEnabled((int)shapes_.size() < adapter_->getMaxShapes());
-    duplicateButton_.setEnabled((int)shapes_.size() < adapter_->getMaxShapes());
-}
-
-/** The curve editor's model goes to the module on every change, so edits are heard live. */
-void ShapeListEditor::writeCurve() {
-    if (shapes_.empty())
-        return;
-    shapes_[(size_t)selected_].curve = waveFromCurveModel(curve_.getModel());
-    adapter_->setShapes(shapes_);
-    lastGeneration_ = adapter_->getGeneration();
+    const bool room = (int)shapes_.size() < adapter_->getMaxShapes();
+    const bool shape = selected_ >= 0;
+    const auto set = [shape](juce::TextButton& button, bool usable, const juce::String& explanation) {
+        button.setEnabled(shape && usable);
+        styleButton(button, shape ? explanation : juce::String(kPickADotFirst));
+    };
+    addButton_.setEnabled(room);
+    set(duplicateButton_, room, "A copy of the selected shape");
+    set(deleteButton_, several, "Remove the selected shape (one always stays)");
+    set(renameButton_, true, "Name the selected shape");
+    set(pickShapeButton_, true, actiontext::kPickShapeTip); // the card's Pick shape: one action, one text
+    set(saveShapeButton_, true, "Keep the selected shape's curve under a name, in the Sounds tab's Shapes");
+    set(ringButton_, true, "Place dots at a note's harmonic ratios so the filter rings at those pitches");
 }
 
 /** One button press as one undo step: the mutation runs between beginEdit and endEdit. */
@@ -391,7 +410,14 @@ void ShapeListEditor::showMenuNow(juce::PopupMenu& menu, juce::Rectangle<int> sc
             contextMenuOptions(map_.menuOpenedFromKeyboard() ? std::optional(screenArea) : std::nullopt));
 }
 
+void ShapeListEditor::refreshCurveTooltip() {
+    curve_.setTooltip(withPointZoomKey("Shape curve: double-click adds, " + fineChordLabel() + " move finely",
+                                       snapKey_.getShortcuts()));
+    zoomBar_.refreshTooltip(snapKey_.getShortcuts());
+}
+
 void ShapeListEditor::refreshSnapTooltips() {
+    refreshCurveTooltip();
     if (pitchRows_ != nullptr)
         pitchRows_->refreshSnapTooltips(snapKey_);
 }
@@ -410,7 +436,7 @@ bool ShapeListEditor::flipSnapFromKey() {
 bool ShapeListEditor::keyPressed(const juce::KeyPress& key) {
     if (snapKey_.matches(key) && flipSnapFromKey())
         return true;
-    if (pickToolFromKey(key))
+    if (pickToolFromKey(key) || curve_.zoomKeyPressed(key, snapKey_.getShortcuts()))
         return true;
     if (curve_.hasCorners() && curve_.hasKeyboardFocus(true) && isMenuKeyFrom(toolKeys_.getAnchor(), key))
         return curve_.showPointMenuForKeyboard();
@@ -456,7 +482,11 @@ void ShapeListEditor::resized() {
 
     auto left = area.removeFromLeft(kMapSize);
     laidOut3D_ = map_.is3D();
-    const int mapHeight = MorphMap::squareHeightFor(kMapSize, laidOut3D_); // the plot stays square
+    laidOutDirections_ = map_.getShownDirections();
+    int extraBars = 0;
+    for (unsigned bits = laidOutDirections_; bits != 0; bits >>= 1)
+        extraBars += (int)(bits & 1u);
+    const int mapHeight = MorphMap::squareHeightFor(kMapSize, laidOut3D_, extraBars); // the plot stays square
     map_.setBounds(left.removeFromTop(juce::jmin(left.getHeight(), mapHeight)));
     statusLabel_.setBounds(left.removeFromTop(kStatusHeight).withTrimmedTop(kGap));
     area.removeFromLeft(kMargin);
@@ -471,10 +501,12 @@ void ShapeListEditor::resized() {
     auto buttons = area.removeFromBottom(kButtonHeight);
     area.removeFromBottom(kGap);
     curve_.setBounds(area);
+    zoomBar_.placeUnder(area);
 
     // Delete is the destructive action: alone at the right end of the row, apart from the others. The other buttons are
-    // as wide as their words (and the Draw button's icon) plus an equal padding, the most padding that lets the row
-    // fit; with Ring helpers the row holds one more button, so the padding and the gaps are smaller.
+    // as wide as their words (the tool button as its longest tool name and icon) plus an equal padding, the most
+    // padding that lets the row fit; with Ring helpers the row holds one more button, so the padding and the gaps are
+    // smaller.
     const bool ring = pitchRows_ != nullptr;
     deleteButton_.setBounds(buttons.removeFromRight(ring ? 56 : 64));
     juce::TextButton* order[] = {&addButton_,  &duplicateButton_, &renameButton_,   &pickShapeButton_,
@@ -488,7 +520,7 @@ void ShapeListEditor::resized() {
         const auto font = button->getLookAndFeel().getTextButtonFont(*button, kButtonHeight);
         float width = juce::GlyphArrangement::getStringWidth(font, button->getButtonText());
         if (button == &drawButton_)
-            width += (float)ShapeDrawPenButton::kIconSize + ShapeDrawPenButton::kIconGap;
+            width = drawButton_.widestContentWidth(); // one width for every tool, so the row never moves
         shown.push_back(button);
         content.push_back(width);
     }

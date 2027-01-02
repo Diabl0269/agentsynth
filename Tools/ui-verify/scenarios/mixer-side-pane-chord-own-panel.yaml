@@ -1,0 +1,33 @@
+# Gap: Cmd+Shift+B toggled only the bottom panel's active tab, so with the Mixer anywhere else (main area, own
+# panel, own window) the press moved nothing and only lit the focus ring on the strip. The pane of the view holding
+# the keys is the one that must open and close, and closing it puts the keys back on the same strip.
+# This file: the Mixer in its own bottom strip, with the Timeline's tab active in the panel above it.
+motion: true
+record: true
+save_project: mixer-side-pane-chord-own-panel
+settings: {mixerPlacement: ownPanel}
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: mixerPanel, x: 294, y: 38}   # empty space in the strip's header
+  - wait: {}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: false, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "", focusedColumn: "Oscillator 1", within_ms: 2000}
+  - mark: {check: 1, name: own-closed}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: true, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "Oscillator 1", focusedColumn: "", within_ms: 2000}
+  - mark: {check: 1, name: own-open}
+  - key: {keys: cmd+shift+b}
+  - wait: {}
+  - expect: {id: "mixerZoneRow:Oscillator 1", showing: false, within_ms: 2000}
+  - expect: {id: mixerFocusedColumn, zonesCursor: "", focusedColumn: "Oscillator 1", within_ms: 2000}

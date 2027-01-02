@@ -8,14 +8,6 @@
 // would cost more in indirection than the ~20 lines of add()/find()/refreshBadges() it would save
 // (Source/UI/CLAUDE.md's own "a split class's header declares" reasoning: keep per-surface state
 // next to the surface that owns its lifetime).
-//
-// RightClickSafeButton (header-only, no out-of-line definition to attach this to) lives in the
-// header for the same reason it's moved out of ModuleComponent's own ModuleComponentInternal.h (a
-// private header not meant for outside includes): every button surface that grows a MIDI Learn
-// menu needs it -- juce::Button has no isPopupMenu() guard of its own, so a plain
-// ToggleButton/TextButton/DrawableButton fires its click on a RIGHT click exactly as it would on
-// a left one, which would fire the mixer's Mute toggle or the transport's Play/Stop while the
-// context menu is trying to open.
 #include "MidiLearnMenu.h"
 
 #include "UI/Layout/ReducedMotion.h"

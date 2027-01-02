@@ -105,6 +105,8 @@ struct VisibleCable {
     // p2 is the parked end of a knob-only target whose knob is out of view (on the tab button or pad tile that brings
     // it back); it draws the landing dot too, and the dot is a pickup point.
     bool parkedEnd = false;
+    // The parked end sits on a Snapshots button. Kept here because a removed cable outlives its card.
+    bool endsOnSnapshotsButton = false;
 };
 
 // ---- Macro auto-port preference ---------------------------------------------------------------
@@ -146,13 +148,19 @@ struct DrumKitCardHooks {
     std::function<void()> openSoundPacks;
     // A card's "Find in sound browser" (Sampler, Drum Kit, Wavetable): the Sounds view, searching for `query`.
     std::function<void(const juce::String& query)> findInSounds;
-    // Is a track playing the kit (else the card's "Drum machine" button is disabled), and a press of that button.
+    // Is a track playing the kit, and a press of the card's "Drum machine" button while one does (with none the card
+    // opens a Drum Sequencer itself).
     std::function<bool(juce::AudioProcessorGraph::NodeID)> hasTrack;
     std::function<void(juce::AudioProcessorGraph::NodeID)> openDrumMachine;
+    // Does the MIDI of any track reach the kit, so the card's clip knobs have clips to move.
+    std::function<bool(juce::AudioProcessorGraph::NodeID)> clipsPlay;
     // Hiding the pad on `note`: runs `proceed` at once, or after the person confirms when its drum has hits in a clip.
     std::function<void(juce::AudioProcessorGraph::NodeID, int note, const juce::String& padName,
                        std::function<void()> proceed)>
         confirmHidePad;
+    // The "Put in the song" button of a sequencer card (any of the three): its pattern becomes a clip on the timeline,
+    // growing out of `button`.
+    std::function<void(juce::AudioProcessorGraph::NodeID, juce::Component& button)> putPatternInSong;
     // The user's settings: a pad's colour picker favourites, and the "cable to a pad's instrument" preference.
     std::function<juce::PropertiesFile*()> userSettings;
 };

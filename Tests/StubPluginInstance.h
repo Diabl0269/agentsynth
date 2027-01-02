@@ -107,7 +107,7 @@ public:
 private:
     juce::String paramId_;
     juce::String name_;
-    float value_;
+    std::atomic<float> value_; // read and written from any thread, as a real plugin's is
     float defaultValue_;
     StubParamTraits traits_;
 };
@@ -140,7 +140,7 @@ public:
 
 private:
     juce::String name_;
-    float value_;
+    std::atomic<float> value_; // read and written from any thread, as a real plugin's is
     float defaultValue_;
     StubParamTraits traits_;
 };

@@ -1,4 +1,4 @@
-// DrumKitChrome.cpp -- the Drum Kit card's picker row: which kits it offers and what its caption says.
+// DrumKitChrome.cpp -- the Drum Kit card's top rows: which kits it offers and what its caption says.
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/MissingSoundNotice.h"
@@ -24,13 +24,14 @@ InstrumentChoiceOptions drumChoices() {
 } // namespace
 
 int DrumKitChrome::height() {
-    return synth::cardbody::kRowHeight + InstrumentPickerRow::kCaptionGap + InstrumentPickerRow::kCaptionHeight +
-           kButtonGap + synth::cardbody::kRowHeight + kSectionGap;
+    return DrumKitClipKnobs::height() + synth::cardbody::kRowHeight + InstrumentPickerRow::kCaptionGap +
+           InstrumentPickerRow::kCaptionHeight + kButtonGap + synth::cardbody::kRowHeight + kSectionGap;
 }
 
 DrumKitChrome::DrumKitChrome(Host host, DrumKitModule& kit)
     : kit_(kit)
     , host_(host)
+    , clipKnobs_(host, kit)
     , row_(host, kit, kit, drumChoices())
     , drumMachineButtonOwned_(std::make_unique<CardEditorKeyButton<juce::TextButton>>("Drum machine"))
     , drumMachineButton_(*drumMachineButtonOwned_)
@@ -67,6 +68,7 @@ const InstrumentChrome::Host& DrumKitChrome::addDrumMachineButton(const Host& ho
 }
 
 int DrumKitChrome::layout(int y, int contentX, int contentW, int /*narrowX*/, int /*narrowW*/, bool apply) {
+    y = clipKnobs_.layout(y, contentX, contentW, apply);
     const int below = row_.layout(y, contentX, contentW, contentW, apply) + kButtonGap;
     const int noticeY = below + synth::cardbody::kRowHeight + kButtonGap;
     if (apply) {
@@ -84,8 +86,10 @@ void DrumKitChrome::poll() {
         captionCount_ = kit_.padCount();
         row_.refresh();
     }
-    if (++pollsSinceRefresh_ >= kAvailabilityPollEvery)
+    if (++pollsSinceRefresh_ >= kAvailabilityPollEvery) {
         refreshDrumMachineButton();
+        clipKnobs_.refresh();
+    }
     if (MissingSoundNotice::sync(notice_, kit_, *host_.card) && host_.relayout) {
         // A leaving notice keeps its row until it has faded, so the pads never move up beneath it.
         notice_->setOnFadedOut(host_.relayout);
@@ -94,14 +98,15 @@ void DrumKitChrome::poll() {
     }
 }
 
-// Enabled only while a track plays this kit; the tooltip says why it is not, so the control never just goes dead.
+// Always live: with no track the press makes or finds a Drum Sequencer on the canvas. The tooltip says which it will
+// be.
 void DrumKitChrome::refreshDrumMachineButton() {
     pollsSinceRefresh_ = 0;
-    const bool available = host_.drumMachineAvailable && host_.drumMachineAvailable();
-    if (drumMachineButton_.isEnabled() != available)
-        drumMachineButton_.setEnabled(available);
-    drumMachineButton_.setTooltip(available ? "Open the drum machine on the clip under the playhead"
-                                            : "No track plays this Drum Kit: connect one to use the drum machine");
+    const bool track = host_.drumMachineAvailable && host_.drumMachineAvailable();
+    const bool cabled = !track && host_.drumSequencerCabled && host_.drumSequencerCabled();
+    drumMachineButton_.setTooltip(track    ? "Open the drum machine at the playhead"
+                                  : cabled ? "Go to the Drum Sequencer that plays this kit"
+                                           : "Add a Drum Sequencer that plays this kit, and go to it");
 }
 
 // What the kit does: how many of the shown pads play recordings now.

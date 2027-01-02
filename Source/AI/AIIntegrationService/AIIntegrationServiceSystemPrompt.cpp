@@ -440,7 +440,8 @@ juce::String AIIntegrationService::buildLocalProjectSystemPrompt(const juce::Str
             branding::kProductName,
             projectgenerate::moduleTypesForRequest(text, patchTypes, AIStateMapper::authorableModuleTypes(),
                                                    localSongRequest),
-            localSongRequest, projectgenerate::asksForOneModule(text), projectgenerate::asksForQuickControls(text));
+            localSongRequest, projectgenerate::asksForOneModule(text), projectgenerate::asksForQuickControls(text),
+            projectgenerate::asksForMacroHeader(text));
     }
     juce::String prompt;
     for (int i = 0; i < generated::kProjectGeneratePromptPartCount; ++i)

@@ -1,11 +1,14 @@
 #pragma once
 
-#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <utility>
+
+namespace synth::eq {
+enum class BandType; // ParametricEQBandTypes.h
+}
 
 namespace synth::ui {
 
@@ -16,7 +19,7 @@ std::pair<float, float> eqChipDashPattern(float outlineLength);
 /** The power or headphones button inside the selected EQ band chip. The chip paints the icon; this paints only its
  *  focus ring (hover thickens the chip's icon), so the button can move from chip to chip as the selection does. A right
  * click is left to the card (MIDI Learn) and never presses it. */
-class EQChipIconButton : public midilearn::RightClickSafeButton<juce::Button> {
+class EQChipIconButton : public juce::Button {
 public:
     explicit EQChipIconButton(const juce::String& name);
     void paintButton(juce::Graphics& g, bool over, bool down) override;
@@ -141,8 +144,8 @@ private:
 
     int band_;
     juce::String label_;
-    synth::eq::BandType type_ = synth::eq::BandType::Peak;
-    synth::eq::BandType fromType_ = synth::eq::BandType::Peak;
+    synth::eq::BandType type_;
+    synth::eq::BandType fromType_;
     FadeAmount glyphFade_{*this};
     bool on_ = true;
     bool soloed_ = false;

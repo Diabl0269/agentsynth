@@ -212,7 +212,7 @@ TEST(TimelineClipLaneSizingTest, TheReadoutOfASecondStretchIsTheTotalAgainstTheO
     f.lane.setClipSizingMode(ClipSizingMode::Stretch);
     // The owner's side of the drop (MainComponentClipStretch.cpp), minus the render: the same window and origin maths.
     f.lane.onAudioClipStretchRequested = [&](ClipId id, double start, double length) {
-        const auto window = synth::audioStretchWindow(*f.doc.getClip(id), length, 0.5);
+        const auto window = synth::audioStretchWindow(*f.doc.getClip(id), start, length, 0.5);
         ASSERT_TRUE(window.has_value());
         f.undo.recordTimelineChange(f.doc, [&] {
             synth::applyAudioClipStretch(f.doc, id, start, length,

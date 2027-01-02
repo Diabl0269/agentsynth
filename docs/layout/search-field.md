@@ -11,6 +11,9 @@ key cap on the right. How rows match and highlight is a separate rule ([Shared s
 - **Focus ring.** The border turns `accent` and the shared focus ring (`FocusRing.h`) sits just outside with a 2 px
   gap in `bg0`. It fades in over 100 ms on `ShownFade`. It paints outside the field's own bounds
   (`setPaintingIsUnclipped`), so a field needs 4 px of room around it; the parent repaints that margin.
+- **Plain, inside a panel's own frame.** A docked list (`ModMatrixPicker::setFlat`, the Undo History) turns the
+  pill, its border and its ring off (`setPlain`): the magnifier, the text and the caret stay, and the panel's focus
+  outline is the one ring.
 - **Key cap.** While the field is empty, the key that focuses it, drawn by `AppLookAndFeel::drawShortcutKeyCap`
   (the same key cap as the Cmd-hold hints) at 18 px tall. The text comes from the shortcut settings
   (`setShortcutHint` with `hint::formatKeyCapTextForPlatform`), so a rebound key shows its new

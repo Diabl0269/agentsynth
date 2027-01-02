@@ -17,6 +17,7 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/PluginKnobPicker/HostedParameterCardMenu.h"
 #include "UI/Graph/PluginKnobPicker/PluginKnobPickerComponent.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
@@ -217,7 +218,7 @@ void ModuleComponent::HostedCardBinding::addKnob(const synth::ResolvedCardSlot& 
 }
 
 void ModuleComponent::HostedCardBinding::addToggle(const synth::ResolvedCardSlot& resolved, const juce::String& text) {
-    auto* toggle = card_.adoptBespokeWidget(new detail::MidiLearnableToggleButton(text));
+    auto* toggle = card_.adoptBespokeWidget(new juce::ToggleButton(text));
     card_.toggles.add(toggle);
     toggle->setComponentID("hostedToggle:" + resolved.slot.paramId);
     card_.addAndMakeVisible(toggle);
@@ -499,6 +500,8 @@ void ModuleComponent::unbindHostedPluginCard(bool paramsAlive) {
     // is left pointing at a freed Component until the next rebuild's add() calls overwrite it (see
     // MidiLearnableRegistry::clearHosted()'s own comment).
     clearHostedMidiLearnable();
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->controlsGoing();
 
     sliderLabels.clear();
     sliders.clear();

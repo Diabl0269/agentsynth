@@ -162,8 +162,6 @@ TEST(EQCompareLabels, AMuchStrongerClashTakesASlotOnlyAfterItsTime) {
 }
 
 TEST(EQCompareText, SaysWhoAndWhere) {
-    EXPECT_EQ(compareButtonText(0), "Compare");
-    EXPECT_EQ(compareButtonText(24), "Compare 24");
     EXPECT_EQ(compareLabelText({"Vocal"}, 2600.0f), "Vocal, 2.6 kHz");
     EXPECT_EQ(compareLabelText({"Vocal", "Bass", "Pad"}, 2600.0f), "Vocal +2, 2.6 kHz");
     EXPECT_EQ(trackCountText(1), "1 track");
@@ -213,6 +211,13 @@ TEST(EQCompareLook, HarmonicsAreDrawnAsOneHillAtTheirOwnLevel) {
     for (size_t i = 1; i < hill.size(); ++i)
         steepest = std::max(steepest, std::abs(hill[i] - hill[i - 1]));
     EXPECT_LT(steepest, 15.0f) << "it rises over several points, from a floor 60 dB down";
+}
+
+TEST(EQCompareLook, FromTheThirdTrackTheLinesAreThinAndHaveNoFill) {
+    EXPECT_FLOAT_EQ(EQCompareLook::lineWidthFor(2), 1.5f);
+    EXPECT_GT(EQCompareLook::fillAlphaFor(2), 0.0f);
+    EXPECT_FLOAT_EQ(EQCompareLook::lineWidthFor(3), 1.1f);
+    EXPECT_FLOAT_EQ(EQCompareLook::fillAlphaFor(3), 0.0f);
 }
 
 TEST(EQCompareLook, ManyLinesStepBackToAReadableFloor) {

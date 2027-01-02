@@ -18,6 +18,7 @@ void spliceRenderRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, {Entry{"timelineRenderToAudioTrack", ShortcutCategory::Timeline},
                          Entry{"timelineClipReverse", ShortcutCategory::Timeline},
                          Entry{"timelineClipNormalize", ShortcutCategory::Timeline},
+                         Entry{"timelineClipNormalizeTo", ShortcutCategory::Timeline},
                          Entry{"timelineClipKeepSelection", ShortcutCategory::Timeline},
                          Entry{"timelineMakeSection", ShortcutCategory::Timeline}}); // Shift+Cmd+J, with a live range
 }
@@ -28,7 +29,8 @@ void spliceClipLevelRows(std::vector<Entry>& rows) {
     std::vector<Entry> levelRows;
     for (const char* id : {"timelineClipFadeInShorter", "timelineClipFadeInLonger", "timelineClipFadeOutLonger",
                            "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown",
-                           "timelineClipPitchUp", "timelineClipPitchDown"})
+                           "timelineClipFadeInCurveUp", "timelineClipFadeInCurveDown", "timelineClipFadeOutCurveUp",
+                           "timelineClipFadeOutCurveDown", "timelineClipPitchUp", "timelineClipPitchDown"})
         levelRows.push_back({id, ShortcutCategory::Timeline});
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "timelineClipMoveLater"; });
@@ -221,9 +223,9 @@ void spliceCommandPaletteRow(std::vector<Entry>& rows) {
 // category stays contiguous at the end of the table.
 template <class Entry>
 void appendEqRows(std::vector<Entry>& rows) {
-    for (const char* id :
-         {"eqSelectPrev", "eqSelectNext", "eqMoveLeft", "eqMoveRight", "eqMoveUp", "eqMoveDown", "eqWidthUp",
-          "eqWidthDown", "eqSolo", "eqTypeMenu", "eqAddBand", "eqRemoveBand", "eqDuplicateBand"})
+    for (const char* id : {"eqSelectPrev", "eqSelectNext", "eqMoveLeft", "eqMoveRight", "eqMoveUp", "eqMoveDown",
+                           "eqWidthUp", "eqWidthDown", "eqSolo", "eqTypeMenu", "eqAddBand", "eqRemoveBand",
+                           "eqDuplicateBand", "allEqsPrevious", "allEqsNext"})
         rows.push_back(Entry{id, ShortcutCategory::EQ});
 }
 
@@ -380,6 +382,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"zoomOutHorizontal", ShortcutCategory::General},
             {"zoomInVertical", ShortcutCategory::General},
             {"zoomOutVertical", ShortcutCategory::General},
+            {"pointEditorZoomFit", ShortcutCategory::General},
             {"focusNextRegion", ShortcutCategory::General},
             {"focusPrevRegion", ShortcutCategory::General},
             {"focusTimeline", ShortcutCategory::General},

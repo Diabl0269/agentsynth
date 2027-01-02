@@ -7,6 +7,7 @@
 #include <functional>
 #include <juce_core/juce_core.h>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <type_traits>
@@ -64,7 +65,7 @@ struct AutomationLane {
     static constexpr double kMaxHeightScale = 4.0;
     double heightScale = 1.0;
     // Each modulator row's own height, by modulatorOrder key; saved. At its smallest a row is one line at every zoom.
-    static constexpr double kMinModulatorHeightScale = 0.18;
+    static constexpr double kMinModulatorHeightScale = 0.13;
     std::map<juce::String, double> modulatorHeightScales;
     // The height of a modulator row with no entry above; a file without it loads it as heightScale.
     double modulatorHeightScale = 1.0;
@@ -361,6 +362,10 @@ public:
     // A drum's own length (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else isValidSwing).
     bool setClipRowLength(ClipId id, int pitch, int lengthSteps, OwnStep step = {});
     bool setClipRowSwing(ClipId id, int pitch, double swing, OwnStep step = {});
+    // Density (0.5 = as written), Chance (1 = as written) and Variation (0 = none), each 0..1 or false.
+    bool setClipRowDensity(ClipId id, int pitch, double density);
+    bool setClipRowChance(ClipId id, int pitch, double chance);
+    bool setClipVariation(ClipId id, double variation);
     bool setClipScale(ClipId id, std::optional<synth::MusicalScale> scale, bool visible);
     bool setClipNoteRange(ClipId id, std::optional<std::pair<int, int>> range);
     bool setClipControllerLane(ClipId id, int controller, std::vector<CcPoint> points); // empty points remove it
@@ -454,6 +459,14 @@ public:
     // Fade lengths in beats from the clip's start / end. Both must be finite and >= 0; they are
     // NOT clamped against the clip's length, so a later resize cannot silently rewrite them.
     bool setClipFades(ClipId id, double fadeInBeats, double fadeOutBeats);
+    // Fade curves, each -1..1 (synth::isValidFadeCurve); rejects anything else. The fade lengths are untouched.
+    bool setClipFadeCurves(ClipId id, double fadeInCurve, double fadeOutCurve);
+    bool setClipPickedLane(ClipId id, TakeLaneId lane); // Clip::pickedLane; refused for a clip on a take lane
+    // A drag's live values for one clip, played in place of the stored ones (ClipMixPreview.h); nullopt ends it. Not
+    // a mutation: no revision bump, no Listener call, never saved or undone. Calls onMixPreviewChanged when it changes.
+    void setClipMixPreview(const std::optional<ClipMixPreview>& preview);
+    const std::optional<ClipMixPreview>& getClipMixPreview() const noexcept { return mixPreview_; }
+    std::function<void()> onMixPreviewChanged; // message thread; the app republishes the timeline from it
 
     /** True if `ref` is a legal bundle-relative asset reference: empty (no asset), or a relative
      *  path with no `..` segment, no leading separator and no drive letter. The single predicate
@@ -820,6 +833,7 @@ private:
     std::pair<ClipId, ClipId> splitClipImpl(ClipId id, double atBeat, const SongTempo* song);
     ClipId duplicateClipImpl(ClipId id, bool linked);
     void syncLinkedClips(const Clip& source);
+    bool setClipRowShare(ClipId id, int pitch, double share, double Clip::DrumRow::* field);
     void dissolveLoneLinkGroups();
     void syncSections();
     void writeSections(juce::DynamicObject& root) const;
@@ -827,6 +841,11 @@ private:
                              std::vector<Section>& sectionsOut, std::vector<SectionPlacement>& placementsOut,
                              std::int64_t& nextIdOut);
     bool sectionsNeedSync() const;
+    /** Keeps a copy of a varying tempo for the sync of the edit being made; call it inside the mutation. */
+    void noteSyncTempo(const TempoMapData* map);
+    // `wanted`, the source placement's content, with `track`'s audio offsets made right for `target`.
+    PlacementContent contentForSibling(const PlacementContent& wanted, TrackId track, PlacementId source,
+                                       PlacementId target) const;
     PlacementContent contentOf(double startBeat, double lengthBeats) const;
     double sectionLength(SectionId id) const;
     // Clip and note ids in the doc; a stamp given one keeps a source clip's ids that are free and claims them.
@@ -853,7 +872,7 @@ private:
     std::vector<TrackId> trackIds(bool includeAutomation) const;
     bool applyTrackRows(const std::vector<TrackRow>& rows); // a plan (TrackFolderNesting.h) as one edit
     void arrangeTracks(const std::vector<TrackRow>& rows);
-    void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folder references repaired
+    void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folders repaired, preview ended
     void settleFolderMembership();
     void handMembersToParent(TrackId folder);
     void removePlacementsOverlapping(double startBeat, double endBeat, PlacementId except);
@@ -869,8 +888,8 @@ private:
     std::vector<Clip>* editableRow(ClipRow row);                       // null for no such row and for a frozen track
     TakeLane* findTakeLane(TakeLaneId id, Track** ownerOut = nullptr); // likewise
     bool replacePlayedClips(Track& track, const std::vector<Clip>& kept, std::vector<Clip> played,
-                            const std::vector<Clip>& takes, double fromBeat, double toBeat, double secondsPerBeat,
-                            const TempoMapData* map);
+                            const std::vector<Clip>& takes, TakeLaneId lane, double fromBeat, double toBeat,
+                            double secondsPerBeat, const TempoMapData* map);
     std::vector<ClipRow> allRows() const; // every track and every take lane
     MidiNote* findNote(NoteId id, Clip** ownerOut = nullptr);
     AutomationLane* findLane(LaneId id, Track** ownerOut = nullptr);
@@ -883,6 +902,7 @@ private:
     std::vector<SectionPlacement> placements;                     // sorted by (startBeat, id)
     std::map<std::int64_t, PlacementContent> sectionContentCache; // runtime only, by placement id
     int sectionSyncSuspended = 0;
+    std::shared_ptr<const TempoMapData> pendingSyncTempo; // runtime only: cleared by the sync
     std::int64_t sectionStampCount = 0;
     std::vector<PlacementId> lastStampedPlacements;
     juce::String pendingRefusal; // runtime only
@@ -898,6 +918,7 @@ private:
     std::int64_t nextSectionId = 1; // one counter for section and placement ids
     std::int64_t revision = 0;
     std::int64_t replaceCount = 0;
+    std::optional<ClipMixPreview> mixPreview_; // runtime only, see setClipMixPreview
 
     juce::ListenerList<Listener> listeners;
 

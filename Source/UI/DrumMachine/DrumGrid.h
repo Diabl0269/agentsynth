@@ -15,7 +15,7 @@ namespace synth::ui::drumgrid {
 
 constexpr int kNewHitVelocity = 100;
 constexpr int kAccentVelocity = 127;
-constexpr int kAccentThreshold = 120;
+constexpr int kAccentThreshold = synth::kDrumAccentVelocity;
 constexpr double kBeatEpsilon = 1.0e-6;
 
 inline bool isAccent(int velocity) noexcept { return velocity >= kAccentThreshold; }
@@ -161,6 +161,23 @@ inline std::unordered_set<std::int64_t> noteIds(const std::unordered_map<CellKey
 
 inline bool holdsAny(const CellHits& hits, const std::unordered_set<std::int64_t>& ids) {
     return std::any_of(hits.ids.begin(), hits.ids.end(), [&](synth::NoteId id) { return ids.count(id.value) > 0; });
+}
+
+/** The same notes in both, at least one of them starting elsewhere: an undo or redo of a move. */
+inline bool onlyMoved(const std::vector<synth::MidiNote>& before, const std::vector<synth::MidiNote>& after) {
+    if (before.size() != after.size())
+        return false;
+    std::unordered_map<std::int64_t, double> starts;
+    for (const auto& note : before)
+        starts[note.id.value] = note.startBeat;
+    bool moved = false;
+    for (const auto& note : after) {
+        const auto was = starts.find(note.id.value);
+        if (was == starts.end())
+            return false;
+        moved = moved || was->second != note.startBeat;
+    }
+    return moved;
 }
 
 } // namespace synth::ui::drumgrid

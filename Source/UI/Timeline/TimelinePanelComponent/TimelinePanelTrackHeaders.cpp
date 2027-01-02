@@ -11,6 +11,7 @@
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/ViewportWidth.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
@@ -178,7 +179,7 @@ synth::MarkerId TimelinePanelComponent::addMarkerAtPlayhead() {
     // The transport's CURRENT position, unsnapped: a marker is a cue for something the user just
     // heard, so it belongs exactly where the playhead is rather than on the nearest grid line
     // (a drag afterwards DOES snap — see TimelineRulerComponent::mouseDrag).
-    const double beat = transport_ != nullptr ? std::max(0.0, transport_->getPositionSnapshot().ppq) : 0.0;
+    const double beat = transport_ != nullptr ? std::max(0.0, transport_->getDisplaySnapshot().ppq) : 0.0;
     // "Marker N" counted off the existing markers, the same shape createMidiClipAt's "Clip N" uses.
     // Not unique by construction (deleting #2 of three makes the next one a second "Marker 3") —
     // a marker is identified by its id and its position, and a name collision is the user's to
@@ -420,7 +421,8 @@ void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
     // lanes rect goes with it, because this component paints each marker's stem down through the
     // clips (see paint()); bounded to that rect rather than the whole panel.
     ruler_.syncMarkerColours(); // before the repaint: an undone colour starts its glide from what was drawn
-    ruler_.repaint();
+    ruler_.syncMarkerFades();
+    ruler_.viewChanged();
     sectionStrip_->refresh(); // its blocks come off the doc too
     if (!gridLanesBounds_.isEmpty())
         repaint(gridLanesBounds_);
@@ -635,7 +637,6 @@ void TimelinePanelComponent::layoutTrackHeaders() {
     const auto layout = rowLayout();
 
     const int count = trackHeaderList_.headers.size();
-    const int width = std::max(0, trackHeaderViewport_.getMaximumVisibleWidth());
 
     // Any height the header viewport has over the lanes region is carried as slack below the last row: without it the
     // viewport clamps the shared scroll short of maxTrackScrollPx() and the last lane row can never be scrolled fully
@@ -643,11 +644,9 @@ void TimelinePanelComponent::layoutTrackHeaders() {
     const int viewHeight = trackHeaderViewport_.getMaximumVisibleHeight();
     const int slack = std::max(0, viewHeight - gridLanesBounds_.getHeight());
     const int height = std::max(layout.trackTop(count) + slack, viewHeight);
-    trackHeaderList_.setSize(width, height);
-    // The list's old height can have the scrollbar up while `width` is read. The new height settles the bar, so read
-    // the room again, or the list stays narrower (or wider) than what the viewport shows and the rows are cut.
-    if (const int settled = std::max(0, trackHeaderViewport_.getMaximumVisibleWidth()); settled != width)
-        trackHeaderList_.setSize(settled, height);
+    // The new height settles whether the scrollbar shows, and so how wide the rows are.
+    synth::ui::layoutAtVisibleWidth(trackHeaderViewport_,
+                                    [this, height](int width) { trackHeaderList_.setSize(width, height); });
     placeTrackHeaders();
 }
 
@@ -700,6 +699,11 @@ void TimelinePanelComponent::applyTrackSelectionToHeaders() {
 
 void TimelinePanelComponent::selectTrackFromMixer(synth::TrackId id, const juce::ModifierKeys& mods) {
     const juce::ScopedValueSetter<bool> fromMixer(inMixerSelect_, true);
+    if (!id.isValid()) { // the mixer drops its selection
+        trackSelection_->clear();
+        applyTrackSelectionToHeaders();
+        return;
+    }
     if (mods.isShiftDown() || mods.isCommandDown())
         selectTrackFromClick(id, mods);
     else
@@ -857,23 +861,24 @@ bool TimelinePanelComponent::isAddTrackButtonFocused() const {
 // Entered from the top, Up goes to the panel root and Down to the first row. Entered from the last row,
 // Up goes back to it (to the panel root when there are no tracks) and Down is consumed (the button is
 // the last stop). Return presses it; Space is left alone and bubbles up to toggle playback. The Tempo button shares
-// the row: Left from Add lands on it, Right from it comes back, and Up and Down from it go where they go from Add.
+// the row, right of Add: Right from Add lands on it, Left from it comes back, and Up and Down from it go where they go
+// from Add.
 bool TimelinePanelComponent::handleAddTrackButtonKey(const juce::KeyPress& key) {
     if (key.getModifiers().testFlags(juce::ModifierKeys::allKeyboardModifiers))
         return false;
     auto& tempo = tempoLane_->toggleButton();
     if (tempo.hasKeyboardFocus(false)) {
-        if (key.isKeyCode(juce::KeyPress::leftKey))
-            return true; // the row's first stop
-        if (!key.isKeyCode(juce::KeyPress::rightKey) && !key.isKeyCode(juce::KeyPress::upKey) &&
+        if (key.isKeyCode(juce::KeyPress::rightKey))
+            return true; // the row's last stop
+        if (!key.isKeyCode(juce::KeyPress::leftKey) && !key.isKeyCode(juce::KeyPress::upKey) &&
             !key.isKeyCode(juce::KeyPress::downKey))
             return false;
         focusAddTrackButton();
-        return key.isKeyCode(juce::KeyPress::rightKey) || handleAddTrackButtonKey(key);
+        return key.isKeyCode(juce::KeyPress::leftKey) || handleAddTrackButtonKey(key);
     }
     if (!isAddTrackButtonFocused())
         return false;
-    if (key.isKeyCode(juce::KeyPress::leftKey) && tempo.isShowing()) {
+    if (key.isKeyCode(juce::KeyPress::rightKey) && tempo.isShowing()) {
         tempo.grabKeyboardFocus();
         return true;
     }

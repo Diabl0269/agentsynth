@@ -56,6 +56,9 @@ public:
         into.setProperty("voices", bar_.voices_);
         into.setProperty("cpuPercent", (double)bar_.cpuPct_);
         into.setProperty("roundTrip", bar_.roundTripText_);
+        into.setProperty("record", !bar_.recordButton_.getToggleState() ? "off"
+                                   : bar_.recordButton_.isWaiting()     ? "waiting"
+                                                                        : "recording");
     }
 
 private:
@@ -138,6 +141,11 @@ bool StatusBarComponent::updateTransportMark(const juce::String& actionId, const
         return changed;
     }
     return false;
+}
+
+void StatusBarComponent::setRecordWaiting(bool waiting) {
+    recordButton_.setWaiting(waiting);
+    recordButton_.setDescription(waiting ? synth::theme::kRecordWaitingDescription : "");
 }
 
 void StatusBarComponent::updateTransportSwitches(bool recording, bool looping, bool metronomeOn) {

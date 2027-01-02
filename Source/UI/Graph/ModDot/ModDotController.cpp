@@ -6,6 +6,8 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ParameterHand.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include <cmath>
 #include <limits>
 
@@ -48,8 +50,11 @@ void ModDotController::repaintCard(juce::AudioProcessorGraph::NodeID card) {
     for (auto* comp : editor_.getModuleComponents())
         if (comp->getNodeId() == card) {
             comp->repaint();
-            break;
+            return;
         }
+    if (auto* panels = SnapshotPanels::of(editor_))
+        if (auto* snapshots = panels->cardFor(card); snapshots != nullptr)
+            snapshots->repaintPanel();
 }
 
 juce::AudioProcessorGraph::NodeID ModDotController::chosenAttenuverter(juce::AudioProcessorGraph::NodeID card,

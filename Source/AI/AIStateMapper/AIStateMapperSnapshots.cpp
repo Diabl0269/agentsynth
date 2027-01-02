@@ -8,7 +8,10 @@
 #include "GraphRebuildBatch.h"
 
 #include "AIStateMapperInternal.h"
+#include "Modules/Snapshots/HostedSnapshots.h"
+#include "Modules/Snapshots/MacroSnapshots.h"
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <optional>
@@ -66,8 +69,11 @@ void applyExtraStateIfChanged(juce::AudioProcessor* processor, const juce::Dynam
         if (auto* hosted = dynamic_cast<HostedPluginModule*>(processor))
             if (hosted->applyStateKeepingPluginEdits(target))
                 return;
-    if (juce::JSON::toString(mb->getExtraState()) == juce::JSON::toString(target))
+    if (juce::JSON::toString(mb->getExtraState()) == juce::JSON::toString(target)) {
+        if (auto* snapshots = snapshotsOf(processor); snapshots != nullptr && snapshots->hosted() != nullptr)
+            snapshots->hosted()->stateRestored();
         return;
+    }
 
     mb->setExtraState(target);
 }
@@ -77,6 +83,61 @@ void applyPositionToNode(juce::AudioProcessorGraph::Node* node, const juce::Dyna
     if (auto* posObj = nObj->getProperty("position").getDynamicObject()) {
         node->properties.set("x", posObj->getProperty("x"));
         node->properties.set("y", posObj->getProperty("y"));
+    }
+}
+
+// Reads the snapshot's connections against its own nodes; false when one is unreadable or names a node it lacks.
+bool readTargetConnections(const juce::Array<juce::var>& connList,
+                           const std::map<juce::uint32, size_t>& targetIndexById,
+                           std::vector<SnapshotTargetConnection>& connections) {
+    connections.reserve(static_cast<size_t>(connList.size()));
+
+    for (const auto& cVar : connList) {
+        const auto* cObj = cVar.getDynamicObject();
+        if (cObj == nullptr)
+            return false;
+        if (!cObj->hasProperty("srcPort") || !cObj->hasProperty("dstPort"))
+            return false;
+
+        juce::uint32 srcId = 0, dstId = 0;
+        if (!detail::extractUnsignedInt(cObj->getProperty("src"), srcId) ||
+            !detail::extractUnsignedInt(cObj->getProperty("dst"), dstId))
+            return false;
+
+        const auto srcEntry = targetIndexById.find(srcId);
+        const auto dstEntry = targetIndexById.find(dstId);
+        if (srcEntry == targetIndexById.end() || dstEntry == targetIndexById.end())
+            return false;
+
+        SnapshotTargetConnection c;
+        c.srcIndex = srcEntry->second;
+        c.dstIndex = dstEntry->second;
+        c.srcPort = static_cast<int>(cObj->getProperty("srcPort"));
+        c.dstPort = static_cast<int>(cObj->getProperty("dstPort"));
+        if (c.srcPort == -1)
+            c.srcPort = juce::AudioProcessorGraph::midiChannelIndex;
+        if (c.dstPort == -1)
+            c.dstPort = juce::AudioProcessorGraph::midiChannelIndex;
+        connections.push_back(c);
+    }
+    return true;
+}
+
+// What a member's parameters are compared with afterwards is then the map as it was, and a map that is about to be
+// removed has already let go of them.
+template <class ApplyParams>
+void restoreMacroMaps(juce::AudioProcessorGraph& graph, const std::vector<SnapshotTargetNode>& targets,
+                      const ApplyParams& applyParams) {
+    for (auto* node : graph.getNodes()) {
+        auto* snapshots = snapshotsOf(node->getProcessor());
+        if (snapshots == nullptr || snapshots->macro() == nullptr)
+            continue;
+        const auto uuid = node->properties["uuid"].toString();
+        const auto target = std::find_if(targets.begin(), targets.end(), [&](const auto& t) { return t.uuid == uuid; });
+        if (target != targets.end())
+            applyParams(node->getProcessor(), target->obj);
+        else
+            snapshots->fromVar({});
     }
 }
 
@@ -159,36 +220,8 @@ bool AIStateMapper::applySnapshotPreservingNodes(const juce::var& snapshot, juce
     }
 
     std::vector<SnapshotTargetConnection> targetConnections;
-    targetConnections.reserve(static_cast<size_t>(connList->size()));
-
-    for (const auto& cVar : *connList) {
-        const auto* cObj = cVar.getDynamicObject();
-        if (cObj == nullptr)
-            return false;
-        if (!cObj->hasProperty("srcPort") || !cObj->hasProperty("dstPort"))
-            return false;
-
-        juce::uint32 srcId = 0, dstId = 0;
-        if (!detail::extractUnsignedInt(cObj->getProperty("src"), srcId) ||
-            !detail::extractUnsignedInt(cObj->getProperty("dst"), dstId))
-            return false;
-
-        const auto srcEntry = targetIndexById.find(srcId);
-        const auto dstEntry = targetIndexById.find(dstId);
-        if (srcEntry == targetIndexById.end() || dstEntry == targetIndexById.end())
-            return false;
-
-        SnapshotTargetConnection c;
-        c.srcIndex = srcEntry->second;
-        c.dstIndex = dstEntry->second;
-        c.srcPort = static_cast<int>(cObj->getProperty("srcPort"));
-        c.dstPort = static_cast<int>(cObj->getProperty("dstPort"));
-        if (c.srcPort == -1)
-            c.srcPort = juce::AudioProcessorGraph::midiChannelIndex;
-        if (c.dstPort == -1)
-            c.dstPort = juce::AudioProcessorGraph::midiChannelIndex;
-        targetConnections.push_back(c);
-    }
+    if (!readTargetConnections(*connList, targetIndexById, targetConnections))
+        return false;
 
     // ---------------------------------------------------------------------------------------
     // Execute. Every topology op is issued with UpdateKind::none and the render sequence is
@@ -207,15 +240,19 @@ bool AIStateMapper::applySnapshotPreservingNodes(const juce::var& snapshot, juce
         return t.hasLiveId ? graph.getNodeForId(t.liveId) : nullptr;
     };
 
+    // 0. The macros' snapshot maps, before any module they drive.
+    restoreMacroMaps(graph, targets, [](juce::AudioProcessor* map, const juce::DynamicObject* obj) {
+        applyNodeParams(map, obj, /*trusted=*/true, /*undoRestore=*/true);
+    });
+
     // 1. Kept nodes: parameters, extra state and position updated in place. No lock is held across
     //    this loop, so the audio callback keeps running through it.
     for (auto& t : targets) {
         if (!t.kept)
             continue;
 
-        if (auto* live = resolve(t))
-            if (auto* pObj = t.obj->getProperty("params").getDynamicObject())
-                applyParamsToProcessor(live->getProcessor(), pObj, /*trusted=*/true, /*skipUnchanged=*/true);
+        if (const juce::AudioProcessorGraph::Node::Ptr live = resolve(t)) // held: a "poly" write may rewire the graph
+            applyNodeParams(live->getProcessor(), t.obj, /*trusted=*/true, /*undoRestore=*/true);
         if (auto* live = resolve(t))
             applyExtraStateIfChanged(live->getProcessor(), t.obj, restorePluginStateOf.count(t.uuid) != 0);
         if (auto* live = resolve(t)) {

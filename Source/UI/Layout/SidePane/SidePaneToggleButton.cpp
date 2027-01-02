@@ -40,12 +40,21 @@ void SidePaneToggleButton::setShortcutText(const juce::String& text) {
     refresh();
 }
 
+void SidePaneToggleButton::setWords(const juce::String& label, const juce::String& hideTooltip,
+                                    const juce::String& showTooltip, const juce::String& description) {
+    setLabel(label, false);
+    setDescription(description);
+    hideTooltip_ = hideTooltip;
+    showTooltip_ = showTooltip;
+    refresh();
+}
+
 void SidePaneToggleButton::refresh() {
     const bool has = pane_ != nullptr && pane_->hasContent();
-    const bool open = has && pane_->isOpen();
+    const bool open = has && pane_->isShown();
     setVisible(has);
     setToggleState(open, juce::dontSendNotification);
-    setTooltip(formatShortcutHint(open ? "Hide side pane" : "Show side pane", shortcutText_));
+    setTooltip(formatShortcutHint(open ? hideTooltip_ : showTooltip_, shortcutText_));
     repaint();
 }
 

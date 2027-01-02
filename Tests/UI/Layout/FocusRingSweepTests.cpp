@@ -40,7 +40,10 @@
 // kKnownShellGaps, kKnownDialogGaps or kKnownPlotGaps; each list may only shrink (docs/development/accessibility.md,
 // "Focus ring"). AGENTSYNTH_FOCUS_RING_VERBOSE=1 prints every measured stop.
 #include "../../TestWait.h"
+#include "../Graph/Snapshots/SnapshotsCardRig.h"
+#include "../Graph/Snapshots/SnapshotsNotesCardRig.h"
 #include "../Theme/ThemeSweep/ThemeSweepSurfaces.h"
+#include "ChipSweepSupport.h"
 #include "KeyboardReachFixture.h"
 #include "KeyboardSweepShell.h"
 #include "TogglePillInk.h"
@@ -609,6 +612,8 @@ TEST_F(FocusRingSweepShell, EveryFocusableControlOfEveryRegionHasTheSharedRingIn
 class FocusRingSweepDialogs : public KeyboardReachDialogFixture {};
 
 TEST_F(FocusRingSweepDialogs, EveryFocusableControlOfEveryDialogHasTheSharedRingInEveryTheme) {
+    // A dialog is on screen, where a toolbar button's ring fades in; the sweep reads it landed.
+    const chipsweep::AnimationsOff animationsOff;
     SweepFindings findings("focus ring", kKnownDialogGaps);
     Census census;
     for (const auto& surface : dialogSurfaces()) {
@@ -657,6 +662,39 @@ TEST_F(FocusRingSweepCards, EveryPlotOfEveryModuleCardKeepsItsContentInsideTheRi
     census.print();
     EXPECT_TRUE(census.plotClasses.count("EQCurveComponent") > 0) << "the sweep is not reaching the EQ curve";
     EXPECT_TRUE(census.plotClasses.count("DrumPadGrid") > 0) << "the sweep is not reaching the drum pads";
+    findings.expectOnlyKnownGaps();
+}
+
+// The snapshots panel is a child of the canvas that a card opens beside itself, so neither sweep above walks it.
+TEST_F(FocusRingSweepCards, TheSnapshotsPanelWithABlendInEveryTheme) {
+    const std::vector<KnownGap> none;
+    SweepFindings findings("focus ring", none);
+    Census census;
+    snapshot_test::CardRig rig;
+    rig.param(synth::kSnap3DParamId).setValueNotifyingHost(1.0f);
+    rig.feature().open(false, false);
+    ASSERT_GE(rig.panel().tabStops().size(), 9u);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SweepEnvironment env(theme);
+        rig.panel().setLookAndFeel(&env.lookAndFeel());
+        checkSurface(findings, census, "Snapshots panel", rig.panel(), [](juce::Component&) { return true; }, theme);
+        rig.panel().setLookAndFeel(nullptr);
+    }
+    // The Delay plays all notes together, so its notes' section is greyed: a Noise shows it live, with the keys.
+    snapshot_test::NotesRig notes("Noise");
+    notes.setMode(snapshot_test::Mode::ByHand);
+    notes.open();
+    ASSERT_EQ(notes.bar().getTabStops().size(), 5u);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SweepEnvironment env(theme);
+        notes.panel().setLookAndFeel(&env.lookAndFeel());
+        // The key strip's ring runs round the key it is on, not round the strip.
+        const auto measured = [&](juce::Component& c) { return &c != &notes.bar().getKeyStrip(); };
+        checkSurface(findings, census, "Snapshots panel, notes by hand", notes.panel(), measured, theme);
+        notes.panel().setLookAndFeel(nullptr);
+    }
+    census.print();
+    EXPECT_GT(census.measured, 0u);
     findings.expectOnlyKnownGaps();
 }
 

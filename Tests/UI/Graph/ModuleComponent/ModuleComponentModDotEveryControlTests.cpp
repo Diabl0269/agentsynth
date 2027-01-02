@@ -29,10 +29,10 @@
 namespace {
 
 // Module types with no ModuleComponent card to press (graph plumbing), or no continuous input to modulate.
-const std::set<juce::String> kNoModulatedControls = {"Macros",         "Macro In",    "Macro Out",     "Macro Midi In",
-                                                     "Macro Midi Out", "Audio Input", "Audio Output",  "Midi Input",
-                                                     "MIDI Keyboard",  "Poly MIDI",   "External MIDI", "Track In",
-                                                     "Track Audio",    "Rec Tap",     "Hosted Plugin"};
+const std::set<juce::String> kNoModulatedControls = {
+    "Macros",       "Macro In",   "Macro Out",     "Macro Midi In",  "Macro Midi Out", "Audio Input",
+    "Audio Output", "Midi Input", "MIDI Keyboard", "Poly MIDI",      "External MIDI",  "Track In",
+    "Track Audio",  "Rec Tap",    "Hosted Plugin", "Macro Snapshots"};
 
 const juce::RangedAudioParameter* continuousParamNamed(const ModuleBase& mb, const juce::String& displayName) {
     for (auto* p : mb.getParameters())
@@ -214,7 +214,8 @@ TEST_F(ModuleComponentTest, APressOnTheDotOfEveryModulatedControlOnEveryDefaultC
             clicked.size() == 1 && dot.card->getModTargetKnobAnchor(clicked.front()).has_value() &&
             dot.card->getModTargetKnobAnchor(clicked.front())->getDistanceFrom(dot.anchor) < 1.0f;
         if (clicked.size() == 1 && (clicked.front() == dot.channel || sharesTheSpot))
-            ++pressedPerKind[dot.channel >= DrumKitModule::kPadModSlotBase && dot.typeName == "Drum Kit"
+            ++pressedPerKind[dot.channel >= DrumKitModule::kPadModSlotBase &&
+                                     dot.channel < DrumKitModule::kClipModBase && dot.typeName == "Drum Kit"
                                  ? "drum pad knob"
                                  : dot.kind];
         else
@@ -296,7 +297,8 @@ void checkParametersWithoutAWidget(const juce::String& typeName, const ModuleBas
         return;
     for (auto* p : mb.getParameters()) {
         const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(p);
-        if (ranged == nullptr || !isContinuous(p) || onCard.count(ranged) > 0)
+        if (ranged == nullptr || !isContinuous(p) || onCard.count(ranged) > 0 ||
+            !mb.isParameterExposed(ranged->paramID)) // the ring has no target while there are no snapshots
             continue;
         ++checked;
         if (targeted.count(ranged) == 0 && !modcable_test::slotHostTakesCable(mb, ranged->paramID) &&

@@ -14,8 +14,8 @@ constexpr int kChipPad = 12;             ///< The padding at each side of a chip
 void applyOutlinedStyle(juce::TextButton& button, const Colors& colours);
 
 /** The chip style (a follow-up suggestion, the reply quote): a filled pill, the accent while lit (toggled on). Its
- *  border reaches 3:1 against bg0 and against every colour in `extraBackgrounds` (what the button sits on, such as
- *  `colours.surface`; a translucent one is taken as drawn over bg0). Sets the text size too; call again after a theme
+ *  border is controlEdge, so it reads on every surface and on every colour in `extraBackgrounds` too (a translucent
+ *  one is taken as drawn over bg0). Sets the text size too; call again after a theme
  *  change. */
 void applyChipStyle(juce::TextButton& button, const Colors& colours,
                     const std::vector<juce::Colour>& extraBackgrounds = {});

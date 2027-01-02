@@ -5,6 +5,7 @@
 #include "MorphMapPalette.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointerState.h"
@@ -24,12 +25,13 @@ juce::String coordinateText(float x, float y) { return "X " + juce::String(x, 2)
 int percent(float v) { return juce::roundToInt(v * 100.0f); }
 
 /** "Dot 2 of 4, shape Saw, position X 30%, Y 25%": where the dot is in the list and on the map, in words. */
-juce::String dotTitle(int index, int count, const juce::String& shape, float x, float y, std::optional<float> z) {
-    auto title = "Dot " + juce::String(index + 1) + " of " + juce::String(count) + ", shape " + shape +
+juce::String dotTitle(int index, int count, const juce::String& kind, const juce::String& name, float x, float y,
+                      std::optional<float> z, const juce::String& more) {
+    auto title = "Dot " + juce::String(index + 1) + " of " + juce::String(count) + ", " + kind + " " + name +
                  ", position X " + juce::String(percent(x)) + "%, Y " + juce::String(percent(y)) + "%";
     if (z.has_value())
         title << ", depth " << percent(*z) << "%";
-    return title;
+    return title + more;
 }
 } // namespace
 
@@ -43,53 +45,56 @@ juce::Component* MorphMap::getStripStop(Axis axis) const {
     return axis == Axis::None ? nullptr : stripStops_[(int)axis - 1].get();
 }
 
-/** The Morph Z stop exists only in 3D; turning 3D off while it holds the keyboard hands it to the cursor. */
-void MorphMap::updateDepthStop() {
-    const bool shown = depthOn_ && cursorVisible_;
-    if (!shown && stripStops_[2]->hasKeyboardFocus(false))
-        takeFocus(*cursorStop_);
-    stripStops_[2]->setVisible(shown);
-    if (shown)
-        stripStops_[2]->placeOver(getStripBounds(Axis::Z).expanded(2.0f));
-}
-
 /** The names carry the values ("Dot 2 of 4, shape Saw, position X 30%, Y 25%", "Morph cursor, X 0.40, Y 0.62"): the
     stop is a plain focusable element, so its title is what a screen reader speaks when focus lands on it and after
     each key step. This runs on every move, insert, removal and rename, so the index and count never go stale. */
 void MorphMap::refreshStopNames() {
+    const auto kind = words_.dot.toLowerCase();
     for (int i = 0; i < (int)dotStops_.size(); ++i) {
         const auto& dot = dots_[(size_t)i];
-        const juce::String name = dot.name.isEmpty() ? "Shape " + juce::String(i + 1) : dot.name;
+        const auto name = dotName(i);
         dotStops_[(size_t)i]->setComponentID("morphDot" + juce::String(i)); // test mode finds a dot by index
-        dotStops_[(size_t)i]->setTitle(
-            dotTitle(i, (int)dots_.size(), name, dot.x, dot.y, depthOn_ ? std::optional(dot.z) : std::nullopt));
-        dotStops_[(size_t)i]->setDescription("Shape on the morph map");
+        juce::String more;
+        for (int axis = 1; depthOn_ && axis < kHiddenAxes; ++axis)
+            if (isAxisActive(axis))
+                more << ", " << words_.axis << " " << (axis + 3) << " " << percent(dot.extra[(size_t)(axis - 1)])
+                     << "%";
+        dotStops_[(size_t)i]->setTitle(dotTitle(i, (int)dots_.size(), kind, name, dot.x, dot.y,
+                                                depthOn_ ? std::optional(dot.z) : std::nullopt, more));
+        dotStops_[(size_t)i]->setDescription(words_.dot + " on the " + words_.map.toLowerCase());
         dotStops_[(size_t)i]->setTooltip(name + " - drag to move, double-click to delete, Return for its menu");
     }
     cursorStop_->setComponentID("morphCursor"); // test mode finds the cursor and the strips by id
     stripStops_[0]->setComponentID("morphStripX");
     stripStops_[1]->setComponentID("morphStripY");
-    cursorStop_->setTitle("Morph cursor, " + coordinateText(cursor_.x, cursor_.y) +
-                          (depthOn_ ? ", Z " + juce::String(ringDepth_, 2) : juce::String()));
-    cursorStop_->setDescription("Where the shapes are blended");
-    cursorStop_->setTooltip("Morph cursor - drag to blend shapes");
-    stripStops_[0]->setTitle("Morph X, " + juce::String(cursor_.x, 2));
-    stripStops_[0]->setDescription("Slider for the cursor's horizontal position");
-    stripStops_[0]->setTooltip("Morph X - drag to move the cursor sideways");
-    stripStops_[1]->setTitle("Morph Y, " + juce::String(cursor_.y, 2));
-    stripStops_[1]->setDescription("Slider for the cursor's vertical position");
-    stripStops_[1]->setTooltip("Morph Y - drag to move the cursor up and down");
-    stripStops_[2]->setComponentID("morphStripZ");
-    const int target = depthTarget();
-    const bool onDot = target >= 0;
-    const juce::String dotName = !onDot                                 ? juce::String()
-                                 : dots_[(size_t)target].name.isEmpty() ? "Shape " + juce::String(target + 1)
-                                                                        : dots_[(size_t)target].name;
-    stripStops_[2]->setTitle(onDot ? dotName + " depth, " + juce::String(dots_[(size_t)target].z, 2)
-                                   : "Morph Z, " + juce::String(ringDepth_, 2));
-    stripStops_[2]->setDescription(onDot ? "Slider for the selected shape's depth" : "Slider for the cursor's depth");
-    stripStops_[2]->setTooltip(onDot ? "Depth of the selected shape - drag up and down"
-                                     : "Morph Z - drag to move the cursor in depth");
+    juce::String depths = depthOn_ ? ", Z " + juce::String(ringDepth_, 2) : juce::String();
+    for (int axis = 1; depthOn_ && axis < kHiddenAxes; ++axis)
+        if (isAxisActive(axis))
+            depths << ", " << words_.axis << " " << (axis + 3) << " "
+                   << juce::String(ringExtra_[(size_t)(axis - 1)], 2);
+    cursorStop_->setTitle(words_.cursor + ", " + coordinateText(cursor_.x, cursor_.y) + depths);
+    cursorStop_->setDescription("Where the " + kind + "s are blended");
+    cursorStop_->setTooltip(words_.cursor + " - drag to blend " + kind + "s");
+    stripStops_[0]->setTitle(words_.axis + " X, " + juce::String(cursor_.x, 2));
+    stripStops_[0]->setDescription("Slider for the " + words_.ring + "'s horizontal position");
+    stripStops_[0]->setTooltip(words_.axis + " X - drag to move the " + words_.ring + " sideways");
+    stripStops_[1]->setTitle(words_.axis + " Y, " + juce::String(cursor_.y, 2));
+    stripStops_[1]->setDescription("Slider for the " + words_.ring + "'s vertical position");
+    stripStops_[1]->setTooltip(words_.axis + " Y - drag to move the " + words_.ring + " up and down");
+    refreshHiddenStopNames();
+}
+
+juce::String MorphMap::dotName(int index) const {
+    const auto& name = dots_[(size_t)index].name;
+    return name.isEmpty() ? words_.dot + " " + juce::String(index + 1) : name;
+}
+
+void MorphMap::setWords(Words words) {
+    words_ = std::move(words);
+    setTitle(words_.map);
+    const auto kind = words_.dot.toLowerCase();
+    setDescription(words_.dot + "s placed on a map; the " + words_.ring + " blends the " + kind + "s around it");
+    refreshStopNames();
 }
 
 juce::String MorphMap::tooltipAt(juce::Point<int> point) const {
@@ -100,7 +105,7 @@ juce::String MorphMap::tooltipAt(juce::Point<int> point) const {
         return stripStops_[(int)strip - 1]->getTooltip();
     if (const int dot = dotAt(p); dot >= 0)
         return dotStops_[(size_t)dot]->getTooltip();
-    return "Morph map: double-click empty space to add a shape that copies the current blend";
+    return words_.map + ": " + words_.addTip;
 }
 
 juce::String MorphMap::getTooltip() { return tooltipAt(synth::ui::pointerIn(*this)); }
@@ -108,15 +113,17 @@ juce::String MorphMap::getTooltip() { return tooltipAt(synth::ui::pointerIn(*thi
 void MorphMap::focusGained(FocusChangeType) { repaint(); }
 void MorphMap::focusLost(FocusChangeType) { repaint(); }
 
-/** On the map itself Down or Right steps into the first dot, so a user with arrows can reach the dots without
-    counting Tab stops; everything else is left to the stops. */
+/** On the map itself Tab, Down or Right steps into the first dot; everything else is left to the stops. A key a stop
+    leaves alone bubbles through here too, so only the map's own focus counts: Tab on the last slider goes on out. */
 bool MorphMap::keyPressed(const juce::KeyPress& key) {
-    if (hasKeyboardFocus(false) && (key == juce::KeyPress::downKey || key == juce::KeyPress::rightKey) &&
-        !dotStops_.empty()) {
-        dotStops_.front()->grabKeyboardFocus();
-        return true;
-    }
-    return false;
+    if (!hasKeyboardFocus(false) || dotStops_.empty())
+        return false;
+    const bool arrow = key == juce::KeyPress::downKey || key == juce::KeyPress::rightKey;
+    if (!arrow && !focusCycleDirection(key, shortcuts_ ? shortcuts_() : nullptr).value_or(false))
+        return false;
+    lastWalkTarget_ = dotStops_.front().get();
+    takeFocus(*dotStops_.front());
+    return true;
 }
 
 /** One key step is one gesture bracket (one undo step), reported through the same callbacks a drag uses. */
@@ -141,14 +148,14 @@ bool MorphMap::stepStop(Stop& stop, float dx, float dy) {
     return true;
 }
 
-/** The owner refreshed the dots at once, so dot `index` is the one that followed (or the new last). */
+/** The owner refreshed the dots at once, so the selection has settled: the cursor when the selected dot went. */
 void MorphMap::deleteDotAndRefocus(int index) {
     if (!onDeleteDot)
         return;
     juce::Component::SafePointer<MorphMap> safe(this);
     onDeleteDot(index);
-    if (safe != nullptr && !safe->dotStops_.empty())
-        safe->takeFocus(*safe->dotStops_[(size_t)juce::jmin(index, (int)safe->dotStops_.size() - 1)]);
+    if (safe != nullptr)
+        safe->takeFocus(safe->selectionStop());
 }
 
 /** Ctrl+T: the new dot is the owner's to make (halfway to the next one, or somewhere free after the last), and takes
@@ -160,7 +167,7 @@ bool MorphMap::insertAfterDot(int index) {
         return true;
     if (added < 0) {
         if (onNotice)
-            onNotice("No room for another shape");
+            onNotice("No room for another " + words_.dot.toLowerCase());
     } else if (added < (int)dotStops_.size()) {
         takeFocus(*dotStops_[(size_t)added]);
     }
@@ -176,7 +183,7 @@ bool MorphMap::duplicateDotAndFocus(int index) {
         return true;
     if (dots_.size() == before) {
         if (onNotice)
-            onNotice("No room for another shape");
+            onNotice("No room for another " + words_.dot.toLowerCase());
     } else if (selected_ >= 0 && selected_ < (int)dotStops_.size()) {
         takeFocus(*dotStops_[(size_t)selected_]);
     }
@@ -196,7 +203,8 @@ std::vector<juce::Component*> MorphMap::getWalkStops() const {
     add(cursorStop_.get());
     add(stripStops_[0].get());
     add(stripStops_[1].get());
-    add(stripStops_[2].get());
+    for (int i = 2; i < 6; ++i)
+        add(stripStops_[i].get());
     return stops;
 }
 
@@ -284,10 +292,11 @@ void MorphMap::showDotMenu(int index, bool fromKeyboard) {
             if (safe != nullptr)
                 safe->showDotColour(index);
         });
-    menu.addItem("Delete", canDelete, false, [safe, index] {
+    const auto deleteDot = [safe, index] {
         if (safe != nullptr && safe->onDeleteDot)
             safe->onDeleteDot(index);
-    });
+    };
+    synth::ui::addDestructiveItem(menu, "Delete", deleteDot, canDelete);
     if (extendMenu) {
         menu.addSeparator();
         extendMenu(menu);
@@ -344,7 +353,7 @@ bool MorphMap::showContextMenuForKeyboardFocus() {
             showDotMenu(i, true);
             return true;
         }
-    for (const Axis axis : {Axis::X, Axis::Y, Axis::Z})
+    for (const Axis axis : {Axis::X, Axis::Y, Axis::Z, Axis::Morph4, Axis::Morph5, Axis::Morph6})
         if (cursorVisible_ && stripStops_[(int)axis - 1]->hasKeyboardFocus(false)) {
             showStripMenu(axis);
             return true;
@@ -366,8 +375,8 @@ void MorphMap::beginRename(int index) {
     renameIndex_ = index;
     renameEditor_ = std::make_unique<juce::TextEditor>();
     auto& editor = *renameEditor_;
-    editor.setTitle("Rename shape");
-    editor.setTooltip("Type a new name for the shape, then press Return");
+    editor.setTitle("Rename " + words_.dot.toLowerCase());
+    editor.setTooltip("Type a new name for the " + words_.dot.toLowerCase() + ", then press Return");
     editor.setText(dots_[(size_t)index].name, false);
     editor.setSelectAllWhenFocused(true);
     editor.setInputRestrictions(24);
@@ -403,20 +412,27 @@ void MorphMap::endRename(bool commit) {
 // ---------------------------------------------------------------------------------------------------------------
 
 bool MorphMap::showDotColour(int index) {
-    if (index < 0 || index >= (int)dots_.size() || !onCommitDotColour)
+    auto popup = buildDotColourPicker(index);
+    if (popup == nullptr)
         return false;
+    launchPopover(std::move(popup), dotAnchorArea(index), this);
+    return true;
+}
+
+std::unique_ptr<ColourPickerPopup> MorphMap::buildDotColourPicker(int index) {
+    if (index < 0 || index >= (int)dots_.size() || !onCommitDotColour)
+        return nullptr;
     const auto& colors = synth::theme::themeOf(*this).colors;
     const std::optional<juce::uint32> original = dots_[(size_t)index].colour;
     const juce::Colour shown =
         morphShapeColour(colors, morphColourSlot(dots_[(size_t)index].colourSlot, index), original);
     juce::Component::SafePointer<MorphMap> safe(this);
-    auto popup = std::make_unique<ColourPickerPopup>(
+    return std::make_unique<ColourPickerPopup>(
         shown, colourFavourites,
         [safe, index](juce::Colour c) {
             if (safe == nullptr || index >= (int)safe->dots_.size())
                 return;
-            safe->dots_[(size_t)index].colour = c.getARGB();
-            safe->repaint();
+            safe->writeDotColour(index, c.getARGB());
             if (safe->onPreviewDotColour)
                 safe->onPreviewDotColour(index, c);
         },
@@ -424,16 +440,13 @@ bool MorphMap::showDotColour(int index) {
             if (safe == nullptr)
                 return;
             const bool noNetChange = finalColour.getARGB() == shown.getARGB();
-            if (index < (int)safe->dots_.size())
-                safe->dots_[(size_t)index].colour = original;
+            safe->writeDotColour(index, original);
             if (safe->onCommitDotColour)
                 safe->onCommitDotColour(
                     index, original, noNetChange ? std::nullopt : std::optional<juce::uint32>(finalColour.getARGB()));
             if (index < (int)safe->dotStops_.size())
                 safe->dotStops_[(size_t)index]->grabKeyboardFocus();
         });
-    launchPopover(std::move(popup), dotAnchorArea(index), this);
-    return true;
 }
 
 bool MorphMap::openColourForKeyboardFocus() {

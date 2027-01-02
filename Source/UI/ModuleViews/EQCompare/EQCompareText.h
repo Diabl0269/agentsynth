@@ -1,12 +1,9 @@
-// EQCompareText.h -- the words of the EQ window's Compare: the button, a clash's label and its tip. Pure.
+// EQCompareText.h -- the words of the EQ window's Compare: a clash's label and its tip. Pure.
 #pragma once
 
 #include <juce_core/juce_core.h>
 
 namespace synth::ui {
-
-/** "Compare", or "Compare 2" with that many channels ticked. */
-juce::String compareButtonText(int ticked);
 
 /** "Vocal, 2.6 kHz"; with more channels in the same clash "Vocal +2, 2.6 kHz". */
 juce::String compareLabelText(const juce::StringArray& names, float frequencyHz);

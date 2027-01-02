@@ -22,6 +22,7 @@ const std::vector<ModuleChoiceCategory>& moduleChoiceCategories() {
         {"Sequencing",
          {{"Sequencer", ModuleType::Sequencer},
           {"Poly Sequencer", ModuleType::PolySequencer},
+          {"Drum Sequencer", ModuleType::DrumSequencer},
           {"MIDI Keyboard", ModuleType::MidiKeyboard},
           {"Poly MIDI", ModuleType::PolyMidi},
           {"External MIDI", ModuleType::ExternalMidi}}},

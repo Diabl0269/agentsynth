@@ -22,6 +22,7 @@
 #include "UI/Graph/PortPanel/PortConnectionsPanel.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 

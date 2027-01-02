@@ -225,6 +225,8 @@ public:
     /** The mixer's view as a new project starts: Master pinned right, nothing hidden. The next rebuild shows it. */
     void resetMixerView();
     MixerPanelComponent& getMixerPanel() noexcept;
+    /** MixerPanelComponent::openAllEqs() on the docked mixer. */
+    void openAllEqs();
     // Const overload for resolveEditSurface(), a const member function.
     const MixerPanelComponent& getMixerPanel() const noexcept;
 
@@ -510,7 +512,8 @@ private:
         void paint(juce::Graphics& g) override;
         std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
         void mouseDown(const juce::MouseEvent& e) override {
-            owner_.beginTabDrag(tab_, e);
+            if (!e.mods.isPopupMenu())
+                owner_.beginTabDrag(tab_, e);
             juce::TextButton::mouseDown(e);
         }
         // The normal arrow on hover and press; the grab hand only once the press is a real drag.

@@ -8,6 +8,9 @@
 #include "AIStateMapper.h"
 
 #include "AIStateMapperInternal.h"
+#include "Modules/DrumKit/DrumKitModule.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 
 #include <array>
 #include <cmath>
@@ -25,6 +28,12 @@ bool isValidPatchPort(int port, bool appData) {
     if (port == -1)
         return true;
     return port >= 0 && port <= (appData ? AIStateMapper::kMaxAppDataPortIndex : AIStateMapper::kMaxPortIndex);
+}
+
+// A hosted plugin's Snap inputs start right at kMaxPortIndex, the one number its own channels never used.
+bool isPluginSnapPort(const juce::AudioProcessor* processor, int port) {
+    return port >= HostedPluginModule::kMaxPluginInputChannels + HostedPluginModule::kMaxModSlots &&
+           dynamic_cast<const HostedPluginModule*>(processor) != nullptr;
 }
 
 // Renders whatever the model put in an id field, so the rejection names the offending value even
@@ -109,7 +118,7 @@ PatchValidationResult checkReservedKeysNotAllowed(const juce::DynamicObject* roo
 // `liveNodesById` — apply processes "remove" first, so re-using such an id creates a genuinely new
 // node and aliases nothing.
 void collectMergeTargets(const juce::AudioProcessorGraph& graph, const juce::Array<juce::var>* removeList,
-                         const PatchIdScope* scope, std::set<juce::uint32>& knownIds,
+                         const PatchIdScope* scope, bool trusted, std::set<juce::uint32>& knownIds,
                          std::map<juce::uint32, juce::AudioProcessor*>& liveNodesById) {
     std::set<juce::uint32> removedIds;
     if (removeList) {
@@ -124,8 +133,9 @@ void collectMergeTargets(const juce::AudioProcessorGraph& graph, const juce::Arr
         }
     }
 
+    const auto unseen = trusted ? std::set<juce::AudioProcessorGraph::NodeID>() : macroSnapshotWiring(graph);
     for (auto* node : graph.getNodes()) {
-        if (detail::scopeHidesNode(scope, node->nodeID))
+        if (detail::scopeHidesNode(scope, node->nodeID) || unseen.count(node->nodeID) != 0)
             continue;
         knownIds.insert(node->nodeID.uid);
         if (removedIds.count(node->nodeID.uid) == 0)
@@ -210,7 +220,8 @@ PatchValidationResult checkModulationDestination(const juce::DynamicObject& mObj
         // Modulation ports are always real audio/CV channels, never MIDI — reject the -1
         // sentinel here even though it's legal for plain connections.
         destPort = static_cast<int>(mObj.getProperty("destPort"));
-        if (destPort < 0 || !isValidPatchPort(destPort, appData))
+        if (destPort < 0 || !isValidPatchPort(destPort, appData) ||
+            (!appData && isPluginSnapPort(lookup.processorFor(dest), destPort)))
             return {false, PatchValidationError::ModulationInvalidPort, "Modulation destPort out of range."};
     }
     if (!hasParam)
@@ -238,8 +249,27 @@ PatchValidationResult checkModulationDestination(const juce::DynamicObject& mObj
     return {};
 }
 
+// Internal-only types are refused here, on the validator itself, rather than being left to the schema's `type` enum.
+// The schema is a hint the backend enforces as a grammar for OUR provider; a patch can also arrive from a local model,
+// or from any future caller that never saw the schema, and "non-authorable" has to mean untrusted-unreachable, not
+// merely un-suggested. The trusted path is untouched (our own saves must round-trip a Track In node), and a caller
+// gating app-authored data it is about to apply trusted opts out via allowInternalModuleTypes (see AIStateMapper.h).
+// Snapshots are the user's own stored settings: app data only, like the reserved top-level keys.
+PatchValidationResult checkNotAppDataOnly(const juce::DynamicObject& node, const juce::String& type) {
+    if (detail::isInternalOnlyModule(type))
+        return {false, PatchValidationError::InternalModuleNotAllowed,
+                "Module type \"" + type +
+                    "\" is internal to the app and cannot be created from a patch. Use one of the module "
+                    "types listed in the schema."};
+    if (node.hasProperty(kSnapshotsNodeKey))
+        return {false, PatchValidationError::SnapshotsNotAllowed,
+                "A node cannot carry \"" + juce::String(kSnapshotsNodeKey) + "\". Set \"params\" instead."};
+    return {};
+}
+
 PatchValidationResult checkConnectionEntries(const juce::Array<juce::var>& connList,
-                                             const std::set<juce::uint32>& knownIds, bool appData) {
+                                             const std::set<juce::uint32>& knownIds, ModulationDestLookup& lookup,
+                                             bool appData) {
     for (const auto& cVar : connList) {
         auto* cObj = cVar.getDynamicObject();
         if (!cObj)
@@ -260,7 +290,8 @@ PatchValidationResult checkConnectionEntries(const juce::Array<juce::var>& connL
 
         int srcPort = static_cast<int>(cObj->getProperty("srcPort"));
         int dstPort = static_cast<int>(cObj->getProperty("dstPort"));
-        if (!isValidPatchPort(srcPort, appData) || !isValidPatchPort(dstPort, appData))
+        if (!isValidPatchPort(srcPort, appData) || !isValidPatchPort(dstPort, appData) ||
+            (!appData && isPluginSnapPort(lookup.processorFor(dst), dstPort)))
             return {false, PatchValidationError::ConnectionInvalidPort, "Connection port index out of range."};
     }
     return {};
@@ -414,6 +445,8 @@ juce::String patchValidationErrorName(PatchValidationError error) {
         return "ViewNotAllowed";
     case PatchValidationError::KnowledgeNotAllowed:
         return "KnowledgeNotAllowed";
+    case PatchValidationError::SnapshotsNotAllowed:
+        return "SnapshotsNotAllowed";
     }
     return "Unknown";
 }
@@ -442,7 +475,9 @@ PatchValidationResult AIStateMapper::validateNodeParams(juce::AudioProcessor* pr
             // describeKnownIds() above: a retry that can't see the valid options re-rolls blind.
             juce::StringArray ids;
             for (const auto& id : knownParamIds)
-                if (!detail::isUnexposedParam(*processor, id)) // known, so it loads, but never named to the model
+                if (!detail::isUnexposedParam(*processor, id) && // known, so it loads, but never named to the model
+                    !isSnapParamId(id) &&
+                    !(dynamic_cast<const DrumKitModule*>(processor) && DrumKitModule::isHiddenFromModel(id)))
                     ids.add(id);
             return {false, PatchValidationError::UnknownParameterKey,
                     "Unknown parameter \"" + key +
@@ -572,7 +607,7 @@ PatchValidationResult AIStateMapper::validatePatch(const juce::var& json, const 
     std::set<juce::uint32> knownIds;
     std::map<juce::uint32, juce::AudioProcessor*> liveNodesById;
     if (!clearExisting)
-        collectMergeTargets(graph, removeList, scope, knownIds, liveNodesById);
+        collectMergeTargets(graph, removeList, scope, allowInternalModuleTypes, knownIds, liveNodesById);
 
     std::set<juce::uint32> patchNodeIds;
     if (nodesList) {
@@ -608,18 +643,9 @@ PatchValidationResult AIStateMapper::validatePatch(const juce::var& json, const 
                             "Every id in the response must be distinct."};
             patchNodeIds.insert(nodeId);
 
-            // Internal-only types are refused here, on the validator itself, rather than being
-            // left to the schema's `type` enum. The schema is a hint the backend enforces as a
-            // grammar for OUR provider; a patch can also arrive from a local model, or from any
-            // future caller that never saw the schema — and "non-authorable" has to mean
-            // untrusted-unreachable, not merely un-suggested. The trusted path is untouched — our
-            // own saves must round-trip a Track In node — and a caller gating app-authored data it
-            // is about to apply trusted opts out via allowInternalModuleTypes (see AIStateMapper.h).
-            if (!allowInternalModuleTypes && detail::isInternalOnlyModule(type))
-                return {false, PatchValidationError::InternalModuleNotAllowed,
-                        "Module type \"" + type +
-                            "\" is internal to the app and cannot be created from a patch. Use one of the module "
-                            "types listed in the schema."};
+            if (!allowInternalModuleTypes)
+                if (auto refusal = checkNotAppDataOnly(*nObj, type); !refusal.ok)
+                    return refusal;
 
             // Resolve the type via the real factory up front, rather than discovering an
             // unknown type mid-apply after other nodes may already have been created.
@@ -653,15 +679,15 @@ PatchValidationResult AIStateMapper::validatePatch(const juce::var& json, const 
     }
     knownIds.insert(patchNodeIds.begin(), patchNodeIds.end());
 
+    ModulationDestLookup lookup(liveNodesById, nodesList);
     if (connList)
-        if (const auto cables = checkConnectionEntries(*connList, knownIds, allowInternalModuleTypes); !cables.ok)
+        if (const auto cables = checkConnectionEntries(*connList, knownIds, lookup, allowInternalModuleTypes);
+            !cables.ok)
             return cables;
 
-    if (modList) {
-        ModulationDestLookup lookup(liveNodesById, nodesList);
+    if (modList)
         if (const auto mods = checkModulationEntries(*modList, knownIds, lookup, allowInternalModuleTypes); !mods.ok)
             return mods;
-    }
 
     if (removeList) {
         for (const auto& idVar : *removeList) {

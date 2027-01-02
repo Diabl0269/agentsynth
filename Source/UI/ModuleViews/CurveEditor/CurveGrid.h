@@ -50,9 +50,18 @@ struct AxisGuide {
     juce::String label;
     bool emphasised = false; // drawn brighter (a zero line)
 };
+/** A faint line between the guides that a zoomed view has room for; the alphas ease it and its label in. */
+struct FineGuide {
+    double position = 0.0;
+    juce::String label;
+    float alpha = 0.0f;
+    float labelAlpha = 0.0f;
+};
 struct AxisGuides {
     std::vector<AxisGuide> x;
     std::vector<AxisGuide> y;
+    /** The finer lines across `from`..`to` at `pxPerUnit` pixels for 1 along x. Asked only while zoomed. */
+    std::function<std::vector<FineGuide>(double from, double to, double pxPerUnit)> fineX;
 };
 
 } // namespace synth::ui::curvegrid

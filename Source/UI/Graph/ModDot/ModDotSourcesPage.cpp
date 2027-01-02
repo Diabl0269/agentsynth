@@ -1,4 +1,5 @@
 #include "ModDotSourcesPage.h"
+#include "AudioEngine/ModulationName.h"
 
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -66,7 +67,7 @@ ModDotSourcesPage::ModDotSourcesPage(GraphEditor& editor, ModDotController& cont
     , disconnectAll_(std::make_unique<ModDotLinkButton>(ModDotLinkButton::IconOnly{}, "Disconnect all connections",
                                                         ModDotGlyph::Unlink))
     , updater_(this) {
-    setTitle(target_.paramName + " modulation sources");
+    setTitle(synth::modJoin(target_.moduleTitle, target_.paramName) + " modulation sources");
     addAndMakeVisible(split_);
     split_.leftHalf().onClick = [this] {
         if (onAddSourceRequested)
@@ -329,6 +330,12 @@ void ModDotSourcesPage::layoutRows() {
     int y = firstRowY();
     for (auto& e : entries_)
         y += exit_enter_slots::place(*e.row, e, y, getWidth());
+    // With no source left the closing gap stops at one line, whose words fade in as the last row shrinks away.
+    const bool empty =
+        heading_ == nullptr && std::all_of(entries_.begin(), entries_.end(), [](const Entry& e) { return e.leaving; });
+    emptyAlpha_ = empty ? juce::jlimit(0.0f, 1.0f, 1.0f - (float)(y - firstRowY()) / 12.0f) : 0.0f;
+    if (empty)
+        y = juce::jmax(y, firstRowY() + kEmptyHeight);
     dividerY_ = y + 3;
     split_.setBounds(6, dividerY_ + 4, getWidth() - 12, SplitButton::kHeight);
     if (heading_ != nullptr)
@@ -389,6 +396,13 @@ void ModDotSourcesPage::paint(juce::Graphics& g) {
         g.fillRect(juce::Rectangle<int>(8, 0, getWidth() - 16, 1));
         return;
     }
+    if (emptyAlpha_ > 0.0f) {
+        g.setColour(p.muted.withMultipliedAlpha(emptyAlpha_));
+        g.setFont(juce::Font(juce::FontOptions(12.0f)));
+        g.drawText("Nothing moves this control yet.",
+                   juce::Rectangle<int>(12, firstRowY(), getWidth() - 24, kEmptyHeight),
+                   juce::Justification::centredLeft, true);
+    }
     g.setColour(p.text);
     g.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
     // The title stops short of the "Disconnect all" icon at the right.
@@ -402,7 +416,7 @@ void ModDotSourcesPage::paint(juce::Graphics& g) {
 }
 
 juce::String ModDotSourcesPage::titleText() const {
-    return target_.paramName + juce::String::fromUTF8(" \xC2\xB7 modulation");
+    return synth::modJoin(target_.moduleTitle, target_.paramName) + " modulation";
 }
 
 void ModDotSourcesPage::focusEntry() {

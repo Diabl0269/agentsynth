@@ -131,8 +131,8 @@ as the labels.
 
 ## Position readout
 
-`TransportReadout` (`Source/UI/Timeline/TransportReadout.h`) shows the playhead position in one of three modes: bars and
-beats, minutes and seconds (`position / song length`), or both on two lines. A click, Return on the focused readout, or
+`TransportReadout` (`Source/UI/Timeline/TransportReadout.h`) shows the playhead position in one of three modes: "Bars
+and beats", "Time" (`position / song length` in minutes and seconds) or "Both bars and time" on two lines. A click, Return on the focused readout, or
 the rebindable "Cycle Time Display" action steps through them; the choice is the user setting `transportTimeDisplay`, so
 it survives a restart. Its box has one fixed width and the digits are monospaced, so no mode moves the controls beside
 it, and a switch cross-fades the old lines into the new.
@@ -142,7 +142,8 @@ The song length is the end of the last clip. `formatClock` rounds once and then 
 The text is drawn in the theme's monospaced family (`juce::Font::getDefaultMonospacedFontName()`, which
 `AppLookAndFeel::getTypefaceForFont` resolves to `theme.type.monoFamily`).
 
-**The ruler follows the same mode:** in Time and Both each labelled bar shows its clock time beside its number.
+**The ruler reads in the same mode** at every zoom, and its right-click menu sets it too
+([ruler](ruler.md#bars-time-or-both)).
 
 **Bars and beats:** `TimelineTransportBar::formatBarBeat` is a static, pure helper: `"BAR.BEAT.TICKS"`, 1-based bar
 (zero-padded to 3 digits), 1-based beat, ticks = 1/960 of a beat, with `beatsPerBar = tsNum * 4 / tsDen`. Pinned in
@@ -178,7 +179,7 @@ Cubase, Logic, Pro Tools, Reaper and Ableton). Off, pressing Record from a stop 
 left alone and the take starts when the user presses Play. A MIDI take is armed at once with punch-in 0:
 `MidiRecorder::captureBlock` is a no-op while the transport is stopped, so nothing records until Play, a relocation before
 Play cannot drop notes, and the playing -> stopped edge commits it as usual. Audio takes are deferred, because their captures would
-record the stopped input: the indicator lights, a status message says to press Play, and the 10 Hz poll re-enters
+record the stopped input: the indicator waits (an outline, [punch.md](punch.md#recording-by-playing)), a status message says to press Play, and the 10 Hz poll re-enters
 `handleRecordToggle(true)` once the transport rolls, so the take begins up to one poll (about 100 ms) after Play. The count-in
 only applies when Record itself starts the transport. With punch on, only the punch range records ([punch.md](punch.md)). Pressing Record again cancels either kind with nothing recorded. The record
 button's tooltip follows the preference ("... implies Play" / "... the take starts when you press Play"). Already playing,
@@ -240,11 +241,11 @@ document is still written once, at Stop, in one undo step.
   pass adds its notes to the one clip. A played note keeps its exact length; only a held or loop-closed one is floored
   at `kMinNoteLengthBeats`.
 - **Drawing.** `LiveMidiTakeLayer` (a mouse-transparent child of the clip lane) draws each target's clip in the live
-  audio strip's look (accent, translucent), the body spanning the whole beats the clip will get, with the notes placed
+  audio strip's look (the track's colour, translucent), the body spanning the whole beats the clip will get, with the notes placed
   as a committed MIDI clip places them (pitch down the row, or a Drum Kit's shown pads). It refreshes from the playhead's
   display frames (`TimelinePlayheadOverlay::onDrawnBeat`) and repaints only what changed: a held note costs the sliver it
   grew by. When the piano roll's open clip is on a track the take records into, the roll draws the same notes as boxes
-  on its grid. `commitMidiRecording` clears the layer in the tick the clip lands.
+  on its grid, coloured as the roll colours notes (by velocity and scale, not by track). `commitMidiRecording` clears the layer in the tick the clip lands.
 - **Tests.** `Tests/Timeline/MidiRecorderLivePreviewTests.cpp` (preview equals commit, held note, loop wrap and passes,
   one undo step, the ring cap, and an audio-thread / message-thread run meant for `-fsanitize=thread`) and
   `Tests/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp` (what it draws, the sliver repaint, clear, the piano roll drawing only its open clip's track). In test
@@ -336,7 +337,7 @@ relocates only and never stops playback. It is a `GlyphButton` like the others, 
 keyboard-focusable, draws the accent focus ring (`paintFocusRegionOutline`) and carries a title and description
 for screen readers (every glyph button has a title now) plus the tooltip "Return to Start". It is not a MIDI Learn
 target — the command has no assignment surface on the bar, and `collectPickCandidates` still lists only the
-five learnable buttons. No shortcut is bound by default, so the tooltip names none.
+six learnable buttons. No shortcut is bound by default, so the tooltip names none.
 Tests: `TimelineTransportBarReturnToStartTests.cpp` (bar) and
 `ShortcutManagerTransportActionsTests.cpp::ReturnToStartButtonLocatesToBeatZero` (through `MainComponent`).
 
@@ -415,20 +416,18 @@ then stops them. Page follow pages to the target at once; Smooth follow follows 
 
 ## Right-click MIDI Learn (FRO133)
 
-Each of the five learnable buttons (`TimelineTransportBar::GlyphButton`) carries its own MIDI Learn
+Each of the six learnable buttons (`TimelineTransportBar::GlyphButton`) carries its own MIDI Learn
 menu on right-click, the same "MIDI Learn '<name>'..." / mapped block shown on every other learnable
 surface ([`midi-remote-ui.md`](../control/midi-remote-ui.md#right-click-midi-learn--coverage)), but
 the target is an **action** id, not a graph parameter — the bar stays graph-free, exactly as the
 rest of this doc describes: `TimelineTransportBarMidiLearn.cpp`'s `actionIdForGlyph()` maps
-Play/Stop → `"transportTogglePlayStop"`, Record → `"transportRecord"`, Loop → `"transportToggleLoop"`,
+Play/Stop → `"transportTogglePlayStop"`, Record → `"transportRecord"`, Loop → `"transportToggleLoop"`, Punch → `"transportTogglePunch"`,
 Metronome → `"transportToggleMetronome"`, Tap → `"transportTapTempo"` — the same ids this section documents above,
 so a mapping learned here and a keyboard shortcut rebind in Settings can never disagree about which
 command a button drives.
 
-`GlyphButton` is right-click-safe (`synth::ui::midilearn::RightClickSafeButton`,
-[`midi-remote-ui.md`](../control/midi-remote-ui.md)): a plain `juce::Button` fires `onClick` on any
-mouse button, so without the guard a right-click meant to open the menu would also toggle
-playback/record/loop/metronome on its way there.
+A right-click opens the menu and never toggles playback/record/loop/metronome: no `juce::Button` in the app
+acts on a popup press ([`juce-patches.md`](../development/juce-patches.md)).
 
 `TimelineTransportBar::onMidiLearnRequested`/`onMidiForgetRequested`/`onQueryMidiMappingsForActions`
 (actionId-keyed, not the `(nodeId, paramId)` shape `GraphEditor`'s module-card callbacks use) are
@@ -514,26 +513,42 @@ scenarios `metronome-options.yaml`, `metronome-corner-menu.yaml` and `metronome-
 
 ## Tempo and time signature changes
 
-A song can change tempo and time signature at any bar. Bar 1 holds the song's own tempo and signature (the transport
-bar's values in an old project); each later change says which of the two it replaces, and keeps the other. A tempo
-change either jumps at its bar line or ramps: it glides from the tempo before it, linearly in beats, arriving at its
-bar (Cubase's Jump and Ramp points). At most 64 changes per song. They save with the project under
-`transport.tempoChanges`, a ramp as `"ramp": true` on the change it arrives at (only a change with a bpm can ramp); a
-project without them, or one saved before ramps, saves byte-for-byte and plays exactly as before, and a list with
-anything out of range is dropped on load.
+A song can change tempo anywhere and its time signature on any bar line. Bar 1's line holds the song's own tempo and
+signature (the transport bar's values in an old project); each later change says which of the two it replaces, and keeps
+the other. A tempo change either jumps at its place or ramps: it glides from the tempo before it, linearly in beats,
+arriving there (Cubase's Jump and Ramp points). At most 64 changes per song. They save with the project under
+`transport.tempoChanges`: `bar` (from 0), a ramp as `"ramp": true` on the change it arrives at (only a change with a bpm
+can ramp), and for a change inside its bar `"offsetBeats"`, the beats after the bar line. Both keys are written only when
+they say something, so a project without such a change saves byte-for-byte and plays exactly as before, and a list with
+anything out of range (a time signature with an offset too) is dropped on load.
+
+**A change's place** is a `TempoPosition`: its bar and a whole number of ticks after the bar line (`kTempoTicksPerBeat`,
+64 to each of the transport readout's 960). That is exact for every Snap value, triplet and dotted ones too, and finer
+than a sample, so a free drag never visibly moves when it is dropped. Every write rounds to the tick, so two changes are
+the same one exactly when their positions are equal, and a beat within half a tick of a bar line is that bar line.
+
+**A bar that gets shorter.** A change keeps the bar and offset it was given. When an earlier time signature change
+leaves its bar shorter than the offset, the change plays one tick before the bar's end, and of several held there only
+the last one counts; it plays at its own place again when the bar is long enough. `TempoMapData::beatOf` is the one rule
+for where a change plays; the map, the tempo lane, the flags and the editor all ask it.
 
 **Where they live.** The pinned tempo lane under the ruler draws every tempo as a point and every ramp as a sloped line
-([`tempo-lane.md`](tempo-lane.md)). Every change also keeps its violet flag on the ruler; a ramp's flag starts with a
-small slope glyph (down when the song slows into it, up when it speeds up) that fades in and out with the ramp and
-widens the flag to make room, so a ramp reads apart from a jump without opening the lane.
+([`tempo-lane.md`](tempo-lane.md)). Every change also keeps its violet flag on the ruler, starting on its beat in the row under the bar numbers, with a
+dashed stem for a ramp and a solid one for a jump, so the two read apart without opening the lane
+([`ruler.md`](ruler.md#the-flag-row) has how flags shorten, share the row with song markers and what hovering shows).
+A flag is known by its change's position, so two in one bar hover, fade, open and delete apart.
 
 **Editing.** Right-click the ruler for "Tempo or time signature change at bar N...", or click a change's flag to edit
-it (right-click to delete). The keyboard path is the rebindable "Tempo / Time Signature Change at Playhead" action,
-also in the command palette. In the editor an empty field keeps the value in force before that bar (inside a ramp,
-the tempo it has reached there), the Ramp switch makes the change glide in instead of jumping, Return applies and
+it (right-click to delete); both of these and the action below make new changes on bar lines, a point in the tempo lane
+makes one anywhere. For a change inside a bar the menu and the editor's Bar field name its place as bar.beat (`3.3`, or
+`3.3.480` with ticks), the time signature field is off (its tooltip says why), and typing another bar number goes to that
+bar's line. The keyboard path is the rebindable "Tempo / Time Signature Change at Playhead" action,
+also in the command palette. In the editor an empty field keeps the value in force before that place (inside a
+ramp, the tempo it has reached there), the Ramp switch makes the change glide in instead of jumping, Return applies and
 Escape closes. Each edit is one undo step. The BPM and time-signature labels show the values at the playhead (mid-ramp,
-the tempo playing at that moment) and edit the stretch the playhead is in (`setBpmAt` / `setTimeSignatureAt`; inside a
-ramp that is the ramp's starting tempo).
+the tempo playing at that moment) and edit the stretch the playhead is in (`setBpmAt` / `setTimeSignatureAt`: the last
+change at or before the playhead, also with a later one in the same bar; inside a ramp that is the ramp's starting
+tempo).
 
 **What follows the changes.** Playback of notes, automation and tempo-synced modules, audio clips (an unstretched
 recording keeps its real length, a stretched one follows the new tempo), the metronome and count-in, recording, bounce,
@@ -542,12 +557,14 @@ stems, Render to Audio, freeze, MIDI export, the ruler's and lanes' bar lines, s
 **Seam.** `TempoMapData` (`Source/Transport/TempoMap.h`) converts beats, seconds and bars through every change without
 allocating. Each segment has a start and an end tempo; inside a ramp the time is the closed-form integral of 60 / bpm
 (`log1p` / `expm1`, so a near-flat ramp keeps its precision), and `bpmAtBeat` is the tempo at any beat. Bar lines
-depend on the meter alone, so a ramp that crosses a time signature change keeps going through it. The audio thread owns
+depend on the meter alone, so a ramp that crosses a time signature change keeps going through it, and a segment that
+starts inside a bar also holds that bar's line (`barBeat`), which `barAtBeat` and `beatOfBar` count from. The audio thread owns
 its own copy, rebuilt from a list handed over through an SPSC ring; the message thread reads
 `TransportService::getTempoMap()`. A block that crosses a change or lies in a ramp uses the average tempo of its span,
 so consumers that step through it linearly (the metronome, notes, controller lanes, audio clips, the sequencer clock)
 start and end exactly where the transport does; inside a block the error is far below a sample. The MIDI export writes
-a ramp as a tempo step every sixteenth, each at the average of its sixteenth, so the file keeps the song's time.
+a ramp as a tempo step every sixteenth, each at the average of its sixteenth, so the file keeps the song's time, and a
+tempo inside a bar without a time signature event, which would start a new bar there.
 Approximations kept on purpose: the host sees the tempo at each block's start, the playhead is drawn by extrapolating
 the last block's tempo between ticks, and the UI's clip-length readers use one tempo per span.
 

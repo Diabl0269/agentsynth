@@ -2,6 +2,7 @@
 // (Create custom LFO, Add modulator..., Change parameter..., Duplicate, Move to track, Delete lane), opened from the
 // "..." button, a right-click anywhere on the header, or the keyboard. Every edit is one undo step: the lane edits go
 // through AutomationLaneActions, the modulator through the host, which owns the graph.
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 
@@ -39,7 +40,7 @@ juce::PopupMenu AutomationLaneHeaderComponent::buildMenu() {
     menu.addSeparator();
     menu.addSubMenu("Move to track", moveMenu, !moveTargets_.empty());
     menu.addSeparator();
-    menu.addItem(kDeleteLaneMenuId, "Delete lane");
+    synth::ui::addDestructiveItem(menu, kDeleteLaneMenuId, "Delete lane");
     return menu;
 }
 

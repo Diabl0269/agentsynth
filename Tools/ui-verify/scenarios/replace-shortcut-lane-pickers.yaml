@@ -21,17 +21,17 @@ steps:
   - click: {id: trackAutomationFoldArrow}
   - wait: {}
   - screenshot: {name: before}
-  - key: {keys: cmd+alt+r, target: LFO 1 mod lane on Cutoff}
+  - key: {keys: cmd+alt+r, target: LFO 1 to Filter 2 Cutoff}
   - wait: {}
   - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
-  - expect: {id: modMatrixPicker, contains: {title: "Change source of LFO 1 on Cutoff"}}
+  - expect: {id: modMatrixPicker, contains: {title: "Change source of LFO 1 on Filter 2 · Cutoff"}}
   - screenshot: {id: modMatrixPicker, name: source-picker}
   - mark: {check: 1, name: change-source-picker}  # the picker stays open across the mark
   - type: {text: "new env"}
   - key: {keys: return}
   - wait: {}
   - expect: {id: modMatrixPicker, exists: false, within_ms: 2000}
-  - expect: {id: ADSR mod lane on Cutoff, showing: true, within_ms: 2000}
+  - expect: {id: ADSR to Filter 2 Cutoff, showing: true, within_ms: 2000}
   - screenshot: {name: after-new-envelope}
   - key: {keys: cmd+z}
   - wait: {}
@@ -40,7 +40,7 @@ steps:
   - wait: {}
   - screenshot: {name: redo-envelope}
   # The second row: New LFO, whose card is titled "LFO" first and "LFO 3" a moment later.
-  - key: {keys: cmd+alt+r, target: LFO 2 mod lane on Cutoff}
+  - key: {keys: cmd+alt+r, target: LFO 2 to Filter 2 Cutoff}
   - wait: {}
   - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
   - type: {text: "new lfo"}
@@ -48,7 +48,7 @@ steps:
   - wait: {}
   - expect: {id: modMatrixPicker, exists: false, within_ms: 2000}
   - screenshot: {name: after-new-lfo}
-  - expect: {id: LFO 3 mod lane on Cutoff, showing: true, within_ms: 2000}
+  - expect: {id: LFO 3 to Filter 2 Cutoff, showing: true, within_ms: 2000}
   # The lane header: Cmd+Alt+R opens the Change parameter picker on the lane.
   - key: {keys: cmd+alt+r, target: Cutoff automation lane}
   - wait: {}

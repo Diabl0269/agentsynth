@@ -97,9 +97,10 @@ struct ModuleConfig {
 //                               SamplerModuleTests covers it; its Level knob is smoothed.
 //   Drum Kit                    silent for the sweep's held note 60 (only the GM drum notes sound);
 //                               DrumKitModuleTests covers its master Level smoothing.
+//   Hosted Plugin               its floats are the snapshot ring, silent without a plugin loaded.
 //
-// Modules with no float parameters at all (Poly MIDI, MIDI Keyboard, External MIDI, Math,
-// Track In, and the three AudioGraphIOProcessor endpoints) are outside the suite by
+// Modules with no float parameters at all (Poly MIDI, MIDI Keyboard, External MIDI, Track In,
+// and the three AudioGraphIOProcessor endpoints) are outside the suite by
 // construction and must NOT be listed here — AutomationZipperCoverage rejects stale entries.
 
 // The one place a band's gain is genuinely allowed to step. The EQ rewrites its biquads once per
@@ -243,11 +244,20 @@ const std::vector<ModuleConfig>& moduleConfigs() {
          "declares zero audio channels; BPM / Gate / Velocity / Chance only time or fill discrete MIDI events"},
         {/*factoryName*/ "Poly Sequencer", true,
          "declares zero audio channels; BPM / Gate / Velocity / Chance only time discrete MIDI events"},
+        {/*factoryName*/ "Drum Sequencer", true, "makes no audio; its knobs only choose and time discrete MIDI events"},
         {/*factoryName*/ "Sampler", true,
          "renders silence until a sample file is loaded; covered by SamplerModuleTests"},
         {/*factoryName*/ "Drum Kit", true,
          "plays only the notes in its map (the sweep holds note 60, which is silent); its group settings are read "
          "when a drum is struck and the master Level is smoothed, covered by DrumKitModuleTests"},
+        {/*factoryName*/ "Hosted Plugin", true,
+         "its float parameters are the snapshot ring, which moves the parameters of a plugin that is not loaded here; "
+         "how smoothly those sound is the plugin's own; covered by HostedSnapshotPlaybackTests"},
+        {/*factoryName*/ "Math", true,
+         "its only float parameters are the snapshot ring, and its one setting is a switch, which steps by design"},
+        {/*factoryName*/ "Macro Snapshots", true,
+         "makes no sound; its float parameters are the ring that moves the modules of a macro, and each of those "
+         "smooths its own knobs; covered by MacroSnapshotGateTests"},
     };
     return configs;
 }

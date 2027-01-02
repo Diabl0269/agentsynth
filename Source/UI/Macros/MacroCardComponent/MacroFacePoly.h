@@ -42,7 +42,7 @@ juce::String macroPolyTooltip(const MacroPolyState& state);
 juce::String macroPolyTitle(const MacroPolyState& state);
 
 /** The pill: it never flips itself (a click asks for the change) and a right press does nothing. */
-class MacroFacePolyPill final : public ui::midilearn::RightClickSafeButton<juce::ToggleButton> {
+class MacroFacePolyPill final : public juce::ToggleButton {
 public:
     MacroFacePolyPill();
     /** Shows `state`: on, off or mixed, with the screen-reader name "Poly, mixed, 2 of 3 modules". */

@@ -20,7 +20,9 @@
 #include "GraphEditorPaintMemo.h"
 #include "MacroOwnerIndex.h"
 #include "MacroPortRepair.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -53,8 +55,9 @@ void GraphEditor::syncMacroCards() {
         return root == nullptr || root->collapsed != plan.rootCollapsed || !macros.isVisible(plan.rootId);
     });
     auto& cards = content.getMacroCards();
-    // The colours the cards, borders and port jacks draw ease on an undo or redo (MacroColourGlide.h); the tints are
-    // the ones an unset port colour falls back to.
+    synth::nameMacroSnapshotNodes(graph(), macros);
+    // The colours the cards, borders and port jacks draw ease on an undo, a redo or a colour pick
+    // (MacroColourGlide.h); the tints are the ones an unset port colour falls back to.
     macroController_.bindColourGlide(*this, undoManager, [this] { content.repaint(); });
     if (auto* colourGlide = macroController_.getColourGlide()) {
         const auto& colours = synth::theme::themeOf(*this).colors;
@@ -75,7 +78,9 @@ void GraphEditor::syncMacroCards() {
             // delete or undo Scope).
             cardGlide_.noteExit(card, CardGlideAnimator::macroKey(card->getMacroId()));
             content.removeChildComponent(card);
+            const auto gone = card->getMacroId();
             cards.remove(i);
+            canvasMemo_->snapshotPanels().macroGone(gone);
         }
     }
 
@@ -117,6 +122,7 @@ void GraphEditor::syncMacroCards() {
         card->setVisible(shown);
         card->refreshPortRows(wasShown && shown); // a row that came or went fades; a fold or expand just takes them
         card->settleFaceGrowth(wasShown && shown);
+        card->syncSnapshots();
     }
 
     // 3. A member's own ModuleComponent is hidden exactly while any macro in its owner chain is
@@ -202,6 +208,8 @@ void GraphEditor::previewMacroPortColour(const juce::String& macroId, const juce
         previewSessionCard_ = targets.card;
         previewSessionWidget_ = targets.widget;
     }
+    if (auto* colourGlide = macroController_.getColourGlide())
+        colourGlide->previewPort(macroId, nodeUuid, colour);
     if (auto* card = previewSessionCard_.getComponent()) {
         if (card->setPortColourPreview(nodeUuid, colour))
             card->repaint();
@@ -218,6 +226,8 @@ void GraphEditor::clearMacroPortColourPreview(const juce::String& macroId, const
     // picker's session so a later arm re-resolves; route the repaint through the same finder.
     auto targets = findMacroPortRecolourTargets(macroId, nodeUuid);
     endMacroPortPreviewSession();
+    if (auto* colourGlide = macroController_.getColourGlide())
+        colourGlide->endPortPreview(macros, nodeUuid);
 
     bool cleared = false;
     if (auto* card = targets.card)
@@ -243,6 +253,8 @@ void GraphEditor::cancelArmedMacroPortColourPreview() {
     auto* card = previewSessionCard_.getComponent();
     auto* widget = previewSessionWidget_.getComponent();
     endMacroPortPreviewSession();
+    if (auto* colourGlide = macroController_.getColourGlide())
+        colourGlide->endPortPreview(macros, node);
 
     bool cleared = false;
     if (card != nullptr)

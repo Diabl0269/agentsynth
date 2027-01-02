@@ -440,13 +440,23 @@ void PreferencesSettingsTab::persistHearNotes(bool enabled) {
 
 void PreferencesSettingsTab::styleMutedHintLabel(juce::Label& hint) {
     hint.setFont(juce::Font(juce::FontOptions(11.5f)));
-    hint.setColour(juce::Label::textColourId, findColour(juce::Label::textColourId).withAlpha(0.65f));
+    colourMutedHint(hint);
+    mutedHintLabels.addIfNotAlreadyThere(&hint);
     // Wrap instead of squeeze: the default minimum-horizontal-scale (~0.7) lets drawFittedText
     // cram an over-wide single line into the box by shrinking it horizontally, which is exactly
     // the "cramped/narrow" look this was fixed for. With kHintHeight giving room for two lines,
     // there is never a reason to squeeze instead of wrapping.
     hint.setMinimumHorizontalScale(1.0f);
     hint.setJustificationType(juce::Justification::topLeft);
+}
+
+void PreferencesSettingsTab::colourMutedHint(juce::Label& hint) {
+    hint.setColour(juce::Label::textColourId, findColour(juce::Label::textColourId).withAlpha(0.65f));
+}
+
+void PreferencesSettingsTab::lookAndFeelChanged() {
+    for (auto* hint : mutedHintLabels)
+        colourMutedHint(*hint);
 }
 
 // Lays out the Timeline category's rows (loop locators, wheel direction, piano roll key labels).

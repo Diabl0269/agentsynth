@@ -413,5 +413,8 @@ TEST_F(TimelinePanelIntegrationTest, ChangeParameterDuplicateAndChangeSourceKeep
     const auto swapped = s.attenInto(spareUuid, "resonance");
     ASSERT_TRUE(swapped.isNotEmpty());
     EXPECT_EQ(s.doc().getLane(s.lane)->modulatorRowScale(swapped), 2.0) << "Change source: the row keeps its height";
-    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, adsrRow).getHeight(), tall);
+    EXPECT_EQ(tall, 2 * synth::ui::ModulatorRow::kBaseHeight);
+    // The row's source is an LFO now, so the same scale draws an LFO's taller row.
+    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, adsrRow).getHeight(),
+              2 * synth::ui::ModulatorRow::baseHeight(true));
 }

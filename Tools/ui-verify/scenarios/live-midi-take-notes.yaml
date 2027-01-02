@@ -5,10 +5,14 @@
 # short note and then holds a second one on a keyboard (the test-mode midiInject step feeds the engine's own MIDI input
 # seam, as a controller does), lets go, and presses Space to stop. The probe `timelineLiveMidi` reads the notes the
 # lane draws while recording (`liveNotes`, `liveLongestHeld`); `timelineClipPitches` reads the committed clip.
+# Neon theme: its accent is far from the first track's colour, so the proof shows the take is drawn in the track's
+# colour and keeps it at Stop.
 record: true
 save_project: live-midi-take-notes
 steps:
   - click: {id: New empty project}
+  - wait: {}
+  - look: {theme: neon}
   - wait: {}
   - key: {keys: cmd+j}
   - click: {id: timelineAddTrackButton}

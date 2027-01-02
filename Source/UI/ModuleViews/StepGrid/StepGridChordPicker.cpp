@@ -5,6 +5,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include "UI/Theme/PopoverTheme.h"
 
 namespace synth::ui {
@@ -137,7 +138,7 @@ void StepGridChordPicker::paint(juce::Graphics& g) {
         const auto bounds = p.bounds.toFloat();
         g.setColour(isCurrent ? c.accent.withAlpha(0.3f) : (hot ? c.accent.withAlpha(0.15f) : c.surface));
         g.fillRoundedRectangle(bounds, 4.0f);
-        g.setColour(isCurrent || hot ? c.accent : c.border);
+        g.setColour(isCurrent || hot ? c.accent : synth::theme::controlEdge(c, c.surface));
         g.drawRoundedRectangle(bounds.reduced(0.5f), 4.0f, 1.0f);
         g.setColour(isCurrent ? c.textPrimary : c.textMuted.brighter(hot ? 0.4f : 0.0f));
         g.drawText(chip.name, p.bounds, juce::Justification::centred);

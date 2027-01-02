@@ -3,12 +3,16 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/DirectOutBus.h"
+#include "AudioEngine/DrumKitClipLinks.h"
 #include "AudioEngine/OscillatorSleepProof.h"
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "AudioEngine/SidechainConnections.h"
 #include "AudioEngine/StereoDownMix.h"
+#include "AudioEngine/TimelineAudition.h"
+#include "MacroSnapshotLatch.h"
 #include "Mixer/SoloAudibleSet.h"
 #include "Modules/ChannelStripModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Timeline/AutomationBinding.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
@@ -29,6 +33,7 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
     // makes it the one place the mixer's soloed-strip count can be kept honest: a deleted, replaced or undone soloed
     // strip must never leave the whole mix gated silent.
     refreshSoloGate();
+    refreshMacroSnapshots(); // before the lanes are bound: a member's share of its macro's map has lane stamps too
     refreshSidechainKeys();
     refreshNormalling();
     refreshMidiWiring();
@@ -41,8 +46,13 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
     const auto& requested = transport.getDocumentState();
     const double beatsPerBar = static_cast<double>(requested.timeSigNumerator) * 4.0 /
                                static_cast<double>(std::max(1, requested.timeSigDenominator));
-    auto snapshot = synth::TimelineSnapshot::buildFrom(
-        doc, beatsPerBar > 0.0 ? beatsPerBar : 4.0, [this] { return getAudioInputInfo(); }, &transport.getTempoMap());
+    drumKitTracks_ = synth::tracksPlayingDrumKits(mainProcessorGraph);
+    const auto build = [this, beatsPerBar](const synth::TimelineDoc& played) {
+        return synth::TimelineSnapshot::buildFrom(
+            played, beatsPerBar > 0.0 ? beatsPerBar : 4.0, [this] { return getAudioInputInfo(); },
+            &transport.getTempoMap(), [this](const juce::String& uuid) { return drumKitTracks_.count(uuid) != 0; });
+    };
+    auto snapshot = synth::snapshotWithAudition(build(doc), doc, timelineAudition_, build);
 
     // The snapshot's address is stable across the move into publish() (unique_ptr moves the
     // pointer, not the object), so the binding table can point at it before it is handed over.
@@ -89,6 +99,13 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
             binding.node = found->second; // refcounted — see AutomationApplier.h
             binding.param = resolved.rangedParam;
             binding.hostedParam = resolved.hostedParam;
+            const juce::AudioProcessorParameter* const written =
+                resolved.rangedParam != nullptr ? resolved.rangedParam : resolved.hostedParam;
+            if (auto* snapshots = synth::snapshotsOf(found->second->getProcessor()); snapshots != nullptr) {
+                binding.ownedByLane = snapshots->laneStampFor(*written);
+                if (auto* share = snapshots->share())
+                    binding.ownedByLaneInMacro = share->laneStampFor(*written);
+            }
             binding.nodeID = found->second->nodeID; // identity for the UI feed's events
             table->bindings.push_back(std::move(binding));
         }
@@ -186,10 +203,28 @@ void AudioEngine::refreshSoloGate() {
 // change (a plain cable drag or unplug never reaches publishTimeline).
 void AudioEngine::refreshSidechainKeys() { synth::publishSidechainConnections(mainProcessorGraph); }
 
+// Runs where refreshSoloGate() does, and on the graph's own change broadcast: a paste, a new map or a regrouping on the
+// canvas reaches no publishTimeline(). A project without a macro that has snapshots publishes nothing after the first
+// time.
+void AudioEngine::refreshMacroSnapshots() {
+    auto latch = synth::linkMacroSnapshots(mainProcessorGraph);
+    if (latch->maps.empty() && !hasMacroSnapshots_)
+        return;
+    hasMacroSnapshots_ = !latch->maps.empty();
+    macroSnapshots_.publish(std::move(latch));
+}
+
 // Runs at the same three call sites as refreshNormalling() (publishTimeline, the plugin's setStateInformation, and
 // the graph's own change broadcast) because a plain canvas cable drag reaches neither of the first two. Opening a
 // project is covered earlier still: applyJSONToGraph publishes the wiring itself, under the callback lock.
 void AudioEngine::refreshMidiWiring() { synth::publishSamplerMidiWiring(mainProcessorGraph); }
+
+// A track's clips carry the hits a Drum Kit's knobs may add only when the track plays one, so a cable that changes that
+// needs a new snapshot, and only the owner of the doc can publish it.
+void AudioEngine::askForTimelineWhenDrumKitTracksChange() {
+    if (onDrumKitTracksChanged && synth::tracksPlayingDrumKits(mainProcessorGraph) != drumKitTracks_)
+        onDrumKitTracksChanged();
+}
 
 namespace {
 // True iff `nodeId`'s raw ch0 has an incoming connection and `rightChannel` does not. Shared by

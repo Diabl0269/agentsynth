@@ -2,11 +2,15 @@
 // the keyboard stops, menu, rename and screen-reader names are MorphMapKeyboard.cpp.
 #include "MorphMap.h"
 #include "MorphMapInternal.h"
+#include "MorphMapNotes.h"
 #include "MorphMapPalette.h"
 #include "MorphPlot.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FocusVisible.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
+#include "UI/Layout/PointEditing/DoubleClickPress.h"
 #include "UI/Layout/PointEditing/PointStack.h"
 #include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -22,7 +26,6 @@ static_assert(MorphMap::kDotInset >= 11.0f &&
 
 namespace {
 constexpr float kHitRadius = 10.0f;
-constexpr float kStripGap = 6.0f;
 constexpr float kBarGap = 2.0f;
 constexpr float kDotGap = 2.0f;
 constexpr float kEdgeMargin = 1.0f;
@@ -30,22 +33,26 @@ constexpr float kMapMin = 0.0f;
 constexpr float kMapMax = 1.0f;
 } // namespace
 
-MorphMap::MorphMap() {
+MorphMap::MorphMap()
+    : colourTween_(std::make_unique<KeyedColourTween>(*this))
+    , notes_(std::make_unique<MorphMapNotes>()) {
     setTitle("Morph map");
     setComponentID("morphMap"); // test mode zooms a screenshot of the map
     setDescription("Shapes placed on a map; the cursor blends the shapes around it");
     addReadoutStateProbe();
     setWantsKeyboardFocus(true);
     glideHost_ = makeDefaultGlideHost();
+    doubleClick_ = std::make_unique<DoubleClickPress>();
     cursorStop_ = std::make_unique<Stop>(*this, -1);
     addAndMakeVisible(*cursorStop_);
     cursorStop_->setExplicitFocusOrder(1000);
-    for (int a = 0; a < 3; ++a) {
+    for (int a = 0; a < 6; ++a) {
         stripStops_[a] = std::make_unique<Stop>(*this, -2 - a);
         stripStops_[a]->setExplicitFocusOrder(1001 + a);
         addAndMakeVisible(*stripStops_[a]);
     }
-    stripStops_[2]->setVisible(false);
+    for (int a = 2; a < 6; ++a)
+        stripStops_[a]->setVisible(false);
     refreshStopNames();
     // An undo or redo glide moves the drawn dots: their keyboard stops (and focus rings) ride with them every frame.
     moveTween_.onDirty = [this](juce::Rectangle<int>) {
@@ -80,8 +87,8 @@ juce::Rectangle<float> MorphMap::getPlotArea() const {
     return getLocalBounds()
         .toFloat()
         .withTrimmedLeft(stripReach())
-        .withTrimmedRight(kPlotMargin + (float)kDepthInset * reveal_)
-        .withTrimmedTop(kPlotMargin)
+        .withTrimmedRight(kPlotMargin + (float)kDepthInset * reveal_ + extraSpan())
+        .withTrimmedTop(kPlotMargin + (float)kCaptionHeight * reveal_)
         .withTrimmedBottom(stripReach());
 }
 
@@ -153,28 +160,66 @@ bool MorphMap::cursorAt(juce::Point<float> point) const {
 // ---------------------------------------------------------------------------------------------------------------
 
 void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved, bool keepSelection) {
+    const bool picked = ColourPick::takeSince(colourPickSeen_) && dots.size() == dots_.size();
+    const auto drawnBefore = picked ? drawnDotColours() : std::vector<juce::Colour>();
     auto before = std::move(dots_);
     dots_ = std::move(dots);
     keepStack(before);
     startMoveGlide(before, glideMoved);
+    if (picked)
+        easePickedColours(drawnBefore);
     startDotMotion(before);
-    selected_ = dots_.empty() ? -1 : juce::jmin(selected_, (int)dots_.size() - 1);
-    // An undo that brings a dot back stands on it, as Delete leaves its neighbour selected; names are unique.
-    if (glideMoved && !keepSelection && !before.empty() && dots_.size() > before.size())
-        for (int i = 0; i < (int)dots_.size(); ++i)
-            if (std::none_of(before.begin(), before.end(),
-                             [&](const Dot& d) { return d.name == dots_[(size_t)i].name; })) {
-                selected_ = i;
-                raise(i);
-                if (cursorSelected_)
-                    setCursorSelected(false);
-                break;
-            }
+    const bool wasOnCursor = cursorSelected_;
+    const bool returned = followSelectedShape(before, glideMoved && !keepSelection);
     if (renameEditor_ != nullptr)
         endRename(false);
     startModFade();
+    // A keyboard user on a dot or the cursor (where Delete leaves them) follows the selection to the returned dot;
+    // focus outside the map stays put. rebuildStops() moves a focused dot along by itself.
+    const bool onTheCursor = cursorStop_->hasKeyboardFocus(false);
     rebuildStops();
+    if (returned && onTheCursor)
+        takeFocus(selectionStop());
     repaint();
+    if (wasOnCursor != cursorSelected_ && onCursorSelected)
+        onCursorSelected(cursorSelected_);
+}
+
+// The selection is a shape, not a place in the list: another dot coming or going never changes which shape is
+// selected, and a rename keeps it. When the selected shape itself goes, the cursor is selected (a map without one
+// takes the neighbour). An undo that brings a dot back stands on it: then true. Names are unique.
+bool MorphMap::followSelectedShape(const std::vector<Dot>& before, bool restored) {
+    const auto indexIn = [](const std::vector<Dot>& list, const juce::String& name) {
+        const auto at = std::find_if(list.begin(), list.end(), [&](const Dot& d) { return d.name == name; });
+        return at == list.end() ? -1 : (int)(at - list.begin());
+    };
+    if (restored && !before.empty() && dots_.size() > before.size())
+        for (int i = 0; i < (int)dots_.size(); ++i)
+            if (indexIn(before, dots_[(size_t)i].name) < 0) {
+                selected_ = i;
+                cursorSelected_ = false;
+                raise(i);
+                return true;
+            }
+    if (selected_ < 0)
+        return false;
+    const int last = (int)dots_.size() - 1;
+    if (selected_ >= (int)before.size()) {
+        selected_ = juce::jmin(selected_, last);
+        return false;
+    }
+    const auto& name = before[(size_t)selected_].name;
+    if (selected_ <= last && dots_[(size_t)selected_].name == name)
+        return false;
+    if (const int moved = indexIn(dots_, name); moved >= 0) {
+        selected_ = moved;
+        return false;
+    }
+    if (before.size() == dots_.size() && indexIn(before, dots_[(size_t)selected_].name) < 0)
+        return false; // renamed in place
+    selected_ = cursorVisible_ ? -1 : juce::jmin(selected_, last);
+    cursorSelected_ = cursorVisible_ && !dots_.empty();
+    return false;
 }
 
 void MorphMap::setCursor(float x, float y, bool glide) {
@@ -222,12 +267,27 @@ void MorphMap::setCursorVisible(bool visible) {
 void MorphMap::setSelected(int index) {
     index = juce::jlimit(-1, (int)dots_.size() - 1, index);
     raise(index); // also when unchanged: picking it again brings it back on top
-    if (index == selected_)
+    if (index == selected_ && !(index >= 0 && cursorSelected_))
         return;
     selected_ = index;
+    if (index >= 0)
+        cursorSelected_ = false;
     startModFade();
     refreshStopNames();
     repaint();
+}
+
+void MorphMap::selectCursor() {
+    if (cursorSelected_ && selected_ < 0)
+        return;
+    selected_ = -1;
+    const bool changed = !cursorSelected_;
+    cursorSelected_ = true;
+    startModFade();
+    refreshStopNames();
+    repaint();
+    if (changed && onCursorSelected)
+        onCursorSelected(true);
 }
 
 void MorphMap::setShowLabels(bool show) {
@@ -238,7 +298,8 @@ void MorphMap::setShowLabels(bool show) {
 /** One stop per dot, in dot order (their explicit focus orders put them before the cursor's). The stops that are
     already there are kept: a key step refreshes the map, and replacing the focused stop would drop keyboard focus
     after every step. Only the missing ones are created and the surplus ones removed from the end; if the focused
-    stop is one of those, focus moves to the nearest dot that remains (or the map when none does). */
+    stop is one of those, or its dot is no longer the selected one, focus follows the selection: the dot, else the
+    cursor (or the map when there is neither). Landing on a neighbour would select a shape nobody chose. */
 void MorphMap::rebuildStops() {
     int focusedIndex = -1;
     for (int i = 0; i < (int)dotStops_.size(); ++i)
@@ -257,8 +318,14 @@ void MorphMap::rebuildStops() {
     }
     layoutStops();
     refreshStopNames();
-    if (focusedIndex >= wanted)
-        takeFocus(wanted > 0 ? *dotStops_.back() : static_cast<juce::Component&>(*this));
+    if (focusedIndex >= 0 && focusedIndex != selected_)
+        takeFocus(selectionStop());
+}
+
+juce::Component& MorphMap::selectionStop() {
+    if (selected_ >= 0 && selected_ < (int)dotStops_.size())
+        return *dotStops_[(size_t)selected_];
+    return cursorVisible_ ? static_cast<juce::Component&>(*cursorStop_) : *this;
 }
 
 // Each stop sits where its dot or the cursor is drawn, so the focus ring is on the dot while an undo glide runs. A
@@ -289,9 +356,9 @@ juce::Rectangle<float> MorphMap::getStripBounds(Axis axis) const {
         return {travel.getX(), plot.getBottom() + kStripGap, travel.getWidth(), kT};
     if (axis == Axis::Y)
         return {plot.getX() - kStripGap - kT, travel.getY(), kT, travel.getHeight()};
-    if (axis == Axis::Z && reveal_ > 0.0f) // grows out of the plot's right edge
-        return {plot.getRight() + kStripGap * reveal_, travel.getY(), kT * reveal_, travel.getHeight()};
-    return {};
+    if (axis == Axis::None)
+        return {};
+    return getHiddenStripBounds((int)axis - (int)Axis::Z); // grows out of the plot's right edge
 }
 
 MorphMap::Axis MorphMap::stripAt(juce::Point<float> point) const {
@@ -299,8 +366,9 @@ MorphMap::Axis MorphMap::stripAt(juce::Point<float> point) const {
         return Axis::X;
     if (getStripBounds(Axis::Y).expanded(2.0f).contains(point))
         return Axis::Y;
-    if (depthOn_ && getStripBounds(Axis::Z).expanded(2.0f).contains(point))
-        return Axis::Z;
+    for (int axis = 0; depthOn_ && axis < kHiddenAxes; ++axis)
+        if (isAxisShown(axis) && getHiddenStripBounds(axis).expanded(2.0f).contains(point))
+            return static_cast<Axis>((int)Axis::Z + axis);
     return Axis::None;
 }
 
@@ -313,7 +381,7 @@ juce::Point<float> MorphMap::stripAnchor(Axis axis) const {
         return {strip.getCentreX(), track.getBottom() + push};
     if (axis == Axis::Y)
         return {track.getX() - push, strip.getCentreY()};
-    if (axis == Axis::Z)
+    if (axis != Axis::None)
         return {track.getRight() + push, strip.getCentreY()};
     return getLocalBounds().toFloat().getCentre();
 }
@@ -324,7 +392,7 @@ juce::Rectangle<float> MorphMap::getModBarTrack(Axis axis) const {
         return {strip.getX(), strip.getBottom() + kBarGap, strip.getWidth(), kModBarThickness};
     if (axis == Axis::Y)
         return {strip.getX() - kBarGap - kModBarThickness, strip.getY(), kModBarThickness, strip.getHeight()};
-    if (axis == Axis::Z && !strip.isEmpty())
+    if (axis != Axis::None && !strip.isEmpty())
         return {strip.getRight() + kBarGap, strip.getY(), kModBarThickness * reveal_, strip.getHeight()};
     return {};
 }
@@ -341,7 +409,7 @@ juce::Rectangle<float> MorphMap::getModBarBetween(Axis axis, float fromNorm, flo
         const float b = track.getY() + track.getHeight() * toNorm;
         return {track.getX(), std::min(a, b), track.getWidth(), std::abs(a - b)};
     }
-    if (axis == Axis::Z) { // fills from the bottom
+    if (axis != Axis::None) { // fills from the bottom
         const float a = track.getBottom() - track.getHeight() * fromNorm;
         const float b = track.getBottom() - track.getHeight() * toNorm;
         return {track.getX(), std::min(a, b), track.getWidth(), std::abs(a - b)};
@@ -368,28 +436,14 @@ const std::vector<MorphMap::StripModulation>& MorphMap::getStripModulation(Axis 
 // Pointer
 // ---------------------------------------------------------------------------------------------------------------
 
-void MorphMap::setCursorSelected(bool on) {
-    if (on == cursorSelected_)
-        return;
-    cursorSelected_ = on;
-    startModFade();
-    refreshStopNames();
-    repaint();
-    if (onCursorSelected)
-        onCursorSelected(on);
-}
-
+// Both halves of the selection are final before anyone is told, so a listener never reads a state in between.
 void MorphMap::select(int index) {
-    if (index >= 0)
-        setCursorSelected(false);
-    raise(index);
-    if (index == selected_)
-        return;
-    selected_ = index;
-    startModFade();
-    refreshStopNames();
-    repaint();
-    if (onSelect && index >= 0)
+    const bool wasOnCursor = cursorSelected_;
+    const int previous = selected_;
+    setSelected(index);
+    if (wasOnCursor && !cursorSelected_ && onCursorSelected)
+        onCursorSelected(false);
+    if (selected_ != previous && selected_ == index && index >= 0 && onSelect)
         onSelect(index);
 }
 
@@ -404,6 +458,7 @@ void MorphMap::takeFocus(juce::Component& target) {
 void MorphMap::mouseDown(const juce::MouseEvent& e) {
     if (renameEditor_ != nullptr)
         endRename(true);
+    doubleClick_->press(e);
     drag_ = Drag::None;
     dragMoved_ = false;
     gestureOpen_ = false;
@@ -424,7 +479,7 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
             showStripMenu(strip);
         } else if (onCursor) {
             giveKeysTo(*cursorStop_);
-            setCursorSelected(true);
+            selectCursor();
         } else {
             giveKeysTo(*this);
             if (extendMenu)
@@ -434,12 +489,18 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
     }
     if (const Axis strip = stripAt(e.position); strip != Axis::None && cursorVisible_) {
         endWheelGesture();
+        takeFocus(*stripStops_[(int)strip - 1]);
+        const bool hidden = strip >= Axis::Z;
+        if (hidden && !isAxisActive((int)strip - (int)Axis::Z)) {
+            drag_ = Drag::Empty; // a greyed bar takes the focus and nothing else
+            return;
+        }
         drag_ = Drag::Strip;
         dragAxis_ = strip;
-        takeFocus(*stripStops_[(int)strip - 1]);
         gestureOpen_ = true;
         dragMoved_ = true;
-        dragGesture_ = strip == Axis::Z ? depthGesture() : Gesture::Cursor;
+        gestureAxis_ = hidden ? (int)strip - (int)Axis::Z : 0;
+        dragGesture_ = hidden ? depthGesture() : Gesture::Cursor;
         if (onGestureStart)
             onGestureStart(dragGesture_);
         moveToStrip(strip, e.position);
@@ -447,7 +508,7 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
         drag_ = Drag::Cursor;
         grabOffset_ = getCursorCentre() - e.position;
         takeFocus(*cursorStop_);
-        setCursorSelected(true);
+        selectCursor();
         showReadout(ReadoutFor::Cursor);
     } else if (dot >= 0) {
         drag_ = Drag::Dot;
@@ -456,18 +517,19 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
         takeFocus(*dotStops_[(size_t)dot]);
         select(dot);
         showReadout(ReadoutFor::Dot, dot);
-    } else {
+    } else if (!addDotOnPress(e)) {
         drag_ = Drag::Empty;
         takeFocus(*this);
     }
 }
 
 void MorphMap::mouseDrag(const juce::MouseEvent& e) {
+    doubleClick_->drag(e);
     if (drag_ == Drag::Strip) {
         moveToStrip(dragAxis_, e.position);
         return;
     }
-    if (drag_ != Drag::Dot && drag_ != Drag::Cursor)
+    if ((drag_ != Drag::Dot && drag_ != Drag::Cursor) || doubleClick_->waitsForDrag())
         return;
     const auto to = toMap(e.position + grabOffset_);
     if (!dragMoved_) {
@@ -494,23 +556,15 @@ void MorphMap::mouseUp(const juce::MouseEvent& e) {
     }
 }
 
-/** Double-click on a dot deletes it (one always stays); on empty space it adds a dot there and focuses it so Delete
-    or Backspace removes it at once. A single click does neither. */
+/** Double-click on a dot deletes it (one always stays); on empty space its second press has added one (addDotOnPress).
+    A single click does neither. */
 void MorphMap::mouseDoubleClick(const juce::MouseEvent& e) {
+    if (doubleClick_->isHandled(e))
+        return;
     if (e.mods.isPopupMenu() || stripAt(e.position) != Axis::None || cursorAt(e.position))
         return;
-    if (const int dot = dotAt(e.position); dot >= 0) {
-        if (!canDeleteDot || canDeleteDot())
-            deleteDotAndRefocus(dot);
-        return;
-    }
-    if (!onAddAt)
-        return;
-    const int before = (int)dots_.size();
-    const auto at = toMap(e.position);
-    onAddAt(at.x, at.y);
-    if ((int)dots_.size() > before && selected_ >= 0 && selected_ < (int)dotStops_.size())
-        takeFocus(*dotStops_[(size_t)selected_]);
+    if (const int dot = dotAt(e.position); dot >= 0 && (!canDeleteDot || canDeleteDot()))
+        deleteDotAndRefocus(dot);
 }
 
 void MorphMap::mouseMove(const juce::MouseEvent& e) {
@@ -535,9 +589,11 @@ void MorphMap::moveDot(int index, juce::Point<float> to) {
 
 /** A press or drag on a slider sets that one coordinate of the cursor from the pointer along the strip. */
 void MorphMap::moveToStrip(Axis axis, juce::Point<float> pixels) {
-    if (axis == Axis::Z) {
+    if (axis >= Axis::Z) {
         const auto travel = getTravelArea();
-        moveDepth(juce::jlimit(0.0f, 1.0f, (travel.getBottom() - pixels.y) / juce::jmax(1.0f, travel.getHeight())));
+        readoutAxis_ = (int)axis - (int)Axis::Z;
+        moveDepth(juce::jlimit(0.0f, 1.0f, (travel.getBottom() - pixels.y) / juce::jmax(1.0f, travel.getHeight())),
+                  readoutAxis_);
         showReadout(ReadoutFor::StripZ);
         return;
     }
@@ -660,5 +716,31 @@ void MorphMap::endMotion() {
 }
 
 void MorphMap::stepMotionForTest(double ms) { motionDriver_.stepForTest(ms); }
+
+// `e` landed on no dot, no cursor and no strip in use. The new dot's stop takes the keys, so Delete removes it at once.
+bool MorphMap::addDotOnPress(const juce::MouseEvent& e) {
+    if (!onAddAt || !doubleClick_->isSecondPress() || stripAt(e.position) != Axis::None)
+        return false;
+    const int before = (int)dots_.size();
+    const auto at = toMap(e.position);
+    dragGesture_ = Gesture::Dot;
+    if (onGestureStart)
+        onGestureStart(dragGesture_);
+    onAddAt(at.x, at.y);
+    if ((int)dots_.size() <= before || selected_ < 0 || selected_ >= (int)dotStops_.size()) {
+        if (onGestureEnd)
+            onGestureEnd(dragGesture_);
+        return false; // the list is full
+    }
+    doubleClick_->added();
+    gestureOpen_ = true;
+    dragMoved_ = true;
+    drag_ = Drag::Dot;
+    dragIndex_ = selected_;
+    grabOffset_ = getDotCentre(dragIndex_) - e.position;
+    takeFocus(*dotStops_[(size_t)dragIndex_]);
+    showReadout(ReadoutFor::Dot, dragIndex_);
+    return true;
+}
 
 } // namespace synth::ui

@@ -3,14 +3,20 @@
 // ShapeListAdapter.h -- what the shape list editor and the morph map need from whatever owns the shapes: read and
 // write the list, bracket one undoable edit, and describe the axes. The Filter's Custom shapes are the first
 // implementation (FilterShapesAdapter); another shape list (the LFO's custom wave) plugs in the same way.
-#include "Modules/Filter/CustomFilterPerNote.h"
 #include "Modules/Lfo/LfoCustomWave.h"
-#include "Music/MusicalScale.h"
+#include "Modules/Shapes/MorphPerNote.h"
+#include "Modules/Shapes/MorphShapes.h"
+#include <array>
 #include <functional>
 #include <juce_data_structures/juce_data_structures.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
 #include <vector>
+
+namespace synth {
+struct MusicalScale;
+struct MorphNoteDot; // Modules/Shapes/MorphNoteDots.h
+} // namespace synth
 
 namespace synth::ui {
 
@@ -29,10 +35,12 @@ struct ShapeItem {
     /** The palette slot its dot and chip wear without a picked colour; kept when other shapes come and go. -1 wears
      *  the slot of its list index. */
     int colourIndex = -1;
+    /** The adapter's own name for what this item stands for, carried through every edit untouched; 0 for none. */
+    int payload = 0;
 
     bool operator==(const ShapeItem& other) const {
         return name == other.name && curve == other.curve && position == other.position && colour == other.colour &&
-               colourIndex == other.colourIndex;
+               colourIndex == other.colourIndex && payload == other.payload;
     }
 };
 
@@ -49,11 +57,22 @@ struct ShapeDrawRange {
     int cycles = 3;
 };
 
-/** Where the Filter's Pitch input stands, which By hand and By pitch need to tell notes apart. */
+/** Where the module's Pitch input stands, which By hand and By pitch need to tell notes apart. */
 enum class PitchInput {
     Connected,      ///< A cable feeds it (or the adapter needs none).
     Missing,        ///< No cable, but one can be made from the voice chain's Pitch source.
     MissingNoSource ///< No cable and nothing upstream carries pitch.
+};
+
+/** What an adapter cannot do itself (it knows no GraphEditor): the card supplies them (notePitchHooks). */
+struct PitchHooks {
+    /** The module's Pitch input state. Unset: Connected. */
+    std::function<PitchInput()> state;
+    /** Cables the voice chain's Pitch source to the module's Pitch input; called inside the undo step. */
+    std::function<void()> connect;
+    /** The voices whose keys are down (bit n for voice n); nullopt when the module hears its notes end by itself, or
+     *  nothing can tell. A pitch, and often the sound into a module, stays up after its note. */
+    std::function<std::optional<unsigned>()> held;
 };
 
 /** The grid control a shape list offers above its curve. `names` are the choices, the first being Off. */
@@ -67,6 +86,15 @@ struct ShapeGridOffer {
     juce::String tooltip;
     /** The curve editor's grid for a choice; nullopt means free (no grid, no snapping). */
     std::function<std::optional<curvegrid::CurveGrid>(const juce::String& name)> gridFor;
+};
+
+/** The morph cursor on every direction the sound reads it on: the depth is empty while 3D is off, and `extra` names
+ *  the Morph 4..6 that are switched on. */
+struct ShapeCursor {
+    juce::Point<float> at{0.5f, 0.5f};
+    std::optional<float> depth;
+    synth::morph::ExtraCursor extra;
+    bool operator==(const ShapeCursor&) const = default;
 };
 
 class ShapeListAdapter {
@@ -83,8 +111,28 @@ public:
     virtual void beginEdit() = 0;
     virtual void endEdit() = 0;
     virtual int getMaxShapes() const = 0;
+    /** Whether the last item may be deleted. */
+    virtual bool canBeEmpty() const { return false; }
     /** A new shape for map position (x, y), e.g. a copy of the blend there. */
     virtual ShapeItem makeShapeAt(float x, float y) const = 0;
+    /** What plays with the cursor at `cursor`, at every point of the table the module plays it from. To draw, not to
+     * store: it has far more points than a shape may keep, always at the same places, so a moving blend never jumps. */
+    virtual LfoCustomWave blendCurveAt(const ShapeCursor& cursor) const = 0;
+    /** The blend that plays now. */
+    LfoCustomWave blendCurve() const { return blendCurveAt(readCursor()); }
+    /** The cursor as it plays: every direction, modulation included. */
+    ShapeCursor readCursor() const {
+        ShapeCursor cursor;
+        if (!hasCursor())
+            return cursor;
+        cursor.at = getCursor();
+        if (is3D())
+            cursor.depth = getCursorDepth();
+        cursor.extra.mask = directionsOn();
+        for (int i = 0; i < synth::morph::kExtraDirections; ++i)
+            cursor.extra.value[(size_t)i] = getCursorDepth(i + 1);
+        return cursor;
+    }
 
     /** True while an undo or redo is applying; restoreSerial() advances once per finished step. Both are 0/false
      *  for an adapter with no undo. */
@@ -102,14 +150,19 @@ public:
 
     /** The map's third direction: on only for a module that has it switched on. Depth values are 0..1. */
     virtual bool is3D() const { return false; }
-    /** The cursor's depth as the sound plays it. */
-    virtual float getCursorDepth() const { return 0.5f; }
-    /** Writes the depth knob; inside a depth gesture, or one gesture of its own. */
-    virtual void setCursorDepth(float) {}
-    virtual void beginDepthGesture() {}
+    /** Hidden axis 0 is depth (Morph Z), 1..3 are Morph 4..6. The cursor's place on it as the sound plays it. */
+    virtual float getCursorDepth(int /*axis*/ = 0) const { return 0.5f; }
+    /** Writes that knob; inside a depth gesture, or one gesture of its own. */
+    virtual void setCursorDepth(float, int /*axis*/ = 0) {}
+    virtual void beginDepthGesture(int /*axis*/ = 0) {}
     virtual void endDepthGesture() {}
+    /** The switched-on Morph 4..6 (bit 0 is Morph 4), whatever the shape count; 0 while 3D is off. */
+    virtual unsigned directionsOn() const { return 0; }
+    /** Switches Morph 4 + `direction` on or off as one undo step. */
+    virtual void setDirectionOn(int /*direction*/, bool /*on*/) {}
 
-    virtual std::optional<curvegrid::AxisGuides> getAxisGuides() const = 0;
+    /** The guides the curve is drawn over; none unless overridden (defined in ShapeListEditor.cpp). */
+    virtual std::optional<curvegrid::AxisGuides> getAxisGuides() const;
     /** The grid the curve can snap to; none means the window shows no grid control. */
     virtual std::optional<ShapeGridOffer> getGridOffer() const { return std::nullopt; }
     /** Names the kind of list in the settings the window remembers its choices under ("lfo", "filter"). */
@@ -135,26 +188,39 @@ public:
 
     /** Per-note settings ("Notes move the cursor"). An adapter without them shows no per-note controls. */
     virtual bool hasPerNote() const { return false; }
-    virtual CustomFilterPerNote getPerNote() const { return {}; }
+    virtual MorphPerNote getPerNote() const { return {}; }
     /** Applies the settings live. Like setShapes, not an undo step by itself: bracket with beginEdit/endEdit. */
-    virtual void setPerNote(const CustomFilterPerNote&) {}
+    virtual void setPerNote(const MorphPerNote&) {}
     /** Whether notes can be told apart: the Pitch input state. An adapter without per-note needs reports Connected. */
     virtual PitchInput pitchInput() const { return PitchInput::Connected; }
-    /** Applies `perNote` as ONE undo step (no beginEdit/endEdit around it). For By hand and By pitch with the Pitch
+    /** Whether `mode` does nothing without a Pitch cable. */
+    virtual bool needsPitch(MorphPerNote::Mode mode) const {
+        return mode == MorphPerNote::Mode::ByHand || mode == MorphPerNote::Mode::ByPitch;
+    }
+    /** Where the notes sounding now are on the map; none sounds unless the module plays its notes one by one. */
+    virtual std::array<MorphNoteDot, 8> noteDots() const;
+    /** Asks again which keys are down, for noteDots(). Called on the owner's tick: it walks the cables, so it is not
+     * for every display frame. */
+    virtual void pollHeldNotes() {}
+    /** Applies `perNote` as ONE undo step (no beginEdit/endEdit around it). For a mode that needsPitch with the Pitch
      *  input missing, it also cables the voice chain's Pitch source to it in the same step. True when it cabled. */
-    virtual bool setPerNoteConnectingPitch(const CustomFilterPerNote& perNote) {
+    virtual bool setPerNoteConnectingPitch(const MorphPerNote& perNote) {
         beginEdit();
         setPerNote(perNote);
         endEdit();
         return false;
     }
     /** The song key the Notes grid follows; nullopt is No key (or no song). */
-    virtual std::optional<MusicalScale> getSongKey() const { return std::nullopt; }
+    virtual std::optional<MusicalScale> getSongKey() const;
     /** The pitch of the note played last through the module, in hertz; 0 before any. */
     virtual float getPlayedNoteHz() const { return 0.0f; }
 
     /** The curve y that is "no change" (a reference line the fill runs down to). */
     virtual float getReferenceLevel() const { return 0.5f; }
+
+protected:
+    /** `dots` with only the voices of `held` sounding; all of them when it is nullopt. */
+    static std::array<MorphNoteDot, 8> onlyHeld(std::array<MorphNoteDot, 8> dots, std::optional<unsigned> held);
 };
 
 } // namespace synth::ui

@@ -1,0 +1,54 @@
+# A clip turned up past full scale keeps the shape of its wave inside the clip, with what is too loud in red
+# and the clip's edge lit there, on the lane and in the audio clip editor.
+#
+# What a user does: points at the Kick clip and drags its volume line up to +12 dB, then on to +36 dB: the hits grow to
+# the clip's edge and never past it, a quieter part stays lower than a louder one, and the part above full scale turns
+# red. Cmd+Z glides back. Then opens the clip in the audio clip editor, where the wave has the same shape, larger.
+record: true
+save_project: clip-louder-than-full-scale
+motion: true
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - hover: {id: timelineClipLaneArea, x: 50, y: 60}
+  - wait: {settleMs: 600}
+  - screenshot: {name: at-0-db}
+  - hover: {id: clipHandleGain}
+  - mouseDown: {id: clipHandleGain}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 20}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 0}
+  - mark: {check: 1, name: wave-at-plus-12-db}
+  - mouseUp: {id: timelineClipLaneArea, x: 48, y: 0, instant: "the dB readout beside the pointer goes when the button is released"}
+  - wait: {}
+  - hover: {id: timelineClipLaneArea, x: 50, y: 60}
+  - wait: {settleMs: 400}
+  - hover: {id: clipHandleGain}
+  - mouseDown: {id: clipHandleGain}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: 10}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 48, y: -90}
+  - mouseUp: {id: timelineClipLaneArea, x: 48, y: -90, instant: "the dB readout beside the pointer goes when the button is released"}
+  - wait: {}
+  - hover: {id: timelineClipLaneArea, x: 400, y: 100}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: wave-at-plus-36-db}
+  - glide: {name: undo-boost, frames: 10, crop: {x: 432, y: 120, w: 220, h: 200}, do: {key: {keys: cmd+z}}}
+  - waitForIdle: {settleMs: 600}
+  - key: {keys: cmd+shift+z}
+  - waitForIdle: {settleMs: 600}
+  - click: {id: timelineClipLaneArea, x: 50, y: 60, clicks: 2}
+  - expect: {id: audioClipEditorState, open: true, clip: Kick, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: editor-wave-at-plus-36-db}
+  # Ends on the clips, seen once in the light theme too, so the saved project is ready to play.
+  - key: {keys: escape, target: timelineAudioClipEditor}
+  - expect: {id: audioClipEditorState, open: false, within_ms: 2000}
+  - click: {id: themeToggle, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: boosted-daylight}
+  - click: {id: themeToggle, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}

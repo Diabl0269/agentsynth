@@ -442,8 +442,8 @@ TEST(AccessibilityCoverageTest, EQWindow) {
 TEST(AccessibilityCoverageTest, ShapeEditorWindow) {
     AudioEngine audioEngine;
     auto* filter = new FilterModule();
-    synth::CustomFilterPerNote byHand;
-    byHand.mode = synth::CustomFilterPerNote::Mode::ByHand;
+    synth::MorphPerNote byHand;
+    byHand.mode = synth::MorphPerNote::Mode::ByHand;
     filter->setCustomPerNote(byHand);
     auto node = audioEngine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(filter));
     AppUndoManager undo;
@@ -649,7 +649,7 @@ TEST_F(MidiRemotePanelLiveRefreshTest, MidiRemotePanel) {
 TEST(AccessibilityCoverageTest, EveryModuleCard) {
     static const juce::StringArray skipped{
         "Hosted Plugin",  "Track In",      "Track Audio", "Rec Tap", "Macro In",   "Macro Out", "Macro MIDI In",
-        "Macro MIDI Out", "Channel Strip", "Master",      "Amp Env", "Filter Env", "Mod Slot"};
+        "Macro MIDI Out", "Channel Strip", "Master",      "Amp Env", "Filter Env", "Mod Slot",  "Macro Snapshots"};
     std::vector<juce::String> types;
     for (const auto& type : synth::AIStateMapper::moduleFactoryTypeNames())
         if (!skipped.contains(type))

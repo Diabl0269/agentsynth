@@ -13,6 +13,7 @@
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeDrawStroke.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
@@ -132,6 +133,9 @@ TEST(ShapeEditor, DeleteLeavesAtLeastOneShapeAndDisablesItsButton) {
     ShapeListEditor editor(rig.adapter, 0);
 
     click(editor.getDeleteButton());
+    EXPECT_EQ(rig.filter->getCustomShapes().shapes.size(), 2u);
+    EXPECT_FALSE(editor.getDeleteButton().isEnabled()) << "the blend is shown now: pick a shape first";
+    click(*static_cast<juce::Button*>(editor.getChip(0)));
     click(editor.getDeleteButton());
     EXPECT_EQ(rig.filter->getCustomShapes().shapes.size(), 1u);
     EXPECT_FALSE(editor.getDeleteButton().isEnabled());
@@ -340,7 +344,7 @@ TEST(ShapeEditor, TabVisitsTheMapChipsGridGuidesResponseSpectrumCurveButtonsAndD
                                             "Duplicate",
                                             "Rename",
                                             "Pick shape",
-                                            "Draw",
+                                            "Select tool",
                                             "Ring helpers",
                                             "Save shape",
                                             "Delete",

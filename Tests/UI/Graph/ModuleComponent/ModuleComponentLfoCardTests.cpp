@@ -4,9 +4,13 @@
 // dragFrozenRange_ doc comment / CurveEditorTestHelpers.h), undo-gesture bracketing via
 // recordNodeExtraStateChange, the generation-poll reverse sync, presets/tools, snap defaults, the
 // playhead, and the context menu built through setShowContextMenuHookForTest.
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponentTestFixture.h"
+#include "MorphDirectionsTestRig.h"
 
+#include "../../Layout/FadeVisibilityTestGuard.h"
+#include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -181,7 +185,7 @@ TEST_F(ModuleComponentTest, DoubleClickAddIsOneUndoStepThatUndoActuallyRemoves) 
     const CurveEditorGeometry geometry = lfoGeometry(*curve);
     const auto emptySpot = geometry.nodePosition(0) + juce::Point<float>(30.0f, -30.0f);
     const int serialBefore = undoManager.getEditSerial();
-    curve->mouseDoubleClick(curveMouseEvent(*curve, emptySpot, false, emptySpot));
+    synth::ui::test::sendDoubleClick(*curve, emptySpot);
 
     EXPECT_EQ((int)lfo->getCustomWave().points.size(), pointsBefore + 1);
     EXPECT_EQ(undoManager.getEditSerial(), serialBefore + 1);
@@ -217,7 +221,7 @@ TEST_F(ModuleComponentTest, DoubleClickRemoveAndBendDragRoundTrip) {
     const CurveEditorGeometry geometryAfterBend = lfoGeometry(*curve);
     const auto midPos = geometryAfterBend.nodePosition(1);
     const int pointsBefore = (int)lfo->getCustomWave().points.size();
-    curve->mouseDoubleClick(curveMouseEvent(*curve, midPos, false, midPos));
+    synth::ui::test::sendDoubleClick(*curve, midPos);
     EXPECT_EQ((int)lfo->getCustomWave().points.size(), pointsBefore - 1);
 }
 
@@ -352,7 +356,7 @@ TEST_F(ModuleComponentTest, OwnDragDoesNotTriggerGenerationResync) {
 
     auto* curve = findLfoCurveEditor(moduleComponent);
     ASSERT_NE(curve, nullptr);
-    moduleComponent.applyLfoWavePreset(3); // Square -- own write, updates lfoLastSeenWaveGeneration
+    moduleComponent.applyLfoWavePreset(3); // Square -- own write, already on screen
 
     const auto modelBeforeTick = curve->getModel();
     moduleComponent.timerCallback(); // must NOT rebuild the model (no generation mismatch)
@@ -585,4 +589,80 @@ TEST_F(ModuleComponentTest, MarkerDotStandsOutFromALightThemesBackground) {
             strongest = juce::jmax(strongest, std::abs(with.getPixelAt(x, y).getPerceivedBrightness() -
                                                        without.getPixelAt(x, y).getPerceivedBrightness()));
     EXPECT_GT(strongest, 0.4f);
+}
+
+namespace {
+
+using synth::ui::MorphMap;
+
+void armCurveTweens(CurveEditorComponent& curve) {
+    curve.getPointTweenForTest().forceAnimateForTest(true);
+    curve.getBendTweenForTest().forceAnimateForTest(true);
+    curve.getMorphTweenForTest().forceAnimateForTest(true);
+}
+
+bool curveGliding(CurveEditorComponent& curve) {
+    return curve.getPointTweenForTest().isAnimating() || curve.getBendTweenForTest().isAnimating() ||
+           curve.getMorphTweenForTest().isAnimating();
+}
+
+enum class Change { removeDirection, depthOff };
+
+/** Five shapes whose blend (Filter) or nearest shape (LFO) depends on Morph 4; its knob is at the far end. */
+template <typename Module>
+void separateOnMorph4(Module& module, juce::AudioProcessor& processor) {
+    auto shapes = module.getCustomShapes();
+    for (size_t i = 0; i < shapes.shapes.size(); ++i)
+        shapes.shapes[i].position = {0.1f, 0.1f, 0.5f, 0.0f};
+    shapes.shapes[0].position = {0.42f, 0.5f, 0.5f, 0.0f};
+    shapes.shapes[1].position = {0.66f, 0.5f, 0.5f, 1.0f};
+    module.setCustomShapes(shapes);
+    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(&processor, "morph4")) = 1.0f;
+}
+
+void expectCurveGlides(bool lfo, Change change) {
+    SCOPED_TRACE(juce::String(lfo ? "LFO " : "Filter ") +
+                 (change == Change::depthOff ? "3D off" : "direction removed"));
+    FadeAnimateGuard animate;
+    morph_directions_test::DirectionRig rig(5, lfo);
+    rig.pressAdd();
+    if (lfo) {
+        auto* module = static_cast<LFOModule*>(rig.module);
+        auto shapes = module->getCustomShapes();
+        shapes.shapes[1].curve = LfoCustomWave::preset(LfoCustomWave::Preset::Square);
+        module->setCustomShapes(shapes);
+        separateOnMorph4(*module, *rig.module);
+    } else {
+        separateOnMorph4(*static_cast<FilterModule*>(rig.module), *rig.module);
+    }
+    rig.settle();
+    auto* curve = morph_directions_test::findChild<CurveEditorComponent>(
+        *rig.card, [](CurveEditorComponent& c) { return c.isVisible(); });
+    ASSERT_NE(curve, nullptr);
+    armCurveTweens(*curve);
+    ASSERT_FALSE(curveGliding(*curve));
+
+    if (change == Change::depthOff) {
+        auto* pill = morph_directions_test::findChild<juce::Button>(
+            *rig.card, [](juce::Button& b) { return b.getButtonText() == "3D"; });
+        ASSERT_NE(pill, nullptr);
+        pill->setToggleState(false, juce::sendNotificationSync);
+    } else {
+        juce::PopupMenu captured;
+        rig.card->setShowContextMenuHookForTest([&](juce::PopupMenu& m) { captured = m; });
+        auto& map = rig.map();
+        map.mouseDown(morph_directions_test::press(map, map.getStripBounds(MorphMap::Axis::Morph4).getCentre(),
+                                                   juce::ModifierKeys::rightButtonModifier));
+        ASSERT_TRUE(morph_directions_test::runItem(captured, "Remove this direction"));
+    }
+    rig.card->timerCallback(); // the card's own tick re-reads the module and must leave the ease running
+    EXPECT_TRUE(curveGliding(*curve)) << "the curve eases to what the cursor hears now";
+}
+
+} // namespace
+
+TEST_F(ModuleComponentTest, TheCardsCurveGlidesWhenADirectionIsRemovedOrThreeDTurnedOff) {
+    for (const bool lfo : {true, false})
+        for (const auto change : {Change::removeDirection, Change::depthOff})
+            expectCurveGlides(lfo, change);
 }

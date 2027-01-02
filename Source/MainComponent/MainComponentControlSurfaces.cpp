@@ -97,7 +97,7 @@ void wireTimelineKnobs(synth::midi::SurfaceHooks& hooks, synth::ui::TimelinePane
     };
     hooks.transportState = [&transport] { return transport.getDocumentState(); };
     hooks.setLoop = [&transport](double start, double end, bool enabled) {
-        if (!transport.isDisplayHeld()) // an offline render is driving the transport
+        if (!transport.refusesUser()) // an offline render is driving the transport
             transport.setLoop(start, end, enabled);
     };
 }
@@ -131,7 +131,7 @@ void MainComponent::wireControlSurfaces() {
     hooks.runAction = [this](const juce::String& actionId) {
         remoteActionInvoker_.invokeRemoteCommand(AppCommands::getCommandForAction(actionId));
     };
-    hooks.isPlaying = [this] { return audioEngine.getTransport().getPositionSnapshot().playing; };
+    hooks.isPlaying = [this] { return audioEngine.getTransport().getDisplaySnapshot().playing; };
     hooks.isRecording = [this] { return recordPendingPlay_ || isRecordingActive(); };
     wireSelectedModule(hooks, graphEditor, audioEngine);
     wireTimelineKnobs(hooks, timelinePanel, audioEngine, timelineDoc);

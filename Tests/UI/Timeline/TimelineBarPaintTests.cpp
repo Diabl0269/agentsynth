@@ -87,7 +87,7 @@ TEST(TimelineBarPaintTest, ChipsShareOneHeightAndRowWithFourPixelsInAGroupAndTwe
         auto& bar = f.panel.getTransportBar();
         const std::vector<std::vector<juce::Component*>> groups = {
             {&bar.getReturnToStartButton(), &bar.getPlayStopButton(), &bar.getRecordButton(), &bar.getLoopButton(),
-             &bar.getMetronomeButton(), &f.panel.getFollowPlayheadButtonForTest()},
+             &bar.getPunchButton(), &bar.getMetronomeButton(), &f.panel.getFollowPlayheadButtonForTest()},
             {&f.panel.getClipSizingButton(), &f.panel.getSnapToggleButton(), &f.panel.getSnapCombo()},
         };
         const int top = f.shapeOf(bar.getPlayStopButton()).getY();
@@ -133,6 +133,7 @@ TEST(TimelineBarPaintTest, ALitControlIsTheAccentAndRecordIsRed) {
             {&f.panel.getSnapToggleButton(), theme.colors.accent},
             {&f.panel.getFollowPlayheadButtonForTest(), theme.colors.accent},
             {&bar.getLoopButton(), theme.colors.accent},
+            {&bar.getPunchButton(), theme.colors.accent},
             {&bar.getMetronomeButton(), theme.colors.accent},
             {f.panel.getToolButton(EditTool::Erase), theme.colors.accent},
             {&bar.getRecordButton(), juce::Colour(synth::ui::TimelineTransportBar::kRecordRedArgb)}};
@@ -144,6 +145,31 @@ TEST(TimelineBarPaintTest, ALitControlIsTheAccentAndRecordIsRed) {
                       colour.toDisplayString(false))
                 << theme.name << " " << nameOf(*button);
         }
+    }
+}
+
+// A take that waits for its range: the record red is the edge only, so it reads apart from off and from recording.
+TEST(TimelineBarPaintTest, AWaitingRecordIsOutlinedInRedNotFilled) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        Bar f(theme, false);
+        auto& bar = f.panel.getTransportBar();
+        const juce::Colour red(synth::ui::TimelineTransportBar::kRecordRedArgb);
+        bar.setRecordingWaiting();
+        EXPECT_TRUE(bar.getRecordButton().getToggleState()) << "a press turns it off";
+        const auto shape = f.shapeOf(bar.getRecordButton());
+        const auto img = synth::test::paintedTop(f.panel, 40);
+        const auto redness = [&](int x) {
+            const auto pixel = img.getPixelAt(x, shape.getCentreY());
+            return (int)pixel.getRed() - (int)pixel.getGreen();
+        };
+        const int full = (int)red.getRed() - (int)red.getGreen();
+        EXPECT_GT(redness(shape.getX()), full / 2) << theme.name << ": the edge";
+        EXPECT_LT(redness(shape.getX() + 4), full / 4) << theme.name << ": the middle stays open";
+        bar.setRecordingState(true);
+        const auto lit = synth::test::paintedTop(f.panel, 40);
+        EXPECT_EQ(lit.getPixelAt(shape.getX() + 3, shape.getCentreY()).toDisplayString(false),
+                  red.toDisplayString(false))
+            << theme.name;
     }
 }
 

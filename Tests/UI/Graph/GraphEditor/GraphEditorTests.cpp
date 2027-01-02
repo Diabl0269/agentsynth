@@ -556,7 +556,7 @@ TEST_F(GraphEditorTest, ReplaceModuleDropsIncompatibleConnections) {
     }
     ASSERT_NE(oscComp, nullptr);
 
-    // Replace Oscillator (14 inputs) with LFO (1 input) — channel 13 is incompatible
+    // Channel 13 of an LFO is a snapshot input, which has no jack while the LFO holds no snapshots
     editor.replaceModule(oscComp, "LFO");
 
     // Find the new LFO node (replacement)
@@ -567,7 +567,7 @@ TEST_F(GraphEditorTest, ReplaceModuleDropsIncompatibleConnections) {
     }
     EXPECT_NE(newNodeId.uid, 0u);
 
-    // Verify NO connection from LFO to replacement (channel 13 doesn't exist on LFO)
+    // Verify NO connection from LFO to replacement (its channel 13 has no jack)
     bool connectionFound = false;
     for (auto& conn : graph.getConnections()) {
         if (conn.source.nodeID == lfoNode->nodeID && conn.destination.nodeID == newNodeId) {

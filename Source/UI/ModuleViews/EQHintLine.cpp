@@ -135,8 +135,10 @@ void EQHintLine::show(EqHint next) {
 void EQHintLine::openKeyList() {
     PopoverOptions options;
     options.trigger = link_.get();
-    const auto result = keyList_->open([this] { return std::make_unique<EQKeyList>(curve_.getShortcutManager()); },
-                                       link_->getScreenBounds(), nullptr, options);
+    const float scale = getTransform().mat00; // the list reads as large as this line does
+    const auto result =
+        keyList_->open([this, scale] { return std::make_unique<EQKeyList>(curve_.getShortcutManager(), scale); },
+                       link_->getScreenBounds(), nullptr, options);
     if (result == PopoverSlot::Result::Opened && keyList_->box() != nullptr)
         keyList_->box()->addKeyListener(this);
 }

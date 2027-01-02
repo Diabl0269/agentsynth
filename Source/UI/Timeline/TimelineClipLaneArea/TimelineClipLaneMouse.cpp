@@ -7,6 +7,7 @@
 
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
+#include "ClipSequencerLink.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Assistant/AskSynthyMenu.h"
@@ -60,6 +61,8 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
             showRangeContextMenu(e.getPosition());
             return;
         }
+        if (handles_->openShapeMenu(e.getPosition()))
+            return; // a fade: its preset shapes, not the clip's menu
         auto hit = hitTestClip(e.getPosition());
         if (!hit)
             return; // empty-space right-click: no menu, selection untouched (GraphEditor's rule)
@@ -88,19 +91,19 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
     }
 
     if (handles_->press(e))
-        return; // a fade or gain handle of a selected audio clip
+        return; // a fade or gain handle of a selected or hovered audio clip
 
     auto hit = hitTestClip(e.getPosition());
+    const bool additive = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
     if (!hit) {
         mouseDownPos_ = e.getPosition();
-        if (e.mods.isShiftDown())
+        if (additive)
             beginMarquee(e.getPosition(), true);
         else
             pendingEmptyClick_ = true; // deferred — see class comment
         return;
     }
 
-    const bool additive = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
     if (additive) {
         selection_.toggle(hit->id);
         repaint();
@@ -152,6 +155,7 @@ void TimelineClipLaneArea::mouseDown(const juce::MouseEvent& e) {
         // change, see modifierKeysChanged), so pressing or releasing it mid-drag flips copy <-> move
         // in place; the value read here only covers a press that never becomes a drag.
         dragMode_ = DragMode::Move;
+        frozenDropTrack_ = {};
         copyDrag_ = e.mods.isAltDown();
         copyGhostFade_->snapTo(copyDrag_);
         dragClips_.clear();
@@ -202,12 +206,15 @@ void TimelineClipLaneArea::mouseDrag(const juce::MouseEvent& e) {
     if (dragMode_ == DragMode::None || doc_ == nullptr)
         return;
 
-    // Over the chat's field a dragged clip is being pinned there, not moved: it stays drawn where it was.
-    if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), false)) {
+    // Over the chat's field a dragged clip is being pinned there, and over a sequencer card copied there, not moved:
+    // it stays drawn where it was.
+    if (dragMode_ == DragMode::Move && (asksynthy::clipDrag(e.getScreenPosition(), false) ||
+                                        sequencers_->dragOver(activeClip_, e.getScreenPosition()))) {
         edgeScroll_->stop();
         limitHint_->hide();
         previewDeltaBeats_ = 0.0;
         previewRowDelta_ = 0;
+        frozenDropTrack_ = {};
         setCopyDrag(false);
         renderDrop_->end();
         renderDrop_->press();
@@ -302,6 +309,8 @@ void TimelineClipLaneArea::stepDragPreview() {
         const int destPressRow =
             pressRow < 0 ? -1 : layout.rowIndexNearestTop(pressRow, lastDragPointer_.y - mouseDownPos_.y);
         int rowDelta = (pressRow < 0 || destPressRow < 0) ? 0 : destPressRow - pressRow;
+        if (refuseFrozenDrop(layout, rowDelta))
+            return;
         if (rowDelta != 0) {
             const auto& tracks = doc_->getTracks();
             for (const auto& origin : dragClips_) {
@@ -386,6 +395,7 @@ bool TimelineClipLaneArea::cancelDrag() {
     edgeScroll_->stop();
     limitHint_->hide();
     asksynthy::clipDrag(std::nullopt, false); // the chat's field stops lighting
+    sequencers_->dragEnded();                 // and so does a card
 
     switch (dragMode_) {
     case DragMode::Range:
@@ -414,6 +424,7 @@ bool TimelineClipLaneArea::cancelDrag() {
     previewDeltaBeats_ = 0.0;
     previewRowDelta_ = 0;
     copyDrag_ = false;
+    frozenDropTrack_ = {};
     copyGhostFade_->snapTo(false);
     renderDrop_->end();
     stretchOnce_ = false;
@@ -428,10 +439,18 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     // it — stopped unconditionally rather than only from the Move/Resize branches below, since a
     // marquee/pendingEmptyClick release reaches this point too and the timer must not care which.
     edgeScroll_->stop();
-    limitHint_->hide(); // it said its piece during the drag: the release adds no toast
+    limitHint_->hide();                 // it said its piece during the drag: the release adds no toast
+    handles_->hoverAt(e.getPosition()); // a drag sends no moves
 
     if (dragMode_ == DragMode::Move && asksynthy::clipDrag(e.getScreenPosition(), true)) {
         cancelDrag(); // pinned in the chat: nothing moved, nothing to undo
+        return;
+    }
+    if (dragMode_ == DragMode::Move && sequencers_->dragOver(activeClip_, e.getScreenPosition())) {
+        const auto clip = activeClip_;
+        cancelDrag(); // the clip stays where it was; the card takes a copy
+        if (sequencers_->clipDropped)
+            sequencers_->clipDropped(clip, e.getScreenPosition());
         return;
     }
 
@@ -595,6 +614,7 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
     previewDeltaBeats_ = 0.0;
     previewRowDelta_ = 0;
     copyDrag_ = false;
+    frozenDropTrack_ = {};
     copyGhostFade_->snapTo(false);
     renderDrop_->end();
     stretchOnce_ = false;
@@ -618,6 +638,8 @@ void TimelineClipLaneArea::mouseDoubleClick(const juce::MouseEvent& e) {
     // roll or a file chooser.
     if (activeTool_ != EditTool::Select)
         return;
+    if (handles_->doubleClick(e))
+        return; // a curve dot straightens its fade; the clip under it does not open
 
     if (auto hit = hitTestClip(e.getPosition())) {
         if (doc_ != nullptr && TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, hit->id))
@@ -677,7 +699,7 @@ std::optional<std::pair<double, double>> TimelineClipLaneArea::locatorSpanForDou
     if (!enabled)
         return std::nullopt;
 
-    const auto snap = transport_->getPositionSnapshot();
+    const auto snap = transport_->getDisplaySnapshot();
     // A degenerate span (end <= start) is also what "no locators set yet" looks like — either way
     // there is nothing to span, so the one-bar default stands.
     if (!(snap.loopEndPpq > snap.loopStartPpq))
@@ -759,6 +781,7 @@ void TimelineClipLaneArea::launchAudioFileChooser(std::function<void(const juce:
 }
 
 void TimelineClipLaneArea::mouseMove(const juce::MouseEvent& e) {
+    handles_->hoverAt(e.getPosition()); // with any tool, so the place is known when Select comes back
     if (activeTool_ != EditTool::Select) {
         // The tool cursor was set once, on the tool change / on entry — a move never rebuilds or
         // re-sets it. The only per-move work any tool does is the Split preview, and even that
@@ -782,7 +805,10 @@ void TimelineClipLaneArea::mouseEnter(const juce::MouseEvent&) { applyToolCursor
 
 // mouseExit drops the Split tool's hover preview so a line never survives the pointer leaving the
 // lanes.
-void TimelineClipLaneArea::mouseExit(const juce::MouseEvent&) { clearToolPreviews(); }
+void TimelineClipLaneArea::mouseExit(const juce::MouseEvent&) {
+    handles_->clearHover();
+    clearToolPreviews();
+}
 
 // A theme switch is the only thing that changes what a tool cursor looks like, so it is the only
 // thing that pays for rebuilding them.

@@ -4,6 +4,7 @@
 // (docs/mixer/panel.md#the-tab-strip).
 #include "../../ShortcutDisplayText.h"
 #include "BottomDockMainAreaFixture.h"
+#include "CountsAsForeground.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/IconButton.h"
 #include "UI/Layout/UIAnimation.h"
@@ -16,14 +17,6 @@ namespace {
 using synth::ui::BottomDockComponent;
 using synth::ui::IconButton;
 using Tab = BottomDockComponent::Tab;
-
-// juce gives no hover tip outside the foreground app, and a test process never is: a hidden automation process
-// counts as foreground, so the real tip path runs.
-struct TipsCountAsForeground {
-    TipsCountAsForeground() { juce::ComponentPeer::hideWindowsForAutomation = true; }
-    ~TipsCountAsForeground() { juce::ComponentPeer::hideWindowsForAutomation = previous; }
-    const bool previous = juce::ComponentPeer::hideWindowsForAutomation;
-};
 
 bool pressShiftReturn(BottomDockComponent& dock) {
     return dock.getTabStripFocus().keyPressed(
@@ -241,7 +234,7 @@ TEST(BottomDockSwapIconLabel, ALongLabelNeverPaintsIntoTheReservedEdge) {
 // pointer for a tip (no walk up to the tab button), so the pointer's path must end on the icon itself and the window
 // must answer with the icon's text. Every icon of every tab, the Canvas tab's swap icon included.
 TEST_F(BottomDockSwapIconTest, HoveringAnIconOfATabShowsThatIconsTooltip) {
-    TipsCountAsForeground foreground;
+    synth::test::CountsAsForeground foreground;
     synth::ui::AppTooltipWindow tips(mc_.get());
     // The Canvas tab is only in the strip while another view fills the main area, so both layouts are walked.
     for (const Tab inMain : {Tab::Canvas, Tab::Timeline}) {

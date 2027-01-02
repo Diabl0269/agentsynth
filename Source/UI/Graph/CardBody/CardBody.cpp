@@ -29,6 +29,7 @@
 #include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/CardWidgets/NoteLengthKnob.h"
+#include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -48,8 +49,6 @@
 namespace synth {
 
 namespace {
-
-using LearnableToggle = synth::ui::midilearn::RightClickSafeButton<juce::ToggleButton>;
 
 // A choice whose two or three values need a sentence of explanation carries it as its tooltip; every other choice
 // is named by the accessibility pass (the parameter's name) once the card has built.
@@ -293,6 +292,7 @@ void CardBody::createParameterWidgets() {
         else if (item.kind == CardBodyItem::Kind::Stepper)
             createStepper(item, *static_cast<juce::AudioParameterInt*>(item.param));
     }
+    markPitchKnob();
     startPolarityMarks();
     refreshPolarityChips(); // a face has no marks to say which way its chips are set
     styleFooterItems();
@@ -303,6 +303,21 @@ void CardBody::createParameterWidgets() {
     attachMoreAndSectionFades();
     applyVisibility();
     startWatchingConditions();
+}
+
+// Once every widget exists: the Song key switch shows its state round the knob it belongs to.
+void CardBody::markPitchKnob() {
+    for (auto& item : plan_.items)
+        if (auto* pill = dynamic_cast<synth::ui::PitchKeyPill*>(item.widget)) {
+            pill->setAnchor(plan_.sections.empty() || item.section < 0 ||
+                                    plan_.sections[(size_t)item.section].titlePitchKey < 0
+                                ? 0.0f
+                                : 1.0f);
+            const auto& pitchKey = *dynamic_cast<ModuleBase&>(*item.module).getPitchKey();
+            if (auto* knob = dynamic_cast<juce::Slider*>(findWidget(pitchKey.pitchParamId()));
+                knob != nullptr && knob->isRotary()) // a layout may show it as a fader, which has no ring to mark
+                pill->markLandingsOn(*knob);
+        }
 }
 
 // A footer or row toggle is the small pill, and so is a lane's or the mode row's; a footer caption sits inline, in the
@@ -374,6 +389,8 @@ void CardBody::createSectionHeaders() {
         widgets_.add(header);
         if (lane) {
             cardbody::styleLaneTitle(*header);
+            if (section.titlePitchKey >= 0)
+                header->setJustificationType(juce::Justification::centredLeft);
             auto* titleRule = new cardbody::LaneHairline();
             widgets_.add(titleRule);
             host_->hostComponent().addAndMakeVisible(titleRule);
@@ -517,9 +534,12 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     }
 }
 
-// A plain juce::ToggleButton toggles on a right click too, so a learnable toggle is right-click safe.
 void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param) {
-    auto* toggle = new LearnableToggle(item.captionText());
+    if (item.pitchKey) {
+        createPitchKeyPill(item, param);
+        return;
+    }
+    auto* toggle = new juce::ToggleButton(item.captionText());
     widgets_.add(toggle);
     host_->addToggle(*toggle, item.node);
     toggle->setComponentID(param.getName(100));
@@ -546,6 +566,20 @@ void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param)
     else
         buttonAttachments_.add(new juce::ButtonParameterAttachment(param, *toggle));
     item.widget = toggle;
+}
+
+// The Song key switch: the pill's switch half is the parameter's toggle; the card wires its undo record and the song
+// key on its 15 Hz tick (CardKeyPickers.cpp).
+void CardBody::createPitchKeyPill(CardBodyItem& item, juce::AudioParameterBool& param) {
+    auto* pill = new synth::ui::PitchKeyPill(*dynamic_cast<ModuleBase&>(*item.module).getPitchKey());
+    widgets_.add(pill);
+    auto& toggle = pill->getSwitch();
+    host_->addToggle(toggle, item.node);
+    toggle.setComponentID(param.getName(100));
+    host_->hostComponent().addAndMakeVisible(pill);
+    host_->bindLearnableControl(toggle, &param, item.node);
+    buttonAttachments_.add(new juce::ButtonParameterAttachment(param, toggle));
+    item.widget = pill;
 }
 
 // The Poly pill is not a plain toggle: a click asks PolyChainController to switch the module's whole voice graph as
@@ -908,5 +942,7 @@ std::optional<CardLaneStop> cardBodyLaneStopOf(const CardBody& body, const juce:
 bool cardBodyIsStaleFor(const CardBody& body, const juce::AudioProcessorGraph::Node& node) {
     return body.isStaleFor(node);
 }
+
+juce::Component* cardBodyViewOf(const CardBody& body, CardView view) { return body.findView(view); }
 
 } // namespace synth

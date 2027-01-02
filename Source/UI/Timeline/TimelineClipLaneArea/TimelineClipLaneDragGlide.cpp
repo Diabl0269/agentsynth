@@ -6,7 +6,9 @@
 #include "TimelineClipLaneArea.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipRenderDrop.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <cmath>
 #include <map>
 
@@ -58,6 +60,42 @@ std::map<std::int64_t, juce::Rectangle<float>> TimelineClipLaneArea::dragRestRec
     return rects;
 }
 
+// The check looks at every dragged clip's destination row and at the row under the pointer (where a render drop
+// would land), so one frozen member holds the whole selection, sideways moves and Option copies included.
+bool TimelineClipLaneArea::refuseFrozenDrop(const TimelineRowLayout& layout, int rowStep) {
+    const auto& tracks = doc_->getTracks();
+    const auto frozenAt = [&](int trackIndex) {
+        const bool frozen =
+            juce::isPositiveAndBelow(trackIndex, (int)tracks.size()) && tracks[(std::size_t)trackIndex].freeze.active();
+        return frozen ? tracks[(std::size_t)trackIndex].id : synth::TrackId{};
+    };
+    synth::TrackId frozen;
+    if (std::abs(previewDeltaBeats_) > 1e-9 || rowStep != 0) { // a drag that changes nothing is refused nothing
+        frozen = frozenAt(layout.hitAtY(lastDragPointer_.y + (int)std::llround(viewState_.trackScrollY)).trackIndex);
+        for (const auto& origin : dragClips_) {
+            const int destRow = layout.indexOfRow(origin.row) + rowStep;
+            if (!frozen.isValid() && juce::isPositiveAndBelow(destRow, (int)layout.rows().size()))
+                frozen = frozenAt(layout.rows()[(std::size_t)destRow].track);
+        }
+    }
+
+    if (frozen != frozenDropTrack_) {
+        const bool wasRefused = frozenDropTrack_.isValid();
+        frozenDropTrack_ = frozen;
+        copyGhostFade_->setShown(copyDrag_ && !frozen.isValid());
+        if (frozen.isValid())
+            TrackFreezeUi::refuseEdit(freezeUi_, *doc_, frozen); // said once, as the pointer arrives
+        else if (wasRefused)
+            renderDrop_->press(); // the render drop listens again
+    }
+    if (!frozen.isValid())
+        return false;
+    previewDeltaBeats_ = 0.0;
+    previewRowDelta_ = 0;
+    renderDrop_->end();
+    return true;
+}
+
 // Option pressed or released mid-drag. Going to move, the originals ease from where they rest to where the drag now
 // holds them (the ghosts fade out); going to copy, they ease back to their places (the ghosts fade in): the same tween
 // a snapped step uses, so nothing pops and Reduce Motion lands at once. The pointer need not move.
@@ -70,7 +108,7 @@ void TimelineClipLaneArea::setCopyDrag(bool copy) {
     }
     const auto before = dragRestRects();
     copyDrag_ = copy;
-    copyGhostFade_->setShown(copy);
+    copyGhostFade_->setShown(copy && !frozenDropTrack_.isValid());
     for (const auto& [id, rest] : dragRestRects()) {
         const auto was = before.find(id);
         if (was == before.end() || !isJump(was->second, rest))

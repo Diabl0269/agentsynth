@@ -1,0 +1,102 @@
+# FRO3241: the whole All EQs window with the mouse, on the ten-track song (a Drums folder, a Synths bus, an EQ on every
+# track).
+#
+# What a user does: opens the Guitar's EQ from its card, presses Vocal in the list (the curve glides to it), ticks Keys
+# and then the Drums folder, unticks Drums, swaps Vocal and Keys from the line above the curve, takes the chip off, hides
+# the list, picks Bass from the name's menu, adds tracks to compare with from Pick tracks and + Track, shows the list
+# again, plays the song, asks Suggest and drops the suggestion, and switches the spectrum off and on.
+motion: true
+record: true
+save_project: all-eqs-mouse
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - glide: {name: window-opens, frames: 12, do: {click: {id: "card:Parametric EQ 5 > Open EQ Window"}}}
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: opened-from-the-card}
+  - glide: {name: switch-by-row, frames: 12, do: {click: {id: "allEqsRow:Vocal > Edit Vocal"}}}
+  - expect: {id: "allEqsRow:Vocal > Editing Vocal", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: switched-to-vocal}
+  - glide: {name: tick-keys, frames: 12, do: {click: {id: "allEqsRow:Keys > Compare with Keys"}}}
+  - expect: {id: "allEqsRow:Keys > Stop comparing with Keys", toggleState: true}
+  - expect: {id: eqCompareLayer, compared: 1, within_ms: 1500}
+  - expect: {id: eqLineSwap, showing: true, within_ms: 1500}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: one-tick-one-chip-and-swap}
+  - glide: {name: tick-folder, frames: 12, do: {click: {id: "allEqsRow:Drums > Compare with Drums"}}}
+  - expect: {id: eqCompareLayer, compared: 4, within_ms: 1500}
+  - expect: {id: eqLineSwap, showing: false, within_ms: 1500}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: folder-ticks-its-three}
+  - click: {id: "allEqsRow:Drums > Stop comparing with Drums"}
+  - expect: {id: eqCompareLayer, compared: 1, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - glide: {name: swap, frames: 14, do: {click: {id: eqLineSwap}}}
+  - expect: {id: "allEqsRow:Keys > Editing Keys", exists: true, within_ms: 3000}
+  - expect: {id: "allEqsRow:Vocal > Stop comparing with Vocal", toggleState: true}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: swapped}
+  - glide: {name: chip-off, frames: 12, do: {click: {id: "eqEditLine > Stop comparing with Vocal"}}}
+  - expect: {id: eqCompareLayer, compared: 0, within_ms: 1500}
+  - wait: {settleMs: 600}
+  - mark: {check: 6, name: chip-removed}
+  - glide: {name: list-slides-away, frames: 12, do: {click: {id: allEqsListButton}}}
+  - expect: {id: allEqsTrackList, showing: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 7, name: list-hidden}
+  - glide: {name: name-menu-grows, frames: 12, do: {click: {id: eqLineName}}}
+  - expect: {id: eqEditList, showing: true, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - mark: {check: 8, name: name-menu}
+  - glide: {name: pick-bass, frames: 14, do: {click: {id: "eqEditRow:Bass"}}}
+  - expect: {id: eqEditList, exists: false, within_ms: 2000}
+  - expect: {id: eqLineName, contains: {title: "Bass"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 9, name: editing-bass}
+  - click: {id: eqLinePick}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - click: {id: "eqCompareRow:Kick"}
+  - expect: {id: eqCompareLayer, compared: 1, within_ms: 1500}
+  - key: {keys: escape, target: eqCompareList}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - wait: {settleMs: 600}
+  - mark: {check: 10, name: plus-track-and-swap-with-list-hidden}
+  - glide: {name: plus-track-menu, frames: 12, do: {click: {id: eqLinePick}}}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - click: {id: "eqCompareRow:Playing at the same time"}
+  - expect: {id: eqCompareLayer, compared: 8, within_ms: 1500}
+  - wait: {settleMs: 600}
+  - mark: {check: 11, name: plus-track-menu-all-ticked}
+  - key: {keys: escape, target: eqCompareList}
+  - expect: {id: eqCompareList, exists: false, within_ms: 1500}
+  - expect: {id: eqLineMore, showing: true, within_ms: 1500}
+  - wait: {settleMs: 600}
+  - mark: {check: 12, name: three-chips-and-more}
+  - glide: {name: list-slides-back, frames: 12, do: {click: {id: allEqsListButton}}}
+  - expect: {id: allEqsTrackList, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 13, name: four-chips-with-the-list}
+  - click: {id: "allEqsRow:Guitar > Edit Guitar"}
+  - expect: {id: "allEqsRow:Guitar > Editing Guitar", exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - key: {keys: space, target: eqWindowCurve}
+  - wait: {settleMs: 1200}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 20000}
+  - expect: {id: eqSuggest, settled: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 14, name: suggestion-row-under-the-toolbar}
+  - click: {id: eqSuggestDismiss}
+  - expect: {id: eqSuggest, state: idle, barShown: false, within_ms: 1500}
+  - key: {keys: space, target: eqWindowCurve}
+  - glide: {name: spectrum-off, frames: 12, do: {click: {id: eqSpectrum}}}
+  - expect: {id: eqSpectrum, toggleState: false}
+  - wait: {settleMs: 600}
+  - mark: {check: 15, name: spectrum-off}
+  - click: {id: eqSpectrum}
+  - expect: {id: eqSpectrum, toggleState: true}
+  - wait: {settleMs: 600}
+  - mark: {check: 16, name: spectrum-on}

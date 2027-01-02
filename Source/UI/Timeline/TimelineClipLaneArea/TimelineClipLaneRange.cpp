@@ -24,6 +24,7 @@
 #include "Timeline/ClipSourceTime.h"
 #include "Transport/TransportService.h"
 #include "UI/Assistant/AskSynthyMenu.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/RangeWash.h"
 #include "UI/Timeline/SectionColours.h"
@@ -133,7 +134,7 @@ std::optional<TimelineClipLaneArea::RangeSpan> TimelineClipLaneArea::getRangeSpa
 double TimelineClipLaneArea::secondsPerBeat() const {
     double bpm = kFallbackBpm;
     if (transport_ != nullptr) {
-        const double live = transport_->getPositionSnapshot().bpm;
+        const double live = transport_->getDisplaySnapshot().bpm;
         if (std::isfinite(live) && live > 0.0)
             bpm = live;
     }
@@ -306,7 +307,7 @@ bool TimelineClipLaneArea::handleLaneRangeKey(const juce::KeyPress& key, synth::
     const double bar = std::max(0.25, currentBeatsPerBar());
     double anchor = range_.getAnchorBeat(), extent = range_.getExtentBeat();
     if (!onThisLane) {
-        const double at = transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0;
+        const double at = transport_ != nullptr ? transport_->getDisplaySnapshot().ppq : 0.0;
         anchor = std::floor(std::max(0.0, at) / bar) * bar;
         extent = anchor + bar;
     } else if (shift) {
@@ -412,8 +413,9 @@ juce::PopupMenu TimelineClipLaneArea::buildRangeContextMenu() {
     if (!getRangeSpan())
         return menu;
     menu.addItem("Split at edges", [this] { applyRangeChoice(RangeChoice::SplitAtEdges); });
-    menu.addItem("Delete", [this] { applyRangeChoice(RangeChoice::Delete); });
-    menu.addItem("Delete and close gap", [this] { applyRangeChoice(RangeChoice::DeleteCloseGap); });
+    synth::ui::addDestructiveItem(menu, "Delete", [this] { applyRangeChoice(RangeChoice::Delete); });
+    synth::ui::addDestructiveItem(menu, "Delete and close gap",
+                                  [this] { applyRangeChoice(RangeChoice::DeleteCloseGap); });
     juce::PopupMenu::Item makeSection("Make section");
     makeSection.setAction([this] { applyRangeChoice(RangeChoice::MakeSection); });
     makeSection.shortcutKeyDescription = shortcutHintFor(shortcuts_, "timelineMakeSection", sectionKey());

@@ -47,14 +47,14 @@ std::vector<ModulationTarget> ModTargetList::targets() const {
 
 LogicalPort ModTargetList::portOf(int channel) const {
     LogicalPort port;
-    port.visibleJackIndex = channel;
+    port.visibleJackIndex = channel + jackOffset_;
     port.role = PortRole::ModCV;
     port.isPolyGroupHead = true;
     return port;
 }
 
-juce::String ModTargetList::label(int channel) const {
-    const auto* param = paramOn(channel);
+juce::String ModTargetList::label(int jack) const {
+    const auto* param = paramOn(jack - jackOffset_);
     return param != nullptr ? param->getName(64) : juce::String();
 }
 

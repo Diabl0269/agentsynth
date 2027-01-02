@@ -21,7 +21,7 @@ juce::AudioBuffer<float> bufferWithCable(int channel, float value, int samples =
 
 TEST(ModTargetList, ChannelsLabelsAndTargetsAllDeriveFromTheList) {
     PluckModule pluck;
-    EXPECT_EQ(pluck.getTotalNumInputChannels(), kN);
+    EXPECT_EQ(pluck.getTotalNumInputChannels(), kN + synth::kSnapJacks);
     const auto targets = pluck.getModulationTargets();
     ASSERT_EQ(targets.size(), (size_t)kN);
     for (int k = 0; k < kN; ++k) {
@@ -32,10 +32,12 @@ TEST(ModTargetList, ChannelsLabelsAndTargetsAllDeriveFromTheList) {
         EXPECT_EQ(targets[(size_t)k].paramId, param->paramID);
         EXPECT_EQ(targets[(size_t)k].name, param->getName(64));
         EXPECT_TRUE(targets[(size_t)k].knobOnly);
-        EXPECT_EQ(pluck.getInputPortLabel(k), param->getName(64));
+        const auto port = pluck.mapInputChannel(k);
+        EXPECT_EQ(port.visibleJackIndex, k + synth::kSnapJacks) << "past the Snap jacks, which are 0-2 when shown";
+        EXPECT_EQ(pluck.getInputPortLabel(port.visibleJackIndex), param->getName(64));
         EXPECT_EQ(pluck.modulationChannelForParam(param->paramID), k);
     }
-    EXPECT_EQ(pluck.getInputPortLabel(kN), "") << "a channel the list does not own has no label";
+    EXPECT_EQ(pluck.getInputPortLabel(kN + synth::kSnapJacks), "") << "a channel the list does not own has no label";
 }
 
 TEST(ModTargetList, ChannelOfParamOnAndReadOnAgree) {

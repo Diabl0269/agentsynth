@@ -9,6 +9,31 @@
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerFocusRegion.h"
 
+namespace {
+// The name a screen reader speaks when Tab lands on a focus region. Only fills a root that has no
+// title of its own, so a panel that names itself (the toolbar, the mixer) keeps its name.
+void nameFocusRegionRoot(juce::Component& root, const juce::String& title) {
+    if (root.getTitle().isEmpty())
+        root.setTitle(title);
+}
+} // namespace
+
+void MainComponent::registerFocusRegions() {
+    nameFocusRegionRoot(moduleLibrary, "Module library");
+    nameFocusRegionRoot(graphEditor, "Patch canvas");
+    nameFocusRegionRoot(timelinePanel, "Timeline");
+    nameFocusRegionRoot(aiChatComponent, "AI assistant");
+    nameFocusRegionRoot(graphEditor.getModMatrix(), "Mod matrix");
+    nameFocusRegionRoot(bottomDock.getMidiRemotePanel(), "Controllers");
+    rebuildFocusRegions();
+
+    // Repaint whichever region gains/loses focus — see FocusRegion.h's comment on
+    // paintFocusRegionOutline for why nothing repaints on its own. Removed in the destructor.
+    // ONE-TIME registration: rebuildFocusRegions() re-runs on every detach/redock, but this
+    // listener must not — see that method's own call site (bottomDock.onPanelDetachStateChanged).
+    juce::Desktop::getInstance().addFocusChangeListener(this);
+}
+
 void MainComponent::rebuildFocusRegions() {
     // Cleared and rebuilt on every call so re-running it after a detach/redock or a swap never duplicates entries.
     // A hosted panel's detached-window focus region is registered once on its host, not here

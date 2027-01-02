@@ -3,8 +3,8 @@
 // stamp reads as a curve, coming back on zoom-in and still grabbable there.
 
 #include "AutomationLanesTestFixture.h"
+#include "UI/Layout/PointEditing/PointCrowding.h"
 #include "UI/Layout/PointEditorDuplicate.h"
-#include "UI/Timeline/AutomationLanes/AutomationHandleDensity.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/LaneShapeGenerator.h"
 
 using namespace automation_lanes_test;
@@ -73,35 +73,7 @@ TEST(AutomationLanesShapePaintTest, TheShapeIsPreviewedInsideTheBoxWhileDragging
     f.editor->mouseUp(makeDragEvent(*f.editor, to, from, leftButton()));
 }
 
-// Regression test for FRO1195: a crowded pair used to lose both dots, and a greedy mask lost one of them.
-TEST(AutomationLanesShapePaintTest, EveryCrowdedClusterKeepsItsFirstAndLastHandle) {
-    using synth::ui::visibleHandleMask;
-    EXPECT_EQ(visibleHandleMask({{0.0f, 10.0f}, {40.0f, 10.0f}, {45.0f, 10.0f}, {90.0f, 10.0f}}, 20.0f),
-              (std::vector<bool>{true, true, true, true}))
-        << "a pair 5 px apart shows both dots";
-    EXPECT_EQ(visibleHandleMask({{0.0f, 0.0f}, {5.0f, 30.0f}, {10.0f, 0.0f}}, 20.0f),
-              (std::vector<bool>{true, false, true}))
-        << "spacing is along the time axis, so a fine square's top/bottom points are crowded too; a cluster of 3 "
-           "keeps its ends";
-    EXPECT_EQ(visibleHandleMask({{0.0f, 0.0f}, {25.0f, 30.0f}}, 20.0f), (std::vector<bool>{true, true}));
-    EXPECT_EQ(visibleHandleMask({{50.0f, 0.0f}, {50.0f, 30.0f}}, 20.0f), (std::vector<bool>{true, true}))
-        << "two points at the same x (a step) both show";
-
-    std::vector<juce::Point<float>> dense;
-    for (int i = 0; i < 40; ++i)
-        dense.push_back({(float)i * 2.0f, 0.0f});
-    const auto mask = visibleHandleMask(dense, 20.0f);
-    EXPECT_TRUE(mask.front());
-    EXPECT_TRUE(mask.back());
-    EXPECT_EQ(std::count(mask.begin(), mask.end(), true), 2) << "the middle of a dense run is thinned";
-
-    dense.push_back({400.0f, 0.0f});
-    dense.push_back({403.0f, 0.0f});
-    const auto both = visibleHandleMask(dense, 20.0f);
-    EXPECT_EQ(std::count(both.begin(), both.end(), true), 4) << "each cluster keeps its own ends";
-}
-
-TEST(AutomationLanesShapePaintTest, ADenseStampDrawsOnlyItsEndHandlesUntilZoomedIn) {
+TEST(AutomationLanesShapePaintTest, ADenseStampDrawsEveryDotAsSmallAsTheLineUntilZoomedIn) {
     PaintLane f;
     f.panel.getViewState().snap = TimelineViewState::Snap::Sixteenth;
     f.panel.setActiveTool(EditTool::Draw);
@@ -109,9 +81,17 @@ TEST(AutomationLanesShapePaintTest, ADenseStampDrawsOnlyItsEndHandlesUntilZoomed
     dragAcross(*f.editor, {f.xAt(0.0), f.yAt(100.0)}, {f.xAt(4.0), f.yAt(0.0)}, 4);
     const auto count = f.doc.getLane(f.lane)->points.size();
     ASSERT_EQ(count, 16u * synth::ui::kSinePointsPerCycle + 1u);
-    EXPECT_EQ(f.editor->visibleHandleCountForTest(), 2) << "257 points over 160 px read as a curve; only its ends show";
+    f.editor->getPointSelection().clear();
+    const auto dense = f.editor->drawnDotRadiiForTest();
+    ASSERT_EQ(dense.size(), count) << "every point keeps its dot";
+    for (const float radius : dense) {
+        EXPECT_GE(radius, synth::ui::point_crowding::kLineRadius) << "no dot vanishes";
+        EXPECT_LT(radius, 4.0f) << "257 points over 160 px read as a curve, on the steep parts too";
+    }
+    EXPECT_LT(*std::min_element(dense.begin(), dense.end()), synth::ui::point_crowding::kSmallRadius)
+        << "the turns, where they crowd most, are the thinnest";
 
-    // Hovering a hidden point draws its handle, so the point about to be grabbed is visible.
+    // Pointing at a small dot draws it full size, so the point about to be grabbed stands out.
     f.panel.setActiveTool(EditTool::Select);
     const auto before = f.render();
     const auto target = f.editor->getHandleRectForTest(1.0).getCentre();
@@ -123,10 +103,11 @@ TEST(AutomationLanesShapePaintTest, ADenseStampDrawsOnlyItsEndHandlesUntilZoomed
             changed = before.getPixelAt(target.x + dx, target.y + dy) != after.getPixelAt(target.x + dx, target.y + dy);
     EXPECT_TRUE(changed) << "the hovered handle is painted";
 
-    // Zoomed in far enough, every handle is back and still grabs.
+    // Zoomed in far enough, every dot is full size again and still grabs.
     f.panel.getViewState().pixelsPerBeat = 4000.0;
     f.panel.getViewState().firstVisibleBeat = 0.0;
-    EXPECT_EQ(f.editor->visibleHandleCountForTest(), (int)count);
+    for (const float radius : f.editor->drawnDotRadiiForTest())
+        EXPECT_FLOAT_EQ(radius, 5.0f);
     const double beat = 1.0 / 64.0; // the second sine point
     const auto handle = f.editor->getHandleRectForTest(beat).getCentre().toFloat();
     ASSERT_FALSE(handle.isOrigin());
@@ -149,12 +130,14 @@ TEST(AutomationLanesShapePaintTest, DuplicatedPointsRightAfterShowBothDotsAtTheJ
     f.panel.getViewState().snapEnabled = false;
     for (const auto& [beat, value] : std::vector<std::pair<double, double>>{{1.0, 20.0}, {2.0, 60.0}, {3.0, 40.0}})
         f.doc.addBreakpoint(f.lane, beat, value);
-    ASSERT_EQ(f.editor->visibleHandleCountForTest(), 3);
     f.editor->getPointSelection().setSelection({2.0, 3.0});
     ASSERT_TRUE(f.editor->duplicateSelectedPoints());
-    f.editor->getPointSelection().clear(); // nothing selected: only the density mask decides what is drawn
+    f.editor->getPointSelection().clear(); // nothing selected: only crowding decides the sizes
     ASSERT_EQ(f.doc.getLane(f.lane)->points.size(), 5u);
-    EXPECT_EQ(f.editor->visibleHandleCountForTest(), 5) << "the last original and the first copy both show";
+    const auto radii = f.editor->drawnDotRadiiForTest();
+    ASSERT_EQ(radii.size(), 5u);
+    for (const float radius : radii)
+        EXPECT_GE(radius, synth::ui::point_crowding::kSmallRadius) << "the last original and the first copy both show";
 }
 
 TEST(AutomationLanesShapePaintTest, DraggingTheRightDotOfAPairPastTheLeftOneKeepsBothPainted) {
@@ -164,7 +147,13 @@ TEST(AutomationLanesShapePaintTest, DraggingTheRightDotOfAPairPastTheLeftOneKeep
     f.doc.addBreakpoint(f.lane, 3.0, 40.0);
     f.doc.addBreakpoint(f.lane, 3.0 + synth::ui::tickBeats(), 70.0);
     f.editor->setTool(AutomationLaneEditor::Tool::Pointer);
-    ASSERT_EQ(f.editor->visibleHandleCountForTest(), 3);
+    const auto expectAllShow = [&](const juce::String& when) {
+        const auto radii = f.editor->drawnDotRadiiForTest();
+        ASSERT_EQ(radii.size(), 3u) << when;
+        for (const float radius : radii)
+            EXPECT_GE(radius, synth::ui::point_crowding::kSmallRadius) << when;
+    };
+    expectAllShow("before");
 
     const auto grab = juce::Point<float>{f.xAt(3.0 + synth::ui::tickBeats()), f.yAt(70.0)};
     f.editor->mouseDown(makeClickEvent(*f.editor, grab, leftButton()));
@@ -174,9 +163,9 @@ TEST(AutomationLanesShapePaintTest, DraggingTheRightDotOfAPairPastTheLeftOneKeep
     };
     for (int i = 1; i <= 8; ++i) {
         dragTo(i <= 4 ? -3.0f * (float)i : -12.0f + 9.25f * (float)(i - 4));
-        EXPECT_EQ(f.editor->visibleHandleCountForTest(), 3) << "step " << i;
+        expectAllShow("step " + juce::String(i));
     }
     f.editor->mouseUp(makeDragEvent(*f.editor, {grab.x + 25.0f, grab.y}, grab, leftButton()));
     f.editor->getPointSelection().clear();
-    EXPECT_EQ(f.editor->visibleHandleCountForTest(), 3);
+    expectAllShow("after");
 }

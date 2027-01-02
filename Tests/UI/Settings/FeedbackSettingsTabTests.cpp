@@ -1,25 +1,15 @@
+#include "../../TestEnv.h"
 #include "../../TestWait.h"
 #include "AI/AccountService.h"
 #include "Auth/InMemoryTokenStore.h"
 #include "Branding.h"
 #include "UI/Settings/FeedbackSettingsTab.h"
 #include <chrono>
-#include <cstdlib>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 
 namespace {
-
-// setenv()/unsetenv() are POSIX-only (MSVC has neither) -- mirrors BrandingTests.cpp's own
-// portable helpers exactly, kept local since that file's aren't exported/shared.
-#ifdef _WIN32
-void setTestEnv(const char* name, const char* value) { _putenv_s(name, value); }
-void clearTestEnv(const char* name) { _putenv_s(name, ""); }
-#else
-void setTestEnv(const char* name, const char* value) { setenv(name, value, 1); }
-void clearTestEnv(const char* name) { unsetenv(name); }
-#endif
 
 // ---- sync test doubles, local to this file (mirrors AIChatComponentTests.cpp's own
 // copies -- those are not exported/shared) --------------------------------------------------
@@ -141,12 +131,12 @@ protected:
         tempFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
                        .getChildFile("FeedbackSettingsTabTest_" + juce::Uuid().toString())
                        .getChildFile("general_feedback.jsonl");
-        clearTestEnv("AGENTSYNTH_LOCAL_API_URL");
+        synth::test::clearEnv("AGENTSYNTH_LOCAL_API_URL");
     }
 
     void TearDown() override {
         tempFile.getParentDirectory().deleteRecursively();
-        clearTestEnv("AGENTSYNTH_LOCAL_API_URL");
+        synth::test::clearEnv("AGENTSYNTH_LOCAL_API_URL");
     }
 
     juce::StringArray lines() const {
@@ -276,7 +266,7 @@ TEST_F(FeedbackSettingsTabTest, SignedInUserSyncsFeedbackToServer) {
 // to the same production host by default -- this test only compiles/runs in Debug builds, since
 // the override itself is compiled out of Release (see resolveApiBaseUrl()'s doc comment).
 TEST_F(FeedbackSettingsTabTest, SyncUsesLocalApiUrlOverrideWhenSet) {
-    setTestEnv("AGENTSYNTH_LOCAL_API_URL", "http://localhost:9999");
+    synth::test::setEnv("AGENTSYNTH_LOCAL_API_URL", "http://localhost:9999");
 
     auto tokenStore = std::make_unique<synth::InMemoryTokenStore>();
     tokenStore->save("stored-refresh-token");

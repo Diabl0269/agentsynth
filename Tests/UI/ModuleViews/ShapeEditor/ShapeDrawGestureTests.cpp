@@ -13,6 +13,7 @@
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeDrawing.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeWindowPrefs.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
@@ -452,28 +453,32 @@ TEST(ShapeDrawGesture, WithThePenOffPointsEditAsBefore) {
     EXPECT_EQ(pen.stored().points.size(), before.points.size()) << "a point moved, nothing was drawn";
 }
 
-TEST(ShapeDrawGesture, TheDrawButtonPicksAPenShowsItAndLeavesDrawModeOnTheSecondPress) {
+TEST(ShapeDrawGesture, TheToolButtonNamesTheToolIsNeverLitAndAClickAlwaysOpensTheList) {
     ShapeRig rig;
     ShapeListEditor editor(rig.adapter, 0);
+    auto& button = editor.getDrawPenButton();
     std::unique_ptr<DrawShapeFlyout> flyout;
-    test_hooks::drawShapeFlyoutHookForTest() = [&](std::unique_ptr<DrawShapeFlyout> f) { flyout = std::move(f); };
+    const auto click = [&] {
+        test_hooks::drawShapeFlyoutHookForTest() = [&](std::unique_ptr<DrawShapeFlyout> f) { flyout = std::move(f); };
+        button.onClick();
+        test_hooks::drawShapeFlyoutHookForTest() = nullptr;
+    };
+    EXPECT_EQ(button.getButtonText(), "Select");
 
-    editor.getDrawButton().onClick();
-    test_hooks::drawShapeFlyoutHookForTest() = nullptr;
+    click();
     ASSERT_NE(flyout, nullptr);
     flyout->pick(DrawShape::Saw);
-
     EXPECT_EQ(editor.getPen(), DrawShape::Saw);
     EXPECT_EQ(editor.getCurveEditor().getDrawPen(), DrawShape::Saw);
-    EXPECT_TRUE(editor.getDrawButton().getToggleState());
-    EXPECT_EQ(editor.getDrawPenButton().getShownShape(), DrawShape::Saw);
-    EXPECT_TRUE(editor.getDrawButton().getTitle().contains("Saw"));
-    EXPECT_FALSE(editor.getDrawButton().getTooltip().isEmpty());
+    EXPECT_EQ(button.getButtonText(), "Saw");
+    EXPECT_EQ(button.getTitle(), "Saw tool");
+    EXPECT_FALSE(button.getToggleState()) << "the icon and the word carry the state";
+    EXPECT_FALSE(button.getTooltip().isEmpty());
 
-    editor.getDrawButton().onClick();
-    EXPECT_FALSE(editor.getPen().has_value());
-    EXPECT_FALSE(editor.getDrawButton().getToggleState());
-    EXPECT_EQ(editor.getDrawButton().getTitle(), "Draw");
+    flyout.reset();
+    click();
+    EXPECT_NE(flyout, nullptr) << "a click with a pen on opens the list too";
+    EXPECT_EQ(editor.getPen(), DrawShape::Saw) << "and changes nothing";
 }
 
 namespace {
@@ -483,7 +488,7 @@ void expectDrawButtonCentredAndRowUnclipped(ShapeListEditor& editor) {
     auto& draw = editor.getDrawPenButton();
     const auto layout = draw.contentLayout();
     const auto font = draw.getLookAndFeel().getTextButtonFont(draw, draw.getHeight());
-    const float wordWidth = juce::GlyphArrangement::getStringWidth(font, "Draw");
+    const float wordWidth = juce::GlyphArrangement::getStringWidth(font, draw.getButtonText());
     EXPECT_NEAR(layout.icon.getX(), (float)draw.getWidth() - layout.text.getRight(), 1.0f)
         << "equal margins left and right of the icon-and-word group";
     EXPECT_GE(layout.text.getWidth(), wordWidth) << "the word is not clipped";
@@ -502,8 +507,9 @@ void expectDrawButtonCentredAndRowUnclipped(ShapeListEditor& editor) {
             continue;
         const auto labelFont = button->getLookAndFeel().getTextButtonFont(*button, button->getHeight());
         const float need =
-            juce::GlyphArrangement::getStringWidth(labelFont, button->getButtonText()) + 6.0f +
-            (button == &draw ? (float)ShapeDrawPenButton::kIconSize + ShapeDrawPenButton::kIconGap : 0.0f);
+            (button == &draw ? draw.widestContentWidth()
+                             : juce::GlyphArrangement::getStringWidth(labelFont, button->getButtonText())) +
+            6.0f;
         EXPECT_GE((float)button->getWidth(), need) << button->getButtonText() << " is wider than its box";
         EXPECT_FALSE(button->getBounds().intersects(editor.getDeleteButton().getBounds()) &&
                      button != &editor.getDeleteButton())
@@ -527,10 +533,9 @@ TEST(ShapeDrawGesture, TheDrawButtonCentresItsIconAndWordAsOneGroup) {
     // At the tightest width the row can give it (wider fonts, as on Windows), the word still fits whole.
     auto& draw = editor.getDrawPenButton();
     const auto font = draw.getLookAndFeel().getTextButtonFont(draw, draw.getHeight());
-    const float word = juce::GlyphArrangement::getStringWidth(font, "Draw");
-    draw.setSize((int)std::ceil(word + (float)ShapeDrawPenButton::kIconSize + ShapeDrawPenButton::kIconGap +
-                                2.0f * ShapeDrawPenButton::kMinSidePad),
-                 draw.getHeight());
+    editor.setPen(DrawShape::Triangle);
+    const float word = juce::GlyphArrangement::getStringWidth(font, "Triangle");
+    draw.setSize((int)std::ceil(draw.widestContentWidth() + 2.0f * ShapeDrawPenButton::kMinSidePad), draw.getHeight());
     EXPECT_GE(draw.contentLayout().text.getWidth(), word) << "the word is not clipped at the tightest width";
 }
 
@@ -562,7 +567,7 @@ TEST(ShapeDrawGesture, ThePenIsRememberedPerKindAcrossWindows) {
     }
     ShapeListEditor off(lfo.adapter, 0);
     EXPECT_FALSE(off.getPen().has_value());
-    EXPECT_EQ(off.getDrawPenButton().getShownShape(), DrawShape::Square) << "leaving keeps the pen shown on the button";
+    EXPECT_EQ(off.getDrawPenButton().getButtonText(), "Select") << "leaving shows Select";
 }
 
 TEST(ShapeDrawGesture, EnterAppliesThePenToTheSelectedStretchAsOneUndoStep) {

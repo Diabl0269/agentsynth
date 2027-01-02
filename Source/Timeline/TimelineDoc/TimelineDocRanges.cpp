@@ -55,6 +55,7 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, const SongTempo&
         return false;
 
     return applyMutation([&] {
+        noteSyncTempo(song.map);
         const double trimmed = newStartBeat - clip->startBeat;
         const double cutSeconds = clipSecondsBetween(*clip, clip->startBeat, newStartBeat, song);
         std::vector<MidiNote> dropped;
@@ -69,6 +70,7 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, const SongTempo&
         moved.startBeat = newStartBeat;
         moved.lengthBeats = end - newStartBeat;
         moved.fadeInBeats = 0.0;
+        moved.fadeInCurve = 0.0;
         moved.linkGroup = 0; // a cut edge is new content: the clip leaves its link group
         moved.humTake.reset();
         if (moved.assetRef.isNotEmpty())
@@ -109,6 +111,7 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
         return true;
 
     return applyMutation([&] {
+        noteSyncTempo(tempo);
         // Lift and re-insert, as moveClip does: the start participates in the clip ordering.
         const auto index = clip - owner->data();
         Clip moved = std::move(*clip);
@@ -154,6 +157,7 @@ bool TimelineDoc::trimClipEnd(ClipId id, double newEndBeat) {
         clip->ccLanes = ccBefore(clip->ccLanes, length);
         clip->lengthBeats = length; // length doesn't participate in the clip ordering
         clip->fadeOutBeats = 0.0;
+        clip->fadeOutCurve = 0.0;
         clip->linkGroup = 0; // a cut is new content, like a split: the clip leaves its link group
         clip->humTake.reset();
         return true;
@@ -287,6 +291,7 @@ std::optional<Clip> TimelineDoc::clipToRange(const Clip& clip, double startBeat,
         fragment.notes = std::move(kept);
         fragment.ccLanes = ccAfter(fragment.ccLanes, cut);
         fragment.fadeInBeats = 0.0;
+        fragment.fadeInCurve = 0.0;
         if (fragment.assetRef.isNotEmpty())
             fragment.sourceStartSeconds += clipSecondsBetween(fragment, clip.startBeat, newStart, song);
     }
@@ -297,6 +302,7 @@ std::optional<Clip> TimelineDoc::clipToRange(const Clip& clip, double startBeat,
         fragment.notes = std::move(kept);
         fragment.ccLanes = ccBefore(fragment.ccLanes, newEnd - newStart);
         fragment.fadeOutBeats = 0.0;
+        fragment.fadeOutCurve = 0.0;
     }
     if (newStart > clip.startBeat || newEnd < clipEnd)
         fragment.humTake.reset();

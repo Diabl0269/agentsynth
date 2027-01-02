@@ -121,7 +121,7 @@ TEST_F(SequencerSongKeyTest, TheResolvedScaleIsWhatTheCardDraws) {
 }
 
 TEST(SequencerSongKeyValues, APresetIsStoredByIndexAndAnyOtherMaskAsCustom) {
-    const auto preset = SequencerModuleBase::ownKeyValuesFor(makeScale(9, scalePresetIndex("Phrygian")));
+    const auto preset = synth::sequencerOwnKeyValues(makeScale(9, scalePresetIndex("Phrygian")));
     EXPECT_EQ(preset.root, 9);
     EXPECT_EQ(synth::sequencerScaleChoices()[preset.scaleIndex], "Phrygian");
     EXPECT_FALSE(preset.customMask.has_value());
@@ -129,12 +129,12 @@ TEST(SequencerSongKeyValues, APresetIsStoredByIndexAndAnyOtherMaskAsCustom) {
     synth::MusicalScale hijaz;
     hijaz.rootPitchClass = 2;
     hijaz.mask = 0x05B3 ^ 0x0002; // not a preset
-    const auto custom = SequencerModuleBase::ownKeyValuesFor(hijaz);
+    const auto custom = synth::sequencerOwnKeyValues(hijaz);
     EXPECT_EQ(custom.scaleIndex, synth::sequencerCustomScaleIndex());
     ASSERT_TRUE(custom.customMask.has_value());
     EXPECT_EQ(*custom.customMask, hijaz.mask);
 
-    const auto none = SequencerModuleBase::ownKeyValuesFor(std::nullopt);
+    const auto none = synth::sequencerOwnKeyValues(std::nullopt);
     EXPECT_EQ(none.scaleIndex, 0);
 }
 

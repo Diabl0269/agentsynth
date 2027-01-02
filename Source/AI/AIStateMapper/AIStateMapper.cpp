@@ -14,6 +14,10 @@
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/ModuleFileStateKeys.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
+#include "Plugin/Hosting/PluginStateCapture.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
 #include <map>
@@ -39,6 +43,18 @@ bool removePatchNode(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph
     if (graph.getNodeForId(id) != nullptr)
         graph.removeNode(id, juce::AudioProcessorGraph::UpdateKind::none); // the apply rebuilds once
     return true;
+}
+
+// The snapshots a trusted node carries, applied before its params: those are the values the snapshots rest at. A node
+// without the key keeps what the live module has, unless `absentClears` (an undo snapshot says what it holds, not what
+// changed). Returns the snapshots whose edits must be held off while the params are written, or null.
+ModuleSnapshots* restoreSnapshots(juce::AudioProcessor* processor, const juce::DynamicObject* nodeObj, bool trusted,
+                                  bool absentClears) {
+    auto* snapshots = snapshotsOf(processor);
+    if (snapshots == nullptr || !trusted || (!absentClears && !nodeObj->hasProperty(kSnapshotsNodeKey)))
+        return nullptr;
+    snapshots->fromVar(nodeObj->getProperty(kSnapshotsNodeKey));
+    return snapshots;
 }
 
 // Adopts a patch node's "uuid" onto the live node — trusted callers only. Untrusted input never
@@ -252,6 +268,8 @@ juce::String AIStateMapper::getFactoryTypeName(juce::AudioProcessor* processor) 
             return "Comparator";
         case ModuleType::MidiCc:
             return "MIDI CC";
+        case ModuleType::DrumSequencer:
+            return "Drum Sequencer";
         case ModuleType::ExternalMidi:
             return "External MIDI";
         case ModuleType::TimelineMidiSource:
@@ -276,6 +294,8 @@ juce::String AIStateMapper::getFactoryTypeName(juce::AudioProcessor* processor) 
             return "Macro MIDI In";
         case ModuleType::MacroMidiOutlet:
             return "Macro MIDI Out";
+        case ModuleType::MacroSnapshots:
+            return "Macro Snapshots";
         case ModuleType::ChannelStrip:
             return "Channel Strip";
         case ModuleType::Master:
@@ -309,21 +329,34 @@ juce::String AIStateMapper::ensureNodeUuid(juce::AudioProcessorGraph::Node* node
 // `forModel` is the compact view the model is shown (never for saving, undo or presets): a Parametric EQ's disabled
 // band still at every default is left out, so an EQ using four bands of 24 does not spend 140 entries. A patch that
 // omits a band leaves it off, so the view reads back to the same graph.
+// A plugin's state chunk may be its last one there, so a ring that a cable moves does not change the view.
 juce::var AIStateMapper::graphToJSON(juce::AudioProcessorGraph& graph, bool forModel) {
+    std::optional<PluginStateCapture> scope;
+    if (forModel)
+        scope.emplace(PluginStateCapture::Policy::MayHold);
     juce::DynamicObject::Ptr root = new juce::DynamicObject();
     root->setProperty("schemaVersion", kSchemaVersion);
 
     juce::Array<juce::var> nodes;
+    // The user's own, like a module's snapshots, and no module a model could name.
+    const auto hidden = forModel ? macroSnapshotWiring(graph) : std::set<juce::AudioProcessorGraph::NodeID>();
     for (auto* node : graph.getNodes())
-        if (auto n = nodeToJSON(*node, forModel); !n.isVoid())
+        if (auto n = hidden.count(node->nodeID) != 0 ? juce::var() : nodeToJSON(*node, forModel); !n.isVoid())
             nodes.add(n);
     root->setProperty("nodes", nodes);
 
     // The cables are taken once: a scan of getConnections() per attenuverter made every undo snapshot
     // O(attenuverters x cables log cables).
     const ConnectionIndex cables(graph);
-    root->setProperty("connections", connectionsToJSON(cables));
-    root->setProperty("modulations", modulationsToJSON(graph, cables));
+    root->setProperty("connections", connectionsToJSON(cables, [&hidden](const auto& c) {
+                          return hidden.count(c.source.nodeID) == 0 && hidden.count(c.destination.nodeID) == 0;
+                      }));
+    auto modulations = modulationsToJSON(graph, cables);
+    if (!hidden.empty())
+        modulations.getArray()->removeIf([&hidden](const juce::var& m) {
+            return hidden.count(juce::AudioProcessorGraph::NodeID((juce::uint32)(int)m.getProperty("dest", 0))) != 0;
+        });
+    root->setProperty("modulations", modulations);
     return juce::var(root.get());
 }
 
@@ -361,21 +394,25 @@ juce::var AIStateMapper::nodeToJSON(juce::AudioProcessorGraph::Node& node, bool 
     for (auto* param : processor->getParameters()) {
         if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
             if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(param);
-                r != nullptr && r->getValue() == r->getDefaultValue() &&
+                r != nullptr && restingValueOf(*r) == r->getDefaultValue() &&
                 detail::isUnexposedParam(*processor, r->paramID))
+                continue;
+            if (forModel && isSnapParamId(p->paramID))
                 continue;
             if (const int band = hiddenEqBands != 0 ? detail::eqBandOf(p->paramID) : 0;
                 band > 0 && (hiddenEqBands >> (band - 1) & 1u) != 0)
                 continue;
+            const float value = restingValueOf(*param); // the live one moves with the snapshot ring
             if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(param)) {
-                params->setProperty(choice->paramID, choice->getCurrentChoiceName());
+                const float index = choice->getNormalisableRange().convertFrom0to1(value);
+                params->setProperty(choice->paramID, choice->choices[juce::roundToInt(index)]);
             } else if (auto* boolParam = dynamic_cast<juce::AudioParameterBool*>(param)) {
-                params->setProperty(boolParam->paramID, boolParam->get());
+                params->setProperty(boolParam->paramID, value >= 0.5f);
             } else if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param)) {
-                float denormalized = ranged->getNormalisableRange().convertFrom0to1(ranged->getValue());
+                float denormalized = ranged->getNormalisableRange().convertFrom0to1(value);
                 params->setProperty(ranged->paramID, denormalized);
             } else {
-                params->setProperty(p->paramID, p->getValue());
+                params->setProperty(p->paramID, value);
             }
         }
     }
@@ -394,6 +431,9 @@ juce::var AIStateMapper::nodeToJSON(juce::AudioProcessorGraph::Node& node, bool 
         const juce::var view = mb->getCardViewState().toVar();
         if (!view.isVoid())
             n->setProperty("cardView", view);
+        if (const auto* snapshots = mb->getSnapshots(); snapshots != nullptr && !forModel)
+            if (const auto stored = snapshots->toVar(); !stored.isVoid())
+                n->setProperty(kSnapshotsNodeKey, stored);
     }
 
     // Position
@@ -517,11 +557,19 @@ void AIStateMapper::applyUntrustedState(juce::AudioProcessor* processor, const j
     applyExtraStateToProcessor(processor, holder.get(), /*trusted=*/false);
 }
 
+// Snapshots first: "params" then holds what they rest at, and writing it must not edit them.
+void AIStateMapper::applyNodeParams(juce::AudioProcessor* processor, const juce::DynamicObject* nodeObj, bool trusted,
+                                    bool undoRestore) {
+    const ModuleSnapshots::ScopedRestore restore(
+        restoreSnapshots(processor, nodeObj, trusted, /*absentClears=*/undoRestore));
+    if (const auto* paramsObj = nodeObj->getProperty("params").getDynamicObject())
+        applyParamsToProcessor(processor, paramsObj, trusted, /*skipUnchanged=*/undoRestore);
+}
+
 void AIStateMapper::applyParamsToNewProcessor(juce::AudioProcessor* processor, const juce::DynamicObject* nodeObj,
                                               bool trusted) {
+    applyNodeParams(processor, nodeObj, trusted);
     const auto* paramsObj = nodeObj->getProperty("params").getDynamicObject();
-    if (paramsObj != nullptr)
-        applyParamsToProcessor(processor, paramsObj, trusted);
     if (auto* module = dynamic_cast<ModuleBase*>(processor))
         module->applyStoredParamDefaults(paramsObj != nullptr ? paramsObj->getProperties() : juce::NamedValueSet(),
                                          trusted);
@@ -532,9 +580,14 @@ void AIStateMapper::applyParamsToProcessor(juce::AudioProcessor* processor, cons
     // Writing a value a parameter already holds is not a no-op: setValueNotifyingHost notifies unconditionally, and
     // a "poly" listener re-anchors cables (mutates the graph). A snapshot restore re-applies every parameter, so it
     // skips those writes; the tolerance only absorbs the float round-trip through the JSON's denormalized value.
-    auto setNormalised = [skipUnchanged](juce::RangedAudioParameter* p, float normalised) {
-        if (skipUnchanged && std::abs(p->getValue() - normalised) <= 1.0e-6f)
+    // A model that repeats a value it was shown changes nothing: shown is the snapshots' blend, and writing that to the
+    // nearest snapshot would edit it. The wider tolerance absorbs a value the model rounded.
+    auto setNormalised = [skipUnchanged, trusted](juce::RangedAudioParameter* p, float normalised) {
+        if (skipUnchanged && std::abs(restingValueOf(*p) - normalised) <= 1.0e-6f)
             return;
+        if (!trusted)
+            if (const auto shown = drivenRestingValueOf(*p); shown && std::abs(*shown - normalised) <= 1.0e-3f)
+                return;
         p->setValueNotifyingHost(normalised);
     };
 
@@ -543,6 +596,8 @@ void AIStateMapper::applyParamsToProcessor(juce::AudioProcessor* processor, cons
     for (auto* param : processor->getParameters()) {
         if (auto* p = dynamic_cast<juce::RangedAudioParameter*>(param)) {
             const auto* found = paramsObj->getProperties().getVarPointer(juce::Identifier(p->paramID));
+            if (!trusted && isSnapParamId(p->paramID))
+                continue; // the ring is the user's: a model edits what the snapshots hold
             if (detail::isUnexposedParam(*processor, p->paramID) && (!trusted || found == nullptr)) {
                 if (trusted) // nodeToJSON left it out at its default
                     setNormalised(p, p->getDefaultValue());
@@ -663,7 +718,7 @@ bool AIStateMapper::applyJSONToGraph(const juce::var& json, juce::AudioProcessor
 
     // Pre-populate idMap with existing nodes when merging (and the scope's plan ids, if any)
     if (!clearExisting)
-        detail::seedMergeIdMap(graph, scope, idMap);
+        detail::seedMergeIdMap(graph, scope, trusted, idMap);
 
     // Process removals before adding new nodes
     if (rootObj->hasProperty("remove")) {
@@ -671,7 +726,7 @@ bool AIStateMapper::applyJSONToGraph(const juce::var& json, juce::AudioProcessor
         if (removeList) {
             for (const auto& idVar : *removeList) {
                 int nodeIdToRemove = (int)idVar;
-                const auto juceNodeId = detail::removalTarget(idMap, scope, nodeIdToRemove);
+                const auto juceNodeId = detail::removalTarget(idMap, nodeIdToRemove);
                 if (juceNodeId.has_value() && removePatchNode(graph, *juceNodeId))
                     idMap.erase(nodeIdToRemove);
             }
@@ -736,12 +791,7 @@ bool AIStateMapper::applyJSONToGraph(const juce::var& json, juce::AudioProcessor
                         auto existingNodeId = idMap[oldId];
                         if (auto* existingNode = graph.getNodeForId(existingNodeId)) {
                             if (detail::patchTypeMatchesProcessor(existingNode->getProcessor(), type)) {
-                                // Update parameters on existing node
-                                if (nObj->hasProperty("params")) {
-                                    if (auto* pObj = nObj->getProperty("params").getDynamicObject()) {
-                                        applyParamsToProcessor(existingNode->getProcessor(), pObj, trusted);
-                                    }
-                                }
+                                applyNodeParams(existingNode->getProcessor(), nObj, trusted);
                                 applyExtraStateToProcessor(existingNode->getProcessor(), nObj, trusted);
                                 adoptUuidIfTrusted(existingNode, nObj, trusted);
                                 detail::applyNodePresentation(existingNode, nObj, trusted);
@@ -814,7 +864,7 @@ bool AIStateMapper::applyJSONToGraph(const juce::var& json, juce::AudioProcessor
 
                     auto* srcNode = graph.getNodeForId(idMap[srcOld]);
                     auto* dstNode = graph.getNodeForId(idMap[dstOld]);
-                    if (srcNode && dstNode) {
+                    if (srcNode && dstNode && !detail::isHiddenSnapInput(dstNode->getProcessor(), dstPort)) {
                         int srcPorts = srcNode->getProcessor()->getTotalNumOutputChannels();
                         int dstPorts = dstNode->getProcessor()->getTotalNumInputChannels();
                         bool isMidiConnection = (srcPort == juce::AudioProcessorGraph::midiChannelIndex);

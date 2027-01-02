@@ -78,9 +78,8 @@ TEST(ControllerSurfaceSelectionTest, PlainClickOnAMultiSelectedCellDoesNotCollap
     EXPECT_EQ(surface.getSelectedControlIds(), std::vector<juce::String>{"pad1"});
 }
 
-// A marquee now requires Shift (a plain drag on empty space pans instead -- see
-// ControllerSurfaceViewTests.cpp) -- matching the module canvas's own Shift-starts-marquee
-// convention (GraphEditorCanvas.cpp).
+// A marquee needs Cmd (a plain drag on empty space pans instead -- see ControllerSurfaceViewTests.cpp), as on the
+// module canvas.
 TEST(ControllerSurfaceSelectionTest, MarqueeOverEmptySpaceSelectsIntersectingCells) {
     ControllerSurfaceComponent surface;
     surface.setSize(400, 400);
@@ -92,13 +91,13 @@ TEST(ControllerSurfaceSelectionTest, MarqueeOverEmptySpaceSelectsIntersectingCel
     const int size = ControllerSurfaceComponent::kCellSize;
     const juce::Point<float> anchor(0.0f, 0.0f);
     const juce::Point<float> corner((float)(margin * 3 + size * 2), (float)(margin * 3 + size * 2));
-    const juce::ModifierKeys shift(juce::ModifierKeys::shiftModifier);
+    const juce::ModifierKeys cmd(juce::ModifierKeys::commandModifier);
 
-    surface.mouseDown(surfaceMouseEvent(surface, anchor, anchor, false, shift));
+    surface.mouseDown(surfaceMouseEvent(surface, anchor, anchor, false, cmd));
     EXPECT_FALSE(surface.isMarqueeActiveForTest()) << "a press alone is not yet a marquee";
-    surface.mouseDrag(surfaceMouseEvent(surface, corner, anchor, true, shift));
+    surface.mouseDrag(surfaceMouseEvent(surface, corner, anchor, true, cmd));
     EXPECT_TRUE(surface.isMarqueeActiveForTest());
-    surface.mouseUp(surfaceMouseEvent(surface, corner, anchor, true, shift));
+    surface.mouseUp(surfaceMouseEvent(surface, corner, anchor, true, cmd));
 
     EXPECT_FALSE(surface.isMarqueeActiveForTest()) << "the marquee itself clears once the drag ends";
     auto selected = surface.getSelectedControlIds();
@@ -106,9 +105,9 @@ TEST(ControllerSurfaceSelectionTest, MarqueeOverEmptySpaceSelectsIntersectingCel
     EXPECT_EQ(selected, (std::vector<juce::String>{"button1", "fader1", "knob1", "pad1"}));
 }
 
-// Plain Shift+drag REPLACES the selection -- only Cmd+Shift+drag adds to it (below). A
+// Plain Cmd+drag REPLACES the selection -- only Cmd+Shift+drag adds to it (below). A
 // pre-existing selection outside the marquee's rectangle is dropped, same as a plain click would.
-TEST(ControllerSurfaceSelectionTest, MarqueeWithPlainShiftReplacesTheSelection) {
+TEST(ControllerSurfaceSelectionTest, MarqueeWithPlainCmdReplacesTheSelection) {
     ControllerSurfaceComponent surface;
     surface.setSize(400, 400);
     surface.setControls("profileA", fourControlModel());
@@ -119,11 +118,11 @@ TEST(ControllerSurfaceSelectionTest, MarqueeWithPlainShiftReplacesTheSelection) 
     const int margin = ControllerSurfaceComponent::kCellMargin;
     const int size = ControllerSurfaceComponent::kCellSize;
     const juce::Point<float> corner((float)(margin + size), (float)(margin + size)); // covers only knob1
-    const juce::ModifierKeys shift(juce::ModifierKeys::shiftModifier);
+    const juce::ModifierKeys cmd(juce::ModifierKeys::commandModifier);
 
-    surface.mouseDown(surfaceMouseEvent(surface, anchor, anchor, false, shift));
-    surface.mouseDrag(surfaceMouseEvent(surface, corner, anchor, true, shift));
-    surface.mouseUp(surfaceMouseEvent(surface, corner, anchor, true, shift));
+    surface.mouseDown(surfaceMouseEvent(surface, anchor, anchor, false, cmd));
+    surface.mouseDrag(surfaceMouseEvent(surface, corner, anchor, true, cmd));
+    surface.mouseUp(surfaceMouseEvent(surface, corner, anchor, true, cmd));
 
     EXPECT_EQ(surface.getSelectedControlIds(), std::vector<juce::String>{"knob1"});
 }

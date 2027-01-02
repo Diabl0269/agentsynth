@@ -6,17 +6,20 @@
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
 #include <vector>
 
-#include "Timeline/ArrangementContext.h"
 #include "Timeline/TimelineOps.h"
-#include "Transport/TransportService.h"
 
 class AppUndoManager; // Forward declaration — the service only holds a non-owning pointer.
 
+namespace synth {
+class TempoMapData; // Transport/TempoMap.h
+class TransportService;
+} // namespace synth
 namespace synth::planrevert {
 struct PlanSnapshot;
 }
@@ -50,6 +53,8 @@ struct PlanChangeRow {
     juce::String before;  // empty for something added
     juce::String after;   // "added" / "removed" for a module or cable
     songsteps::StepKind kind = songsteps::StepKind::settings; // the icon
+    planplace::Effect effect = planplace::Effect::changed;    // the group the card lists it in
+    juce::String reason = {};                                 // the muted second line: why the app did this
 };
 
 /** The outcome of previewing or applying one edit plan (a patch plus a sibling "timelineOps" list). */
@@ -69,9 +74,9 @@ struct ProjectEditResult {
     juce::StringArray notes;
     int skippedCount = 0;
     int adjustedCount = 0;
-    // The patch phase as one row per change (a merge's diff, a replace's new modules), for the card; empty when the
-    // plan carries no patch, changes nothing in it, or changes more than the card lists. `patchLineCount` of the first
-    // previewLines (0 or 1) describe that same phase in a sentence, which the rows stand in for.
+    juce::String notDone; // the one "Not done" line for dropped automation curves; empty without any
+    // Every change the plan makes as one row each, for the card. `patchLineCount` of the first previewLines are
+    // sentences the rows stand in for: all of them when there are rows.
     std::vector<PlanChangeRow> changeRows;
     int patchLineCount = 0;
     juce::String intro;          // the chat's line above the card, when the plan has its own; else empty
@@ -295,9 +300,13 @@ public:
         bool refunded = false;       // failed: the server gave the uses back
         ProjectEditResult edit;      // applied: what the one undo step did
         songsteps::StreamEvent done; // applied, rejected and held: the final event (notes, summary)
-        int httpStatus = 0;          // the server refused the request: its status and error code
+        // Ended without a last line: the server is being told to stop, and what it cost follows on onDroppedCharge.
+        bool dropped = false;
+        int httpStatus = 0; // the server refused the request: its status and error code
         juce::String code;
     };
+    /** The uses a build the app gave up cost in the end; unset = not known. */
+    using SongChargeCallback = std::function<void(std::optional<int>)>;
     /** What becomes of a song that has arrived: into the project, kept for replaceSong(), or dropped for a newer. */
     enum class SongArrival { apply, hold, discard };
     struct SongBuildCallbacks {
@@ -305,12 +314,14 @@ public:
         std::function<void(const SongBuildOutcome&)> onFinished;    // exactly once
         std::shared_ptr<const planplace::Request> placement;        // where the song goes next to music that is there
         std::function<SongArrival()> onArrival;                     // asked when the song arrives; none = apply
+        SongChargeCallback onDroppedCharge; // at most once, after onFinished reported an outcome with `dropped`
     };
 
     /** Spends the plan's price and builds it: streams the steps to `callbacks.onEvent`, and on the final `done`
      * previews and applies its edit plan as one undo step. `requestText` is the user's own words, kept in the chat
-     * history with a one-line answer so later edits have the context. cancelRequest() on the returned id closes the
-     * stream; the uses stay spent. */
+     * history with a one-line answer so later edits have the context. Give the build up with cancelSongBuild(); plain
+     * cancelRequest() only closes the stream, which the hosted server never sees, so it builds and charges to the end.
+     */
     AIProvider::RequestId buildSong(const juce::String& requestText, const songsteps::PlanReply& reply,
                                     SongBuildCallbacks callbacks);
 
@@ -322,6 +333,10 @@ public:
     /** Spends a change's price and builds the changed song, beside the first build's open stream; as buildSong(). */
     AIProvider::RequestId buildSongChange(const juce::String& changeId, const songsteps::SongPlan& plan,
                                           const juce::String& requestText, SongBuildCallbacks callbacks);
+    /** Gives up the build streaming as `id`: the server is told to stop and the stream is closed; before the build has
+     *  named itself the stream stays open, unseen, until it does. `onCharged` fires at most once, possibly inside this
+     *  call, and never after the service is gone. */
+    void cancelSongBuild(AIProvider::RequestId id, SongChargeCallback onCharged);
     /** Puts a held song into the project as ONE undo step, first taking the project back to `backTo` (the project
      *  without the song it replaces) when given. A refused song leaves the project as it was. */
     ProjectEditResult replaceSong(const planrevert::PlanSnapshot* backTo, const juce::var& envelope,
@@ -510,6 +525,9 @@ private:
     bool writePlanSnapshot(const planrevert::PlanSnapshot& target, TimelineDoc& doc, bool& ok);
     void runWithRestoreMotion(bool nodesComeBack, const std::function<void()>& edit);
     juce::var songBuildBody() const;
+    struct SongStream;
+    void stopSongStream(const std::shared_ptr<SongStream>& stream);
+    void sendSongCancel(const juce::String& buildId, SongChargeCallback onCharged);
     AIProvider::RequestId streamSong(const juce::String& route, const juce::var& body, const songsteps::SongPlan& plan,
                                      const juce::String& requestText, SongBuildCallbacks callbacks);
     SongBuildOutcome takeSong(const songsteps::StreamEvent& done, const juce::String& planKey,
@@ -533,6 +551,7 @@ private:
     AIProvider::AuthRefresher currentAuthRefresher;
     juce::String currentConversationId;
     int currentRequestTimeoutMs = 240000;
+    std::map<std::uint64_t, std::weak_ptr<SongStream>> songStreams; // the builds that have not ended, by request id
     bool songRoutesMissing = false; // the hosted service answered a plan request with 404
     juce::String lastPatchError;
     PatchValidationError lastPatchErrorCode = PatchValidationError::None;
@@ -590,6 +609,9 @@ private:
     // A "quickControls" plan, and the request's "sounds" it answers (AIIntegrationServiceQuickControls.cpp).
     ProjectEditResult previewQuickControls(const juce::var& root, const planrevert::PlanSnapshot* asOf) const;
     ProjectEditResult applyQuickControls(const juce::var& root);
+    // A plan with "macroHeader", with or without "quickControls" (AIIntegrationServiceMacroHeader.cpp).
+    ProjectEditResult previewMacroHeader(const juce::var& root, const planrevert::PlanSnapshot* asOf) const;
+    ProjectEditResult applyMacroHeader(const juce::var& root);
     juce::var projectSoundsVar(const juce::String& request) const;
 
     ProjectEditResult applyPatchOnlyPlan(const juce::var& root); // applyProjectEdit with no host installed

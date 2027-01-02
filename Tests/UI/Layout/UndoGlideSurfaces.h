@@ -99,6 +99,7 @@ const std::vector<Entry>& surfaces();
 std::unique_ptr<Surface> makeTimelineTrackRows();
 std::unique_ptr<Surface> makeAutomationLaneReorder();
 std::unique_ptr<Surface> makeLfoCardPoint();
+std::unique_ptr<Surface> makeLfoCardChosenShapePoint();
 /** An automation lane's line when a dot is deleted (Delete) or added (double-click): drawn() is the line's height at
  *  that dot's x (UndoGlideSurfacesLaneLine.cpp). */
 std::unique_ptr<Surface> makeLaneLineDelete();
@@ -112,6 +113,7 @@ std::unique_ptr<Surface> makeLaneDragRelease();
 /** The tempo lane's curve when a jump becomes a ramp, through the song's undo (UndoGlideSurfacesTempoLane.cpp). */
 std::unique_ptr<Surface> makeTempoLaneRamp();
 std::unique_ptr<Surface> makeTempoLaneRampAdded();
+std::unique_ptr<Surface> makeTempoLanePointMoved();
 /** The mod curve box: a dot added by a double-click on empty space, the line easing and the dot growing on undo/redo.
  */
 std::unique_ptr<Surface> makeModCurveAddedDot();
@@ -185,14 +187,14 @@ void appendMarksColourEntries(std::vector<Entry>& list);
  *  a macro its track's colour picker recolours too (UndoGlideSurfacesColourGraph.cpp). */
 void appendGraphColourEntries(std::vector<Entry>& list);
 
-/** Pad 0's dot as a Drum Kit card draws it: the grid cell's, or with `swatch` the picked pad's button
+/** Pad `pad`'s dot as a Drum Kit card draws it: the grid cell's, or with `swatch` the picked pad's button
  *  (UndoGlideSurfacesDrumPad.cpp). */
 struct DrumPadColourParts {
     synth::ui::RestoredColourGlide* glide;
     juce::Component* component;
     std::function<juce::Colour()> drawn;
 };
-DrumPadColourParts drumPadColourParts(ModuleComponent& card, bool swatch);
+DrumPadColourParts drumPadColourParts(ModuleComponent& card, bool swatch, int pad = 0);
 
 /** A Drum Kit pad's picked colour: the card's grid dot, the picked pad's swatch and the drum machine's row dot
  *  (UndoGlideSurfacesColour.cpp). */

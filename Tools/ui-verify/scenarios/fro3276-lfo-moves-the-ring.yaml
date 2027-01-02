@@ -1,0 +1,37 @@
+# An LFO on Snap X moves the ring by itself: the plugin's knobs rest and their rings move.
+motion: true
+record: true
+save_project: FRO3276 lfo moves the ring
+pop_check: {ignore: ["card:LFO", statusBarStrip]}      # a running LFO and its toast move on their own
+settings:
+  pluginScanList: '<KNOWNPLUGINS><PLUGIN name="AUDelay" descriptiveName="AUDelay" format="AudioUnit" category="Effect" manufacturer="Apple" version="1" file="AudioUnit:Effects/aufx,dely,appl" uniqueId="0" isInstrument="0" numInputs="2" numOutputs="2" isShell="0" hasARA="0" uid="0"/></KNOWNPLUGINS>'
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-noise-audelay.agsproj"}
+  - expect: {count: {prefix: "hostedKnob:", equals: 3}, within_ms: 10000}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 600}
+  - click: {id: "card:AUDelay > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "hostedKnob:0", to: "hostedKnob:0", toY: 100}
+  - wait: {settleMs: 300}
+  - drag: {from: "hostedKnob:2", to: "hostedKnob:2", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: "snapshotsPanel > morphStripX"}
+  - wait: {settleMs: 500}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:AUDelay > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - key: {keys: return}                                 # Snap X is the first row
+  - wait: {ms: 900}
+  - expect: {id: "card:AUDelay", contains: {cabledTargets: Snap X}, within_ms: 3000}
+  - glide: {name: lfo-moves-the-rings, frames: 30, do: {hover: {id: "snapshotsPanel > snapshotsAdd"}}}
+  - mark: {check: 4, name: lfo-moves-the-rings, before_s: 4}
+  - screenshot: {id: screen, name: lfo-on-ring}
+  - glide: {name: panel-closes, frames: 16, do: {click: {id: "snapshotsPanel > snapshotsClose"}}}
+  - wait: {ms: 600}
+  - screenshot: {id: screen, name: parked}

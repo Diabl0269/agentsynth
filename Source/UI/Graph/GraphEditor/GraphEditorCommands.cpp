@@ -15,6 +15,7 @@
 #include "UI/Graph/CardRemovalAnimation.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/ModReadout/ModReadoutTrigger.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/AttenuverterModule.h"
@@ -26,6 +27,8 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroFaceMeasure.h"
 #include <algorithm>
@@ -346,6 +349,8 @@ bool GraphEditor::keyPressed(const juce::KeyPress& key) {
         endConnectionDrag({-100000, -100000});
         return true;
     }
+    if (auto* panels = synth::ui::SnapshotPanels::of(*this); panels != nullptr && panels->handleKey(key))
+        return true;
     if (cardKeyboard_->keyPressed(key))
         return true;
 
@@ -910,6 +915,7 @@ void GraphEditor::timerCallback() {
     synth::ui::cable_curve_chips::repaintMorphing(*this, content); // only while a chip's curve morphs
     synth::ui::shaped_outputs::tick(*this); // rings round outputs with a bent curve; a card repaints on its own change
     portPanel_->tick();                     // after the memo, so the open panel lists the cables as they are now
+    synth::ui::tickModReadout(*this);       // an open "what this moves" panel shows this tick's values
 
     // Pressing or RELEASING Ctrl is not a mouse move, and suggestions were only recomputed from
     // updateDragPreview — so a drag that stopped moving kept showing a stale insert preview after
@@ -936,6 +942,11 @@ void GraphEditor::timerCallback() {
             if (comp->getNodeId().uid != event.nodeId)
                 continue;
             comp->reflectParameterValue(event.param, event.newNormalized);
+            return;
+        }
+        // The hidden node behind a macro's snapshots shows on the macro's card.
+        if (auto* snapshots = canvasMemo_->snapshotPanels().cardFor(juce::AudioProcessorGraph::NodeID(event.nodeId))) {
+            snapshots->reflect(event.param, event.newNormalized);
             return;
         }
         // No live component for this NodeID (module hidden mid-teardown or already deleted) —

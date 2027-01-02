@@ -40,6 +40,8 @@ inline std::optional<double> findAdjacentMarkerBeat(const std::vector<double>& m
  *  true (command handled), matching jumpToLoopLocator's contract. */
 inline bool jumpToAdjacentMarker(TransportService& transport, TransportNudgeState& state,
                                  const std::vector<double>& markerBeats, bool forward) {
+    if (transport.refusesUser())
+        return true;
     const auto snap = transport.getPositionSnapshot();
     const auto nowMs = juce::Time::getMillisecondCounter();
     const double reference = isPendingRequestUnconsumed(state, snap, nowMs) ? state.target : snap.ppq;

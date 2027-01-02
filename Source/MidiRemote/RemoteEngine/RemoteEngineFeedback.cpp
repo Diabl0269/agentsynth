@@ -32,6 +32,8 @@
 
 #include "MidiRemote/RemoteEngine/RemoteEngine.h"
 
+#include "Modules/Snapshots/RestingValue.h"
+
 namespace synth::midi {
 
 namespace {
@@ -163,7 +165,7 @@ void RemoteEngine::sendFeedback(const RemoteMappingSnapshot& snapshot) {
         if (fb.hasHardware && now - fb.lastHardwareMs < kFeedbackCooldownMs)
             continue; // still being touched -- a motor fader/LED ring would hunt on its own echo
 
-        const float x = inverseMapThroughRange(slot.param->getValue(), slot.rangeMin, slot.rangeMax);
+        const float x = inverseMapThroughRange(synth::shownValueOf(*slot.param), slot.rangeMin, slot.rangeMax);
         const int encoded = encodeFeedbackValue(slot, x);
         if (encoded == fb.lastSent)
             continue;

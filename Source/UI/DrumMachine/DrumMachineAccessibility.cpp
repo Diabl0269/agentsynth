@@ -2,6 +2,7 @@
 // speaks "Kick, step 5, hit, loudness 100, accent", "Kick, step 5, 2 hits, loudness 100 and 60" or "Kick, step 5,
 // empty".
 
+#include "DrumClipExtras.h"
 #include "DrumHitBlocks.h"
 #include "DrumMachineComponent.h"
 #include "UI/Layout/ClipLoopPreview.h"
@@ -10,6 +11,7 @@
 #include "UI/Layout/HearNotes.h"
 
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include <algorithm>
 #include <map>
@@ -33,7 +35,9 @@ juce::String DrumMachineComponent::describeHitSettings(int pitch, int step) cons
 
 // The focused cell, then what is selected.
 juce::String DrumMachineComponent::getAccessibilityValueText() const {
-    const auto text = describeFocusCell();
+    auto text = describeFocusCell();
+    if (isDraft())
+        text += ", No clip yet, add a hit to make one";
     const int selected = getSelectedCellCount();
     if (selected == 0)
         return text;
@@ -43,7 +47,7 @@ juce::String DrumMachineComponent::getAccessibilityValueText() const {
 
 juce::String DrumMachineComponent::describeFocusCell() const {
     const int pitch = getLanePitch(focus_.row);
-    if (!clipId_.isValid() || pitch < 0)
+    if (!isOpen() || pitch < 0)
         return "No drum rows";
     auto text = slots_[(size_t)focus_.row].lane.name + ", step " + juce::String(focus_.step + 1);
     // A cell past the drum's end repeats an earlier one: it reads that cell's hit, after saying so.
@@ -83,18 +87,29 @@ void DrumMachineComponent::focusLost(FocusChangeType) {
     repaint();
 }
 
-// Screen order: the header, each drum's name, Mute and Solo, the open lanes, then the lane chips (they open a lane).
+// Screen order: the header, each drum's name, Mute and Solo, the open lanes, then the lane chips (they open a lane) and
+// the picked drum's Density and Chance beside them.
 std::vector<juce::Component*> DrumMachineComponent::tabStops() {
-    std::vector<juce::Component*> stops{&backButton_,    &viewSwitch_,     &clipLoop_->button(), &hearNotes_->button(),
-                                        &showAllButton_, &stepsCombo_,     &swingField_,         &humaniseField_,
-                                        &ideasButton_,   moreButton_.get()};
+    std::vector<juce::Component*> stops{&backButton_,
+                                        &viewSwitch_,
+                                        &clipLoop_->button(),
+                                        &hearNotes_->button(),
+                                        &showAllButton_,
+                                        &stepsCombo_,
+                                        &swingField_,
+                                        &humaniseField_,
+                                        &extras_->variation,
+                                        extras_->moveLeft.get(),
+                                        extras_->moveRight.get(),
+                                        &ideasButton_,
+                                        moreButton_.get()};
     for (const auto& slot : slots_)
         for (int column = 0; slot.to > 0.0f && column < 3; ++column)
             stops.push_back(labels_.getControl(slot.lane.pitch, column));
     for (int i = 0; i < kDrumLaneKindCount; ++i)
         if (isLaneShown(static_cast<DrumLaneKind>(i)))
             stops.push_back(bands_[(size_t)i].lane.get());
-    stops.push_back(&chips_);
+    stops.insert(stops.end(), {&chips_, &extras_->density, &extras_->chance});
     return stops;
 }
 
@@ -158,6 +173,10 @@ public:
         setAccessible(false);
     }
     void addTestModeState(juce::DynamicObject& into) const override {
+        const auto* draft = owner_.draftClip();
+        into.setProperty("draft", draft != nullptr);
+        into.setProperty("draftStart", draft != nullptr ? draft->startBeat : -1.0);
+        into.setProperty("draftLength", draft != nullptr ? draft->lengthBeats : 0.0);
         std::map<int, std::vector<int>> byPitch;
         for (const auto& [key, hits] : owner_.cells_)
             byPitch[static_cast<int>(key / 1000000)].push_back(static_cast<int>(key % 1000000));
@@ -247,6 +266,11 @@ public:
         into.setProperty("kickRow", owner_.rowOfPitch(36));
         into.setProperty("focusStep", owner_.focus_.step);
         into.setProperty("focused", focusedNameIn(owner_)); // the Tab walk's stop, read as a screen reader names it
+        into.setProperty("density", owner_.extras_->density.getValue()); // of the picked drum
+        into.setProperty("chance", owner_.extras_->chance.getValue());
+        into.setProperty("variation", owner_.extras_->variation.getValue());
+        into.setProperty("addedHits", owner_.extras_->marks.addedCount()); // by the pass that plays, or the first one
+        into.setProperty("skippedHits", owner_.extras_->marks.skippedCount());
         into.setProperty("clipLoop", owner_.clipLoop_->isPlaying());            // the Play clip button is lit
         into.setProperty("clipLoopRunning", owner_.clipLoop_->isLoopRunning()); // the track's module runs the loop
         into.setProperty("clipLoopWaiting", owner_.clipLoop_->isWaitingForSongStop());

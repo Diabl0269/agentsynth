@@ -192,3 +192,17 @@ TEST(EQHintLine, ADotsTooltipIsOneShortLine) {
     curve.mouseExit(move);
     EXPECT_TRUE(curve.getTooltip().startsWith("EQ curve: "));
 }
+
+TEST(EQKeyListContents, TheZoomWheelRowNamesItsModifier) {
+    const auto command = juce::String(juce::CharPointer_UTF8("\xe2\x8c\x98"));
+    juce::StringArray keys;
+    for (const auto& section : makeEqKeyList(nullptr))
+        for (const auto& row : section.rows)
+            if (row.action == "Zoom")
+                keys = row.keys;
+#if JUCE_MAC
+    EXPECT_EQ(keys, juce::StringArray{command + "+Scroll"});
+#else
+    EXPECT_EQ(keys, juce::StringArray{"Ctrl+Scroll"});
+#endif
+}

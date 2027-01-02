@@ -5,9 +5,11 @@
 
 #include "EQCompareLook.h"
 #include "EQCompareModel.h"
-#include "UI/ModuleViews/EQCurveComponent.h"
+#include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
 #include <memory>
+
+class EQCurveComponent;
 
 namespace synth::ui {
 
@@ -26,6 +28,12 @@ public:
     EQCompareLayer(EQCurveComponent& curve, std::shared_ptr<EQCompareModel> model);
     ~EQCompareLayer() override;
 
+    /** Off: no clash is named on the plot; the red ranges and their tip stay. On until told otherwise. */
+    void setNamesClashes(bool named) { namesClashes_ = named; }
+
+    /** True stands still and listens to nothing: what the channels play now is not what the user hears. */
+    void setPaused(bool paused) { paused_ = paused; }
+
     void resized() override;
     void visibilityChanged() override { follow(); }
     void parentHierarchyChanged() override { follow(); }
@@ -39,6 +47,10 @@ public:
 
     /** Tests: one step as if on screen, `ms` after the one before. */
     void stepForTest(double ms);
+
+    /** How far one timer tick moves the eases. A stall (an undo rebuilding the graph) counts as one short step, so what
+        it brought back still fades in. */
+    static double tickMs(double sinceLastMs) { return juce::jlimit(0.0, 2000.0 / 60.0, sinceLastMs); }
     bool isRunningForTest() const { return isTimerRunning(); }
     const EQCompareLook& getLook() const noexcept { return look_; }
     /** The labels on show, left to right. */
@@ -66,6 +78,8 @@ private:
     std::vector<juce::Rectangle<float>> obstacles() const;
     void stepLabels(double dtMs, bool animate);
     void placeLabel(Shown& shown);
+    /** The curve's view moved: each label goes with its frequency. */
+    void followView();
     void retire(std::int64_t key);
     void moveFocusFrom(EQClashLabel& leaving);
     std::optional<Target> target() const;
@@ -88,7 +102,9 @@ private:
     std::optional<juce::Point<float>> pointer_; // over the curve and on no dot; in this component's coordinates
     double restingMs_ = 0.0;                    // how long the pointer has been still
     double lastTickMs_ = 0.0;
+    bool paused_ = false;
     bool stepping_ = false;
+    bool namesClashes_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQCompareLayer)
 };

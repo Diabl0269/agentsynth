@@ -53,6 +53,7 @@ ToolbarButton::~ToolbarButton() {
     lit_.driver.stop(updater_);
     loop_.driver.stop(updater_);
     ring_.driver.stop(updater_);
+    wait_.driver.stop(updater_);
     caption_.driver.stop(updater_);
     cycle_.stop(updater_);
 }
@@ -195,8 +196,17 @@ void ToolbarButton::buttonStateChanged() {
         motionEnabled_ = !prefersReducedMotion();
     retarget(hover_, hoverTarget, kHoverInMs, kHoverOutMs);
     retarget(press_, enabled && getState() == buttonDown ? 1.0f : 0.0f, kPressMs, kPressMs);
-    retarget(lit_, getToggleState() ? 1.0f : 0.0f, kLitInMs, kLitOutMs);
+    retarget(lit_, showsLit() ? 1.0f : 0.0f, kLitInMs, kLitOutMs);
+    retarget(wait_, getToggleState() && waiting_ ? 1.0f : 0.0f, kLitInMs, kLitOutMs);
     updateLoop();
+}
+
+void ToolbarButton::setWaiting(bool waiting) {
+    if (waiting == waiting_)
+        return;
+    waiting_ = waiting;
+    buttonStateChanged();
+    repaint();
 }
 
 void ToolbarButton::visibilityChanged() {

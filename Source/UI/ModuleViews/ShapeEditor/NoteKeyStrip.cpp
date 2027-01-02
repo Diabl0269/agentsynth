@@ -15,6 +15,8 @@ namespace {
 constexpr float kBlackHeight = synth::ui::pianokeys::kBlackKeyHeightShare; // of the strip's height
 constexpr float kBlackWidth = 0.6f;                                        // of a white key's width
 constexpr float kDot = 9.0f;
+constexpr float kNameHeight = 12.0f; // an octave's name, right under the black keys
+constexpr float kDisabledAlpha = 0.4f;
 
 juce::String noteName(int note) { return synth::noteNameWithOctave(note); }
 } // namespace
@@ -40,7 +42,6 @@ private:
 NoteKeyStrip::NoteKeyStrip() {
     keys_.fill(-1);
     setTitle("Key map");
-    setTooltip("Key map: click a key to pick the shape its notes go to (Space cycles)");
     setDescription("Page Up and Page Down shift the octave");
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -48,6 +49,12 @@ NoteKeyStrip::NoteKeyStrip() {
         auto* button = buttons_.add(new KeyButton(*this));
         addAndMakeVisible(button);
     }
+    setThing(thing_);
+}
+
+void NoteKeyStrip::setThing(const juce::String& thing) {
+    thing_ = thing;
+    setTooltip("Key map: click a key to pick the " + thing + " its notes go to (Space cycles)");
     updateKeyNames();
 }
 
@@ -122,9 +129,9 @@ void NoteKeyStrip::updateKeyNames() {
         auto* b = buttons_[i];
         b->note = base_ + i;
         const int shape = keys_[(size_t)b->note];
-        const auto target = shape >= 0 && shape < shapeNames_.size() ? shapeNames_[shape] : juce::String("no shape");
+        const auto target = shape >= 0 && shape < shapeNames_.size() ? shapeNames_[shape] : "no " + thing_;
         b->setTitle(noteName(b->note) + ": " + target);
-        b->setTooltip(noteName(b->note) + " goes to " + target + " - click for the next shape");
+        b->setTooltip(noteName(b->note) + " goes to " + target + " - click for the next " + thing_);
     }
 }
 
@@ -171,6 +178,11 @@ int NoteKeyStrip::keyAt(juce::Point<int> local) const {
 
 void NoteKeyStrip::paint(juce::Graphics& g) {
     const auto& colors = synth::theme::themeOf(*this).colors;
+    if (!isEnabled())
+        g.beginTransparencyLayer(kDisabledAlpha);
+    // Under the name of a C, so the two never cover each other.
+    const float room = (float)getHeight() * (1.0f - kBlackHeight) - kNameHeight - kDot;
+    const float underDot = juce::jlimit(1.0f, 6.0f, room);
     for (bool black : {false, true})
         for (int i = 0; i < kNumKeys; ++i) {
             if (isBlack(i) != black)
@@ -183,16 +195,18 @@ void NoteKeyStrip::paint(juce::Graphics& g) {
             g.drawRoundedRectangle(r, 2.0f, 1.0f);
             if (const int shape = keys_[(size_t)note]; shape >= 0 && shape < shapeNames_.size()) {
                 g.setColour(getDrawnShapeColour(shape));
-                g.fillEllipse(r.getCentreX() - kDot * 0.5f, r.getBottom() - kDot - 6.0f, kDot, kDot);
+                g.fillEllipse(r.getCentreX() - kDot * 0.5f, r.getBottom() - kDot - underDot, kDot, kDot);
             }
             if (!black && note % 12 == 0) {
                 g.setColour(colors.pianoKeyBlack.withAlpha(0.7f));
                 g.setFont(juce::Font(juce::FontOptions(10.0f)));
                 g.drawText(noteName(note),
-                           r.withTrimmedTop(r.getHeight() * kBlackHeight).withHeight(12.0f).toNearestInt(),
+                           r.withTrimmedTop(r.getHeight() * kBlackHeight).withHeight(kNameHeight).toNearestInt(),
                            juce::Justification::centred, false);
             }
         }
+    if (!isEnabled())
+        g.endTransparencyLayer();
 }
 
 /** The ring follows the focused key while the strip holds focus. */
@@ -206,6 +220,9 @@ bool NoteKeyStrip::keyPressed(const juce::KeyPress& key) {
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
     const int code = key.getKeyCode();
+    if (code == juce::KeyPress::spaceKey && clickedLast_)
+        return false;
+    clickedLast_ = false;
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) {
         const int step = code == juce::KeyPress::leftKey ? -1 : 1;
         const int target = focused_ + step;
@@ -243,13 +260,17 @@ void NoteKeyStrip::mouseDown(const juce::MouseEvent& e) {
     if (note < 0)
         return;
     focused_ = note - base_;
+    clickedLast_ = true;
     repaint();
     if (!e.mods.isPopupMenu())
         cycle(note);
 }
 
 void NoteKeyStrip::focusGained(FocusChangeType) { repaint(); }
-void NoteKeyStrip::focusLost(FocusChangeType) { repaint(); }
+void NoteKeyStrip::focusLost(FocusChangeType) {
+    clickedLast_ = false;
+    repaint();
+}
 
 std::unique_ptr<juce::AccessibilityHandler> NoteKeyStrip::createAccessibilityHandler() {
     return std::make_unique<TooltipHelpHandler>(*this, juce::AccessibilityRole::group);

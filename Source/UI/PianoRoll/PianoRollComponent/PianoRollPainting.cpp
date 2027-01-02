@@ -12,6 +12,7 @@
 #include "UI/PianoRoll/NoteGlide.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/TimelineGridLines.h"
 
 #include "PianoRollFixes.h"
 #include "PianoRollInternal.h"
@@ -236,13 +237,14 @@ void PianoRollComponent::paintDrawPreview(juce::Graphics& g) {
     if (clip == nullptr)
         return;
 
-    const auto accent = synth::theme::themeOf(*this).colors.accent;
+    // The colour the note commitNewNote adds is drawn in, see-through until it exists.
+    const auto colour = resolveNoteColourFor(drawPitch_, 100, false, false).fill;
 
     const auto rect = computeNoteRect(clip->startBeat + drawStartBeat_, drawLengthBeats_, drawPitch_);
     const auto bounds = rect.toFloat().reduced(0.5f, 1.0f);
-    g.setColour(accent.withAlpha(0.25f));
+    g.setColour(colour.withMultipliedAlpha(0.5f));
     g.fillRoundedRectangle(bounds, 2.0f);
-    g.setColour(accent.withAlpha(0.8f));
+    g.setColour(colour);
     g.drawRoundedRectangle(bounds, 2.0f, 1.0f);
 }
 
@@ -651,6 +653,8 @@ void PianoRollComponent::paintMarquee(juce::Graphics& g) {
     const juce::Colour accentColour = theme.colors.accent;
     const float lineWidth = theme.metrics.guideLineWidth;
 
+    const juce::Graphics::ScopedSaveState clip(g);
+    g.reduceClipRegion(gridRegion()); // a scrolled box's far corner can lie past the grid
     const auto bandF = marqueeRect_.toFloat();
     g.setColour(accentColour.withAlpha(0.12f));
     g.fillRect(bandF);

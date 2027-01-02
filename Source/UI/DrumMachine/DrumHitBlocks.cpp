@@ -1,6 +1,7 @@
 // The blocks a cell's hits are drawn as: where each stands, how tall it is and its outline.
 
 #include "DrumHitBlocks.h"
+#include "UI/Timeline/TimelineGridLines.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"

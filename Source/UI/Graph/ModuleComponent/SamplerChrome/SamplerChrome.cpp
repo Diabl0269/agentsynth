@@ -1,6 +1,7 @@
 // SamplerChrome.cpp -- construction, layout, the mode cross-fade and the gated tick. The Load Sample chooser and the
 // file drop are in SamplerChromeLoad.cpp; the picker, its choosers and the undo step in InstrumentPickerRow.cpp.
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/GrainPicture.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/MissingSoundNotice.h"
@@ -60,8 +61,8 @@ SamplerChrome::SamplerChrome(Host host, SamplerModule& sampler)
     card.addChildComponent(strip_);
 
     if (auto* mode = findParameterByID(&sampler_, "playMode"))
-        modeAttachment_ = std::make_unique<juce::ParameterAttachment>(
-            *mode, [this](float index) { applyMode(juce::roundToInt(index) == SamplerModule::kModeInstrument, true); });
+        modeAttachment_ =
+            std::make_unique<juce::ParameterAttachment>(*mode, [this](float) { applyMode(isInstrumentMode(), true); });
     refreshSampleLabel();
     applyMode(isInstrumentMode(), false);
     MissingSoundNotice::sync(notice_, sampler_, card);
@@ -168,12 +169,14 @@ SamplerChrome::~SamplerChrome() {
 
 bool SamplerChrome::isInstrumentMode() const {
     const auto* mode = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&sampler_, "playMode"));
-    return mode != nullptr && mode->getIndex() == SamplerModule::kModeInstrument;
+    return mode != nullptr &&
+           juce::roundToInt(mode->convertFrom0to1(restingValueOf(*mode))) == SamplerModule::kModeInstrument;
 }
 
 // The two sets overlap, so a mode change fades one out while the other fades in; a card that is not on screen lands
 // at once.
 void SamplerChrome::applyMode(bool instrument, bool animate) {
+    shownInstrument_ = instrument;
     if (instrument)
         row_.refresh();
     if (animate) {
@@ -218,6 +221,8 @@ int SamplerChrome::layout(int y, int contentX, int contentW, int narrowX, int na
 }
 
 void SamplerChrome::poll() {
+    if (isInstrumentMode() != shownInstrument_) // a snapshot changes the mode without telling the parameter's listeners
+        applyMode(!shownInstrument_, true);
     row_.poll(); // follows an instrument that changed behind our back (undo, a project load, a restore that failed)
     if (sampler_.getSampleGeneration() != shownSampleGeneration_)
         refreshSampleLabel(); // an undo or redo swaps the sample in place, without a rebuild of the card

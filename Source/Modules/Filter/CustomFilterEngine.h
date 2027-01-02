@@ -5,10 +5,11 @@
 #pragma once
 
 #include "CustomFilterKernelDesigner.h"
-#include "CustomFilterPerNote.h"
 #include "CustomFilterShapes.h"
-#include "CustomFilterVoiceCursors.h"
 #include "Modules/Shapes/LockFreeHandoff.h"
+#include "Modules/Shapes/MorphPerNote.h"
+#include "Modules/Shapes/MorphShapes.h"
+#include "Modules/Shapes/MorphVoiceCursors.h"
 #include "PartitionedConvolver.h"
 #include <array>
 #include <atomic>
@@ -19,6 +20,7 @@
 namespace synth {
 
 class CustomFilterDrive;
+class MorphNoteDots;
 
 class CustomFilterEngine {
 public:
@@ -28,6 +30,7 @@ public:
         float morphY = 0.5f; // [0, 1]
         float morphZ = 0.5f; // [0, 1]; counts only while morph3d
         bool morph3d = false;
+        morph::ExtraCursor extra; // Morph 4..6; mask 0 while morph3d is off
         float shiftSemitones = 0.0f;
         float depth = 1.0f;      // multiplier on every shape's dB
         float cutoffHz = 440.0f; // moves the response by 12 * log2(cutoffHz / 440) semitones, on top of shift
@@ -47,14 +50,15 @@ public:
         std::vector<int> peakCount; // per shape, at most kMaxPeaks
         std::vector<float> peaks;   // count * kMaxPeaks grid positions, ascending within a shape
         std::vector<float> x, y, z;
+        std::array<std::vector<float>, morph::kExtraDirections> extra;
         std::vector<int> orderByX; // shape indices, left to right on the map (ties by index)
     };
 
-    using VoiceInput = CustomFilterVoiceCursors::VoiceInput;
+    using VoiceInput = MorphVoiceCursors::VoiceInput;
 
     static constexpr int kMaxChannels = PartitionedConvolver::kMaxChannels;
     /** Channel c of process() belongs to poly voice c % kMaxVoices (both legs of a voice share its cursor). */
-    static constexpr int kMaxVoices = CustomFilterVoiceCursors::kMaxVoices;
+    static constexpr int kMaxVoices = MorphVoiceCursors::kMaxVoices;
     static constexpr int kGridSize = CustomFilterKernelDesigner::kGridSize;
 
     CustomFilterEngine();
@@ -71,9 +75,9 @@ public:
     int getShapesGeneration() const noexcept { return shapesGeneration_.load(std::memory_order_relaxed); }
 
     /** Message thread only. Stores and publishes the per-note settings; bumps getShapesGeneration(). */
-    void setPerNote(const CustomFilterPerNote& perNote);
+    void setPerNote(const MorphPerNote& perNote);
     /** Message thread only. */
-    const CustomFilterPerNote& getPerNote() const noexcept { return perNote_; }
+    const MorphPerNote& getPerNote() const noexcept { return perNote_; }
 
     /** Allocates every audio buffer. Call from prepareToPlay, never concurrently with process(). */
     void prepare(double sampleRate);
@@ -97,17 +101,19 @@ public:
     /** Most voice kernels designed in one block of `numSamples` (the shared kernel counts against it). */
     static int voiceDesignBudget(int numSamples) noexcept;
     /** Audio thread / tests: voice `v`'s cursor (the shared one while it has had no note). */
-    const CustomFilterVoiceCursors& getVoiceCursors() const noexcept { return cursors_; }
+    const MorphVoiceCursors& getVoiceCursors() const noexcept { return cursors_; }
+    /** Any thread: where each note was on the map in the last block. */
+    const MorphNoteDots& noteDots() const noexcept { return *dots_; }
 
     /** Kernels designed since construction (audio thread writes; any thread may read). */
     int getDesignCount() const noexcept { return designCount_.load(std::memory_order_relaxed); }
     /** Audio thread / tests only: the blended dB grid (kGridSize) the last kernel was designed from. */
     const std::vector<float>& getBlendedDb() const noexcept { return blendedDb_; }
 
-    /** Blend weights at (x, y), and at depth `z` when given, for `table`, written to `out` (table.count values
-     *  summing to 1). */
-    static void blendWeights(const ShapeTable& table, float x, float y, float* out,
-                             std::optional<float> z = {}) noexcept;
+    /** Blend weights at (x, y), at depth `z` when given and `extra` on Morph 4..6, for `table`, written to `out`
+     * (table.count values summing to 1). */
+    static void blendWeights(const ShapeTable& table, float x, float y, float* out, std::optional<float> z = {},
+                             const morph::ExtraCursor& extra = {}) noexcept;
     /** Renders one shape list into a table. Allocates; message thread. */
     static std::unique_ptr<ShapeTable> renderTable(const CustomFilterShapes& shapes);
 
@@ -124,9 +130,9 @@ private:
     bool needsDesign(const Controls& c) const noexcept;
     void design(const Controls& c, int fadeSamples) noexcept;
     void designKernel(const Controls& c) noexcept;
-    CustomFilterVoiceCursors::Settings readPerNoteSettings() noexcept;
+    MorphVoiceCursors::Settings readPerNoteSettings() noexcept;
     void processPerVoice(float* const* channels, int numChannels, int numSamples, const Controls& controls,
-                         const VoiceInput* voices, int numVoices, const CustomFilterVoiceCursors::Settings& s) noexcept;
+                         const VoiceInput* voices, int numVoices, const MorphVoiceCursors::Settings& s) noexcept;
     void engageVoices(int numVoices, int numChannels) noexcept;
     void designVoices(const Controls& controls, int numVoices, int numChannels, int numSamples, int budget) noexcept;
     bool voiceIsIdle(int v, int numChannels) const noexcept;
@@ -151,17 +157,17 @@ private:
     std::atomic<int> shapesGeneration_{0};
 
     // Per-note settings: see CustomFilterEngine.cpp (setPerNote / readPerNoteSettings).
-    CustomFilterPerNote perNote_; // message thread only
+    MorphPerNote perNote_; // message thread only
     std::atomic<int> perNoteMode_{0};
-    std::atomic<float> perNoteSmoothness_{CustomFilterPerNote::kDefaultSmoothness};
+    std::atomic<float> perNoteSmoothness_{MorphPerNote::kDefaultSmoothness};
     juce::SpinLock keysLock_;
-    std::array<int8_t, CustomFilterPerNote::kNumKeys> pendingKeys_ = CustomFilterPerNote::makeUnassignedKeys();
-    bool keysPending_ = false; // under keysLock_
-    std::array<int8_t, CustomFilterPerNote::kNumKeys> audioKeys_ =
-        CustomFilterPerNote::makeUnassignedKeys(); // audio thread
+    std::array<int8_t, MorphPerNote::kNumKeys> pendingKeys_ = MorphPerNote::makeUnassignedKeys();
+    bool keysPending_ = false;                                                                  // under keysLock_
+    std::array<int8_t, MorphPerNote::kNumKeys> audioKeys_ = MorphPerNote::makeUnassignedKeys(); // audio thread
 
     // Per-voice kernels (audio thread): voice v convolves through convolver group v + 1 once it has had a note.
-    CustomFilterVoiceCursors cursors_;
+    MorphVoiceCursors cursors_;
+    std::unique_ptr<MorphNoteDots> dots_; // never null
     std::array<bool, kMaxVoices> voiceOnOwnGroup_{};
     std::array<bool, kMaxVoices> voiceTableDirty_{};
     std::array<Controls, kMaxVoices> voiceDesigned_{};

@@ -28,9 +28,11 @@ juce::String runningAppVersion() {
 // queue file, so counting there would give one "session" per editor open; the plugin build records nothing and
 // the setting simply has no effect there.
 void MainComponent::startTelemetry() {
-    if (ownedAudioEngine == nullptr ||
+    // Neither a build made from source nor an automation launch sends anything. No service is made at all: its
+    // start(false) would delete the id and queue the installed release shares with this process.
+    if (ownedAudioEngine == nullptr || !synth::telemetry::isUsageStatsSendingAllowed() ||
         synth::isAutomationLaunch(juce::JUCEApplicationBase::getCommandLineParameterArray()))
-        return; // an automation launch sends nothing (AutomationLaunch.h)
+        return;
     telemetry_ = std::make_unique<synth::telemetry::TelemetryService>(runningAppVersion(),
                                                                       platform::contracts::TelemetryFormat::Standalone);
     auto* service = telemetry_.get();

@@ -209,6 +209,10 @@ void MixerEqThumbnail::paint(juce::Graphics& g) {
     if (w <= 0.0f || h <= 0.0f || cachedMagnitudesDb_.empty())
         return;
 
+    if (lineStyle_) {
+        paintLine(g);
+        return;
+    }
     // No backdrop of its own: the strip behind paints the surface and, when selected, its wash.
     const auto accent = synth::theme::themeOf(*this).colors.accent;
     const auto disabled = synth::theme::themeOf(*this).colors.textDisabled;
@@ -240,6 +244,40 @@ void MixerEqThumbnail::paint(juce::Graphics& g) {
         g.setColour(accent);
         g.drawRect(getLocalBounds().toFloat().reduced(0.5f), 1.5f);
     }
+}
+
+void MixerEqThumbnail::setEqProcessor(juce::AudioProcessor* eq) { setEqModule(dynamic_cast<ParametricEQModule*>(eq)); }
+
+void MixerEqThumbnail::setCurrent(bool current, bool animate) {
+    if (animate)
+        current_.setShown(current);
+    else
+        current_.snapTo(current);
+}
+
+void MixerEqThumbnail::paintLine(juce::Graphics& g) const {
+    constexpr float kEdgeDb = 6.0f;
+    constexpr float kStroke = 1.5f;
+    constexpr float kBypassedOpacity = 0.55f;
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    const auto area = getLocalBounds().toFloat().reduced(0.0f, kStroke * 0.5f);
+    const float opacity = 1.0f - (1.0f - kBypassedOpacity) * dim_.value();
+    g.setColour(colors.border.withMultipliedAlpha(opacity));
+    g.fillRect(area.withSizeKeepingCentre(area.getWidth(), 1.0f));
+
+    const int numPoints = (int)cachedMagnitudesDb_.size();
+    juce::Path line;
+    for (int i = 0; i < numPoints; ++i) {
+        const float x = FrequencyGrid::freqToX(FrequencyGrid::indexToFreq(i, numPoints), area.getWidth());
+        const float gain = juce::jlimit(-1.0f, 1.0f, cachedMagnitudesDb_[(size_t)i] / kEdgeDb);
+        const juce::Point<float> at(x, area.getCentreY() - gain * area.getHeight() * 0.5f);
+        if (i == 0)
+            line.startNewSubPath(at);
+        else
+            line.lineTo(at);
+    }
+    g.setColour(colors.textMuted.interpolatedWith(colors.accent, current_.value()).withMultipliedAlpha(opacity));
+    g.strokePath(line, juce::PathStrokeType(kStroke, juce::PathStrokeType::curved));
 }
 
 // The band count, small, in the top-right corner; nothing while no band is on.

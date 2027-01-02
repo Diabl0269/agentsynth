@@ -17,10 +17,11 @@ juce::AudioProcessorGraph::Node* lfoNode(juce::AudioProcessorGraph& graph, const
     return nullptr;
 }
 
-// The shape of the list the morph cursor is nearest to: the one the card's own curve shows.
+// The shape of the list the morph cursor is nearest to: this view has no dot selection of its own.
 int shownShape(const LFOModule& lfo) {
     return synth::morph::nearestShapeIndex(lfo.getCustomShapes().shapes, lfo.getCurrentMorphX(), lfo.getCurrentMorphY(),
-                                           lfo.isMorph3D() ? std::optional(lfo.getCurrentMorphZ()) : std::nullopt);
+                                           lfo.isMorph3D() ? std::optional(lfo.getCurrentMorphZ()) : std::nullopt,
+                                           lfo.getCurrentExtra());
 }
 
 // The ready-made shapes as the LFO plays them, over one cycle of x from -1 to 1; random steps have none.

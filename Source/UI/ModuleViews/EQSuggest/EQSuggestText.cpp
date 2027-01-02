@@ -57,6 +57,8 @@ juce::String suggestNoteText(EQSuggestModel::Note note) {
         return "This EQ is bypassed. Switch it on to get a suggestion.";
     case EQSuggestModel::Note::OtherWindow:
         return "Another window is trying a suggestion on this EQ.";
+    case EQSuggestModel::Note::Scanning:
+        return "The song is being scanned. Wait until that ends, or stop it.";
     }
     return {};
 }

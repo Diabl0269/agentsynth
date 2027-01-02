@@ -11,7 +11,8 @@ class ShortcutManager;
 
 namespace synth::ui {
 
-/** True when `key` is bound to a global surface action (ShortcutScope.h) or an app command that makes sense from a
+/** True when `key` is bound to a global surface action (ShortcutScope.h), a key the clip editor on
+ *  screen would run, or an app command that makes sense from a
  *  tool window: not one that edits or navigates the canvas selection (copy, paste, cut, duplicate, select all, repeat,
  *  group, ungroup, fold, auto-arrange, save snippet, rename, replace, next/previous module or track, zoom) or moves
  *  focus between the main window's regions. The arrows, Delete and Backspace are neither. */
@@ -47,6 +48,8 @@ public:
     bool matches(const juce::KeyPress& key) const;
     /** `text` with the bound key named after it, for the Snap button's tooltip; no key named when it is unbound. */
     juce::String tooltip(const juce::String& text) const;
+    /** The app's shortcut table through the same anchor, for the window's other keys; null when none is reachable. */
+    const ShortcutManager* getShortcuts() const { return shortcutsReachableFrom(anchor_.getComponent()); }
     /** What a press says: "Snap on" or "Snap off". */
     static juce::String message(bool on) { return on ? "Snap on" : "Snap off"; }
 

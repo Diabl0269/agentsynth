@@ -7,6 +7,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 #include <algorithm>
 #include <cmath>
 
@@ -59,7 +60,8 @@ void DrumStarterChip::paintButton(juce::Graphics& g, bool over, bool down) {
     });
     g.setColour(fill);
     g.fillRoundedRectangle(bounds, radius);
-    g.setColour(ButtonStateEase::mix(c.border, c.accent, amounts.on));
+    g.setColour(ButtonStateEase::mix(theme::controlEdge(c, findColour(juce::TextButton::buttonColourId)), c.accent,
+                                     amounts.on));
     g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
     const auto font = getLookAndFeel().getTextButtonFont(*this, getHeight());
     g.setFont(getToggleState() ? theme::AppLookAndFeel::uiSemiBoldFont(font.getHeight()) : font);
@@ -130,7 +132,7 @@ void DrumMiniGrid::paintButton(juce::Graphics& g, bool over, bool) {
             g.fillRect(inner.getX() + at * (inner.getWidth() - 1.0f), inner.getY(), 1.0f, inner.getHeight());
         }
     }
-    g.setColour(playing_ || over ? theme.colors.accent : theme.colors.border);
+    g.setColour(playing_ || over ? theme.colors.accent : theme::controlEdge(theme.colors, theme.colors.surface));
     g.drawRoundedRectangle(area.reduced(0.5f), theme.metrics.cornerRadiusSmall, playing_ ? 1.5f : 1.0f);
     if (hasKeyboardFocus(false))
         paintFocusRing(g, area, *this, theme.metrics.cornerRadiusSmall);

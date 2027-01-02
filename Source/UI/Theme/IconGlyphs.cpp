@@ -23,6 +23,23 @@ juce::Rectangle<float> insetSquare(juce::Rectangle<float> area) {
     return square.reduced(square.getWidth() * kGlyphInsetRatio);
 }
 
+void paintPunch(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto box = insetSquare(area).reduced(0.0f, 0.5f);
+    const float foot = box.getWidth() * 0.24f;
+    juce::Path brackets;
+    const auto add = [&](float x, float footX) {
+        brackets.startNewSubPath(footX, box.getY());
+        brackets.lineTo(x, box.getY());
+        brackets.lineTo(x, box.getBottom());
+        brackets.lineTo(footX, box.getBottom());
+    };
+    add(box.getX(), box.getX() + foot);
+    add(box.getRight(), box.getRight() - foot);
+    g.strokePath(brackets, juce::PathStrokeType(juce::jmax(1.3f, box.getWidth() * 0.13f)));
+    const float dot = box.getWidth() * 0.4f;
+    g.fillEllipse(juce::Rectangle<float>(dot, dot).withCentre(box.getCentre()));
+}
+
 void paintPlay(juce::Graphics& g, juce::Rectangle<float> area) {
     // Optical centring: a triangle's visual mass sits left of its bounding box, so it is nudged right
     // and kept narrower than it is tall.
@@ -374,6 +391,19 @@ void paintKnowledge(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(book, f.stroke());
 }
 
+// One wave in dashes, as the curve editor draws the line it stands for.
+void paintDashedLine(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path wave;
+    wave.startNewSubPath(f.at(1.5f, 10.5f));
+    wave.cubicTo(f.at(4.5f, 1.5f), f.at(6.5f, 1.5f), f.at(8, 8));
+    wave.cubicTo(f.at(9.5f, 14.5f), f.at(11.5f, 14.5f), f.at(14.5f, 5.5f));
+    const float dashes[] = {2.6f * f.scale, 2.4f * f.scale};
+    juce::Path dashed;
+    f.stroke().createDashedStroke(dashed, wave, dashes, 2);
+    g.fillPath(dashed);
+}
+
 void paintClock(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
     juce::Path path;
@@ -652,6 +682,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
     case Glyph::RecordOn:
         g.fillEllipse(insetSquare(area));
         break;
+    case Glyph::Punch:
+        paintPunch(g, area);
+        break;
     case Glyph::Loop:
         paintLoop(g, area);
         break;
@@ -755,6 +788,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::Sync:
         paintSync(g, area);
+        break;
+    case Glyph::DashedLine:
+        paintDashedLine(g, area);
         break;
     case Glyph::ViewDrumGrid:
     case Glyph::ViewNotes:

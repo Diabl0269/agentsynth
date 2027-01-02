@@ -25,7 +25,7 @@
 class EnvelopeFollowerModule : public ModuleBase {
 public:
     EnvelopeFollowerModule()
-        : ModuleBase("Envelope Follower", 4, 4) {
+        : ModuleBase("Envelope Follower", 4, 4, synth::WithSnapshots{}) {
         addParameter(attackParam =
                          new juce::AudioParameterFloat("attack", "Attack", juce::NormalisableRange<float>(0.1f, 200.0f),
                                                        10.0f, synth::millisecondsAttributes()));
@@ -41,10 +41,12 @@ public:
                                                                       synth::fractionPercentAttributes()));
         addParameter(detectionParam = new juce::AudioParameterChoice("detection", "Detection", {"Peak", "RMS"}, 0));
         addMuteParameter();
+        addSnapshotParameters();
         enableVisualBuffer(true);
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         juce::ignoreUnused(samplesPerBlock);
         currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
         detector.reset();
@@ -69,14 +71,14 @@ public:
         // documented pure-source exception (Oscillator, Poly MIDI) — there is no dry path.
         // Kept as two separate branches so the intent is explicit, never a fused condition.
         if (isBypassed()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             resetDetector();
             return;
         }
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             resetDetector();
@@ -118,8 +120,7 @@ public:
             out[i] = juce::jlimit(0.0f, 1.0f, env * sensitivityToGain(sensitivity));
         }
 
-        for (int ch = 1; ch < getTotalNumOutputChannels() && ch < numChannels; ++ch)
-            buffer.clear(ch, 0, numSamples);
+        clearOutputsFrom(1, buffer);
 
         currentEnvelope.store(out[numSamples - 1], std::memory_order_relaxed);
 
@@ -128,16 +129,18 @@ public:
     }
 
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Attack", 1, "attack"}, {"Release", 2, "release"}, {"Sensitivity", 3, "sensitivity"}};
+        return withSnapTargets({{"Attack", 1, "attack"}, {"Release", 2, "release"}, {"Sensitivity", 3, "sensitivity"}});
     }
 
     juce::String getInputPortLabel(int i) const override {
         const juce::String labels[] = {"Audio", "Attack", "Release", "Sensitivity"};
+        if (const auto snap = snapInputLabel(i, 4))
+            return *snap;
         return (i >= 0 && i < 4) ? labels[i] : ModuleBase::getInputPortLabel(i);
     }
 
     juce::String getOutputPortLabel(int) const override { return "Env"; }
-    int getVisibleInputPortCount() const override { return 4; }
+    int getVisibleInputPortCount() const override { return 4 + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return 1; }
     // Pure audio/CV utility — processBlock never touches the MIDI buffer.
     bool acceptsMidi() const override { return false; }
@@ -157,7 +160,7 @@ public:
             p.polyVoiceSpan = 1;
             return p;
         }
-        return ModuleBase::mapInputChannel(raw);
+        return snapInputPort(raw, 4).value_or(ModuleBase::mapInputChannel(raw));
     }
 
     LogicalPort mapOutputChannel(int raw) const override {

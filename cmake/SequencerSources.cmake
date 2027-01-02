@@ -24,3 +24,6 @@ target_sources(Core PRIVATE
     Source/Modules/Sequencer/SequencerModuleBase.h
     Source/Modules/Sequencer/SequencerModuleBase.cpp
 )
+
+include(cmake/DrumSequencerSources.cmake)
+include(cmake/PatternCopySources.cmake)

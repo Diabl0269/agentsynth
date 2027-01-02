@@ -7,15 +7,28 @@
 #include "UI/Timeline/AutomationLanes/AddAutomation/AddAutomationPicker.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
 
 namespace synth::ui {
 
-// Both items need a host (it knows each parameter's range) and at least one parameter without a lane.
+namespace {
+// What `lane` can be pointed at. An amount lane is a modulation: it moves to another control with a CV jack (one that
+// may well have a lane of its own), never to an ordinary parameter; with no source left there is nowhere to move it.
+AddAutomationChoices choicesFor(TrackHeaderHost& host, const synth::TimelineDoc& doc, synth::LaneId lane,
+                                synth::TrackId track) {
+    const auto* current = doc.getLane(lane);
+    if (current != nullptr && current->paramId == kAmountParamId)
+        return groupAutomationChoices(host.getModulationLaneChoices(current->nodeUuid), {});
+    return collectAddAutomationChoices(host, doc, track);
+}
+} // namespace
+
+// Both items need a host (it knows each parameter's range) and at least one parameter to point at.
 bool AutomationLaneHeaderComponent::canPickParameter() const {
     const auto* owner = doc_.getTrackForLane(laneId_);
     if (owner == nullptr || host_ == nullptr)
         return false;
-    return !collectAddAutomationChoices(*host_, doc_, owner->id).parameters.empty();
+    return !choicesFor(*host_, doc_, laneId_, owner->id).parameters.empty();
 }
 
 void AutomationLaneHeaderComponent::openChangeParameterPicker() { openParameterPicker(false); }
@@ -29,7 +42,7 @@ void AutomationLaneHeaderComponent::openParameterPicker(bool duplicate) {
     const auto* owner = doc_.getTrackForLane(laneId_);
     if (owner == nullptr || host_ == nullptr)
         return;
-    const auto choices = collectAddAutomationChoices(*host_, doc_, owner->id);
+    const auto choices = choicesFor(*host_, doc_, laneId_, owner->id);
     if (choices.parameters.empty())
         return;
 
@@ -45,6 +58,14 @@ void AutomationLaneHeaderComponent::openParameterPicker(bool duplicate) {
             // The host moves or copies the lane's modulators with it. Without a host that can (a bare one) and
             // with no modulators to carry, the doc-only edit is the whole change.
             const auto* current = doc->getLane(lane);
+            // A modulation moves only as a whole (source, cable and points): the doc-only edit would rebind its points.
+            if (current != nullptr && current->paramId == kAmountParamId) {
+                if (duplicate)
+                    host->duplicateLaneWithAttachments(lane, *target);
+                else
+                    host->retargetLaneWithAttachments(lane, *target);
+                return;
+            }
             const bool hasModulators =
                 current != nullptr && !host->getModulators(current->nodeUuid, current->paramId).empty();
             if (duplicate) {

@@ -1,3 +1,4 @@
+#include "AI/MacroHeaderEdit.h"
 #include "AI/PatchDiff.h"
 #include "AI/QuickControls.h"
 #include "AIChatComponent.h"
@@ -29,7 +30,7 @@ bool isEditPlan(const juce::var& root) {
     if (object == nullptr)
         return false;
     for (const char* key : {"nodes", "connections", "remove", "modulations", "removeModulations", "timelineOps",
-                            "answer", QuickControlsRequest::kKey})
+                            "answer", QuickControlsRequest::kKey, MacroHeaderRequest::kKey})
         if (object->hasProperty(key))
             return true;
     return false;
@@ -377,6 +378,7 @@ void AIChatComponent::EditWatch::fillCard(MessageData& data, const ProjectEditRe
     data.planNotes = preview.notes;
     data.planPlayed = preview.playedPlan;
     data.planSkippedCount = preview.skippedCount;
+    data.planNotDone = preview.notDone;
 
     // The details behind the card's toggle, from the same before/after snapshots the preview
     // sentence counts (PatchDiff.h): a merge as one line per change, a replace as what the new patch

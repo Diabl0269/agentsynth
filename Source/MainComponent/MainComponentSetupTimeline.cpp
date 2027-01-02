@@ -12,10 +12,12 @@
 #include "MainComponentInternal.h"
 #include "MainComponentMakeASound.h"
 #include "MainComponentMidiImport.h"
+#include "MainComponentPunchRecord.h"
 #include "MainComponentRenderToAudio.h"
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretchFile.h"
+#include "Timeline/AudioClipProcess.h"
 #include "Timeline/MidiClipFile.h"
 #include "Timeline/MidiTakeLog.h"
 #include "ToastHost.h"
@@ -33,6 +35,7 @@
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
+#include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include "UI/Timeline/TrackSwitches.h"
@@ -133,6 +136,25 @@ void MainComponent::wireTimelinePanel() {
         appProperties.getUserSettings()->getValue(synth::ui::kCurveMarkerStyleKey)));
 }
 
+// An edit a piano roll panel tries out is played at once (AudioEngine/TimelineAudition.h).
+static void playTriedEdits(synth::ui::PianoRollComponent& roll, AudioEngine& engine, const synth::TimelineDoc& doc) {
+    roll.onTryEdit = [&engine, &doc](const auto& edit) {
+        engine.setTimelineAudition(edit);
+        engine.publishTimeline(doc);
+    };
+}
+
+// Each panel's ONE detached-window focus region (docs/control/shortcuts.md) --
+// stored on the host now, applied to whichever DetachedPanelWindow it builds later. Re-running
+// MainComponent's own registration pass on every detach/redock (rather than reordering/renaming
+// anything already registered above) is the guard rule the plan's focus section spells out.
+static void nameDetachedFocusRegions(synth::ui::BottomDockComponent& bottomDock,
+                                     synth::ui::TimelinePanelComponent& timelinePanel) {
+    bottomDock.getMidiRemoteHost().setHostedPanelFocusRegion("midiRemote", bottomDock.getMidiRemotePanel());
+    bottomDock.getTimelineHost().setHostedPanelFocusRegion("timeline", timelinePanel);
+    bottomDock.getMixerHost().setHostedPanelFocusRegion("mixer", bottomDock.getMixerPanel());
+}
+
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     addAndMakeVisible(toggleAiPanelButton);
     toggleAiPanelButton.setComponentID("toggleAiPanel");
@@ -155,10 +177,12 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     };
     timelinePanel.getTransportBar().onPlayStarted = [this] {
         countUsage(synth::telemetry::Feature::TimelineUsed); // Play / Stop button or Space started the timeline
+        MainComponentPunchRecord::playPressed(*this);
     };
     // The cursor glide accumulates with the cursor nudge actions through one shared state.
     timelinePanel.setTransportNudgeState(&transportNudge_);
     timelinePanel.setMetronome(&audioEngine.getMetronome());
+    playTriedEdits(timelinePanel.getPianoRoll(), audioEngine, timelineDoc);
     timelinePanel.setApplicationProperties(&appProperties);
     wireKeyAuditionDefaultSound(audioEngine, timelinePanel);
     // Preferences > Animations: the saved choice applies from the first frame (the Preferences tab applies changes).
@@ -173,13 +197,10 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     bottomDock.setOnGraphTopologyChanged([this] { reconcileTimelineAfterGraphChange(); });
     bottomDock.setOnMakeChannelForNode(
         [this](juce::AudioProcessorGraph::NodeID source) { makeChannelForNode(source); });
-    // Each panel's ONE detached-window focus region (docs/control/shortcuts.md) --
-    // stored on the host now, applied to whichever DetachedPanelWindow it builds later. Re-running
-    // MainComponent's own registration pass on every detach/redock (rather than reordering/renaming
-    // anything already registered above) is the guard rule the plan's focus section spells out.
-    bottomDock.getMidiRemoteHost().setHostedPanelFocusRegion("midiRemote", bottomDock.getMidiRemotePanel());
-    bottomDock.getTimelineHost().setHostedPanelFocusRegion("timeline", timelinePanel);
-    bottomDock.getMixerHost().setHostedPanelFocusRegion("mixer", bottomDock.getMixerPanel());
+    nameDetachedFocusRegions(bottomDock, timelinePanel);
+    shortcutManager.visibleEditorTakesKey = [this](const juce::KeyPress& key) {
+        return bottomDock.isTimelineShowing() && synth::ui::openClipEditorTakesKey(timelinePanel, shortcutManager, key);
+    };
     // App-wide shortcuts (Cmd+J, Cmd+1..9) still fire while a detached tab's own window has
     // focus -- see DetachedPanelWindow::onAppShortcut's own comment on why it can't just reach
     // MainComponent::keyPressed directly.
@@ -283,6 +304,7 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     // A strip's right-click "Duplicate Track" is the timeline row's action (Cmd+D), copy and mixer channel together.
     bottomDock.setOnDuplicateTrack([this](synth::TrackId id) { duplicateOneTrack(id, /*focusCopyRow=*/false); });
 
+    graphEditor.getMacroController().onMacroColourShown = [this] { bottomDock.refreshMixerTrackColours(); };
     // A mixer column's colour dot opens the SAME picker the track's Timeline swatch does (preview with no undo, one
     // undo step on commit, the track's channel macro following), so a pick recolours the track everywhere. The
     // mixer re-tints from timelineChanged like it does for a Timeline-side pick.
@@ -444,6 +466,17 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().clipProcess().onNormalize = [this](std::vector<synth::ClipId> ids) {
         MainComponentAudioImport::normalizeAudioClips(*this, ids);
     };
+    timelinePanel.getClipLaneArea().clipProcess().normalizeLevel = [this] {
+        const auto* settings = appProperties.getUserSettings();
+        return synth::normalizeLevelFrom(settings != nullptr ? settings->getValue(synth::kNormalizeLevelSettingKey)
+                                                             : juce::String());
+    };
+    timelinePanel.getClipLaneArea().clipProcess().setNormalizeLevel = [this](double level) {
+        if (auto* settings = appProperties.getUserSettings()) {
+            settings->setValue(synth::kNormalizeLevelSettingKey, synth::normalizeLevelText(level));
+            appProperties.saveIfNeeded();
+        }
+    };
     // The same two on a part selected in the audio clip editor, which cuts the clip as part of the same step.
     timelinePanel.getClipLaneArea().clipProcess().onReversePart = [this](const auto& parts, const auto& cut) {
         MainComponentAudioImport::reverseClipParts(*this, parts, cut);
@@ -482,7 +515,9 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.freezeUi().onUnfreezeRequested = [this](synth::TrackId id) {
         MainComponentRenderToAudio::unfreezeTrack(*this, id);
     };
-    timelinePanel.freezeUi().onMessage = [this](const juce::String& message) { statusBar.showMessage(message); };
+    timelinePanel.freezeUi().onMessage = [this](const juce::String& message) {
+        MainComponentRenderToAudio::refuse(*this, message);
+    };
     // Same division of labour for the authoring gestures: the lane area decides WHICH audio track
     // and WHICH beat (double-click on an empty audio row, or an OS file drop on one), and this owns
     // the import + clip creation, because only it knows the bundle root.
@@ -519,8 +554,13 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
         bool arm = true;
         if (auto* settings = appProperties.getUserSettings())
             arm = settings->getBoolValue("timelineLoopSelectionArms", true);
-        transport.setLoop(startBeat, endBeat, arm || transport.getPositionSnapshot().looping);
+        transport.setLoop(startBeat, endBeat, arm || transport.getDocumentState().loopEnabled);
     };
+    // A clip handle drag's live values (TimelineDoc::setClipMixPreview) reach the audio thread through the same
+    // publish as every doc change (snapshot first, bindings second), so the drag is heard while it moves. Not
+    // timelineChanged: the preview is not a document change, so the recorder's bindings, the mixer colours and the
+    // dirty state have nothing to do.
+    timelineDoc.onMixPreviewChanged = [this] { audioEngine.publishTimeline(timelineDoc); };
     // BEFORE the first publish below — publishTimeline() syncs the clip streamer, and it can
     // only resolve an asset ref once it knows the roots.
     refreshAssetRoots();
@@ -544,6 +584,9 @@ void MainComponent::wireTimelineRecordToggle() {
         return midiRecorder.livePreview();
     });
     timelinePanel.getTransportBar().onRecordToggled = [this](bool wantRecording) { handleRecordToggle(wantRecording); };
+    timelinePanel.getTransportBar().onPunchToggled = [this] {
+        commandManager.invokeDirectly(AppCommands::transportTogglePunch, false);
+    };
     // Return to Start runs the command itself, so the button shares its locate-and-track-nudge behaviour.
     timelinePanel.getTransportBar().onReturnToStart = [this] {
         commandManager.invokeDirectly(AppCommands::transportReturnToStart, false);
@@ -552,6 +595,8 @@ void MainComponent::wireTimelineRecordToggle() {
 
 // The transport bar's onRecordToggled body, extracted out of wireTimelineRecordToggle().
 void MainComponent::handleRecordToggle(bool wantRecording) {
+    if (MainComponentPunchRecord::recordPressed(*this, wantRecording))
+        return;
     if (!wantRecording) {
         // Both are no-ops unless their own kind of take is in flight, so Record-off can call
         // them unconditionally and neither path has to know the other exists.
@@ -562,6 +607,8 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
         timelinePanel.getTransportBar().setRecordingState(false); // a waiting record has no take to do it
         return;
     }
+
+    audioEngine.getTransport().giveWay(); // a scan ends here, before anything below reads where the transport is
 
     // Raised before anything can start the transport, so an Auto-monitored track never drops its input for the
     // first blocks of the take; the 10 Hz poll lowers it again if nothing ends up recording.
@@ -597,13 +644,13 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
     // while the transport is stopped; an audio take's tap would record the stopped input, so it waits (the 10 Hz poll
     // re-enters here once the transport rolls).
     auto& transport = audioEngine.getTransport();
-    const auto snap = transport.getPositionSnapshot();
+    const auto snap = transport.getDisplaySnapshot();
     const auto* userSettings = appProperties.getUserSettings();
     const bool waitForPlay = !snap.playing && userSettings != nullptr &&
                              !userSettings->getBoolValue(synth::ui::kRecordStartsPlaybackKey, true);
     if (waitForPlay && anyAudioArmed) {
         recordPendingPlay_ = true;
-        timelinePanel.getTransportBar().setRecordingState(true);
+        timelinePanel.getTransportBar().setRecordingWaiting();
         statusBar.showMessage("Record is on - press Play to start the audio take");
         return;
     }
@@ -669,7 +716,7 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
     } else {
         if (!snap.playing)
             transport.play();
-        punchInBeat = transport.getPositionSnapshot().ppq;
+        punchInBeat = transport.getDisplaySnapshot().ppq;
     }
 
     // The range this take records into: from the later of its start and where the take begins (the count-in's end

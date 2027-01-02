@@ -33,6 +33,9 @@ public:
     // control (an eye that is open), so it reads like hover (textPrimary) instead of lighting up.
     enum class OnTone { Accent, Plain };
     void setOnTone(OnTone tone);
+    /** Toggled on but not yet doing its work (a take that waits): the off glyph and an edge, both in the lit colour. */
+    void setWaiting(bool waiting);
+    bool isWaiting() const;
     OnTone getOnTone() const noexcept { return onTone_; }
 
     synth::theme::Glyph getGlyph() const noexcept { return glyph_; }

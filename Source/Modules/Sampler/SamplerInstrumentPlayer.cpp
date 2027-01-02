@@ -154,7 +154,7 @@ std::bitset<128> InstrumentPlayer::getLitNotes() const {
 }
 
 // The CV channels are read before channels 0 and 1 (the Pitch CV shares ch1 with the right output) are written; the
-// rest are cleared last, after the Level CV has been used.
+// module clears the rest.
 void InstrumentPlayer::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi,
                                const PlayerBlockParams& params) {
     const int numSamples = buffer.getNumSamples();
@@ -192,8 +192,6 @@ void InstrumentPlayer::process(juce::AudioBuffer<float>& buffer, const juce::Mid
         applyLevelAndLimit(left, right, numSamples, levelCv, params.level);
         publishSoundingNotes();
     }
-    for (int ch = 2; ch < numChannels; ++ch)
-        buffer.clear(ch, 0, numSamples);
 }
 
 } // namespace synth::sampler

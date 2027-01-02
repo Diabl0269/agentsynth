@@ -4,7 +4,6 @@
 // Under Reduce Motion, with Animations Off or with nothing on screen none of this runs: the control stays in the
 // card and the usual hide shrink or fade plays where it was. docs/layout/module-card-layout.md#editing-a-layout.
 #include "CardLayoutOnCardEditor.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <utility>
 

@@ -15,6 +15,10 @@
 #include <optional>
 #include <vector>
 class GraphEditor; // forward declaration for AppearanceSettingsTab
+namespace synth::ui {
+class ColourPickerPopup;
+class NoteOverrideGlide;
+} // namespace synth::ui
 
 // The Settings "Appearance" tab. Lists all themes (built-in + user) as selectable rows with
 // a small color-swatch preview, applies instantly via ThemeManager::setActiveTheme(), and
@@ -85,6 +89,9 @@ public:
     void setNoteSwatchColour(int pitchClass, juce::Colour colour);
     void resetNoteSwatch(int pitchClass);
     void resetAllNoteColours();
+    /** The picker a click on swatch `pitchClass` opens, not launched; null out of range. */
+    std::unique_ptr<synth::ui::ColourPickerPopup> buildNoteColourPicker(int pitchClass);
+    synth::ui::NoteOverrideGlide& noteColourGlideForTest();
 
     // ---- Meter colours ---------------------------------------------------------------
     // The actual scale/handles/drag-drop/keyboard editor lives in its own component
@@ -257,6 +264,7 @@ private:
     std::unique_ptr<NoteSwatchRow> noteSwatchRow;
     juce::TextButton resetNoteColoursButton{"Reset Note Colours"};
     synth::ui::NoteColourOverrides noteColourOverrides;
+    void showNoteColourOverrides();
 
     /** Opens a ColourPickerPopup (with favourites) for pitch class `pitchClass`. */
     void openNoteColourPicker(int pitchClass, juce::Rectangle<int> screenArea);

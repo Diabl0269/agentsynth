@@ -1,12 +1,14 @@
 // AutomationLaneEditor -- where each point is drawn: its preview place while a drag, stretch or key hold moves it,
 // plus the eased offset of a step, an undo or a redo. The dot and every marker around it (the keyboard cursor's focus
-// ring, the selection box) take their place from here, so they cannot drift apart. The class is declared in
-// AutomationLaneEditor.h.
+// ring, the selection box) take their place from here, so they cannot drift apart. How big
+// each dot is drawn is here too: crowded dots shrink with the room they have on screen (PointCrowding.h), one in use is
+// full size, and a size that jumps glides (PointDotSizes.h). The class is declared in AutomationLaneEditor.h.
 
 #include "AutomationLaneEditor.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointEditing/PointCrowding.h"
+#include "UI/Layout/PointEditing/PointDotSizes.h"
 #include "UI/Layout/PointEditing/PointStack.h"
-#include "UI/Timeline/AutomationLanes/AutomationHandleDensity.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
 
 namespace synth::ui {
@@ -85,15 +87,67 @@ void AutomationLaneEditor::paintKeyboardCursorRing(juce::Graphics& g) {
 
 // topBeat_ outlives a deselect (Escape drops the cursor), which keeps the point touched last on top.
 std::vector<int> AutomationLaneEditor::handleStackOrder(const synth::AutomationLane& lane) const {
-    const auto visible = visibleHandleMask(handleScreenPositions(lane), kHandleRadiusPx * 4.0f);
     return pointStackOrder((int)lane.points.size(), [&](int i) {
         const double beat = lane.points[(size_t)i].beat;
         if (topBeat_ == beat)
-            return 3;
-        if (selection_.contains(beat))
             return 2;
-        return visible[(size_t)i] ? 1 : 0;
+        return selection_.contains(beat) ? 1 : 0;
     });
+}
+
+std::vector<juce::Point<float>> AutomationLaneEditor::handleScreenPositions(const synth::AutomationLane& lane) const {
+    std::vector<juce::Point<float>> screen;
+    screen.reserve(lane.points.size());
+    for (const auto& bp : lane.points)
+        screen.push_back({(float)viewState_.beatToX(bp.beat), (float)valueToY(bp.value)});
+    return screen;
+}
+
+// A point a drag, a stretch or a scrub is changing now.
+bool AutomationLaneEditor::isPointActive(double beat, const std::map<double, LaneBreakpoint>& moved) const {
+    return moved.count(beat) > 0 || (dragMode_ == DragMode::TensionScrub && beat == tensionSegLeftBeat_);
+}
+
+std::vector<PointDot> AutomationLaneEditor::dotsAtRest() const {
+    std::vector<PointDot> dots;
+    const auto* lane = doc_ != nullptr && laneId_.isValid() ? doc_->getLane(laneId_) : nullptr;
+    if (lane == nullptr)
+        return dots;
+    const auto moved = movedPointsByRestingBeat();
+    const auto places = handleScreenPositions(*lane);
+    const auto spacings = point_crowding::spacings(places);
+    std::vector<std::size_t> picked;
+    std::vector<juce::Point<float>> pickedPlaces;
+    dots.reserve(spacings.size());
+    for (std::size_t i = 0; i < spacings.size(); ++i) {
+        const auto& bp = lane->points[i];
+        const bool whole =
+            hoveredBeat_ == bp.beat || (dragMode_ == DragMode::MoveHandle && dragOriginalBeat_ == bp.beat);
+        if (!whole && (isPointActive(bp.beat, moved) || selection_.contains(bp.beat) ||
+                       (dragMode_ == DragMode::Eraser && erasedBeats_.count(bp.beat) > 0))) {
+            picked.push_back(i);
+            pickedPlaces.push_back(places[i]);
+        }
+        dots.push_back({lane_key::tweenKey(bp.beat),
+                        {bp.beat, bp.value},
+                        whole ? kHandleRadiusPx : point_crowding::radiusFor(spacings[i], kHandleRadiusPx)});
+    }
+    const auto pickedRadii = point_crowding::groupRadii(pickedPlaces, kHandleRadiusPx);
+    for (std::size_t k = 0; k < picked.size(); ++k)
+        dots[picked[k]].radius = pickedRadii[k];
+    return dots;
+}
+
+void AutomationLaneEditor::glideDotSizes() {
+    dotSizes_->changed(dotsAtRest());
+    repaint();
+}
+
+std::vector<float> AutomationLaneEditor::drawnDotRadiiForTest() const {
+    std::vector<float> radii;
+    for (const auto& dot : dotsAtRest())
+        radii.push_back(dotSizes_->drawn(dot.key, dot.radius));
+    return radii;
 }
 
 } // namespace synth::ui

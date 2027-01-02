@@ -38,7 +38,8 @@ public:
     static constexpr int kPanCvChannel = 9;
 
     PitchShifterModule()
-        : ModuleBase("Pitch Shifter", 10, 2) // 2 audio + 8 CV (Pitch, Shift, Mix, Feedback, Fine, Window, Level, Pan)
+        : ModuleBase("Pitch Shifter", 10, 2,
+                     synth::WithSnapshots{}) // 2 audio + 8 CV (Pitch, Shift, Mix, Feedback, Fine, Window, Level, Pan)
     {
         addParameter(modeParam = new juce::AudioParameterChoice("shiftMode", "Mode", {"Pitch", "Frequency"}, 0));
         addParameter(pitchParam =
@@ -61,10 +62,12 @@ public:
         addOutputLevelParameter(1.0f, kLevelCvChannel);
         addMuteParameter();
         addPanParameter(kPanCvChannel); // shared output stage: this module keeps its own Mix
+        addSnapshotParameters();
         enableVisualBuffer(true);
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
+        prepareSnapshots(sampleRate);
         juce::ignoreUnused(samplesPerBlock);
         currentSampleRate = (sampleRate > 0.0) ? sampleRate : 44100.0;
 
@@ -118,16 +121,13 @@ public:
             return;
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
         }
 
-        if (isBypassed()) {
-            // Pass dry audio through; clear CV channels so mod signals don't leak downstream
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
+        if (isBypassed()) { // dry audio passes through untouched
             if (auto* vb = getVisualBuffer())
                 vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                              isDualIO() ? rightAudioLegChannel() : 0, buffer.getNumSamples());
@@ -135,8 +135,6 @@ public:
         }
 
         if (numChannels < 2 || delayLength <= 0) {
-            for (int ch = 2; ch < numChannels; ++ch)
-                buffer.clear(ch, 0, numSamples);
             return;
         }
 
@@ -274,20 +272,20 @@ public:
             vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
                          isDualIO() ? rightAudioLegChannel() : 0, numSamples);
         }
-
-        // Clear CV channels to prevent leaking to downstream modules
-        for (int ch = 2; ch < numChannels; ++ch)
-            buffer.clear(ch, 0, numSamples);
     }
 
     juce::String getInputPortLabel(int i) const override {
+        if (const auto snap = snapInputLabel(i, stereoVisibleInputCount(8)))
+            return *snap;
         const juce::String cv[] = {"Pitch", "Shift", "Mix", "Feedback", "Fine", "Window", "Level", "Pan"};
         return stereoInputLabel(i, 8, cv);
     }
     juce::String getOutputPortLabel(int i) const override { return stereoOutputLabel(i); }
-    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(8); }
+    int getVisibleInputPortCount() const override { return stereoVisibleInputCount(8) + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return stereoVisibleOutputCount(); }
-    LogicalPort mapInputChannel(int raw) const override { return mapStereoPairInput(raw, 8); }
+    LogicalPort mapInputChannel(int raw) const override {
+        return snapInputPort(raw, stereoVisibleInputCount(8)).value_or(mapStereoPairInput(raw, 8));
+    }
     // This module reads its audio input through mapStereoPairInput/mapStereoKeyInput
     // above -- a genuine stereo pair, eligible for render-time L->R normalling.
     bool hasStereoAudioInputPair() const override { return true; }
@@ -297,14 +295,14 @@ public:
     // the jack label, "Pitch (semi)" the knob) so the card rings it and accepts a drop on it.
     // Fine/Window sit after the original four so every saved patch keeps its channel numbers.
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Pitch", 2, "pitch"},
-                {"Shift", 3, "shiftHz"},
-                {"Mix", 4, "mix"},
-                {"Feedback", 5, "feedback"},
-                {"Fine", 6, "fine"},
-                {"Window", 7, "window"},
-                {"Level", kLevelCvChannel, "outputLevel", true},
-                {"Pan", kPanCvChannel, "pan", true}};
+        return withSnapTargets({{"Pitch", 2, "pitch"},
+                                {"Shift", 3, "shiftHz"},
+                                {"Mix", 4, "mix"},
+                                {"Feedback", 5, "feedback"},
+                                {"Fine", 6, "fine"},
+                                {"Window", 7, "window"},
+                                {"Level", kLevelCvChannel, "outputLevel", true},
+                                {"Pan", kPanCvChannel, "pan", true}});
     }
 
     // Pure audio FX — processBlock never touches the MIDI buffer.

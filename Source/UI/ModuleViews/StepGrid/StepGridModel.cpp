@@ -76,15 +76,15 @@ int viewHeightFor(std::uint16_t lanes, bool poly) {
 
 int pageCount(int steps) noexcept { return std::max(1, (steps + kColumns - 1) / kColumns); }
 
-juce::String pageLabel(int page, int steps) {
-    const int first = page * kColumns + 1;
-    const int last = std::min(steps, (page + 1) * kColumns);
+juce::String pageLabel(int page, int steps, int perPage) {
+    const int first = page * perPage + 1;
+    const int last = std::min(steps, (page + 1) * perPage);
     return juce::String(first) + "-" + juce::String(last);
 }
 
-juce::String pageDescription(int page, int steps) {
-    const int first = page * kColumns + 1;
-    const int last = std::min(steps, (page + 1) * kColumns);
+juce::String pageDescription(int page, int steps, int perPage) {
+    const int first = page * perPage + 1;
+    const int last = std::min(steps, (page + 1) * perPage);
     return "Page " + juce::String(page + 1) + ", steps " + juce::String(first) + " to " + juce::String(last);
 }
 

@@ -2,6 +2,7 @@
 
 // A chat on a scripted hosted provider with a timeline, shared by the song and notice tests.
 #include "../../../AI/AIIntegrationService/PlanFakeHost.h"
+#include "../../../TestWait.h"
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/BuildStepsCard.h"
 #include "UI/Assistant/AIChatComponent/SongPlanCard.h"
@@ -50,6 +51,11 @@ public:
         routes.push_back(route);
         if (route == "/v1/song/change")
             return answerChange(body, std::move(cb));
+        if (route == "/v1/song/build/cancel") {
+            cancelBodies.push_back(body);
+            heldCancels.push_back(std::move(cb));
+            return {static_cast<uint64_t>(100 + heldCancels.size())};
+        }
         planBodies.push_back(body);
         if (holdPlans) { // the network is slow: the answer arrives when the test says
             heldPlan = std::move(cb);
@@ -149,6 +155,27 @@ public:
     bool holdChange = false;
     CompletionCallback heldChange;
 
+    // Each cancel the app sends waits for the test to answer it, as the server's answer comes seconds later.
+    std::vector<juce::var> cancelBodies;
+    std::vector<CompletionCallback> heldCancels;
+    void answerCancel(size_t n, const juce::String& data, int httpStatus = 0) {
+        AIResponse response;
+        response.success = httpStatus == 0;
+        response.content = data;
+        if (!response.success)
+            response.error.kind = AIErrorKind::Schema;
+        response.error.httpStatus = httpStatus;
+        ASSERT_LT(n, heldCancels.size());
+        if (auto cb = std::exchange(heldCancels[n], nullptr))
+            cb(response);
+    }
+    juce::StringArray cancelledBuildIds() const {
+        juce::StringArray ids;
+        for (const auto& body : cancelBodies)
+            ids.add(body["buildId"].toString());
+        return ids;
+    }
+
     bool hosted = true;
     AIError failure; // set a kind and every request fails with it
     // A plan the preview accepts: a refused plan is asked for a second time, which these tests do not count on.
@@ -239,6 +266,45 @@ struct SongRig {
     juce::File historyDir;
     SongProvider* provider = nullptr;
     std::unique_ptr<synth::AIChatComponent> chat;
+};
+
+inline juce::String stepsLine(const juce::String& buildId) {
+    const auto field = buildId.isEmpty() ? juce::String() : "\"buildId\":\"" + buildId + "\",";
+    return "{\"type\":\"steps\"," + field + R"("steps":[{"id":"track:Kit","kind":"track","label":"Kit sound"}]})";
+}
+
+// A build that is given up: started by the Build button, cancelled by the Cancel button, the server's answer played by
+// hand.
+struct CancelRig : SongRig {
+    static void settle() {
+        for (int turn = 0; turn < 6; ++turn)
+            synth::test::flushMessageQueue();
+    }
+    void press() {
+        send("dark drum and bass");
+        ASSERT_NE(planCard(), nullptr);
+        planCard()->pressBuildForTesting();
+        ASSERT_TRUE(synth::test::waitUntil([this] { return buildCard() != nullptr && provider->onLine != nullptr; }));
+    }
+    // A build whose first line has been read.
+    void start(const juce::String& buildId = "b1") {
+        press();
+        provider->line(stepsLine(buildId));
+        settle();
+    }
+    void cancel() {
+        chat->simulateCancelClick();
+        settle();
+    }
+    void answer(const juce::String& data, int httpStatus = 0) {
+        provider->answerCancel(0, data, httpStatus);
+        settle();
+    }
+    juce::String uses() {
+        auto* card = buildCard();
+        return card != nullptr ? card->progressText() : juce::String("(no card)");
+    }
+    bool streamOpen() const { return (bool)provider->onFinished; }
 };
 
 } // namespace song_chat_rig

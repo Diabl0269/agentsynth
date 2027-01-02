@@ -70,10 +70,13 @@ namespace {
 const std::map<std::string, const char*>& followsOnFrames() {
     static const std::map<std::string, const char*> files{
         {"Source/UI/ModuleViews/FrequencyResponseComponent.h", "its own curvePump"},
+        {"Source/UI/ModuleViews/ModReadout/ModReadoutModel.cpp", "the open panel's pump re-reads it"},
         {"Source/UI/ModuleViews/ShapeEditor/ModuleShapesAdapter.cpp",
          "the cursor it feeds is followed by ShapeMapController's pump"},
         {"Source/UI/ModuleViews/ShapeEditor/FilterShapesAdapter.cpp",
          "the blend it feeds is read on the same frames (the card's curve view, onFollowFrame)"},
+        {"Source/UI/ModuleViews/ShapeEditor/LfoShapesAdapter.cpp",
+         "the blend it feeds is read on the same frames (the card's curve, onFollowFrame)"},
         {"Source/UI/ModuleViews/WavetableDisplayComponent.h", "its own framePump"},
         {"Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp", "the card's markerPump"},
     };
@@ -110,6 +113,8 @@ TEST(MotionFollow, EveryModulatedReaderFollowsOnDisplayRateFrames) {
     EXPECT_NE(texts.at("Source/UI/ModuleViews/FrequencyResponseComponent.h").find("MotionFramePump"),
               std::string::npos);
     EXPECT_NE(texts.at("Source/UI/ModuleViews/ShapeEditor/ShapeMapController.h").find("MotionFramePump"),
+              std::string::npos);
+    EXPECT_NE(texts.at("Source/UI/ModuleViews/ModReadout/ModReadoutPanel.h").find("MotionFramePump"),
               std::string::npos);
     EXPECT_NE(texts.at("Source/UI/ModuleViews/WavetableDisplayComponent.h").find("MotionFramePump"), std::string::npos);
     EXPECT_NE(texts.at("Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp").find("MotionFramePump"),

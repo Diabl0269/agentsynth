@@ -3,6 +3,7 @@
 
 #include "Modules/ModulationLaws.h"
 #include "Modules/OscillatorModule.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 #include "Modules/RenderShortcuts.h"
 
 // Modulated Unison/Detune/Pulse Width/Glide/Blend/Width, shared by both voice modes. Their CV (ch14-17) aliases
@@ -30,14 +31,14 @@ OscillatorModule::GlobalParamCV OscillatorModule::readGlobalParamCV(const juce::
 
     GlobalParamCV result;
     result.unisonCount = juce::jlimit(
-        1, 8, (int)std::round(modulateNormalised(*unisonParam, (float)unisonParam->get(), first(kUnisonCVChannel))));
+        1, 8, (int)std::round(modulateNormalised(*unisonParam, (float)knob(*unisonParam), first(kUnisonCVChannel))));
     result.detuneCents =
-        juce::jlimit(0.0f, 100.0f, detuneParam->get() + first(kDetuneCVChannel) * synth::modlaw::kCentsPerCv);
+        juce::jlimit(0.0f, 100.0f, knob(*detuneParam) + first(kDetuneCVChannel) * synth::modlaw::kCentsPerCv);
     result.pulseWidthPercent =
-        modulateNormalised(*pulseWidthParam, pulseWidthParam->get(), first(kPulseWidthCVChannel));
-    result.glideSeconds = 0.001f * modulateNormalised(*glideParam, glideParam->get(), first(kGlideCVChannel));
-    result.blend = modulateNormalised(*blendParam, blendParam->get(), first(kBlendCVChannel));
-    result.width = modulateNormalised(*widthParam, widthParam->get(), first(kWidthCVChannel));
+        modulateNormalised(*pulseWidthParam, knob(*pulseWidthParam), first(kPulseWidthCVChannel));
+    result.glideSeconds = 0.001f * modulateNormalised(*glideParam, knob(*glideParam), first(kGlideCVChannel));
+    result.blend = modulateNormalised(*blendParam, knob(*blendParam), first(kBlendCVChannel));
+    result.width = modulateNormalised(*widthParam, knob(*widthParam), first(kWidthCVChannel));
     result.fixedRateCv = first(kFixedRateCVChannel);
     return result;
 }
@@ -114,6 +115,9 @@ void OscillatorModule::processMonoMode(juce::AudioBuffer<float>& buffer, juce::M
     const bool gliding = global.glideSeconds > 0.0f;
     float lastBaseFreq = targetFreq;
 
+    const synth::PitchKey* key = movementKey();
+    int heldNote = juce::roundToInt(firstNote ? pitchEvents[0].note : noteAtBlockStart);
+
     int baseWaveform = waveformParam->getIndex();
 
     const float* cvPitchCh = nullptr; // Mono mode ignores pitch CV
@@ -142,8 +146,10 @@ void OscillatorModule::processMonoMode(juce::AudioBuffer<float>& buffer, juce::M
             ++nextRestart;
         }
 
-        while (nextPitchEvent < numPitchEvents && pitchEvents[(size_t)nextPitchEvent].offset <= i)
+        while (nextPitchEvent < numPitchEvents && pitchEvents[(size_t)nextPitchEvent].offset <= i) {
+            heldNote = juce::roundToInt(pitchEvents[(size_t)nextPitchEvent].note);
             applyPitchEvent(pitchEvents[(size_t)nextPitchEvent++], global.glideSeconds);
+        }
 
         float baseFreq = gliding ? voices[0].glide.nextFrequency() : voices[0].smoothedFreq.getNextValue();
         lastBaseFreq = baseFreq;
@@ -153,13 +159,18 @@ void OscillatorModule::processMonoMode(juce::AudioBuffer<float>& buffer, juce::M
 
         float extraPitchShift = 0.0f;
 
-        if (cvOctaveCh) {
-            int octShift = static_cast<int>(std::round(cvOctaveCh[i] * synth::modlaw::kOctavesPerCv));
-            extraPitchShift += octShift * 12.0f;
-        }
-        if (cvCoarseCh) {
-            int coarseShift = static_cast<int>(std::round(cvCoarseCh[i] * synth::modlaw::kSemitonesPerCv));
-            extraPitchShift += coarseShift;
+        if (key != nullptr) {
+            extraPitchShift += synth::tuneMovementInKey(cvOctaveCh ? cvOctaveCh[i] : 0.0f,
+                                                        cvCoarseCh ? cvCoarseCh[i] : 0.0f, heldNote, *key);
+        } else {
+            if (cvOctaveCh) {
+                int octShift = static_cast<int>(std::round(cvOctaveCh[i] * synth::modlaw::kOctavesPerCv));
+                extraPitchShift += octShift * 12.0f;
+            }
+            if (cvCoarseCh) {
+                int coarseShift = static_cast<int>(std::round(cvCoarseCh[i] * synth::modlaw::kSemitonesPerCv));
+                extraPitchShift += coarseShift;
+            }
         }
         if (cvFineCh) {
             float fineShift = cvFineCh[i] * synth::modlaw::kCentsPerCv;
@@ -220,6 +231,8 @@ void OscillatorModule::processMonoMode(juce::AudioBuffer<float>& buffer, juce::M
     placeVoiceInStereo(buffer, /*voiceIndex*/ 0, numSamples, cvPanCh, numSamples, rightRendered);
     for (int ch = 1; ch <= lastCVChannel && ch < numCh; ++ch)
         buffer.clear(ch, 0, numSamples);
+
+    getPitchKey()->noteHeld(heldNote);
 
     // Push to visual buffer
     if (auto* vb = getVisualBuffer())

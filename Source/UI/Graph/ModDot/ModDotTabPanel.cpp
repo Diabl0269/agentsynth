@@ -8,6 +8,8 @@
 #include "ModDotPalette.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 #include <algorithm>
 
@@ -31,6 +33,10 @@ ModDotTabPanel::ModDotTabPanel(GraphEditor& editor, ModDotController& controller
         name_ = component->parkedName(slot_);
         fallbackFocus_ = component->parkedFocusFallback(slot_);
         addGroups(component->parkedChannels(slot_));
+    } else if (auto* snapshots = macroSnapshots()) {
+        name_ = snapshots->button().getTitle();
+        fallbackFocus_ = &snapshots->button();
+        addGroups(snapshots->parkedChannels());
     }
     setTitle(titleText());
     layoutGroups();
@@ -60,6 +66,18 @@ ModuleComponent* ModDotTabPanel::cardComponent() const {
     return nullptr;
 }
 
+SnapshotsCard* ModDotTabPanel::macroSnapshots() const {
+    auto* panels = SnapshotPanels::of(editor_);
+    return panels != nullptr && cardComponent() == nullptr ? panels->cardFor(card_) : nullptr;
+}
+
+std::vector<int> ModDotTabPanel::parkedChannels() const {
+    if (const auto* component = cardComponent())
+        return component->parkedChannels(slot_);
+    const auto* snapshots = macroSnapshots();
+    return snapshots != nullptr ? snapshots->parkedChannels() : std::vector<int>();
+}
+
 // One group per knob in `channels` that has a source and no group yet, kept in channel order.
 void ModDotTabPanel::addGroups(const std::vector<int>& channels) {
     if (controller_ == nullptr)
@@ -85,8 +103,7 @@ void ModDotTabPanel::addGroups(const std::vector<int>& channels) {
 }
 
 void ModDotTabPanel::syncFromGraph() {
-    auto* component = cardComponent();
-    if (component == nullptr) {
+    if (cardComponent() == nullptr && macroSnapshots() == nullptr) {
         dismiss();
         return;
     }
@@ -96,7 +113,7 @@ void ModDotTabPanel::syncFromGraph() {
     groups_.erase(std::remove_if(groups_.begin(), groups_.end(),
                                  [](const Group& g) { return g.page->rowCount() == 0 && !g.page->isAnimating(); }),
                   groups_.end());
-    const auto channels = component->parkedChannels(slot_);
+    const auto channels = parkedChannels();
     addGroups(channels); // an undo can bring a knob's whole group back
     if (before != groups_.size())
         layoutGroups();
@@ -155,9 +172,12 @@ void ModDotTabPanel::paint(juce::Graphics& g) {
 // A heading: the knob's tab (or pad) comes into view and the knob takes the keys.
 void ModDotTabPanel::openKnob(int channel) {
     auto* component = cardComponent();
-    if (component == nullptr)
+    auto* snapshots = macroSnapshots();
+    if (component == nullptr && snapshots == nullptr)
         return;
-    returnFocus_ = component->revealParkedKnob(channel);
+    if (snapshots != nullptr)
+        snapshots->open(true, false);
+    returnFocus_ = component != nullptr ? component->revealParkedKnob(channel) : snapshots->knobForChannel(channel);
     dismiss();
 }
 

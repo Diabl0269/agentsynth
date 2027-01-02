@@ -8,11 +8,13 @@
 #include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MidiRemote/MidiRemotePreferences.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
 #include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Library/LibrarySidebarViews.h"
@@ -740,13 +742,36 @@ void MainComponent::showBottomDockTab(synth::ui::BottomDockComponent::Tab tab) {
     bottomDock.setActiveTab(tab);
 }
 
-// The Cmd+Shift+B action. With the dock hidden the press means "let me see the pane", so the dock opens and
-// the pane is forced open rather than toggled (a remembered-open pane would otherwise close as it appears).
+// The Cmd+Shift+B action.
+// The Mixer or Timeline holding the keys, wherever it sits (the walk starts at the globally focused component, so a
+// view in its own window is found); else the view in the main area; else the dock's active tab; else the Mixer's own
+// strip. With the dock hidden the press means "let me see the pane", so the dock opens and the pane is forced open
+// rather than toggled (a remembered-open pane would otherwise close as it appears).
 bool MainComponent::toggleActiveSidePane() {
+    using Tab = synth::ui::BottomDockComponent::Tab;
+    auto* focused = getFocusedComponentForMenu();
+    // A hidden view can still hold the keys for a moment, so it is ignored. The top level is not asked: a window that
+    // was never put on screen (a headless run) reports itself hidden.
+    for (auto* c = focused; c != nullptr && c->getParentComponent() != nullptr; c = c->getParentComponent())
+        if (!c->isVisible())
+            focused = nullptr;
+    for (auto* c = focused; c != nullptr; c = c->getParentComponent()) {
+        if (auto* mixer = dynamic_cast<synth::ui::MixerPanelComponent*>(c))
+            return mixer->toggleSidePane();
+        if (auto* timeline = dynamic_cast<synth::ui::TimelinePanelComponent*>(c))
+            return timeline->toggleSidePane(false);
+    }
+    const auto mainView = bottomDock.getMainView();
+    if (mainView == Tab::Mixer)
+        return bottomDock.getMixerPanel().toggleSidePane();
+    if (mainView == Tab::Timeline)
+        return timelinePanel.toggleSidePane(false);
+    if (isBottomDockVisible && bottomDock.hasActiveSidePane())
+        return bottomDock.toggleActiveSidePane();
+    if (mixerPlacement_.isOwnPanelShowing())
+        return bottomDock.getMixerPanel().toggleSidePane();
     if (!bottomDock.hasActiveSidePane())
         return false;
-    if (isBottomDockVisible)
-        return bottomDock.toggleActiveSidePane();
     ensureBottomDockOpen();
     return bottomDock.toggleActiveSidePane(/*forceOpen=*/true);
 }
@@ -858,16 +883,15 @@ void MainComponent::applyNaturalScrollingPreference() {
 }
 
 void MainComponent::applyZoomScrollPreference() {
-    // Same shape as applyNaturalScrollingPreference above.
-    //
-    // Phrased POSITIVELY in Preferences ("Scroll up to zoom in", default on) while the components
-    // carry the INVERSION flag, so this is the one place the polarity flips — exactly the natural-scrolling
-    // idiom next door. ONE call, to the panel: setZoomScrollInverted forwards to the piano roll
+    // Same shape as applyNaturalScrollingPreference above. Phrased POSITIVELY in Preferences ("Scroll up to zoom in",
+    // default on) while the components carry the INVERSION flag, so this is the one place the polarity flips — exactly
+    // the natural-scrolling idiom next door. ONE call, to the panel: setZoomScrollInverted forwards to the piano roll
     // itself (see its header comment), so reaching into getPianoRoll() here would be a second writer
     // for the same flag and the two could drift.
     const bool upZoomsIn = appProperties.getUserSettings() == nullptr ||
                            appProperties.getUserSettings()->getBoolValue(kZoomScrollUpZoomsInKey, true);
     timelinePanel.setZoomScrollInverted(!upZoomsIn);
+    synth::ui::setPointZoomScrollInverted(!upZoomsIn); // the curve and EQ windows
 }
 
 void MainComponent::applyTimelineTransportPreferences() {
@@ -880,6 +904,7 @@ void MainComponent::applyTimelineTransportPreferences() {
         synth::ui::setDuplicatePlacement(synth::ui::duplicatePlacementFromString(
             settings->getValue(synth::ui::kDuplicatePlacementKey, "afterLast")));
         automationRecorder.setHandLingerMs(synth::ui::handWaitSeconds(settings) * 1000.0);
+        synth::SnapshotBlend::setHandWaitSeconds(synth::ui::handWaitSeconds(settings)); // the same wait, off a lane
     }
 }
 

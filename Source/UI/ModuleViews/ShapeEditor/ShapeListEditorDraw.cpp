@@ -2,6 +2,7 @@
 // the keyboard route that applies it without a mouse. The stroke itself is CurveDrawGesture (the curve editor owns it).
 #include "Formula/ShapeFormulaRow.h"
 #include "ShapeDrawing.h"
+#include "ShapeDropCurve.h"
 #include "ShapeListEditor.h"
 #include "ShapeWindowPrefs.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -52,12 +53,12 @@ void ShapeListEditor::restoreCycleWidth() {
     gesture.onNote = [this](const juce::String& note) { showStatus(note, false); };
 }
 
-/** The button shows the pen, its title and tooltip say so. With no pen on the tooltip lists each tool with its key
+/** The button shows the tool, its title and tooltip say so. With no pen on the tooltip lists each tool with its key
     (the app's tooltip cap leaves no room for a sentence beside seven of them). */
 void ShapeListEditor::updatePenButton() {
-    drawButton_.setPen(pen_, lastPen_);
-    const juce::String name = drawShapeName(lastPen_);
-    drawButton_.setTitle(pen_.has_value() ? "Draw, " + name + " pen on" : "Draw");
+    drawButton_.setTool(pen_);
+    const auto name = ShapeDrawPenButton::toolName(pen_);
+    drawButton_.setTitle(name + " tool");
     const auto withKey = [this](ShapeTool tool) {
         const juce::String toolName = tool ? drawShapeName(*tool) : "Select";
         return (toolName + " " + toolKeys_.hint(tool)).trimEnd();
@@ -66,7 +67,6 @@ void ShapeListEditor::updatePenButton() {
     for (const auto shape : kWindowDrawShapes)
         tools.add(withKey(shape));
     const auto selectKey = toolKeys_.hint(std::nullopt);
-    const auto again = selectKey.isEmpty() ? juce::String("Press again") : "Press again or " + selectKey;
     setButtonTooltip(
         drawButton_,
         pen_.has_value()
@@ -74,7 +74,7 @@ void ShapeListEditor::updatePenButton() {
                   " pen is on. Drag on the curve to draw that stretch (Shift: no grid snap, Esc: cancel; Option+drag "
                   "up or down, or [ and ], sets the cycles); with the curve focused, Enter applies it to the selected "
                   "stretch. " +
-                  again + " to leave draw mode; right-click for the tools"
+                  (selectKey.isEmpty() ? juce::String("Click") : selectKey + " for Select; click") + " for the tools"
             : "Pick a tool: " + tools.joinIntoString(", "));
 }
 
@@ -116,7 +116,7 @@ void ShapeListEditor::setPen(std::optional<DrawShape> pen) {
 }
 
 void ShapeListEditor::applyDrawShape(DrawShape shape) {
-    if (shape == DrawShape::Free || shape == DrawShape::Steps || shapes_.empty())
+    if (shape == DrawShape::Free || shape == DrawShape::Steps || refuseWithoutShape())
         return;
     const auto range = adapter_->getDrawRange();
     auto stroke = wholeCurveStroke(shape, shapes_[(size_t)selected_].curve, range);
@@ -131,8 +131,10 @@ void ShapeListEditor::applyDrawShape(DrawShape shape) {
 }
 
 bool ShapeListEditor::applyPenToSelection() {
-    if (!pen_.has_value() || shapes_.empty())
+    if (!pen_.has_value())
         return false;
+    if (refuseWithoutShape())
+        return true;
     if (*pen_ == DrawShape::Free || *pen_ == DrawShape::Steps) {
         showStatus(juce::String(drawShapeName(*pen_)) +
                    " draws with the mouse: drag on the curve, or pick another pen to apply from the keyboard");

@@ -2,6 +2,7 @@
 // (a click puts the keyboard cursor there) opens the field; a double-click deletes the point instead, Return commits
 // one undo step, Escape and invalid text commit nothing. Real mouse and key events on the real panel's editor.
 
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "AutomationLanesTestFixture.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
@@ -41,13 +42,7 @@ struct TypedLane : LanesPanel {
     juce::Point<float> at(double beat, double value) {
         return {(float)panel.getViewState().beatToX(beat), (float)editor->valueToY(value)};
     }
-    void doubleClick(juce::Point<float> p) {
-        editor->mouseDown(makeClickEvent(*editor, p, leftButton()));
-        editor->mouseUp(makeClickEvent(*editor, p, leftButton()));
-        editor->mouseDown(makeClickEvent(*editor, p, leftButton()));
-        editor->mouseDoubleClick(makeClickEvent(*editor, p, leftButton()));
-        editor->mouseUp(makeClickEvent(*editor, p, leftButton()));
-    }
+    void doubleClick(juce::Point<float> p) { synth::ui::test::sendDoubleClick(*editor, p); }
     // A click puts the keyboard cursor on the point, and Return opens its field.
     void openAt(juce::Point<float> p) {
         editor->mouseDown(makeClickEvent(*editor, p, leftButton()));

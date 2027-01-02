@@ -34,7 +34,7 @@ TEST(SplitBlockDualIO, CollapsingRestoresThePreStereoJackLayout) {
     FilterModule filter;
     setBoolParam(filter, "dualIO", false);
     EXPECT_EQ(filter.getVisibleInputPortCount(),
-              14); // Audio, Cutoff, Resonance, Drive, Pitch, Key Track, Custom x4, Level, Mix, Pan
+              17); // Audio, Cutoff, Resonance, Drive, Pitch, Key Track, Custom x4, Level, Mix, Pan, Morph Z..6
     EXPECT_EQ(filter.getVisibleOutputPortCount(), 1);
     EXPECT_EQ(filter.getInputPortLabel(0), "Audio");
     EXPECT_EQ(filter.getInputPortLabel(1), "Cutoff");
@@ -84,7 +84,7 @@ TEST(SplitBlockDualIO, CollapsingDoesNotDisturbTheCVChannelMap) {
         FilterModule filter;
         setBoolParam(filter, "dualIO", dual);
         auto targets = filter.getModulationTargets();
-        ASSERT_EQ(targets.size(), 12u);
+        ASSERT_EQ(targets.size(), 15u);
         EXPECT_EQ(targets[0].channelIndex, 1) << "Cutoff, dual=" << dual;
         EXPECT_EQ(targets[1].channelIndex, 2);
         EXPECT_EQ(targets[2].channelIndex, 3);
@@ -114,16 +114,16 @@ TEST(SplitBlockDualIO, FlippingTheParameterFlipsTheVisibleJacks) {
     ASSERT_NE(dual, nullptr);
 
     ASSERT_TRUE(filter.isDualIO());
-    ASSERT_EQ(filter.getVisibleInputPortCount(), 15);
+    ASSERT_EQ(filter.getVisibleInputPortCount(), 18);
 
     dual->setValueNotifyingHost(0.0f);
     EXPECT_FALSE(filter.isDualIO());
-    EXPECT_EQ(filter.getVisibleInputPortCount(), 14) << "collapsing must actually drop a jack";
+    EXPECT_EQ(filter.getVisibleInputPortCount(), 17) << "collapsing must actually drop a jack";
     EXPECT_EQ(filter.getVisibleOutputPortCount(), 1);
 
     dual->setValueNotifyingHost(1.0f);
     EXPECT_TRUE(filter.isDualIO());
-    EXPECT_EQ(filter.getVisibleInputPortCount(), 15) << "and re-expanding must bring it back";
+    EXPECT_EQ(filter.getVisibleInputPortCount(), 18) << "and re-expanding must bring it back";
     EXPECT_EQ(filter.getVisibleOutputPortCount(), 2);
 }
 

@@ -74,15 +74,18 @@ TEST(ShortcutScope, TheScopeTableTagsOnlyRealSurfaceActionsOnceEachWithAnOwnerOr
             << "'" << id << "' is a command: commands are dispatched from any focus already and are not tagged";
         const auto scope = synth::shortcutScopeOf(id);
         ASSERT_TRUE(scope.has_value()) << id;
-        if (scope->scope == KeyScope::global)
-            EXPECT_NE(scope->owner, synth::KeyOwner::none) << "'" << id << "' is global but names no area to run on";
-        else
+        if (scope->scope != KeyScope::panel)
+            EXPECT_NE(scope->owner, synth::KeyOwner::none) << "'" << id << "' names no area to run on";
+        if (scope->scope != KeyScope::global)
             EXPECT_TRUE(scope->reason != nullptr && juce::String(scope->reason).isNotEmpty())
-                << "'" << id << "' is panel-scoped with no reason";
+                << "'" << id << "' is panel-scoped or visible-editor with no reason";
+        if (scope->scope == KeyScope::visibleEditor)
+            EXPECT_TRUE(scope->owner == synth::KeyOwner::pianoRoll || scope->owner == synth::KeyOwner::audioClipEditor)
+                << "'" << id << "' is a visible-editor key of an area that is no clip editor";
     }
 }
 
-TEST(ShortcutScope, NoGlobalActionSharesItsChordWithACommandOrAnotherGlobalOnEitherPlatform) {
+TEST(ShortcutScope, NoForwardedActionSharesItsChordWithACommandOrAnotherForwardedOneOnEitherPlatform) {
     for (auto platform : {ShortcutManager::DefaultsPlatform::Mac, ShortcutManager::DefaultsPlatform::Other}) {
         if (!platformCanBeChecked(platform))
             continue;
@@ -91,17 +94,21 @@ TEST(ShortcutScope, NoGlobalActionSharesItsChordWithACommandOrAnotherGlobalOnEit
         const auto& ids = manager.getActionIds();
         for (const auto& id : ids) {
             const auto scope = synth::shortcutScopeOf(id);
-            if (!scope || scope->scope != KeyScope::global)
+            if (!scope || (scope->scope != KeyScope::global && scope->scope != KeyScope::visibleEditor))
                 continue;
             const auto key = onPlatform(manager.getBinding(id), platform);
             for (const auto& other : ids) {
                 const auto otherScope = synth::shortcutScopeOf(other);
                 if (other == id || !otherScope || otherScope->scope == KeyScope::panel)
                     continue;
+                // Only one clip editor is open at a time, so keys of two different editors never meet.
+                if (scope->scope == KeyScope::visibleEditor && otherScope->scope == KeyScope::visibleEditor &&
+                    scope->owner != otherScope->owner)
+                    continue;
                 EXPECT_FALSE(sameChord(key, onPlatform(manager.getBinding(other), platform)))
-                    << platformName(platform) << ": global '" << id << "' shares "
+                    << platformName(platform) << ": forwarded '" << id << "' shares "
                     << ShortcutManager::keyPressToDisplayString(key) << " with "
-                    << (otherScope->scope == KeyScope::command ? "the command '" : "the global '") << other
+                    << (otherScope->scope == KeyScope::command ? "the command '" : "the forwarded '") << other
                     << "': mark it panel-scoped with that clash as its reason, or move one of the two keys";
             }
         }
@@ -145,6 +152,33 @@ TEST(ShortcutScope, TheGlobalKeysOfTheTimelineIncludeTheToolDigitsAndJPF) {
               juce::StringArray("timelineToolRange"));
     EXPECT_TRUE(synth::globalActionsForKey(manager, juce::KeyPress('m', juce::ModifierKeys(), 'm')).isEmpty())
         << "Mute Focused Track acts on a focused row and stays in the timeline";
+}
+
+// Regression test for FRO3428: the clip editors' verbs acted only with the keyboard inside the editor.
+TEST(ShortcutScope, TheClipEditorsVerbsBelongToTheEditorOnScreenAndAreNeverGlobal) {
+    const auto expectOwner = [](std::initializer_list<const char*> ids, synth::KeyOwner owner) {
+        for (const char* id : ids) {
+            const auto scope = synth::shortcutScopeOf(id);
+            ASSERT_TRUE(scope.has_value()) << id;
+            EXPECT_EQ(scope->scope, KeyScope::visibleEditor) << id;
+            EXPECT_EQ(scope->owner, owner) << id;
+        }
+    };
+    expectOwner({"pianoRollQuantise", "pianoRollQuantiseLength", "pianoRollQuantisePitches", "pianoRollQuantiseGroove",
+                 "pianoRollMidiFunctions", "pianoRollLegato", "pianoRollFixedLength", "pianoRollDeleteOverlaps",
+                 "pianoRollDeleteDuplicates", "pianoRollVelocityUp", "pianoRollVelocityDown"},
+                synth::KeyOwner::pianoRoll);
+    expectOwner({"timelineClipReverse", "timelineClipNormalize", "timelineClipNormalizeTo", "timelineClipKeepSelection",
+                 "timelineClipFadeInShorter", "timelineClipFadeInLonger", "timelineClipFadeOutLonger",
+                 "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown", "timelineClipPitchUp",
+                 "timelineClipPitchDown"},
+                synth::KeyOwner::audioClipEditor);
+    ShortcutManager manager;
+    const juce::KeyPress q('q', juce::ModifierKeys(), 'q');
+    EXPECT_EQ(synth::visibleEditorActionsForKey(manager, q), juce::StringArray("pianoRollQuantise"));
+    EXPECT_TRUE(synth::globalActionsForKey(manager, q).isEmpty());
+    for (const char* id : {"pianoRollNudgeLeft", "pianoRollTransposeUp", "drumMachineToggleHit", "timelineClipOpen"})
+        EXPECT_EQ(synth::shortcutScopeOf(id)->scope, KeyScope::panel) << id << " stays with the focused area";
 }
 
 // Regression test for FRO2699: no global key refuses with its area closed. Every one acts on the hidden owner, except

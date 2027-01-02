@@ -23,6 +23,7 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -255,16 +256,36 @@ TEST(MacroFaceControls, ArrowsReachTheFoldedCardAndReturnAndTabWalkItsFace) {
     EXPECT_TRUE(p.editor->getMacroController().isMacroSelected(p.macroId));
     ASSERT_TRUE(synth::testmode::pressKey(*p.editor, juce::KeyPress(juce::KeyPress::returnKey), handled, error));
     const auto stops = p.card()->getFaceKeyboardControls();
-    ASSERT_EQ(stops.size(), 7u) << "four controls, the Poly switch, the Edit button and the fold arrow";
+    ASSERT_EQ(stops.size(), 8u) << "four controls, the Poly switch, Snapshots, the Edit button and the fold arrow";
     EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), stops.front());
     for (size_t i = 1; i < stops.size(); ++i) {
         ASSERT_TRUE(synth::testmode::pressKey(*p.editor, juce::KeyPress(juce::KeyPress::tabKey), handled, error));
         EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), stops[i]) << "stop " << i;
     }
     EXPECT_EQ(stops[4], p.polyPill());
-    EXPECT_EQ(stops[5], p.card()->getEditButton()) << "the header comes last, so Return still lands on a control";
+    EXPECT_EQ(stops[5], &p.card()->getSnapshotsCard().button())
+        << "the header comes last, so Return still lands on a control";
+    EXPECT_EQ(stops[6], p.card()->getEditButton());
     EXPECT_EQ(stops.back(), p.card()->getFoldButton());
     ASSERT_TRUE(synth::testmode::pressKey(*p.editor, juce::KeyPress(juce::KeyPress::escapeKey), handled, error));
+    EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), p.editor.get());
+}
+
+// Without it Alt+C and Delete after clicking the card went to whatever held the keyboard before (a search field).
+TEST(MacroFaceControls, APressOnTheCardGivesTheCanvasTheKeyboard) {
+    FaceControls p(true);
+    ASSERT_TRUE(p.loaded);
+    REQUIRE_WINDOW(p);
+    juce::TextEditor elsewhere;
+    p.editor->addAndMakeVisible(elsewhere);
+    elsewhere.setBounds(1000, 700, 100, 20);
+    elsewhere.grabKeyboardFocus();
+    if (juce::Component::getCurrentlyFocusedComponent() == nullptr)
+        GTEST_SKIP() << "this window cannot take the keyboard";
+    ASSERT_EQ(juce::Component::getCurrentlyFocusedComponent(), &elsewhere);
+    juce::String error;
+    ASSERT_TRUE(synth::testmode::click(*p.card(), {p.card()->getWidth() / 2, 6}, Button::left, 1, {}, error)) << error;
+    EXPECT_TRUE(p.editor->getMacroController().isMacroSelected(p.macroId)) << "the press landed on the card itself";
     EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), p.editor.get());
 }
 

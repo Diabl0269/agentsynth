@@ -2,6 +2,7 @@
 // canvas action's toast over the canvas. Sweeps every toast source MainComponent wires, so a new source cannot ship
 // without naming its surface.
 #include "../../TestWait.h"
+#include "MainComponent/MainComponentMidiImport.h"
 #include "MainComponent/ToastHost.h"
 #include "MainComponentTestFixture.h"
 #include "ShortcutManager/AppCommands.h"
@@ -108,4 +109,19 @@ TEST_F(MainComponentTest, EveryToastSurfaceKeepsTheTransientStopThroughARegionRe
         EXPECT_TRUE(mc.getFocusRegionsForTest().shouldEnterTransientStop(&mc.getGraphEditor()));
         mc.getToastHostForTest().view().dismissNow();
     }
+}
+
+TEST_F(MainComponentTest, ARefusedMidiImportSaysWhyInAWarningToast) {
+    MainComponent mc(std::make_unique<MockProvider>());
+    mc.setSize(1400, 900);
+    const auto file = juce::File::createTempFile("broken.mid");
+    ASSERT_TRUE(file.replaceWithText("MThd but nothing else"));
+
+    MainComponentMidiImport::importFile(mc, file, {}, 0.0);
+
+    const auto& toast = mc.getToastHostForTest().view();
+    EXPECT_EQ(toast.getSeverityForTest(), synth::ui::ToastComponent::Severity::warning);
+    EXPECT_TRUE(toast.getMessageForTest().startsWith("Could not import " + file.getFileName()))
+        << toast.getMessageForTest();
+    file.deleteFile();
 }

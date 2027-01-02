@@ -199,18 +199,31 @@ bool TimelineDoc::clearTakeLanes(TrackId trackId) {
     });
 }
 
+bool TimelineDoc::setClipPickedLane(ClipId id, TakeLaneId lane) {
+    auto* clip = findClip(id);
+    if (clip == nullptr || getRowForClip(id).isLane())
+        return false;
+    if (clip->pickedLane == lane)
+        return true;
+    return applyMutation([&] {
+        clip->pickedLane = lane;
+        return true;
+    });
+}
+
 // ----------------------------------------------------------------------- comp --
 
 // The one writer of a comp: `takes` over [fromBeat, toBeat) into `played`, with `kept` beside it untouched.
 bool TimelineDoc::replacePlayedClips(Track& track, const std::vector<Clip>& kept, std::vector<Clip> played,
-                                     const std::vector<Clip>& takes, double fromBeat, double toBeat,
+                                     const std::vector<Clip>& takes, TakeLaneId lane, double fromBeat, double toBeat,
                                      double secondsPerBeat, const TempoMapData* map) {
     if (!isFiniteAtOrAfterZero(fromBeat) || !std::isfinite(toBeat) || !(toBeat > fromBeat) ||
         !isFinitePositive(secondsPerBeat))
         return false;
     const auto firstFreshId = nextClipId;
-    const bool changed =
-        compInto(played, takes, fromBeat, toBeat, {secondsPerBeat, map}, [this] { return ClipId{nextClipId++}; });
+    const TakeTime time{secondsPerBeat, map};
+    settlePickedLanes(track, played, time);
+    const bool changed = compInto(played, takes, lane, fromBeat, toBeat, time, [this] { return ClipId{nextClipId++}; });
     if (!changed || static_cast<int>(played.size() + kept.size()) > kMaxClipsPerTrack) {
         nextClipId = firstFreshId;
         return false;
@@ -228,7 +241,7 @@ bool TimelineDoc::compTakeLane(TakeLaneId id, double fromBeat, double toBeat, do
     Track* track = nullptr;
     const auto* lane = findTakeLane(id, &track);
     return lane != nullptr &&
-           replacePlayedClips(*track, {}, track->clips, lane->clips, fromBeat, toBeat, secondsPerBeat, map);
+           replacePlayedClips(*track, {}, track->clips, lane->clips, id, fromBeat, toBeat, secondsPerBeat, map);
 }
 
 bool TimelineDoc::playTakeClip(ClipId id, bool keepOwnClips, double secondsPerBeat, const TempoMapData* map) {
@@ -241,7 +254,7 @@ bool TimelineDoc::playTakeClip(ClipId id, bool keepOwnClips, double secondsPerBe
     std::vector<Clip> played;
     for (const auto& clip : track->clips)
         (keepOwnClips && !comesFromTakeLane(*track, clip) ? kept : played).push_back(clip);
-    return replacePlayedClips(*track, kept, std::move(played), {take}, take.startBeat,
+    return replacePlayedClips(*track, kept, std::move(played), {take}, row.lane, take.startBeat,
                               take.startBeat + take.lengthBeats, secondsPerBeat, map);
 }
 

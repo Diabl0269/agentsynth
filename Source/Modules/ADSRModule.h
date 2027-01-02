@@ -4,7 +4,6 @@
 #include "Envelope/EnvelopeTempoSync.h"
 #include "ModuleBase.h"
 #include "ParameterText.h"
-#include "RenderShortcuts.h"
 #include "SchmittTrigger.h"
 #include "ThresholdMeterSource.h"
 #include <algorithm>
@@ -21,11 +20,10 @@ class ADSRModule
     , public ThresholdMeterSource {
 public:
     ADSRModule(const juce::String& name = "ADSR")
-        : ModuleBase(name, 15, 15) // 8 gate CV per voice + shared Threshold/Attack/Hold/Decay/Sustain/Release/
-                                   // Velocity CV (ch8-14); 8 env + silent ch8-14. Outputs match inputs so the
-                                   // highest CV channel read (14) never aliases a live graph buffer -- see
-                                   // docs/modules/poly-channel-layout.md.
-    {
+        // 8 gate CV per voice + shared Threshold/Attack/Hold/Decay/Sustain/Release/Velocity CV (ch8-14) and a spare
+        // ch15; 8 env + silent ch8-15. Outputs match inputs so the highest CV channel read never aliases a live graph
+        // buffer -- see docs/modules/poly-channel-layout.md. The snapshot inputs start at 16.
+        : ModuleBase(name, 16, 16, synth::WithSnapshots{.addsPitchInput = true}) {
         // Times move to a LINEAR [0, 5] range; the retired minimum-time clamps (2 ms attack /
         // 5 ms release) are gone from the PARAMETER on purpose -- 0 ms is a real, reachable,
         // displayable value, not a bug, and nothing here silently raises it. `EnvelopeGenerator`
@@ -109,6 +107,7 @@ public:
         // messages only; a Gate CV drives the envelope exactly as it always did.
         addParameter(legatoParam = new juce::AudioParameterBool("legato", "Legato", false));
         enableVisualBuffer(true);
+        addSnapshotParameters();
     }
 
     /** A stored node saved before the Velocity default rose has no key for it: it keeps the 0 it had, so an old
@@ -130,6 +129,7 @@ public:
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
         juce::ignoreUnused(samplesPerBlock);
+        prepareSnapshots(sampleRate);
         preparedSampleRate_ = sampleRate;
         for (int v = 0; v < MAX_VOICES; ++v) {
             envelopes[v].setSampleRate(sampleRate);
@@ -207,7 +207,9 @@ public:
         const float baseThreshold = thresholdParam->get();
         const float* thresholdCV = numChannels > kThresholdChannel ? buffer.getReadPointer(kThresholdChannel) : nullptr;
 
+        const bool perNote = poly && knobsArePerVoice();
         const StageTimes times = resolveStageTimes(buffer);
+        moveOwnEnvelopes(buffer, perNote); // before the shared smoothers move
         const float attack = times.attack;
         const float hold = times.hold;
         const float decay = times.decay;
@@ -216,8 +218,7 @@ public:
         const float decayCurve = *decayCurveParam;
         const float releaseCurve = *releaseCurveParam;
 
-        if (synth::RenderShortcuts::enabled() &&
-            renderIdleBlock(buffer, midiMessages, poly, baseThreshold, thresholdCV))
+        if (!perNote && renderIdleBlock(buffer, midiMessages, poly, baseThreshold, thresholdCV))
             return;
 
         float meterPeak = 0.0f;
@@ -300,7 +301,7 @@ public:
                     heldNotes.reset();
             }
 
-            for (int ch = 1; ch < numChannels; ++ch)
+            for (int ch = 1; ch < std::min(numChannels, getTotalNumOutputChannels()); ++ch)
                 buffer.clear(ch, 0, numSamples);
 
             if (auto* vb = getVisualBuffer())
@@ -327,25 +328,24 @@ public:
                     if (v == 0 && std::abs(gateSample) > std::abs(meterPeak))
                         meterPeak = gateSample;
 
-                    const auto edge = gateTriggers[v].process(gateSample, threshold);
-                    if (edge == SchmittTrigger::Edge::Rising) {
-                        armVelocity(v, gateSample, velocityAmount);
-                        riseSamplesLeft[v] = riseWindowSamples;
-                        envelopes[v].noteOn();
-                        lastTriggeredVoice = v;
-                        if (v == 0)
-                            ++firedThisBlock;
-                    } else if (edge == SchmittTrigger::Edge::Falling) {
-                        envelopes[v].noteOff();
-                        riseSamplesLeft[v] = 0;
-                    } else if (riseSamplesLeft[v] > 0) {
-                        trackGateRise(v, gateSample, velocityAmount);
+                    bool fired = false;
+                    if (perNote) {
+                        auto& own = ownEnvelopes_[(size_t)v];
+                        own.stages.sustain = own.sustain.getNextValue();
+                        const float cable = thresholdCV != nullptr ? thresholdCV[smp] : 0.0f;
+                        const float ownThreshold =
+                            std::max(juce::jlimit(0.0f, 1.0f, own.threshold + cable), kMinGateThreshold);
+                        voiceData[v][smp] =
+                            playVoice(v, gateSample, ownThreshold, own.velocity.getNextValue(), own.stages, fired);
+                    } else {
+                        voiceData[v][smp] = playVoice(v, gateSample, threshold, velocityAmount, ep, fired);
                     }
-                    voiceData[v][smp] = envelopes[v].getNextSample(ep) * velocityScaleFor(v, velocityAmount);
+                    if (fired && v == 0)
+                        ++firedThisBlock;
                 }
             }
 
-            for (int ch = voices; ch < numChannels; ++ch)
+            for (int ch = voices; ch < std::min(numChannels, getTotalNumOutputChannels()); ++ch)
                 buffer.clear(ch, 0, numSamples);
 
             if (auto* vb = getVisualBuffer())
@@ -380,6 +380,8 @@ public:
     // An envelope rises from 0, it never swings negative -- the depth band is [base, base+amount].
     bool isModSourceBipolar() const override { return false; }
     juce::String getInputPortLabel(int i) const override {
+        if (auto snap = snapInputLabel(i, kNumJacks))
+            return *snap;
         switch (i) {
         case 0:
             return "Gate";
@@ -402,23 +404,24 @@ public:
         }
     }
     juce::String getOutputPortLabel(int) const override { return "Env"; }
-    int getVisibleInputPortCount() const override {
-        return 8;
-    } // Gate, Threshold, Attack, Hold, Decay, Sustain, Release, Velocity
+    static constexpr int kNumJacks = 8; // Gate, Threshold, Attack, Hold, Decay, Sustain, Release, Velocity
+    int getVisibleInputPortCount() const override { return kNumJacks + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return 1; }
     ModuleType getModuleType() const override { return ModuleType::ADSR; }
 
     std::vector<ModulationTarget> getModulationTargets() const override {
-        return {{"Threshold", kThresholdChannel},
-                {"Attack", kAttackChannel, "attack"},
-                {"Hold", kHoldChannel, "hold"},
-                {"Decay", kDecayChannel, "decay"},
-                {"Sustain", kSustainChannel, "sustain"},
-                {"Release", kReleaseChannel, "release"},
-                {"Velocity", kVelocityChannel, "velocity"}};
+        return withSnapTargets({{"Threshold", kThresholdChannel},
+                                {"Attack", kAttackChannel, "attack"},
+                                {"Hold", kHoldChannel, "hold"},
+                                {"Decay", kDecayChannel, "decay"},
+                                {"Sustain", kSustainChannel, "sustain"},
+                                {"Release", kReleaseChannel, "release"},
+                                {"Velocity", kVelocityChannel, "velocity"}});
     }
 
     LogicalPort mapInputChannel(int raw) const override {
+        if (auto snap = snapInputPort(raw, kNumJacks))
+            return *snap;
         LogicalPort p;
         if (polyParam->get()) {
             if (raw >= 0 && raw <= 7) {
@@ -501,6 +504,9 @@ public:
     synth::EnvelopeStage getPlayheadStage() const noexcept { return playheadStage.load(std::memory_order_relaxed); }
     float getPlayheadProgress() const noexcept { return playheadProgress.load(std::memory_order_relaxed); }
     /** Stage and progress together, with what the card needs to move its marker between blocks. */
+    /** True while no note holds the envelope anywhere along its shape. Message thread. */
+    bool isAtRest() const { return getPlayheadForUI().stage == (std::uint8_t)synth::EnvelopeStage::Idle; }
+
     synth::PlayheadSnapshot getPlayheadForUI() const noexcept { return uiPlayhead_.load(); }
     float getPlayheadLevel() const noexcept { return playheadLevel.load(std::memory_order_relaxed); }
 
@@ -534,10 +540,6 @@ private:
         // EnvelopeGenerator turns a stage-time change mid-ramp into a slope change (never a
         // level jump), flipping tempoSync itself mid-note is exactly as click-free as automating
         // one of the ms params already was.
-        float attack = *attackParam;
-        float hold = *holdParam;
-        float decay = *decayParam;
-        float release = *releaseParam;
         double bpm = 120.0;
         if (auto* ph = getPlayHead()) {
             if (auto pos = ph->getPosition()) {
@@ -549,11 +551,25 @@ private:
         // getPlayHead() directly -- TransportService's block-only lifetime (Source/CLAUDE.md) makes
         // it unsafe to hold or call from the message thread.
         lastSeenBpm.store(bpm, std::memory_order_relaxed);
-        if (*tempoSyncParam) {
-            attack = synth::envelopeNoteDivisionSeconds(attackDivParam->getIndex(), bpm);
-            hold = synth::envelopeNoteDivisionSeconds(holdDivParam->getIndex(), bpm);
-            decay = synth::envelopeNoteDivisionSeconds(decayDivParam->getIndex(), bpm);
-            release = synth::envelopeNoteDivisionSeconds(releaseDivParam->getIndex(), bpm);
+        const StageTimes times = stageTimes(buffer, bpm);
+        modulatedAttack.store(times.attack, std::memory_order_relaxed);
+        modulatedHold.store(times.hold, std::memory_order_relaxed);
+        modulatedDecay.store(times.decay, std::memory_order_relaxed);
+        modulatedRelease.store(times.release, std::memory_order_relaxed);
+        return times;
+    }
+
+    // The stage times of the selected voice (selectKnobVoice), or of the live knobs.
+    StageTimes stageTimes(const juce::AudioBuffer<float>& buffer, double bpm) const {
+        float attack = knob(*attackParam);
+        float hold = knob(*holdParam);
+        float decay = knob(*decayParam);
+        float release = knob(*releaseParam);
+        if (knob(*tempoSyncParam)) {
+            attack = synth::envelopeNoteDivisionSeconds(knob(*attackDivParam), bpm);
+            hold = synth::envelopeNoteDivisionSeconds(knob(*holdDivParam), bpm);
+            decay = synth::envelopeNoteDivisionSeconds(knob(*decayDivParam), bpm);
+            release = synth::envelopeNoteDivisionSeconds(knob(*releaseDivParam), bpm);
         } else {
             // Attack/Hold/Decay/Release CV: IGNORED while tempo-synced. A synced stage's
             // effective time already comes from its *Div param and the live tempo above -- a CV
@@ -564,16 +580,41 @@ private:
             decay = modulateNormalised(*decayParam, decay, blockCV(buffer, kDecayChannel));
             release = modulateNormalised(*releaseParam, release, blockCV(buffer, kReleaseChannel));
         }
-        modulatedAttack.store(attack, std::memory_order_relaxed);
-        modulatedHold.store(hold, std::memory_order_relaxed);
-        modulatedDecay.store(decay, std::memory_order_relaxed);
-        modulatedRelease.store(release, std::memory_order_relaxed);
         return {attack, hold, decay, release};
+    }
+
+    // A voice's own envelope while notes move the snapshot ring (Envelope/ADSRModuleNotes.cpp).
+    struct OwnEnvelope {
+        synth::EnvelopeParameters stages;
+        float threshold = kDefaultGateThreshold;
+        juce::SmoothedValue<float> sustain, velocity;
+    };
+    std::array<OwnEnvelope, 8> ownEnvelopes_;
+    bool ownEnvelopesLive_ = false;
+    void moveOwnEnvelopes(const juce::AudioBuffer<float>& buffer, bool perNote);
+
+    /** One sample of poly voice `v`; `fired` when its gate started a note. */
+    float playVoice(int v, float gateSample, float threshold, float velocityAmount, const synth::EnvelopeParameters& ep,
+                    bool& fired) noexcept {
+        const auto edge = gateTriggers[v].process(gateSample, threshold);
+        if (edge == SchmittTrigger::Edge::Rising) {
+            armVelocity(v, gateSample, velocityAmount);
+            riseSamplesLeft[v] = riseWindowSamples;
+            envelopes[v].noteOn();
+            lastTriggeredVoice = v;
+            fired = true;
+        } else if (edge == SchmittTrigger::Edge::Falling) {
+            envelopes[v].noteOff();
+            riseSamplesLeft[v] = 0;
+        } else if (riseSamplesLeft[v] > 0) {
+            trackGateRise(v, gateSample, velocityAmount);
+        }
+        return envelopes[v].getNextSample(ep) * velocityScaleFor(v, velocityAmount);
     }
 
     // The bypassed and muted output: silence, resting meters and a flat visual trace, with no stage values published.
     void renderSilence(juce::AudioBuffer<float>& buffer) {
-        buffer.clear();
+        clearOutputs(buffer);
         resetMeters();
         clearModulatedStages();
         if (auto* vb = getVisualBuffer())
@@ -695,52 +736,7 @@ private:
     /** Renders a block whose every rendered voice is idle and whose gate is silent without running the per-sample
         loop; false (nothing touched) when any condition for a bit-identical result fails. */
     bool renderIdleBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages, bool poly,
-                         float baseThreshold, const float* thresholdCV) {
-        // Every condition below makes the slow loop a no-op: no events (empty MIDI, no held note), nothing for a
-        // Schmitt trigger to do (a zero gate cannot rise, and a low trigger cannot fall), no smoother stepping, and
-        // an idle envelope returns +0 and changes nothing. The output is then +0 times a finite, non-negative scale
-        // that velocityScaleFor would leave exactly where it is, i.e. +0.
-        if (!midiMessages.isEmpty() || smoothedSustain.isSmoothing() || smoothedVelocity.isSmoothing())
-            return false;
-        const int numChannels = buffer.getNumChannels();
-        const int numSamples = buffer.getNumSamples();
-        const int voices = poly ? std::min(MAX_VOICES, numChannels) : 1;
-        if (!poly && (heldNotes.any() || previousActive[0]))
-            return false;
-        const float amount = smoothedVelocity.getTargetValue();
-        for (int v = 0; v < voices; ++v) {
-            const auto& env = envelopes[v];
-            const float level = env.getLevel();
-            if (gateTriggers[v].high || riseSamplesLeft[v] != 0 || env.getStage() != synth::EnvelopeStage::Idle ||
-                !(level == 0.0f) || std::signbit(level))
-                return false;
-            const float scale = velocityScale[v];
-            const float target = 1.0f - amount + amount * voiceVelocity[v];
-            const float next = scale + juce::jlimit(-velocitySlewStep, velocitySlewStep, target - scale);
-            if (!(scale >= 0.0f && scale <= std::numeric_limits<float>::max()) ||
-                std::memcmp(&next, &scale, sizeof(float)) != 0)
-                return false;
-            const float* gate = buffer.getReadPointer(v);
-            for (int smp = 0; smp < numSamples; ++smp)
-                if (gate[smp] != 0.0f)
-                    return false;
-        }
-
-        float lastThreshold = baseThreshold;
-        if (thresholdCV != nullptr)
-            lastThreshold = juce::jlimit(0.0f, 1.0f, lastThreshold + thresholdCV[numSamples - 1]);
-        lastThreshold = std::max(lastThreshold, kMinGateThreshold);
-
-        buffer.clear();
-        if (auto* vb = getVisualBuffer())
-            vb->pushBlock(buffer.getReadPointer(0), numSamples);
-        meterLevel.store(0.0f, std::memory_order_relaxed);
-        effectiveThreshold.store(lastThreshold, std::memory_order_relaxed);
-        overThreshold.store(false, std::memory_order_relaxed);
-        publishPlayhead(numSamples);
-        restedLastBlock_.store(true, std::memory_order_relaxed);
-        return true;
-    }
+                         float baseThreshold, const float* thresholdCV);
 
     /** Writes the playhead atomics from the most recently triggered voice. */
     void publishPlayhead(int numSamples) {

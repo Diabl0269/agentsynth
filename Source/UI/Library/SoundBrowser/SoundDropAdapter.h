@@ -6,6 +6,8 @@
 
 namespace synth::ui {
 
+class PatternDropTarget; // UI/Layout/PatternDrag.h
+
 /** Lets a component that already takes OS file drops (it derives juce::FileDragAndDropTarget too) take a dragged Sound
  *  the same way: a sound is offered to the file target as `{path}`, so the rules, the highlight and the drop are the
  *  file drop's own. Takes nothing but a sound (a module or snippet drag falls through to the canvas). While a sound
@@ -31,6 +33,8 @@ public:
     bool isShowingSoundOutline() const noexcept { return outline_; }
     /** The part of this component that takes a dragged Shape; null (the default) refuses shapes. */
     virtual ShapeDropTarget* shapeDropTarget() { return nullptr; }
+    /** The part of this component that takes a sequencer's dragged pattern; null (the default) refuses them. */
+    virtual PatternDropTarget* patternDropTarget() { return nullptr; }
     /** True (an audio track) to be offered a loop fitted to the song; false (the default) always gets the original
      * file. */
     virtual bool takesStretchedLoops() const { return false; }

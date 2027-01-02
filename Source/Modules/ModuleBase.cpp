@@ -2,7 +2,99 @@
 
 #include "AudioEngine/CableProbe.h"
 #include "AudioEngine/RealtimeScope.h"
+#include "Modules/Shapes/MorphNoteDots.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "RenderShortcuts.h"
+
+ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, StereoAudio stereo)
+    : AudioProcessor(
+          BusesProperties()
+              .withInput("Input", juce::AudioChannelSet::discreteChannels(std::max(1, numInputs)), numInputs > 0)
+              .withOutput("Output", juce::AudioChannelSet::discreteChannels(std::max(1, numOutputs)), numOutputs > 0))
+    , moduleName(name) {
+    addParameter(bypassedParam = new juce::AudioParameterBool("bypassed", "Bypassed", false));
+    outputStage_.reserveDefault(numInputs > 0 && numOutputs > 0 ? std::min(numOutputs, 2) : 0);
+
+    // Bus layout stays fixed for the module's lifetime (JUCE cannot renegotiate without dropping
+    // graph connections), so Dual I/O only ever changes jack *visibility* and the logical-port
+    // mapping:
+    //   Dual on  — separate Left / Right jacks
+    //   Dual off — one "Audio" jack (both raw legs for a contiguous pair; the left leg only for
+    //              a split-block module, whose right block is not adjacent to ch0)
+    //
+    // Added here, second, rather than late in each module's own list: the base constructor is
+    // the only place that runs for EVERY module without anyone opting in. Parameter order is
+    // explicitly not part of a module's contract (docs/architecture/module-base.md#bypassmute-contract) — look
+    // parameters up with findParameterByID, never by index.
+    const bool declared = stereo == StereoAudio::Declared;
+    if (declared || (stereo == StereoAudio::Auto && hasStereoOutputPairShape(numInputs, numOutputs)))
+        addParameter(dualIOParam = new juce::AudioParameterBool("dualIO", "Dual I/O", declared));
+}
+
+ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, synth::WithSnapshots with)
+    : ModuleBase(name, numInputs + synth::kSnapAxes + (with.addsPitchInput ? synth::MorphNoteDots::kVoices : 0),
+                 numOutputs,
+                 with.splitStereo    ? StereoAudio::Declared
+                 : with.noStereoPair ? StereoAudio::None
+                                     : StereoAudio::Auto) {}
+
+ModuleBase::~ModuleBase() = default;
+
+void ModuleBase::getStateInformation(juce::MemoryBlock& destData) {
+    juce::ValueTree state("ModuleState");
+    for (auto* param : getParameters()) {
+        if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
+            if (isSnapParam(p->paramID) && !hasSnapshots())
+                continue; // unchanged blobs for a module without snapshots
+            state.setProperty(p->paramID, synth::restingValueOf(*p), nullptr);
+            if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p))
+                synth::saveChoiceName(state, *c, synth::restingValueOf(*p));
+        }
+    }
+    if (hasSnapshots())
+        state.setProperty(synth::kSnapshotsNodeKey, juce::JSON::toString(snapshots_->toVar(), true), nullptr);
+    copyXmlToBinary(*state.createXml(), destData);
+}
+
+void ModuleBase::setStateInformation(const void* data, int sizeInBytes) {
+    auto xmlState = getXmlFromBinary(data, sizeInBytes);
+    if (xmlState != nullptr) {
+        if (xmlState->hasTagName("ModuleState")) {
+            juce::ValueTree state = juce::ValueTree::fromXml(*xmlState);
+            const synth::ModuleSnapshots::ScopedRestore restore(snapshots_.get());
+            if (snapshots_ != nullptr)
+                snapshots_->fromVar(juce::JSON::parse(state.getProperty(synth::kSnapshotsNodeKey).toString()));
+            for (auto* param : getParameters()) {
+                if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
+                    if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p)) {
+                        synth::loadChoice(state, *c, legacyChoiceCount(p->paramID));
+                        continue;
+                    }
+                    if (state.hasProperty(p->paramID)) {
+                        p->setValue((float)state.getProperty(p->paramID));
+                    }
+                }
+            }
+        }
+    }
+}
+
+std::vector<ModuleBase::JackTarget> ModuleBase::getJackTargets(int visibleJackIndex, bool isInput) const {
+    std::vector<JackTarget> targets;
+    const int numRaw = isInput ? getTotalNumInputChannels() : getTotalNumOutputChannels();
+
+    for (int raw = 0; raw < numRaw; ++raw) {
+        const LogicalPort p = isInput ? mapInputChannel(raw) : mapOutputChannel(raw);
+        if (p.isPolyGroupHead && p.visibleJackIndex == visibleJackIndex)
+            targets.push_back({raw, p.role, std::max(1, p.polyVoiceSpan), std::max(1, p.voiceStride)});
+    }
+
+    if (targets.empty())
+        targets.push_back({visibleJackIndex, PortRole::Other, 1});
+
+    return targets;
+}
 
 namespace {
 // Hands the finished output (after Mix, Pan and any fade) to whoever listens to this module, on every way out of
@@ -28,13 +120,14 @@ void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     if (outputStage_.frozen()) {
         // A frozen track's chain: no render, no output, nothing left over for the next module (a rendered copy plays
         // into the channel strip instead).
-        buffer.clear();
+        clearOutputs(buffer);
         midiMessages.clear();
         return;
     }
     if (auto* inbox = noteInbox_.load(std::memory_order_acquire))
         inbox->drainInto(midiMessages, buffer.getNumSamples());
     applyInputDownMix(buffer);
+    playSnapshots(buffer);
     latchOutputStageCv(buffer);
     const bool paramBypass = bypassedParam->get();
     const bool paramMute = mutedParam != nullptr && mutedParam->get();

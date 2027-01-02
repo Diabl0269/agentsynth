@@ -79,6 +79,7 @@ public:
     std::optional<AudioClipSpan> selectedPart() const;
     bool canApplySelectionEdit(SelectionEdit edit) const;
     void applySelectionEdit(SelectionEdit edit); // one undo step; nothing without a selection it can act on
+    void openNormalizeTo();                      // the level panel for the selected part, or nothing without one
     juce::PopupMenu buildSelectionMenu();
     AudioClipEditorSelection& selection() noexcept { return *selection_; }
     bool isCutFadingForTest() const noexcept;
@@ -122,6 +123,7 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseDoubleClick(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
     /** The beat the Split tool's line stands at, if it shows. */
@@ -147,6 +149,7 @@ private:
     void revealBeat(double beat);
     void processSelectedPart(SelectionEdit edit); // AudioClipEditorPartEdits.cpp
     bool handlePartProcessKey(const juce::KeyPress& key);
+    bool sayPartNeeded(const juce::KeyPress& key);
     // Where a selection's edge goes (AudioClipEditorZeroSnap.cpp): the snapped beat, else a zero crossing.
     bool snapIsOff() const;
     double atZeroCrossing(double beat) const;
@@ -169,6 +172,7 @@ private:
     void paintSplitPreview(juce::Graphics& g);
     void updateCursor(juce::Point<int> pos);
     synth::ClipId pieceAt(juce::Point<int> pos) const;
+    bool takesHandles(synth::ClipId id) const; // a piece whose track is not frozen
     void selectPiece(synth::ClipId id);
     void useToolAt(synth::ClipId id, juce::Point<int> pos);
     void gluePiece(synth::ClipId id);
@@ -181,7 +185,10 @@ private:
     AppUndoManager* undoManager() const override;
     double pixelsPerBeat() const override { return view_.pixelsPerBeat; }
     double snappedBeatAtX(int x) const override;
+    double beatAtX(double x) const override { return view_.xToBeat(x - kGutter); }
     std::vector<synth::ClipId> clipsWithHandles() const override;
+    synth::ClipId clipUnder(juce::Point<int> pos) const override;
+    bool isSelected(synth::ClipId id) const override { return id == clipId_; }
     juce::Rectangle<int> clipRect(synth::ClipId id) const override { return pieceBounds(id); }
     synth::ClipId keyTarget() const override { return clipId_; }
     synth::ClipEdgeRamps edgeRamps(const synth::Track& track, const synth::Clip& clip) override;

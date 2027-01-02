@@ -97,11 +97,15 @@ void showHostedModTargetPicker(GraphEditor& editor, ModuleComponent& card, juce:
     const auto title = "Modulate a " + card.cardTitle() + " parameter";
     picker->setAccessibleNames(title, "Search " + card.cardTitle() + " parameters to modulate");
     picker->setSearchPlaceholder("Search parameters...");
-    if (auto& hook = test_hooks::hostedModTargetPickerHookForTest()) {
+    openModTargetPicker(std::move(picker), card, screenPos, test_hooks::hostedModTargetPickerHookForTest());
+}
+
+void openModTargetPicker(std::unique_ptr<ModMatrixPicker> picker, juce::Component& card, juce::Point<int> screenPos,
+                         const std::function<void(std::unique_ptr<ModMatrixPicker>)>& hook) {
+    if (hook)
         hook(std::move(picker));
-        return;
-    }
-    synth::ui::launchPopover(std::move(picker), juce::Rectangle<int>(screenPos, screenPos).expanded(4), &card);
+    else
+        launchPopover(std::move(picker), juce::Rectangle<int>(screenPos, screenPos).expanded(4), &card);
 }
 
 namespace {

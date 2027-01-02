@@ -27,14 +27,21 @@ bool CardIconToggle::hitTest(int x, int y) {
     return getLocalBounds().withSizeKeepingCentre(kCardChipHitSide, kCardChipHitSide).contains(x, y);
 }
 
+void CardIconToggle::setGlyphFilled(bool filled) {
+    if (std::exchange(glyphFilled_, filled) != filled)
+        repaint();
+}
+
 void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down) {
     const auto& theme = synth::theme::themeOf(*this);
     // The fill, edge and ink ease between unlit and lit (and hover) rather than snapping. While the
     // ring (the chip's own edge) shows, a lit fill steps in from it.
-    const auto amounts = ButtonStateEase::update(*this, highlighted, down);
+    const bool enabled = isEnabled();
+    const auto amounts = ButtonStateEase::update(*this, enabled && highlighted, enabled && down);
     const auto chip = cardChipIn(getLocalBounds());
-    paintCardChipSurface(g, *this, amounts, chip);
-    const auto ink = cardChipInk(theme, amounts);
+    // Off, it looks as the header's drawable chips do, eased.
+    paintCardChipSurface(g, *this, amounts, chip, 1.0f - 0.5f * amounts.off);
+    const auto ink = ButtonStateEase::mix(cardChipInk(theme, amounts), theme.colors.textDisabled, amounts.off);
     // No larger than the header's drawable glyphs: on a thick-ringed theme that is the stepped fill's side.
     auto glyphArea = chip.reduced(juce::jmax(kCardChipGlyphInset, focusRingThickness(theme) + kCardChipFillGap));
     if (showsFocusFillStep(*this)) {
@@ -51,8 +58,12 @@ void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down)
         paintScopeGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::envelope)
         paintEnvelopeGlyph(g, glyphArea, ink);
+    else if (glyph_ == Glyph::moves)
+        paintMovesGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::edit)
         paintPencilGlyph(g, glyphArea, ink);
+    else if (glyph_ == Glyph::snapshots)
+        paintSnapshotsGlyph(g, glyphArea, ink, glyphFilled_);
     else if (glyph_ == Glyph::fold)
         synth::theme::paintDisclosureChevron(
             g, chip.withSizeKeepingCentre(kCardFoldArrowSide, kCardFoldArrowSide).getIntersection(glyphArea), 0.0f,

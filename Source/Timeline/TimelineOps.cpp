@@ -5,6 +5,7 @@
 #include "InstrumentTrackOpReader.h"
 #include "MidiClipFile.h"
 #include "TimelineOpsClear.h"
+#include "TimelineOpsEffects.h"
 #include "TimelineOpsNotes.h"
 #include "TimelineOpsSections.h"
 #include "TimelineOpsTempoMarkers.h"
@@ -796,6 +797,7 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
     std::vector<MarkerOpFields> markers;
     SectionOpsProgress sectionOps;
     std::int64_t totalNotes = 0;
+    std::vector<TimelineEffect> effects;
 
     for (int i = 0; i < ops.size(); ++i) {
         auto* opObj = ops.getReference(i).getDynamicObject();
@@ -810,6 +812,7 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
         const juce::String where = index + " (" + opName + "): ";
 
         TimelineOpsResult result;
+        auto effect = timelineEffectOf(*opObj, doc, graph, host != nullptr ? host->tempoMap() : nullptr);
         if (opName == "addTrack")
             result = runAddTrack(where, *opObj, doc, parts);
         else if (opName == "addInstrumentTrack")
@@ -845,6 +848,9 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
 
         if (!result.ok)
             return result;
+        finishTimelineEffect(effect, opName, parts.isEmpty() ? juce::String() : parts[parts.size() - 1]);
+        effect.op = i;
+        effects.push_back(std::move(effect));
     }
 
     if (const auto markerText = describeMarkers(markers); markerText.isNotEmpty())
@@ -861,7 +867,8 @@ TimelineOpsResult runBatch(const juce::var& envelope, TimelineDoc& doc, const ju
     if (summary.isNotEmpty())
         summary = summary.substring(0, 1).toUpperCase() + summary.substring(1);
 
-    return {true, "Validated " + countText(ops.size(), "timeline operation", "timeline operations") + ".", summary};
+    return {true, "Validated " + countText(ops.size(), "timeline operation", "timeline operations") + ".", summary,
+            std::move(effects)};
 }
 
 } // namespace

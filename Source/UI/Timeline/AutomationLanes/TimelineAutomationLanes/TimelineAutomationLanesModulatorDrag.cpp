@@ -281,12 +281,17 @@ void TimelineAutomationLanes::commitModulatorDrag() {
     if (drop.lane != lane) {
         // The moved row arrives in the gap the drag opened and its old gap stays as closed as it is: nothing jumps.
         const auto gap = dragGaps_.find({drop.lane, drop.index});
+        juce::String oldSentence;
+        for (int i = 0; i < modulatorCount(lane); ++i)
+            if (auto* row = modulatorRowFor(lane, i); row->getInfo().key() == info.key())
+                oldSentence = row->getSentenceText();
         landing_ = {drop.lane,
                     gap != dragGaps_.end() ? gap->second.now : 0.0f,
                     dragClosure_.now,
                     static_cast<int>(std::lround(dragModPointer_ - dragModGrab_)),
                     {},
-                    true};
+                    true,
+                    oldSentence};
         droppedRoutingKey_ = info.key();
         const bool moved = host_ != nullptr && host_->moveModulatorToLane(info, drop.lane, drop.index);
         droppedRoutingKey_.clear();

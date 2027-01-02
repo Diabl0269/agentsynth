@@ -158,6 +158,9 @@ TEST(EQChipKeys, EveryEqActionActsOnTheChipsBandExactlyAsFromTheCurve) {
         // below; every other action must reach the band.
         if (id == "eqSelectPrev" || id == "eqSelectNext" || id == "eqRemoveBand")
             continue;
+        // Previous/next EQ belong to the All EQs window, not to a band: the card has no other EQ to step to.
+        if (id == "allEqsPrevious" || id == "allEqsNext")
+            continue;
         const auto binding = manager.getBinding(id);
         ASSERT_TRUE(binding.isValid()) << id;
         for (int band = 0; band < 4; ++band) {

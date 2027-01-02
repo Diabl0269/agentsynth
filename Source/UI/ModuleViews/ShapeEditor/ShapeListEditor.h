@@ -2,7 +2,6 @@
 
 #include "PerNoteBar.h"
 #include "ShapeDrawPenButton.h"
-#include "ShapeDropCurve.h"
 #include "ShapeListAdapter.h"
 #include "ShapeMapController.h"
 #include "ShapeRingHelpers.h"
@@ -13,7 +12,7 @@
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
-#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/Layout/PointEditing/PointZoomBar.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include <functional>
@@ -27,17 +26,24 @@ enum class ShapeKind;
 struct LibraryShape;
 } // namespace synth::shapes
 
+namespace synth::ui::curvegrid {
+struct CurveGrid;
+}
+
 namespace synth::ui {
 
+class CurveEditorGeometry;
 class DrawShapeFlyout;
 class PitchGridRows;
 class ShapeFormulaRow;
 class PopoverSlot;
+class ShapeDropCurveEditor;
+class ShownShapeCurve;
 
 /** The content of the shape editor window: a large morph map on the left; on the right a row of shape chips, the
- *  curve editor for the selected shape and the buttons that act on it (Add shape, Duplicate, Delete, Rename,
- *  Pick shape, Draw); the bottom bar holds the per-note settings (when the adapter has them), the curve's formula to
- *  read or type (the LFO) and Done.
+ *  curve editor for the selected shape (or, while the map's cursor is the selection, the read-only blend) and the
+ *  buttons that act on it (Add shape, Duplicate, Delete, Rename, Pick shape, Draw); the bottom bar holds the per-note
+ *  settings (when the adapter has them), the curve's formula to read or type (the LFO) and Done.
  *
  *  It edits whatever the `ShapeListAdapter` holds, so it is not tied to the Filter. Edits are heard live (every
  *  change goes to the adapter at once) and each gesture or button is one undo step.
@@ -61,11 +67,13 @@ public:
     static constexpr int kHeight = 560; // without per-note settings
     static constexpr int kPerNoteHeight = kHeight + PerNoteBar::kHeight - PerNoteBar::kRowHeight; // with them
 
-    /** `selected` is clamped into the list. */
+    /** `selected` is a shape, or -1 for the map's cursor. */
     ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int selected);
     ~ShapeListEditor() override;
 
+    /** Picks a shape, or with -1 the map's cursor. */
     void setSelected(int index);
+    /** The shape the curve shows and the buttons act on; -1 while it shows the blend. */
     int getSelected() const noexcept { return selected_; }
     int getNumShapes() const noexcept { return (int)shapes_.size(); }
     /** Re-reads the adapter (the polling timer does this when its generation moves). */
@@ -93,6 +101,8 @@ public:
     void setToolShortcutsForTest(const ShortcutManager* shortcuts);
     /** Names the Snap key in the Snap buttons' tooltips; again once the anchor is known. */
     void refreshSnapTooltips();
+    /** The thin bar under the curve while it is zoomed in. */
+    PointZoomBar& getZoomBar() noexcept { return zoomBar_; }
 
     /** The Pick shape menu's entries: the adapter's built-in curves, then the user's saved shapes of this kind, then
      *  the factory shapes that are not a built-in's curve. `savedCount` gets how many of the library's are the user's.
@@ -142,7 +152,7 @@ public:
     juce::TextButton& getRingButton() noexcept { return ringButton_; }
     juce::TextButton& getDoneButton() noexcept { return doneButton_; }
     juce::Component* getChip(int index) const;
-    /** The colour chip `index` draws its dot in now, and a step of its undo or redo glide (tests). */
+    /** The colour chip `index` draws its dot in now, and a step of its glide (tests). */
     juce::Colour getDrawnChipColour(int index) const;
     bool isChipColourGliding(int index) const;
     void stepChipColourGlideForTest(double ms);
@@ -184,6 +194,7 @@ public:
     /** Tests: how strongly the status line is drawn now (0 to 1), and the end of its time on screen. */
     float getStatusAlphaForTest() const { return statusLabel_.getAlpha(); }
     void expireStatusForTest() { clearStatus(); }
+    void pollForTest() { timerCallback(); }
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -199,8 +210,8 @@ private:
     class SpectrumStateProbe;
 
     void timerCallback() override;
-    void loadSelectedCurve();
-    void writeCurve();
+    void followSelection();
+    bool refuseWithoutShape();
     void edit(const std::function<void(std::vector<ShapeItem>&)>& mutate);
     void stampCurveOnSelected(const LfoCustomWave& curve);
     void noteStartFromUsed(const juce::String& name, const LfoCustomWave& curve, bool saved);
@@ -224,13 +235,14 @@ private:
     void showStatus(const juce::String& text, bool refused = true);
     void clearStatus();
     bool flipSnapFromKey();
+    void refreshCurveTooltip();
     void updateButtonStates();
     // ShapeListEditorToolbar.cpp
     bool hasToolbar() const;
     void buildToolbar(int& focusOrder);
     void layoutToolbar(juce::Rectangle<int> row);
     void applyGridChoice(const juce::String& name, bool remember);
-    void applyCurveGrid(const std::optional<CurveEditorComponent::CurveGrid>& grid);
+    void applyCurveGrid(const std::optional<curvegrid::CurveGrid>& grid);
     int toolbarHeight() const;
     void setSpectrumShown(bool shown);
     void updateSpectrumTimer();
@@ -244,10 +256,10 @@ private:
     std::vector<ShapeItem> shapes_;
     int selected_ = 0;
     bool laidOut3D_ = false;
+    unsigned laidOutDirections_ = 0;
     int lastGeneration_ = -1;
-    RestoreWatch curveWatch_;
     RestoreWatch chipsWatch_;
-    bool curveGestureOpen_ = false;
+    int chipPickSeen_ = -1; // ColourPick::takeSince(): a shape colour picked here or on the card
     std::optional<DrawShape> pen_;
     DrawShape lastPen_ = DrawShape::Free;
     ShapeToolKeys toolKeys_;
@@ -257,13 +269,16 @@ private:
     ShapeWindowMap map_;
     ShapeMapController controller_;
     std::unique_ptr<ChipStrip> chips_;
-    ShapeDropCurveEditor curve_;
+    std::unique_ptr<ShapeDropCurveEditor> curveOwned_;
+    ShapeDropCurveEditor& curve_;
+    PointZoomBar zoomBar_; ///< After curve_, whose view it follows.
+    std::unique_ptr<ShownShapeCurve> shownCurve_;
     juce::TextButton addButton_{"Add shape"};
     juce::TextButton duplicateButton_{"Duplicate"};
     juce::TextButton deleteButton_{"Delete"};
     juce::TextButton renameButton_{"Rename"};
     juce::TextButton pickShapeButton_{actiontext::kPickShape};
-    ShapeDrawPenButton drawButton_{"Draw"};
+    ShapeDrawPenButton drawButton_{"Select"};
     juce::TextButton saveShapeButton_{"Save shape"};
     juce::TextButton ringButton_{"Ring helpers"};
     ringhelpers::StackOptions stackOptions_; ///< the Stack harmonics panel's last choices, for this window's life

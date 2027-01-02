@@ -7,8 +7,12 @@
 #include "UI/Library/SoundBrowser/SoundDropAdapter.h"
 #include "UI/ModuleViews/MorphMap/MorphMapPalette.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ControlEdge.h"
 
 namespace synth::ui {
+
+/** Why what acts on one shape is refused while the curve shows the blend. */
+inline constexpr const char* kPickADotFirst = "This is the blend: pick a dot first";
 
 /** The 30 Hz tick that reads the live spectrum. It exists apart from the editor's own poll so that it can stop: it
     runs only while the Show spectrum toggle is on and the editor is visible. */
@@ -61,7 +65,8 @@ public:
     }
 
     int getIndex() const noexcept { return index_; }
-    /** With `glide` (an undo or redo), a changed colour eases from the one drawn now to the new one. */
+    /** With `glide` (an undo, a redo or a colour pick), a changed colour eases from the one drawn now to the new one.
+     */
     void setColour(const std::optional<juce::uint32>& colour, int slot, bool glide = false) {
         if (colour_ == colour && slot_ == slot)
             return;
@@ -92,8 +97,10 @@ public:
         const auto bounds = getLocalBounds().toFloat().reduced(1.0f);
         g.setColour(getToggleState() ? colors.surfaceHi : colors.bg1);
         g.fillRoundedRectangle(bounds, bounds.getHeight() * 0.5f);
-        g.setColour(getToggleState() ? colors.accent : colors.border.withAlpha(highlighted ? 1.0f : 0.7f));
-        g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, 1.0f);
+        g.setColour(getToggleState() ? colors.accent
+                                     : synth::theme::controlEdge(colors, highlighted ? colors.surfaceHi : colors.bg1));
+        // The accent edge keeps its place, half under the ring; the resting one sits on pixel centres to hold 3:1.
+        g.drawRoundedRectangle(getToggleState() ? bounds : bounds.reduced(0.5f), bounds.getHeight() * 0.5f, 1.0f);
         if (dropOver_ || isShowingSoundOutline()) {
             g.setColour(colors.accent.withAlpha(dropOver_ ? 1.0f : 0.35f));
             g.drawRoundedRectangle(bounds, bounds.getHeight() * 0.5f, dropOver_ ? 2.0f : 1.0f);
@@ -120,9 +127,11 @@ private:
         setTooltip(over ? "Drop to stamp " + name + " onto " + getButtonText() : "Select " + getButtonText());
         repaint();
     }
-    void shapeDropped(const synth::shapes::LibraryShape& shape) override {
-        if (hooks_.dropped)
-            hooks_.dropped(shape);
+    bool shapeDropped(const synth::shapes::LibraryShape& shape) override {
+        if (!hooks_.dropped)
+            return false;
+        hooks_.dropped(shape);
+        return true;
     }
 
     int index_;

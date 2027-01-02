@@ -4,6 +4,7 @@
 // shared with the Oscillator (UnisonVoicing.h).
 
 #include "Modules/ModulationLaws.h"
+#include "Modules/PitchKey/PitchKeySwitch.h"
 #include "WavetableOscillatorModule.h"
 
 // Every voice has a target gain on each leg: its Blend level times its Width pan gain, or 0 once Unison no
@@ -14,20 +15,22 @@
 WavetableOscillatorModule::BlockSettings WavetableOscillatorModule::gatherBlockSettings(int numSamples) {
     BlockSettings bs;
     bs.unisonCount = unisonNow_;
-    bs.warp = (Warp)juce::jlimit(0, (int)Warp::Count - 1, warpParam->getIndex());
-    bs.stack = (Stack)juce::jlimit(0, (int)Stack::Count - 1, stackParam->getIndex());
-    bs.syncMode = (SyncMode)juce::jlimit(0, (int)SyncMode::Count - 1, syncModeParam->getIndex());
-    bs.interpolation = (Interpolation)juce::jlimit(0, (int)Interpolation::Count - 1, interpolationParam->getIndex());
+    bs.warp = (Warp)juce::jlimit(0, (int)Warp::Count - 1, knob(*warpParam));
+    bs.stack = (Stack)juce::jlimit(0, (int)Stack::Count - 1, knob(*stackParam));
+    bs.syncMode = (SyncMode)juce::jlimit(0, (int)SyncMode::Count - 1, knob(*syncModeParam));
+    bs.interpolation = (Interpolation)juce::jlimit(0, (int)Interpolation::Count - 1, knob(*interpolationParam));
     bs.pitchModulated = hasCV(kJackOctave) || hasCV(kJackCoarse) || hasCV(kJackFine);
+    getPitchKey()->beginBlock(getPlayHead());
+    bs.key = getPitchKey()->activeKey();
     bs.oversample = warpNeedsOversampling(bs.warp, blockPeakWarpAmount);
     bs.fm = blockPeakFmAmount > 0.0f;
-    bs.fmRatio = juce::jlimit(1, kFmMaxRatio, fmRatioParam->get());
-    bs.subOctaveRatio = (subOctaveParam->getIndex() == 1) ? 0.25f : 0.5f;
-    bs.subPosition = (subShapeParam->getIndex() == 1) ? 1.0f : 0.0f; // Basic Shapes: sine .. square
+    bs.fmRatio = juce::jlimit(1, kFmMaxRatio, knob(*fmRatioParam));
+    bs.subOctaveRatio = (knob(*subOctaveParam) == 1) ? 0.25f : 0.5f;
+    bs.subPosition = (knob(*subShapeParam) == 1) ? 1.0f : 0.0f; // Basic Shapes: sine .. square
 
-    bs.detuneCents = juce::jlimit(0.0f, 100.0f, detuneParam->get() + cvAt(kJackDetune, 0) * synth::modlaw::kCentsPerCv);
-    const float width = juce::jlimit(0.0f, 1.0f, widthParam->get() + cvAt(kJackWidth, 0));
-    const float blend = juce::jlimit(0.0f, 1.0f, blendParam->get() + cvAt(kJackBlend, 0));
+    bs.detuneCents = juce::jlimit(0.0f, 100.0f, knob(*detuneParam) + cvAt(kJackDetune, 0) * synth::modlaw::kCentsPerCv);
+    const float width = juce::jlimit(0.0f, 1.0f, knob(*widthParam) + cvAt(kJackWidth, 0));
+    const float blend = juce::jlimit(0.0f, 1.0f, knob(*blendParam) + cvAt(kJackBlend, 0));
 
     float targetL[MAX_UNISON]{};
     float targetR[MAX_UNISON]{};

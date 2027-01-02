@@ -121,7 +121,7 @@ TEST_F(MidiRemotePickTargetTest, OutlinesAppearOnRegisteredControlsOnlyAcrossCan
         actions += c->target.kind == PickTarget::Kind::action ? 1 : 0;
     }
     EXPECT_TRUE(sawCutoff);
-    EXPECT_EQ(actions, 5);
+    EXPECT_EQ(actions, 6);
 
     // Empty canvas, and the card's own body outside any control, are not candidates.
     EXPECT_EQ(overlay().findCandidateAt({1195, 1095}), nullptr);

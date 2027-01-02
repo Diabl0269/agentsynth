@@ -22,6 +22,11 @@ struct PopoverOptions {
     bool closeOnUndo = false;
     /** The button that opened the popover: a press on it closes the popover and is consumed (no re-open). */
     juce::Component* trigger = nullptr;
+    /** Opens above what it points at whenever it fits there; content may make itself shorter for it
+     *  (PopoverContent::fitRoomAbove). Where it does not fit, the usual side is picked. */
+    bool preferAbove = false;
+    /** Opens to the right of what it points at whenever it fits there; else the usual side is picked. */
+    bool preferRight = false;
     /** Takes the keys back on Escape when there is no `trigger`: a press on it is an ordinary press outside. Without
      *  it the keys return only if the OS hands the window back. */
     juce::Component* escapeFocus = nullptr;

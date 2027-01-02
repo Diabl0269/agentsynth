@@ -104,7 +104,7 @@ public:
         //
         // StereoAudio::Declared: with 28 outputs the Auto shape test cannot see the stereo pair —
         // Audio R is the kRightBase block, not ch1. Ships SPLIT.
-        : ModuleBase("Oscillator", kNumInputs, kNumOutputs, StereoAudio::Declared) {
+        : ModuleBase("Oscillator", kNumInputs, kNumOutputs, synth::WithSnapshots{.splitStereo = true}) {
         addParameter(waveformParam = new juce::AudioParameterChoice("waveform", "Waveform",
                                                                     {"Sine", "Square", "Saw", "Triangle"}, 0));
         addParameter(octaveParam = new juce::AudioParameterInt(juce::ParameterID("octave", 1), "Octave", -4, 4, 0,
@@ -167,14 +167,18 @@ public:
         fixedRateRange.setSkewForCentre(20.0f);
         addParameter(fixedRateParam = new juce::AudioParameterFloat("fixedRate", "Fixed Rate", fixedRateRange, 50.0f,
                                                                     synth::frequencyAttributes()));
+        addPitchKey("coarse", 12.0f); // modlaw::kSemitonesPerCv
+        limitPitchKeyToNotes();
         mods_.bind(*this);
         enableVisualBuffer(true);
+        addSnapshotParameters();
     }
 
     /** A stored Oscillator node with no Detune, Blend, Width or Rand predates the current defaults: it keeps the
         sound it had (Detune 0, Blend 100 %, Width 0, Rand 0). A model-authored node was never stored, so it keeps
         the current defaults for any of them it leaves out. */
     void applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) override {
+        restorePitchKey([&](const char* key) { return storedParams.contains(key); });
         if (!trusted)
             return;
         synth::restoreLegacyUnisonDefaults([&](const char* key) { return storedParams.contains(key); }, *detuneParam,
@@ -183,13 +187,16 @@ public:
     /** The binary state of a module saved before these defaults has no key for them: it keeps the legacy values. */
     void setStateInformation(const void* data, int sizeInBytes) override {
         ModuleBase::setStateInformation(data, sizeInBytes);
-        if (auto xml = getXmlFromBinary(data, sizeInBytes); xml != nullptr && xml->hasTagName("ModuleState"))
-            synth::restoreLegacyUnisonDefaults([&](const char* key) { return xml->hasAttribute(key); }, *detuneParam,
-                                               *blendParam, *widthParam, *randomPhaseParam);
+        if (auto xml = getXmlFromBinary(data, sizeInBytes); xml != nullptr && xml->hasTagName("ModuleState")) {
+            const auto stored = [&](const char* key) { return xml->hasAttribute(key); };
+            restorePitchKey(stored);
+            synth::restoreLegacyUnisonDefaults(stored, *detuneParam, *blendParam, *widthParam, *randomPhaseParam);
+        }
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
         juce::ignoreUnused(samplesPerBlock);
+        prepareSnapshots(sampleRate);
         currentSampleRate = sampleRate;
         lowBandK = synth::lowBandCoefficient(sampleRate);
         syncEdgeSamples = (int)(sampleRate * synth::kSyncEdgeSeconds);
@@ -240,7 +247,7 @@ public:
         // source has no dry audio path to pass through, so bypass clears here rather than
         // returning early — but it stays its own branch so the two cases can never be conflated.
         if (isBypassed()) {
-            buffer.clear();
+            clearOutputs(buffer);
             voiceCountLatch.reset();
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
@@ -248,13 +255,14 @@ public:
         }
 
         if (isMuted()) {
-            buffer.clear();
+            clearOutputs(buffer);
             voiceCountLatch.reset();
             if (auto* vb = getVisualBuffer())
                 vb->pushConstant(0.0f, buffer.getNumSamples());
             return;
         }
 
+        beginPitchKeyBlock();
         const bool poly = polyParam->get();
         if (poly)
             processPolyMode(buffer, buffer.getNumSamples());
@@ -289,37 +297,37 @@ public:
 
     std::vector<ModulationTarget> getModulationTargets() const override {
         if (polyParam->get())
-            return {{"Waveform", 8, "waveform"},
-                    {"Octave", 9, "octave"},
-                    {"Coarse", 10, "coarse"},
-                    {"Fine", 11, "fine"},
-                    {"Level", 12, "level"},
-                    {"Pan", 13, "pan"},
-                    {"Unison", kUnisonCVChannel, "unison"},
-                    {"Detune", kDetuneCVChannel, "detune"},
-                    {"Pulse Width", kPulseWidthCVChannel, "pulseWidth"},
-                    {"Glide", kGlideCVChannel, "glide"},
-                    {"Blend", kBlendCVChannel, "blend"},
-                    {"Width", kWidthCVChannel, "width"},
-                    {"Fixed Rate", kFixedRateCVChannel, "fixedRate", true},
-                    mods_.targets()[0],
-                    mods_.targets()[1]};
-        return {{"Pitch", 0},
-                {"Waveform", 1, "waveform"},
-                {"Octave", 2, "octave"},
-                {"Coarse", 3, "coarse"},
-                {"Fine", 4, "fine"},
-                {"Level", 5, "level"},
-                {"Pan", 6, "pan"},
-                {"Unison", kUnisonCVChannel, "unison"},
-                {"Detune", kDetuneCVChannel, "detune"},
-                {"Pulse Width", kPulseWidthCVChannel, "pulseWidth"},
-                {"Glide", kGlideCVChannel, "glide"},
-                {"Blend", kBlendCVChannel, "blend"},
-                {"Width", kWidthCVChannel, "width"},
-                {"Fixed Rate", kFixedRateCVChannel, "fixedRate", true},
-                mods_.targets()[0],
-                mods_.targets()[1]};
+            return withSnapTargets({{"Waveform", 8, "waveform"},
+                                    {"Octave", 9, "octave"},
+                                    {"Coarse", 10, "coarse"},
+                                    {"Fine", 11, "fine"},
+                                    {"Level", 12, "level"},
+                                    {"Pan", 13, "pan"},
+                                    {"Unison", kUnisonCVChannel, "unison"},
+                                    {"Detune", kDetuneCVChannel, "detune"},
+                                    {"Pulse Width", kPulseWidthCVChannel, "pulseWidth"},
+                                    {"Glide", kGlideCVChannel, "glide"},
+                                    {"Blend", kBlendCVChannel, "blend"},
+                                    {"Width", kWidthCVChannel, "width"},
+                                    {"Fixed Rate", kFixedRateCVChannel, "fixedRate", true},
+                                    mods_.targets()[0],
+                                    mods_.targets()[1]});
+        return withSnapTargets({{"Pitch", 0},
+                                {"Waveform", 1, "waveform"},
+                                {"Octave", 2, "octave"},
+                                {"Coarse", 3, "coarse"},
+                                {"Fine", 4, "fine"},
+                                {"Level", 5, "level"},
+                                {"Pan", 6, "pan"},
+                                {"Unison", kUnisonCVChannel, "unison"},
+                                {"Detune", kDetuneCVChannel, "detune"},
+                                {"Pulse Width", kPulseWidthCVChannel, "pulseWidth"},
+                                {"Glide", kGlideCVChannel, "glide"},
+                                {"Blend", kBlendCVChannel, "blend"},
+                                {"Width", kWidthCVChannel, "width"},
+                                {"Fixed Rate", kFixedRateCVChannel, "fixedRate", true},
+                                mods_.targets()[0],
+                                mods_.targets()[1]});
     }
     juce::String getInputPortLabel(int i) const override {
         const juce::String labels[] = {"Pitch", "Waveform", "Octave", "Coarse",  "Fine",
@@ -327,6 +335,8 @@ public:
                                        "Glide", "Blend",    "Width",  "Restart", "Fixed Rate"};
         if (mods_.ownsChannel(i))
             return mods_.label(i);
+        if (auto snap = snapInputLabel(i, kNumJacks))
+            return *snap;
         return (i >= 0 && i < kNumJacks) ? labels[i] : ModuleBase::getInputPortLabel(i);
     }
     /** What the last input does, shown when the pointer rests on its jack. The jack keeps its channel and its
@@ -335,7 +345,7 @@ public:
         return "Restarts the wave on each rising edge, like oscillator sync; poly instruments wire it automatically";
     }
     juce::String getOutputPortLabel(int i) const override { return splitAudioLabel(i); }
-    int getVisibleInputPortCount() const override { return kNumJacks; }
+    int getVisibleInputPortCount() const override { return kNumJacks + snapJackCount(); }
     int getVisibleOutputPortCount() const override { return splitAudioJackCount(); }
     int rightAudioLegChannel() const override { return kRightBase; }
     int polyGateInputChannel() const override { return kGateBase; }
@@ -349,6 +359,8 @@ public:
     ModuleType getModuleType() const override { return ModuleType::Oscillator; }
 
     LogicalPort mapInputChannel(int raw) const override {
+        if (auto snap = snapInputPort(raw, kNumJacks))
+            return *snap;
         LogicalPort p;
         if (polyParam->get()) {
             // Poly mode: raw 0-7 = per-voice Pitch fan; raw 8-12 = shared ModCV
@@ -511,7 +523,7 @@ public:
     }
 
     bool isAutoPromotableModTarget(int dstChannel) const override {
-        if (polyParam->get())
+        if (polyParam->get() && !snapInputPort(dstChannel, 0))
             return false;
         return ModuleBase::isAutoPromotableModTarget(dstChannel);
     }
@@ -643,10 +655,10 @@ private:
     float randomPhasePercentAt(int sample) const noexcept;
     void resetNoteState();
     synth::GlideTime glideTime() const {
-        return glideModeParam->getIndex() == 1 ? synth::GlideTime::Scaled : synth::GlideTime::Always;
+        return knob(*glideModeParam) == 1 ? synth::GlideTime::Scaled : synth::GlideTime::Always;
     }
     synth::GlideCurve glideCurve() const {
-        return glideCurveParam->getIndex() == 1 ? synth::GlideCurve::Exponential : synth::GlideCurve::Linear;
+        return knob(*glideCurveParam) == 1 ? synth::GlideCurve::Exponential : synth::GlideCurve::Linear;
     }
     void clearPendingRestarts();
     /** The Octave/Coarse/Fine knobs in semitones, added to each poly voice's pitch CV; 0 in Fixed rate mode, where
@@ -686,6 +698,22 @@ private:
         int firstSample = 0;            ///< the voice renders from this sample on; the samples before it stay silent
         const float* pitchHz = nullptr; ///< per-sample pitch CV when it moves within the block, else null
     };
+    // ---- A voice's own knobs while notes move the snapshot ring (OscillatorModuleVoiceKnobs.cpp) ----
+    /** What a voice carries from block to block when its knobs are its own. */
+    struct OwnKnobs {
+        synth::UnisonMix mix;
+        juce::SmoothedValue<float> pan, pulseWidth;
+        GlobalParamCV global{};
+    };
+    std::array<OwnKnobs, MAX_VOICES> ownKnobs_;
+    bool ownKnobsLive_ = false;
+    void readOwnKnobs(const juce::AudioBuffer<float>& buffer, int numSamples);
+    void playOwnKnobs(int voice, int numSamples, PolyVoiceSettings& settings);
+    /** Fixed rate as the playing voice has it, whatever the note. */
+    bool voiceIsFixedRate() const { return knob(*rateModeParam) == 1; }
+    float voiceFixedRateHz() const;
+    float voiceMinHz() const { return voiceIsFixedRate() ? 0.1f : 20.0f; }
+
     /** `outputR` is the voice's Audio R channel, or null when the stack renders to the left leg only. */
     void renderPolyVoice(int voice, float* output, float* outputR, int numSamples, float basePitchHz,
                          const PolyVoiceSettings& set);
@@ -857,6 +885,10 @@ private:
     juce::AudioParameterChoice* rateModeParam = nullptr;
     juce::AudioParameterFloat* fixedRateParam = nullptr;
     float fixedRateCv_ = 0.0f; // this block's Fixed rate CV, render thread only
+    void beginPitchKeyBlock();
+    /** The key Octave and Coarse cables land on; null for none, and in Fixed rate, which plays no note. */
+    const synth::PitchKey* movementKey() const noexcept;
+    void limitPitchKeyToNotes();
     synth::ModTargetList mods_{kModTargets, kJackInputs};
     std::array<float, 4096> phaseCvCache_{}; ///< this block's Phase and Rand cables; empty when unpatched
     std::array<float, 4096> randCvCache_{};

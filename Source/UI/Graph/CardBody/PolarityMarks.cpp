@@ -2,6 +2,7 @@
 #include "PolarityMarks.h"
 #include "Modules/LFOModule.h"
 #include "Modules/MacroControlModule.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <algorithm>
@@ -16,6 +17,9 @@ juce::AudioParameterBool* boolParam(juce::AudioProcessor& module, const juce::St
             return b;
     return nullptr;
 }
+
+// A modulated snapshot ring flips a stored switch every block; the marks say where it rests.
+bool isOn(const juce::AudioParameterBool& param) { return restingValueOf(param) >= 0.5f; }
 
 } // namespace
 
@@ -33,7 +37,7 @@ juce::AudioParameterBool* polaritySwitch(juce::AudioProcessor& module, int chann
 
 std::optional<bool> switchablePolarity(const juce::AudioProcessor& module, int channel) {
     if (auto* param = polaritySwitch(const_cast<juce::AudioProcessor&>(module), channel))
-        return param->get();
+        return isOn(*param);
     return std::nullopt;
 }
 
@@ -52,7 +56,7 @@ PolarityMarks::PolarityMarks(juce::Component& card, juce::AudioProcessor& module
     const int outputs = std::max(1, module.getTotalNumOutputChannels());
     for (int ch = 0; ch < outputs; ++ch)
         if (auto* param = polaritySwitch(module, ch)) {
-            const bool on = param->get();
+            const bool on = isOn(*param);
             channels_.push_back({ch, param, on, on ? 1.0f : 0.0f});
             param->addListener(this);
         }
@@ -93,12 +97,12 @@ void PolarityMarks::refreshNow() {
 void PolarityMarks::handleAsyncUpdate() {
     bool changed = false;
     for (const auto& c : channels_)
-        changed = changed || c.param->get() != c.on;
+        changed = changed || isOn(*c.param) != c.on;
     if (!changed)
         return;
     for (auto& c : channels_) {
         c.from = shown(c);
-        c.on = c.param->get();
+        c.on = isOn(*c.param);
     }
     e_ = 0.0f;
     if (!ui::FadeVisibility::canAnimateIn(card_.getParentComponent())) {

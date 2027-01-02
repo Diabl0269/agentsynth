@@ -361,7 +361,7 @@ void DrumKitPadsSection::refreshFromKit() {
 
 void DrumKitPadsSection::poll() {
     controls_.refreshTuneKey(); // the song key can change under the card
-    grid_.refreshColours();     // every tick, so only the sync of an undo or redo eases a colour
+    grid_.refreshColours();     // every tick: only an undo, a redo or a colour pick eases
     controls_.refreshColour();
     refreshFollow();
     refreshTargetMark(); // the cable preference, a fold or a removed instrument can change under a resting pointer

@@ -394,18 +394,29 @@ std::vector<float> PeaksFile::smoothRmsToColumns(const std::vector<float>& rms, 
 PeaksFile::SampleColumns PeaksFile::sampleColumns(const juce::AudioBuffer<float>& block, std::int64_t blockStart,
                                                   double firstColumnStartSample, double samplesPerColumn,
                                                   int numColumns) {
+    if (numColumns <= 0 || samplesPerColumn <= 0.0)
+        return {};
+    std::vector<double> edges((std::size_t)numColumns + 1);
+    for (std::size_t x = 0; x < edges.size(); ++x)
+        edges[x] = firstColumnStartSample + (double)x * samplesPerColumn;
+    return sampleColumnsBetween(block, blockStart, edges);
+}
+
+PeaksFile::SampleColumns PeaksFile::sampleColumnsBetween(const juce::AudioBuffer<float>& block, std::int64_t blockStart,
+                                                         const std::vector<double>& edges) {
     SampleColumns out;
     const int channels = block.getNumChannels();
     const int frames = block.getNumSamples();
-    if (channels <= 0 || numColumns <= 0 || samplesPerColumn <= 0.0)
+    const int numColumns = (int)edges.size() - 1;
+    if (channels <= 0 || numColumns <= 0)
         return out;
     out.minMax.reserve((std::size_t)numColumns);
     out.rms.reserve((std::size_t)numColumns);
     for (int x = 0; x < numColumns; ++x) {
-        const double s0 = firstColumnStartSample + (double)x * samplesPerColumn;
+        const double s0 = edges[(std::size_t)x];
         const std::int64_t i0 = std::max<std::int64_t>(0, (std::int64_t)std::floor(s0) - blockStart);
         const std::int64_t i1 =
-            std::min<std::int64_t>(frames - 1, (std::int64_t)std::ceil(s0 + samplesPerColumn) - blockStart);
+            std::min<std::int64_t>(frames - 1, (std::int64_t)std::ceil(edges[(std::size_t)x + 1]) - blockStart);
         if (i1 < i0) {
             out.minMax.emplace_back(0.0f, 0.0f);
             out.rms.push_back(0.0f);
@@ -428,6 +439,92 @@ PeaksFile::SampleColumns PeaksFile::sampleColumns(const juce::AudioBuffer<float>
     return out;
 }
 
+namespace {
+
+// The buckets a column from e0 to e1 is read from: those it touches when it is a bucket or wider, else the two bucket
+// centres around its middle and how far between them it lies. `first` < 0: the column is past the data.
+struct ColumnRead {
+    std::int64_t first = -1, last = -1;
+    float blend = 0.0f;
+    bool blended = false;
+};
+ColumnRead columnRead(double e0, double e1, std::int64_t total) {
+    ColumnRead read;
+    if (total <= 0 || !(e1 > 0.0) || e0 >= (double)total)
+        return read;
+    if (e1 - e0 >= 1.0) {
+        read.first = std::clamp<std::int64_t>((std::int64_t)std::floor(e0), 0, total - 1);
+        read.last = std::clamp<std::int64_t>((std::int64_t)std::ceil(e1) - 1, read.first, total - 1);
+        return read;
+    }
+    const double centre = std::clamp(0.5 * (e0 + e1) - 0.5, 0.0, (double)(total - 1));
+    read.first = (std::int64_t)std::floor(centre);
+    read.last = std::min(read.first + 1, total - 1);
+    read.blend = (float)(centre - (double)read.first);
+    read.blended = true;
+    return read;
+}
+
+} // namespace
+
+std::vector<std::pair<float, float>> PeaksFile::columnsBetween(const std::vector<std::pair<float, float>>& buckets,
+                                                               int numChannels, const std::vector<double>& edges) {
+    std::vector<std::pair<float, float>> columns;
+    if (numChannels <= 0 || edges.size() < 2)
+        return columns;
+    const auto total = (std::int64_t)(buckets.size() / (std::size_t)numChannels);
+    const auto folded = [&](std::int64_t b) { return foldBucket(buckets, numChannels, b); };
+    for (std::size_t x = 0; x + 1 < edges.size(); ++x) {
+        const auto read = columnRead(edges[x], edges[x + 1], total);
+        if (read.first < 0) {
+            columns.emplace_back(0.0f, 0.0f);
+        } else if (read.blended) {
+            const auto a = folded(read.first), b = folded(read.last);
+            columns.emplace_back(blendValues(a.first, b.first, read.blend),
+                                 blendValues(a.second, b.second, read.blend));
+        } else {
+            auto column = folded(read.first);
+            for (auto b = read.first + 1; b <= read.last; ++b) {
+                const auto next = folded(b);
+                column = {std::min(column.first, next.first), std::max(column.second, next.second)};
+            }
+            columns.push_back(column);
+        }
+    }
+    return columns;
+}
+
+std::vector<float> PeaksFile::rmsBetween(const std::vector<float>& rms, int numChannels,
+                                         const std::vector<double>& edges) {
+    std::vector<float> columns;
+    if (rms.empty() || numChannels <= 0 || edges.size() < 2)
+        return columns;
+    const auto total = (std::int64_t)(rms.size() / (std::size_t)numChannels);
+    const auto meanSquare = [&](std::int64_t b) {
+        double sum = 0.0;
+        for (int ch = 0; ch < numChannels; ++ch) {
+            const double v = rms[(std::size_t)(b * numChannels + ch)];
+            sum += v * v;
+        }
+        return sum / (double)numChannels;
+    };
+    for (std::size_t x = 0; x + 1 < edges.size(); ++x) {
+        const auto read = columnRead(edges[x], edges[x + 1], total);
+        if (read.first < 0) {
+            columns.push_back(0.0f);
+        } else if (read.blended) {
+            columns.push_back(blendValues((float)std::sqrt(meanSquare(read.first)),
+                                          (float)std::sqrt(meanSquare(read.last)), read.blend));
+        } else {
+            double sum = 0.0;
+            for (auto b = read.first; b <= read.last; ++b)
+                sum += meanSquare(b);
+            columns.push_back((float)std::sqrt(sum / (double)(read.last - read.first + 1)));
+        }
+    }
+    return columns;
+}
+
 // One read of `numSamples` frames from `startSample`, all channels, silence past the end of the file.
 bool PeaksFile::readAudioSamples(const juce::File& audioFile, std::int64_t startSample, int numSamples,
                                  juce::AudioBuffer<float>& out) {
@@ -445,6 +542,13 @@ bool PeaksFile::readAudioSamples(const juce::File& audioFile, std::int64_t start
         return true;
     const int frames = (int)std::min<std::int64_t>(numSamples, available);
     return reader->read(&out, 0, frames, startSample, true, true);
+}
+
+float PeaksFile::loudestOf(const Data& data) noexcept {
+    float loudest = 0.0f;
+    for (const auto& [lo, hi] : data.buckets)
+        loudest = std::max({loudest, std::abs(lo), std::abs(hi)});
+    return loudest;
 }
 
 } // namespace synth

@@ -21,7 +21,7 @@ The AI panel (`Metrics::aiPanelWidth` = 300 px) runs from the toolbar to the sta
 the right; the [Undo History](undo-history.md), when open, is the same height just left of it. Both are carved
 right after the status bar, then the mixer's Own panel, the bottom panel, the library and the canvas, so the
 Library reaches down to the mixer or bottom panel only. Each side panel draws a 1 px `panelEdgeColour` edge
-where it meets the canvas.
+where it meets the canvas, and one along its top where it meets the toolbar.
 
 Every dimension above is a `Metrics` field; the full table, including which fields a user theme may
 override, is in [theming](theming.md#metrics).
@@ -322,7 +322,7 @@ shrinking below the point where toolbar buttons could clip to zero width.
   they are if it is crossed back); Reduce Motion fades without the slide, Animations Off and an off-screen bar land at
   once, and a resize that stays on one side places things with no motion. Each button is the shared
   `synth::ui::IconButton` (Bare): Play (Stop while playing), Record (filled, in the timeline's record red,
-  `UI/Theme/RecordRed.h`, while recording), Loop and Metronome
+  `UI/Theme/IconGlyphs.h`, while recording, and outlined in it while a recording waits to start), Loop and Metronome
   ([`theming.md`](theming.md#themed-widgets)).
   - **One state.** A click runs the same command as the key, menu and MIDI control (`transportRecord`,
     `transportToggleLoop`, `transportToggleMetronome`), so the record gate and a held display apply. The buttons never
@@ -743,7 +743,7 @@ warning or an error paints its border and a 4 px bar down its left edge in the t
 it reads in every theme; the text stays `textPrimary`. Every severity also leads with an icon (`paintSeverityDisc`,
 `Layout/ActionGlyphs.h`, the lit disc alert boxes draw at 64 px (an alert icon follows the Depth level through `AlertIconPainter`, [theming](theming.md#depth-levels); the toast's disc follows it through `IconTileDepth`, Soft's disc plus shadow and rim at Rich); 22 px and an 8 px gap, so the toast is that much wider and the text starts after it): a disc in the accent colour holding a rounded "i" for info, one in `warning` holding a triangle with "!", one in `error` holding an "x". The screen reader hears
 "Warning: <message>" or "Error: <message>"; an info toast reads as the bare message. A cable dropped on a jack that cannot take it shows its reason
-as an error toast ([cables](cables.md#a-refused-drop-says-why)); other status messages stay on the status bar.
+as an error toast ([cables](cables.md#a-refused-drop-says-why)); a refused freeze, unfreeze, render or MIDI import, and an edit of a frozen track, show a warning toast over the timeline ([freeze](../timeline/freeze.md#locking)); other status messages stay on the status bar.
 
 A second use is a plain message with no action: a timeline hotkey that changes a setting says what it did ("Follow
 playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to
@@ -817,8 +817,8 @@ occupying the right-hand 600 px of the editor
 (`modMatrix.setBounds(getWidth() - 600, 0, 600, getHeight())` in `GraphEditorCanvas.cpp`). Showing
 and hiding is a 220 ms `easeOutCubic` bounds tween on an `AnimationDriver`.
 
-A 1 px edge runs down the panel's exposed left side, drawn in `paintOverChildren` so no header or row covers it, and
-slides with the panel. Its colour is `synth::theme::panelEdgeColour` (`UI/Theme/PanelEdge.h`): `border` mixed half way
+A 1 px edge runs down the panel's exposed left side and along its top, drawn in `paintOverChildren` so no header or row
+covers it, and slides with the panel. Its colour is `synth::theme::panelEdgeColour` (`UI/Theme/PanelEdge.h`): `border` mixed half way
 to `textMuted`, because `border` alone is too faint against the canvas. **Every panel floating over the canvas uses it**
 (the minimap's frame too) and keeps 2:1 or more against `bg1` in every theme; `PanelEdgeContrastTests` sweeps them and
 fails when a new canvas overlay is added without joining.
@@ -921,7 +921,7 @@ Its rows paint under these rules:
 ## Quit and Hide inside a dialog
 
 Cmd+Q and Cmd+H belong to the macOS menu. While any modal component is up, JUCE's macOS peer reports every key-down no
-component used as used, so a dialog opened through `PopupMotion::launchDialog` (Settings, Export Audio, the EQ window ...)
+component used as used, so a dialog opened through `PopupMotion::launchDialog` (Settings, Export Audio ...)
 kept the menu from ever seeing them: Quit did nothing. The dialog's key listener (`DialogMenuKeys.{h,cpp}`, run from
 `DialogCloseKeys`) now does the menu's job for the keys that bubble up unused: Cmd+Q is the app's own quit request
 (`systemRequestedQuit`, so unsaved changes are asked about first, on top of the dialog) and Cmd+H hides the application.

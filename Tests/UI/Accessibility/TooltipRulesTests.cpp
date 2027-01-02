@@ -19,6 +19,7 @@
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapView.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -102,7 +103,7 @@ ModuleComponent* cardFor(GraphEditor& editor, juce::AudioProcessorGraph::NodeID 
 std::vector<juce::String> cardTypes() {
     static const juce::StringArray skipped{
         "Hosted Plugin",  "Track In",      "Track Audio", "Rec Tap", "Macro In",   "Macro Out", "Macro MIDI In",
-        "Macro MIDI Out", "Channel Strip", "Master",      "Amp Env", "Filter Env", "Mod Slot"};
+        "Macro MIDI Out", "Channel Strip", "Master",      "Amp Env", "Filter Env", "Mod Slot",  "Macro Snapshots"};
     std::vector<juce::String> types;
     for (const auto& type : synth::AIStateMapper::moduleFactoryTypeNames())
         if (!skipped.contains(type))
@@ -151,6 +152,8 @@ protected:
         for (const auto& [type, id] : nodes_)
             if (auto* card = cardFor(editor_, id)) {
                 card->timerCallback(); // the LFO reads its shape on the gated tick
+                if (type == "Filter")
+                    card->getMorphCard()->getMap().select(0); // Pick shape says why it is greyed on the blend
                 collectButtons(*card, "[" + type + " card]", byModule_[type]);
             }
     }

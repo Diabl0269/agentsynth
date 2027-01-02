@@ -407,7 +407,8 @@ juce::String AIIntegrationService::extractJsonFromResponse(const juce::String& r
     return response.trim();
 }
 
-// The model reads a Drum Kit through its group ids, so the 128 per-pad values stay out of its context.
+// The model reads a Drum Kit through its group ids, so the 128 per-pad values stay out of its context, as
+// do the clip knobs.
 juce::String AIIntegrationService::getPatchContext() {
     juce::var json = AIStateMapper::graphToJSON(audioGraph, /*forModel=*/true);
     if (auto* nodes = json.getProperty("nodes", {}).getArray())
@@ -415,7 +416,7 @@ juce::String AIIntegrationService::getPatchContext() {
             if (node.getProperty("type", {}).toString() == "Drum Kit")
                 if (auto* params = node.getProperty("params", {}).getDynamicObject())
                     for (int i = params->getProperties().size(); --i >= 0;)
-                        if (DrumKitModule::isPadParamId(params->getProperties().getName(i).toString()))
+                        if (DrumKitModule::isHiddenFromModel(params->getProperties().getName(i).toString()))
                             params->removeProperty(params->getProperties().getName(i));
     return juce::JSON::toString(json);
 }

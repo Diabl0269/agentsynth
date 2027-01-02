@@ -880,6 +880,8 @@ void MacroGroupController::refreshCardColours() {
     for (auto* card : host_.macroCards())
         card->repaint();
     host_.requestRepaint();
+    if (onMacroColourShown)
+        onMacroColourShown();
 }
 
 namespace {

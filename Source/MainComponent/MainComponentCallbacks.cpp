@@ -5,6 +5,7 @@
 // next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentPunchRecord.h"
 #include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentInternal.h"
@@ -22,7 +23,9 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MeterColourStops.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/EQCompare/EqCompareSource.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 #include "UI/Theme/ControlStyleOverride.h"
 #include <cmath>
 
@@ -150,7 +153,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         // also safe against the same broadcast a DetachedPanelWindow's own bounds-persist
         // (moved()/resized()) fires on every drag frame. applyPlacementPreference() only moves the
         // Mixer between its three homes; it does NOT re-evaluate the "mixer"/"timeline" focus-
-        // region guards in rebuildFocusRegions() (MainComponentSetup.cpp), so without this call a
+        // region guards in rebuildFocusRegions() (MainComponentFocusRegions.cpp), so without this call a
         // placement switch away from Tab would leave the "mixer" region pointing at a component
         // that's no longer showing there -- rebuild every time, same as a detach/redock.
         mixerPlacement_.applyPlacementPreference();
@@ -193,6 +196,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
                 top->sendLookAndFeelChange();
             bottomDock.getMixerPanel().sendLookAndFeelChange();
             bottomDock.getMidiRemotePanel().sendLookAndFeelChange();
+            graphEditor.getCardKeyboard().getAllEqs().refreshTheme();
         }
         // Per-module-type control styles: cards repaint only when the stored text really changed.
         const auto byType = appProperties.getUserSettings()->getValue(synth::theme::controlStyleByTypeKey());
@@ -231,6 +235,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
     bottomDock.refreshMixerMirrorWindowTheme(); // The "both places" mirror window, if open
     if (canvasWindow_ != nullptr)
         canvasWindow_->refreshTheme();
+    graphEditor.getCardKeyboard().getAllEqs().refreshTheme();
     // Re-tint the toolbar / status-bar icons from the already-retinted IconLibrary cache.
     applyToolbarIcons();
     repaint();
@@ -267,7 +272,10 @@ void MainComponent::timerCallback() {
     // Armed is derived here and nowhere else. Never from a doc listener: switching off commits open takes, which would
     // record an undo step inside the one that changed the mode.
     automationRecorder.setGlobalRecordEnable(synth::AutomationRecorder::anyLaneRecords(timelineDoc));
-    automationRecorder.update();
+    // Not while a render plays the song: it would open the Write lanes and drop them to Touch when it ends.
+    if (!isBounceInProgress_)
+        automationRecorder.update();
+    graphEditor.getCardKeyboard().getEqClashScan()->refresh();
 
     // Mirrors AutomationRecorder's own playing->stopped edge detection (see its update()) —
     // a MIDI take still open when the transport stops (the user hit Space/Stop rather than the
@@ -278,6 +286,7 @@ void MainComponent::timerCallback() {
     // A MIDI take moves its ring into the take on every tick, panel shown or not, so the ring never fills.
     if (midiRecorder.isRecording())
         midiRecorder.drainLive();
+    MainComponentPunchRecord::tick(*this); // before the rules below: a punch recording ends by its own
     if (wasTransportPlaying_ && !position.playing && midiRecorder.isRecording())
         commitMidiRecording();
 
@@ -297,6 +306,7 @@ void MainComponent::timerCallback() {
     // the change. Both checks can fire: an audio take can run beside MIDI takes on tracks with their
     // own input (see handleRecordToggle).
     if (audioEngine.consumeFormatChangedDuringCapture()) {
+        MainComponentPunchRecord::end(*this);
         if (!audioTakes_.empty())
             commitAudioRecording();
         if (midiRecorder.isRecording())
@@ -351,7 +361,8 @@ void MainComponent::timerCallback() {
     // rolls; this lowers it once nothing records any more), and it names every guard trip once: a track whose
     // input clipped too long, and the hand-patched Audio Input module's engine-wide guard.
     // See docs/architecture/audio-engine.md#input-monitoring--feedback-guard.
-    audioEngine.setRecordingEngaged(recordPendingPlay_ || isRecordingActive());
+    audioEngine.setRecordingEngaged(recordPendingPlay_ || isRecordingActive() ||
+                                    MainComponentPunchRecord::isWaiting(*this));
     audioEngine.consumeMonitorGuardTrips([this](std::int64_t trackId) {
         if (const auto* track = timelineDoc.getTrack(synth::TrackId{trackId}))
             statusBar.showMessage(track->name + " input muted - sustained clipping");
@@ -381,7 +392,7 @@ void MainComponent::timerCallback() {
         // The clip lane's growing recording strips, one per take, on the same poll. Cheap and a
         // no-op when nothing is capturing — synth::ui::TimelineClipLaneArea::updateLiveRecordings()
         // repaints only when new peak buckets actually arrived, never merely because the transport moved.
-        updateLiveRecordingStrips(position.ppq);
+        updateLiveRecordingStrips(MainComponentPunchRecord::stripBeat(*this, position.ppq));
     }
 
     // The status bar's transport buttons follow on every tick: they show with the timeline closed too.

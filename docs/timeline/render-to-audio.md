@@ -21,7 +21,7 @@ the lane area never sees the graph. It asks the host which tracks qualify (`rend
 ## Dragging onto an Audio track
 
 A clip drag of MIDI clips whose pointer is over an unfrozen Audio row renders instead of moving (`ClipRenderDrop.h`,
-in the clip lanes). The dragged clips stay where they are and a ghost on the audio row, labelled "Render to audio",
+in the clip lanes). The dragged clips stay where they are and a ghost on the audio row, labelled "Render to audio" and in that row's track colour,
 covers exactly the clip the release adds: the union of the dragged clips' span, moved by the drag's snapped travel
 (never before beat 0). The release hands the host one `RenderSpan` with `dropTrack` and `dropStartBeat`; the render
 lands on that track (no new track), and the source is split and muted exactly as [the edit](#the-edit) says, in the

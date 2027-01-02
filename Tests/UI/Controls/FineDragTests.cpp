@@ -259,6 +259,10 @@ const std::vector<ValueDrag> kValueDrags = {
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
     {"GraphEditor", "Source/UI/Graph/GraphEditor/GraphEditorCanvas.cpp",
      "FineDrag.ShiftScalesOnlyTheTravelAfterItIsPressedAndNeverMakesThePointerJump"},
+    // The audio clip editor drags only the clip handles it shares with the lane: the fade lengths, the curve dots and
+    // the volume line, every one fine with Shift (the lane's own entry below is for its clip moves).
+    {"AudioClipEditorComponent", "Source/UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.cpp",
+     "ClipFadeCurveHandles.ShiftMakesAFadeDragFineAndOffTheGridAndAPlainOneStillSnaps"},
 };
 
 // Drags that move something other than a value, each with why Shift stays what it was. May only shrink: a drag that
@@ -271,16 +275,19 @@ const char* const kForward = "forwards the drag to its parent, whose entry decid
 
 const std::map<std::string, std::string> kNotAValue = {
     {"DrumLaneScrollBar", "the lanes' scroll bar: the drag scrolls the view, no value"},
+    {"ColourPickerPopup",
+     "a listener on its sliders, which are FineDragSliders and own the value; it only tells a drag from "
+     "a typed value"},
     {"ClipSizingButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"SnapModeButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"HeaderChip", "a button: a drag moves nothing, the override only ignores the right mouse button"},
     {"PolarityChip", "a button: a drag moves nothing, the override only ignores the right mouse button"},
     {"PointOverlay", "a drag draws a box over the project; no value moves"},
     {"AiCardDragSource", "a drag starts a drag-and-drop of an AI card; no value moves"},
+    {"StepGridTools", "a drag on Put in the song starts a drag-and-drop of the pattern; no value moves"},
     {"SelectableChatText", "a drag selects message text; no value moves"},
     {"TimelineClipLaneArea", kPoints},
     {"TakeHeader", kReorder},
-    {"AudioClipEditorComponent", "drags the clip handles the lane shares (its entry above), Shift starts none of them"},
     {"TimelineSectionStrip", kReorder},
     {"CurveEditorComponent", kPoints},
     {"MorphMap", kPoints},

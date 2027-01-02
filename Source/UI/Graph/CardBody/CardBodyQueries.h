@@ -10,6 +10,7 @@
 namespace synth {
 
 class CardBody;
+enum class CardView;
 
 /** Where a card body's last layout put a keyboard stop in its lane grid (lane, column, place in the column) and the
  *  grid's top-left in card pixels. docs/layout/module-card-layout.md#lane-presentation. */
@@ -32,5 +33,8 @@ std::optional<juce::Range<int>> cardBodyModeRowBand(const CardBody& body);
 
 /** True when the layout `body` was built from has changed since (CardBody::isStaleFor). */
 bool cardBodyIsStaleFor(const CardBody& body, const juce::AudioProcessorGraph::Node& node);
+
+/** The view `body` shows for `view`, or null (CardBody::findView). */
+juce::Component* cardBodyViewOf(const CardBody& body, CardView view);
 
 } // namespace synth

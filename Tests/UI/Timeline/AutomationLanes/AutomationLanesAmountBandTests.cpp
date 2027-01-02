@@ -5,6 +5,7 @@
 // screen-reader surface.
 
 #include "../../../TestWait.h"
+#include "AudioEngine/ModulationName.h"
 #include "AutomationLanesAmountFixture.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneBipolarGuide.h"
@@ -83,7 +84,7 @@ TEST_F(TimelinePanelIntegrationTest, WithNoLaneTheSelectToolDragsTheKnobAsOneGra
     EXPECT_TRUE(band->keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
     EXPECT_NEAR(s.amount(), 0.51f, 1.0e-4f);
     EXPECT_TRUE(band->keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
-    EXPECT_NEAR(s.amount(), 0.41f, 1.0e-4f) << "Shift nudges by 10%";
+    EXPECT_NEAR(s.amount(), 0.509f, 1.0e-4f) << "Shift is the fine step";
     ASSERT_TRUE(s.undo().undo());
     EXPECT_NEAR(s.amount(), 0.51f, 1.0e-4f) << "each key press is its own step";
     s.tick();
@@ -254,12 +255,13 @@ TEST_F(TimelinePanelIntegrationTest, TheBandIsOneNamedTabStopWithAValueAndAToolt
     auto* band = s.band();
     ASSERT_NE(band, nullptr);
     const auto title = s.row()->getInfo().sourceTitle;
-    EXPECT_EQ(band->getTitle(), "Cutoff " + title + " amount");
+    EXPECT_EQ(band->getTitle(), title + " to Filter Cutoff amount");
     EXPECT_TRUE(band->getWantsKeyboardFocus());
     EXPECT_FALSE(band->getEditor()->getWantsKeyboardFocus()) << "one Tab stop, not two";
     EXPECT_FALSE(band->getEditor()->isAccessible());
-    EXPECT_EQ(band->getTooltip().upToFirstOccurrenceOf(".", false, false),
-              "Drag to set how much " + title + " moves Cutoff; draw to change it over time");
+    EXPECT_EQ(band->getTooltip().upToFirstOccurrenceOf(".", false, false), "Drag to set how much " + title + " moves " +
+                                                                               synth::modJoin("Filter", "Cutoff") +
+                                                                               "; draw to change it over time");
     EXPECT_TRUE(band->getTooltip().contains("Up/Down"));
 
     // Built directly: JUCE hands out a component's handler only once it is on a native window.
@@ -353,4 +355,25 @@ TEST_F(TimelinePanelIntegrationTest, TheAmountLaneBendCommitsTheLastDrawnFrameWh
             ++checked;
         }
     EXPECT_GT(checked, 30);
+}
+
+// An amount row without a lane yet: the band takes the press, and the point it starts the lane with is held the same
+// way.
+TEST_F(TimelinePanelIntegrationTest, APressThatStartsAnAmountLaneHoldsItsFirstPoint) {
+    AmountScene s;
+    const juce::Point<float> from(s.x(16.0), s.yFor(-0.25)), to(s.x(24.0), s.yFor(0.5));
+    juce::Component* band = s.band();
+    ASSERT_NE(band, nullptr);
+    synth::ui::test::sendClicks(*band, from, 1);
+    band->mouseDown(synth::ui::test::clickCountEvent(*band, from, from, 2, false));
+    EXPECT_EQ(s.band()->getEditor()->getPointsForTest().size(), 1u);
+    EXPECT_EQ(s.amountLane(), nullptr) << "the lane starts on the release";
+    band->mouseDrag(synth::ui::test::clickCountEvent(*band, to, from, 1, true));
+    band->mouseUp(synth::ui::test::clickCountEvent(*band, to, from, 1, true));
+    ASSERT_NE(s.amountLane(), nullptr);
+    ASSERT_EQ(s.amountLane()->points.size(), 1u);
+    EXPECT_EQ(s.amountLane()->points[0].beat, 24.0);
+    EXPECT_NEAR(s.amountLane()->points[0].value, 0.5, 0.06);
+    ASSERT_TRUE(s.undo().undo());
+    EXPECT_EQ(s.amountLane(), nullptr) << "one undo step";
 }

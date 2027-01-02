@@ -2,6 +2,7 @@
 
 #include "../Timeline/TimelineSnapshot.h"
 #include "../Transport/TransportService.h"
+#include "DrumHitChooser.h"
 #include "ModuleBase.h"
 #include "TimelineControllerSender.h"
 #include "Transport/TempoMap.h"
@@ -242,8 +243,12 @@ public:
         if ((!info.playing && wasPlaying_) || (info.playing && discontinuous))
             flushTimelineNotes(midiMessages);
         // The pass counter (chance and conditions) counts loop wraps since play started or was located.
-        if (!info.playing || !wasPlaying_ || discontinuous)
+        if (!info.playing || !wasPlaying_ || discontinuous) {
             transportPass_ = 0;
+            if (!previewRunning_)
+                drumHits_.forgetHits();
+        }
+        drumHits_.beginBlock(previewRunning_ ? previewPass_ : transportPass_);
 
         // A fold that landed exactly at the end of the previous block, read before the bookkeeping
         // below moves on: this block opens a pass and must not still hold anything the old one left.
@@ -325,6 +330,13 @@ public:
     ModuleType getModuleType() const override { return ModuleType::TimelineMidiSource; }
     ModulationCategory getModulationCategory() const override { return ModulationCategory::Sequencer; }
 
+    /** Message thread. The Drum Kits this track plays: their Density and Variation knobs move its clips
+     *  (synth::linkDrumKitsToTracks). */
+    void linkDrumKits(const std::vector<synth::DrumClipControls::Ptr>& kits) { drumHits_.link(kits); }
+    int linkedDrumKitCount() const noexcept { return drumHits_.linkedKitCount(); }
+    /** The pass the track is on and what its kits' knobs do to it, as of the last block. */
+    synth::DrumBeatNow drumBeatNow() const noexcept { return drumHits_.now(); }
+
     /** Held notes right now. Diagnostics and tests — not part of the audio contract. */
     int getActiveNoteCount() const noexcept { return numActive_; }
 
@@ -335,6 +347,7 @@ private:
         double endBeat = 0.0;
         double startBeat = 0.0;
         int velocity = 100;
+        std::uint32_t noteSeed = 0; // NoteEvent::rollSeed: the document note it came from
     };
 
     // The snapshot track bound to THIS node: a MIDI track whose bindingUuid equals our node uuid.
@@ -365,8 +378,10 @@ private:
 
         // PRIMARY range. Capped at the loop end when this block wraps: everything from
         // loopWrapSample on belongs to the next pass, and info.endPpq is the UNWRAPPED virtual end
-        // (it overshoots loopEndPpq), so using it here would emit beats the transport never plays.
-        emitRange(snapshot, track, midiMessages, info.startPpq, wraps ? info.loopEndPpq : info.endPpq,
+        // (it overshoots loopEndPpq), so using it here would emit beats the transport never plays. A wrap at the
+        // block's end is capped too: endPpq is read back from a rounded sample and can miss the loop end either way.
+        emitRange(snapshot, track, midiMessages, info.startPpq,
+                  wraps || info.wrapsAtBlockEnd ? info.loopEndPpq : info.endPpq,
                   /*baseOffset=*/0, beatsPerSample, lastSample, transportPass_);
 
         if (info.wrapsAtBlockEnd) {
@@ -441,13 +456,17 @@ private:
             // Chance and condition: a skipped hit pushes no active note, so it owes no note-off.
             if (!synth::TimelineSnapshot::notePlays(note, pass))
                 continue;
+            // Density and Variation: the clip's own and the knobs of the kit it plays.
+            if (note.drumHit >= 0 && !drumHits_.sounds(snapshot.drumHits[static_cast<std::size_t>(note.drumHit)], pass))
+                continue;
 
             const int offset = beatToOffset(note.startBeat, rangeStart, beatsPerSample, baseOffset, lastSample);
             const int channel = juce::jlimit(1, 16, note.channel);
             const int pitch = juce::jlimit(0, 127, note.pitch);
             const int velocity = juce::jlimit(1, 127, note.velocity);
 
-            if (!pushActive({pitch, channel, note.endBeat, note.startBeat, velocity}))
+            releaseEarlierStart(note, pitch, channel, offset, midiMessages);
+            if (!pushActive({pitch, channel, note.endBeat, note.startBeat, velocity, note.rollSeed}))
                 continue; // overflow: drop the note-on so we never owe an off we can't track
 
             midiMessages.addEvent(juce::MidiMessage::noteOn(channel, pitch, (juce::uint8)velocity), offset);
@@ -460,6 +479,20 @@ private:
                 midiMessages.addEvent(juce::MidiMessage::noteOff(channel, pitch), offOffset);
                 removeActiveAt(numActive_ - 1);
             }
+        }
+    }
+
+    // A note already sounding whose start has moved later (an edit, or one being tried out) starts again: the first
+    // start is let go here, or its old note-off would cut the second short.
+    void releaseEarlierStart(const synth::TimelineSnapshot::NoteEvent& note, int pitch, int channel, int offset,
+                             juce::MidiBuffer& midiMessages) {
+        for (int i = numActive_ - 1; i >= 0; --i) {
+            const ActiveNote& held = active_[i];
+            if (isAuditionNote(held) || held.noteSeed != note.rollSeed || held.pitch != pitch ||
+                held.channel != channel || !(held.endBeat > note.startBeat))
+                continue;
+            midiMessages.addEvent(juce::MidiMessage::noteOff(channel, pitch), offset);
+            removeActiveAt(i);
         }
     }
 
@@ -689,6 +722,7 @@ private:
     bool restartPending_ = false; // prepared since the last real block: see Restart in the class comment
     int numActive_ = 0;
     TimelineControllerSender controllers_;
+    synth::DrumHitChooser drumHits_;
 
     // Message thread -> audio thread, single producer / single consumer. Same shape as
     // TransportService's command FIFO: a fixed POD slot array plus a juce::AbstractFifo, so a push
@@ -780,6 +814,7 @@ inline bool TimelineMidiSourceModule::syncPreviewRequest(juce::MidiBuffer& midiM
             previewHi_ = hi;
             previewPos_ = lo;
             previewPass_ = 0;
+            drumHits_.forgetHits();
             if (!previewRunning_)
                 previewBeat_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
         }

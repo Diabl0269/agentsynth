@@ -1,9 +1,14 @@
 #include "CurveEditorComponent.h"
+#include "UI/Layout/PointEditing/DoubleClickPress.h"
+#include "UI/Layout/PointEditing/PointDotSizes.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 
 #include "CurveEditorStateProbe.h"
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
@@ -12,7 +17,10 @@
 
 namespace synth::ui {
 
-CurveEditorComponent::CurveEditorComponent() {
+CurveEditorComponent::CurveEditorComponent()
+    : colourTween_(std::make_unique<KeyedColourTween>(*this))
+    , hintFade_(std::make_unique<FadeAmount>(*this))
+    , dotSizes_(std::make_unique<PointDotSizes>(*this)) {
     setWantsKeyboardFocus(true);
     initMarkerStyle();
     stateProbe_ = makeCurveEditorStateProbe(*this);
@@ -29,6 +37,7 @@ CurveEditorComponent::CurveEditorComponent() {
     setTooltip("Curve editor: double-click adds, " + moveChordLabel() + " move a point (" + fineChordLabel() +
                ": finely)");
     keyHold_.speedFactor = [this](KeyAxis) { return keyDragSpeedFactor(); };
+    doubleClick_ = std::make_unique<DoubleClickPress>();
     keyHold_.onFrame = [this] { applyKeyDrag(false); };
     keyHold_.onEnd = [this] { endKeyDrag(); };
     cursorProbe_ = makeLaneStateProbe("curveEditorCursor", [this](juce::DynamicObject& into) {
@@ -44,6 +53,7 @@ CurveEditorGeometry CurveEditorComponent::currentGeometry() const {
     CurveGeometryConfig config = geometryConfig_;
     if (!config.explicitVisibleRange.has_value() && dragFrozenRange_.has_value())
         config.explicitVisibleRange = dragFrozenRange_;
+    config.view = getView();
     return CurveEditorGeometry(model_, plotBounds(), config);
 }
 
@@ -73,21 +83,7 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
         dragIndex_ >= newNumNodes || hoveredIndex_ >= newNumNodes || cursorIndex() >= newNumNodes;
 
     if (topologyChanged || indexOutOfRange) {
-        if (gestureActive_) {
-            endGesture(); // pair the gesture right here -- a mouseUp can no longer arrive
-                          // meaningfully for the old topology
-            gestureActive_ = false;
-        }
-        dragKind_ = DragKind::None;
-        dragIndex_ = -1;
-        dragFrozenRange_.reset();
-        boxSelect_.cancel();
-        hoveredKind_ = CurveHitKind::None;
-        hoveredIndex_ = -1;
-        selection_ = {};
-        topNode_ = -1; // the indices name other points now
-        pendingToggleIndex_ = -1;
-        pendingCollapseIndex_ = -1;
+        dropPointState();
         if (glideMoved && topologyChanged && model_.getMode() == oldMode)
             selectRestoredNodes(modelBefore);
     }
@@ -97,6 +93,7 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
         } else {
             pointTween_.clear();
             bendTween_.clear();
+            dotSizes_->clear();
             morphTween_.clear();
             morphFrom_.clear();
             editMorph_ = {};
@@ -106,6 +103,8 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
         glideBendsFrom(bendsBefore);
         glideHandlesFrom(std::move(drawnBefore.handles), false);
     }
+    if (glideMoved)
+        revealRestored(modelBefore);
     if (!glideMoved) {
         handleTween_.clear();
         handlesBefore_.clear();
@@ -200,8 +199,11 @@ int CurveEditorComponent::moveNodeInModel(CurveModel& model, int index, juce::Po
 int CurveEditorComponent::applyNodeTarget(int index, juce::Point<double> target, bool pass) {
     const int newIndex = moveNodeInModel(model_, index, target, pass);
 
-    if (newIndex != index)
+    if (newIndex != index) {
         remapSelectionForMove(index, newIndex);
+        if (editMorph_.newNode == index)
+            editMorph_.newNode = newIndex; // a dot dragged past its neighbour while it grows in
+    }
     if (onNodeChanged)
         onNodeChanged(newIndex);
     if (newIndex != index && onPointsChanged)
@@ -309,20 +311,24 @@ void CurveEditorComponent::updateHover(juce::Point<float> point) {
     pointer_ = point;
     if (lineBefore != highlightedLine(currentGeometry()))
         repaint();
-    if (draw_.getPen().has_value())
-        return; // the pen's crosshair stays; there are no points to hover
+    if (draw_.getPen().has_value() || readOnly_)
+        return; // the pen's crosshair stays, or there are no points to hover
     const CurveHitResult hit = hitTest(point);
     if (hit.kind == hoveredKind_ && hit.index == hoveredIndex_)
         return;
 
-    hoveredKind_ = hit.kind;
-    hoveredIndex_ = hit.index;
+    hoverOver(hit);
     setMouseCursor(hit.kind != CurveHitKind::None ? juce::MouseCursor::UpDownLeftRightResizeCursor
                                                   : juce::MouseCursor::NormalCursor);
-    repaint();
+    glideDotSizes();
 }
 
 void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
+    doubleClick_->press(e); // first: a read-only press must not leave the last press's state behind
+    if (readOnly_) {
+        pressReadOnly(e);
+        return;
+    }
     if (draw_.press(e))
         return;
     const CurveHitResult hit = hitTest(e.position);
@@ -375,18 +381,28 @@ void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
     }
     if (dragKind_ != DragKind::None)
         repaint();
-    else if (hit.kind == CurveHitKind::None)
-        boxSelect_.press(e.position.roundToInt(), e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown(),
-                         selection_.selected());
+    else if (hit.kind == CurveHitKind::None && !addPointOnPress(e))
+        pressBox(e);
 }
 
 void CurveEditorComponent::mouseDrag(const juce::MouseEvent& e) {
-    if (draw_.drag(e))
+    doubleClick_->drag(e);
+    if (readOnly_)
         return;
-    if (dragKind_ == DragKind::None) {
-        dragBoxTo(e.position);
+    if (draw_.drag(e)) {
+        if (!e.mods.isAltDown()) // Option holds the box still while it counts
+            scrollAtEdge(e);
         return;
     }
+    if (dragKind_ == DragKind::None) {
+        dragBoxTo(e.position);
+        if (boxSelect_.isActive())
+            scrollAtEdge(e);
+        return;
+    }
+
+    if (doubleClick_->waitsForDrag())
+        return; // the dot this press added keeps growing in where it is
 
     // A press that has not travelled the drag threshold is still a click (a hand wobbles a pixel or two): no gesture
     // starts, so the release can still settle a click on one of a group or toggle a point.
@@ -400,9 +416,10 @@ void CurveEditorComponent::mouseDrag(const juce::MouseEvent& e) {
 
     if (dragKind_ == DragKind::Node) {
         if (selection_.size() > 1 && isSelected(dragIndex_))
-            dragSelectionTo(dragIndex_, e.position, e.mods.isShiftDown());
+            dragSelectionTo(dragIndex_, heldInView(e.position), e.mods.isShiftDown());
         else
-            dragIndex_ = dragNodeTo(dragIndex_, e.position, e.mods.isShiftDown(), e.mods.isAltDown());
+            dragIndex_ = dragNodeTo(dragIndex_, heldInView(e.position), e.mods.isShiftDown(), e.mods.isAltDown());
+        scrollAtEdge(e);
     } else if (dragKind_ == DragKind::Bend) {
         const float deltaY = e.position.y - lastDragPos_.y;
         dragBendBy(dragIndex_, deltaY);
@@ -411,7 +428,9 @@ void CurveEditorComponent::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void CurveEditorComponent::mouseUp(const juce::MouseEvent& e) {
-    if (draw_.release(e))
+    if (zoom_ != nullptr)
+        zoom_->endDrag();
+    if (readOnly_ || draw_.release(e))
         return;
     endBox();
     if (!gestureActive_) {
@@ -444,14 +463,20 @@ void CurveEditorComponent::mouseExit(const juce::MouseEvent&) {
             repaint();
     }
     if (hoveredKind_ != CurveHitKind::None) {
-        hoveredKind_ = CurveHitKind::None;
-        hoveredIndex_ = -1;
+        hoverOver({});
         setMouseCursor(juce::MouseCursor::NormalCursor);
-        repaint();
+        glideDotSizes();
     }
 }
 
 void CurveEditorComponent::mouseDoubleClick(const juce::MouseEvent& e) {
+    if (doubleClick_->isHandled(e))
+        return;
+    if (readOnly_) {
+        if (onEmptyDoubleClick)
+            onEmptyDoubleClick(e); // the owner may open its editor; nothing is added here
+        return;
+    }
     if (draw_.getPen().has_value())
         return; // the pen draws; points are edited with it off
     const CurveHitResult hit = hitTest(e.position);
@@ -465,8 +490,8 @@ void CurveEditorComponent::mouseDoubleClick(const juce::MouseEvent& e) {
         // Same path as Delete: just this dot goes, and the selection moves to the next one.
         setSelectedIndex(hit.index);
         removeSelectedNodes();
-    } else if (!(onEmptyDoubleClick && onEmptyDoubleClick(e)))
-        addPointAt(e.position, e.mods.isShiftDown());
+    } else if (onEmptyDoubleClick)
+        onEmptyDoubleClick(e); // with no owner to take it, the second press has added a point (addPointOnPress)
 }
 
 void CurveEditorComponent::resized() { repaint(); }
@@ -474,9 +499,6 @@ void CurveEditorComponent::resized() { repaint(); }
 namespace {
 constexpr double kStyleFadeMs = 160.0;
 constexpr float kSmallestMovePx = 0.1f; // a move too small to see draws nothing
-
-bool drawsDot(CurveMarkerStyle style) { return style != CurveMarkerStyle::line; }
-bool drawsLine(CurveMarkerStyle style) { return style != CurveMarkerStyle::dot; }
 } // namespace
 
 // The moving marker (an LFO's phase, an envelope's progress): how it follows the app-wide style, and which strip a
@@ -488,14 +510,33 @@ void CurveEditorComponent::initMarkerStyle() {
     };
     markerDotFade_.onFrame = repaintMarker;
     markerLineFade_.onFrame = repaintMarker;
-    markerDotFade_.jumpTo(drawsDot(curveMarkerStyle()) ? 1.0f : 0.0f);
-    markerLineFade_.jumpTo(drawsLine(curveMarkerStyle()) ? 1.0f : 0.0f);
+    updateMarkerFades(false);
+    readOnlyFade_.onFrame = [this] { repaint(); };
+    referenceFade_.onFrame = [this] { repaint(); };
     addCurveMarkerStyleListener(this);
 }
 
-void CurveEditorComponent::curveMarkerStyleChanged() {
-    markerDotFade_.fadeTo(drawsDot(curveMarkerStyle()) ? 1.0f : 0.0f, kStyleFadeMs, easeOutCubic);
-    markerLineFade_.fadeTo(drawsLine(curveMarkerStyle()) ? 1.0f : 0.0f, kStyleFadeMs, easeOutCubic);
+void CurveEditorComponent::curveMarkerStyleChanged() { updateMarkerFades(true); }
+
+// The dot says "this is the level playing now", so a curve that is not what plays shows the time line alone, even in
+// the "Dot only" style.
+void CurveEditorComponent::updateMarkerFades(bool glide) {
+    const float dot = curveMarkerStyle() != CurveMarkerStyle::line && markerDotAllowed_ ? 1.0f : 0.0f;
+    const float line = curveMarkerStyle() != CurveMarkerStyle::dot || !markerDotAllowed_ ? 1.0f : 0.0f;
+    if (glide) {
+        markerDotFade_.fadeTo(dot, kStyleFadeMs, easeOutCubic);
+        markerLineFade_.fadeTo(line, kStyleFadeMs, easeOutCubic);
+    } else {
+        markerDotFade_.jumpTo(dot);
+        markerLineFade_.jumpTo(line);
+    }
+}
+
+void CurveEditorComponent::setMarkerDotAllowed(bool allowed) {
+    if (markerDotAllowed_ == allowed)
+        return;
+    markerDotAllowed_ = allowed;
+    updateMarkerFades(true);
 }
 
 void CurveEditorComponent::setPlayhead(std::optional<CurvePlayhead> playhead) {
@@ -523,6 +564,30 @@ juce::Rectangle<int> CurveEditorComponent::playheadMarkerBounds(const CurvePlayh
     const auto plot = plotBounds();
     const float reach = kMarkerDotRadius + 1.0f;
     return juce::Rectangle<float>(x - reach, plot.getY(), 2.0f * reach, plot.getHeight()).getSmallestIntegerContainer();
+}
+
+// `e` landed on neither a dot nor a bend handle. The drag starts only after the insert, so the owner sees an add (which
+// glides in) and not a point edit already in progress; an owner that puts its model back during the insert (a read-only
+// curve) has ended the gesture, and nothing is held then.
+bool CurveEditorComponent::addPointOnPress(const juce::MouseEvent& e) {
+    jassert(onEmptyDoubleClick == nullptr || takesEmptyDoubleClick != nullptr); // set together, or both would act
+    if (!doubleClick_->isSecondPress() || draw_.getPen().has_value() ||
+        (takesEmptyDoubleClick && takesEmptyDoubleClick(e)))
+        return false;
+    if (model_.getMode() != CurveMode::Free || model_.getNumNodes() >= CurveModel::kMaxNodes)
+        return false;
+
+    const double range = currentGeometry().getVisibleRange();
+    beginGesture();
+    gestureActive_ = true;
+    const int index = insertPointAt(e.position, e.mods.isShiftDown());
+    doubleClick_->added();
+    if (!gestureActive_ || index < 0)
+        return true;
+    dragKind_ = DragKind::Node;
+    dragIndex_ = index;
+    dragFrozenRange_ = range;
+    return true;
 }
 
 } // namespace synth::ui

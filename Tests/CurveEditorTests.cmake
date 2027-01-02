@@ -24,6 +24,10 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/MorphMapTabWalkTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/StackOrderSurfacesTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/ShapeColourSlotTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/MorphHostRigs.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/ShownShapeCurveTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/ShapeEditor/ShownShapeDirectionsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModuleComponent/LfoShownShapeCardTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/ModalCloseKeysTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/KeyboardReachTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/LayoutGapSweepTests.cpp
@@ -34,6 +38,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PressFocusAppSweepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/KeyStandardsSweepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/GlobalKeySweepTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/VisibleEditorKeySweepTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/ButtonRightClickTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/ReachSweepTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/ReachSweepStopsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/FocusRegionOutlineFadeTests.cpp
@@ -54,6 +60,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/LeavesTheAppRegistryTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/MenuPlacementRegistryTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PopupDismissPathsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PopupMenuChooseTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/MotionLoopUsersTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PopupOwnPathTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/PopupHostBehaviourTests.cpp

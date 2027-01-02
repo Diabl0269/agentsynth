@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Timeline/TimelineDoc/TimelineTypes.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <optional>
 #include <vector>
@@ -34,6 +33,9 @@ struct CompareChannels {
     std::vector<CompareRow> tracks; // mixer order
     /** The channels that sound while the edited one does, as strip uuids in mixer order. */
     std::vector<juce::String> playingTogether;
+    /** The channels, buses and master the module's own sound flows on into after its channel, as strip uuids: they hold
+     *  that sound, so none can be compared with. */
+    std::vector<juce::String> playsInto;
     /** The edited channel's name; empty when the module plays into none or several. */
     juce::String editedName;
     /** The module plays into no single channel and is not on the master either. */

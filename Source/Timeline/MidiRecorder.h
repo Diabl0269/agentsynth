@@ -167,6 +167,9 @@ private:
     std::atomic<int> pass_{0};              // audio thread: loop wraps seen since startRecording
     std::atomic<bool> punchReached_{false}; // audio thread: an earlier block of this take reached the punch
     void pushPosition(const BlockTimeInfo& info) noexcept;
+    bool movedAway(const BlockTimeInfo& info) noexcept; // audio thread: a take that ends at a jump has met one
+    std::atomic<bool> endsAtJump_{false};               // set by startRecording, read by the audio thread
+    std::atomic<double> nextBeat_{-1.0};                // audio thread: where the next block starts; below 0: unknown
 
     // Written by startRecording() (message thread), read by BOTH stopAndCommit() (message
     // thread, informational) and captureBlock() (audio thread, the actual pre-roll filter) — a

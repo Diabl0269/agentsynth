@@ -73,6 +73,7 @@ void growBand(LaneGridShape& grid) {
         }
         grid.titled = grid.titled || lane.titled;
         grid.titleButton = grid.titleButton || (lane.titled && lane.titleButton);
+        grid.titleKey = grid.titleKey || (lane.titled && lane.titleKey);
     }
 }
 
@@ -234,6 +235,7 @@ int laneGridWidthNeeded(const LaneGridShape& grid) {
 LaneGridPlace placeLaneGrid(const LaneGridShape& grid, int contentX, int contentW, int y, int roomLane, int room) {
     LaneGridPlace place;
     place.titleBand = grid.titleBand();
+    place.titleKey = grid.titleKey;
     place.band = grid.band;
     const int count = (int)grid.lanes.size();
     auto needs = laneNeeds(grid);

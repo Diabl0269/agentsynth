@@ -6,8 +6,11 @@
 // modes; the frames of the whole open-and-close sequence must rise once and fall once (isUnimodal), which is what a
 // close-and-reopen flicker breaks.
 #include "../../TestWait.h"
+#include "../ModuleViews/AllEqs/FakeEqListProject.h"
 #include "../ModuleViews/EQCompare/FakeEqCompareSource.h"
+#include "../ModuleViews/EQScan/ClashPlacesPopoverFixture.h"
 #include "AudioEngine/AudioEngine.h"
+#include "CountsAsForeground.h"
 #include "NativeWindowTestGuard.h"
 #include "PopoverRegistry.h"
 #include "PopupAlphaTrace.h"
@@ -16,6 +19,7 @@
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeInput.h"
 #include "Transport/TransportService.h"
+#include "UI/Assistant/AIChatComponent/ChatChipList.h"
 #include "UI/Assistant/AIChatComponent/UsageCard.h"
 #include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
@@ -25,6 +29,7 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsPanel.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Layout/AppTooltipWindow.h"
+#include "UI/Layout/KeyPicker/FollowKeyPicker.h"
 #include "UI/Layout/KeyPicker/KeyPicker.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupHost.h"
@@ -39,12 +44,13 @@
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
 #include "UI/PianoRoll/Fixes/QuantiseAmountPanel.h"
-#include "UI/PianoRoll/GrooveFeelPanel.h"
+#include "UI/PianoRoll/Groove/GroovePanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include "UI/Timeline/MakeASoundPanel.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TempoChangeEditor.h"
+#include "UI/Timeline/TimelineClipLaneArea/NormalizeLevelPanel.h"
 #include <cstring>
 #include <functional>
 #include <gtest/gtest.h>
@@ -133,6 +139,14 @@ std::vector<ContentEntry> contentEntries() {
     return {
         {"ColourPickerPopup", colourPicker, nullptr},
         {"ModMatrixPicker", matrixPicker, nullptr},
+        {"ChatChipList",
+         [] {
+             auto list = std::make_unique<synth::ChatChipList>();
+             list->setItems(
+                 {{"a", synth::selectionctx::Kind::cards, "LFO 1"}, {"b", synth::selectionctx::Kind::clips, "Intro"}});
+             return list;
+         },
+         nullptr},
         {"UsageCard",
          [] {
              auto summary = synth::UsageSummary::of(true, 7, 30);
@@ -147,8 +161,10 @@ std::vector<ContentEntry> contentEntries() {
         {"WordReplyBox", [] { return std::make_unique<synth::WordReplyBox>("slow filter sweep", ""); }, nullptr},
         {"EQBandTypeMenu", [] { return std::make_unique<synth::ui::EQBandTypeMenu>(synth::eq::BandType::LowCut, 24); },
          nullptr},
+        {"EqEditPopover", [] { return synth::test::makeEqEditPopover(); }, nullptr},
         {"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, nullptr},
         {"EQComparePopover", [] { return synth::test::makeComparePopover(); }, nullptr},
+        {"EqClashPlacesPopover", [] { return synth::test::makeClashPlacesPopover(); }, nullptr},
         {"DrumIdeasPanel", [] { return std::make_unique<DrumIdeasPanel>([] { return DrumIdeasContext{}; }); }, nullptr},
         {"DrawShapeFlyout",
          [] { return std::make_unique<DrawShapeFlyout>(DrawShape::Free, DrawShapeFlyout::HintFn{}, [](DrawShape) {}); },
@@ -167,16 +183,19 @@ std::vector<ContentEntry> contentEntries() {
                                                              synth::MusicalScale{});
          },
          nullptr},
-        {"GrooveFeelPanel",
+        {"GroovePanel",
          [] {
-             return std::make_unique<synth::ui::GrooveFeelPanel>(
-                 std::vector<synth::ui::GrooveFeelPanel::Source>{
-                     {"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
-                     {"Bass", "Notes snap to its 1/4 grid"}},
-                 0, 100);
+             return std::make_unique<synth::ui::GroovePanel>(
+                 synth::ui::GrooveOffer{"1/8",
+                                        {{"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
+                                         {"Bass", "Notes snap to its 1/4 grid"}},
+                                        true,
+                                        "Track is muted, so you won't hear it."},
+                 synth::ui::GrooveChoice{});
          },
          nullptr},
         {"QuantiseAmountPanel", [] { return std::make_unique<synth::ui::QuantiseAmountPanel>("1/8", 100); }, nullptr},
+        {"NormalizeLevelPanel", [] { return std::make_unique<synth::ui::NormalizeLevelPanel>(-1.0); }, nullptr},
         {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
          nullptr},
         {"MidiDestinationPicker",
@@ -477,6 +496,22 @@ TEST_F(PopupHostBehaviour, EscapeFadesItOutOnceFromTheBoxAndFromATextFieldInside
     });
 }
 
+// The Key field and the Song key switch open their picker without a slot.
+TEST_F(PopupHostBehaviour, EscapeInTheFollowKeyPickerGivesTheKeysBackToItsButton) {
+    trigger.grabKeyboardFocus();
+    const bool focusWorks = trigger.hasKeyboardFocus(false); // some machines give a test window no keys
+    FollowKeyPicker keys;
+    keys.open(trigger, {});
+    auto* picker = keys.getOpenPicker();
+    ASSERT_NE(picker, nullptr);
+    auto* box = picker->findParentComponentOfClass<juce::CallOutBox>();
+    ASSERT_NE(box, nullptr);
+    EXPECT_TRUE(box->keyPressed(escapeKey()));
+    EXPECT_TRUE(pumpUntil([&] { return keys.getOpenPicker() == nullptr && callOutBoxesOnDesktop() == 0; }));
+    if (focusWorks)
+        EXPECT_TRUE(pumpUntil([&] { return trigger.hasKeyboardFocus(false); }));
+}
+
 TEST_F(PopupHostBehaviour, APressOnTheTriggerOrItsAreaClosesItThroughOneFadeAndIsConsumed) {
     forEachContentAndMode([this](const ContentEntry& entry, Mode mode) {
         for (const auto where : {trigger.getScreenBounds().getCentre(), area.getCentre()}) {
@@ -648,22 +683,6 @@ TEST_F(PopupHostBehaviour, APressWhileTheOpeningHoldIsStillDownIsNotADismissal) 
 
 namespace {
 
-// juce gives no hover tip outside the foreground app, and a CI test process never is; a hidden automation process
-// counts as foreground, so the real tip path runs on every platform.
-struct TipsCountAsForeground {
-    TipsCountAsForeground() {
-        juce::ComponentPeer::hideWindowsForAutomation = true;
-        juce::ComponentPeer::ignoreWindowOrderForHitTests =
-            true; // as the automation launch does: a hover finds its window
-    }
-    ~TipsCountAsForeground() {
-        juce::ComponentPeer::hideWindowsForAutomation = previous;
-        juce::ComponentPeer::ignoreWindowOrderForHitTests = previousOrder;
-    }
-    const bool previous = juce::ComponentPeer::hideWindowsForAutomation;
-    const bool previousOrder = juce::ComponentPeer::ignoreWindowOrderForHitTests;
-};
-
 void collectTipCarriers(juce::Component& root, std::vector<juce::Component*>& into) {
     if (auto* client = dynamic_cast<juce::TooltipClient*>(&root);
         client != nullptr && client->getTooltip().isNotEmpty())
@@ -684,7 +703,7 @@ AppTooltipWindow* tooltipWindowOf(juce::Component& box) {
 // Regression test for FRO1729: a popover is its own native window, so the main window's tooltip window drew its tips
 // under it and nothing in a popover ever showed one. The tip text was asserted as a string, never as a shown tip.
 TEST_F(PopupHostBehaviour, EveryContentWithATipHostsATooltipWindowAboveItInItsOwnWindow) {
-    TipsCountAsForeground foreground;
+    synth::test::CountsAsForeground foreground;
     int withTips = 0;
     for (const auto& entry : contentEntries()) {
         if (!entry.make)
@@ -716,7 +735,7 @@ TEST_F(PopupHostBehaviour, EveryContentWithATipHostsATooltipWindowAboveItInItsOw
 // Regression test for FRO1729: the greyed "Play the scale" row says why while the song plays. The real pointer events
 // go through the popup's peer; the tip must show in the popup, naming the reason.
 TEST_F(PopupHostBehaviour, TheGreyedPlayTheScaleRowShowsItsReasonWhenHovered) {
-    TipsCountAsForeground foreground;
+    synth::test::CountsAsForeground foreground;
     ModeGuard guard(Mode::AnimationsOff);
     PopoverSlot slot;
     ASSERT_EQ(slot.open(
@@ -809,4 +828,93 @@ TEST_F(PopupHostBehaviour, ContentThatGrowsStaysOnOneSideOfItsButtonAndNeverJump
             slot.close();
             expectGone(slot);
         }
+}
+
+namespace {
+
+struct FixedContent final : juce::Component {
+    FixedContent() { setSize(250, 200); }
+};
+
+juce::Rectangle<int> primaryScreen() {
+    return juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userBounds.getLargestIntegerWithin();
+}
+
+std::unique_ptr<juce::Component> longCompareList(synth::test::FakeEqCompareSource& source) {
+    for (int i = 0; i < 30; ++i)
+        source.add("Track " + juce::String(i));
+    return std::make_unique<EQComparePopover>(std::make_shared<EQCompareModel>(source, "eq"));
+}
+
+} // namespace
+
+TEST_F(PopupHostBehaviour, APopoverAskedToOpenAboveDoesAndTheDefaultKeepsItsSide) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen = primaryScreen();
+    if (screen.getHeight() < 700)
+        GTEST_SKIP() << "the screen is too short for a box on either side";
+    const juce::Rectangle<int> button(screen.getCentreX(), screen.getCentreY(), 80, 22);
+    for (const bool above : {true, false}) {
+        SCOPED_TRACE(above ? "above" : "default");
+        PopoverOptions options;
+        options.preferAbove = above;
+        PopoverSlot slot;
+        ASSERT_EQ(slot.open([] { return std::make_unique<FixedContent>(); }, button, &app, options),
+                  PopoverSlot::Result::Opened);
+        const auto shown = slot.content()->getScreenBounds();
+        EXPECT_EQ(shown.getBottom() <= button.getY(), above) << shown.toString();
+        slot.close();
+        expectGone(slot);
+    }
+}
+
+TEST_F(PopupHostBehaviour, APopoverAskedToOpenAtTheRightDoesWhereItFits) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen = primaryScreen();
+    for (const bool room : {true, false}) {
+        SCOPED_TRACE(room ? "room" : "no room");
+        const juce::Rectangle<int> button(room ? screen.getX() + 40 : screen.getRight() - 40, screen.getCentreY(), 26,
+                                          17);
+        PopoverOptions options;
+        options.preferRight = true;
+        PopoverSlot slot;
+        ASSERT_EQ(slot.open([] { return std::make_unique<FixedContent>(); }, button, &app, options),
+                  PopoverSlot::Result::Opened);
+        const auto shown = slot.content()->getScreenBounds();
+        EXPECT_EQ(shown.getX() >= button.getRight(), room) << shown.toString();
+        EXPECT_TRUE(screen.contains(shown)) << shown.toString();
+        slot.close();
+        expectGone(slot);
+    }
+}
+
+TEST_F(PopupHostBehaviour, TheCompareListShortensItselfToFitAboveAndGivesUpBelowSixRows) {
+    ModeGuard guard(Mode::AnimationsOff);
+    const auto screen = primaryScreen();
+    if (screen.getHeight() < 700)
+        GTEST_SKIP() << "the screen is too short";
+    synth::test::FakeEqCompareSource source;
+    const int whole = longCompareList(source)->getHeight();
+    constexpr int kRow = EQComparePopover::kRowHeight;
+    struct Case {
+        int roomAbove;
+        bool above;
+        bool shortened;
+    };
+    for (const auto [roomAbove, above, shortened] :
+         {Case{whole + 100, true, false}, Case{whole - 3 * kRow, true, true}, Case{5 * kRow, false, false}}) {
+        SCOPED_TRACE(juce::String(roomAbove) + " px above");
+        const juce::Rectangle<int> button(screen.getCentreX(), screen.getY() + roomAbove, 80, 22);
+        PopoverOptions options;
+        options.preferAbove = true;
+        PopoverSlot slot;
+        ASSERT_EQ(slot.open([&source] { return longCompareList(source); }, button, &app, options),
+                  PopoverSlot::Result::Opened);
+        const auto shown = slot.content()->getScreenBounds();
+        EXPECT_EQ(shown.getBottom() <= button.getY(), above) << shown.toString();
+        EXPECT_EQ(shown.getHeight() < whole, shortened) << shown.getHeight() << " of " << whole;
+        EXPECT_TRUE(screen.contains(shown)) << shown.toString();
+        slot.close();
+        expectGone(slot);
+    }
 }

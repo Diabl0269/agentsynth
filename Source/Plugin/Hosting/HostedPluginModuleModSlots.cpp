@@ -10,6 +10,8 @@
 // what we read back after our own write, and becomes the new base -- so turning a modulated control anywhere keeps
 // working the way it does without a cable.
 #include "HostedPluginModule.h"
+#include "Modules/Snapshots/HostedSnapshots.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include <algorithm>
 #include <cmath>
 
@@ -58,7 +60,7 @@ int HostedPluginModule::bindModSlot(const juce::String& paramId) {
     modSlotParamIds_[(size_t)slot] = paramId;
     auto* instance = activeInstance_.load(std::memory_order_acquire);
     const int index = instance != nullptr ? resolveParamIndex(*instance, paramId) : -1;
-    const float base = index >= 0 ? instance->getParameters()[index]->getValue() : -1.0f;
+    const float base = index >= 0 ? shownValueOf(*instance->getParameters()[index]) : -1.0f;
     modSlotBase_[(size_t)slot].store(base, std::memory_order_relaxed);
     modResync_.fetch_add(1, std::memory_order_release);
     // Last, with release: the audio thread only touches a slot once it sees an index, and by then the base is set.
@@ -79,8 +81,10 @@ void HostedPluginModule::releaseModSlot(int rawChannel) {
     // A block already in flight may still write base + CV once; with the cable gone its CV reads 0, which is base.
     if (auto* instance = activeInstance_.load(std::memory_order_acquire);
         instance != nullptr && index >= 0 && base >= 0)
-        if (index < instance->getParameters().size())
+        if (index < instance->getParameters().size()) {
             instance->getParameters()[index]->setValue(base);
+            hostedSnapshots()->noteOwnValue(index, base);
+        }
 }
 
 void HostedPluginModule::releaseUnconnectedModSlots(const std::function<bool(int rawChannel)>& isConnected) {
@@ -116,7 +120,7 @@ std::optional<float> HostedPluginModule::modSlotBase(const juce::String& paramId
     const int slot = slotOf(modChannelForParam(paramId));
     if (slot < 0)
         return std::nullopt;
-    const float base = modSlotBase_[(size_t)slot].load(std::memory_order_relaxed);
+    const float base = modSlotResting(slot);
     if (base < 0.0f)
         return std::nullopt;
     return base;
@@ -145,7 +149,7 @@ std::vector<ModulationTarget> HostedPluginModule::getModulationTargets() const {
             name = instance->getParameters()[index]->getName(64);
         targets.push_back({name, kModChannelBase + k, paramId, /*knobOnly*/ true});
     }
-    return targets;
+    return withSnapTargets(std::move(targets));
 }
 
 // Runs inside publishInstance, after the old instance was retired and before the new one is published, so the audio
@@ -199,7 +203,8 @@ void HostedPluginModule::applyModSlots(juce::AudioPluginInstance& instance,
         float base = modSlotBase_[(size_t)k].load(std::memory_order_relaxed);
         const float current = param->getValue();
         const float readBack = modSlotReadBack_[(size_t)k];
-        if (base < 0.0f || (!std::isnan(readBack) && std::abs(current - readBack) > kReadBackTolerance)) {
+        const bool driven = modSlotDriven_[(size_t)k]; // the snapshots or a hand on them have just set the base
+        if (base < 0.0f || (!driven && !std::isnan(readBack) && std::abs(current - readBack) > kReadBackTolerance)) {
             base = current; // changed by something other than us: that is the new resting value
             modSlotBase_[(size_t)k].store(base, std::memory_order_relaxed);
         }
@@ -218,7 +223,7 @@ juce::var HostedPluginModule::modSlotsToVar() const {
         auto* entry = new juce::DynamicObject();
         entry->setProperty("slot", k);
         entry->setProperty("paramId", modSlotParamIds_[(size_t)k]);
-        const float base = modSlotBase_[(size_t)k].load(std::memory_order_relaxed);
+        const float base = modSlotResting(k);
         if (base >= 0.0f)
             entry->setProperty("base", base);
         slots.add(juce::var(entry));
@@ -278,6 +283,7 @@ bool HostedPluginModule::applyStateInPlace(const PluginIdentity& identity, const
 
     const juce::String encoded = object.getProperty("pluginState").toString();
     if (encoded.isNotEmpty()) {
+        const ModuleSnapshots::ScopedRestore restore(getSnapshots()); // what the plugin reports meanwhile is no edit
         juce::MemoryBlock target;
         target.fromBase64Encoding(encoded);
         juce::MemoryBlock current;
@@ -293,6 +299,7 @@ bool HostedPluginModule::applyStateInPlace(const PluginIdentity& identity, const
     const bool foldChanged = folded != outputsFolded_;
     outputsFolded_ = folded;
     applySavedOutputs(object.getProperty("outputs"), object.hasProperty("outputs"), foldChanged);
+    hostedSnapshots()->stateRestored();
     return true;
 }
 
@@ -331,6 +338,7 @@ bool HostedPluginModule::applyStateKeepingPluginEdits(const juce::var& state) {
     auto* object = state.getDynamicObject();
     if (object == nullptr || !identity_.isValid() || !(PluginIdentity::fromVar(state) == identity_))
         return false;
+    hostedSnapshots()->stateKept();
 
     setCardLayoutOverride(object->getProperty("cardLayout"));
     modSlotsFromVarKeepingValues(object->getProperty(kModSlotsKey));

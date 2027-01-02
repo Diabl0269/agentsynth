@@ -19,6 +19,7 @@ constexpr int kDefaultHeight = 420;
 // is, below.
 constexpr int kMinPlausibleWidth = 320;
 constexpr int kMinPlausibleHeight = 240;
+} // namespace
 
 // True when `rect` is both a plausible SIZE for a real window and actually reachable on at least
 // one connected display -- a persisted rect from a display that's since been unplugged (or the
@@ -37,7 +38,6 @@ bool isPlausibleRestoredBounds(const juce::Rectangle<int>& rect) {
             return true;
     return false;
 }
-} // namespace
 
 DetachedPanelWindow::DetachedPanelWindow(juce::Component& panel, const juce::String& title, juce::String boundsKey,
                                          juce::ApplicationProperties* appProperties,

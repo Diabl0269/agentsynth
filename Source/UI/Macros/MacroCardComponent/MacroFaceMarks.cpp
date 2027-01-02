@@ -2,13 +2,15 @@
 // modulation rings (UI/Graph/ModuleComponent/ModRingPaint.h), MIDI badges, the armed outline and automated markers
 // (UI/MidiRemote/MidiLearnableRegistry.h). The card has no picture cache, so its rings are drawn in its paint and a
 // ring step repaints only the ring's own box. docs/layout/macro-cards.md#a-folded-macro-with-a-face.
-#include "AudioEngine/AudioEngine.h"
 #include "MacroCardComponent.h"
 #include "MacroFaceBodyHost.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModRingPaint.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
+#include "UI/Graph/Snapshots/SnapshotRingMotion.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -17,7 +19,7 @@ namespace synth {
 namespace {
 
 ModuleBase* moduleAt(GraphEditor& editor, juce::AudioProcessorGraph::NodeID id) {
-    auto* node = editor.getAudioEngine().getGraph().getNodeForId(id);
+    auto* node = ui::SnapshotPanels::graphOf(editor).getNodeForId(id);
     return node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
 }
 
@@ -35,6 +37,10 @@ const MacroFaceBodyHost::Control* MacroFaceBodyHost::ringedControl(NodeID node, 
     auto* module = moduleAt(editor_, node);
     if (module == nullptr)
         return nullptr;
+    for (const auto& control : controls_) // a knob that only the snapshots move
+        if (control.node == node && control.param != nullptr && ui::ringChannelOf(*control.param, false) == channel &&
+            dynamic_cast<juce::Slider*>(control.widget) != nullptr && isShownOn(*control.widget, card_))
+            return &control;
     for (const auto& target : module->getModulationTargets()) {
         if (target.channelIndex != channel)
             continue;
@@ -47,8 +53,18 @@ const MacroFaceBodyHost::Control* MacroFaceBodyHost::ringedControl(NodeID node, 
     return nullptr;
 }
 
+const std::vector<ModulationDisplayInfo>& MacroFaceBodyHost::ringInfos() {
+    ringInfos_.clear();
+    for (const auto& info : editor_.getCachedModDisplayInfo())
+        if (members_.count(info.destNodeID.uid) != 0)
+            ringInfos_.push_back(info);
+    if (const ui::SnapshotRingMotion motion(editor_); motion.movesAny())
+        motion.addTo(ringInfos_, snapshotControls());
+    return ringInfos_;
+}
+
 bool MacroFaceBodyHost::tickRings() {
-    const auto& infos = editor_.getCachedModDisplayInfo();
+    const auto& infos = ringInfos();
     const auto& hovered = editor_.getHoveredModTarget();
     auto* lf = dynamic_cast<theme::AppLookAndFeel*>(&card_.getLookAndFeel());
     bool repainted = false;
@@ -80,7 +96,7 @@ void MacroFaceBodyHost::paintRings(juce::Graphics& g) {
     auto* lf = dynamic_cast<theme::AppLookAndFeel*>(&card_.getLookAndFeel());
     if (lf == nullptr)
         return;
-    const auto& infos = editor_.getCachedModDisplayInfo();
+    const auto& infos = ringInfos();
     const auto& hovered = editor_.getHoveredModTarget();
     for (auto& [uid, m] : members_) {
         if (m.fades->drawsNothing())
@@ -92,7 +108,9 @@ void MacroFaceBodyHost::paintRings(juce::Graphics& g) {
                 continue;
             const ::detail::AlphaLayer layer(g, ring.alpha);
             auto& slider = *static_cast<juce::Slider*>(control->widget);
-            const float base = control->param->getValue();
+            // Where the knob stands: the blend moves a driven parameter's own value.
+            const float base = ui::shownWhileDriven({control->widget, control->param, {}, false, m.node})
+                                   .value_or(restingValueOf(*control->param));
             const bool isHovered =
                 hovered.has_value() && hovered->nodeId == m.node && hovered->channel == info.destChannelIndex;
             if (auto* fader = dynamic_cast<ui::CardFader*>(control->widget))

@@ -90,7 +90,7 @@ namespace {
 // Factory types that are the macro's own plumbing, not an outside module a cable can start or end on.
 bool isMacroPlumbing(const juce::String& type) {
     return type == "Macros" || type == "Macro In" || type == "Macro Out" || type == "Macro Midi In" ||
-           type == "Macro Midi Out";
+           type == "Macro Midi Out" || type == "Macro Snapshots";
 }
 
 // True when a cable path leads from `a` to `b`. A cable into a CV jack runs through an attenuverter node

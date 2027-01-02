@@ -22,6 +22,8 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentFileIO.cpp
     Source/MainComponent/MainComponentTelemetry.cpp
     Source/MainComponent/MainComponentTransportDoc.cpp
+    Source/MainComponent/MainComponentPunchRecord.h
+    Source/MainComponent/MainComponentPunchRecord.cpp
     Source/MainComponent/MainComponentStatusBarTransport.h
     Source/MainComponent/MainComponentStatusBarTransport.cpp
     Source/MainComponent/MainComponentExportMidi.cpp
@@ -83,6 +85,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineRulerComponent.h
     Source/UI/Timeline/TimelineRulerComponent.cpp
     Source/UI/Timeline/TimelineZoomDepth.cpp
+    Source/UI/Timeline/TimelineClockLabels.cpp
     Source/UI/Timeline/TimelineViewFit.cpp
     Source/UI/Timeline/TimelinePlayheadOverlay.h
     Source/UI/Timeline/TimelinePlayheadOverlay.cpp
@@ -101,6 +104,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPanePaint.cpp
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneControls.h
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneControls.cpp
+    Source/UI/Timeline/MidiDestinationPickerLayout.cpp
     Source/UI/Timeline/TrackChannelLinkSurface.h
     Source/UI/Timeline/TrackColourPicker.h
     Source/UI/Timeline/TrackColourPicker.cpp
@@ -137,6 +141,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneWaveform.cpp
     Source/UI/Timeline/TimelineClipLaneArea/WaveformDraw.h
+    Source/UI/Timeline/TimelineClipLaneArea/WaveformLevel.h
     Source/UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h
     Source/UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneMouse.cpp
@@ -319,6 +324,7 @@ set(APPUI_SOURCES
     Source/UI/Layout/DetachablePanelHost/DetachablePanelHost.cpp
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.h
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.cpp
+    Source/UI/Library/ModuleLibraryHelpPopupLayout.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibrarySearch.cpp
@@ -346,6 +352,7 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentMessageList.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.cpp Source/UI/Assistant/AIChatComponent/AIChatComponentPresetSave.cpp
+    Source/UI/Assistant/AIChatComponent/PlanGroupsView.cpp Source/UI/Assistant/AIChatComponent/PlanGroupsView.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentSong.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSongReapply.cpp
     Source/UI/Assistant/AIChatComponent/SongCardBase.h
@@ -500,6 +507,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentEQBandRow.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentEQBandRow.h
     Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp
+    Source/UI/Graph/ModuleComponent/ModuleComponentEQCompare.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentAudioDrop.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentWavetable.cpp
     Source/UI/Graph/ModuleComponent/WavetableTable/WavetableTableBox.h
@@ -513,7 +521,9 @@ set(APPUI_SOURCES
     Source/UI/Graph/PortPanel/PortConnectorNewModule.cpp
     Source/UI/Graph/GraphEditor/GraphEditorCableDropMenu.h
     Source/UI/Graph/GraphEditor/GraphEditorCableDropMenu.cpp
-    Source/UI/Graph/PortPanel/PortConnectorFilterPitch.cpp
+    Source/UI/Graph/PortPanel/PortConnectorNotePitch.cpp
+    Source/UI/Graph/PortPanel/NotePitchHooks.h
+    Source/UI/Graph/PortPanel/NotePitchHooks.cpp
     Source/UI/Graph/PortPanel/PortConnectionList.h
     Source/UI/Graph/PortPanel/PortConnectionList.cpp
     Source/UI/Graph/PortPanel/PortAllCablesRow.h
@@ -537,8 +547,12 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentLfoCard.cpp
     Source/UI/Graph/ModuleComponent/ModuleComponentSequencerCard.cpp
+    Source/UI/Graph/ModuleComponent/CardKeyPickers.cpp
+    Source/UI/Graph/ModuleComponent/CardKeyPickers.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.cpp
+    Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitClipKnobs.h
+    Source/UI/Graph/ModuleComponent/SamplerChrome/DrumKitClipKnobs.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.cpp
@@ -637,7 +651,6 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/EQCurveKeyboard.cpp
     Source/UI/ModuleViews/EQCurveInteraction.cpp
     Source/UI/ModuleViews/EQCurvePaint.cpp
-    Source/UI/ModuleViews/EQCurveSolo.cpp
     Source/UI/ModuleViews/EQCurveTypeMenu.cpp
     Source/UI/ModuleViews/EQBandKinds.h
     Source/UI/ModuleViews/EQBandKinds.cpp
@@ -767,6 +780,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/DefaultLayouts/SamplerRegionUpgrade.h
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsEffects.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsMacros.cpp
+    Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsMorph.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsSequencers.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsEnvelopes.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h
@@ -845,6 +859,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyMoreRow.cpp
     Source/UI/Graph/CardBody/CardBodyPlan.cpp
     Source/UI/Graph/CardBody/CardBodyPlan.h
+    Source/UI/Graph/CardBody/CardBodyRide.cpp
     Source/UI/Graph/CardBody/CardBodySwapMotion.cpp
     Source/UI/Graph/CardBody/CardBodyTabs.cpp
     Source/UI/Graph/CardBody/CardBodyViews.cpp
@@ -859,6 +874,10 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardWidgets/CardStepper.cpp
     Source/UI/Graph/CardWidgets/CardStepper.h
     Source/UI/Graph/CardWidgets/CardTogglePill.h
+    Source/UI/Graph/CardWidgets/PitchKeyPill.cpp
+    Source/UI/Graph/CardWidgets/PitchKeyPill.h
+    Source/UI/Graph/CardWidgets/PitchLandingMarks.cpp
+    Source/UI/Graph/CardWidgets/PitchLandingMarks.h
     Source/UI/Graph/ModuleComponent/ModuleComponentModRings.cpp
     Source/UI/Graph/ModuleComponent/ModChipFade.h
     Source/UI/Graph/ModuleComponent/ModRingFades.cpp
@@ -947,6 +966,7 @@ list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from S
 include(cmake/ControllerPanelSources.cmake) # appends a Macros controller's settings panel to APPUI_SOURCES
 include(cmake/CanvasDragSources.cmake) # appends the edge scroll and the drag grid to APPUI_SOURCES
 include(cmake/MorphShapesCardSources.cmake) # appends the morph card and the Morph Shapes card to APPUI_SOURCES
+include(cmake/SnapshotsCardSources.cmake) # appends a card's snapshots button and panel to APPUI_SOURCES
 include(cmake/ModDotSources.cmake) # appends the mod dot panel and the modulation row parts to APPUI_SOURCES
 include(cmake/MorphMapSources.cmake) # appends the morph map parts to APPUI_SOURCES
 include(cmake/SharedPaintersSources.cmake) # appends the shared painters (action glyphs, centred labels) to APPUI_SOURCES

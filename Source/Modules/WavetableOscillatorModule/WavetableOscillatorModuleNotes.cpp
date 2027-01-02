@@ -47,9 +47,9 @@ void WavetableOscillatorModule::restartVoice(VoiceState& voice, int unisonCount,
                            syncing ? lead : 0.0f);
     else
         voice.ghosts.count = 0;
-    const float startPhase = juce::jlimit(0.0f, 1.0f, phaseParam->get() / 360.0f + cvAt(kJackPhase, 0));
-    const float spread = juce::jlimit(0.0f, 1.0f, spreadParam->get() + cvAt(kJackSpread, 0));
-    const float randomAmount = juce::jlimit(0.0f, 1.0f, randomPhaseParam->get() + cvAt(kJackRand, 0));
+    const float startPhase = juce::jlimit(0.0f, 1.0f, knob(*phaseParam) / 360.0f + cvAt(kJackPhase, 0));
+    const float spread = juce::jlimit(0.0f, 1.0f, knob(*spreadParam) + cvAt(kJackSpread, 0));
+    const float randomAmount = juce::jlimit(0.0f, 1.0f, knob(*randomPhaseParam) + cvAt(kJackRand, 0));
     if (!syncing && randomAmount > 0.0f)
         for (float& draw : voice.restartDraws)
             draw = phaseRandom.nextFloat();

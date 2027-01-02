@@ -11,6 +11,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ScrolledOutOfView.h"
+#include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <algorithm>
@@ -43,6 +44,7 @@ struct EQCompareLayer::Shown {
     FadeVisibility fade;
     KeyedPointTween glide; // one each: a shared one restarts its clock for every label
     juce::Rectangle<float> rest;
+    float frequencyX = 0.0f; // where its frequency was when it was placed
 };
 
 EQCompareLayer::EQCompareLayer(EQCurveComponent& curve, std::shared_ptr<EQCompareModel> model)
@@ -55,6 +57,7 @@ EQCompareLayer::EQCompareLayer(EQCurveComponent& curve, std::shared_ptr<EQCompar
     curve_.paintBehindCurve = [this](juce::Graphics& g, float w, float h) {
         look_.paint(g, w, h, synth::theme::themeOf(*this).colors);
     };
+    curve_.onViewMoved = [this] { followView(); };
     curve_.addMouseListener(this, false);
     model_->addListener(this);
     synth::testmode::setStateProvider(*this, [this](juce::DynamicObject& into) {
@@ -79,6 +82,8 @@ EQCompareLayer::~EQCompareLayer() {
     model_->removeListener(this);
     curve_.removeMouseListener(this);
     curve_.paintBehindCurve = nullptr;
+    curve_.onViewMoved = nullptr;
+    curve_.setHelpTipHidden(false);
     // A label that holds the focus would hand it to a sibling while they are being destroyed.
     for (auto& [key, shown] : shown_)
         shown->label.setWantsKeyboardFocus(false);
@@ -103,6 +108,7 @@ void EQCompareLayer::follow() {
     if (!isShowing()) {
         stopTimer();
         model_->setActive(false);
+        curve_.setHelpTipHidden(false);
         return;
     }
     if (!isTimerRunning() && (!model_->compared().empty() || !look_.isEmpty() || !shown_.empty())) {
@@ -113,9 +119,9 @@ void EQCompareLayer::follow() {
 
 void EQCompareLayer::timerCallback() {
     const double now = juce::Time::getMillisecondCounterHiRes();
-    const double dt = juce::jlimit(0.0, 100.0, now - lastTickMs_);
+    const double dt = tickMs(now - lastTickMs_);
     lastTickMs_ = now;
-    const bool seen = canBeSeen();
+    const bool seen = canBeSeen() && !paused_;
     model_->setActive(seen);
     if (seen)
         step(dt, motionMs(EQCompareLook::kEaseMs, 0.0) > 0.0);
@@ -133,7 +139,8 @@ void EQCompareLayer::step(double dtMs, bool animate) {
     silentMs_ = heard_ ? 0.0 : silentMs_ + dtMs;
     restingMs_ += dtMs;
 
-    stepLabels(dtMs, animate);
+    if (namesClashes_)
+        stepLabels(dtMs, animate);
     const auto hot = target();
     std::optional<EQCompareLook::Hot> lit;
     if (hot)
@@ -230,7 +237,15 @@ void EQCompareLayer::stepLabels(double dtMs, bool animate) {
     for (const auto& [key, shown] : shown_)
         if (shown->label.isPointedAt() || shown->label.hasKeyboardFocus(false))
             room.pinned.push_back(key);
-    labels_ = stepCompareLabels(std::move(labels_), named_, room, dtMs);
+    // Zoomed in, a clash out of view has no name on the plot: it would stand at the edge, over another frequency.
+    const auto outOfView = [&](const auto& clash) {
+        const float x = curve_.xForFreq(clash.frequencyHz);
+        return curve_.isZoomed() && (x < room.plot.getX() || x > room.plot.getRight());
+    };
+    auto inView = named_;
+    std::erase_if(inView, outOfView);
+    std::erase_if(labels_.labels, outOfView);
+    labels_ = stepCompareLabels(std::move(labels_), inView, room, dtMs);
 
     std::vector<std::int64_t> gone;
     for (const auto& [key, shown] : shown_)
@@ -264,6 +279,7 @@ void EQCompareLayer::stepLabels(double dtMs, bool animate) {
             slot->glide.retarget(0, from, label.box.getPosition());
         }
         slot->rest = label.box;
+        slot->frequencyX = curve_.xForFreq(label.frequencyHz);
         placeLabel(*slot);
         if (isNew)
             slot->fade.setShown(true);
@@ -279,6 +295,16 @@ void EQCompareLayer::stepLabels(double dtMs, bool animate) {
 void EQCompareLayer::placeLabel(Shown& shown) {
     const auto at = shown.glide.drawnAt(0, shown.rest.getPosition());
     shown.label.setBounds(shown.rest.withPosition(at).toNearestInt().expanded(EQClashLabel::kRingRoom));
+}
+
+void EQCompareLayer::followView() {
+    for (const auto& label : labels_.labels)
+        if (const auto at = shown_.find(label.key); at != shown_.end()) {
+            auto& shown = *at->second;
+            const float x = curve_.xForFreq(label.frequencyHz);
+            shown.rest.translate(x - std::exchange(shown.frequencyX, x), 0.0f);
+            placeLabel(shown);
+        }
 }
 
 void EQCompareLayer::retire(std::int64_t key) {
@@ -327,7 +353,7 @@ std::optional<EQCompareLayer::Target> EQCompareLayer::target() const {
     for (const auto& [key, shown] : shown_)
         if (shown->label.isPointedAt())
             return fromLabel(key, false);
-    const auto plot = curve_.plotArea();
+    const auto plot = curve_.axisArea();
     if (pointer_ && restingMs_ >= kRangeTipMs &&
         look_.isOnClash(*pointer_ - plot.getPosition(), plot.getWidth(), plot.getHeight())) {
         const float hz = curve_.freqAtX(pointer_->x);
@@ -343,6 +369,7 @@ std::optional<EQCompareLayer::Target> EQCompareLayer::target() const {
 }
 
 void EQCompareLayer::updateTip(const std::optional<Target>& hot) {
+    curve_.setHelpTipHidden(hot.has_value()); // one tip at a time on the plot
     if (!hot) {
         tip_->say({}, {});
         return;
@@ -359,7 +386,7 @@ void EQCompareLayer::mouseMove(const juce::MouseEvent& e) {
     const bool arrived = !pointer_.has_value();
     // A dot under the pointer is being edited, not read about.
     pointer_ = curve_.hitTestBand(at) >= 0 ? std::nullopt : std::make_optional(at);
-    const auto plot = curve_.plotArea();
+    const auto plot = curve_.axisArea();
     // Once a range is being read, moving along it keeps the tip.
     if (arrived || restingMs_ < kRangeTipMs || !pointer_ ||
         !look_.isOnClash(at - plot.getPosition(), plot.getWidth(), plot.getHeight()))

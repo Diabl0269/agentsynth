@@ -10,6 +10,7 @@
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/SplitPreviewLine.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipRowView.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
@@ -19,7 +20,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
 #include "UI/Timeline/TimelineClipLaneArea/FolderRowPreview.h"
-#include "UI/Timeline/TrackColour.h"
+#include "UI/Timeline/TimelineClipLaneArea/LiveTakeColours.h"
 #include "WaveformDraw.h"
 #include "WaveformSampleCache.h"
 #include <algorithm>
@@ -42,9 +43,9 @@ using namespace detail;
 //==============================================================================
 // Tool affordances: the copy-drag ghosts, the Draw ghost and the Split preview line. All three
 // describe a result that does not exist yet, so all three are drawn well under a real clip's own
-// alpha — the Draw ghost and the split line as bare outlines (they have no source to borrow a
-// colour from), the copy-drag ghosts as a translucent wash of the source track's colour so the
-// user can see WHICH clip each one came from mid-drag.
+// alpha, in the colour of the track the result belongs to: the Draw ghost's new clip on its row,
+// the split line on the clip it cuts, the copy-drag ghosts on the SOURCE track so the user can see
+// WHICH clip each one came from mid-drag.
 //==============================================================================
 
 // The single geometry source shared by paintDragGhosts() and getDragGhostRectsForTest() —
@@ -63,7 +64,7 @@ float TimelineClipLaneArea::getCopyGhostFadeForTest() const noexcept { return co
 
 std::vector<juce::Rectangle<int>> TimelineClipLaneArea::getDragGhostRectsForTest() const {
     std::vector<juce::Rectangle<int>> rects;
-    if (dragMode_ != DragMode::Move || !copyDrag_ || renderDrop_->active())
+    if (dragMode_ != DragMode::Move || !copyDrag_ || frozenDropTrack_.isValid() || renderDrop_->active())
         return rects;
     const auto layout = getRowLayout();
     rects.reserve(dragClips_.size());
@@ -123,19 +124,18 @@ void TimelineClipLaneArea::paintDragGhosts(juce::Graphics& g) {
 
 void TimelineClipLaneArea::paintDrawGhost(juce::Graphics& g) {
     const auto ghost = getDrawGhostRectForTest();
-    if (ghost.isEmpty())
+    if (ghost.isEmpty() || doc_ == nullptr)
         return;
 
-    // Themed via the same dynamic_cast<AppLookAndFeel*> idiom as paintFileDropHighlight below: a
-    // ghost that has no clip/track of its own to borrow a colour from (see this section's header
-    // comment) borrows the theme's accent instead — previously a flat white literal, which stayed
-    // legible on Obsidian's dark bg0 by accident but would wash out on a light theme.
-    const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
+    // The clip the release adds takes this row's colour, so its ghost already wears it.
+    const auto colour = clipColours_->trackColour(*doc_, drawTrack_);
+    const auto laneBg = synth::theme::themeOf(*this).colors.bg1;
+    const auto body = paintableRect(ghost, g.getClipBounds()).toFloat().reduced(1.0f);
 
-    g.setColour(accent.withAlpha(0.18f));
-    g.fillRoundedRectangle(paintableRect(ghost, g.getClipBounds()).toFloat().reduced(1.0f), 3.0f);
-    g.setColour(accent.withAlpha(0.75f));
-    g.drawRoundedRectangle(paintableRect(ghost, g.getClipBounds()).toFloat().reduced(1.0f), 3.0f, 1.5f);
+    g.setColour(colour.withMultipliedAlpha(0.18f));
+    g.fillRoundedRectangle(body, 3.0f);
+    g.setColour(liveTakeColoursFor(colour, laneBg).ink.withAlpha(0.75f));
+    g.drawRoundedRectangle(body, 3.0f, 1.5f);
 }
 
 void TimelineClipLaneArea::paintSplitPreview(juce::Graphics& g) {
@@ -145,12 +145,19 @@ void TimelineClipLaneArea::paintSplitPreview(juce::Graphics& g) {
     if (bounds.isEmpty())
         return;
 
-    // Themed the same way PianoRollComponent::paintSplitPreview is: the split line has no clip of
-    // its own to borrow a colour from, so — like paintDrawGhost above — it borrows the theme's
-    // accent instead of a flat white literal.
-    const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
-
-    splitpreview::paint(g, bounds, accent);
+    for (const auto& row : everyClipRowOf(*doc_))
+        for (const auto& clip : *row.clips) {
+            if (clip.id != splitPreviewClip_)
+                continue;
+            // The fill paintClip gives this clip, so the line is a shade that stands clear of it.
+            const bool selected = selection_.contains(clip.id);
+            const auto base = drawnClipColour(*row.track, row.ref.track, clip);
+            const auto fill = selected ? base.brighter(0.15f) : base;
+            const float alpha = row.lane != nullptr ? (selected ? 0.4f : 0.25f) : (selected ? 0.85f : 0.65f);
+            const auto onLane = synth::theme::themeOf(*this).colors.bg1.overlaidWith(fill.withMultipliedAlpha(alpha));
+            splitpreview::paint(g, bounds, splitLineInkFor(base, onLane));
+            return;
+        }
 }
 
 //==============================================================================
@@ -172,6 +179,7 @@ const synth::PeaksFile::Data* TimelineClipLaneArea::findPeaksData(const juce::St
         const juce::File file = peaksResolver_(assetRef);
         if (file != juce::File())
             synth::PeaksFile::read(file, data);
+        data.loudest = synth::PeaksFile::loudestOf(data); // once per read: a boosted clip's height curve ends there
         // The sidecar carries no rate, so the audio file's header rate rides along in the same
         // cached entry (one read per miss, never per paint). 0 means "use the transport rate".
         if (assetSampleRateResolver_)
@@ -197,8 +205,8 @@ bool TimelineClipLaneArea::assetExists(const juce::String& assetRef) {
 }
 
 void TimelineClipLaneArea::paintMissingAssetPlaceholder(juce::Graphics& g, const synth::Clip& clip,
-                                                        juce::Rectangle<int> rect) {
-    const auto bounds = rect.reduced(1);
+                                                        juce::Rectangle<int> rect, juce::Rectangle<int> shown) {
+    const auto bounds = shown.reduced(1);
     if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0)
         return;
 
@@ -217,12 +225,8 @@ void TimelineClipLaneArea::paintMissingAssetPlaceholder(juce::Graphics& g, const
         juce::Graphics::ScopedSaveState clipGuard(g);
         g.reduceClipRegion(bounds);
         g.setColour(hatchColour.withAlpha(0.55f));
-        constexpr float kHatchSpacing = 8.0f;
-        const float maxOffset = (float)(bounds.getWidth() + bounds.getHeight());
-        for (float offset = -(float)bounds.getHeight(); offset < maxOffset; offset += kHatchSpacing) {
-            const float x0 = (float)bounds.getX() + offset;
-            g.drawLine(x0, (float)bounds.getBottom(), x0 + (float)bounds.getHeight(), (float)bounds.getY(), 1.0f);
-        }
+        // The phase follows the clip's own left edge, not the repainted span (see paintAnchoredHatch).
+        paintAnchoredHatch(g, bounds.toFloat(), (double)rect.getX() + 1.0, 8.0f);
     }
 
     // Same width threshold paintClip's own name label uses.
@@ -305,16 +309,15 @@ void TimelineClipLaneArea::paintLiveRecordingStrip(juce::Graphics& g, const Live
     if (strip.rect.isEmpty())
         return;
 
-    // Themed via the same accent idiom as paintDrawGhost/paintSplitPreview above: still
-    // deliberately NOT the destination track's colour (kept distinct from a committed clip's
-    // fill), but no flat white literal that could wash out against a light theme's background.
-    const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
+    // The track's own colour, as the clip will be drawn once the take lands; translucent, so it still reads as
+    // being recorded.
+    const auto colour = doc_ != nullptr ? clipColours_->trackColour(*doc_, strip.info.track) : trackPaletteColour(0);
+    const auto take = liveTakeColoursFor(colour, synth::theme::themeOf(*this).colors.bg1);
 
     const auto bodyBounds = paintableRect(strip.rect, g.getClipBounds()).toFloat().reduced(1.0f);
-    g.setColour(accent.withAlpha(0.12f)); // translucent — visibly "in progress", distinct from a
-                                          // committed clip's fill
+    g.setColour(take.fill);
     g.fillRoundedRectangle(bodyBounds, 3.0f);
-    g.setColour(accent.withAlpha(0.4f));
+    g.setColour(take.edge);
     g.drawRoundedRectangle(bodyBounds, 3.0f, 1.0f);
 
     if (strip.rect.getWidth() <= kMinWidthForWaveform || strip.peaks.empty())
@@ -323,10 +326,8 @@ void TimelineClipLaneArea::paintLiveRecordingStrip(juce::Graphics& g, const Live
     // The take's own channel count: a whole-mix take is stereo, an input take mono or stereo.
     const int numChannels = std::max(1, strip.info.numChannels);
     const int bucketCount = (int)(strip.peaks.size() / (std::size_t)numChannels);
-    // The same ink rule as a committed clip, from the strip's own fill, so a take keeps its shape and weight when it
-    // commits; only the colour changes, from the accent to the track's.
-    paintWaveformColumns(g, strip.rect, strip.peaks, strip.rms, numChannels, 0, bucketCount,
-                         waveformInkFor(synth::theme::themeOf(*this).colors.bg1.overlaidWith(accent.withAlpha(0.12f))));
+    // The same columns as a committed clip's, so a take keeps its shape when it commits.
+    paintWaveformColumns(g, strip.rect, strip.peaks, strip.rms, numChannels, 0, bucketCount, liveTakeWaveformInk(take));
 }
 
 // The lane editors paint their own rows over the extra areas; this only fills what shows through

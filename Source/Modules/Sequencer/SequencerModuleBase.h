@@ -55,6 +55,8 @@ public:
     void setPattern(const SequencerPattern& pattern);
     /** Bumps on every setPattern(); the card polls it to know when to redraw. */
     int patternGeneration() const noexcept { return generation_.load(std::memory_order_acquire); }
+    /** Steps, Rate and the whole-pattern knobs as they are set; a cable's push is not in them. Any thread. */
+    SequencerSettings readSettings() const;
 
     /** Message thread: plays these notes (at most 8) through the output for about 300 ms, whether Run is on or off,
      *  replacing any earlier preview. Does nothing while the module is bypassed. */
@@ -70,14 +72,6 @@ public:
     std::optional<MusicalScale> getOwnKey() const;
     /** The scale the steps play through, given the song key now (nullopt = No key, which plays every note). */
     MusicalScale resolvedScale(const std::optional<MusicalScale>& songKey) const;
-
-    /** The Key and Scale values (and custom mask, for a scale that is not a preset) that store `key` as own key. */
-    struct OwnKeyValues {
-        int root = 0;
-        int scaleIndex = 0;
-        std::optional<std::uint16_t> customMask;
-    };
-    static OwnKeyValues ownKeyValuesFor(const std::optional<MusicalScale>& key);
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
@@ -110,7 +104,6 @@ protected:
     SequencerModuleBase(const char* name, bool poly);
 
 private:
-    SequencerSettings readSettings() const;
     void renderPattern(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi);
     void writeFilterJack(juce::AudioBuffer<float>& buffer);
     void stopOutput(juce::MidiBuffer& midi);

@@ -3,6 +3,7 @@
 // the single undo step, the toast, and a new module joining the poly state of the first module it is cabled to.
 // Programmatic sets never propagate. The pure planning is in Tests/Mixer/ChannelFlow/PolyVoiceGraphTests.cpp.
 
+#include "../../../TestWait.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -127,7 +128,7 @@ struct ChainRig {
         while (!*delivered && juce::Time::getMillisecondCounter() < deadline)
             juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
         ASSERT_TRUE(*delivered) << "the Poly pill click was never delivered";
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        ASSERT_TRUE(synth::test::flushMessageQueue()); // what the click posted in turn
     }
 };
 

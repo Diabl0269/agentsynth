@@ -24,7 +24,9 @@ steps:
   - key: {keys: return, target: Edit shapes}
   - wait: {settleMs: 800}
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
-  - glide: {name: list-opens, do: {click: {id: Draw}}}
+  - click: {id: "ah shape"}                                    # the blend is read only: draw on one shape
+  - wait: {settleMs: 600}
+  - glide: {name: list-opens, do: {click: {id: shapeToolButton}}}
   - wait: {settleMs: 600}
   - expect: {id: shapeToolRowSelect, exists: true}
   - mark: {check: 1, name: flyout-select-first}
@@ -47,7 +49,7 @@ steps:
   - key: {keys: "2", target: Shape curve}
   - expect: {id: "Shape curve > curveEditorCursor", cursor: tool, drawPen: Free}
   - wait: {settleMs: 300}
-  - click: {id: Draw, button: right}                            # a pen is on: right-click opens the list
+  - click: {id: shapeToolButton, button: right}                            # a pen is on: right-click opens the list
   - wait: {settleMs: 600}
   - expect: {id: shapeToolRowSelect, exists: true}
   - mark: {check: 4, name: right-click-list}

@@ -41,7 +41,7 @@ struct MainComponentAudioImport {
      *  step; a status-bar message when a clip cannot be reversed. Non-audio ids are ignored. */
     static void reverseAudioClips(MainComponent& mc, const std::vector<synth::ClipId>& ids);
     /** Normalize on the audio clips among `ids`: each clip's gain is set so its loudest peak reaches
-     *  synth::kNormalizeTargetDb (no audio is written), all as one undo step. */
+     *  the remembered level (synth::kNormalizeLevelSettingKey; no audio is written), all as one undo step. */
     static void normalizeAudioClips(MainComponent& mc, const std::vector<synth::ClipId>& ids);
     /** The two above on parts of clips: `parts` are the clips as cut to the part. Their audio is read first, then one
      *  undo step calls `targets` (which may cut) and changes the clips it returns, matched to `parts` by place; nothing

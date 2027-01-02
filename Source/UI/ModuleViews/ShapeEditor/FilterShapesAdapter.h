@@ -5,21 +5,15 @@
 // share one.
 #include "ModuleShapesAdapter.h"
 #include "Modules/FilterModule.h"
+#include "Music/MusicalScale.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
 #include <functional>
+#include <optional>
 
 namespace synth::ui {
 
 class FilterShapesAdapter : public ModuleShapesAdapter {
 public:
-    /** What the adapter cannot do itself (it knows no GraphEditor): the card supplies them. */
-    struct PitchHooks {
-        /** The Filter's Pitch input state. Unset: Connected. */
-        std::function<PitchInput()> state;
-        /** Cables the voice chain's Pitch source to the Filter's Pitch input; called inside the undo step. */
-        std::function<void()> connect;
-    };
-
     /** `undo` may be null (no undo steps). The module and graph must outlive the adapter. */
     FilterShapesAdapter(FilterModule& module, AppUndoManager* undo, juce::AudioProcessorGraph& graph,
                         juce::AudioProcessorGraph::NodeID nodeId, juce::String moduleName);
@@ -29,6 +23,7 @@ public:
     int getGeneration() const override;
     int getMaxShapes() const override;
     ShapeItem makeShapeAt(float x, float y) const override;
+    LfoCustomWave blendCurveAt(const ShapeCursor& cursor) const override;
 
     std::optional<curvegrid::AxisGuides> getAxisGuides() const override;
     std::optional<ShapeGridOffer> getGridOffer() const override;
@@ -42,10 +37,12 @@ public:
     ShapeDrawRange getDrawRange() const override;
     juce::String getWindowTitle() const override;
     bool hasPerNote() const override { return true; }
-    CustomFilterPerNote getPerNote() const override;
-    void setPerNote(const CustomFilterPerNote& perNote) override;
+    MorphPerNote getPerNote() const override;
+    void setPerNote(const MorphPerNote& perNote) override;
     PitchInput pitchInput() const override;
-    bool setPerNoteConnectingPitch(const CustomFilterPerNote& perNote) override;
+    std::array<MorphNoteDot, 8> noteDots() const override;
+    void pollHeldNotes() override;
+    bool setPerNoteConnectingPitch(const MorphPerNote& perNote) override;
     float getReferenceLevel() const override;
 
     std::optional<MusicalScale> getSongKey() const override { return songKey_ ? songKey_() : std::nullopt; }
@@ -60,6 +57,7 @@ private:
     AppUndoManager* undo_;
     juce::AudioProcessorGraph& graph_;
     PitchHooks hooks_;
+    std::optional<unsigned> held_;
     std::function<std::optional<MusicalScale>()> songKey_;
     FilterSpectrumAnalyser spectrum_;
 };

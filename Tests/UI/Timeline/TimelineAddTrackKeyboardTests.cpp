@@ -9,6 +9,7 @@
 #include "AppUndoManager.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/KeyRing.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include <gtest/gtest.h>
@@ -227,4 +228,14 @@ TEST(TimelineAddTrackKeyboard, EveryTrackRowIsNamedAfterItsTrack) {
     ASSERT_EQ(f.panel.getTrackHeaderCount(), 2);
     EXPECT_EQ(f.panel.getTrackHeaderAt(0)->getTitle(), "Track 1");
     EXPECT_EQ(f.panel.getTrackHeaderAt(1)->getTitle(), "Track 2");
+}
+
+TEST(TimelineAddTrackKeyboard, TheTempoButtonIsIconOnlyNamedAndSitsRightOfAdd) {
+    AddTrackFixture f(2);
+    ASSERT_TRUE(f.panel.handleRootFocusKey(downKey()));
+    ASSERT_TRUE(f.panel.isAddTrackButtonFocused());
+    auto& tempo = f.panel.getTempoLane().toggleButton();
+    EXPECT_EQ(tempo.getTitle(), "Tempo") << "icon only, still named";
+    EXPECT_EQ(tempo.getButtonText(), juce::String());
+    EXPECT_GT(tempo.getX(), f.panel.getAddTrackButton().getX());
 }

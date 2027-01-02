@@ -39,7 +39,7 @@ void TimelinePanelComponent::relayoutTrackRows() {
 // after the lane headers and brought to the front so no lane row takes its hits.
 void TimelinePanelComponent::placeLaneSeamHandles(const TimelineRowLayout& layout) {
     constexpr int kSeamThickness = 5;
-    const int width = std::max(0, trackHeaderViewport_.getMaximumVisibleWidth());
+    const int width = trackHeaderList_.getWidth();
     std::set<synth::TrackId> live;
     for (int i = 0; i < trackHeaderList_.headers.size(); ++i) {
         auto* header = trackHeaderList_.headers.getUnchecked(i);

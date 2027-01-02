@@ -16,6 +16,23 @@ namespace synth {
 class TempoMapData; // Transport/TempoMap.h
 
 struct MacroFace;
+struct MacroFaceHeader;
+
+namespace planplace {
+enum class Effect; // defined in AI/SongSteps/SongSteps.h, as StepKind is
+}
+namespace songsteps {
+enum class StepKind;
+}
+
+/** One change a timelineOps op makes, as the edit plan card lists it: a bold subject and a muted detail. */
+struct TimelineEffect {
+    planplace::Effect effect{}; // added
+    songsteps::StepKind kind{};
+    juce::String part;
+    juce::String detail; // names places in bars, never beats
+    int op = -1;         // the op's index in the envelope it came from
+};
 
 /** @brief Outcome of validating or applying a timeline-ops envelope. */
 struct TimelineOpsResult {
@@ -29,6 +46,7 @@ struct TimelineOpsResult {
      *  on success by both validate() and apply(), empty on failure. Deterministic: the same
      *  envelope against the same doc always produces the same string. */
     juce::String previewText;
+    std::vector<TimelineEffect> effects = {}; // one per op, in op order; empty on failure
 };
 
 /** One validated effect insert of an `addInstrumentTrack` op: a factory type and its params object. */
@@ -92,6 +110,14 @@ struct TimelineOpsHost {
     virtual bool applyQuickControls(const juce::String& macroId, const juce::String& name,
                                     const std::vector<juce::String>& memberUuids, const MacroFace& face) {
         juce::ignoreUnused(macroId, name, memberUuids, face);
+        return false;
+    }
+    /** Inside recordBatch: sets the header of a custom module's card: macro `macroId`, or with an empty id the macro
+     *  that holds the first of `memberUuids`. False = nothing was changed. Offered by a host that
+     *  canBuildCustomModules(). */
+    virtual bool applyMacroHeader(const juce::String& macroId, const std::vector<juce::String>& memberUuids,
+                                  const MacroFaceHeader& header) {
+        juce::ignoreUnused(macroId, memberUuids, header);
         return false;
     }
     /** True if this host can make a second track with the sound of one that is there (duplicateTrackSound). */

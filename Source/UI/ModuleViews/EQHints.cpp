@@ -27,6 +27,15 @@ juce::String optionClick() {
 #endif
 }
 
+// A bare modifier is no KeyPress (cap() gives nothing for it), so the wheel gesture names its own.
+juce::String commandScroll() {
+#if JUCE_MAC
+    return juce::String(juce::CharPointer_UTF8("\xe2\x8c\x98")) + "+Scroll";
+#else
+    return "Ctrl+Scroll";
+#endif
+}
+
 // The shared fine chord (point editors) is fixed, so it is named whatever is rebound.
 juce::String fineChord() {
     const auto left =
@@ -101,7 +110,8 @@ std::vector<EqKeySection> makeEqKeyList(const ShortcutManager* shortcuts) {
                         {"Pick several", {"Drag a box"}},
                         {"Pick or drop one", {"Shift-click"}},
                         {"Band type", {"Right-click"}},
-                        {"Solo", {optionClick()}}}};
+                        {"Solo", {optionClick()}},
+                        {"Zoom", {commandScroll()}}}};
     EqKeySection keys{"Keyboard",
                       {keyRow(shortcuts, "Pick a band", {"eqSelectPrev", "eqSelectNext"}),
                        extendRow(shortcuts),
@@ -116,7 +126,10 @@ std::vector<EqKeySection> makeEqKeyList(const ShortcutManager* shortcuts) {
                        keyRow(shortcuts, "Duplicate", {"eqDuplicateBand"}),
                        keyRow(shortcuts, "Remove", {"eqRemoveBand"}),
                        {"Switch on or off", {cap(juce::KeyPress::returnKey)}},
-                       {"End a solo", {cap(juce::KeyPress::escapeKey)}}}};
+                       {"End a solo", {cap(juce::KeyPress::escapeKey)}},
+                       keyRow(shortcuts, "Zoom in or out", {"zoomInHorizontal", "zoomOutHorizontal"}),
+                       keyRow(shortcuts, "Show all", {"pointEditorZoomFit"}),
+                       keyRow(shortcuts, "Previous or next EQ", {"allEqsPrevious", "allEqsNext"})}};
     EqKeySection compare{"Clash labels",
                          {{"Add a band there", {cap(juce::KeyPress::returnKey)}},
                           {"Next or previous", {cap(juce::KeyPress::leftKey), cap(juce::KeyPress::rightKey)}}}};

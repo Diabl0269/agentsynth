@@ -1,9 +1,13 @@
 #pragma once
 
-#include "MacroFace.h"
+#include <juce_audio_processors/juce_audio_processors.h>
 #include <map>
+#include <optional>
+#include <set>
 
 namespace synth {
+
+struct MacroFace;
 
 /** The face as a snippet writes it: each item's node becomes that member's snippet node id. */
 juce::var macroFaceToSnippet(const MacroFace& face, const std::map<juce::String, int>& idForUuid);

@@ -49,7 +49,10 @@ enum class FolderAction; // TrackFolderAction.h
 class MidiDestinationPicker;
 struct LfoCurveAccess; // UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.h
 class PluginOffBadge;  // UI/Mixer/MixerHeader/PluginOffBadge.h
-struct KitRows;        // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a reference crosses this header
+namespace detail {
+struct HeaderCompact; // TimelineTrackHeaderCompact.h
+}
+struct KitRows; // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a reference crosses this header
 
 /**
  * @brief What a track header needs from the app to resolve and re-bind its track's "Track In" node.
@@ -74,10 +77,13 @@ struct TrackHeaderHost {
      *  binding is included, so the menu always shows where it currently points). */
     virtual std::vector<BindingOption> getAvailableTrackInNodes(synth::TrackId forTrack) = 0;
 
-    /** Display name for a bound node's uuid, or an empty string when the uuid resolves to nothing
-     *  in the live graph (the "Missing" / orphaned case). */
+    /** Display name for a bound node's uuid; empty when nothing in the live graph has it ("Missing"). */
     virtual juce::String getNodeDisplayName(const juce::String& uuid) = 0;
 
+    /** The routing an Attenuverter carries, as {source module, output, target module, parameter}; empty if none. */
+    virtual juce::StringArray getAmountLaneName(const juce::String& /*attenuverterUuid*/) { return {}; }
+    /** True when `uuid`'s module is there but no longer has `paramId` (not merely still loading). */
+    virtual bool isLaneControlGone(const juce::String& /*uuid*/, const juce::String& /*paramId*/) { return false; }
     /** A parameter's display name, or empty when it doesn't resolve (callers fall back to paramId). */
     virtual juce::String getParameterDisplayName(const juce::String& /*uuid*/, const juce::String& /*paramId*/) {
         return {};
@@ -205,12 +211,10 @@ struct TrackHeaderHost {
      *  getMidiDestinationOptions below). */
     virtual std::vector<synth::PluginIdentity> getInstrumentPluginOptions() const { return {}; }
 
-    /** True while a plugin scan runs: the menu shows a disabled "Scanning for plugins..." row while nothing has been
-     *  found yet. */
+    /** True while a plugin scan runs: the menu shows a disabled "Scanning for plugins..." row until one is found. */
     virtual bool isPluginScanInProgress() const { return false; }
 
-    /** Starts the scan that fills getInstrumentPluginOptions() (once per session, when the "Add Track" menu opens),
-     *  behind the same guard as the startup scan, so a hosted build never re-launches its host. */
+    /** Starts getInstrumentPluginOptions()'s scan (once per session, behind the startup scan's guard). */
     virtual void ensureInstrumentPluginsScanned() {}
 
     /** "Add Track -> Instrument -> Plugin -> <name>": addInstrumentTrack()'s chain around a hosted plugin, which
@@ -278,9 +282,11 @@ struct TrackHeaderHost {
         return std::nullopt;
     }
 
-    /** "Change parameter..." carrying the lane's modulators, as ONE undo step; false when the host can't. */
+    /** The controls an amount lane's modulation can move to (a CV jack its source does not drive); none without one. */
+    virtual std::vector<AutomatableParameter> getModulationLaneChoices(const juce::String& /*atten*/) { return {}; }
+
+    /** "Change parameter..." carrying the lane's modulators (an amount lane: its modulation), as ONE undo step. */
     virtual bool retargetLaneWithAttachments(synth::LaneId /*lane*/, const LaneTarget& /*target*/) { return false; }
-    /** "Duplicate" carrying copies of the lane's modulators, as ONE undo step; invalid when the host can't. */
     virtual synth::LaneId duplicateLaneWithAttachments(synth::LaneId /*lane*/, const LaneTarget& /*target*/) {
         return {};
     }
@@ -510,15 +516,9 @@ class TimelineTrackHeaderComponent
     , public KeyboardContextMenuProvider
     , public KeyboardColourProvider {
 public:
-    // Fixed row height. The header column scrolls (juce::Viewport in TimelinePanelComponent) rather
-    // than compressing rows, so this stays constant however many tracks there are.
-    //
-    // The themed source of truth is Theme::Metrics::timelineTrackRowHeight — TimelinePanelComponent::
-    // layoutTrackHeaders() reads that (falling back to this literal when no themed LookAndFeel is
-    // installed, e.g. headless tests), and TimelineClipLaneArea reads the SAME token so a track's
-    // header row and its clip-lane row always land at the same y. Kept equal to the themed default
-    // rather than deleted so a header built directly against a stub host (TimelineTrackHeaderTests.cpp)
-    // still has a sizing constant to build against.
+    // Fixed row height (the column scrolls rather than compressing rows). The live value is
+    // Theme::Metrics::timelineTrackRowHeight, shared with the clip lanes; this is the fallback for a header built
+    // against a stub host with no themed LookAndFeel.
     static constexpr int kRowHeight = 56;
 
     // Menu ids. The candidate nodes take 1..N; these sit above any plausible candidate count (TimelineDoc::kMaxTracks
@@ -539,6 +539,19 @@ public:
     static constexpr int kDecreaseHeightMenuId = 2006;
     static constexpr int kResetHeightMenuId = 2007;
     static constexpr int kDuplicateTrackMenuId = 2008;
+    // The items for the controls a short row hides.
+    static constexpr int kShowChannelMenuId = 2100;
+    static constexpr int kPolyVoicesMenuId = 2101;
+    static constexpr int kDrumMachineMenuId = 2102;
+    static constexpr int kShowModuleMenuId = 2103;
+    static constexpr int kTakesMenuId = 2104;
+    /** A row lower than this takes the one-row layout (docs/timeline/tracks.md#short-rows-use-one-row). */
+    static constexpr int kTwoRowMinHeight = 44;
+
+    /** Whether the row is in (or fading to) the one-row layout. */
+    bool isCompact() const;
+    /** The warning mark a short row shows for an unbound or missing binding. */
+    juce::Button& getUnboundMark() noexcept;
 
     TimelineTrackHeaderComponent(synth::TimelineDoc& doc, synth::TrackId trackId, TrackHeaderHost* host);
     ~TimelineTrackHeaderComponent() override;
@@ -568,13 +581,8 @@ public:
     // so a theme switch does not leave them on the theme of the last refreshFromDoc() (applyThemeDerivedColours()).
     void lookAndFeelChanged() override;
 
-    // ---- keyboard focus + M/S/R shortcuts -------------------------------
-    //
-    // A row is a real focusable leaf (setWantsKeyboardFocus(true) in the constructor, matching
-    // TimelineClipLaneArea/PianoRollComponent's own pattern) rather than a virtual row painted by
-    // one big component (contrast ModuleLibraryComponent's row nav). Up/Down and M/S/R only ever reach
-    // keyPressed() below while THIS row genuinely holds real OS keyboard focus, by JUCE's own key-dispatch rule — no
-    // extra "am I the focused one" guard is needed or wanted (see docs/timeline/tracks.md#keyboard-focus-and-msr).
+    // ---- keyboard focus + M/S/R shortcuts: keys arrive only while this row holds real keyboard focus
+    // (docs/timeline/tracks.md#keyboard-focus-and-msr).
     bool keyPressed(const juce::KeyPress& key) override;
     /** Opens the same menu a right-click on this row does, anchored at the row. Always handled. */
     bool showContextMenuForKeyboardFocus() override;
@@ -687,17 +695,10 @@ public:
 
     // ---- whole-row drag-to-reorder -----------------------------------------
     //
-    // "Whole row" on purpose: a small dedicated handle is too fiddly a target for dragging a track
-    // (see the ticket) — everything except the interactive children (name label, swatch, M/S/R
-    // buttons, fold arrow, binding chip; each is its own child Component and intercepts its own mouseDown) is a
-    // drag surface. This row is deliberately sibling-blind (it never sees the other rows or the
-    // scroll state — see the class comment), so it hands raw SCREEN Y positions up rather than
-    // computing an insertion index itself; TimelinePanelComponent (which owns the ordered header
-    // list) is the one place that can turn a Y position into "between which two tracks". Modelled
-    // on PanelResizeHandle's own screen-coordinate drag (Source/UI/Layout/PanelResizeHandle.h).
+    // The row's background is the drag surface (children take their own clicks). The row is sibling-blind, so it
+    // reports SCREEN y positions and TimelinePanelComponent works out the insertion index.
     //
-    // Fired once a background mouseDrag crosses a small pixel threshold past mouseDown — a plain
-    // click (select) or a click that lands on a child component never reaches here.
+    // Fired once a background mouseDrag passes a small pixel threshold; a plain click never reaches here.
     std::function<void(int screenY)> onRowDragStarted;
     std::function<void(int screenY)> onRowPressed;
     // Fired on every further mouseDrag once a drag is underway.
@@ -741,7 +742,7 @@ public:
     /** One meter tick of the armed track's input dot (docs/timeline/tracks.md#the-input-dot). */
     void tickInputActivity();
     void describeRow();                 // for a screen reader: the folder the row is in, and what its input dot says
-    juce::String getTooltip() override; // the filtered-note text while the dot shows it
+    juce::String getTooltip() override; // the input dot tip while armed
 
     /** Applies a header context-menu choice (kDeleteTrackMenuId today). Same test seam as applyBindingMenuChoice. */
     void applyContextMenuChoice(int menuId);
@@ -814,16 +815,10 @@ private:
         TimelineTrackHeaderComponent& owner_;
     };
 
-    // JUCE hands a click to whichever child component is directly under the cursor and never
-    // bubbles it up to an ancestor on its own — mouseDown() below only ever sees a right-click that
-    // lands on this row's own background pixels. nameLabel_ and the M/S/R toggles cover almost
-    // every OTHER pixel of the row and have no popup menu of their own, so a right-click there used
-    // to be swallowed silently instead of ever reaching showContextMenu() (4 real right-click spots that a direct
-    // `header.mouseDown(...)` test can't catch, since
-    // that bypasses the child entirely). Here a right-click on the label does what one on the background does
-    // (pressForMenu()); anything else is untouched juce::Label behaviour. The binding chip and the colour swatch are
-    // deliberately left as plain buttons — they already open a menu/picker of their own on click, and that stays (see
-    // docs/timeline/tracks.md#row-context-menu).
+    // JUCE never bubbles a child's click to its parent, so a right-click on the name or on M/S/R would be swallowed
+    // instead of reaching showContextMenu(). Here a right-click on the label does what one on the background does
+    // (pressForMenu()); the binding chip and colour swatch keep their own menu and picker
+    // (docs/timeline/tracks.md#row-context-menu).
     class ContextMenuForwardingLabel : public synth::ui::CursorDelegatingLabel {
     public:
         explicit ContextMenuForwardingLabel(TimelineTrackHeaderComponent& owner)
@@ -851,14 +846,7 @@ private:
         TimelineTrackHeaderComponent& owner_;
     };
 
-    // Same fix as ContextMenuForwardingLabel, for the M/S/R toggle buttons — plus one thing those
-    // need that the label doesn't: juce::Button (unlike juce::Slider, which already checks
-    // `e.mods.isPopupMenu()` itself before starting a value-drag — see juce_Slider.cpp) fires
-    // onClick from ANY mouse button. Left un-forwarded, a bare juce::TextButton here would have BOTH
-    // opened the context menu AND toggled mute/solo/arm on the very same right-click.
-    // Never calling the base class's mouseDown() for a popup click keeps Button::isDown() false for
-    // the whole gesture, so the matching mouseUp() (still the plain juce::TextButton one — no
-    // override needed) finds `wasDown` false and skips the click it would otherwise fire.
+    // The same for M/S/R: a popup press opens the row's menu and is not the button's.
     class ContextMenuForwardingButton : public juce::TextButton {
     public:
         ContextMenuForwardingButton(TimelineTrackHeaderComponent& owner, const juce::String& text)
@@ -983,15 +971,27 @@ private:
     // Set in resized(); only a hit-rect for tests (the badge is drawn straight from track()->kind).
     juce::Rectangle<int> kindBadgeBounds_;
     std::unique_ptr<TrackActivityDot> activityDot_;
-    std::unique_ptr<KeyboardTip> keyboardTip_; // the filtered text, while the keys are on the row
+    std::unique_ptr<KeyboardTip> keyboardTip_; // the input dot tip, while the keys are on the row
     void layoutActivityDot();
-    void showKeyboardTip();                // shows or hides it to match the dot
+    void showKeyboardTip();                // shows or hides it to match the row tip
     juce::Rectangle<int> laneBadgeBounds_; // the section header's "N lanes" badge; empty when not shown
     bool automationExpanded_ = false;
     int hiddenLaneCount_ = 0, patchVoiceCount_ = 0;
     int shownLaneCount() const;
-    // Carves the fold arrow, the kind badge and the section header's "N lanes" badge off `row`.
-    void layoutFoldArrowAndBadges(juce::Rectangle<int>& row);
+    // Carves the fold arrow and the "N lanes" badge off the section header's row.
+    void layoutSectionRow(juce::Rectangle<int>& row);
+    bool anyAudioTrack() const;
+
+    // The short (one-row) layout: TimelineTrackHeaderComponentCompact.cpp.
+    std::unique_ptr<detail::HeaderCompact> compact_;
+    void initCompact();
+    float updateCompact(); // picks the layout for the height; returns how far into the one-row layout it is
+    void takeKeysFromHiddenControls();
+    void applyCompactVisibility(float progress);
+    void setBottomControl(bool& wanted, synth::ui::FadeVisibility& fade, bool shown);
+    juce::Component& bindingAnchor(); // where the binding menu and picker hang from
+    void addHiddenControlItems(juce::PopupMenu& menu) const;
+    bool applyHiddenControlChoice(int menuId);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TimelineTrackHeaderComponent)
 };

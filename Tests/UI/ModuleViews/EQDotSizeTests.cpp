@@ -1,8 +1,12 @@
 // EQDotSizeTests.cpp -- bug kind window-smaller-than-card: the EQ window's dots, grab area and text are never smaller
 // than the card looks on screen, grow with the window without a jump, and every window the app opens is accounted for.
+// Bug kind uneven-scale-in-window: the hint line, band chips and key list under the curve grow in step with the dots,
+// are their own size up to the opening size, and never overlap.
 
 #include "../SourceScan.h"
 #include "UI/ModuleViews/EQDotMetrics.h"
+#include "UI/ModuleViews/EQHintLine.h"
+#include "UI/ModuleViews/EQKeyList.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include <gtest/gtest.h>
 
@@ -93,7 +97,8 @@ struct WindowSite {
 };
 
 constexpr WindowSite kWindowSites[] = {
-    {"Source/UI/Graph/ModuleComponent/ModuleComponentEQCard.cpp", "Parametric EQ window", WindowSite::checked},
+    {"Source/UI/ModuleViews/AllEqs/AllEqsHost.cpp", "All EQs window, opened", WindowSite::checked},
+    {"Source/UI/ModuleViews/AllEqs/AllEqsWindow.h", "All EQs window", WindowSite::checked},
     // Known gaps: these draw at fixed pixel sizes while their card is drawn at the canvas zoom. Only shrinks.
     {"Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerMapWindow.cpp", "Sampler map window", WindowSite::knownGap},
     {"Source/UI/ModuleViews/ShapeEditor/ShapeEditorWindow.cpp", "LFO and Filter shape window", WindowSite::knownGap},
@@ -115,11 +120,11 @@ constexpr int kKnownGapCount = 3;
 
 TEST(WindowNotSmallerThanCard, EveryWindowSiteIsCheckedOrNamedAsAGap) {
     using namespace synth::test::source_scan;
-    const std::regex opens(R"(launchDialog\s*\(|public\s+juce::(Dialog|Document|Resizable)Window\b)");
+    const std::regex opens(R"(launch(NonModal)?Dialog\s*\(|public\s+juce::(Dialog|Document|Resizable)Window\b)");
     std::set<std::string> found;
-    for (const auto& [file, n] :
-         countCallSites(opens, "Source/UI/Layout/PopupMotion",
-                        {"launchDialog", "juce::DialogWindow", "juce::DocumentWindow", "juce::ResizableWindow"}))
+    for (const auto& [file, n] : countCallSites(opens, "Source/UI/Layout/PopupMotion",
+                                                {"launchDialog", "launchNonModalDialog", "juce::DialogWindow",
+                                                 "juce::DocumentWindow", "juce::ResizableWindow"}))
         found.insert(file);
 
     std::set<std::string> listed;
@@ -133,4 +138,81 @@ TEST(WindowNotSmallerThanCard, EveryWindowSiteIsCheckedOrNamedAsAGap) {
     for (const auto& file : listed)
         EXPECT_TRUE(found.count(file)) << file << " opens no window any more: remove it from kWindowSites";
     EXPECT_LE(gaps, kKnownGapCount) << "the known gaps only shrink";
+}
+
+namespace {
+
+struct TextRig {
+    explicit TextRig(int bands = 3) {
+        juce::MessageManager::getInstance();
+        for (int b = 0; b < bands; ++b)
+            eq.setBandEnabled(b, true);
+        window = std::make_unique<EQWindow>(eq);
+    }
+    juce::Rectangle<int> onScreen(juce::Component& part) const {
+        return window->getLocalArea(&part, part.getLocalBounds());
+    }
+    juce::Rectangle<int> chip() { return onScreen(*window->getStrip().getAddChip()); }
+    juce::Rectangle<int> hint() { return onScreen(window->getHintForTest()); }
+    float dots() { return window->getCurve().dotScale(); }
+    ParametricEQModule eq;
+    std::unique_ptr<EQWindow> window;
+};
+
+constexpr int kChipHeight = 22;
+
+void expectPartsApart(TextRig& rig) {
+    auto& curve = rig.window->getCurve();
+    EXPECT_LE(curve.getBottom(), rig.hint().getY());
+    for (const int band : rig.window->getStrip().getChipBands()) {
+        const auto chip = rig.onScreen(*rig.window->getStrip().getChip(band));
+        EXPECT_GE(chip.getY(), rig.hint().getBottom()) << "band " << band;
+        EXPECT_TRUE(rig.window->getLocalBounds().contains(chip)) << "band " << band << " " << chip.toString();
+    }
+}
+
+} // namespace
+
+TEST(EQWindowTextScale, TheTextIsItsOwnSizeUpToTheOpeningSize) {
+    TextRig rig;
+    for (const auto size : {juce::Point<int>{EQWindow::kMinWidth, EQWindow::kMinHeight},
+                            juce::Point<int>{EQWindow::kDefaultWidth, EQWindow::kDefaultHeight}}) {
+        rig.window->setSize(size.x, size.y);
+        EXPECT_EQ(rig.chip().getHeight(), kChipHeight) << size.toString();
+        EXPECT_EQ(rig.hint().getHeight(), synth::ui::EQHintLine::kHeight) << size.toString();
+        EXPECT_TRUE(rig.window->getStrip().getTransform().isIdentity()) << size.toString();
+    }
+}
+
+// Regression test for FRO2780: a large window grew its dots and grid labels but left the text under the curve small.
+TEST(EQWindowTextScale, TheTextGrowsInStepWithTheDots) {
+    TextRig rig;
+    const float chipPerDot = (float)rig.chip().getHeight() / rig.dots();
+    const float hintPerDot = (float)rig.hint().getHeight() / rig.dots();
+    for (const auto size : {juce::Point<int>{1100, 640}, juce::Point<int>{1800, 1100}, juce::Point<int>{2600, 1500},
+                            juce::Point<int>{820, 1000}, juce::Point<int>{1900, 460}}) {
+        rig.window->setSize(size.x, size.y);
+        EXPECT_GT(rig.chip().getHeight(), kChipHeight) << size.toString();
+        EXPECT_NEAR((float)rig.chip().getHeight() / rig.dots(), chipPerDot, chipPerDot * 0.05f) << size.toString();
+        EXPECT_NEAR((float)rig.hint().getHeight() / rig.dots(), hintPerDot, hintPerDot * 0.05f) << size.toString();
+        expectPartsApart(rig);
+    }
+}
+
+TEST(EQWindowTextScale, ManyBandsWrapWithoutOverlapAndShrinkBack) {
+    TextRig rig(ParametricEQModule::kMaxBands);
+    for (const auto size : {juce::Point<int>{1800, 1100}, juce::Point<int>{900, 900},
+                            juce::Point<int>{EQWindow::kDefaultWidth, EQWindow::kDefaultHeight}}) {
+        rig.window->setSize(size.x, size.y);
+        expectPartsApart(rig);
+    }
+    EXPECT_EQ(rig.chip().getHeight(), kChipHeight) << "back at the opening size the chips are their own size again";
+}
+
+TEST(EQWindowTextScale, TheKeyListIsMagnifiedWhole) {
+    juce::MessageManager::getInstance();
+    const synth::ui::EQKeyList plain(nullptr);
+    const synth::ui::EQKeyList large(nullptr, 1.5f);
+    EXPECT_EQ(large.getWidth(), juce::roundToInt((float)plain.getWidth() * 1.5f));
+    EXPECT_EQ(large.getHeight(), juce::roundToInt((float)plain.getHeight() * 1.5f));
 }

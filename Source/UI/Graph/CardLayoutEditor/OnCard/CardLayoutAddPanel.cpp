@@ -3,6 +3,7 @@
 #include "CardLayoutAddPanel.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/SearchPillField.h"
+#include "UI/Layout/ViewportWidth.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -227,7 +228,7 @@ int CardLayoutAddPanel::arrange() {
     count_.setBounds(kPad, y, width, kLineH);
     y += kLineH + kGap;
     viewport_.setBounds(kPad - 4, y, width + 8, rowsH);
-    list_.setSize(viewport_.getMaximumVisibleWidth(), listH);
+    synth::ui::layoutAtVisibleWidth(viewport_, [this, listH](int w) { list_.setSize(w, listH); });
     while (headers_.size() < (int)heads.size()) {
         auto* header = headers_.add(new juce::Label());
         header->setFont(juce::Font(juce::FontOptions(11.0f, juce::Font::bold)));

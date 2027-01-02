@@ -215,14 +215,7 @@ void MacroFaceLayoutSource::setHeader(const MacroFaceHeader& header) {
 
 bool MacroFaceLayoutSource::headerKnobsAvailable() const {
     const auto face = shownFace();
-    if (!face.has_value())
-        return false;
-    for (const auto& section : face->layout.sections)
-        for (const auto& item : section.items)
-            if (const auto* param = std::get_if<CardParamItem>(&item);
-                param != nullptr && macroIndexOf(param->paramId) >= 0)
-                return true;
-    return false;
+    return face.has_value() && macro_face::hasOwnKnob(*face);
 }
 
 bool MacroFaceLayoutSource::headerWaveAvailable() const {
@@ -257,7 +250,7 @@ void MacroFaceLayoutSource::beginGroupedWrite() {
     auto* editor = graphEditor();
     if (groupDepth_++ > 0 || editor == nullptr || undo_ == nullptr)
         return;
-    graphBefore_ = AIStateMapper::graphToJSON(editor->getAudioEngine().getGraph());
+    graphBefore_ = undo_->captureBefore(editor->getAudioEngine().getGraph());
     macrosBefore_ = editor->getMacros().toVar();
 }
 

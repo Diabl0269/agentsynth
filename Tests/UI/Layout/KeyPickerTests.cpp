@@ -376,3 +376,19 @@ TEST(KeyPicker, SwitchingTheRowOffEndsTheScaleThatIsPlaying) {
     f.picker->clickPlayScale();
     EXPECT_EQ(ends, 1);
 }
+
+TEST(KeyPicker, RowsKeepTheVisibleWidthAsTheScrollbarComesAndGoes) {
+    Fixture f(cMajor());
+    juce::Viewport* viewport = nullptr;
+    for (auto* child : f.picker->getChildren())
+        if (auto* found = dynamic_cast<juce::Viewport*>(child))
+            viewport = found;
+    ASSERT_NE(viewport, nullptr);
+    // The rows change, not the picker: a search that leaves a few takes the bar away, clearing it brings it back.
+    f.picker->setSize(360, 420);
+    for (const juce::String query : {"d dor", "", "d dor", ""}) {
+        f.picker->setQuery(query);
+        ASSERT_EQ(viewport->getVerticalScrollBar().isVisible(), query.isEmpty()) << query;
+        EXPECT_EQ(viewport->getViewedComponent()->getWidth(), viewport->getMaximumVisibleWidth()) << query;
+    }
+}

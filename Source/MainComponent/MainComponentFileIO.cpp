@@ -11,17 +11,21 @@
 #include "MainComponentInternal.h"
 #include "Mixer/MixerSends/MixerBusHead.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
+#include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
 #include "MainComponentProjectTemplates.h"
+#include "MainComponentPunchRecord.h"
 #include "MainComponentReviewChat.h"
 #include "Project/ProjectTemplates.h"
 #include "ProjectBundle.h"
 #include "Timeline/AssetManager.h"
 #include "UI/Chrome/SaveTemplateDialog.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/ModuleViews/AllEqs/AllEqsHost.h"
+#include "UI/ModuleViews/EQScan/EqClashScan.h"
 #include "UserSettings.h"
 
 namespace {
@@ -201,6 +205,7 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTempl
     // Detach BEFORE the load frees the current graph's processors — the same ordering
     // GraphEditor::loadPreset uses, and for the same reason (a live ScopeComponent timer would
     // otherwise read a freed VisualBuffer).
+    graphEditor.getCardKeyboard().closeForAnotherProject();
     graphEditor.detachAllModuleComponents();
 
     // The roots move to the new bundle BEFORE the load, not after it. ProjectBundle::load moves
@@ -309,6 +314,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     ProgrammaticApplyScope guard(*this);
     synth::HostedPluginBackend::ScopedClearSkips endPluginSkips; // see loadBundleFromFile
     auto* deferredAssets = projectLoad_->beginLoad();            // see loadBundleFromFile
+    graphEditor.getCardKeyboard().closeForAnotherProject();
     graphEditor.detachAllModuleComponents();
 
     const juce::File previousBundleDir = currentBundleDir_;
@@ -584,6 +590,7 @@ void MainComponent::performAutosave() {
 void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::function<void()> proceed) {
     if (!proceed)
         return;
+    graphEditor.getCardKeyboard().getEqClashScan()->cancel();
     if (isBounceInProgress_) {
         // New Patch/Open/Load preset/Quit all fund through here - none of them may mutate or
         // replace the graph while BounceRunner's offline driver owns it. Refuse rather than queue:
@@ -595,7 +602,7 @@ void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::fu
 
     // A running take is unsaved work of THIS document: it ends and becomes a clip before anything asks or
     // replaces, or it would be lost, or land in the document that opens next.
-    if (isRecordingActive())
+    if (isRecordingActive() || MainComponentPunchRecord::isWaiting(*this))
         handleRecordToggle(false);
     discardedAutosaveDir_ = juce::File(); // an earlier Discard whose action never went ahead
 

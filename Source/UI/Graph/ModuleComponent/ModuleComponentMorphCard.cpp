@@ -4,22 +4,21 @@
 // map's sliders move the same parameters and show their modulation, read-only. ModuleComponent is declared in
 // ModuleComponent.h; the rest of its implementation lives in the sibling ModuleComponent*.cpp units.
 #include "AudioEngine/AudioEngine.h"
-#include "AudioEngine/ConnectionIndex.h"
 #include "CardKnobSlider.h"
 #include "CutoffNoteSnap.h"
-#include "Mixer/ChannelFlows/UpstreamPitchSource.h"
 #include "ModuleComponent.h"
-#include "ModuleComponentModBand.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/Snapshots/RestingValue.h"
 #include "MorphShapesCard/MorphShapesCard.h"
+#include "MorphStripModulation.h"
 #include "SamplerChrome/InstrumentChrome.h"
 #include "Transport/TransportService.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
-#include "UI/Graph/PortPanel/PortConnector.h"
+#include "UI/Graph/PortPanel/NotePitchHooks.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/ModuleViews/ShapeEditor/FilterShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
@@ -27,64 +26,8 @@
 namespace {
 bool lfoShapeIsCustom(juce::AudioProcessor* module) {
     auto* shape = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(module, "shape"));
-    return shape != nullptr && shape->getIndex() == LFOModule::kCustomShapeIndex;
-}
-
-/** The Filter's Pitch input for the per-note modes: whether it is cabled, and a way to cable it from the Pitch source
-    of the voice chain feeding the card (by the same path as a hand-drawn cable, so a poly fan is all 8 edges). */
-synth::ui::FilterShapesAdapter::PitchHooks filterPitchHooks(GraphEditor& owner, juce::AudioProcessorGraph& graph,
-                                                            juce::AudioProcessorGraph::NodeID nodeId) {
-    synth::ui::FilterShapesAdapter::PitchHooks hooks;
-    hooks.state = [&graph, nodeId] {
-        const synth::ConnectionIndex cables(graph);
-        if (synth::hasPitchCable(cables, graph, nodeId))
-            return synth::ui::PitchInput::Connected;
-        return synth::upstreamPitchSource(cables, graph, nodeId) ? synth::ui::PitchInput::Missing
-                                                                 : synth::ui::PitchInput::MissingNoSource;
-    };
-    hooks.connect = [&owner, nodeId] {
-        if (synth::ui::PortConnector::connectFilterPitch(owner, nodeId))
-            owner.notifyModuleContentChanged();
-    };
-    return hooks;
-}
-
-/** The parameter the module's modulation target on `channel` drives (the Morph X / Y knob's). */
-const juce::RangedAudioParameter* morphStripParam(ModuleBase* module, int channel) {
-    if (module == nullptr)
-        return nullptr;
-    for (const auto& target : module->getModulationTargets())
-        if (target.channelIndex == channel)
-            return module->parameterForModTarget(target);
-    return nullptr;
-}
-
-/** What the map's bar shows for each routing on `channel`: the same range and live reading a knob's ring or a
-    fader's bar is given (ModuleComponent::paintModulationRings), so the three always agree. */
-std::vector<synth::ui::MorphMap::StripModulation> morphStripModulation(GraphEditor& owner,
-                                                                       juce::AudioProcessorGraph::NodeID nodeId,
-                                                                       const juce::RangedAudioParameter* param,
-                                                                       int channel) {
-    std::vector<synth::ui::MorphMap::StripModulation> out;
-    if (param == nullptr)
-        return out;
-    const float base = param->getValue();
-    const auto& hovered = owner.getHoveredModTarget();
-    for (const auto& info : owner.getCachedModDisplayInfo()) {
-        if (info.destNodeID != nodeId || info.destChannelIndex != channel || info.isBypassed)
-            continue;
-        const auto band = synth::ui::modDepthBandRange(base, info.amount, info.sourceBipolar);
-        synth::ui::MorphMap::StripModulation m;
-        m.baseNorm = base;
-        m.modNorm = juce::jlimit(0.0f, 1.0f, base + info.modSignalValue);
-        m.bandStart = band.startNorm;
-        m.bandEnd = band.endNorm;
-        m.positive = info.modSignalValue >= 0.0f;
-        m.bandNegative = synth::ui::modDepthBandUsesNegativeColour(info.amount, info.sourceBipolar);
-        m.hovered = hovered.has_value() && hovered->nodeId == nodeId && hovered->channel == channel;
-        out.push_back(m);
-    }
-    return out;
+    return shape != nullptr &&
+           juce::roundToInt(shape->convertFrom0to1(synth::restingValueOf(*shape))) == LFOModule::kCustomShapeIndex;
 }
 } // namespace
 
@@ -98,7 +41,8 @@ void ModuleComponent::createMorphShapesCard() {
     synth::ui::MorphShapesCard::Host host;
     host.card = this;
     host.relayout = [this] { updateLayout(); };
-    host.makeRoom = [this] { owner.handleModuleResized(this); };
+    host.makeRoom = [this] { makeRoomAtFinalSize(); };
+    host.shapesChanged = [this] { refreshCardConditions(); };
     host.settling = &settlingFootprint_;
     host.showMenu = [this](juce::PopupMenu& menu) { showContextMenuHook_(menu); };
     host.showMenuAt = [this](juce::PopupMenu& menu, juce::Rectangle<int> screenArea) {
@@ -107,16 +51,16 @@ void ModuleComponent::createMorphShapesCard() {
         menuAnchor_.reset();
     };
     // A map slider's right-click (card or window) opens the usual knob menu of the Morph knob it moves.
-    host.stripMenu = [this](int channel, juce::Rectangle<int> screenArea) {
-        auto* param =
-            const_cast<juce::RangedAudioParameter*>(morphStripParam(dynamic_cast<ModuleBase*>(module), channel));
-        showAutomateMenuForSlider(param, screenArea);
+    host.stripMenu = [this](int channel, juce::Rectangle<int> screenArea,
+                            const std::function<void(juce::PopupMenu&)>& extraItems) {
+        showAutomateMenuForSlider(synth::ui::paramForModChannel(dynamic_cast<ModuleBase*>(module), channel), screenArea,
+                                  extraItems);
     };
     host.rememberView = [this](const std::function<void(synth::CardViewState&)>& edit) { rememberCardView(edit); };
     host.title = [this] { return cardTitle(); };
     host.stripModulation = [this](int channel) {
         auto* mb = dynamic_cast<ModuleBase*>(module);
-        return morphStripModulation(owner, nodeId, morphStripParam(mb, channel), channel);
+        return synth::ui::morphStripModulation(owner, nodeId, synth::ui::paramForModChannel(mb, channel), channel);
     };
     host.appProperties = [this] { return owner.getModDot().host.appProperties; };
     host.shortcuts = [this] { return owner.getCardKeyboard().getShortcutManager(); };
@@ -128,6 +72,7 @@ void ModuleComponent::createMorphShapesCard() {
     const auto stylePill = [this] {
         synth::ui::setTogglePillStyle(morphCard_->getToggle(), true);
         synth::ui::setTogglePillStyle(morphCard_->get3DToggle(), true);
+        synth::ui::setTogglePillStyle(morphCard_->getAddDirectionButton(), true);
         if (morphCard_->hasCurveView())
             synth::ui::setTogglePillStyle(morphCard_->getCurveToggle(), true);
     };
@@ -137,7 +82,7 @@ void ModuleComponent::createMorphShapesCard() {
         host.customActive = [filter] { return filter->getCurrentFilterType() == FilterModule::kCustomTypeIndex; };
         auto adapter =
             std::make_shared<synth::ui::FilterShapesAdapter>(*filter, undoManager, graph, nodeId, cardTitle());
-        adapter->setPitchHooks(filterPitchHooks(owner, graph, nodeId));
+        adapter->setPitchHooks(synth::ui::notePitchHooks(owner, nodeId));
         auto& transport = owner.getAudioEngine().getTransport();
         const auto songKey = [&transport] { return transport.getDocumentState().songKey; };
         adapter->setSongKeySource(songKey);
@@ -146,19 +91,21 @@ void ModuleComponent::createMorphShapesCard() {
             synth::ui::cutoffsnap::wire(*cutoff, *filter, songKey);
         morphCard_ = std::make_unique<synth::ui::MorphShapesCard>(
             std::move(host), *filter, std::move(adapter), FilterModule::kMorphXCVChannel,
-            FilterModule::kMorphYCVChannel, FilterModule::kMorphZCVChannel);
+            FilterModule::kMorphYCVChannel, FilterModule::kMorphZCVChannel, FilterModule::kMorph4CVChannel);
         freqResponseComponent->onCustomDoubleClick = [this] {
             if (morphCard_ != nullptr)
-                morphCard_->openEditor(morphCard_->nearestShapeToCursor());
+                morphCard_->openEditor(morphCard_->shownShape());
         };
         stylePill();
         return;
     }
     host.customActive = [this] { return lfoShapeIsCustom(module); };
+    host.bigCurve = lfoCurveEditor.get();
+    host.shownShapeChanged = [this] { syncLfoShapeButtons(); };
     morphCard_ = std::make_unique<synth::ui::MorphShapesCard>(
         std::move(host), *lfo,
         std::make_shared<synth::ui::LfoShapesAdapter>(*lfo, undoManager, graph, nodeId, cardTitle()),
-        LFOModule::kMorphXChannel, LFOModule::kMorphYChannel, LFOModule::kMorphZChannel);
+        LFOModule::kMorphXChannel, LFOModule::kMorphYChannel, LFOModule::kMorphZChannel, LFOModule::kMorph4Channel);
     stylePill();
 }
 

@@ -24,10 +24,8 @@ void MorphMap::setGlideHostForTest(GlideHost host) { glideHost_ = std::move(host
 // The Morph Z slider shares the glide with the other stops by living on its second coordinate, upside down (up is a
 // smaller y on screen and a larger depth).
 juce::Point<float> MorphMap::stopPosition(int stopIndex) const {
-    if (stopIndex == -4) {
-        const int target = depthTarget();
-        return {0.5f, 1.0f - (target >= 0 ? dots_[(size_t)target].z : ringDepth_)};
-    }
+    if (stopIndex <= -4)
+        return {0.5f, 1.0f - hiddenValue(depthTarget(), -4 - stopIndex)};
     if (stopIndex < 0)
         return cursor_;
     if (stopIndex >= (int)dots_.size())
@@ -49,7 +47,7 @@ bool MorphMap::pressArrow(Stop& stop, int keyCode, bool shift) {
     const int along = (keyCode == juce::KeyPress::rightKey || keyCode == juce::KeyPress::downKey) ? 1 : -1;
     float dx = keyCode == juce::KeyPress::leftKey ? -step : keyCode == juce::KeyPress::rightKey ? step : 0.0f;
     float dy = keyCode == juce::KeyPress::upKey ? -step : keyCode == juce::KeyPress::downKey ? step : 0.0f;
-    if (stop.axis() == Axis::Z) {
+    if (stop.axis() >= Axis::Z) {
         dx = 0.0f;
         dy = (keyCode == juce::KeyPress::upKey || keyCode == juce::KeyPress::rightKey) ? -step : step;
     } else if (stop.isStrip()) { // a slider moves along its own axis; either pair of arrows points along it
@@ -57,7 +55,9 @@ bool MorphMap::pressArrow(Stop& stop, int keyCode, bool shift) {
         dy = stop.axis() == Axis::Y ? step * (float)along : 0.0f;
     }
     if (!glideHost_.isArrowDown(keyCode))
-        return stop.axis() == Axis::Z ? stepDepth(-dy, stop.getIndex()) : stepStop(stop, dx, dy);
+        return stop.axis() >= Axis::Z ? stepDepth(-dy, stop.getIndex()) : stepStop(stop, dx, dy);
+    if (stop.axis() >= Axis::Z && !isAxisActive((int)stop.axis() - (int)Axis::Z))
+        return true; // a greyed bar
 
     glideStopIndex_ = stop.getIndex();
     glideGestureOpen_ = false;
@@ -82,19 +82,21 @@ void MorphMap::moveGlideTarget(juce::Point<float> to) {
         to.y = cursor_.y;
     else if (index == -3)
         to.x = cursor_.x;
-    if (index == -4)
+    if (index <= -4)
         to.x = 0.5f;
     if (to == stopPosition(index))
         return;
-    const Gesture kind = index == -4 ? depthGesture() : index < 0 ? Gesture::Cursor : Gesture::Dot;
+    const Gesture kind = index <= -4 ? depthGesture() : index < 0 ? Gesture::Cursor : Gesture::Dot;
     if (!glideGestureOpen_) {
         glideGestureOpen_ = true;
         glideKind_ = kind;
+        gestureAxis_ = juce::jmax(0, -4 - index);
         if (onGestureStart)
             onGestureStart(kind);
     }
-    if (index == -4)
-        moveDepth(1.0f - to.y);
+    readoutAxis_ = juce::jmax(0, -4 - index);
+    if (index <= -4)
+        moveDepth(1.0f - to.y, readoutAxis_);
     else if (index < 0)
         moveCursor(to);
     else
@@ -123,7 +125,7 @@ void MorphMap::glideTick() {
     }
     int dx = (right ? 1 : 0) - (left ? 1 : 0);
     int dy = (down ? 1 : 0) - (up ? 1 : 0);
-    if (glideStopIndex_ == -4) {
+    if (glideStopIndex_ <= -4) {
         dx = 0;
         dy = (down || left ? 1 : 0) - (up || right ? 1 : 0);
     } else if (glideStopIndex_ <= -2) {

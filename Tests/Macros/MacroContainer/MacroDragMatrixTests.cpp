@@ -256,11 +256,12 @@ TEST(MacroDragMatrix, ShiftClickOnAnOpenMacrosEmptySpaceTogglesItInTheSelection)
     EXPECT_FALSE(f.ctl().isMacroInSelection(f.bId)) << "a second Shift-click takes it out";
     EXPECT_TRUE(f.editor.isNodeSelected(f.looseModule));
 
-    // A Shift-drag from there is still a selection box (replacing, as anywhere on the canvas): it does not toggle.
+    // A Cmd-drag from there is a selection box (replacing, as anywhere on the canvas): it does not toggle.
+    const juce::ModifierKeys cmd(juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::commandModifier);
     const auto from = gap;
     const juce::Point<int> to(bHull.getRight() - 10, bHull.getBottom() - 10);
-    f.editor.mouseDown(realMouseEvent(f.editor, from, from, kShiftClick));
-    f.editor.mouseDrag(realMouseEvent(f.editor, to, from, kShiftClick, true));
-    f.editor.mouseUp(realMouseEvent(f.editor, to, from, kShiftClick, true));
+    f.editor.mouseDown(realMouseEvent(f.editor, from, from, cmd));
+    f.editor.mouseDrag(realMouseEvent(f.editor, to, from, cmd, true));
+    f.editor.mouseUp(realMouseEvent(f.editor, to, from, cmd, true));
     EXPECT_FALSE(f.editor.isNodeSelected(f.looseModule)) << "a box drag replaces the selection";
 }

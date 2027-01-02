@@ -29,7 +29,9 @@ struct NotAnEditor {
 };
 
 // Components the scan flags that do not edit an ordered or mapped set of points the user adds, moves and removes.
-const std::vector<NotAnEditor> kNotPointEditors = {};
+const std::vector<NotAnEditor> kNotPointEditors = {
+    {"SnapshotsPanel", "hosts a MorphMap, whose own row tests the dots, and only answers its callbacks"},
+};
 
 std::string stem(const std::string& path) {
     const auto slash = path.find_last_of('/');

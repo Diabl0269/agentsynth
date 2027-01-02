@@ -96,6 +96,26 @@ TEST(TempoChangePlaybackTest, ATempoDropAtBarNineSlowsTheSongFromThereOn) {
     EXPECT_NEAR(at[41], 32 * 24000 + 9 * 48000, 2);
 }
 
+// The change is on beat 3 of bar 2: the clicks slow down from there, and the bar lines stay on every fourth beat.
+TEST(TempoChangePlaybackTest, ATempoDropOnBeatThreeSlowsTheSongFromThatBeatAndKeepsTheDownbeats) {
+    Render render;
+    ASSERT_TRUE(render.load(R"([{"bar": 1, "bpm": 60, "offsetBeats": 2}])"));
+    const auto audio = render.clicks(17.0);
+    writeIfAsked(audio);
+
+    const auto at = onsets(audio);
+    ASSERT_GE(at.size(), 16u);
+    const auto& map = render.engine.getTransport().getTempoMap();
+    for (size_t beat = 0; beat < 16; ++beat)
+        // The beat that lands on the change is placed inside its own block.
+        EXPECT_NEAR(at[beat], map.secondsFromBeat((double)beat) * kSampleRate, beat == 6 ? kBlockSize : 2)
+            << "beat " << beat;
+    const auto loudness = [&](size_t beat) { return audio.getRMSLevel(0, at[beat], 48); };
+    for (size_t downbeat : {4u, 8u, 12u})
+        for (size_t other : {1u, 2u, 3u})
+            EXPECT_GT(loudness(downbeat), 1.3f * loudness(downbeat + other)) << downbeat << " + " << other;
+}
+
 // A ramp from 120 to 60 over the first four bars: every click sounds where the integral of 60 / bpm puts its beat.
 TEST(TempoChangePlaybackTest, ARampSlowsEveryBeatAsTheIntegralSays) {
     Render render;

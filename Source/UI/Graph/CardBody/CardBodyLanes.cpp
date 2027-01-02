@@ -12,7 +12,9 @@
 #include "CardBodyLaneTitle.h"
 #include "CardBodyLaneView.h"
 #include "CardBodyLayoutWalk.h"
+#include "LaneHairline.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardWidgets/PitchKeyPill.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeelFader.h"
@@ -223,6 +225,11 @@ bool cellIsUnder(const CardBodyPlan& plan, const Cell& cell) {
                                            [&plan](int member) { return plan.items[(size_t)member].underColumns; });
 }
 
+// A Song key switch standing in a cell keeps room for its arrow, so turning it on moves nothing.
+int pillWidthOf(const CardBodyItem& item) {
+    return item.pitchKey ? synth::ui::PitchKeyPill::kWidth : Theme::togglePillWidth(item.captionText());
+}
+
 // `section`: the lane whose cell it is, -1 for none. `asSmall`: the cell is to stand in a lane whose knobs are drawn
 // small (the Out lane, a small-knob lane).
 LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, int section, bool asSmall = false,
@@ -240,7 +247,7 @@ LaneCell laneCellOf(const CardBodyPlan& plan, const Cell& cell, int section, boo
         out.width = kSmallKnobCellWidth;
         out.height = kSmallKnobCellHeight;
     } else if (out.pill) {
-        out.width = Theme::togglePillWidth(item->captionText());
+        out.width = pillWidthOf(*item);
         out.height += kPillSlotRoom;
     } else if (item != nullptr && item->keyField) {
         out.width = kKeyFieldWidth;
@@ -279,6 +286,7 @@ struct Lane {
     int titleWidth = 0;
     int titleSync = -1; // the Sync button on the title (an item index), or -1
     int titleSyncWidth = 0;
+    int titleKey = -1; // the Song key switch on the title (an item index), or -1
 };
 
 juce::String titleText(const CardBodyPlan::Section& section) { return section.title->trim(); }
@@ -307,6 +315,7 @@ void shapeGrid(LaneGrid& grid) {
         shape.titled = lane.titled;
         shape.titleWidth = lane.titleWidth;
         shape.titleButton = lane.titleSync >= 0;
+        shape.titleKey = lane.titleKey >= 0;
         for (const auto& cell : lane.cells)
             shape.cells.push_back({cell.width, cell.height, cell.small, cell.pill, cell.under, cell.fullInk});
         shapes.push_back(std::move(shape));
@@ -366,6 +375,9 @@ LaneGrid laneGridFrom(const CardBodyPlan& plan, int first) {
             lane.titleSyncWidth = laneSyncWidth(plan.items[(size_t)lane.titleSync]);
             lane.titleWidth = laneTitleWidthWithSync(lane.titleWidth, lane.titleSyncWidth);
         }
+        lane.titleKey = section.titlePitchKey;
+        if (lane.titleKey >= 0)
+            lane.titleWidth = laneTitleWidthWithKey(lane.titleWidth, titleText(section).length());
         grid.lanes.push_back(std::move(lane));
     }
     std::stable_partition(grid.lanes.begin(), grid.lanes.end(), [](const Lane& lane) { return !lane.out; });
@@ -484,7 +496,7 @@ void placeLane(const CardBodyPlan& plan, juce::AudioProcessor* module, const Lan
     const auto& section = plan.sections[(size_t)lane.section];
     const auto slot = place.slots[(size_t)index];
     const int y = slot.getY();
-    const auto chrome = laneChromeRectsOf(place, index, lane.titled, lane.titleSyncWidth);
+    const auto chrome = laneChromeRectsOf(place, index, lane.titled, lane.titleSyncWidth, lane.titleKey >= 0);
     if (section.divider != nullptr)
         section.divider->setBounds(chrome.divider);
     if (section.header != nullptr)
@@ -493,10 +505,10 @@ void placeLane(const CardBodyPlan& plan, juce::AudioProcessor* module, const Lan
         section.titleRule->setBounds(chrome.titleRule);
     section.cellTop = y + place.titleBand;
     section.cellBottom = section.cellTop + place.band;
-    if (lane.titleSync >= 0) {
-        const auto& button = plan.items[(size_t)lane.titleSync];
+    if (const int onTitle = std::max(lane.titleSync, lane.titleKey); onTitle >= 0) {
+        const auto& button = plan.items[(size_t)onTitle];
         if (button.widget != nullptr)
-            button.widget->setBounds(chrome.titleSync);
+            button.widget->setBounds(lane.titleKey >= 0 ? chrome.titleKey : chrome.titleSync);
         // Above every cell of the lane: Tab reads it just before the first one.
         button.laneSpot = CardBodyItem::LaneSpot{index, 0, -1, section.cellTop, g.contentX, false};
     }
@@ -545,7 +557,7 @@ struct ModeRow {
 void measureModeGroup(ModeItem& entry, const CardBodyPlan& plan) {
     for (int member : entry.members) {
         const auto& item = plan.items[(size_t)member];
-        const int width = Theme::togglePillWidth(item.captionText());
+        const int width = pillWidthOf(item);
         if (item.span > 1) {
             entry.span = std::max(entry.span, item.span);
             entry.spanningWidth = std::max(entry.spanningWidth, width);
@@ -614,7 +626,7 @@ ModeRow modeRowOf(const CardBodyPlan& plan, int sectionIndex) {
             measureModeGroup(entry, plan);
         } else if (item.pill) {
             entry.members = {cell.item};
-            entry.width = Theme::togglePillWidth(item.captionText());
+            entry.width = pillWidthOf(item);
         } else {
             entry.members = {cell.item};
             entry.captionWidth = inlineCaptionWidth(item.captionText());
@@ -689,8 +701,8 @@ int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor*, int s
                 const auto& item = plan.items[(size_t)member];
                 if (it->pill) {
                     if (item.widget != nullptr)
-                        item.widget->setBounds(x, widgetY + (kRowHeight - kPillHeight) / 2,
-                                               Theme::togglePillWidth(item.captionText()), kPillHeight);
+                        item.widget->setBounds(x, widgetY + (kRowHeight - kPillHeight) / 2, pillWidthOf(item),
+                                               kPillHeight);
                 } else {
                     if (item.label != nullptr)
                         item.label->setBounds(x, widgetY, it->captionWidth, kRowHeight);
@@ -702,11 +714,12 @@ int layoutCardBodyModeRow(const CardBodyPlan& plan, juce::AudioProcessor*, int s
         }
         if (selector) {
             const auto& item = plan.items[(size_t)row.selector];
-            const int width = g.contentW - (row.right.empty() ? 0 : row.rightWidth + kFooterGap);
+            const int x = g.contentX + g.modeSelectorLead;
+            const int width = g.contentW - g.modeSelectorLead - (row.right.empty() ? 0 : row.rightWidth + kFooterGap);
             if (item.label != nullptr)
-                item.label->setBounds(g.contentX, y, width, kCaptionBoxHeight);
+                item.label->setBounds(x, y, width, kCaptionBoxHeight);
             if (item.widget != nullptr)
-                item.widget->setBounds(g.contentX, widgetY, width, kRowHeight);
+                item.widget->setBounds(x, widgetY, width, kRowHeight);
         }
     }
     return widgetY + kRowHeight;
@@ -745,8 +758,9 @@ LaneGridView viewOf(const CardBodyPlan& plan, const LaneGrid& grid, int contentW
     view.slots = place.slots;
     for (int i = 0; i < (int)grid.lanes.size(); ++i) {
         view.laneSections.push_back(grid.lanes[(size_t)i].section);
-        view.chrome.push_back(
-            laneChromeRectsOf(place, i, grid.lanes[(size_t)i].titled, grid.lanes[(size_t)i].titleSyncWidth));
+        view.chrome.push_back(laneChromeRectsOf(place, i, grid.lanes[(size_t)i].titled,
+                                                grid.lanes[(size_t)i].titleSyncWidth,
+                                                grid.lanes[(size_t)i].titleKey >= 0));
     }
     for (int lane = 0; lane < (int)grid.lanes.size(); ++lane)
         for (int c = 0; c < (int)grid.lanes[(size_t)lane].cells.size(); ++c)

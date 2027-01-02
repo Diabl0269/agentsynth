@@ -1,0 +1,118 @@
+# The notes' section by keyboard alone: Tab from 3D to the mode, right for By hand, Tab to Smoothness, the octave buttons
+# and the keys, Space gives a key its snapshot, Close comes last. Undoing the mode hands the keys to the switch.
+motion: true
+record: true
+save_project: FRO3275 keys
+pop_check: {off: "notes sound and the note dots move throughout"}
+steps:
+  - look: {motion: full, theme: obsidian}
+  - openProject: {path: "${FIXTURES}/snapshots-held-notes.agsproj"}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Noise > snapshotsButton"}
+  - wait: {settleMs: 500}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 400}
+  - drag: {from: "card:Noise > Color", to: "card:Noise > Color", toY: -30}
+  - wait: {settleMs: 400}
+  - click: {id: "snapshotsPanel > snapshotsAdd"}
+  - wait: {settleMs: 600}
+  - click: {id: snapshotsPanel, x: 60, y: 24}           # the title: the keys go into the panel
+  - wait: {settleMs: 300}
+  - key: {keys: "escape"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Noise > snapshotsButton", hasFocus: true}
+  - key: {keys: "return"}
+  - wait: {settleMs: 600}
+  - expect: {id: "snapshotsPanel > morphDot1", hasFocus: true}
+  # The ring, its two sliders, Snap X, Snap Y, 3D, then the notes.
+  - key: {keys: "tab"}
+  - wait: {settleMs: 250}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 250}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 250}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 250}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 250}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 250}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsNotes > Notes move the ring", hasFocus: true}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-mode}
+  - glide: {name: right-opens-the-keys, frames: 16, do: {key: {keys: right}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: right-opens-the-keys}
+  - expect: {id: "card:Noise", contains: {cabledInputs: Pitch}, within_ms: 3000}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsNotes > Smoothness", hasFocus: true}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-smoothness}
+  - key: {keys: "right"}
+  - wait: {settleMs: 350}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsNotes > Octave down", hasFocus: true}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-octave-down}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsNotes > Key map", hasFocus: true}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-keys}
+  - key: {keys: "space"}
+  - wait: {settleMs: 350}
+  - key: {keys: "right"}
+  - wait: {settleMs: 250}
+  - key: {keys: "right"}
+  - wait: {settleMs: 250}
+  - key: {keys: "right"}
+  - wait: {settleMs: 250}
+  - key: {keys: "right"}
+  - wait: {settleMs: 250}
+  - key: {keys: "space"}
+  - wait: {settleMs: 350}
+  - key: {keys: "space"}
+  - wait: {settleMs: 350}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-two-keys-set}
+  - mark: {check: 5, name: space-gives-the-keys-snapshots}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsNotes > Octave up", hasFocus: true}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-octave-up}
+  - key: {keys: "tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsPanel > snapshotsClose", hasFocus: true}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-close}
+  - key: {keys: "shift+tab"}
+  - wait: {settleMs: 350}
+  - key: {keys: "shift+tab"}
+  - wait: {settleMs: 350}
+  - expect: {id: "snapshotsNotes > Key map", hasFocus: true}
+  # The three key edits, Smoothness and the mode come back one at a time.
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 500}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 500}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 500}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 500}
+  - glide: {name: undo-closes-the-keys, frames: 20, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: undo-closes-the-keys}
+  - expect: {id: "snapshotsNotes > Notes move the ring", hasFocus: true}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-undone}
+  # Redo, so the saved project opens on the keys with their snapshots.
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 400}
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 400}
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 400}
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 400}
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: snapshotsPanel, scale: 2, name: key-redone}

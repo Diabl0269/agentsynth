@@ -18,6 +18,10 @@
 class GraphEditor;
 class MacroCardComponent;
 
+namespace synth::ui {
+struct SnapshotControl;
+}
+
 namespace synth {
 
 class MacroFaceBodyHost final
@@ -35,6 +39,8 @@ public:
         juce::String kind; ///< "knob", "choice" or "switch": what a screen reader says it is.
     };
     const std::vector<Control>& controls() const noexcept { return controls_; }
+    /** The controls that show a member's parameter, for the snapshots that may drive it. */
+    std::vector<ui::SnapshotControl> snapshotControls() const;
 
     // ---- The control menu (MacroFaceMenu.cpp) ----------------------------------------------------------------
     /** Opens the menu of the control `from` is or sits in; false when it is no face control. `screenAnchor` puts the
@@ -92,11 +98,14 @@ private:
     void mouseDown(const juce::MouseEvent& e) override;
     /** The visible knob or fader of `node` that the modulation channel `channel` drives, or null. */
     const Control* ringedControl(NodeID node, int channel) const;
+    /** The members' modulation, with what the moving rings of the snapshots add. */
+    const std::vector<ModulationDisplayInfo>& ringInfos();
 
     MacroCardComponent& card_;
     GraphEditor& editor_;
     std::vector<Control> controls_;
     std::map<juce::uint32, Member> members_;
+    std::vector<ModulationDisplayInfo> ringInfos_;
     std::unique_ptr<ui::AutomatedMarkerTicker> ticker_;
     std::unique_ptr<juce::Component> state_;
 };

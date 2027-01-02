@@ -1,0 +1,44 @@
+# Picking another colour for a track switched its header, clip and mixer strip in one frame, and the mixer's
+# channel list only when the picker closed. All four now ease to it
+# together over the shared 160 ms glide; Escape eases them back.
+#
+# What a user does:
+#   1. Opens a project with a track and a clip, the Timeline in the main area and the Mixer in the bottom panel.
+#   2. Presses Alt+C on the track and clicks the green favourite: header, clip, mixer strip and channel list row fade
+#      to green together.
+#   3. Presses Escape: the picker closes and all four fade back.
+motion: true
+pop_check: {off: "the setup steps (a new track, a panel switch, a clip) are not what this scenario checks; the fades are filmed"}
+record: true
+save_project: fro1967 track
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}                 # the Timeline moves up, the bottom panel is free for the Mixer
+  - wait: {}
+  - click: {id: timelineToolDraw}                               # the Draw tool: drag on the lane to make a clip
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 20, fromY: 28, toX: 150, toY: 28, steps: 20}
+  - wait: {}
+  - click: {id: timelineToolSelect}
+  - click: {id: Mixer}                                          # the Mixer tab: the strip's dot shows the track colour
+  - wait: {}
+  - expect: {id: timelineClipPitches, contains: {clipLengths: "Clip 1"}, within_ms: 2000}
+  - click: {id: trackColourSwatch}
+  - wait: {settleMs: 500}
+  - key: {keys: alt+c}
+  - expect: {id: colourPickerPopup, showing: true, within_ms: 2000}
+  - wait: {settleMs: 500}
+  - slow_motion: {factor: 3}                                    # films the 160 ms fade
+  - glide: {name: track-pick, frames: 34, crop: {x: 0, y: 150, w: 620, h: 560}, do: {click: {id: colourPickerPopup, x: 70, y: 288}}}      # the green favourite
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: track-pick}
+  - glide: {name: track-escape, frames: 34, crop: {x: 0, y: 150, w: 620, h: 560}, do: {key: {keys: escape}}}
+  - expect: {id: colourPickerPopup, exists: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: track-escape}

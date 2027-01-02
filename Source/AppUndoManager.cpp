@@ -7,6 +7,7 @@
 #include "MidiRemote/RemoteModel.h"
 #include "Mixer/ChannelMacroLookup.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/MacroSnapshotNodes.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
@@ -392,9 +393,6 @@ private:
 // =============================================================================
 
 namespace {
-// The label of a step that changed two domains: the one that says more (a module added beats its macro's members).
-undo_label::StepLabel heavier(undo_label::StepLabel a, undo_label::StepLabel b) { return b.weight > a.weight ? b : a; }
-
 // Every restore that replaces graph or macro state lands here: the module cards' make-room records describe the
 // arrangement that was just replaced (the macro ones are lost with the MacroSet), so they go before the rebuild.
 void refreshCanvasAfterRestore(GraphEditor& ge, const std::set<juce::AudioProcessorGraph::NodeID>& idsBeforeRestore) {
@@ -447,8 +445,12 @@ bool AppUndoManager::recordUiAction(std::unique_ptr<juce::UndoableAction> action
 // wins over any of them.
 bool AppUndoManager::performAction(juce::UndoableAction* action) { return performAction(action, {}); }
 
-bool AppUndoManager::performAction(juce::UndoableAction* action, const undo_label::StepLabel& label) {
+bool AppUndoManager::performAction(juce::UndoableAction* action, const undo_label::StepLabel& label,
+                                   bool changesSound) {
+    beforeEdit();
     ++editSerial_;
+    if (changesSound)
+        ++soundSerial_;
     const undo_size::KnownSizes known([this](const void* id) { return graphSnapshots_.knownSize(id); });
     if (!undoManager.perform(action))
         return false;
@@ -458,9 +460,13 @@ bool AppUndoManager::performAction(juce::UndoableAction* action, const undo_labe
     const bool ours = undo_label::decode(name, current, id);
     if (!ours) {
         id = ++stepSerial_;
+        if (!changesSound)
+            silentSteps_.insert(id);
         current = name.isNotEmpty() ? undo_label::fixed(name, undo_label::kNamed) : undo_label::fixed("Edit");
         current.weight = name.isNotEmpty() ? undo_label::kNamed : -1;
     }
+    if (changesSound)
+        silentSteps_.erase(id); // it joined a step that was silent until now
     if (label.text.isNotEmpty() && label.weight > current.weight) {
         current = label;
         // A channel's mute or solo says the channel's name, which is its macro's ("Audio 1"), not the strip's own.
@@ -540,7 +546,7 @@ void AppUndoManager::LaneRehome::push() {
 }
 
 void AppUndoManager::recordStructuralChange(juce::AudioProcessorGraph& graph, std::function<void()> mutation) {
-    auto beforeState = captureGraph(graph);
+    auto beforeState = captureBefore(graph);
 
     beginTransaction();
 
@@ -560,7 +566,7 @@ bool AppUndoManager::recordAIPatch(juce::AudioProcessorGraph& graph, const juce:
     if (!mutation)
         return false;
 
-    auto beforeState = captureGraph(graph);
+    auto beforeState = captureBefore(graph);
 
     // The mutation performs the apply itself (including its own listener notifications). If the patch is
     // rejected the graph is untouched — return without pushing so the undo stack keeps no no-op entry.
@@ -586,7 +592,7 @@ bool AppUndoManager::recordAIPatchWithMacros(juce::AudioProcessorGraph& graph, s
     if (!mutation)
         return false;
 
-    const auto graphBefore = captureGraph(graph);
+    const auto graphBefore = captureBefore(graph);
     const auto macrosBefore = macros.toVar();
 
     LaneRehome lanes(*this, macrosBefore);
@@ -594,6 +600,7 @@ bool AppUndoManager::recordAIPatchWithMacros(juce::AudioProcessorGraph& graph, s
         return false;
 
     macros.pruneFaces(); // a membership change drops face items it orphaned, inside this same step
+    synth::syncMacroSnapshots(graph, macros);
     const auto graphAfter = captureGraph(graph);
     const auto macrosAfter = macros.toVar();
 
@@ -624,6 +631,7 @@ bool AppUndoManager::recordTimelineChange(synth::TimelineDoc& doc, const std::fu
     if (!mutation)
         return false;
 
+    beforeEdit();
     const juce::var beforeState = doc.toVar();
 
     doc.takeRefusal(); // drop one left by an edit made outside this seam
@@ -666,7 +674,7 @@ bool AppUndoManager::recordCombinedChange(juce::AudioProcessorGraph& graph, synt
 
     beginTransaction();
 
-    const juce::var graphBefore = captureGraph(graph);
+    const juce::var graphBefore = captureBefore(graph);
     const juce::var timelineBefore = doc.toVar();
 
     LaneRehome lanes(*this);
@@ -713,12 +721,14 @@ bool AppUndoManager::recordGraphAndMidiRemoteChange(juce::AudioProcessorGraph& g
 
     beginTransaction();
 
-    const juce::var graphBefore = captureGraph(graph);
+    const juce::var graphBefore = captureBefore(graph);
     const juce::var midiRemoteBefore = doc.toVar();
     const juce::var macrosBefore = macros != nullptr ? macros->toVar() : juce::var();
 
     LaneRehome lanes(*this, macrosBefore);
     mutation();
+    if (macros != nullptr)
+        synth::syncMacroSnapshots(graph, *macros);
 
     const juce::var graphAfter = captureGraph(graph);
     const juce::var midiRemoteAfter = doc.toVar();
@@ -774,8 +784,7 @@ void AppUndoManager::pushGraphAndMacroActions(juce::AudioProcessorGraph& graph, 
                               if (ge)
                                   ge->detachModuleComponentsFor(doomed);
                           }),
-                      heavier(undo_label::forGraph(graphBefore, graphAfter, &graph),
-                              undo_label::forMacros(macrosBefore, macrosAfter)));
+                      undo_label::forGraphAndMacros(graphBefore, graphAfter, macrosBefore, macrosAfter, &graph));
     } else if (graphChanged) {
         performAction(createGraphSnapshotAction(graph, graphBefore, graphAfter),
                       undo_label::forGraph(graphBefore, graphAfter, &graph));
@@ -785,7 +794,7 @@ void AppUndoManager::pushGraphAndMacroActions(juce::AudioProcessorGraph& graph, 
                                                   if (ge)
                                                       refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
                                               }),
-                      undo_label::forMacros(macrosBefore, macrosAfter));
+                      undo_label::forMacros(macrosBefore, macrosAfter, graphAfter, &graph));
     }
 }
 
@@ -803,7 +812,7 @@ bool AppUndoManager::recordGraphAndMacroChange(juce::AudioProcessorGraph& graph,
     // before this ever runs (typically ModuleComponent's own beginGesture(), handed back via
     // takeCapturedGraphBeforeState() just above — see its own comment for why a fresh capture here
     // would be too late). Every other caller passes the default and keeps today's behaviour exactly.
-    const juce::var graphBefore = graphBeforeOverride.isVoid() ? captureGraph(graph) : graphBeforeOverride;
+    const juce::var graphBefore = graphBeforeOverride.isVoid() ? captureBefore(graph) : graphBeforeOverride;
     const juce::var macrosBefore = macrosBeforeOverride.isVoid() ? macros.toVar() : macrosBeforeOverride;
 
     // A handed-over capture means the graph has already changed, so only the homes read with it can be compared.
@@ -813,6 +822,7 @@ bool AppUndoManager::recordGraphAndMacroChange(juce::AudioProcessorGraph& graph,
     LaneRehome lanes(*this, taken ? std::move(taken) : prepareLaneRehome(macrosBefore));
     mutation();
     macros.pruneFaces();
+    synth::syncMacroSnapshots(graph, macros);
 
     const juce::var graphAfter = captureGraph(graph);
     const juce::var macrosAfter = macros.toVar();
@@ -842,7 +852,7 @@ bool AppUndoManager::recordGraphTimelineAndMacroChange(juce::AudioProcessorGraph
 
     beginTransaction();
 
-    const juce::var graphBefore = captureGraph(graph);
+    const juce::var graphBefore = captureBefore(graph);
     const juce::var timelineBefore = doc.toVar();
     const juce::var macrosBefore = macros.toVar();
     const juce::var midiRemoteBefore = midiRemoteDoc != nullptr ? midiRemoteDoc->toVar() : juce::var();
@@ -850,6 +860,7 @@ bool AppUndoManager::recordGraphTimelineAndMacroChange(juce::AudioProcessorGraph
     LaneRehome lanes(*this, macrosBefore);
     mutation();
     macros.pruneFaces();
+    synth::syncMacroSnapshots(graph, macros);
     lanes.apply();
 
     const juce::var graphAfter = captureGraph(graph);

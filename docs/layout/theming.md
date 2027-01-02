@@ -350,9 +350,13 @@ The shared styles are in `Source/UI/Theme/ButtonStyles.h` (`synth::theme`); appl
 | `applyOutlinedStyle` | A second action beside a primary one. |
 | `applyChipStyle` | A small choice or suggestion that sits in content and must read as a button: a follow-up suggestion, the reply quote. 12 px text, `surfaceHi` fill, accent while lit. |
 
-**The 3:1 border rule.** A chip's border reaches 3:1 (WCAG 1.4.11) against `bg0` **and** against whatever it sits on.
-On anything but the window background, pass that colour: `applyChipStyle(button, colours, {colours.surface})`.
-A translucent colour is taken as drawn over `bg0`. A footer toggle pill's off outline shares the floor: it is nudged to 3:1 against `surface` and `bg0` at paint time (a lit pill's rim mixes to the tick colour and is unchanged).
+**The 3:1 control edge.** The 1 px edge of every button, chip, combo box and mixer strip comes from
+`theme::controlEdge(colours, fill)` (`UI/Theme/ControlEdge.h`), never from the raw `border` token, which stays the
+hairline of panels and dividers. The edge reaches 3:1 (WCAG 1.4.11) against `bg0`, `bg1`, `surface`, `surfaceHi` and
+the selected strip's wash (translucent colours drawn over `bg0`), and against the control's own fill where one colour
+can do both. A lit fill that already stands out from all of those is its own edge; one stepped in under the focus ring
+is not. Pass a backdrop the list lacks: `applyChipStyle(button, colours, {backdrop})`. `ControlEdgeContrast*`
+(`PanelEdgeContrastTests.cpp`) sweeps the shared styles and every button, combo and strip of the window.
 
 ### Suggested controls
 
@@ -362,6 +366,10 @@ its surface (24%, 38% hovered), text and glyph mixed towards the accent (`sugges
 right corner (`paintSuggestedDot`), so the state never rests on colour alone. A chip that is also on keeps its full
 accent fill and its dot takes the text colour. In a menu, `addSuggestedMenuRow` gives a row the dot and a count. The
 light fades in over 250 ms and out over 220 ms, and never blinks.
+
+## Destructive rows
+
+A menu or popover row that deletes or removes something is red with a bin glyph, takes a red wash on hover and has a line above it (two such rows in a row share the line). One helper draws it, `UI/Layout/DestructiveRow.h`: add popup menu rows with `addDestructiveItem` (the app's `drawPopupMenuItem` recognises the marker colour), and a popover that paints its own rows (the EQ band type menu, "Delete port") takes `destructiveInk`, `destructiveHoverFill` and `paintBinGlyph`. The ink is the theme's `error` moved until it reads 4.5:1 on the ground and on the hover. Rows that only take something out of a group or list ("Remove from Macro", "Remove from favourites", "Hide the lanes") stay plain. `DestructiveRow.*` in `MenuCornerTests.cpp` holds the contrast and fails for a Delete or Remove row added without the helper.
 
 ## Colour-code kinds
 
@@ -533,7 +541,8 @@ implemented in `AppLookAndFeel`:
 - **Button states** — every button the shared drawing paints eases between its states instead of snapping:
   text buttons (`drawButtonBackground` / `drawButtonText`), `DrawableButton`s (`drawDrawableButton`), `IconButton`s
   (`drawIconButton`, all four styles) and toggle buttons (the tick box and the footer pill). The states are
-  rest, hover, press, toggled-on and disabled; hover, press and toggled-on ease, disabled stays instant. The ease
+  rest, hover, press, toggled-on and disabled; hover, press and toggled-on ease everywhere, disabled on text
+  buttons only (`Amounts::off`); elsewhere it is instant. The ease
   is `synth::ui::ButtonStateEase` (`Source/UI/Layout/ButtonStateEase.h`): the look-and-feel calls
   `ButtonStateEase::update(button, hot, down)` from its draw function and blends each colour with
   `ButtonStateEase::blend(amounts, colourFor)`, where `colourFor(on, hot, down)` is the colour that state settles
@@ -758,6 +767,14 @@ and `AppLookAndFeel::knobStyleFor` / `faderStyleFor` walk the parent chain for t
 does for the family. `refreshControlStyle` (`ControlStyleCards.h`) runs when a card is built, in every
 `updateComponents` pass (so undo and redo restore it) and when `MainComponent` sees the setting text change.
 Controls with no card above them (the mixer strips, the controller surfaces) keep the app-wide style.
+
+## Lists in a viewport
+
+A list sizes its rows to the viewport's visible width, and that width depends on whether the vertical scrollbar shows,
+which depends on the height the list is about to take. `synth::ui::layoutAtVisibleWidth(viewport, layoutAt)`
+(`Source/UI/Layout/ViewportWidth.h`) runs the layout again until the width it used is the one on screen, so rows never
+sit under the bar or stop short of it. Every viewport list goes through it; a test fails for one that reads
+`getMaximumVisibleWidth()` itself.
 
 ## Menu switch rows
 

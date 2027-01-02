@@ -70,11 +70,11 @@ TEST(IconButtonTest, PaintsWithoutAnAppLookAndFeel) {
 TEST(IconButtonTest, EveryGlyphPaintsSomething) {
     synth::theme::AppLookAndFeel lf;
     for (auto glyph :
-         {Glyph::Play,          Glyph::Stop,      Glyph::RecordIdle,  Glyph::RecordOn,    Glyph::Loop,
-          Glyph::ReturnToStart, Glyph::Metronome, Glyph::Close,       Glyph::Pin,         Glyph::PinOn,
-          Glyph::Delete,        Glyph::MenuDots,  Glyph::EyeOpen,     Glyph::EyeHidden,   Glyph::ShapeSine,
-          Glyph::ShapeTriangle, Glyph::ShapeSaw,  Glyph::ShapeSquare, Glyph::ShapeRandom, Glyph::ShapeCustom,
-          Glyph::Knowledge,     Glyph::Mute}) {
+         {Glyph::Play,        Glyph::Stop,          Glyph::RecordIdle, Glyph::RecordOn,    Glyph::Loop,
+          Glyph::Punch,       Glyph::ReturnToStart, Glyph::Metronome,  Glyph::Close,       Glyph::Pin,
+          Glyph::PinOn,       Glyph::Delete,        Glyph::MenuDots,   Glyph::EyeOpen,     Glyph::EyeHidden,
+          Glyph::ShapeSine,   Glyph::ShapeTriangle, Glyph::ShapeSaw,   Glyph::ShapeSquare, Glyph::ShapeRandom,
+          Glyph::ShapeCustom, Glyph::Knowledge,     Glyph::Mute}) {
         IconButton button("b", glyph);
         button.setLookAndFeel(&lf);
         EXPECT_TRUE(hasAnyPixel(render(button))) << "glyph " << (int)glyph;
@@ -144,6 +144,26 @@ TEST(IconButtonTest, OnColourReplacesTheAccentWhenOn) {
 
     button.setOnColour(std::nullopt);
     EXPECT_EQ(button.glyphColour(false, false), lf.getTheme().colors.accent);
+    button.setLookAndFeel(nullptr);
+}
+
+// A recording that waits to start: on, but told apart from both off and on.
+TEST(IconButtonTest, AWaitingButtonLooksNeitherOffNorOn) {
+    synth::theme::AppLookAndFeel lf;
+    IconButton button("b", Glyph::RecordIdle);
+    button.setLookAndFeel(&lf);
+    button.setGlyphWhenOn(Glyph::RecordOn);
+    button.setOnColour(juce::Colour(0xFFE53935));
+    const auto off = render(button);
+    button.setToggleState(true, juce::dontSendNotification);
+    const auto on = render(button);
+    button.setWaiting(true);
+    const auto waiting = render(button);
+    EXPECT_FALSE(identical(waiting, off));
+    EXPECT_FALSE(identical(waiting, on));
+    EXPECT_EQ(button.currentGlyph(), Glyph::RecordIdle);
+    button.setWaiting(false);
+    EXPECT_TRUE(identical(render(button), on));
     button.setLookAndFeel(nullptr);
 }
 
@@ -241,13 +261,13 @@ TEST(IconButtonTest, FramedButtonDrawsItsBorderAndEngagedWash) {
     button.setLookAndFeel(&lf);
     button.setOnColour(red);
 
-    // The border is stroked on the 1 px inset, so the top row outside the fill is its outer half.
-    const auto idle = render(button).getPixelAt(kSize / 2, 0);
+    // The border is stroked just inside the 1 px inset, on row 1.
+    const auto idle = render(button).getPixelAt(kSize / 2, 1);
     EXPECT_GT(idle.getAlpha(), 0) << "idle border is drawn";
     EXPECT_LT(idle.getRed(), 0xA0) << "idle border is the neutral border colour, not red";
 
     button.setToggleState(true, juce::dontSendNotification);
-    const auto engaged = render(button).getPixelAt(kSize / 2, 0);
+    const auto engaged = render(button).getPixelAt(kSize / 2, 1);
     EXPECT_GT(engaged.getRed(), 0xC0) << "engaged border is the on-colour";
     EXPECT_LT(engaged.getBlue(), 0x80);
     button.setLookAndFeel(nullptr);

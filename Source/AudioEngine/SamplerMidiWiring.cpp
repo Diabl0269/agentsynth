@@ -2,6 +2,7 @@
 
 #include "../Modules/DrumKit/DrumKitModule.h"
 #include "../Modules/SamplerModule.h"
+#include "DrumKitClipLinks.h"
 #include <set>
 
 namespace synth {
@@ -18,6 +19,7 @@ void publishSamplerMidiWiring(juce::AudioProcessorGraph& graph) {
     for (auto* node : graph.getNodes())
         if (auto* sampler = node != nullptr ? dynamic_cast<SamplerModule*>(node->getProcessor()) : nullptr)
             sampler->setMidiInputWired(midiFed.count(node->nodeID) != 0);
+    linkDrumKitsToTracks(graph);
 }
 
 } // namespace synth
