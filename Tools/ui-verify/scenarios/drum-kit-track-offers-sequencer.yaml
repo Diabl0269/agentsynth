@@ -10,11 +10,14 @@ settings:
   themeId: obsidian
   themeMode: Dark
 motion: true
+pop_check: {undo: false} # the undo pass clicks the toolbar, which would take the keys from the new card's first step
 record: true
 save_project: drum kit track offers sequencer
 steps:
   - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
   - wait: {settleMs: 600}
+  - click: {id: "macroCard:Drum Kit 1", x: 262, y: 18, instant: "setup: opening the kit's group"} # the card's open chevron
+  - wait: {settleMs: 900}
   - expect: {id: drumKitDrumMachineButton, showing: true, within_ms: 3000}
   - click: {id: drumKitDrumMachineButton, instant: "a pop-up menu opens at once"}
   - wait: {settleMs: 500}
@@ -29,6 +32,8 @@ steps:
   - wait: {settleMs: 500}
   - expect: {id: "card:Drum Sequencer > Drum pattern card", hits: 1}
   - mark: {check: 1, name: sequencer-added-and-cabled}
+  - drag: {from: window, fromX: 250, fromY: 160, to: window, toX: 250, toY: 680, steps: 10, instant: "setup: dragging the canvas back down to the kit's button"}
+  - wait: {settleMs: 700}
   - click: {id: drumKitDrumMachineButton, instant: "a pop-up menu opens at once"}
   - wait: {settleMs: 500}
   - mark: {check: 2, name: go-to-the-sequencer-once-there}
