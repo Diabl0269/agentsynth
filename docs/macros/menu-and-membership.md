@@ -779,7 +779,8 @@ the ghosts take no mouse.
 Dragging a module (or a child macro) out keeps the drag's own cable and border motion, and the unused jacks shrink away
 (`macro_port_motion::ghostLeaving`). Deleting a module that leaves a jack with no cable shrinks the jack away with it,
 and its cables retract (`GraphEditor::noteCardExits`). A disconnect does not know which jacks will go, so every jack is
-a candidate and the survivors leave no ghost (`macro_port_motion::runCut`). Ungrouping a closed macro unfolds out of its
+a candidate and the survivors leave no ghost (`macro_port_motion::runCut`). A Mod Matrix row
+delete and a modulation removed inside an outer undo step (one with an amount lane) take the same path. Ungrouping a closed macro unfolds out of its
 card instead, and its modules' cables draw out as the modules land; open macros ungrouped with it still shrink their jacks
 away (`macro_port_motion::runBesideUnfold`).
 

@@ -10,6 +10,8 @@
 #include "UI/Graph/CableRetractAnimator/CableRetractAnimator.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
+#include "UI/Graph/ModMatrixComponent.h"
+#include "UI/Graph/ModMatrixKeyboard.h"
 #include "UI/Layout/ReducedMotion.h"
 
 #include <gtest/gtest.h>
@@ -242,9 +244,8 @@ TEST(MacroPortMotion, AddingTheFarModuleToTheMacroFadesTheJackThatBecomesInterio
     expectUndoRedoGhosts(rig);
 }
 
-// A modulation cable crosses the border through an inlet; removing it takes the inlet with it.
-TEST(MacroPortMotion, DisconnectingAModulationCableFadesItsInlet) {
-    PortRig rig;
+/** An LFO modulating a Filter inside a second open macro, through an inlet that becomes the rig's jack. */
+static void addModulationInlet(PortRig& rig) {
     const auto lfo = addModuleAt(rig.editor, rig.engine, std::make_unique<OscillatorModule>(), 100, 600);
     const auto other = addModuleAt(rig.editor, rig.engine, std::make_unique<FilterModule>(), 500, 600);
     const auto second = addModuleAt(rig.editor, rig.engine, std::make_unique<FilterModule>(), 900, 600);
@@ -257,12 +258,52 @@ TEST(MacroPortMotion, DisconnectingAModulationCableFadesItsInlet) {
     ASSERT_TRUE(macro != nullptr && macro->ports.size() == 1u);
     rig.port = nodeIdForUuid(rig.engine, macro->ports.front().nodeUuid);
     rig.land();
+}
+
+// A modulation cable crosses the border through an inlet; removing it takes the inlet with it.
+TEST(MacroPortMotion, DisconnectingAModulationCableFadesItsInlet) {
+    PortRig rig;
+    ASSERT_NO_FATAL_FAILURE(addModulationInlet(rig));
     std::optional<GraphEditor::VisibleCable> mod;
     for (const auto& cable : rig.editor.buildVisibleCables())
         if (cable.kind == GraphEditor::VisibleCable::Kind::AttenuverterChain)
             mod = cable;
     ASSERT_TRUE(mod.has_value());
     rig.editor.disconnectCable(*mod);
+    rig.expectGhostsOf(rig.port);
+    expectUndoRedoGhosts(rig);
+}
+
+// A timeline or mod-dot removal of a routing with an amount lane records the step itself.
+TEST(MacroPortMotion, RemovingAModulatorInsideAnOuterUndoStepFadesItsInlet) {
+    PortRig rig;
+    ASSERT_NO_FATAL_FAILURE(addModulationInlet(rig));
+    const auto routings = rig.engine.getModulationRoutings();
+    ASSERT_EQ(routings.size(), 1u);
+    rig.undo.recordGraphAndMacroChange(rig.engine.getGraph(), rig.editor.getMacros(), [&] {
+        rig.editor.removeModulator(routings.front(), /*removeLonelySource=*/false, /*recordUndo=*/false);
+    });
+    rig.expectGhostsOf(rig.port);
+    expectUndoRedoGhosts(rig);
+}
+
+static juce::Component* findById(juce::Component& root, const juce::String& id) {
+    if (root.getComponentID() == id)
+        return &root;
+    for (auto* child : root.getChildren())
+        if (auto* found = findById(*child, id))
+            return found;
+    return nullptr;
+}
+
+TEST(MacroPortMotion, DeletingAModMatrixRowFadesItsInlet) {
+    PortRig rig;
+    ASSERT_NO_FATAL_FAILURE(addModulationInlet(rig));
+    auto& matrix = rig.editor.getModMatrix();
+    matrix.updateRowsFromGraph();
+    auto* button = dynamic_cast<juce::Button*>(findById(matrix, synth::ui::modmatrix_ids::kDelete));
+    ASSERT_NE(button, nullptr);
+    button->onClick();
     rig.expectGhostsOf(rig.port);
     expectUndoRedoGhosts(rig);
 }
