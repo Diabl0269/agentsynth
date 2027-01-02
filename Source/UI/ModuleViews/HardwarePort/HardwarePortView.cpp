@@ -140,7 +140,8 @@ void HardwarePortView::updateStatus() {
     juce::String text;
     auto why = synth::whyMidiPortIsBlocked(port.name);
     const bool nothingToChoose = entries_.size() <= 1; // only "No port"
-    if (nothingToChoose && hooks_.inPlugin) {
+    if (hooks_.inPlugin) {
+        // Whatever port a project from the app has saved.
         text = "Works in the standalone app only";
         why = "The Hardware module plays your synth in the standalone app, not in a plugin.";
     } else if (nothingToChoose && hooks_.ports) {

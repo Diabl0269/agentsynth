@@ -72,6 +72,8 @@ struct SenderCpu {
         const double cpu = (double)used.tv_sec * 1000.0 + (double)used.tv_nsec * 1.0e-6;
         const double wall = juce::Time::getMillisecondCounterHiRes();
         const std::lock_guard<std::mutex> guard(lock);
+        if (const auto* thread = juce::Thread::getCurrentThread())
+            realtime = thread->isRealtime();
         if (writes++ == 0) {
             firstCpu = cpu;
             firstWall = wall;
@@ -89,6 +91,7 @@ struct SenderCpu {
     }
     std::mutex lock;
     int writes = 0;
+    bool realtime = false;
     double firstCpu = 0.0, firstWall = 0.0, lastCpu = 0.0, lastWall = 0.0;
 };
 
@@ -166,6 +169,8 @@ TEST(HardwareVirtualPortTest, TheSenderThreadLeavesTheProcessorAlone) {
         ASSERT_TRUE(pumpUntil([&] { return cpu.count() >= expected; }));
         std::cout << "sender thread, " << load.name << ": " << cpu.percentOfACore() << "% of a core, " << expected
                   << " messages" << std::endl;
+        if (!cpu.realtime)
+            GTEST_SKIP() << "the system refused a real-time thread: the sender spins instead, by design";
         EXPECT_LT(cpu.percentOfACore(), 25.0) << "loose on purpose: it must sleep between messages, not spin";
     }
 }

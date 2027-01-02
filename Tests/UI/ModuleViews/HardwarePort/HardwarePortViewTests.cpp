@@ -107,6 +107,14 @@ TEST(HardwarePortViewTest, InThePluginItSaysItWorksInTheStandaloneAppOnly) {
         dynamic_cast<HardwarePortView*>(canvas.card(id)->getCardBody()->findView(synth::CardView::HardwarePort));
     ASSERT_NE(view, nullptr);
     expectStatus(*view, "Works in the standalone app only", "in the standalone app, not in a plugin");
+
+    // A project made in the app brings its port along; that is no reason to look for a fault in the cable.
+    auto* module = dynamic_cast<HardwareModule*>(canvas.engine.getGraph().getNodeForId(id)->getProcessor());
+    ASSERT_NE(module, nullptr);
+    module->setPort({"a", "Synth A"});
+    module->portChanges().dispatchPendingMessages();
+    EXPECT_EQ(module->getPort().name, "Synth A");
+    expectStatus(*view, "Works in the standalone app only", "in the standalone app, not in a plugin");
 }
 
 TEST(HardwarePortViewTest, AMissingSavedPortStaysListedAndChosenAndSaysSoInWords) {

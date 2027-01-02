@@ -103,7 +103,7 @@ The Port row (`UI/ModuleViews/HardwarePort/`, placed by the layout as the `hardw
 every port in `AudioEngine::getHardwareMidi().offerablePorts()`. A saved port that is missing stays listed and chosen
 as "<name> (not connected)". The list is read again each time it opens or is stepped through with the arrows, and on
 `HardwareModule::portChanges()`. The line under it says the state in words; with nothing to choose it says "No MIDI
-outputs found", or in the plugin "Works in the standalone app only", and its tooltip has the whole sentence. Choosing a
+outputs found", and in the plugin always "Works in the standalone app only", and its tooltip has the whole sentence. Choosing a
 port is one undo step, recorded as the module's extra state.
 
 The module's side: `setPort` / `getPort`, `getPortStatus` (none, not connected, connected), `portChanges()` to listen
