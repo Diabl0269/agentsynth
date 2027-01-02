@@ -3,8 +3,10 @@
 
 #include "AudioEngine/AudioBluetooth.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/HardwareMidiOut.h"
 #include "AudioEngine/MidiClockPorts.h"
 #include "AudioEngine/MidiInputChoices.h"
+#include "AudioEngine/MidiPortNames.h"
 #include "AudioEngine/RenderCores.h"
 #include "TestMode/AutomationHiding.h"
 
@@ -72,7 +74,8 @@ std::vector<AudioMidiDevice> EngineSettingsSource::midiInputs() {
         return ::DeviceManagerSettingsSource::midiInputs();
     std::vector<AudioMidiDevice> devices;
     for (const auto& info : engine_.getAvailableMidiInputs())
-        devices.push_back({info.identifier, info.name, engine_.isMidiInputOn(info)});
+        devices.push_back(
+            {info.identifier, info.name, engine_.isMidiInputOn(info), 0, synth::whyMidiPortIsBlocked(info.name)});
     return devices;
 }
 
@@ -110,13 +113,14 @@ std::vector<synth::MidiClockPort> EngineSettingsSource::savedClockPorts() const 
     return ports;
 }
 
-// A test-mode launch opens no MIDI device, so it offers one made-up output for the rows to show.
+// A test-mode launch opens no MIDI device, so it offers a made-up synth for the rows to show, editor port and all.
 std::vector<AudioMidiDevice> EngineSettingsSource::clockDevices() const {
     if (synth::testmode::isAutomationRun())
-        return {{"test-synth", "Test synth"}};
+        return {{"test-synth", "Test synth"},
+                {"test-synth-editor", "Test synth VST", false, 0, synth::kEditorOnlyMidiPortReason}};
     std::vector<AudioMidiDevice> devices;
     for (const auto& device : juce::MidiOutput::getAvailableDevices())
-        devices.push_back({device.identifier, device.name});
+        devices.push_back({device.identifier, device.name, false, 0, synth::whyMidiPortIsBlocked(device.name)});
     return devices;
 }
 
@@ -128,7 +132,7 @@ std::vector<AudioMidiDevice> EngineSettingsSource::midiClockOutputs() {
     const auto saved = savedPortList(synth::kMidiClockPortsKey);
     const auto offsets = savedPortList(synth::kMidiClockOffsetsKey);
     for (auto& device : devices) {
-        device.enabled = synth::midiClockPortOn(saved, device.identifier, device.name);
+        device.enabled = device.blocked.isEmpty() && synth::midiClockPortOn(saved, device.identifier, device.name);
         device.clockOffsetMs = synth::midiClockPortOffset(offsets, device.identifier, device.name);
     }
     return devices;
@@ -163,10 +167,16 @@ void EngineSettingsSource::setMidiClockOffset(const juce::String& identifier, in
 void EngineSettingsSource::applySavedMidiClock(bool devicesChanged) {
     if (engine_.isHosted())
         return;
+    if (synth::testmode::isAutomationRun()) {
+        std::vector<synth::MidiPortRef> ports;
+        for (const auto& device : clockDevices())
+            ports.push_back({device.identifier, device.name});
+        engine_.getHardwareMidi().setStandInPorts(std::move(ports));
+    }
     const auto saved = savedClockPorts();
     engine_.getMidiClock().setPorts(saved);
     if (devicesChanged)
-        engine_.getMidiClock().reopen(); // an output may have come back, or sit on a device that went
+        engine_.getHardwareMidi().devicesChanged(); // an output may have come back, or gone
 }
 
 } // namespace synth::maincomponent

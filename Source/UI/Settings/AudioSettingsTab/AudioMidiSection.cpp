@@ -11,6 +11,22 @@ void setOffset(synth::ui::CardStepper& field, int ms) {
     field.setValue(ms);
     field.setValueText((field.getValue() > 0 ? "+" : "") + juce::String(field.getValue()) + " ms");
 }
+// What a list of rows was built from: a port that became usable, or stopped being, needs its rows afresh.
+juce::StringArray rowKeys(const std::vector<AudioMidiDevice>& devices) {
+    juce::StringArray keys;
+    for (const auto& device : devices)
+        keys.add(device.identifier + "\n" + device.name + "\n" + device.blocked);
+    return keys;
+}
+
+// A port that cannot be used keeps its row, switched off, with the reason in the row and in its tooltip.
+void markBlocked(juce::ToggleButton& toggle, const AudioMidiDevice& device) {
+    if (device.blocked.isEmpty())
+        return;
+    toggle.setButtonText(toggle.getButtonText() + " - " + device.blocked);
+    toggle.setTooltip(device.blocked);
+    toggle.setEnabled(false);
+}
 } // namespace
 
 // One MIDI output's clock: the "Send clock" switch and how many ms later (or, negative, earlier) it is sent.
@@ -83,9 +99,7 @@ juce::String AudioMidiSection::summary() const {
 // The same devices keep their switches, so a flip glides and the keys stay on it.
 void AudioMidiSection::refreshInputSwitches() {
     const auto devices = source_.midiInputs();
-    juce::StringArray ids;
-    for (const auto& device : devices)
-        ids.add(device.identifier + "\n" + device.name);
+    const auto ids = rowKeys(devices);
     if (ids == inputIds_) {
         for (size_t i = 0; i < switches_.size(); ++i)
             switches_[i]->setToggleState(devices[i].enabled, juce::dontSendNotification);
@@ -102,6 +116,7 @@ void AudioMidiSection::refreshInputSwitches() {
         toggle->onClick = [this, id = device.identifier, raw = toggle.get()] {
             source_.setMidiInputEnabled(id, raw->getToggleState());
         };
+        markBlocked(*toggle, device);
         addAndMakeVisible(*toggle);
         switches_.push_back(std::move(toggle));
     }
@@ -110,9 +125,7 @@ void AudioMidiSection::refreshInputSwitches() {
 // As the inputs: the same devices keep their rows, so a flip glides and the keys stay on the switch or field.
 void AudioMidiSection::refreshClockRows() {
     const auto devices = source_.midiClockOutputs();
-    juce::StringArray ids;
-    for (const auto& device : devices)
-        ids.add(device.identifier + "\n" + device.name);
+    const auto ids = rowKeys(devices);
     if (ids != clockIds_) {
         clockIds_ = ids;
         clockRows_.clear();
@@ -143,8 +156,10 @@ void AudioMidiSection::refreshClockRows() {
                 const bool isNumber = number.containsAnyOf("0123456789") && number.containsOnly("+-0123456789");
                 apply(isNumber ? number.getIntValue() : raw->offset.getValue());
             };
+            markBlocked(row->toggle, device);
             addAndMakeVisible(row->toggle);
-            addAndMakeVisible(row->offset);
+            addChildComponent(row->offset);
+            row->offset.setVisible(device.blocked.isEmpty());
             clockRows_.push_back(std::move(row));
         }
     }
@@ -166,7 +181,9 @@ void AudioMidiSection::refresh() {
     output_.addItem("No MIDI output", 1000000);
     int selected = 1000000;
     for (size_t i = 0; i < outputs_.size(); ++i) {
-        output_.addItem(outputs_[i].name, (int)i + 1);
+        const auto& device = outputs_[i];
+        output_.addItem(device.blocked.isEmpty() ? device.name : device.name + " - " + device.blocked, (int)i + 1);
+        output_.setItemEnabled((int)i + 1, device.blocked.isEmpty());
         if (outputs_[i].enabled)
             selected = (int)i + 1;
     }
@@ -185,7 +202,8 @@ void AudioMidiSection::resized() {
     output_.setBounds(row.reduced(0, 2));
     for (auto& clock : clockRows_) {
         auto line = area.removeFromTop(kRowHeight);
-        clock->offset.setBounds(line.removeFromRight(kOffsetWidth).reduced(0, 3));
+        if (clock->offset.isVisible())
+            clock->offset.setBounds(line.removeFromRight(kOffsetWidth).reduced(0, 3));
         clock->toggle.setBounds(line.withTrimmedRight(kPad));
     }
     if (caption_.isVisible())

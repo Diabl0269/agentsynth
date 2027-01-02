@@ -530,6 +530,33 @@ TEST_F(AudioSettingsTabTest, EachMidiOutputHasASendClockSwitchThatReachesTheSour
     EXPECT_EQ(source.clockCalls[0], (std::pair<juce::String, bool>{"p", true}));
 }
 
+TEST_F(AudioSettingsTabTest, APortKeptFreeForAnEditorPluginKeepsItsRowsSwitchedOffWithTheReason) {
+    const juce::String reason = "Kept free for the synth's editor plugin";
+    auto tab = makeTab();
+    auto& midi = tab->getMidiForTest();
+    EXPECT_TRUE(midi.getInputSwitchForTest(0).isEnabled());
+    source.midiIn.push_back({"v", "Synth VST", false, 0, reason});
+    source.clockOutputs.push_back({"w", "Synth VST", false, 0, reason});
+    tab = makeTab();
+    auto& blocked = tab->getMidiForTest();
+    ASSERT_EQ(blocked.getNumInputSwitchesForTest(), 3);
+    ASSERT_EQ(blocked.getNumClockSwitchesForTest(), 3);
+    for (auto* row : {&blocked.getInputSwitchForTest(2), &blocked.getClockSwitchForTest(2)}) {
+        EXPECT_FALSE(row->isEnabled());
+        EXPECT_FALSE(row->getToggleState());
+        EXPECT_TRUE(row->getButtonText().contains("Synth VST"));
+        EXPECT_TRUE(row->getButtonText().contains(reason)) << "a disabled row says why without a hover";
+        EXPECT_EQ(row->getTooltip(), reason);
+    }
+    EXPECT_FALSE(blocked.getClockOffsetForTest(2).isVisible());
+    EXPECT_TRUE(blocked.getInputSwitchForTest(0).isEnabled());
+    EXPECT_TRUE(blocked.getClockSwitchForTest(0).isEnabled());
+    tab->setSectionOpen(Section::Midi, true);
+    tab->setSize(SettingsWindow::kMinWidth, SettingsWindow::kMinHeight);
+    clickThroughMouse(blocked.getClockSwitchForTest(2));
+    EXPECT_TRUE(source.clockCalls.empty());
+}
+
 TEST_F(AudioSettingsTabTest, TheClockOffsetFieldStepsByKeyAndMouseAndIsOffWithItsClock) {
     auto tab = makeTab();
     auto& midi = tab->getMidiForTest();

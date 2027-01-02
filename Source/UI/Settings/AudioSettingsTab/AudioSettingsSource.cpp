@@ -2,6 +2,7 @@
 #include "UI/Settings/AudioSettingsTab/AudioSettingsSource.h"
 
 #include "AudioEngine/DeviceInputEnable.h"
+#include "AudioEngine/MidiPortNames.h"
 
 synth::audio::Transports AudioSettingsSource::transports() { return {}; }
 
@@ -50,11 +51,15 @@ void DeviceManagerSettingsSource::setInputsUsed(int firstJack, int numJacks, boo
 std::vector<AudioMidiDevice> DeviceManagerSettingsSource::midiInputs() {
     std::vector<AudioMidiDevice> devices;
     for (const auto& device : juce::MidiInput::getAvailableDevices())
-        devices.push_back({device.identifier, device.name, deviceManager_.isMidiInputDeviceEnabled(device.identifier)});
+        devices.push_back({device.identifier, device.name, deviceManager_.isMidiInputDeviceEnabled(device.identifier),
+                           0, synth::whyMidiPortIsBlocked(device.name)});
     return devices;
 }
 
 void DeviceManagerSettingsSource::setMidiInputEnabled(const juce::String& identifier, bool enabled) {
+    for (const auto& device : juce::MidiInput::getAvailableDevices())
+        if (device.identifier == identifier && synth::isEditorOnlyMidiPort(device.name))
+            return;
     deviceManager_.setMidiInputDeviceEnabled(identifier, enabled);
 }
 
@@ -62,10 +67,14 @@ std::vector<AudioMidiDevice> DeviceManagerSettingsSource::midiOutputs() {
     std::vector<AudioMidiDevice> devices;
     const auto chosen = deviceManager_.getDefaultMidiOutputIdentifier();
     for (const auto& device : juce::MidiOutput::getAvailableDevices())
-        devices.push_back({device.identifier, device.name, device.identifier == chosen});
+        devices.push_back(
+            {device.identifier, device.name, device.identifier == chosen, 0, synth::whyMidiPortIsBlocked(device.name)});
     return devices;
 }
 
 void DeviceManagerSettingsSource::setMidiOutput(const juce::String& identifier) {
+    for (const auto& device : juce::MidiOutput::getAvailableDevices())
+        if (device.identifier == identifier && synth::isEditorOnlyMidiPort(device.name))
+            return;
     deviceManager_.setDefaultMidiOutputDevice(identifier);
 }
