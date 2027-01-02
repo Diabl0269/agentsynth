@@ -4,7 +4,6 @@
 #include "MainComponentCommandPalette.h"
 #include "MainComponentProjectTemplates.h"
 #include "Project/ProjectTemplates.h"
-#include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
@@ -762,8 +761,6 @@ static const std::vector<SwitchSpec>& switchSpecs() {
              m.getGraphEditor().cablesOnTop = on;
              m.getGraphEditor().repaint();
          }},
-        {synth::ui::kPadTargetCableKey, synth::ui::kPadTargetCableName, "drum pad instrument link ring glow cables",
-         false, nullptr},
         {"alignmentGuidesEnabled", "Show alignment guides", "snap guides drag canvas", true,
          [](MainComponent& m, bool on) { m.getGraphEditor().setAlignmentGuidesEnabled(on); }},
         {"doubleClickPortDisconnect", "Double-click port to disconnect", "jack cable unplug", true,

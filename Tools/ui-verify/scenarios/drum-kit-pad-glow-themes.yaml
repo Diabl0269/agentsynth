@@ -1,17 +1,11 @@
-# The pad's glow and cable wear each theme's colours: the same link in obsidian, neon, warm and daylight.
+# The pad's glow wears each theme's colours: the same link in obsidian, neon, warm and daylight, and no cable.
 #
-# What a user does: turns the pad cable preference on with Cmd+K, then points at the instrument pad in each theme.
+# What a user does: points at the instrument pad in each theme, then searches Cmd+K for the removed cable preference.
+record: true
 save_project: fro2844 pad glow themes
 steps:
   - openProject: {path: "${FIXTURES}/drum-kit-instrument-pad.agsproj"}
   - wait: {settleMs: 1200}
-  - key: {keys: cmd+k}
-  - type: {text: pad to its instrument}
-  - wait: {}
-  - key: {keys: return}
-  - wait: {settleMs: 600}
-  - key: {keys: escape}
-  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
   - look: {theme: obsidian}
   - wait: {settleMs: 800}
   - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
@@ -19,6 +13,7 @@ steps:
   - hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
   - wait: {settleMs: 1200}
   - screenshot: {id: screen, name: obsidian}
+  - mark: {check: 1, name: glow-obsidian}
   - look: {theme: neon}
   - wait: {settleMs: 800}
   - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
@@ -26,6 +21,7 @@ steps:
   - hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
   - wait: {settleMs: 1200}
   - screenshot: {id: screen, name: neon}
+  - mark: {check: 2, name: glow-neon}
   - look: {theme: warm}
   - wait: {settleMs: 800}
   - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
@@ -33,6 +29,7 @@ steps:
   - hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
   - wait: {settleMs: 1200}
   - screenshot: {id: screen, name: warm}
+  - mark: {check: 3, name: glow-warm}
   - look: {theme: daylight}
   - wait: {settleMs: 800}
   - hover: {id: "card:Drum Kit > drumPads", x: 95, y: 22}
@@ -40,11 +37,11 @@ steps:
   - hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
   - wait: {settleMs: 1200}
   - screenshot: {id: screen, name: daylight}
-  # The same preference in Preferences, beside "Draw cables on top of modules".
-  - key: {keys: "cmd+,"}
-  - click: {id: "settingsTab:Preferences"}
-  - wait: {settleMs: 800}
-  - click: {id: "Filter preferences"}                               # the Filter preferences field
-  - type: {text: pad to its instrument}
+  - mark: {check: 4, name: glow-daylight}
+  # Cmd+K finds nothing under the removed preference's words.
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: cable from a pad}
   - wait: {settleMs: 600}
-  - screenshot: {id: screen, name: preferences}
+  - screenshot: {id: screen, name: cmdk-finds-no-cable}
+  - mark: {check: 5, name: search-finds-no-cable}

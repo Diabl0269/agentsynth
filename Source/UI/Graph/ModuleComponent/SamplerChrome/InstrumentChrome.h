@@ -60,8 +60,6 @@ public:
         std::function<void()> openSoundPacks;
         /** Drum Kit: the user's settings (colour favourites, the pad cable preference; empty or null: defaults). */
         std::function<juce::PropertiesFile*()> userSettings;
-        /** Drum Kit: the colour of the note cable drawn from a pad to its instrument (empty: none is drawn). */
-        std::function<juce::Colour()> noteCableColour;
     };
 
     virtual ~InstrumentChrome() = default;

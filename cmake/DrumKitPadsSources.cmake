@@ -24,7 +24,4 @@ target_sources(AppUI PRIVATE
     Source/UI/Graph/ModuleComponent/DrumKitPads/PadsCaption.h
     Source/UI/Layout/MarkFade.h
     Source/UI/Graph/AccentGlow.h
-    Source/UI/Graph/ModuleComponent/DrumKitPads/PadTargetCable.h
-    Source/UI/Graph/ModuleComponent/DrumKitPads/PadTargetCable.cpp
-    Source/UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h
 )
