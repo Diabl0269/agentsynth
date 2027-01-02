@@ -15,6 +15,8 @@ Agent Synth now supports external MIDI input devices, allowing you to connect ha
 - All available system MIDI input devices are automatically detected and started on application initialization.
 - The `AudioDeviceSelectorComponent` in the Settings window has been updated to display MIDI input options, providing users with the ability to manage connections.
 
+An input whose name's last word is "VST" is never opened: it is [kept free for the synth's editor plugin](hardware-midi-out.md#ports-kept-free-for-an-editor-plugin).
+
 ## External MIDI path: sample-accurate stamping
 
 `AudioEngine::handleIncomingMidiMessage` runs on the MIDI thread and forwards every `juce::MidiInput` message to two places: `AudioEngine`'s own `midiMessageCollector` (feeds the graph's audio-thread MIDI stream, drained in `audioDeviceIOCallbackWithContext`) and any `ExternalMidiModule` node whose device name matches the source, via `pushMidiMessage()`. `juce::MidiInput` messages carry a wall-clock timestamp in seconds (the `Time::getMillisecondCounterHiRes()*0.001` convention). A third, record-only copy of each note on/off goes into that device's lane in `MidiInputSources`, so a take can record one device only ([transport](../timeline/transport.md#recording-from-one-input)).

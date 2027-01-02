@@ -24,18 +24,21 @@ early or late until the next announcement.
 
 Settings > Audio > MIDI has a "Send clock to <output>" switch per MIDI output. The choice is saved as the user setting
 `midiClockOutputs` (identifier plus name; a device that returns under a new identifier matches by name). It is
-independent of the "MIDI output" choice above it. When the device list changes the app reopens the saved outputs, so a
-synth switched on and plugged in later starts receiving.
+independent of the "MIDI output" choice above it. When the device list changes the app opens the saved outputs that came
+back, so a synth switched on and plugged in later starts receiving. An output kept free for an editor plugin never gets
+a clock ([why](hardware-midi-out.md#ports-kept-free-for-an-editor-plugin)).
 
 ## Threading
 
 `MidiClockGenerator` (`Source/Transport/`) is pure: a transport block in, up to 96 timed events out, no allocation.
 `AudioEngine::renderPass` calls `MidiClockOut::onBlock` right after the tick, only during a live device block (never a
 bounce or hosted block), with the callback's wall time and the device's output latency. `onBlock` pushes each event with
-the wall-clock time it should leave into one `SpscRing`; it never locks, allocates or logs. A dedicated high-priority
-thread (`MidiClockOut::run`, started only while a port is open) pops events, sleeps until a message is due (spinning the
-last two milliseconds) and writes it to every open port. The message thread opens and closes ports (`setPorts`,
-`reopen`); the sender reads the port list through a shared pointer swapped under a lock it holds for a copy only.
+the wall-clock time it should leave into one `SpscRing`; it never locks, allocates or logs.
+
+The ports and the thread that writes to them are `MidiOutPorts`, shared with [the notes](hardware-midi-out.md): a port
+both use is opened once. Its thread (real-time where the system allows it), started only while a port is open, pops events, sleeps until a message
+is due (spinning only the last stretch) and writes it. The message thread opens and closes ports (`setPorts`,
+`reopen`). A port that loses only its clock gets its Stop and stays open for notes.
 
 ## Clock offset
 
@@ -44,5 +47,5 @@ positive value sends that port's clock later than the audio is heard, a negative
 message can never leave before the audio callback that made it, so an earlier offset is held at the device's output
 latency; the value typed is kept and the hold follows a change of device or buffer size. The offsets are saved as the
 user setting `midiClockOffsets`, apart from `midiClockOutputs`, so switching a clock off keeps its offset. The sender
-keeps one queue per port, so a late port never holds back an early one, and a port switched off gets its Stop with
+keeps a clock queue per port, so a late port never holds back an early one, and a note queue the offset does not touch; a port switched off gets its Stop with
 nothing queued after it.
