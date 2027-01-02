@@ -6,6 +6,7 @@
 
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include <algorithm>
 
@@ -150,7 +151,10 @@ void TimelineSectionStrip::addVariationItems(juce::PopupMenu& menu, synth::Place
             if (auto* self = safeThis.getComponent())
                 self->applyVariationMenuChoice(id, choice);
         };
-        menu.addItem(item);
+        if (choice == VariationChoice::RemoveVariation)
+            synth::ui::addDestructiveItem(menu, std::move(item));
+        else
+            menu.addItem(item);
     };
     add(VariationChoice::NewVariation);
     add(VariationChoice::PlayEverywhere);

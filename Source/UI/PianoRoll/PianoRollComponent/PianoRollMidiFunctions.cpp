@@ -10,6 +10,7 @@
 #include "PianoRollInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/MidiFunctions.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/PianoRoll/NoteGlide.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
@@ -107,7 +108,12 @@ void PianoRollComponent::showFunctionsMenu(bool byKey) {
     for (const auto& entry : order) {
         if (entry.front() == '#') {
             const auto& item = items[(std::size_t)std::stoi(entry.substr(1))];
-            menu.addItem((int)std::stoi(entry.substr(1)) + 1, item.label, hasNotes);
+            const int id = std::stoi(entry.substr(1)) + 1;
+            using Kind = synth::midifn::Kind;
+            if (item.request.kind == Kind::DeleteOverlaps || item.request.kind == Kind::DeleteDuplicates)
+                synth::ui::addDestructiveItem(menu, id, item.label, hasNotes);
+            else
+                menu.addItem(id, item.label, hasNotes);
         } else {
             menu.addSubMenu(entry, groups[entry]);
         }

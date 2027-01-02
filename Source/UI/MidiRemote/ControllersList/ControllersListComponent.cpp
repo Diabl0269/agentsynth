@@ -16,6 +16,7 @@
 // the process.
 #include "ControllersListComponent.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/PopupMotion.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -437,7 +438,7 @@ void ControllersListComponent::showContextMenuForRow(int rowIndex, std::optional
         if (self != nullptr && self->onExportRequested)
             self->onExportRequested(profileId);
     });
-    menu.addItem("Delete...", [safeThis, profileId, name] {
+    synth::ui::addDestructiveItem(menu, "Delete...", [safeThis, profileId, name] {
         if (auto* self = safeThis.getComponent())
             beginDelete(*self, profileId, name);
     });

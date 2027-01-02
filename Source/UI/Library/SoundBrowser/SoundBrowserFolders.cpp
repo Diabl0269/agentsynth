@@ -2,6 +2,7 @@
 // folders dropped from Finder, the right-click (and Shift+F10) menu of a folder Place, renaming it in place, and
 // noticing that a drive came or went.
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Library/SoundBrowser/SoundBrowserComponent.h"
@@ -156,7 +157,7 @@ juce::PopupMenu SoundBrowserComponent::buildFolderMenu(int rowIndex) const {
     menu.addItem(2, "Show in " + fileManagerName() + (missing ? " (folder not found)" : ""), !missing);
     menu.addItem(3, "Scan again");
     menu.addSeparator();
-    menu.addItem(4, "Remove");
+    synth::ui::addDestructiveItem(menu, 4, "Remove");
     return menu;
 }
 

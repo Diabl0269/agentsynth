@@ -8,6 +8,7 @@
 #include "ModDotMotion.h"
 #include "ModDotPalette.h"
 #include "ModSourceCatalog.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SearchMatch.h"
 #include "UI/Theme/ControlEdge.h"
@@ -277,6 +278,11 @@ public:
         : ModDotLinkButton(juce::String(), name, glyph) {
         iconOnly_ = true;
     }
+    /** A text pill that deletes something: red words, a bin and a red wash (DestructiveRow.h). */
+    void setDestructive() {
+        destructive_ = true;
+        repaint();
+    }
     std::optional<ModDotGlyph> glyph() const noexcept { return glyph_; }
     bool isIconOnly() const noexcept { return iconOnly_; }
     int preferredWidth() const {
@@ -287,7 +293,7 @@ public:
                        juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(12.5f)), text_)) +
                    kGlyphSize + kGlyphGap + 2 * kGlyphPad;
         return juce::roundToInt(juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(11.5f)), text_)) +
-               2 * kPillPadX;
+               2 * kPillPadX + (destructive_ ? kDestructiveGlyphSize + kDestructiveGlyphGap : 0);
     }
     bool keyPressed(const juce::KeyPress& key) override {
         if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey) {
@@ -331,14 +337,23 @@ public:
         const auto pill = getLocalBounds().toFloat().withSizeKeepingCentre((float)getWidth(),
                                                                            (float)juce::jmin(getHeight(), kPillHeight));
         const float lift = down ? 1.0f : hover_.value();
-        g.setColour(p.hover.brighter(0.12f * lift + (down ? 0.13f : 0.0f)));
+        // A deleting pill rests on the popover's own ground and takes a red wash on the hover fade.
+        g.setColour(destructive_ ? destructiveHoverFill(synth::theme::themeOf(*this)).withMultipliedAlpha(lift)
+                                 : p.hover.brighter(0.12f * lift + (down ? 0.13f : 0.0f)));
         g.fillRoundedRectangle(pill, 4.0f);
         g.setColour(synth::theme::controlEdge(synth::theme::themeOf(*this).colors, p.hover)
                         .interpolatedWith(p.text, 0.5f * lift));
         g.drawRoundedRectangle(pill.reduced(0.5f), 4.0f, 1.0f);
-        g.setColour(p.text);
+        const auto ink = destructive_ ? destructiveInk(synth::theme::themeOf(*this)) : p.text;
+        auto words = getLocalBounds();
+        if (destructive_) {
+            words = words.reduced(kPillPadX, 0);
+            const auto bin = words.removeFromLeft(kDestructiveGlyphSize + kDestructiveGlyphGap);
+            paintBinGlyph(g, bin.withWidth(kDestructiveGlyphSize).toFloat(), ink);
+        }
+        g.setColour(ink);
         g.setFont(juce::Font(juce::FontOptions(11.5f)));
-        g.drawText(text_, getLocalBounds(), juce::Justification::centred);
+        g.drawText(text_, words, juce::Justification::centred);
         paintFocusRing(g, pill, *this, 4.0f);
     }
 
@@ -352,6 +367,7 @@ private:
     juce::String text_;
     std::optional<ModDotGlyph> glyph_;
     bool iconOnly_ = false;
+    bool destructive_ = false;
     ModDotHoverFade hover_;
 };
 

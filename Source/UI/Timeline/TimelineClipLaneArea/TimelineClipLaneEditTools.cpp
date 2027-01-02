@@ -14,6 +14,7 @@
 #include "TimelineClipLaneFixes.h"
 #include "TimelineClipLaneProcess.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Timeline/SectionLimitHint.h"
 #include "UI/Timeline/SplitPreviewLine.h"
@@ -539,7 +540,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
     // Not a ClipContextChoice: renaming opens an editor rather than mutating, so the headless
     // seam is renameClip() and the enum case is inert (see ClipContextChoice's own comment).
     menu.addItem("Rename...", [this, id] { beginRenameClip(id); });
-    menu.addItem("Delete", [this, id] { applyClipContextChoice(id, ClipContextChoice::Delete, 0.0); });
+    synth::ui::addDestructiveItem(menu, "Delete",
+                                  [this, id] { applyClipContextChoice(id, ClipContextChoice::Delete, 0.0); });
 
     // Offered for any audio clip (non-empty assetRef) regardless of whether the asset
     // currently resolves — relinking a PRESENT asset (pointing it at a different file) is just as

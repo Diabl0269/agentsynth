@@ -2,6 +2,7 @@
 #include "ModCurveGlyphMorph.h"
 
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 
@@ -49,10 +50,11 @@ void ModCurveEditorView::showPointMenu(const juce::MouseEvent& e, CurveHitResult
     const int index = hit.index;
     juce::Component::SafePointer<ModCurveEditorView> safeThis(this);
     juce::PopupMenu menu;
-    menu.addItem("Delete Point", editor_->getModel().canRemovePoint(index), false, [safeThis, index] {
+    const auto deletePoint = [safeThis, index] {
         if (safeThis != nullptr)
             safeThis->editor_->removeNode(index);
-    });
+    };
+    synth::ui::addDestructiveItem(menu, "Delete Point", deletePoint, editor_->getModel().canRemovePoint(index));
     const auto at = e.getScreenPosition();
     const juce::Rectangle<int> area(at.x, at.y, 1, 1);
     if (showMenu)

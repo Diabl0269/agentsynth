@@ -2,6 +2,7 @@
 #include "AppUndoManager.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
@@ -373,7 +374,7 @@ void TimelineRulerComponent::openMarkerContextMenu(synth::MarkerId id) {
         synth::ui::launchPopover(std::move(popup), anchor, self);
     });
     menu.addSeparator();
-    menu.addItem("Delete", [safeThis, id] {
+    synth::ui::addDestructiveItem(menu, "Delete", [safeThis, id] {
         if (auto* self = safeThis.getComponent())
             self->applyMarkerContextChoice(id, MarkerContextChoice::Delete);
     });

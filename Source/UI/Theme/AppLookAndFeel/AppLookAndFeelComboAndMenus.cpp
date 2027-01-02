@@ -1,5 +1,6 @@
 #include "AppLookAndFeel.h"
 
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/FocusRing.h"
 
 namespace synth::theme {
@@ -167,14 +168,18 @@ void AppLookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<
         return;
     }
 
+    const bool destructive = textColour != nullptr && *textColour == synth::ui::kDestructiveRowMarker;
+
     // Highlight only a live (active) item under the cursor.
     if (isHighlighted && isActive) {
-        g.setColour(c.accent.withAlpha(0.22f));
+        g.setColour(destructive ? synth::ui::destructiveHoverFill(theme) : c.accent.withAlpha(0.22f));
         g.fillRoundedRectangle(area.toFloat().reduced(2.0f, 1.0f), m.cornerRadius * 0.6f);
     }
 
     // Text colour: explicit override > active primary > disabled dim.
-    const juce::Colour col = textColour != nullptr ? *textColour : (isActive ? c.textPrimary : c.textDisabled);
+    juce::Colour col = textColour != nullptr ? *textColour : (isActive ? c.textPrimary : c.textDisabled);
+    if (destructive)
+        col = isActive ? synth::ui::destructiveInk(theme) : c.textDisabled;
     g.setColour(col);
     g.setFont(juce::Font(juce::FontOptions(theme.type.label + 2.5f)));
 
@@ -212,6 +217,11 @@ void AppLookAndFeel::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<
         g.restoreState();
         // Shift text right so it doesn't overlap the icon (icon width + 4px gap).
         textArea = textArea.withTrimmedLeft(kIconSize + 4);
+    }
+
+    if (destructive && icon == nullptr) {
+        const auto bin = textArea.removeFromLeft(synth::ui::kDestructiveGlyphSize + synth::ui::kDestructiveGlyphGap);
+        synth::ui::paintBinGlyph(g, bin.withWidth(synth::ui::kDestructiveGlyphSize).toFloat(), col);
     }
 
     g.drawText(text, textArea, juce::Justification::centredLeft, true);

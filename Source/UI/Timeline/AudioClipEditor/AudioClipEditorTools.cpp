@@ -2,6 +2,7 @@
 // cut plays. The edits are the lane's own, so each is one undo step and a frozen track refuses them.
 
 #include "AudioClipEditorComponent.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveTakeColours.h"
 
@@ -207,7 +208,8 @@ juce::PopupMenu AudioClipEditorComponent::buildPieceMenu(synth::ClipId id, doubl
     menu.addSeparator();
     menu.addItem(c->muted ? "Unmute" : "Mute",
                  [this, id] { lane_.applyClipContextChoice(id, Choice::ToggleMute, 0.0); });
-    menu.addItem("Delete", [this, id] { lane_.applyClipContextChoice(id, Choice::Delete, 0.0); });
+    synth::ui::addDestructiveItem(menu, "Delete",
+                                  [this, id] { lane_.applyClipContextChoice(id, Choice::Delete, 0.0); });
     handles_->addShapeMenus(menu, id);
     return menu;
 }

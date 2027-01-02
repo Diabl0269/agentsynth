@@ -6,6 +6,7 @@
 // decides what a handle covers. In the Range tool every press selects.
 
 #include "AudioClipEditorComponent.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 
 #include "AppUndoManager.h"
@@ -235,7 +236,10 @@ juce::PopupMenu AudioClipEditorComponent::buildSelectionMenu() {
         item.setEnabled(canApplySelectionEdit(edit));
         item.shortcutKeyDescription = key;
         item.action = [this, edit] { applySelectionEdit(edit); };
-        menu.addItem(item);
+        if (edit == SelectionEdit::Delete)
+            synth::ui::addDestructiveItem(menu, std::move(item));
+        else
+            menu.addItem(item);
     };
     add("Delete", SelectionEdit::Delete, "Delete");
     add("Keep only this", SelectionEdit::KeepOnly,

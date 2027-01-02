@@ -24,6 +24,7 @@
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/MacroFaceEditor.h"
 #include "UI/Graph/MacroGroupController/MacroNesting.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Macros/MacroPortConfigDialog/MacroPortConfigDialog.h"
@@ -522,7 +523,7 @@ GraphEditor::buildMacroMenu(const juce::String& macroId, std::function<void()> r
                   });
     }
     m.addSeparator();
-    m.addItem("Delete Macro & Modules", [safeThis, macroId] {
+    synth::ui::addDestructiveItem(m, "Delete Macro & Modules", [safeThis, macroId] {
         if (safeThis != nullptr)
             safeThis->getMacroController().requestDeleteMacro(macroId);
     });

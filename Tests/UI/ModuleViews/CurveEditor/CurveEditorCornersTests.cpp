@@ -68,17 +68,18 @@ TEST(CurveEditorCorners, ThePointMenuTicksItsKindAndEveryRowWorks) {
     Editor e;
     e.choose(2);
     auto items = e.menu();
-    ASSERT_EQ(items.size(), 5u);
+    ASSERT_EQ(items.size(), 6u);
     EXPECT_EQ(items[0].text, "Corner");
     EXPECT_TRUE(items[0].isTicked);
     EXPECT_EQ(items[1].text, "Smooth");
     EXPECT_TRUE(items[2].isSeparator);
     EXPECT_EQ(items[3].text, "Type its position...");
-    EXPECT_EQ(items[4].text, "Delete");
+    EXPECT_TRUE(items[4].isSeparator);
+    EXPECT_EQ(items[5].text, "Delete");
     items[1].action();
     EXPECT_TRUE(e.curve.getModel().getNode(2).smooth);
     EXPECT_TRUE(e.menu()[1].isTicked);
-    e.menu()[4].action();
+    e.menu()[5].action();
     EXPECT_EQ(e.curve.getModel().getNumNodes(), 3);
 }
 
