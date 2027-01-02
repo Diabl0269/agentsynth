@@ -251,7 +251,7 @@ void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
     defaults.add(
         "Hardware",
         layoutOf({section("port", std::nullopt, {view(CardView::HardwarePort)}),
-                  lane("voice", "MIDI", {param("channel"), labelled(param("sendOwnKeys"), "Send its own keys back")})}),
+                  lane("voice", "", {param("channel"), labelled(param("sendOwnKeys"), "Send its own keys back")})}),
         1);
 }
 

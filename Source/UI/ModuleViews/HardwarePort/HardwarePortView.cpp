@@ -3,17 +3,35 @@
 
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ReadableText.h"
 
 namespace synth::ui {
 
 namespace {
 constexpr int kStatusHeight = cardbody::kCaptionBoxHeight;
+constexpr int kStatusGap = cardbody::kCaptionGap;
 } // namespace
 
 void HardwarePortView::PortBox::showPopup() {
     if (beforeUse)
         beforeUse();
     juce::ComboBox::showPopup();
+}
+
+void HardwarePortView::PortBox::resized() {
+    juce::ComboBox::resized();
+    keepTextWidth();
+}
+
+void HardwarePortView::PortBox::lookAndFeelChanged() {
+    juce::ComboBox::lookAndFeelChanged();
+    keepTextWidth();
+}
+
+void HardwarePortView::PortBox::keepTextWidth() {
+    for (auto* child : getChildren())
+        if (auto* label = dynamic_cast<juce::Label*>(child))
+            label->setMinimumHorizontalScale(1.0f);
 }
 
 bool HardwarePortView::PortBox::keyPressed(const juce::KeyPress& key) {
@@ -52,7 +70,7 @@ void HardwarePortView::setHooks(Hooks hooks) {
 }
 
 int HardwarePortView::preferredHeight() noexcept {
-    return cardbody::kLabelHeight + cardbody::kRowHeight + kStatusHeight;
+    return cardbody::kLabelHeight + cardbody::kRowHeight + kStatusGap + kStatusHeight;
 }
 
 void HardwarePortView::resized() {
@@ -60,11 +78,14 @@ void HardwarePortView::resized() {
     caption_.setBounds(area.removeFromTop(cardbody::kCaptionBoxHeight));
     area.removeFromTop(cardbody::kCaptionGap);
     box_.setBounds(area.removeFromTop(cardbody::kRowHeight).reduced(cardbody::kCaptionSideInset, 0));
+    area.removeFromTop(kStatusGap);
     status_.setBounds(area.removeFromTop(kStatusHeight));
 }
 
 void HardwarePortView::lookAndFeelChanged() {
-    status_.setColour(juce::Label::textColourId, theme::themeOf(*this).colors.textMuted);
+    const auto& colors = theme::themeOf(*this).colors;
+    status_.setColour(juce::Label::textColourId,
+                      theme::nudgeToReadable(colors.textMuted, {colors.surface, colors.surfaceHi}));
 }
 
 void HardwarePortView::parentHierarchyChanged() { lookAndFeelChanged(); }

@@ -151,6 +151,12 @@ TEST(HardwarePortViewTest, ALongPortNameFitsTheCardAndTheTooltipHasItWhole) {
     const auto box = card->getLocalArea(c.view, c.box().getBounds());
     EXPECT_TRUE(card->getLocalBounds().contains(box));
     EXPECT_TRUE(c.box().getTooltip().contains(name));
+    const juce::Label* text = nullptr;
+    for (auto* child : c.box().getChildren())
+        if (auto* label = dynamic_cast<juce::Label*>(child))
+            text = label;
+    ASSERT_NE(text, nullptr);
+    EXPECT_FLOAT_EQ(text->getMinimumHorizontalScale(), 1.0f) << "cut with an ellipsis, not squeezed";
 }
 
 TEST(HardwarePortViewTest, DeletingTheCardWithAPortChosenIsSafe) {

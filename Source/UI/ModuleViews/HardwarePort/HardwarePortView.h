@@ -50,6 +50,10 @@ private:
     struct PortBox final : juce::ComboBox {
         std::function<void()> beforeUse;
         void showPopup() override;
+        // A long port name is cut with an ellipsis, never squeezed narrow.
+        void resized() override;
+        void lookAndFeelChanged() override;
+        void keepTextWidth();
         bool keyPressed(const juce::KeyPress& key) override;
     };
 

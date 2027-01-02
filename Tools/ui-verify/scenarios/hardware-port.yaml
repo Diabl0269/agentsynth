@@ -1,0 +1,150 @@
+# Feature: a Hardware module plays an external synth. Its card picks the MIDI output (Port), the channel, and whether
+# the synth's own keys are sent back to it. An automation launch has a made-up "Test synth" that writes what it is sent
+# to midi-out.log under the launch's settings directory (docs/control/hardware-midi-out.md).
+#
+# What a user does:
+#   1. Adds a Hardware module from the library, adds a MIDI track, cables the track's Track In into it and draws a clip
+#      with three short notes and one long one.
+#   2. Chooses Test synth and channel 3 on the card.
+#   3. Plays, and stops in the middle of the long note.
+#   4. Undoes and redoes the channel and the port.
+#   5. Reaches Port, Channel and the switch with Return and Tab.
+#   6. Looks at Settings > Audio > MIDI, where the editor's port "Test synth VST" is switched off.
+#   7. Saves, starts a new project and opens the saved one: the card still has its port and channel.
+record: true
+save_project: hardware-port
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - type: {text: "hardware"}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > MIDI Track, Track"}
+  - wait: {}
+  - click: {id: Auto Arrange}
+  - wait: {settleMs: 800}
+  - click: {id: Hide Minimap}
+  - wait: {settleMs: 500}
+  - drag: {from: "card:Track In > jack:out:Midi Out", to: "card:Hardware > jack:in:Midi In"}
+  - wait: {}
+  - expect: {id: "card:Hardware > hardwarePortStatus", text: "Choose your synth's port"}
+  - mark: {check: 1, name: no-port}
+  - screenshot: {id: "card:Hardware", name: 1-card-no-port}
+  # A clip with notes at beats 1, 2 and 3, and one from beat 5 to beat 12.
+  - click: {id: timelineToolDraw}
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 4, fromY: 28, toX: 290, toY: 28, steps: 20}
+  - wait: {}
+  - click: {id: timelineToolSelect}
+  - click: {id: timelineClipLaneArea, x: 40, y: 28, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: timelinePianoRoll, x: 60, y: 90, clicks: 2}
+  - wait: {}
+  - click: {id: timelinePianoRoll, x: 161, y: 70, clicks: 2}
+  - wait: {}
+  - click: {id: timelinePianoRoll, x: 262, y: 100, clicks: 2}
+  - wait: {}
+  - click: {id: timelinePianoRoll, x: 465, y: 90, clicks: 2}
+  - wait: {}
+  - drag: {from: timelinePianoRoll, to: timelinePianoRoll, fromX: 547, fromY: 90, toX: 1150, toY: 90, steps: 20}
+  - wait: {}
+  - getState: {id: timelineClipPitches}
+  - getState: {id: pianoRollZoomState}
+  - screenshot: {id: screen, name: 2-notes}
+  # Choose the synth and channel 3.
+  - click: {id: "card:Hardware > Port"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: 3-port-list}
+  - hover: {id: "menu > Test synth"}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  - expect: {id: "card:Hardware > Port", text: "Test synth", within_ms: 2000}
+  - expect: {id: "card:Hardware > hardwarePortStatus", text: "Connected", within_ms: 2000}
+  - click: {id: "card:Hardware > Channel"}
+  - wait: {settleMs: 400}
+  - hover: {id: "menu > 3"}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  - expect: {id: "card:Hardware > Channel", text: "3", within_ms: 2000}
+  - mark: {check: 2, name: chosen}
+  - screenshot: {id: "card:Hardware", name: 4-card-connected}
+  # Play from the start and stop in the long note (beats 5 to 12 are 2.0 s to 5.5 s at 120 BPM).
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 3500, timeoutMs: 3500}
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: stopped}
+  - screenshot: {id: screen, name: 5-stopped}
+  # Undo the channel, then the port; redo both.
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Hardware > Channel", text: "1", within_ms: 2000}
+  - expect: {id: "card:Hardware > Port", text: "Test synth"}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Hardware > Port", text: "No port", within_ms: 2000}
+  - mark: {check: 4, name: port-undone}
+  - screenshot: {id: "card:Hardware", name: 6-card-undone}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Hardware > Port", text: "Test synth", within_ms: 2000}
+  - key: {keys: cmd+shift+z}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Hardware > Channel", text: "3", within_ms: 2000}
+  - mark: {check: 4, name: redone}
+  # The keyboard: into the card, then Tab row by row.
+  - click: {id: "card:Hardware", x: 60, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  - getState: {id: "card:Hardware > Port"}
+  - screenshot: {id: "card:Hardware", name: 7a-focus}
+  - key: {keys: tab}
+  - wait: {settleMs: 400}
+  - getState: {id: "card:Hardware > Channel"}
+  - screenshot: {id: "card:Hardware", name: 7b-focus}
+  - key: {keys: tab}
+  - wait: {settleMs: 400}
+  - getState: {id: "card:Hardware > Send Its Own Keys Back"}
+  - screenshot: {id: "card:Hardware", name: 7c-focus}
+  - key: {keys: escape}
+  - wait: {}
+  # The editor's port in Settings.
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Audio"}
+  - wait: {}
+  - click: {id: "audioSection:device"}
+  - wait: {}
+  - click: {id: "audioSection:inputs"}
+  - wait: {}
+  - click: {id: "audioSection:interfaces"}
+  - wait: {}
+  - click: {id: "audioSection:midi"}
+  - wait: {settleMs: 600}
+  - expect: {id: "Send clock to Test synth VST", enabled: false}
+  - mark: {check: 5, name: settings-midi}
+  - screenshot: {id: screen, name: 8-settings-midi}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  # Save, leave, and open it again.
+  - saveProject: {path: "${SCRATCH}/reload.agsproj"}
+  - click: {id: New}
+  - wait: {settleMs: 800}
+  - screenshot: {id: screen, name: 9a-new-project}
+  - openProject: {path: "${SCRATCH}/reload.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Hardware > Port", text: "Test synth", within_ms: 3000}
+  - expect: {id: "card:Hardware > Channel", text: "3"}
+  - expect: {id: "card:Hardware > hardwarePortStatus", text: "Connected"}
+  - mark: {check: 6, name: reopened}
+  - screenshot: {id: "card:Hardware", name: 9b-card-reopened}
+  - screenshot: {id: screen, name: 9c-reopened}

@@ -237,10 +237,11 @@ TEST(KeyFieldTest, ASecondClickWhileAPickerIsOpenStillShowsOnePicker) {
 
 // A popup opener that never shows the stock menu leaves ComboBox's "menu active" latch raised, and every later click
 // is ignored. Each `void showPopup() override` under Source/ must lower it with hidePopup(), in its own file or its
-// sibling .h/.cpp (NoteLengthBox lowers it when its popup closes).
+// sibling .h/.cpp (NoteLengthBox lowers it when its popup closes), or hand on to the stock menu, which lowers it
+// itself (HardwarePortView only rereads its list first).
 TEST(KeyFieldTest, EveryShowPopupOverrideLowersTheComboMenuLatch) {
     static const std::regex opener(R"(void\s+showPopup\s*\(\s*\)\s*override)");
-    static const std::regex lowers(R"(hidePopup\s*\()");
+    static const std::regex lowers(R"(hidePopup\s*\(|ComboBox::showPopup\s*\()");
     const auto& texts = synth::test::source_scan::sourceTexts();
     int found = 0;
     for (const auto& [path, text] : texts) {
@@ -251,12 +252,14 @@ TEST(KeyFieldTest, EveryShowPopupOverrideLowersTheComboMenuLatch) {
         bool lowered = false;
         for (const auto* ext : {".h", ".cpp"}) {
             const auto sibling = texts.find(stem + ext);
-            lowered = lowered || (sibling != texts.end() &&
-                                  synth::test::source_scan::mentionsAny(sibling->second, {"hidePopup"}) &&
-                                  std::regex_search(sibling->second, lowers));
+            lowered = lowered ||
+                      (sibling != texts.end() &&
+                       synth::test::source_scan::mentionsAny(sibling->second, {"hidePopup", "ComboBox::showPopup"}) &&
+                       std::regex_search(sibling->second, lowers));
         }
         EXPECT_TRUE(lowered) << path
-                             << " overrides showPopup() but never calls hidePopup(), so its combo opens only once";
+                             << " overrides showPopup() but neither calls hidePopup() nor shows the stock menu, so its "
+                                "combo opens only once";
     }
     EXPECT_GE(found, 3);
 }
