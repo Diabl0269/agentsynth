@@ -27,6 +27,15 @@ void run(GraphCanvasHost& host, const std::vector<juce::AudioProcessorGraph::Nod
 void ghostLeaving(GraphCanvasHost& host, const std::vector<juce::AudioProcessorGraph::NodeID>& leaving,
                   const std::function<void()>& change);
 
+/** A cable cut that may prune jacks: as run(), with every jack a candidate (a surviving one leaves no ghost), since
+ *  which go is only known afterwards. It arms the cable motion itself. */
+void runCut(GraphCanvasHost& host, const std::function<void()>& change);
+
+/** For an ungroup that also unfolds closed macros: the open macros' `leaving` jacks shrink away and their cables run
+ *  together, leaving the unfolding modules' cables to the fold. No `leaving` jack, no motion of its own. */
+void runBesideUnfold(GraphCanvasHost& host, const std::vector<juce::AudioProcessorGraph::NodeID>& leaving,
+                     const std::function<void()>& change);
+
 /** How many port jacks the macros hold: a removal that lowers it took one away, cables and all. */
 size_t jackCount(const synth::MacroSet& macros);
 

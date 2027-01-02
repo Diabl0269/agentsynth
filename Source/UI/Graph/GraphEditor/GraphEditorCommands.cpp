@@ -13,6 +13,7 @@
 #include "GraphEditorShapedOutputs.h"
 #include "ModRingPump.h"
 #include "UI/Graph/CardRemovalAnimation.h"
+#include "UI/Graph/MacroGroupController/MacroPortMotion.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/ModReadout/ModReadoutTrigger.h"
@@ -608,18 +609,21 @@ void GraphEditor::disconnectPort(ModuleComponent* module, int portIndex, bool is
             pruneMacroPortsAfterCut(touchedNodes, chainPorts);
             updateComponents();
         };
-        if (undoManager)
-            undoManager->recordGraphAndMacroChange(graph, macros, doDisconnectAndPrune);
-        else
-            doDisconnectAndPrune();
+        macro_port_motion::runCut(*this, [&] { // a pruned jack leaves with its cables
+            if (undoManager)
+                undoManager->recordGraphAndMacroChange(graph, macros, doDisconnectAndPrune);
+            else
+                doDisconnectAndPrune();
+        });
     } else if (undoManager) {
         undoManager->recordStructuralChange(graph, doDisconnect);
     } else {
         doDisconnect();
     }
     repaint();
-    repaintCanvas(); // drops the cable memo, or the retract below would diff against the cables as they were
-    retractCablesGoneSince(cablesBefore);
+    repaintCanvas();       // drops the cable memo, or the retract below would diff against the cables as they were
+    if (!touchesMacroPort) // runCut armed the cables' motion with the jacks'
+        retractCablesGoneSince(cablesBefore);
 }
 
 // True when the visible jack already has at least one graph edge or mod routing.

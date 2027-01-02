@@ -1,7 +1,8 @@
 // MacroPortMotionTests.cpp
 //
-// Macro jacks that are no longer needed (docs/macros/menu-and-membership.md): Remove from Macro, Ungroup, dragging out
-// and deleting splice port nodes out, and their jacks leave as ghosts while the graph is already final.
+// Macro jacks that are no longer needed (docs/macros/menu-and-membership.md): Remove from Macro, Ungroup, dragging out,
+// deleting, disconnecting and Add to Macro splice port nodes out, and their jacks leave as ghosts while the graph is
+// already final.
 
 #include "../../Macros/MacroContainer/MacroDragTestHelpers.h"
 #include "AppUndoManager.h"
@@ -12,6 +13,7 @@
 #include "UI/Layout/ReducedMotion.h"
 
 #include <gtest/gtest.h>
+#include <optional>
 
 using synth::ui::AnimationMode;
 
@@ -178,4 +180,89 @@ TEST(MacroPortMotion, UngroupingAClosedMacroDrawsTheCablesOutAsItUnfolds) {
     ASSERT_TRUE(fold.isLive());
     fold.applyAtMs(fold.totalMs() - 1.0);
     EXPECT_EQ(fold.drawnCables().size(), 2u) << "osc to filter and filter to VCA, each once";
+}
+
+// Undo grows the jack back, redo takes it away again with the same motion.
+static void expectUndoRedoGhosts(PortRig& rig) {
+    rig.land();
+    ASSERT_TRUE(rig.undo.undo());
+    EXPECT_TRUE(rig.alive(rig.port));
+    rig.land();
+    ASSERT_TRUE(rig.undo.redo());
+    EXPECT_FALSE(rig.alive(rig.port));
+    EXPECT_GT(rig.editor.getCardGlideForTest().exitGhostCount(), 0);
+}
+
+TEST(MacroPortMotion, UngroupingAnOpenAndAClosedMacroFadesTheOpenOnesJack) {
+    PortRig rig;
+    ASSERT_NE(rig.port.uid, 0u);
+    const auto lfo = addModuleAt(rig.editor, rig.engine, std::make_unique<OscillatorModule>(), 100, 600);
+    const auto other = addModuleAt(rig.editor, rig.engine, std::make_unique<FilterModule>(), 500, 600);
+    rig.editor.setSelectedNodes({lfo, other});
+    ASSERT_FALSE(rig.editor.getMacroController().groupSelectionIntoMacro(true).isEmpty()); // new macros are closed
+    rig.land();
+    rig.editor.getCardGlideForTest().fold().land();
+    rig.editor.setSelectedNodes({rig.osc, rig.filter, lfo, other});
+    rig.editor.getMacroController().ungroupSelection();
+    ASSERT_TRUE(rig.editor.getMacros().getAll().empty());
+    EXPECT_FALSE(rig.alive(rig.port));
+    EXPECT_GT(rig.editor.getCardGlideForTest().exitGhostCount(), 0) << "the open macro's jack leaves as a ghost";
+    EXPECT_TRUE(rig.editor.getCardGlideForTest().fold().isLive()) << "while the closed one unfolds";
+    expectUndoRedoGhosts(rig);
+}
+
+// Cutting the outer cable leaves the output jack with nothing to feed, so it is pruned with the cut.
+TEST(MacroPortMotion, DisconnectingACableFadesTheJackItPrunes) {
+    PortRig rig;
+    ASSERT_NE(rig.port.uid, 0u);
+    std::optional<GraphEditor::VisibleCable> outer;
+    for (const auto& cable : rig.editor.buildVisibleCables())
+        if (cable.id.dstUid == rig.vca.uid)
+            outer = cable;
+    ASSERT_TRUE(outer.has_value());
+    rig.editor.disconnectCable(*outer);
+    rig.expectGhostsOf(rig.port);
+    expectUndoRedoGhosts(rig);
+}
+
+TEST(MacroPortMotion, DisconnectingAPortFadesTheJackItPrunes) {
+    PortRig rig;
+    ASSERT_NE(rig.port.uid, 0u);
+    rig.editor.disconnectPort(findComponent(rig.editor, rig.vca), 0, /*isInput=*/true, /*isMidi=*/false);
+    rig.expectGhostsOf(rig.port);
+    expectUndoRedoGhosts(rig);
+}
+
+TEST(MacroPortMotion, AddingTheFarModuleToTheMacroFadesTheJackThatBecomesInterior) {
+    PortRig rig;
+    ASSERT_NE(rig.port.uid, 0u);
+    rig.editor.getMacroController().addSelectionToMacro(
+        rig.macroId, {rig.engine.getGraph().getNodeForId(rig.vca)->properties["uuid"].toString()});
+    rig.expectGhostsOf(rig.port);
+    expectUndoRedoGhosts(rig);
+}
+
+// A modulation cable crosses the border through an inlet; removing it takes the inlet with it.
+TEST(MacroPortMotion, DisconnectingAModulationCableFadesItsInlet) {
+    PortRig rig;
+    const auto lfo = addModuleAt(rig.editor, rig.engine, std::make_unique<OscillatorModule>(), 100, 600);
+    const auto other = addModuleAt(rig.editor, rig.engine, std::make_unique<FilterModule>(), 500, 600);
+    const auto second = addModuleAt(rig.editor, rig.engine, std::make_unique<FilterModule>(), 900, 600);
+    rig.engine.addModRouting(lfo, 0, other, 0);
+    rig.editor.updateComponents();
+    rig.editor.setSelectedNodes({other, second});
+    const auto macroId = rig.editor.getMacroController().groupSelectionIntoMacro(true);
+    rig.editor.getMacroController().setMacroCollapsed(macroId, false);
+    const auto* macro = rig.editor.getMacros().find(macroId);
+    ASSERT_TRUE(macro != nullptr && macro->ports.size() == 1u);
+    rig.port = nodeIdForUuid(rig.engine, macro->ports.front().nodeUuid);
+    rig.land();
+    std::optional<GraphEditor::VisibleCable> mod;
+    for (const auto& cable : rig.editor.buildVisibleCables())
+        if (cable.kind == GraphEditor::VisibleCable::Kind::AttenuverterChain)
+            mod = cable;
+    ASSERT_TRUE(mod.has_value());
+    rig.editor.disconnectCable(*mod);
+    rig.expectGhostsOf(rig.port);
+    expectUndoRedoGhosts(rig);
 }

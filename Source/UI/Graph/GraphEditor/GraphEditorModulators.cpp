@@ -12,6 +12,7 @@
 #include "Modules/ModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
+#include "UI/Graph/MacroGroupController/MacroPortMotion.h"
 #include "UI/Graph/ModMatrixEndpoints.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <set>
@@ -332,10 +333,11 @@ void GraphEditor::removeModulator(const ModulationRouting& routing, bool removeL
         else
             updateComponents();
     };
-    if (recordUndo && undoManager != nullptr)
-        undoManager->recordGraphAndMacroChange(graph, macros, mutation);
-    else
-        mutation();
+    if (recordUndo && undoManager != nullptr) {
+        macro_port_motion::runCut(*this, [&] { undoManager->recordGraphAndMacroChange(graph, macros, mutation); });
+        return;
+    }
+    mutation();
     repaintCanvas();
     retractCablesGoneSince(cablesBefore);
 }
