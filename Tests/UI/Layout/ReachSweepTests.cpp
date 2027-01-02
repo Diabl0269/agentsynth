@@ -369,6 +369,8 @@ TEST_F(ReachSweepShell, ATabWhileAnActionToastShowsLandsOnItsButtonFromEveryRegi
         toast.dismissNow();
         host.show(surface, "Loop on", "Show timeline", [&pressed] { ++pressed; }, "Open the timeline");
         toast.finishMotionForTest();
+        // The steps below press Tab up to 80 times, which outlasts the auto-hide on a slow machine.
+        toast.holdForTest();
     };
     int checked = 0;
     for (const auto& scene : scenes()) {

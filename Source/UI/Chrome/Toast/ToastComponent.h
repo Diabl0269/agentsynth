@@ -83,6 +83,8 @@ public:
     void finishMotionForTest();
     /** Runs the auto-hide as if its time had elapsed. */
     void expireForTest() { timerCallback(); }
+    /** Stops the auto-hide, for a test whose own steps can take longer than kAutoHideMs on a slow machine. */
+    void holdForTest() { stopTimer(); }
 
     void paint(juce::Graphics& g) override;
     void resized() override;
