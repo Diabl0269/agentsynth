@@ -138,17 +138,6 @@ TEST(DrumSequencerCardKit, TheKitsButtonPutsTheKeyboardOnTheFirstStep) {
     EXPECT_EQ(grid.getFocusCell().step, 0);
 }
 
-TEST(DrumSequencerCardKit, WithATrackPlayingTheKitTheButtonOpensTheTimelinesGridAndAddsNothing) {
-    KitScene scene;
-    int opened = 0;
-    scene.canvas.editor.drumKit.hasTrack = [](NodeID) { return true; };
-    scene.canvas.editor.drumKit.openDrumMachine = [&opened](NodeID) { ++opened; };
-    scene.refresh();
-    scene.pressButton();
-    EXPECT_EQ(opened, 1);
-    EXPECT_EQ(onlySequencer(scene.canvas), NodeID{});
-}
-
 TEST(DrumSequencerCardKit, ALoadedProjectsCardsStayWhereTheyWereSaved) {
     DrumCard c;
     const auto kitId = c.addKit(900, 40);

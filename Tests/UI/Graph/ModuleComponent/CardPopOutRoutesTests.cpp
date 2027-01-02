@@ -150,16 +150,6 @@ TEST(CardPopOutRoutes, SamplerInInstrumentModeOnly) {
     expectThreeRoutes(canvas, id, log, "map");
 }
 
-TEST(CardPopOutRoutes, DrumKitWithATrackOpensItsDrumMachine) {
-    CardCanvas canvas;
-    OpenedLog log;
-    canvas.editor.drumKit.hasTrack = [](NodeID) { return true; };
-    canvas.editor.drumKit.openDrumMachine = [&log](NodeID) { log.opened.add("drums"); };
-    const auto id = canvas.add(std::make_unique<DrumKitModule>(), 0, 0);
-    canvas.editor.updateComponents();
-    expectThreeRoutes(canvas, id, log, "drums");
-}
-
 TEST(CardPopOutRoutes, HostedPlugin) {
     synth::test::StubBackend backend;
     backend.setFactory([] {

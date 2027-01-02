@@ -51,10 +51,7 @@ DrumKitChrome::DrumKitChrome(Host host, DrumKitModule& kit)
     };
     drumMachineButton_.setComponentID("drumKitDrumMachineButton");
     drumMachineButton_.setTitle("Drum machine");
-    drumMachineButton_.onClick = [this] {
-        if (host_.openDrumMachine)
-            host_.openDrumMachine();
-    };
+    drumMachineButton_.onClick = [this] { pressDrumMachine(); };
     refreshDrumMachineButton();
     MissingSoundNotice::sync(notice_, kit_, *host.card);
 }
@@ -98,13 +95,49 @@ void DrumKitChrome::poll() {
     }
 }
 
-// Always live: with no track the press makes or finds a Drum Sequencer on the canvas. The tooltip says which it will
-// be.
+// With a track both ways of making the beat are offered, the timeline preselected so Return keeps it; with none there
+// is only one, so the press takes it.
+void DrumKitChrome::pressDrumMachine() {
+    if (!host_.drumMachineAvailable || !host_.drumMachineAvailable()) {
+        choose(kSequencerItem);
+        return;
+    }
+    auto menu = buildChoiceMenu();
+    if (showMenuHook) {
+        showMenuHook(menu);
+        return;
+    }
+    // The button is this chrome's own, so a live button means a live chrome.
+    juce::Component::SafePointer<juce::Button> alive(&drumMachineButton_);
+    menu.showMenuAsync(
+        juce::PopupMenu::Options().withTargetComponent(&drumMachineButton_).withInitiallySelectedItem(kOpenGridItem),
+        [this, alive](int item) {
+            if (alive != nullptr)
+                choose(item);
+        });
+}
+
+juce::PopupMenu DrumKitChrome::buildChoiceMenu() const {
+    const bool cabled = host_.drumSequencerCabled && host_.drumSequencerCabled();
+    juce::PopupMenu menu;
+    menu.addItem(kOpenGridItem, "Open the drum machine");
+    menu.addItem(kSequencerItem, cabled ? "Go to the Drum Sequencer" : "Add a Drum Sequencer");
+    return menu;
+}
+
+void DrumKitChrome::choose(int item) {
+    if (item == kOpenGridItem && host_.openDrumMachine)
+        host_.openDrumMachine();
+    else if (item == kSequencerItem && host_.openDrumSequencer)
+        host_.openDrumSequencer();
+}
+
+// Always live. The tooltip says what a press will do.
 void DrumKitChrome::refreshDrumMachineButton() {
     pollsSinceRefresh_ = 0;
     const bool track = host_.drumMachineAvailable && host_.drumMachineAvailable();
     const bool cabled = !track && host_.drumSequencerCabled && host_.drumSequencerCabled();
-    drumMachineButton_.setTooltip(track    ? "Open the drum machine at the playhead"
+    drumMachineButton_.setTooltip(track    ? "Open the drum machine at the playhead, or use a Drum Sequencer"
                                   : cabled ? "Go to the Drum Sequencer that plays this kit"
                                            : "Add a Drum Sequencer that plays this kit, and go to it");
 }

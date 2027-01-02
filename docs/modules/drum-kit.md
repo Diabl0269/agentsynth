@@ -161,10 +161,11 @@ The group tabs and the Recorded switches are gone from the card (layout revision
   The Sound row is `drumPadSound`, Open is `drumPadOpenInstrument`, Sound's pitch is `drumPadPitch`, Trigger key is `drumPadNote` and the Tune scale is `drumPadTuneScale`.
   The instrument ring is `padTargetMark` on the canvas. Scenarios: `Tools/ui-verify/scenarios/drum-kit-pads.yaml`, `Tools/ui-verify/scenarios/drum-kit-pad-sound.yaml`, `drum-kit-pad-shown.yaml`, `drum-kit-pad-note.yaml`, `drum-kit-follow-key.yaml`. The grid also reports `padNotes` ("2:F#1*": pad, note, * where the key moved it); the switch is `drumFollowSongKey`, the tick `drumPadFollowKey`, the Root field `drumPadRoot`.
 
-The **Drum machine** button under the pads is always live. With a track playing the kit it opens the
-[drum machine](../timeline/drum-machine.md) on the clip under the playhead; with none it adds a
-[Drum Sequencer](drum-sequencer.md#the-kit) cabled to the kit's Midi In as one undo step and moves to it, and pressed
-again it only moves there. Its tooltip says which of the three a press does now.
+The **Drum machine** button under the pads is always live. With a track playing the kit it offers two rows: open the
+[drum machine](../timeline/drum-machine.md) on the clip under the playhead (preselected, so Return takes it), or add a
+[Drum Sequencer](drum-sequencer.md#the-kit) (go to it, once one is cabled). With no track it goes straight to the Drum
+Sequencer. Adding one cables it to the kit's Midi In as one undo step beside what already plays the kit. Its tooltip
+says what a press does now.
 
 ## Following the song key
 

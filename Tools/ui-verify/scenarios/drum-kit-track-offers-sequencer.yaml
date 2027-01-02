@@ -1,0 +1,39 @@
+# A Drum Kit that a track already plays can still get a Drum Sequencer from its own "Drum machine" button.
+#
+# What a user does:
+#   1. Opens a project with a Drum Kit track, presses Drum machine on the kit: a menu offers the drum machine and a
+#      Drum Sequencer, the first row picked out.
+#   2. Presses Down and Return: a Drum Sequencer grows out of the button, cabled to the kit, with the keyboard on its
+#      first step (Return draws a hit). The track still plays the kit.
+#   3. Presses the button again and Return: the first row opens the drum machine in the timeline.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+motion: true
+record: true
+save_project: drum kit track offers sequencer
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: drumKitDrumMachineButton, showing: true, within_ms: 3000}
+  - click: {id: drumKitDrumMachineButton, instant: "a pop-up menu opens at once"}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: both-ways-offered}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - glide: {name: grow, frames: 24, do: {key: {keys: return}}}
+  - wait: {settleMs: 800}
+  - expect: {count: {prefix: "card:Drum Sequencer", equals: 1}}
+  - expect: {id: "card:Drum Kit", contains: {midiFrom: "Drum Sequencer"}}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", hasKit: true, hits: 0}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Sequencer > Drum pattern card", hits: 1}
+  - mark: {check: 1, name: sequencer-added-and-cabled}
+  - click: {id: drumKitDrumMachineButton, instant: "a pop-up menu opens at once"}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: go-to-the-sequencer-once-there}
+  - key: {keys: return}
+  - wait: {settleMs: 900}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 3000}
+  - expect: {count: {prefix: "card:Drum Sequencer", equals: 1}}
+  - mark: {check: 2, name: return-keeps-the-timeline}

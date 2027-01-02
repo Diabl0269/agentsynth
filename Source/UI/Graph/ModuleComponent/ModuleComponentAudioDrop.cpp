@@ -84,11 +84,10 @@ void ModuleComponent::createSamplerControls() {
                    juce::AudioProcessorGraph::NodeID{};
         };
         host.openDrumMachine = [this] {
-            if (owner.drumKit.hasTrack && owner.drumKit.hasTrack(nodeId)) {
-                if (owner.drumKit.openDrumMachine)
-                    owner.drumKit.openDrumMachine(nodeId);
-                return;
-            }
+            if (owner.drumKit.openDrumMachine)
+                owner.drumKit.openDrumMachine(nodeId);
+        };
+        host.openDrumSequencer = [this] {
             const auto* button = instrumentChrome_ != nullptr ? instrumentChrome_->editorButton() : nullptr;
             synth::ui::openDrumSequencerForKit(owner, nodeId,
                                                button != nullptr ? button->getBounds() + getPosition() : getBounds());

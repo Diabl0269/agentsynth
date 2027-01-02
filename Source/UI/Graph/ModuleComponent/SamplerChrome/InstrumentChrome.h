@@ -26,7 +26,8 @@ public:
         std::function<bool()> drumMachineAvailable; ///< Drum Kit: does a track play it? (empty: no)
         std::function<bool()> clipsPlay;            ///< Drum Kit: does any track's MIDI reach it? (empty: no)
         std::function<bool()> drumSequencerCabled;  ///< Drum Kit: does a Drum Sequencer play it? (empty: no)
-        std::function<void()> openDrumMachine;      ///< Drum Kit: the "Drum machine" button was pressed.
+        std::function<void()> openDrumMachine;      ///< Drum Kit: open the drum machine on the track playing it.
+        std::function<void()> openDrumSequencer;    ///< Drum Kit: go to its Drum Sequencer, adding one if none.
         std::function<void()> relayout;             ///< The chrome's height changed: lay the card out again.
         std::function<void(juce::AudioProcessorGraph::NodeID)> showNode; ///< Drum Kit: show a module on the canvas.
         /** Drum Kit: the card the canvas shows a module on (its folded macro's card when it sits in one), or null. */

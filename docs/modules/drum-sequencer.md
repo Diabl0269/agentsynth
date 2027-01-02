@@ -129,7 +129,7 @@ keys and hidden pads. Row edits (colour, Show all, hiding a pad) write to the ki
 MIDI ones and Hear notes is silent. A cable that brings a kit with more pads makes room round the card inside the
 cable's own undo step.
 
-The Drum Kit card's **Drum machine** button, when no track plays the kit, adds a Drum Sequencer cabled to the kit's Midi
+The Drum Kit card's **Drum machine** button (with a track on the kit, its menu's second row) adds a Drum Sequencer cabled to the kit's Midi
 In as one undo step and moves to it with the keyboard on the first step; pressed again it only moves there
 (`Source/UI/Graph/DrumSequencerLink.h`). The card grows out of the button, then its cable draws in.
 
