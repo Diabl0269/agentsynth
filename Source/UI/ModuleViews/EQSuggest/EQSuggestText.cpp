@@ -10,12 +10,6 @@ EqHintPart escapePart(const char* what) {
 }
 } // namespace
 
-juce::String suggestButtonText(EQSuggestModel::State state, double heardSeconds) {
-    if (state == EQSuggestModel::State::Listening)
-        return "Listening, " + juce::String((int)heardSeconds) + " s";
-    return state == EQSuggestModel::State::Waiting ? "Waiting for sound" : "Suggest";
-}
-
 EqHint suggestListeningHint(EQSuggestModel::State state, const juce::String& playKey) {
     EqHint line;
     if (state == EQSuggestModel::State::Waiting) {

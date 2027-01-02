@@ -1,5 +1,4 @@
 #include "EQSuggestButton.h"
-#include "EQSuggestText.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -14,6 +13,12 @@ constexpr int kIconWidth = 14;
 constexpr int kIconGap = 6;
 constexpr double kFadeMs = 130.0;
 constexpr const char* kTip = "Listen for 8 seconds, then offer a few bands that even out this sound";
+
+juce::String suggestButtonText(EQSuggestState state, double heardSeconds) {
+    if (state == EQSuggestState::Listening)
+        return "Listening, " + juce::String((int)heardSeconds) + " s";
+    return state == EQSuggestState::Waiting ? "Waiting for sound" : "Suggest";
+}
 
 juce::Font buttonFont() { return synth::theme::AppLookAndFeel::uiFont(12.0f); }
 

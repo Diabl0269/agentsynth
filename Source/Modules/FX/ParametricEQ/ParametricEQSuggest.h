@@ -1,13 +1,14 @@
 #pragma once
 
 #include "AudioEngine/Listening/ClashDetector.h"
-#include "Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h"
 #include <array>
 #include <vector>
 
 // Which bands would even out a sound: pure maths over a few seconds' average levels, no audio and no module state.
 // docs/modules/fx-modules.md#suggesting-bands.
 namespace synth::eq {
+
+struct EqSuggestedBand; // ParametricEQSuggestedBand.h
 
 /** What was heard, averaged as power and frozen by value. Every array is in sixth-octave bands (ListenBand). */
 struct EqMeasurement {
