@@ -19,8 +19,9 @@ constexpr int kSectionGap = 8;
 constexpr float kListTextPt = 11.5f;
 } // namespace
 
-EQKeyList::EQKeyList(const ShortcutManager* shortcuts)
-    : sections_(makeEqKeyList(shortcuts)) {
+EQKeyList::EQKeyList(const ShortcutManager* shortcuts, float scale)
+    : sections_(makeEqKeyList(shortcuts))
+    , scale_(scale) {
     setComponentID("eqKeyList");
     juce::StringArray spoken;
     int height = 2 * kListPad - kSectionGap;
@@ -35,16 +36,16 @@ EQKeyList::EQKeyList(const ShortcutManager* shortcuts)
     }
     setTitle("EQ keys");
     setDescription(spoken.joinIntoString(". "));
-    setSize(kWidth, height);
+    setSize(juce::roundToInt((float)kWidth * scale_), juce::roundToInt((float)height * scale_));
 }
 
 void EQKeyList::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto& colors = theme.colors;
     // An opaque panel of its own: the call-out's bubble behind it is a translucent dark one in every theme.
-    const auto bounds = getLocalBounds().toFloat();
     synth::theme::fillPopoverContent(g, *this);
-    auto area = getLocalBounds().reduced(kListPad);
+    g.addTransform(juce::AffineTransform::scale(scale_));
+    auto area = juce::Rectangle<int>(kWidth, juce::roundToInt((float)getHeight() / scale_)).reduced(kListPad);
     for (const auto& section : sections_) {
         g.setFont(juce::Font(kListTextPt, juce::Font::bold));
         g.setColour(colors.textPrimary);

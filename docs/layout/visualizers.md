@@ -316,6 +316,8 @@ Opening the window must never show less than the card. The card's curve draws at
 
 The hint line (`EQHintLine`, 22 px, the window only) says what the selection can do: nothing selected (or only an off band), add and box-select; one band, its mouse gestures and its solo and remove keys; several, move, add or drop, remove. Its words and keys come from `EQHints.h`, read from the live bindings; each part starts with a capital, a part that does not fit is left out whole, and a change cross-fades over 130 ms (at once under Reduce Motion or Animations Off). The "All keys" pill at its right end is a Tab stop (Return; Space stays play/stop) that opens `EQKeyList`, every gesture and key, in the shared popover: it grows from the pill and Esc closes it, leaving the window open.
 
+The words under the curve grow with the window too. Up to the opening size the hint line, the band chips and the key list are their own size; above it `EQWindow::textScaleFor` magnifies each as a whole, in step with the curve's dots and grid labels (to about 1.33). The factor comes from the window's size, not the curve's, so a taller strip cannot feed back into it. The toolbar, the line above the curve, the track list and the zoom bar (which draws no text) stay app size, and the card's own strip stays at 1. `EQWindowTextScale` (in `EQDotSizeTests.cpp`) holds the proportion.
+
 ### Comparing with other tracks
 
 The window's track list and its Compare list (opened from the line above the curve) name the project's other channels. Each ticked one is drawn behind the curve in

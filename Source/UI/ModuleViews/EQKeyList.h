@@ -11,7 +11,8 @@ class EQKeyList
     : public juce::Component
     , public PopoverContent {
 public:
-    explicit EQKeyList(const ShortcutManager* shortcuts);
+    /** `scale` magnifies the whole list (EQWindow::textScaleFor). */
+    explicit EQKeyList(const ShortcutManager* shortcuts, float scale = 1.0f);
 
     bool growsFromOpener() const override { return true; }
     void paint(juce::Graphics& g) override;
@@ -21,6 +22,7 @@ public:
 
 private:
     std::vector<EqKeySection> sections_; // rows with no key are already left out
+    float scale_;
 };
 
 } // namespace synth::ui

@@ -4,6 +4,7 @@
 #include "EQBandStrip.h"
 #include "EQCompare/EQCompare.h"
 #include "EQCurveComponent.h"
+#include "EQDotMetrics.h"
 #include "EQHintLine.h"
 #include "EQSuggest/EQSuggest.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
@@ -69,11 +70,23 @@ public:
 
     void resized() override {
         auto area = getLocalBounds().reduced(kPad, 0).withTrimmedTop(kTopPad).withTrimmedBottom(kPad);
-        const int stripHeight = std::min(strip->heightForWidth(area.getWidth()), area.getHeight() / 3);
-        strip->setRowsBounds(area.removeFromBottom(stripHeight));
-        area.removeFromBottom(kHintGap);
-        hint->setBounds(area.removeFromBottom(synth::ui::EQHintLine::kHeight));
-        area.removeFromBottom(kZoomBarRoom);
+        // The hint line and the chips are laid out at their own size and magnified as a whole (textScaleFor).
+        const float scale = textScaleFor(getLocalBounds());
+        const auto scaled = [scale](int length) { return juce::roundToInt((float)length * scale); };
+        const auto unscaled = [scale](int length) { return juce::roundToInt((float)length / scale); };
+        const auto magnify = [scale](juce::Component& part, juce::Point<int> pivot) {
+            part.setTransform(juce::AffineTransform::scale(scale, scale, (float)pivot.x, (float)pivot.y));
+        };
+        const int stripHeight =
+            std::min(scaled(strip->heightForWidth(unscaled(area.getWidth()))), area.getHeight() / 3);
+        const auto rows = area.removeFromBottom(stripHeight);
+        magnify(*strip, rows.getPosition());
+        strip->setRowsBounds(rows.withSize(unscaled(rows.getWidth()), unscaled(rows.getHeight())));
+        area.removeFromBottom(scaled(kHintGap));
+        const auto line = area.removeFromBottom(scaled(synth::ui::EQHintLine::kHeight));
+        magnify(*hint, line.getPosition());
+        hint->setBounds(line.withSize(unscaled(line.getWidth()), synth::ui::EQHintLine::kHeight));
+        area.removeFromBottom(kZoomBarRoom); // the zoom bar stays app size
         curve->setBounds(area);
         zoomBar->placeUnder(area);
         if (compare != nullptr)
@@ -171,6 +184,19 @@ public:
     static constexpr int kTopPad = 8;
     static constexpr int kHintGap = 4;
     static constexpr int kZoomBarRoom = synth::ui::PointZoomBar::kHeight + 2;
+
+    /** How much a body of `bounds` magnifies the hint line and the band chips: 1 up to the opening size, then in step
+     *  with the curve's dots and grid labels. */
+    static float textScaleFor(juce::Rectangle<int> bounds) noexcept {
+        // The curve's size under a one-row strip at scale 1: the real one shrinks as the strip grows, which would feed
+        // the scale back into itself.
+        constexpr int kOneChipRow = 22;
+        constexpr int kBelowCurve = kOneChipRow + kHintGap + synth::ui::EQHintLine::kHeight + kZoomBarRoom;
+        const auto dots = [](int width, int height) {
+            return synth::ui::eqWindowDotScale({width - 2 * kPad, height - kTopPad - kPad - kBelowCurve}, 1.0f);
+        };
+        return std::max(1.0f, dots(bounds.getWidth(), bounds.getHeight()) / dots(kDefaultWidth, kDefaultHeight));
+    }
 
     // Testing hooks
     EQCurveComponent& getCurve() { return *curve; }
