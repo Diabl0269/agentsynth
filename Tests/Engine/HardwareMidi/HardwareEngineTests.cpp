@@ -297,10 +297,18 @@ TEST(HardwareMidiEngineTest, TheTrackWorkersSendTheSameAsTheSingleThread) {
             EXPECT_GT(rig.engine.getTrackWorkerBlocksRendered(), 0u) << "the workers really rendered";
         EXPECT_EQ(rig.sounding("a"), Notes{});
         EXPECT_EQ(rig.sounding("b"), Notes{});
-        return std::pair{rig.outs.sent["a"], rig.outs.sent["b"]};
+        // Per track (each has its own pitches): the sender keeps one track's order, while how two tracks on one port
+        // interleave follows the wall clock, which this rig outruns.
+        std::map<int, std::vector<Bytes>> byTrack;
+        for (const auto* port : {"a", "b"})
+            for (const auto& message : rig.outs.sent[port])
+                byTrack[(message[1] - 40) / 12].push_back(message);
+        return byTrack;
     };
     const auto single = render(0);
-    EXPECT_GE(single.first.size(), 100u);
+    ASSERT_EQ(single.size(), 4u);
+    for (const auto& [track, sent] : single)
+        EXPECT_EQ(sent.size(), 60u) << "track " << track;
     EXPECT_EQ(single, render(3));
 }
 

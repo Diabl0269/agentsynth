@@ -45,8 +45,12 @@ bool HardwarePortView::PortBox::keyPressed(const juce::KeyPress& key) {
 HardwarePortView::HardwarePortView(HardwareModule& module)
     : module_(&module) {
     caption_.setText("Port", juce::dontSendNotification);
-    caption_.setJustificationType(juce::Justification::centred);
-    status_.setJustificationType(juce::Justification::centred);
+    // Centred over the combo, as the Channel caption under it is.
+    const juce::BorderSize<int> inset(1, cardbody::kCaptionSideInset, 1, cardbody::kCaptionSideInset);
+    for (auto* label : {&caption_, &status_}) {
+        label->setJustificationType(juce::Justification::centred);
+        label->setBorderSize(inset);
+    }
     status_.setComponentID("hardwarePortStatus");
     box_.setComponentID("Port");
     box_.setTitle("Port");

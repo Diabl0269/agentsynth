@@ -2,6 +2,7 @@
 // module, the words for its state, and where Tab takes it.
 
 #include "../../../Engine/HardwareMidi/FakeMidiOuts.h"
+#include "../../../TestWait.h"
 #include "../../Graph/CardBody/CardBodyTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/HardwareMidiOut.h"
@@ -96,6 +97,23 @@ TEST(HardwarePortViewTest, ChoosingAPortIsOneUndoStepTheRowFollows) {
     EXPECT_TRUE(c.canvas.undo.redo());
     c.settle();
     EXPECT_EQ(c.box().getText(), "Synth B");
+}
+
+TEST(HardwarePortViewTest, ArrowKeysStepThroughTheFreshListAsOneUndoStepAndReturnOpensIt) {
+    HardwareCard c;
+    ASSERT_TRUE(c.box().keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
+    // The combo reports a key's choice on the message loop.
+    ASSERT_TRUE(synth::test::waitUntil([&] { return c.module->getPort() == kA; }));
+    c.settle();
+    EXPECT_EQ(c.box().getText(), "Synth A");
+    EXPECT_TRUE(c.canvas.undo.undo());
+    c.settle();
+    EXPECT_TRUE(c.module->getPort().isEmpty());
+    EXPECT_FALSE(c.canvas.undo.canUndo());
+
+    ASSERT_TRUE(c.box().keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_TRUE(c.box().isPopupActive());
+    c.box().hidePopup();
 }
 
 TEST(HardwarePortViewTest, FollowsAPortSetFromElsewhereAndOneUnplugged) {
