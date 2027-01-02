@@ -15,6 +15,11 @@ endif()
 
 find_program(GIT_EXECUTABLE git REQUIRED)
 
+# A JUCE tree with no .git of its own, inside this repo's ignored build dir, would make git take this repo as the root:
+# `git apply` then skips every file as outside the directory it runs in and still exits 0. Stop the search at the tree.
+get_filename_component(tree_parent "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
+set(ENV{GIT_CEILING_DIRECTORIES} "${tree_parent}")
+
 execute_process(
     COMMAND "${GIT_EXECUTABLE}" apply --check --ignore-whitespace "${PATCH_FILE}"
     RESULT_VARIABLE forward_result

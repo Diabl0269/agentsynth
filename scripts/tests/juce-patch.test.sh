@@ -87,6 +87,13 @@ check "the replaced patch is then idempotent" [ $? -eq 0 ]
 apply "$WORK/gtree" "$WORK/p2.patch" >/dev/null
 check "a git tree whose pinned file drifted still fails" [ $? -ne 0 ]
 
+# A JUCE tree with no .git of its own inside another repo (a copied juce-src in a build dir): git must not take the outer
+# repo as the root, skip the file and report success.
+mkdir -p "$WORK/outer/build/tree" && git -C "$WORK/outer" init -q
+echo "unpatched" >"$WORK/outer/build/tree/f.txt"
+apply "$WORK/outer/build/tree" "$WORK/p.patch" >/dev/null
+check "a tree without .git inside another repo is really patched" content_is "$WORK/outer/build/tree/f.txt" "patched"
+
 # --- the real patches against a JUCE checkout, when one is on disk -------------------------------
 juce_src=""
 for candidate in "${JUCE_SRC:-}" "$ROOT/build-ci-local/_deps/juce-src" "$ROOT/build/_deps/juce-src"; do
@@ -162,6 +169,9 @@ echo "patched" >"$WORK/src-new/f.txt"
 out="$(source_dir_check "$WORK/src-old" "$WORK/patches")"
 check "a source dir without the patch fails the check" [ $? -ne 0 ]
 check "the failure names the missing patch" grep -q "p.patch" <<<"$out"
+echo "unpatched" >"$WORK/outer/build/tree/f.txt"
+source_dir_check "$WORK/outer/build/tree" "$WORK/patches" >/dev/null
+check "a source dir without the patch fails inside another repo too" [ $? -ne 0 ]
 source_dir_check "$WORK/src-new" "$WORK/patches" >/dev/null
 check "a source dir with the patch passes the check" [ $? -eq 0 ]
 
