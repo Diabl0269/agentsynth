@@ -30,8 +30,8 @@ steps:
   - click: {id: "card:Filter", x: 40, y: 12, button: right, instant: "a context menu opens at once"}
   - wait: {settleMs: 300}
   - hover: {id: "menu > Remove from Macro"}
-  # the motions are well under a second: slowed so the frames catch each one
-  - slow_motion: {factor: 2}
+  # no slow_motion: each filmed frame of a stalled machine already moves a motion only 16 ms, and the chain of
+  # cable, jack and border motion has to land inside 80 frames
   - glide: {name: remove, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {key: {keys: return}}}
   - waitForIdle: {settleMs: 1000}
   - expect: {id: "card:Filter", macroPath: "", within_ms: 1500}
@@ -47,22 +47,19 @@ steps:
   - waitForIdle: {settleMs: 1000}
   - mark: {check: 3, name: redo-fades-them-again}
   - wait: {settleMs: 600}
-  - slow_motion: {factor: 1}
   # the module back in its macro for the other three ways a jack goes
   - key: {keys: cmd+z}
   - waitForIdle: {settleMs: 1000}
-  - expect: {id: "card:Out", within_ms: 1500}
+  - expect: {id: "card:Macro Out", within_ms: 1500}
   # 4: disconnect the cable the output jack feeds
   - click: {id: "card:Audio Output > jack:in:L / Mono", button: right, instant: "a context menu opens at once"}
   - wait: {settleMs: 300}
   - hover: {id: "menu > Disconnect"}
-  - slow_motion: {factor: 2}
   - glide: {name: disconnect, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {key: {keys: return}}}
   - waitForIdle: {settleMs: 1000}
-  - expect: {id: "card:Out", exists: false}
+  - expect: {id: "card:Macro Out", exists: false}
   - mark: {check: 4, name: disconnect-fades-the-jack}
   - wait: {settleMs: 600}
-  - slow_motion: {factor: 1}
   - key: {keys: cmd+z}
   - waitForIdle: {settleMs: 1000}
   # 5: with the Filter's output already cut, deleting it leaves the input jack with no cable at all
@@ -71,16 +68,14 @@ steps:
   - hover: {id: "menu > Disconnect"}
   - key: {keys: return}
   - waitForIdle: {settleMs: 1000}
-  - expect: {id: "card:In"}
+  - expect: {id: "card:Macro In"}
   - click: {id: "card:Filter", x: 40, y: 12}
   - wait: {settleMs: 300}
-  - slow_motion: {factor: 2}
   - glide: {name: delete, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {key: {keys: delete}}}
   - waitForIdle: {settleMs: 1000}
-  - expect: {id: "card:In", exists: false}
+  - expect: {id: "card:Macro In", exists: false}
   - mark: {check: 5, name: delete-fades-the-jack}
   - wait: {settleMs: 600}
-  - slow_motion: {factor: 1}
   - key: {keys: cmd+z}
   - waitForIdle: {settleMs: 600}
   - key: {keys: cmd+z}
@@ -89,18 +84,16 @@ steps:
   - mouseDown: {id: "card:Filter", x: 40, y: 12}
   - mouseMoveHeld: {id: window, x: 800, y: 320}
   - mouseMoveHeld: {id: window, x: 900, y: 360}
-  - slow_motion: {factor: 2}
-  - glide: {name: drag-out, frames: 60, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {mouseMoveHeld: {id: window, x: 1300, y: 480}}}
+  - glide: {name: drag-out, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {mouseMoveHeld: {id: window, x: 1300, y: 480}}}
   - mouseUp: {id: window, x: 1300, y: 480}
   - waitForIdle: {settleMs: 1000}
   - expect: {id: "card:Filter", macroPath: ""}
-  - expect: {id: "card:In", exists: false}
-  - expect: {id: "card:Out", exists: false}
+  - expect: {id: "card:Macro In", exists: false}
+  - expect: {id: "card:Macro Out", exists: false}
   - mark: {check: 6, name: drag-out-fades-the-jacks}
   - wait: {settleMs: 600}
-  - slow_motion: {factor: 1}
   # end where the check starts: the module back in its macro
   - key: {keys: cmd+z}
   - waitForIdle: {settleMs: 1000}
-  - expect: {id: "card:In", within_ms: 1500}
-  - expect: {id: "card:Out"}
+  - expect: {id: "card:Macro In", within_ms: 1500}
+  - expect: {id: "card:Macro Out"}
