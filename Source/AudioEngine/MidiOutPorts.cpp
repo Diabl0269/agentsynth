@@ -3,7 +3,13 @@
 #include "AudioEngine/MidiOutPortsInternal.h"
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
+#include <thread>
+
+#if JUCE_MAC
+#include <mach/mach_time.h>
+#endif
 
 namespace synth {
 
@@ -15,6 +21,25 @@ constexpr int kMaxLateMs = 100;
 constexpr int kMaxRepeatedOffs = 16;
 constexpr double kNever = std::numeric_limits<double>::max();
 constexpr int kPedal = 64;
+constexpr double kLongestSleepMs = 1.0; // how long a message pushed meanwhile can wait to be seen
+
+#if JUCE_WINDOWS
+constexpr bool kExactSleeps = false; // its sleeps are whole milliseconds
+#else
+constexpr bool kExactSleeps = true;
+#endif
+
+void sleepExactly(double ms) {
+    if (ms <= 0.0)
+        return;
+#if JUCE_MAC
+    // The one wait the system promises not to round up for a real-time thread; its ticks are JUCE's.
+    mach_wait_until(
+        (std::uint64_t)(juce::Time::getHighResolutionTicks() + juce::Time::secondsToHighResolutionTicks(ms * 0.001)));
+#else
+    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(ms));
+#endif
+}
 } // namespace
 
 MidiOutPorts::MidiOutPorts(Backend backend)
@@ -226,9 +251,13 @@ double MidiOutPorts::service() {
 
 void MidiOutPorts::run() {
     while (!threadShouldExit()) {
-        // Sleep while the next message is far off; spin the last two milliseconds, where even a short sleep can
-        // overshoot by milliseconds on a busy machine.
-        if (service() - now() > 2.0)
+        const double gapMs = service() - now();
+        // A dense curve has a message due every fraction of a millisecond, so a thread that spins up to each one never
+        // stops. A real-time thread is woken on time, and sleeps right up to the message.
+        if (kExactSleeps && isRealtime())
+            sleepExactly(std::clamp(gapMs, 0.0, kLongestSleepMs));
+        // An ordinary thread oversleeps, so it spins the last two milliseconds.
+        else if (gapMs > 2.0)
             juce::Thread::sleep(1);
         else
             juce::Thread::yield();

@@ -138,7 +138,15 @@ void HardwarePortView::updateStatus() {
     const auto port = module_->getPort();
     const auto status = module_->getPortStatus();
     juce::String text;
-    if (port.isEmpty())
+    auto why = synth::whyMidiPortIsBlocked(port.name);
+    const bool nothingToChoose = entries_.size() <= 1; // only "No port"
+    if (nothingToChoose && hooks_.inPlugin) {
+        text = "Works in the standalone app only";
+        why = "The Hardware module plays your synth in the standalone app, not in a plugin.";
+    } else if (nothingToChoose && hooks_.ports) {
+        text = "No MIDI outputs found";
+        why = "No MIDI outputs found. Connect your synth or MIDI interface and switch it on.";
+    } else if (port.isEmpty())
         text = "Choose your synth's port";
     else if (status == HardwareModule::PortStatus::Connected)
         text = "Connected";
@@ -146,7 +154,7 @@ void HardwarePortView::updateStatus() {
         text = synth::isEditorOnlyMidiPort(port.name) ? "Kept for the synth's editor" : "Not connected";
     // A port just chosen has no status until the engine has opened it: say nothing rather than guess.
     status_.setText(text, juce::dontSendNotification);
-    status_.setTooltip(synth::whyMidiPortIsBlocked(port.name));
+    status_.setTooltip(why);
 }
 
 void HardwarePortView::choose() {

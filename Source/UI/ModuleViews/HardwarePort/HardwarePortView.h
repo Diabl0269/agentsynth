@@ -24,6 +24,7 @@ public:
     struct Hooks {
         std::function<std::vector<synth::MidiPortRef>()> ports;
         std::function<void(const juce::var& before, const juce::var& after)> recordEdit;
+        bool inPlugin = false; // a plugin build, which has no ports
     };
 
     explicit HardwarePortView(HardwareModule& module);

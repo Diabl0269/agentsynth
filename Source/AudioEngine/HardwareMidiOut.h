@@ -71,6 +71,7 @@ private:
 
     void handleAsyncUpdate() override { refresh(); }
     MidiOutPorts::Backend guarded(MidiOutPorts::Backend backend);
+    std::vector<HardwareModule*> hardwareModules() const;
     int slotFor(std::uint64_t module);
     void freeSlot(int index);
     void retireMissing(const std::vector<HardwareModule*>& modules);

@@ -70,6 +70,45 @@ TEST(HardwarePortViewTest, ListsNoPortThenTheOfferedPortsButNeverAnEditorsPort) 
     EXPECT_EQ(c.view->getStatusText(), "Choose your synth's port");
 }
 
+namespace {
+/** The status line: `text` whole on the card, `sentence` in its tooltip. */
+void expectStatus(HardwarePortView& view, const juce::String& text, const juce::String& sentence) {
+    EXPECT_EQ(view.getStatusText(), text);
+    auto* label = dynamic_cast<juce::Label*>(view.findChildWithID("hardwarePortStatus"));
+    ASSERT_NE(label, nullptr);
+    EXPECT_TRUE(label->getTooltip().contains(sentence)) << label->getTooltip();
+    const auto font = label->getLookAndFeel().getLabelFont(*label);
+    EXPECT_GT(label->getWidth(), 0);
+    EXPECT_LE(juce::GlyphArrangement::getStringWidth(font, text),
+              (float)label->getBorderSize().subtractedFrom(label->getLocalBounds()).getWidth());
+}
+} // namespace
+
+TEST(HardwarePortViewTest, WithNoOutputsItSaysSoUntilOneIsPluggedIn) {
+    HardwareCard c;
+    c.outs.plugged = {{"v", "Synth A VST"}}; // an editor's port is none to choose
+    c.midi().devicesChanged();
+    c.settle();
+    EXPECT_EQ(c.rows(), juce::StringArray({"No port"}));
+    expectStatus(*c.view, "No MIDI outputs found", "Connect your synth");
+
+    c.outs.plugged = {kA};
+    c.midi().devicesChanged();
+    c.settle();
+    EXPECT_EQ(c.rows(), juce::StringArray({"No port", "Synth A"}));
+    EXPECT_EQ(c.view->getStatusText(), "Choose your synth's port");
+}
+
+TEST(HardwarePortViewTest, InThePluginItSaysItWorksInTheStandaloneAppOnly) {
+    CardCanvas canvas(AudioEngine::HostMode::Hosted);
+    const auto id = canvas.add(synth::AIStateMapper::createModule("Hardware"), 40, 40);
+    canvas.editor.updateComponents();
+    auto* view =
+        dynamic_cast<HardwarePortView*>(canvas.card(id)->getCardBody()->findView(synth::CardView::HardwarePort));
+    ASSERT_NE(view, nullptr);
+    expectStatus(*view, "Works in the standalone app only", "in the standalone app, not in a plugin");
+}
+
 TEST(HardwarePortViewTest, AMissingSavedPortStaysListedAndChosenAndSaysSoInWords) {
     HardwareCard c({"z", "Old Synth"});
     EXPECT_EQ(c.rows(), juce::StringArray({"No port", "Synth A", "Synth B", "Old Synth (not connected)"}));

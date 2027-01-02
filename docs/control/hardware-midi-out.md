@@ -15,8 +15,16 @@ nothing.
 | All notes off, all sound off | note-offs for what this module holds from that input channel, never the message itself: another track may play on the same port and channel |
 | SysEx, clock, start, stop | nothing; the clock has [its own switch](midi-clock.md) |
 
-Each message leaves when its sample is heard: the block's wall time, plus its place in the block, plus the audio
-device's output latency.
+### Timing
+
+Each message is due when its sample is heard: the time its audio callback began, plus its place in the block, plus the
+audio device's output latency.
+
+It leaves within about 0.2 ms of that time on a Mac, measured to its arrival at a virtual port; a busy machine can now
+and then add a few milliseconds. A message handed to the sender less than 1 ms before it is due can also leave up to 1 ms
+late, because the sender looks for new ones once a millisecond. That is the error of the sending, not of the rhythm. The due time follows the
+callback's own start, and a system does not start callbacks evenly: from one block to the next it moves by a few
+milliseconds, and the notes move with it. The cable or USB link and the synth add their own delay on top.
 
 ## No note is left sounding
 
@@ -79,6 +87,11 @@ project or a setting says. Settings shows its rows switched off with the reason.
 | Sender | `MidiOutPorts` queues per port and writes each message when it is due |
 | Message thread | `HardwareMidiOut::refresh` matches slots, ports and loop guards to the modules in the graph |
 
+The sender asks for a real-time thread, because an ordinary one can be left waiting for about 10 ms on a busy machine.
+As a real-time thread it sleeps until the next message is due, 1 ms at most, and never spins: Track In sends a curve as
+often as every 32 samples (0.7 ms), so a thread that spun up to each message would take a whole core. If the system
+refuses, and always on Windows, where a sleep is a whole number of milliseconds, it spins the last 2 ms instead.
+
 Modules render in parallel, so none of them may touch the ring, which has one writer. No part of the render locks or
 allocates. A pass that is not a live device block leaves the slots unarmed and the module does nothing.
 
@@ -89,8 +102,9 @@ The card shows three rows, in this order: **Port**, **Channel** and **Send its o
 The Port row (`UI/ModuleViews/HardwarePort/`, placed by the layout as the `hardwarePort` view) lists "No port", then
 every port in `AudioEngine::getHardwareMidi().offerablePorts()`. A saved port that is missing stays listed and chosen
 as "<name> (not connected)". The list is read again each time it opens or is stepped through with the arrows, and on
-`HardwareModule::portChanges()`. The line under it says the state in words. Choosing a port is one undo step, recorded
-as the module's extra state.
+`HardwareModule::portChanges()`. The line under it says the state in words; with nothing to choose it says "No MIDI
+outputs found", or in the plugin "Works in the standalone app only", and its tooltip has the whole sentence. Choosing a
+port is one undo step, recorded as the module's extra state.
 
 The module's side: `setPort` / `getPort`, `getPortStatus` (none, not connected, connected), `portChanges()` to listen
 to, and `setSilentSpans` for the beats in which a recording of the synth plays instead.

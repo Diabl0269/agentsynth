@@ -18,5 +18,6 @@ void synth::ui::wireHardwarePortView(synth::CardBody* body, GraphEditor& editor,
         if (auto* undo = editor.getUndoManager())
             undo->recordNodeExtraStateChange(editor.getAudioEngine().getGraph(), nodeId, before, after);
     };
+    hooks.inPlugin = editor.getAudioEngine().isHosted();
     view->setHooks(std::move(hooks));
 }

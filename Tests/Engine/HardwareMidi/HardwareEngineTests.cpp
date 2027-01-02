@@ -7,6 +7,7 @@
 #include "HardwareRig.h"
 #include "Modules/ExternalMidiModule.h"
 #include "Transport/OfflineTransportDriver.h"
+#include <algorithm>
 
 namespace {
 
@@ -344,6 +345,41 @@ TEST(HardwareMidiEngineTest, TheSynthsOwnKeysAreNotSentBackOnEitherLivePath) {
                 play("Keyboard", message);
             EXPECT_EQ(rig.outs.sent["a"].size(), 4u);
         }
+}
+
+// An armed track is the usual way to play a synth's own keys into a song while its clip plays back to it.
+TEST(HardwareMidiEngineTest, AKeyOnAnotherChannelIsNotSentBackWhileAnArmedTracksClipPlays) {
+    HardwareRig rig({{"Track In", "track"}, {"Midi Input", "keys"}, {"Hardware", "hw"}}, {{1, 3}, {2, 3}});
+    rig.engine.addInjectedMidiSource("Synth A");
+    rig.engine.addInjectedMidiSource("Keyboard");
+    rig.setPort("hw", kSynthA);
+    const auto clip = rig.track("track");
+    for (int i = 0; i < 4; ++i)
+        rig.note(clip, kBeatsPerDeviceBlock * (4.0 * i + 1.0), 60 + i, kBeatsPerDeviceBlock * 2.0);
+    ASSERT_TRUE(rig.doc.setTrackArmed(rig.doc.getTracks().front().id, true));
+    rig.publish();
+    rig.engine.getTransport().play();
+    for (int i = 0; i < 4; ++i) {
+        rig.playKey("Synth A", Message::noteOn(7, 80 + i, (juce::uint8)90));
+        rig.blocks(2);
+        rig.playKey("Synth A", i % 2 == 0 ? Message(0x96, 80 + i, 0) : Message::noteOff(7, 80 + i));
+        rig.blocks(2);
+        if (i == 1) { // another keyboard does get through while the clip plays
+            rig.playKey("Keyboard", Message::noteOn(7, 70, (juce::uint8)90));
+            rig.blocks(1);
+            rig.playKey("Keyboard", Message::noteOff(7, 70));
+        }
+    }
+    rig.blocks(4);
+    EXPECT_EQ(rig.sounding(), Notes{});
+    std::vector<int> started;
+    for (const auto& message : rig.outs.sent["a"]) {
+        EXPECT_LT(message[1], 80) << "a key of the synth's own went back to it";
+        if ((message[0] & 0xF0) == 0x90)
+            started.push_back(message[1]);
+    }
+    std::sort(started.begin(), started.end());
+    EXPECT_EQ(started, (std::vector<int>{60, 61, 62, 63, 70}));
 }
 
 TEST(HardwareMidiEngineTest, AKeyHeldOnAKeyboardOutlivesAStop) {

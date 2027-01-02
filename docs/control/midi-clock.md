@@ -37,7 +37,7 @@ the wall-clock time it should leave into one `SpscRing`; it never locks, allocat
 
 The ports and the thread that writes to them are `MidiOutPorts`, shared with [the notes](hardware-midi-out.md): a port
 both use is opened once. Its thread (real-time where the system allows it), started only while a port is open, pops events, sleeps until a message
-is due (spinning the last two milliseconds) and writes it. The message thread opens and closes ports (`setPorts`,
+is due ([how it waits](hardware-midi-out.md#threads)) and writes it. The message thread opens and closes ports (`setPorts`,
 `reopen`). A port that loses only its clock gets its Stop and stays open for notes.
 
 ## Clock offset

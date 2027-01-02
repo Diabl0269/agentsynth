@@ -175,10 +175,9 @@ void MidiOutPorts::startOrStopSender() {
         any = !ports_.empty();
     }
     // On a busy machine an ordinary thread can wait a whole scheduler turn, about 10 ms: late enough to hear.
-    // The times say what run() does at most: spin for two milliseconds before a message.
     if (any && !isThreadRunning()) {
         const auto options =
-            RealtimeOptions{}.withPeriodMs(4.0).withProcessingTimeMs(2.0).withMaximumProcessingTimeMs(4.0);
+            RealtimeOptions{}.withPeriodMs(1.0).withProcessingTimeMs(0.2).withMaximumProcessingTimeMs(1.0);
         if (!startRealtimeThread(options))
             startThread(juce::Thread::Priority::highest);
     } else if (!any && isThreadRunning())

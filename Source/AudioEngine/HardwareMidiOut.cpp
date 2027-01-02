@@ -4,6 +4,7 @@
 #include "AudioEngine/MidiInputSources.h"
 #include "Modules/HardwareModule.h"
 #include <algorithm>
+#include <utility>
 
 namespace synth {
 
@@ -64,9 +65,20 @@ std::vector<MidiPortRef> HardwareMidiOut::offerablePorts() const {
 }
 
 void HardwareMidiOut::devicesChanged() {
-    outputs_ = ports_->availablePorts();
+    const auto before = std::exchange(outputs_, ports_->availablePorts());
     ports_->devicesChanged();
     refresh();
+    if (before != outputs_) // also a card with no port chosen shows what there is to choose
+        for (auto* module : hardwareModules())
+            module->portChanges().sendChangeMessage();
+}
+
+std::vector<HardwareModule*> HardwareMidiOut::hardwareModules() const {
+    std::vector<HardwareModule*> modules;
+    for (auto* node : graph_.getNodes())
+        if (auto* module = dynamic_cast<HardwareModule*>(node->getProcessor()))
+            modules.push_back(module);
+    return modules;
 }
 
 // -- Slots ---------------------------------------------------------------------------------------------------------
@@ -132,10 +144,7 @@ void HardwareMidiOut::retireMissing(const std::vector<HardwareModule*>& modules)
 }
 
 void HardwareMidiOut::refresh() {
-    std::vector<HardwareModule*> modules;
-    for (auto* node : graph_.getNodes())
-        if (auto* module = dynamic_cast<HardwareModule*>(node->getProcessor()))
-            modules.push_back(module);
+    const auto modules = hardwareModules();
     retireMissing(modules);
     if (modules.empty())
         return;
