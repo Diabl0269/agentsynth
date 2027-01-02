@@ -144,6 +144,17 @@ static void playTriedEdits(synth::ui::PianoRollComponent& roll, AudioEngine& eng
     };
 }
 
+// Each panel's ONE detached-window focus region (docs/control/shortcuts.md) --
+// stored on the host now, applied to whichever DetachedPanelWindow it builds later. Re-running
+// MainComponent's own registration pass on every detach/redock (rather than reordering/renaming
+// anything already registered above) is the guard rule the plan's focus section spells out.
+static void nameDetachedFocusRegions(synth::ui::BottomDockComponent& bottomDock,
+                                     synth::ui::TimelinePanelComponent& timelinePanel) {
+    bottomDock.getMidiRemoteHost().setHostedPanelFocusRegion("midiRemote", bottomDock.getMidiRemotePanel());
+    bottomDock.getTimelineHost().setHostedPanelFocusRegion("timeline", timelinePanel);
+    bottomDock.getMixerHost().setHostedPanelFocusRegion("mixer", bottomDock.getMixerPanel());
+}
+
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     addAndMakeVisible(toggleAiPanelButton);
     toggleAiPanelButton.setComponentID("toggleAiPanel");
@@ -186,13 +197,7 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     bottomDock.setOnGraphTopologyChanged([this] { reconcileTimelineAfterGraphChange(); });
     bottomDock.setOnMakeChannelForNode(
         [this](juce::AudioProcessorGraph::NodeID source) { makeChannelForNode(source); });
-    // Each panel's ONE detached-window focus region (docs/control/shortcuts.md) --
-    // stored on the host now, applied to whichever DetachedPanelWindow it builds later. Re-running
-    // MainComponent's own registration pass on every detach/redock (rather than reordering/renaming
-    // anything already registered above) is the guard rule the plan's focus section spells out.
-    bottomDock.getMidiRemoteHost().setHostedPanelFocusRegion("midiRemote", bottomDock.getMidiRemotePanel());
-    bottomDock.getTimelineHost().setHostedPanelFocusRegion("timeline", timelinePanel);
-    bottomDock.getMixerHost().setHostedPanelFocusRegion("mixer", bottomDock.getMixerPanel());
+    nameDetachedFocusRegions(bottomDock, timelinePanel);
     shortcutManager.visibleEditorTakesKey = [this](const juce::KeyPress& key) {
         return bottomDock.isTimelineShowing() && synth::ui::openClipEditorTakesKey(timelinePanel, shortcutManager, key);
     };
