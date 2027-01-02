@@ -1,12 +1,10 @@
 #pragma once
 
-// AutomationLanesMenuFixture.h -- a lane panel with a stub host that offers a fixed parameter list, plus capture
-// guards for the lane menu and the change-parameter picker. Shared by the lane menu, retarget and duplicate tests.
-// Header-only; not registered in Tests/CMakeLists.txt.
+// AutomationLanesMenuFixture.h -- a lane panel with a stub host that offers a fixed parameter list, plus a capture
+// guard for the lane menu (the change-parameter picker has its own, LanePickerCapture.h). Shared by the lane menu,
+// retarget and duplicate tests. Header-only; not registered in Tests/CMakeLists.txt.
 
 #include "AutomationLanesTestFixture.h"
-#include "UI/Graph/ModMatrixPicker.h"
-#include "UI/Timeline/AutomationLanes/AddAutomation/AddAutomationPicker.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 #include "UI/Timeline/AutomationLanes/LaneMenuHook.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
@@ -93,15 +91,6 @@ inline void pickRecordMode(synth::ui::AutomationLaneHeaderComponent& header, con
     ASSERT_NE(item, nullptr);
     header.applyMenuChoice(item->itemID);
 }
-
-// Keeps the picker a lane header would have launched; always cleared on exit.
-struct PickerCapture {
-    std::unique_ptr<synth::ui::ModMatrixPicker> picker;
-    PickerCapture() {
-        synth::ui::test_hooks::laneParameterPickerHookForTest() = [this](auto p) { picker = std::move(p); };
-    }
-    ~PickerCapture() { synth::ui::test_hooks::laneParameterPickerHookForTest() = nullptr; }
-};
 
 // Track "Bass" with an open lane on "cutoff" (range 0..100) holding three points; the host offers cutoff, res and
 // detune. Undo is wired, so every edit is a step.

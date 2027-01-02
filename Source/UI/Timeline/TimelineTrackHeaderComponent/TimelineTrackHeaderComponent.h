@@ -416,18 +416,18 @@ struct TrackHeaderHost {
      *  with an inert default so every existing TrackHeaderHost implementer keeps compiling. */
     virtual std::vector<MidiDestinationOption> getMidiDestinationOptions(synth::TrackId) { return {}; }
 
-    /** Connects or disconnects the track's bound Track In node's MIDI output from `nodeUid`, as
-     *  one undoable structural change. A no-op when the track's binding or the target node no
-     *  longer resolves (a stale popup must never crash). Non-pure with an inert default so every
-     *  existing TrackHeaderHost implementer keeps compiling. */
+    /** Connects or disconnects the track's bound Track In node's MIDI output from `nodeUid`, as one undoable structural
+     *  change. A no-op when the track's binding or the target node no longer resolves (a stale popup). */
     virtual void setMidiDestinationConnected(synth::TrackId, juce::uint32, bool) {}
 
     /** A MIDI input a track can record from: its stable identifier and its display name. */
     struct MidiInputDevice {
         juce::String identifier;
         juce::String name;
+        bool onCanvas = false;  // a sequencer or the on-screen keyboard on the canvas, not a connected device
+        juce::String macroName; // the macro a canvas module sits in, if any
     };
-    /** The MIDI inputs connected now, for the routing pane's Input picker; empty when there are none to pick. */
+    /** Connected MIDI inputs, then canvas modules that play notes, for the routing pane's Input picker. */
     virtual std::vector<MidiInputDevice> getMidiInputDevices() { return {}; }
 
     /** NOTE AUDITION: one preview note-on (`noteOn` true) or note-off into the track's bound Track In node, so it

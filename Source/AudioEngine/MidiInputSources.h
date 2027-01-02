@@ -5,9 +5,12 @@
 #include <cstdint>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
+#include <memory>
 #include <vector>
 
 namespace synth {
+
+class CanvasMidiSources;
 
 /**
  * @brief Remembers which MIDI input each incoming note came from, so a take can record one device only.
@@ -41,13 +44,18 @@ public:
         int count = 0;
     };
 
-    MidiInputSources() = default;
+    MidiInputSources();
+    ~MidiInputSources();
 
     /** The lane for `identifier`, handed out the first time it is asked for and never recycled. Message thread.
-     *  kNoSource for an empty identifier or once every lane is taken. */
+     *  kNoSource for an empty identifier or once every lane is taken. A canvas module's id (canvasMidiInputId) gets
+     *  its number from canvas(), which the counts below also answer for. */
     int sourceFor(const juce::String& identifier);
     /** The lane already handed out for `identifier`, or kNoSource. Any thread. */
     int findSource(const juce::String& identifier) const noexcept;
+
+    /** The modules on the canvas that tracks record from. */
+    CanvasMidiSources& canvas() noexcept { return *canvas_; }
 
     /** Copies a note on/off from `identifier`'s device into its lane; anything else, or an unknown device, is
      *  ignored. A full lane drops the message. */
@@ -62,7 +70,8 @@ public:
      *  plugin's host stream) has a lane of its own. */
     void noteReachedTracks(const juce::String& identifier, const juce::MidiMessage& message) noexcept;
 
-    /** Note-ons seen on `channel` (1..16) from `source`, or from every device for kNoSource. Only ever grows. */
+    /** Note-ons seen on `channel` (1..16) from `source`, or from every device (no canvas module) for kNoSource. Only
+     *  ever grows. */
     std::uint32_t getNoteCount(int source, int channel) const noexcept;
     /** Higher = that channel's latest note from `source` is newer; 0 when it never sent one. */
     std::uint32_t getNoteStamp(int source, int channel) const noexcept;
@@ -96,6 +105,7 @@ private:
 
     static int samplePositionFor(double ageMs, double windowMs, double blockMs, int numSamples) noexcept;
 
+    const std::unique_ptr<CanvasMidiSources> canvas_;
     std::array<juce::String, kMaxSources> identifiers_; // written once per index, before count_ publishes it
     std::atomic<int> count_{0};
     std::array<Lane, kMaxSources> lanes_;

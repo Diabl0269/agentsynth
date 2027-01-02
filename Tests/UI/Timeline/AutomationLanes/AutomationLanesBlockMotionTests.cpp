@@ -9,6 +9,7 @@
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AutomationLanesMenuFixture.h"
 #include "AutomationLanesModulatorHost.h"
+#include "LanePickerCapture.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>

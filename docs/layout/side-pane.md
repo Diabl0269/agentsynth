@@ -34,6 +34,9 @@ The pieces live in `Source/UI/Layout/SidePane/`:
 4. The panel's own top bar hosts a `SidePaneToggleButton` at its **left end**, bound with
    `bind(&pane)`. A pane with no content hides the button, so a tab without a pane shows none.
 
+A pane whose sections are taller than the panel scrolls inside itself, and scrolls to the control the keys reach
+(the Timeline's does both in `TimelineRoutingPane::Scroller`).
+
 ## Width and the resize edge
 
 The default width is 200 px. Dragging the pane's right edge (a 6 px strip with a resize cursor and an

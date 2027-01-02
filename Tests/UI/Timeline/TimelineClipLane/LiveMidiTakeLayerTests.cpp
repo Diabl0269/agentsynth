@@ -119,6 +119,51 @@ TEST(LiveMidiTakeLayerTest, ClearAtCommitRepaintsTheBodyAndDrawsNothing) {
     EXPECT_EQ(litPixelsInColumn(image, body.getX() + 4, body.getY(), body.getBottom()), 0);
 }
 
+// At Stop the take's strip turns into the clip over a fade: the frame after the commit still shows the strip.
+TEST(LiveMidiTakeLayerTest, TheTakeFadesIntoTheClipItLandsAs) {
+    struct AnimateOffScreen {
+        AnimateOffScreen() { synth::ui::FadeVisibility::setAnimateOffScreenForTest(true); }
+        ~AnimateOffScreen() { synth::ui::FadeVisibility::setAnimateOffScreenForTest(false); }
+    } animate;
+    ClipLaneFixture f;
+    struct Ground : juce::Component {
+        void paint(juce::Graphics& g) override { g.fillAll(juce::Colours::darkgrey); }
+    } ground; // the panel's background, which the lane itself does not paint
+    ground.setSize(f.lane.getWidth() + 30, f.lane.getHeight() + 20);
+    ground.setVisible(true);
+    ground.addAndMakeVisible(f.lane);
+    f.lane.setTopLeftPosition(30, 20);
+    const auto track = f.doc.addTrack(TrackKind::Midi, "Keys");
+    auto& layer = f.lane.getLiveMidiTakes();
+    layer.land([] {});
+    EXPECT_FALSE(layer.isLandingForTest()) << "no take, nothing to fade";
+
+    layer.show({takeOn(track, 0.5)});
+    const auto before = paintSoftware(ground);
+    const auto body = TimelineClipLaneArea::computeClipRect(f.state, f.lane.getRowLayout(), 0, 1.0, 2.0);
+    bool committed = false;
+    layer.land([&] {
+        EXPECT_EQ(layer.getTakes().size(), 1u) << "pictured with the take still drawn";
+        f.doc.addClip(track, 1.0, 2.0, "Take");
+        committed = true;
+    });
+    EXPECT_TRUE(committed);
+    EXPECT_TRUE(layer.getTakes().empty());
+    ASSERT_TRUE(layer.isLandingForTest());
+    const auto at = juce::Point<int>(30 + body.getX() + 6, 20 + body.getBottom() - 6);
+    // The most any colour channel moved there. Blending the picture back may round a shade by one.
+    const auto movedFromBefore = [&] {
+        const auto now = paintSoftware(ground).getPixelAt(at.x, at.y), was = before.getPixelAt(at.x, at.y);
+        return std::max({std::abs(now.getRed() - was.getRed()), std::abs(now.getGreen() - was.getGreen()),
+                         std::abs(now.getBlue() - was.getBlue())});
+    };
+    EXPECT_LE(movedFromBefore(), 1);
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_FALSE(layer.isLandingForTest());
+    EXPECT_GT(movedFromBefore(), 4) << "then the clip shows";
+    ground.removeChildComponent(&f.lane);
+}
+
 TEST(LiveMidiTakeLayerTest, FeedIsPulledOnRefreshAndATakeOnAMissingTrackDrawsNothing) {
     ClipLaneFixture f;
     const auto track = f.doc.addTrack(TrackKind::Midi, "Keys");

@@ -4,6 +4,7 @@
 #include "AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
 #include "AudioEngine/CableProbe.h"
+#include "AudioEngine/CanvasMidiSources.h"
 #include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/MidiClockOut.h"
 #include "AudioEngine/MidiInputChoices.h"
@@ -236,6 +237,7 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
         refreshSidechainKeys();
         refreshNormalling();
         refreshMidiWiring();
+        midiInputSources_.canvas().attach(mainProcessorGraph); // a module back from an undo takes its lane again
         refreshExternalMidiNodes();
         refreshAudioInputGate();
         refreshOutputRouting();

@@ -15,6 +15,8 @@ class AppUndoManager; // Forward declaration (Source/AppUndoManager.h)
 
 namespace synth {
 
+class CanvasMidiSources;
+
 class MidiTakeLog;   // Source/Timeline/MidiTakeLog.h
 struct TakeClip;     // Source/Timeline/MidiTakeLog.h
 struct PunchWindow;  // Source/Timeline/MidiTakeLog.h
@@ -64,7 +66,8 @@ public:
 
     static constexpr int kMaxTargets = 16;
     static constexpr int kAnySource = -2; // a target's source: the merged stream of every input
-    // A target's source is kAnySource, a MidiInputSources lane, or MidiInputSources::kNoSource (records nothing).
+    // A target's source is kAnySource, a MidiInputSources number (a device or a canvas module), or
+    // MidiInputSources::kNoSource (records nothing).
     struct TakeTarget {
         TrackId track;
         int source = kAnySource;
@@ -87,7 +90,16 @@ public:
     // pre-roll) is dropped rather than pushed; after that every note counts, so a later loop pass
     // records from the loop start. Never allocates, never blocks, never logs.
     // `sourced` feeds the targets filtered to one device; the merged `midi` feeds the others.
-    void captureBlock(const juce::MidiBuffer& midi, const BlockTimeInfo& info, const SourcedNotes& sourced) noexcept;
+    //
+    // A block is three calls in this order: captureInputs() before the graph renders, captureCanvas() after it with
+    // the notes its modules sent out, endBlock() last. captureBlock() is a block without canvas notes.
+    void captureInputs(const juce::MidiBuffer& midi, const BlockTimeInfo& info, const SourcedNotes& sourced) noexcept;
+    void captureCanvas(const CanvasMidiSources& canvas, const BlockTimeInfo& info) noexcept;
+    void endBlock(const BlockTimeInfo& info) noexcept;
+    void captureBlock(const juce::MidiBuffer& midi, const BlockTimeInfo& info, const SourcedNotes& sourced) noexcept {
+        captureInputs(midi, info, sourced);
+        endBlock(info);
+    }
     void captureBlock(const juce::MidiBuffer& midi, const BlockTimeInfo& info) noexcept {
         captureBlock(midi, info, SourcedNotes());
     }
@@ -152,7 +164,11 @@ private:
     // synth::SpscRing, pre-allocated: TSan-clean, unlike juce::AbstractFifo.
     SpscRing<Event> ring{kRingCapacity};
 
-    void captureNote(int source, const std::uint8_t* bytes, int samplePosition, const BlockTimeInfo& info) noexcept;
+    enum class Timing { AsPlayed, OnTheGrid };
+    void captureNote(int source, const std::uint8_t* bytes, int samplePosition, const BlockTimeInfo& info,
+                     Timing timing = Timing::AsPlayed) noexcept;
+    bool captures(const BlockTimeInfo& info) const noexcept;
+    bool hasTargetOn(int source) const noexcept;
     void pushEvent(const Event& event) noexcept;
 
     // Message-thread-only: each target's track, set by startRecording and read by stopAndCommit.
@@ -167,9 +183,9 @@ private:
     std::atomic<int> pass_{0};              // audio thread: loop wraps seen since startRecording
     std::atomic<bool> punchReached_{false}; // audio thread: an earlier block of this take reached the punch
     void pushPosition(const BlockTimeInfo& info) noexcept;
-    bool movedAway(const BlockTimeInfo& info) noexcept; // audio thread: a take that ends at a jump has met one
-    std::atomic<bool> endsAtJump_{false};               // set by startRecording, read by the audio thread
-    std::atomic<double> nextBeat_{-1.0};                // audio thread: where the next block starts; below 0: unknown
+    bool movedAway(const BlockTimeInfo& info) const noexcept; // audio thread: a take that ends at a jump has met one
+    std::atomic<bool> endsAtJump_{false};                     // set by startRecording, read by the audio thread
+    std::atomic<double> nextBeat_{-1.0}; // audio thread: where the next block starts; below 0: unknown
 
     // Written by startRecording() (message thread), read by BOTH stopAndCommit() (message
     // thread, informational) and captureBlock() (audio thread, the actual pre-roll filter) — a

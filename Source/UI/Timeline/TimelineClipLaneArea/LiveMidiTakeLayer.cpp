@@ -188,6 +188,7 @@ LiveMidiTakeLayer::LiveMidiTakeLayer(TimelineClipLaneArea& lane)
         into.setProperty("liveRepaints", repaints_);
     });
     addChildComponent(stateProbe_.get());
+    addChildComponent(landing_);
 }
 
 LiveMidiTakeLayer::~LiveMidiTakeLayer() = default;
@@ -311,6 +312,22 @@ void LiveMidiTakeLayer::show(std::vector<synth::TakeClip> takes) {
         ++repaints_;
         requestRepaint(dirty);
     }
+}
+
+void LiveMidiTakeLayer::land(const std::function<void()>& commit) {
+    const bool hasTake = !takes_.empty();
+    if (hasTake) {
+        // Through the parent, which paints the ground under the lane: a see-through picture would show the clip at
+        // once.
+        if (auto* ground = lane_.getParentComponent())
+            landing_.capture(*ground, lane_.getBoundsInParent());
+        else
+            landing_.capture(lane_, lane_.getLocalBounds());
+    }
+    commit();
+    clear();
+    if (hasTake)
+        landing_.playAt(getLocalBounds());
 }
 
 void LiveMidiTakeLayer::requestRepaint(juce::Rectangle<int> area) { repaint(area); }

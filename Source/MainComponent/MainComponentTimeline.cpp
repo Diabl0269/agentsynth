@@ -190,9 +190,9 @@ void MainComponent::commitMidiRecording() {
     // stopAndCommit()'s own return just says whether a clip was created (an empty take commits
     // nothing) — not something either caller (the transport bar's Record-off click, and the 10 Hz
     // poll's auto-commit-on-stop) needs to react to differently, so it is deliberately ignored here.
-    midiRecorder.stopAndCommit(timelineDoc, undoManager);
     // The preview goes in the same tick the clip lands: its notes are the clip's (MidiRecorder::livePreview).
-    timelinePanel.getClipLaneArea().getLiveMidiTakes().clear();
+    timelinePanel.getClipLaneArea().getLiveMidiTakes().land(
+        [this] { midiRecorder.stopAndCommit(timelineDoc, undoManager); });
     if (midiRecorder.hadOverrun())
         statusBar.showMessage("Dropped MIDI events during recording");
     timelinePanel.getTransportBar().setRecordingState(false);

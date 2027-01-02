@@ -35,6 +35,8 @@ Messages timestamped `0` (untimestamped — e.g. hand-constructed messages from 
 
 It never reads the `ExternalMidiModule::pushMidiMessage()` copies from the *other* path: those messages are queued into that module's own `juce::MidiMessageCollector` and drained inside its own `processBlock`, entirely internal to that node — they never reach the top-level buffer the recorder sees. Since `handleIncomingMidiMessage` queues every message into the collector regardless of whether an `ExternalMidiModule` also received a copy, tapping the collector-merged buffer alone is what guarantees a note is recorded **exactly once**: recording from both paths would double-record any note whose source also has an ExternalMidi node bound to it.
 
+Notes that start inside the graph (a sequencer, the on-screen keyboard) are on neither path. A track records them only when that module is its input: [Recording from a canvas module](../timeline/transport.md#recording-from-a-canvas-module).
+
 **Caveat on "future" timestamps:** `MidiMessageCollector::removeNextBlockOfMessages()` unconditionally drains and clears its *entire* queue on every call — it does not hold back events whose timestamp lies beyond the current block. A message queued long before it's actually due gets flushed (position-clamped into the current block) on the very next drain, regardless of how far "in the future" its timestamp claims to be. This matches real usage: a `juce::MidiInput` callback delivers a message when it physically arrives, timestamped at (approximately) that same moment — it never hands you a message seconds ahead of time. Sample-accurate placement therefore depends on `pushMidiMessage()` being called close to a message's timestamp, as a real MIDI thread does.
 
 ## MIDI timestamp handling audit
@@ -52,11 +54,9 @@ A survey of every MIDI producer/consumer in the codebase and how each handles a 
 | `OscillatorModule` | Block-granularity | Overwrites `lastMidiNote` from the last note-on seen in the block; the resulting pitch is applied uniformly across the whole block. |
 | `LFOModule` (retrig) | Block-granularity | A note-on anywhere in the block resets `phase` to 0 before the per-sample generation loop — retrig is quantized to the block start. |
 | `WavetableOscillatorModule` | Block-granularity | Same shape as `OscillatorModule`/`LFOModule`: note-on sets a block-level `pendingRetrigger` flag/pitch, consumed at the start of the block's processing. |
-| `SequencerModule` / `PolySequencerModule` | Hardcoded offsets | Emit note-offs at sample `0` and note-ons at sample `min(1, numSamples-1)` instead of the true beat-crossing sample, once `samplesUntilNextBeat` signals a crossing occurred somewhere in the block. |
+| `SequencerModule` / `PolySequencerModule` | Sample-accurate | `SequencerPlayer` puts each note-on at the sample its step starts on and each note-off at the sample the note runs out. |
 
 Block-granularity is an accepted trade-off for hand-played/CV-triggered input today — the poly path (gate-CV, sample-accurate via `PolyMidiModule`) is the timeline's actual route, so per-module fixes for the mono/legacy paths above are deferred to their own tasks rather than bundled here.
-
-`SequencerModule` / `PolySequencerModule`'s hardcoded offsets are left as-is deliberately: existing presets are golden-tested byte-identical against those exact sample positions, and computing the true beat-crossing sample is revisited under a future transport-sync task.
 
 ## Controllers sits in front of this path
 

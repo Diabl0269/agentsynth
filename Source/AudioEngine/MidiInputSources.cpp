@@ -2,10 +2,16 @@
 // driver thread's push, and the audio thread's once-per-callback drain into callback-relative positions.
 #include "MidiInputSources.h"
 
+#include "AudioEngine/CanvasMidiSources.h"
 #include <algorithm>
 #include <cmath>
 
 namespace synth {
+
+MidiInputSources::MidiInputSources()
+    : canvas_(std::make_unique<CanvasMidiSources>()) {}
+
+MidiInputSources::~MidiInputSources() = default;
 
 // A lane index is assigned once and never recycled (the MIDI Remote lane rule), so a lane never gains a second
 // producer: a device that goes away and comes back with the same identifier gets the same lane. The identifier is
@@ -14,6 +20,8 @@ namespace synth {
 int MidiInputSources::sourceFor(const juce::String& identifier) {
     if (identifier.isEmpty())
         return kNoSource;
+    if (const auto uuid = canvasMidiSourceUuid(identifier); uuid.isNotEmpty())
+        return canvas_->sourceFor(uuid);
     if (const int existing = findSource(identifier); existing != kNoSource)
         return existing;
     const int index = count_.load(std::memory_order_relaxed);
@@ -119,6 +127,8 @@ void MidiInputSources::noteReachedTracks(const juce::String& identifier, const j
 }
 
 std::uint32_t MidiInputSources::getNoteCount(int source, int channel) const noexcept {
+    if (source >= CanvasMidiSources::kFirstSource)
+        return canvas_->getNoteCount(source, channel);
     if (channel < 1 || channel > kNumChannels || source >= kActivityLanes)
         return 0;
     const auto index = static_cast<std::size_t>(channel - 1);
@@ -131,6 +141,8 @@ std::uint32_t MidiInputSources::getNoteCount(int source, int channel) const noex
 }
 
 std::uint32_t MidiInputSources::getNoteStamp(int source, int channel) const noexcept {
+    if (source >= CanvasMidiSources::kFirstSource)
+        return canvas_->getNoteStamp(source, channel);
     if (channel < 1 || channel > kNumChannels || source >= kActivityLanes)
         return 0;
     const auto index = static_cast<std::size_t>(channel - 1);

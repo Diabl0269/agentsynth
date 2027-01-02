@@ -439,16 +439,13 @@ An armed MIDI or audio track shows a small dot on the top-right corner of its ki
 - **Filled accent**: notes the track takes are arriving (on an audio track, signal above about -48 dBFS on its device
   input). It stays lit for about 200 ms after the last one.
 - **Struck ring in the `warning` colour**: notes arrive from the track's input, but on a channel the track does not
-  listen to. It stays until a note passes, the input or channel changes, or the track is disarmed. Shape and colour
-  both differ from the filled dot.
-- **The tip is the row's.** The dot shows only while input arrives, too briefly to point at, so the whole armed row
-  explains it: its tooltip, its screen-reader description and, for a keyboard user on the row, a tip beside it say
-  "The dot lights when notes reach this track" (an audio track: "when sound reaches this track"), or, while the ring
-  shows, "Notes arriving on channel 3, track listens to channel 1". The controls on the row keep their own tooltips,
-  an unarmed row keeps its usual one, and Esc puts the keyboard tip away until the row is focused again or notes are
-  filtered.
-- **Motion.** The dot fades in and out (`FadeVisibility`, so it follows Settings > Animations). It takes no mouse and
-  no keyboard stop, and it moves nothing on the row.
+  listen to (until one passes, the input or channel changes, or the track is disarmed), or the input is a module deleted
+  from the canvas.
+- **The tip is the row's**, since the dot shows too briefly to point at: an armed row's tooltip, screen-reader
+  description and, for a keyboard user on the row, a tip beside it say "The dot lights when notes reach this track"
+  (audio: "when sound reaches this track"), or, with the ring, "Notes arriving on channel 3, track listens to channel 1"
+  or that the source was deleted. Esc puts the keyboard tip away until the row is focused again or notes are filtered.
+- **Motion.** The dot fades in and out (Settings > Animations); it takes no mouse and no keyboard stop, and moves nothing.
 - In the plugin the host's notes light it; there is no per-device input there. A Track or Whole mix audio input has
   no dot.
 
@@ -728,25 +725,31 @@ Like Cubase's input routing: each MIDI track chooses what it records, so two pla
 controllers) can record into two tracks at once. The row is built in
 `TimelineRoutingPaneInput.cpp`.
 
-- **Device button.** Opens a menu: "All MIDI inputs", then every MIDI input connected now
-  (`TrackHeaderHost::getMidiInputDevices`, which `MainComponent` answers from
-  `AudioEngine::getAvailableMidiInputs`; empty in the plugin, where the host owns MIDI routing), the
-  current one ticked. A pick writes the device's stable identifier **and** its name
-  (`TimelineDoc::setTrackMidiInput`) through `performTrackEdit`: one undo step.
+- **Input button.** Opens the app's searchable picker (`buildMidiInputPicker`): "All MIDI inputs", then **MIDI devices**
+  (every input connected now; none in the plugin, where the host owns MIDI routing), then **On the canvas** (every
+  sequencer and MIDI Keyboard card). Both lists come from `TrackHeaderHost::getMidiInputDevices`. The current one is
+  ticked, an empty section says so, and modules of one name show their macro, which search finds too. A pick writes the
+  stable identifier (a device's, or `canvas:` and the module's uuid) **and** the name (`TimelineDoc::setTrackMidiInput`)
+  through `performTrackEdit`: one undo step. "All MIDI inputs" is the devices only. Several tracks can use one module
+  ([how it records](transport.md#recording-from-a-canvas-module)).
 - **Channel button.** Opens "Any channel" and "Channel 1" to "Channel 16". A pick keeps the device.
 - **A device that is not connected** (unplugged, or a project from another machine) stays the
   track's input. The button names it, "Old Keyboard (not connected)", in the `warning` colour, and
-  its menu lists it ticked; picking it again changes nothing. A take records nothing from it until
+  its picker lists it ticked; picking it again changes nothing. A take records nothing from it until
   it is back. It is never swapped for "All MIDI inputs" behind the user's back. The identifier is
   matched first; when it is gone, the one connected device with the saved name is used (a replug can give a new
   identifier), and the take records from it (`synth::resolveMidiInputId`). The row re-reads on
   `AudioEngine::onMidiDevicesChanged`, so a replug clears the warning.
+- **A module deleted from the canvas** stays the input the same way: "Sequencer 2 (deleted)", and a line under the button
+  says the track records nothing (an unplugged device gets one too). Undoing the delete reconnects it. A device that
+  happens to have the module's name is never used in its place.
 - **Accessibility.** Both buttons are pane keyboard stops in visual order (Canvas node, device,
-  channel, MIDI destinations): Up/Down move between them and Return opens the menu. Each has the
+  channel, MIDI destinations): Up/Down move between them and Return opens the picker or menu. In the picker, typing
+  filters, Up/Down move, Return picks and Escape closes. Each button has the
   accent focus ring, a screen-reader name that carries the value ("MIDI input, Keystation 49",
   "Input channel, Any channel") and a tooltip that says what it records and what a click does.
 - **Motion.** The row fades in and out with the track kind (`FadeVisibility`), and the rows below
-  slide, like the MIDI destinations row.
+  slide, like the MIDI destinations row. The warning colour and the line under the button fade.
 
 **Stored on the track.** `Track::midiInputId` (empty = all inputs), `midiInputName` and
 `midiInputChannel` (0 = any, else 1 to 16). They are saved with the project only when they differ

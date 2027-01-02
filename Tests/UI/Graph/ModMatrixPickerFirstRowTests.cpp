@@ -12,7 +12,8 @@
 //   MixerInsertListAddTests.cpp: the mixer insert picker;
 //   SamplerInstrumentCardTests.cpp: the instrument picker;
 //   HostedPluginCardModTests.cpp: the hosted mod target picker;
-//   AutomationLanesAddMainTests.cpp: the timeline's add-automation picker.
+//   AutomationLanesAddMainTests.cpp: the timeline's add-automation picker;
+//   MidiInputPickerTests.cpp: a MIDI track's input picker.
 // The command palette hosts its picker in a window of its own and is not a call-out.
 #include "ModMatrixPickerFirstRow.h"
 

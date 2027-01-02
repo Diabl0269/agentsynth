@@ -2,6 +2,8 @@
 # input, plus the MIDI source modules' render units and ModuleBase's render entry (kept out of their headers so the
 # lock-free hand-off and sanitizer headers are not reached widely). Split out of the root list to keep CMakeLists.txt under the file-size cap.
 target_sources(Core PRIVATE
+    Source/AudioEngine/CanvasMidiSources.cpp
+    Source/AudioEngine/CanvasMidiSources.h
     Source/AudioEngine/MidiInputChoices.cpp
     Source/AudioEngine/MidiInputSources.cpp
     Source/AudioEngine/MidiInputSources.h

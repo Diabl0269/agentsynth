@@ -12,8 +12,14 @@ TrackActivityDot::TrackActivityDot() {
 }
 
 bool TrackActivityDot::tick(const TrackInputActivity& activity, bool armed, int listenChannel) {
+    if (armed && activity.missing.isNotEmpty()) {
+        armed_ = true;
+        last_ = activity;
+        holdTicks_ = 0;
+        return setState(State::Missing, activity.missing);
+    }
     // Arming, or a new input or channel, starts over: what arrived before says nothing about it.
-    const bool restart = armed != armed_ || activity.inputKey != last_.inputKey;
+    const bool restart = armed != armed_ || activity.inputKey != last_.inputKey || last_.missing.isNotEmpty();
     const auto before = last_;
     armed_ = armed;
     last_ = activity;
@@ -41,9 +47,9 @@ bool TrackActivityDot::setState(State state, const juce::String& text) {
     setTooltip(text);
     if (state != State::Idle) { // Idle keeps the last shape while it fades out
         if (fade_.isShown())
-            ring_.setShown(state == State::Filtered);
+            ring_.setShown(state != State::Passing);
         else
-            ring_.snapTo(state == State::Filtered);
+            ring_.snapTo(state != State::Passing);
         repaint();
     }
     fade_.setShown(state != State::Idle);

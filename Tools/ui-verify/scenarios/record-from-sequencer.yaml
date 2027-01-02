@@ -1,0 +1,132 @@
+# A MIDI track could record only from hardware: what a Sequencer card played could not be recorded into a lane. The
+# track's Input picker now lists the canvas's sequencers and on-screen keyboards under the MIDI devices, with a search.
+#
+# What a user does:
+#   1. Adds a Sequencer that follows the song and two Oscillator tracks, opens the first track's Input and picks the
+#      Sequencer with the mouse; on the second track types to find it and picks it with Return.
+#   2. Arms both and records two bars: both clips hold the Sequencer's notes, on the same beats.
+#   3. Deletes the Sequencer: the Input turns amber and says what that means, and the armed tracks show the struck ring.
+#   4. Undoes it: the input is back and the warning fades.
+#   5. The same list and the same warning on the light theme.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+record: true
+motion: true
+save_project: record-from-sequencer
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: sequencer}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Sequencer", exists: true, within_ms: 3000}
+  - click: {id: "card:Sequencer > Run"}
+  - wait: {}
+  - click: {id: "card:Sequencer > Follow transport"}
+  - wait: {}
+  - expect: {id: "card:Sequencer > Follow transport", toggleState: true}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {settleMs: 600}
+  - click: {id: "Show Timeline in the main area"}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 213, y: 61}                      # the side-pane button
+  - wait: {settleMs: 600}
+  - click: {id: "Oscillator 1 > trackArmButton"}
+  - wait: {}
+  - click: {id: "Oscillator 2 > trackArmButton"}
+  - wait: {}
+  - expect: {id: "Oscillator 1 > trackArmButton", toggleState: true}
+  - expect: {id: "Oscillator 2 > trackArmButton", toggleState: true}
+  # 1. The picker, by mouse and then by keyboard.
+  - click: {id: "Oscillator 1 > trackNameLabel"}
+  - wait: {settleMs: 400}
+  - click: {id: "MIDI input, All MIDI inputs"}
+  - wait: {settleMs: 800}
+  - expect: {id: "modMatrixPicker > Sequencer", exists: true, within_ms: 2000}
+  - mark: {check: 1, name: the-canvas-under-the-devices}
+  - click: {id: "modMatrixPicker > Sequencer"}
+  - wait: {settleMs: 800}
+  - expect: {id: "MIDI input, Sequencer", showing: true, within_ms: 2000}
+  - click: {id: "Oscillator 2 > trackNameLabel"}
+  - wait: {settleMs: 400}
+  - click: {id: "MIDI input, All MIDI inputs"}
+  - wait: {settleMs: 600}
+  - type: {text: seq}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: typing-finds-it}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "MIDI input, Sequencer", showing: true, within_ms: 2000}
+  # 2. Two bars, both tracks.
+  - click: {id: timelineTransportRecord}
+  - hover: {id: window, x: 1100, y: 640}
+  - wait: {settleMs: 2000}
+  - expect: {id: timelineLiveMidi, above: {liveNoteCount: 3}, within_ms: 4000}
+  - mark: {check: 3, name: both-lanes-recording}
+  - wait: {settleMs: 2000}
+  - glide: {name: landed, frames: 24, do: {click: {id: timelineTransportPlayStop}}}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineLiveMidi, liveTakes: 0, within_ms: 2000}
+  - getState: {id: timelineClipPitches}
+  - expect: {id: timelineClipPitches, clipStarts: "Take:0.000;Take:0.000", within_ms: 2000}
+  - expect: {id: timelineClipPitches, contains: {clipPitches: ";Take:53,65,54,61,53,57,54,60"}}   # the second track
+  - mark: {check: 3, name: both-clips-hold-the-notes}
+  - screenshot: {name: recorded}
+  # 3. Deleted: the canvas is in the panel under the Timeline.
+  - click: {id: "card:Sequencer", x: 150, y: 10}
+  - wait: {settleMs: 500}
+  - glide: {name: deleted, frames: 24, do: {key: {keys: backspace}}}
+  - expect: {id: "card:Sequencer", exists: false, within_ms: 2000}
+  - expect: {id: "MIDI input, Sequencer (deleted)", showing: true, within_ms: 2000}
+  - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, tooltip: "Sequencer is no longer on the canvas, so this track records nothing.", within_ms: 2000}
+  - hover: {id: "Oscillator 1 > trackActivityDot"}
+  - wait: {settleMs: 1500}
+  - mark: {check: 4, name: deleted-said-on-both}
+  - click: {id: "MIDI input, Sequencer (deleted)"}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: deleted-in-the-list}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  # 4. Undone.
+  - glide: {name: undone, frames: 24, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Sequencer", exists: true, within_ms: 2000}
+  - expect: {id: "MIDI input, Sequencer", showing: true, within_ms: 2000}
+  - wait: {settleMs: 1000}
+  - mark: {check: 5, name: undo-reconnects-it}
+  # 5. The light theme, then a still on the other two.
+  - look: {theme: daylight}
+  - wait: {settleMs: 1200}
+  - click: {id: "MIDI input, Sequencer"}
+  - wait: {settleMs: 800}
+  - mark: {check: 6, name: the-list-on-the-light-theme}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Sequencer", x: 150, y: 10}
+  - wait: {settleMs: 400}
+  - key: {keys: backspace}
+  - wait: {settleMs: 1200}
+  - mark: {check: 6, name: deleted-on-the-light-theme}
+  - look: {theme: neon}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: screen, name: deleted-on-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 1200}
+  - screenshot: {id: screen, name: deleted-on-warm}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 1000}
+  - expect: {id: "MIDI input, Sequencer", showing: true, within_ms: 2000}

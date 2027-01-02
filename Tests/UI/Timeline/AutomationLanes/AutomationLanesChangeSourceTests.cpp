@@ -9,6 +9,7 @@
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "AutomationLanesAmountFixture.h"
 #include "AutomationLanesMenuFixture.h"
+#include "LanePickerCapture.h"
 #include "UI/Graph/CardBody/CardBodySwapMotion.h"
 #include "UI/Graph/ModDot/ModSourceCatalog.h"
 #include "UI/Layout/ReducedMotion.h"

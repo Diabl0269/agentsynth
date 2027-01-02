@@ -1,0 +1,102 @@
+# A MIDI track can take the MIDI Keyboard card as its input, and the whole pick works from the keyboard.
+#
+# The dock is at its default height, where the side pane is too short for the Input: it scrolls to what the keys reach.
+#
+# What a user does:
+#   1. Adds a MIDI Keyboard and two Oscillator tracks, arms both, and walks Down to the second one's Input in the side pane.
+#   2. Return opens the list; Esc and a click elsewhere each close it with the input kept.
+#   3. Return again, types "keyb", Return: the input is the MIDI Keyboard.
+#   4. Records, runs across the keys on the card and plays one note on a MIDI device: this track holds the card's notes,
+#      the first track, on All MIDI inputs, holds the device's note only.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+record: true
+motion: true
+save_project: record-from-on-screen-keyboard
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: midi keyb}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:MIDI Keyboard", exists: true, within_ms: 3000}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {settleMs: 600}
+  - click: {id: "Oscillator 1 > trackArmButton"}
+  - wait: {}
+  - expect: {id: "Oscillator 1 > trackArmButton", toggleState: true}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {settleMs: 600}
+  - click: {id: "Oscillator 2 > trackArmButton"}
+  - wait: {}
+  - expect: {id: "Oscillator 2 > trackArmButton", toggleState: true}
+  - click: {id: "Side pane"}
+  - wait: {settleMs: 600}
+  - click: {id: "Oscillator 2 > trackNameLabel"}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineRoutingPane, showing: true, within_ms: 2000}
+  # The short panel cuts the Input off: a click on the part that shows still opens its list.
+  - click: {id: "MIDI input, All MIDI inputs", y: 5}
+  - wait: {settleMs: 600}
+  - expect: {id: modMatrixPicker, exists: true, within_ms: 2000}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: modMatrixPicker, exists: false, within_ms: 2000}
+  # The keys alone: Canvas node, Show on canvas, Input, which scrolls into view.
+  - key: {keys: down, target: timelineRoutingPane, instant: "the focus ring appears in the side pane"}
+  - wait: {}
+  - key: {keys: down}
+  - wait: {}
+  - key: {keys: down}
+  - wait: {}
+  - screenshot: {name: input-focused}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: modMatrixPicker, exists: true, within_ms: 2000}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: modMatrixPicker, exists: false, within_ms: 2000}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: modMatrixPicker, exists: true, within_ms: 2000}
+  - click: {id: window, x: 1100, y: 200}                     # elsewhere: the canvas
+  - wait: {settleMs: 600}
+  - expect: {id: modMatrixPicker, exists: false, within_ms: 2000}
+  - expect: {id: "MIDI input, All MIDI inputs", showing: true}
+  - key: {keys: return, target: "MIDI input, All MIDI inputs"}
+  - wait: {settleMs: 600}
+  - type: {text: keyb}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: keyboard-found}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "MIDI input, MIDI Keyboard", showing: true, within_ms: 2000}
+  - screenshot: {id: screen, name: keyboard-picked}
+  # A run across the card's keys, and a note from a MIDI device, which only the track on All MIDI inputs hears.
+  - expect: {id: "Oscillator 2 > trackArmButton", toggleState: true}
+  - click: {id: timelineTransportRecord}
+  - wait: {settleMs: 600}
+  - drag: {from: "card:MIDI Keyboard", to: "card:MIDI Keyboard", fromX: 60, fromY: 90, toX: 110, toY: 90, steps: 8}
+  - midiInject: {source: test-keys, bytes: [0x90, 72, 100]}
+  - wait: {settleMs: 300}
+  - midiInject: {source: test-keys, bytes: [0x80, 72, 0]}
+  - wait: {settleMs: 400}
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 800}
+  - expect: {id: timelineLiveMidi, liveTakes: 0, within_ms: 2000}
+  - getState: {id: timelineClipPitches}
+  - expect: {id: timelineClipPitches, clipPitches: "Take:72;Take:53,54,55,56,57,58"}
+  - screenshot: {id: screen, name: recorded}

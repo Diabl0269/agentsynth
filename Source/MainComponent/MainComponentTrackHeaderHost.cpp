@@ -4,7 +4,9 @@
 // channel *creation* lives in MainComponentTrackCreation.cpp. MainComponent is declared in
 // MainComponent.h; the rest of its implementation lives in the sibling MainComponent*.cpp units
 // next to this one.
+#include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/CanvasMidiSources.h"
 #include "AudioEngine/MidiInputChoices.h"
 #include "AudioEngine/ModuleTitle.h"
 #include "MainComponent.h"
@@ -20,6 +22,7 @@
 #include "UI/Graph/ModulationNameParts.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Timeline/AutomationLanes/Modulators/LfoCurveAccess.h"
+#include "UI/Timeline/TimelineRoutingPane/MidiInputState.h"
 #include "UI/Timeline/TrackActivityDot.h"
 #include <map>
 #include <set>
@@ -522,7 +525,10 @@ void MainComponent::readTrackInputActivity(synth::TrackId trackId, synth::ui::Tr
         return;
     if (track->kind == synth::TrackKind::Midi)
         activity = midiInputActivity(audioEngine, *track);
-    else if (track->kind == synth::TrackKind::Audio)
+    if (const auto uuid = synth::canvasMidiSourceUuid(track->midiInputId);
+        track->kind == synth::TrackKind::Midi && uuid.isNotEmpty() && findNodeByUuid(uuid) == nullptr)
+        activity = {0, 0, 0, "deleted " + uuid, synth::ui::midiInputState(*track, {}).note};
+    if (track->kind == synth::TrackKind::Audio)
         activity = audioInputActivity(audioEngine, track->audioInput);
 }
 
@@ -530,5 +536,13 @@ std::vector<synth::ui::TrackHeaderHost::MidiInputDevice> MainComponent::getMidiI
     std::vector<synth::ui::TrackHeaderHost::MidiInputDevice> devices;
     for (const auto& info : audioEngine.getAvailableMidiInputs())
         devices.push_back({info.identifier, info.name});
+    for (auto* node : audioEngine.getGraph().getNodes()) {
+        if (!synth::CanvasMidiSources::canRecordFrom(node->getProcessor()))
+            continue;
+        const auto uuid = synth::AIStateMapper::ensureNodeUuid(node);
+        const auto* macro = graphEditor.getMacros().findByMember(uuid);
+        devices.push_back({synth::canvasMidiInputId(uuid), synth::moduleTitle(*node), true,
+                           macro != nullptr ? macro->name : juce::String()});
+    }
     return devices;
 }

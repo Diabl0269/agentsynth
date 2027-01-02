@@ -2,6 +2,7 @@
 // gate it keeps honest.
 
 #include "AudioEngine.h"
+#include "AudioEngine/CanvasMidiSources.h"
 #include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/DrumKitClipLinks.h"
 #include "AudioEngine/OscillatorSleepProof.h"
@@ -17,6 +18,17 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <map>
+
+namespace {
+// The canvas modules some track uses as its MIDI input, armed or not: the header's input dot watches them too.
+std::vector<juce::String> canvasMidiInputs(const synth::TimelineDoc& doc) {
+    std::vector<juce::String> uuids;
+    for (const auto& track : doc.getTracks())
+        if (const auto uuid = synth::canvasMidiSourceUuid(track.midiInputId); uuid.isNotEmpty())
+            uuids.push_back(uuid);
+    return uuids;
+}
+} // namespace
 
 // Builds the snapshot, resolves every automation lane against the CURRENT graph, and publishes the
 // snapshot FIRST and the binding table SECOND — that order is what makes a table's snapshot pointer
@@ -37,6 +49,7 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
     refreshSidechainKeys();
     refreshNormalling();
     refreshMidiWiring();
+    midiInputSources_.canvas().setWanted(canvasMidiInputs(doc), mainProcessorGraph, [this] { drainAudioCallbacks(); });
     refreshAudioInputGate();
     refreshFrozenTracks(doc);
     refreshOutputRouting();

@@ -245,7 +245,9 @@ document is still written once, at Stop, in one undo step.
   as a committed MIDI clip places them (pitch down the row, or a Drum Kit's shown pads). It refreshes from the playhead's
   display frames (`TimelinePlayheadOverlay::onDrawnBeat`) and repaints only what changed: a held note costs the sliver it
   grew by. When the piano roll's open clip is on a track the take records into, the roll draws the same notes as boxes
-  on its grid, coloured as the roll colours notes (by velocity and scale, not by track). `commitMidiRecording` clears the layer in the tick the clip lands.
+  on its grid, coloured as the roll colours notes (by velocity and scale, not by track). `commitMidiRecording` clears the
+  layer in the tick the clip lands (`land()`), and a picture of the lane as it was fades out over the clips
+  (`FadeOutPicture`, 110 ms), so the take turns into its clip instead of popping.
 - **Tests.** `Tests/Timeline/MidiRecorderLivePreviewTests.cpp` (preview equals commit, held note, loop wrap and passes,
   one undo step, the ring cap, and an audio-thread / message-thread run meant for `-fsanitize=thread`) and
   `Tests/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp` (what it draws, the sliver repaint, clear, the piano roll drawing only its open clip's track). In test
@@ -292,6 +294,31 @@ Tests: `MidiRecorderInputFilterTests.cpp` (filters, the lanes, and a device-thre
 message-thread run meant for `-fsanitize=thread`), `TrackMidiInputRecordTests.cpp` (end to end
 through `MainComponent` and the device callback, sliced and not), `TimelineDocTrackMidiInputTests.cpp`
 and `TimelineRoutingPaneInputTests.cpp`.
+
+### Recording from a canvas module
+
+A track's input can also be a module on the canvas: a sequencer or the on-screen keyboard
+([the Input row](tracks.md#the-input-row)). It is a target like a device: same channel filter, same punch and loop
+rules, same single undo step.
+
+- **Where the notes come from.** They exist only while the graph renders. Each module some track listens to has a lane
+  in `CanvasMidiSources` (`Source/AudioEngine/CanvasMidiSources.h`), and `ModuleBase::processBlock` copies the note
+  on/offs it sends out into it, on whichever render thread that is. After the graph, `renderPass` hands the lanes to
+  `MidiRecorder::captureCanvas`. A recorder block is therefore `captureInputs` (before the graph), `captureCanvas`
+  (after it), `endBlock` (latches the punch and marks the position), so both kinds are held to the same pass.
+- **Beats.** A sequencer starts a step on the first whole sample after its beat. The recorder puts a canvas note within
+  one sample of a 1/960 beat on that beat, so a step on the punch-in is kept and a clip lines up with the grid. A note
+  from a device is never moved.
+- **Lanes.** 32, handed out by `setWanted` on every `publishTimeline`, by module uuid. A lane stays with its module
+  after the last track lets go of it and across a delete and undo; it moves to another module only when all are taken,
+  after the running callback is waited for. A source number is never given out twice. A 33rd module records nothing.
+  512 notes per pass fit; more sets the take's overrun flag.
+- **A deleted module** records nothing until undo brings it back.
+- It works in the plugin too: the module is in the patch, not on the host.
+
+Tests: `CanvasMidiRecordingTests.cpp` (exact beats sliced, with track workers, over a loop and a count-in; the lanes and
+their threads), `MainComponentCanvasMidiInputTests.cpp` (picked, recorded, deleted, undone, saved) and
+`MidiInputPickerTests.cpp`.
 
 ### Recording audio from each track's input
 

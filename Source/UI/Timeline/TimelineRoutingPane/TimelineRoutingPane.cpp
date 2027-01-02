@@ -3,10 +3,12 @@
 // TimelineRoutingPaneActions.cpp.
 #include "TimelineRoutingPane.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/TextFit.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Timeline/TimelineRoutingPane/BluetoothMicNote.h"
 
 #include "UI/Timeline/TrackColour.h"
+#include <algorithm>
 
 namespace synth::ui {
 
@@ -17,13 +19,17 @@ constexpr int kHeadingHeight = 16;
 constexpr int kButtonHeight = 24;
 constexpr int kLinkHeight = 20; // a Secondary pill is 20 px high
 constexpr int kChipHeight = 22;
-constexpr int kNoteHeight = 42;
 constexpr int kRowGap = 4;
 constexpr int kEmptyLineHeight = 48;
 constexpr int kMeterHeight = 8;
 
 juce::String chevron() { return juce::String::fromUTF8("\xE2\x80\xBA"); }
 } // namespace
+
+int TimelineRoutingPane::noteHeight(const juce::String& text, int width) {
+    constexpr int kThreeLines = 42;
+    return std::min(kThreeLines, wrappedTextHeight(noteFont(), text, width));
+}
 
 TimelineRoutingPane::TimelineRoutingPane()
     : showOnCanvas_(std::make_unique<TextLinkButton>("Show on canvas " + chevron(), juce::Justification::centredLeft,
@@ -41,6 +47,7 @@ TimelineRoutingPane::TimelineRoutingPane()
             layoutSections();
             repaint();
         };
+    midiInputNoteFade_.onFrame = [this] { layoutSections(); };
     // The pane is its own focus region (Tab goes timeline -> routing pane -> scale pane): the root takes focus and
     // Up/Down step through the controls below. A click never moves keyboard focus into it.
     setWantsKeyboardFocus(true);
@@ -52,9 +59,8 @@ TimelineRoutingPane::TimelineRoutingPane()
     canvasNode_.setTriggeredByPopupMenuClicks(true);
     canvasNode_.onClick = [this] { openBindingMenu(); };
     midiInputDevice_.setDescription(
-        "The keyboard or controller this track records from. Opens a menu to choose one, or all of them.");
-    midiInputDevice_.setTriggeredByPopupMenuClicks(true);
-    midiInputDevice_.onClick = [this] { openMidiInputDeviceMenu(); };
+        "The keyboard, controller or sequencer this track records from. Opens a list to choose one, or all of them.");
+    midiInputDevice_.onClick = [this] { openMidiInputPicker(); };
     midiInputChannel_.setDescription("The MIDI channel this track records. Opens a menu to choose one, or any.");
     midiInputChannel_.setTriggeredByPopupMenuClicks(true);
     midiInputChannel_.onClick = [this] { openMidiInputChannelMenu(); };
@@ -294,7 +300,7 @@ void TimelineRoutingPane::layoutSections() {
     canvasNode_.setBounds(row(kButtonHeight));
     y += kRowGap;
     if (view_.missingNote.isNotEmpty()) {
-        layout_.missingNote = row(kNoteHeight);
+        layout_.missingNote = row(noteHeight(view_.missingNote, contentWidth));
         y += kRowGap;
     }
     if (const float p = showOnCanvasFade_.progress(); p > 0.0f)
@@ -306,6 +312,10 @@ void TimelineRoutingPane::layoutSections() {
         layout_.midiInputHeading = row(scaled(kHeadingHeight, p));
         midiInputDevice_.setBounds(row(scaled(kButtonHeight, p)));
         y += scaled(kRowGap, p);
+        if (const float n = midiInputNoteFade_.value() * p; n > 0.0f) {
+            layout_.midiInputNote = row(scaled(noteHeight(midiInputNote_, contentWidth), n));
+            y += scaled(kRowGap, n);
+        }
         midiInputChannel_.setBounds(row(scaled(kButtonHeight, p)));
         endSection(p);
     }
@@ -349,7 +359,7 @@ int TimelineRoutingPane::layoutAudioInput(int y, int contentWidth) {
     audioInput_.setBounds(row(scaled(kButtonHeight, p)));
     if (view_.audioInput.note.isNotEmpty()) {
         y += scaled(kRowGap, p);
-        layout_.audioInputNote = row(scaled(kNoteHeight, p));
+        layout_.audioInputNote = row(scaled(noteHeight(view_.audioInput.note, contentWidth), p));
     }
     y = bluetoothMicNote_->layoutBelow(kPad, y, contentWidth, kRowGap, p);
     if (const float m = inputMeterFade_.progress() * p; m > 0.0f) {

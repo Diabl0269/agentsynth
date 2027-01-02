@@ -7,14 +7,18 @@
 #include "AppUndoManager.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "TimelinePanel/TimelinePanelTestEvents.h"
+#include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineRoutingPane/TimelineRoutingPane.h"
+#include <algorithm>
+#include <functional>
 #include <gtest/gtest.h>
 
 namespace {
 
 using synth::TrackKind;
+using synth::ui::ModMatrixPicker;
 using synth::ui::TimelinePanelComponent;
 using synth::ui::TimelineRoutingPane;
 using synth::ui::TrackHeaderHost;
@@ -110,6 +114,18 @@ int idOf(const std::vector<MenuItem>& items, const juce::String& text) {
     return 0;
 }
 
+// Clicks the Input button and hands the picker it opens to `use`.
+void withInputPicker(TimelineRoutingPane& pane, const std::function<void(ModMatrixPicker&)>& use) {
+    bool opened = false;
+    pane.setOpenMidiInputPickerHookForTest([&](ModMatrixPicker& picker) {
+        opened = true;
+        use(picker);
+    });
+    click(pane.getMidiInputDeviceButtonForTest());
+    pane.setOpenMidiInputPickerHookForTest(nullptr);
+    EXPECT_TRUE(opened);
+}
+
 } // namespace
 
 TEST(TimelineRoutingPaneInputTest, AMidiTrackShowsItsInputAndAnAudioTrackHasNone) {
@@ -142,27 +158,78 @@ TEST(TimelineRoutingPaneInputTest, PickingAControllerRecordsFromItInOneUndoStep)
     f.select(0);
     auto& pane = f.pane();
 
-    const auto items = openMenu(pane, pane.getMidiInputDeviceButtonForTest());
-    ASSERT_EQ(items.size(), 3u);
-    EXPECT_EQ(items[0].text, "All MIDI inputs");
-    EXPECT_TRUE(items[0].ticked);
-    EXPECT_EQ(items[1].text, "Keystation 49");
-    EXPECT_EQ(items[2].text, "Pad Controller");
-
-    pane.applyMidiInputDeviceChoice(idOf(items, "Pad Controller"));
+    withInputPicker(pane, [](ModMatrixPicker& picker) {
+        EXPECT_EQ(picker.getVisibleItemTextsForTest(),
+                  (std::vector<juce::String>{"All MIDI inputs", "Keystation 49", "Pad Controller",
+                                             "Nothing on the canvas plays notes"}));
+        EXPECT_TRUE(picker.isVisibleItemTickedForTest(0));
+        picker.chooseVisibleItemForTest(2);
+    });
     const auto* track = f.doc.getTrack(id);
     EXPECT_EQ(track->midiInputId, "dev-pads");
     EXPECT_EQ(track->midiInputName, "Pad Controller");
     EXPECT_EQ(track->midiInputChannel, 0);
     EXPECT_EQ(pane.getMidiInputDeviceTextForTest(), "Pad Controller");
     EXPECT_EQ(pane.getMidiInputDeviceButtonForTest().getTitle(), "MIDI input, Pad Controller");
-    EXPECT_TRUE(idOf(openMenu(pane, pane.getMidiInputDeviceButtonForTest()), "Pad Controller") != 0);
+    withInputPicker(pane, [](ModMatrixPicker& picker) { EXPECT_TRUE(picker.isVisibleItemTickedForTest(2)); });
 
     ASSERT_TRUE(f.undo.canUndo());
     ASSERT_TRUE(f.undo.undo());
     EXPECT_TRUE(f.doc.getTrack(id)->recordsEveryMidiInput());
     EXPECT_FALSE(f.undo.canUndo()) << "the pick was exactly one undo step";
     EXPECT_EQ(pane.getMidiInputDeviceTextForTest(), "All MIDI inputs") << "the row follows undo";
+}
+
+// The search field and the keyboard: type part of a canvas module's name, Return picks it, the channel stays.
+TEST(TimelineRoutingPaneInputTest, TypingAndReturnPicksASequencerAndKeepsTheChannel) {
+    InputPanel f;
+    f.host.devices.push_back({"canvas:seq-1", "Sequencer 1", true, {}});
+    f.host.devices.push_back({"canvas:seq-2", "Bass line", true, {}});
+    const auto id = f.doc.addTrack(TrackKind::Midi, "Keys");
+    ASSERT_TRUE(f.doc.setTrackMidiInput(id, {}, {}, 3));
+    f.select(0);
+    auto& pane = f.pane();
+    withInputPicker(pane, [](ModMatrixPicker& picker) {
+        picker.setSearchTextForTest("bass");
+        EXPECT_EQ(picker.getVisibleItemTextsForTest(), (std::vector<juce::String>{"Bass line"}));
+        EXPECT_TRUE(picker.sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey)));
+    });
+    EXPECT_EQ(f.doc.getTrack(id)->midiInputId, "canvas:seq-2");
+    EXPECT_EQ(f.doc.getTrack(id)->midiInputChannel, 3);
+    EXPECT_EQ(pane.getMidiInputDeviceTextForTest(), "Bass line");
+    EXPECT_TRUE(pane.getMidiInputNoteForTest().isEmpty());
+}
+
+// A module deleted from the canvas stays the track's input: named as deleted, with a line saying what that means, until
+// undo brings it back.
+TEST(TimelineRoutingPaneInputTest, ADeletedSequencerIsSaidSoUntilItIsBack) {
+    InputPanel f;
+    const auto id = f.doc.addTrack(TrackKind::Midi, "Keys");
+    ASSERT_TRUE(f.doc.setTrackMidiInput(id, "canvas:seq-2", "Sequencer 2", 0));
+    f.host.devices.push_back({"dev-twin", "Sequencer 2"}); // a device of the same name is not it
+    f.select(0);
+    auto& pane = f.pane();
+    EXPECT_EQ(pane.getMidiInputDeviceTextForTest(), "Sequencer 2 (deleted)");
+    EXPECT_TRUE(pane.isMidiInputDeviceWarningForTest());
+    EXPECT_EQ(pane.getMidiInputNoteForTest(), "Sequencer 2 is no longer on the canvas, so this track records nothing.");
+    const int heightWithNote = pane.getMidiInputChannelButtonForTest().getY();
+    EXPECT_LE(heightWithNote - pane.getMidiInputDeviceButtonForTest().getBottom(), 40)
+        << "the note is as tall as its two lines, with no empty line under it";
+    withInputPicker(pane, [](ModMatrixPicker& picker) {
+        const auto texts = picker.getVisibleItemTextsForTest();
+        ASSERT_EQ(texts.back(), "Sequencer 2 (deleted)");
+        EXPECT_TRUE(picker.isVisibleItemTickedForTest((int)texts.size() - 1));
+        picker.chooseVisibleItemForTest((int)texts.size() - 1);
+    });
+    EXPECT_EQ(f.doc.getTrack(id)->midiInputId, "canvas:seq-2") << "picking it again changes nothing";
+    EXPECT_FALSE(f.undo.canUndo());
+
+    f.host.devices.push_back({"canvas:seq-2", "Sequencer 2", true, {}});
+    pane.refresh();
+    EXPECT_EQ(pane.getMidiInputDeviceTextForTest(), "Sequencer 2");
+    EXPECT_FALSE(pane.isMidiInputDeviceWarningForTest());
+    EXPECT_TRUE(pane.getMidiInputNoteForTest().isEmpty());
+    EXPECT_LE(pane.getMidiInputChannelButtonForTest().getY(), heightWithNote);
 }
 
 TEST(TimelineRoutingPaneInputTest, PickingAChannelKeepsTheController) {
@@ -198,11 +265,13 @@ TEST(TimelineRoutingPaneInputTest, AnUnpluggedControllerIsNamedAsNotConnected) {
     EXPECT_TRUE(pane.isMidiInputDeviceWarningForTest());
     EXPECT_TRUE(pane.getMidiInputDeviceButtonForTest().getTooltip().contains("not connected"));
 
-    const auto items = openMenu(pane, pane.getMidiInputDeviceButtonForTest());
-    const int missing = idOf(items, "Old Keyboard (not connected)");
-    ASSERT_EQ(missing, TimelineRoutingPane::kMissingInputDeviceMenuId);
-    EXPECT_FALSE(items[0].ticked) << "All MIDI inputs is not what the track records from";
-    pane.applyMidiInputDeviceChoice(missing);
+    withInputPicker(pane, [](ModMatrixPicker& picker) {
+        const auto texts = picker.getVisibleItemTextsForTest();
+        const auto row = std::find(texts.begin(), texts.end(), "Old Keyboard (not connected)");
+        ASSERT_NE(row, texts.end());
+        EXPECT_FALSE(picker.isVisibleItemTickedForTest(0)) << "All MIDI inputs is not what the track records from";
+        picker.chooseVisibleItemForTest((int)(row - texts.begin()));
+    });
     EXPECT_EQ(f.doc.getTrack(id)->midiInputId, "dev-old");
     EXPECT_FALSE(f.undo.canUndo());
 
@@ -244,4 +313,22 @@ TEST(TimelineRoutingPaneInputTest, TheInputButtonsAreKeyboardStopsAndReturnOpens
     EXPECT_TRUE(channel.keyPressed(plain(juce::KeyPress::returnKey)));
     synth::test::waitUntil([&] { return (opened) == (1); });
     EXPECT_EQ(opened, 1);
+}
+
+// In the short panel the Input channel sits below the fold: stepping to it scrolls it into view.
+TEST(TimelineRoutingPaneInputTest, AShortPaneScrollsToTheControlTheKeysReach) {
+    InputPanel f;
+    f.doc.addTrack(TrackKind::Midi, "Keys");
+    f.select(0);
+    auto* scroller = f.pane().findParentComponentOfClass<TimelineRoutingPane::Scroller>();
+    ASSERT_NE(scroller, nullptr);
+    scroller->setSize(200, 90);
+    auto& channel = f.pane().getMidiInputChannelButtonForTest();
+    auto& viewport = scroller->getViewportForTest();
+    const auto inView = [&] {
+        return viewport.getLocalBounds().contains(viewport.getLocalArea(&channel, channel.getLocalBounds()));
+    };
+    ASSERT_FALSE(inView()) << "the pane must be too short for this test to mean anything";
+    scroller->getFollowFocusForTest().reveal(&channel);
+    EXPECT_TRUE(inView());
 }

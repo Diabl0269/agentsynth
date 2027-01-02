@@ -1,5 +1,6 @@
 #include "MidiRecorder.h"
 #include "../AppUndoManager.h"
+#include "AudioEngine/CanvasMidiSources.h"
 #include "MidiTakeLog.h"
 #include "Timeline/PunchReplace.h"
 #include "Transport/TempoMap.h"
@@ -16,6 +17,15 @@ namespace {
 double furthestBeatBeforeWrap(const BlockTimeInfo& info) noexcept {
     return info.loopWrapSample >= 0 || info.wrapsAtBlockEnd ? info.loopEndPpq : info.endPpq;
 }
+
+// A sequencer's step starts on the first whole sample after its beat, so the beat read back from that sample is up to
+// one sample off. Within that distance the note is put on the exact 1/960 beat it was meant for; without this a step
+// on the punch-in could land just before it and be lost, and a last note could push the clip a beat longer.
+double onTheGrid(double beat, double beatsPerSample) noexcept {
+    constexpr double kTicksPerBeat = 960.0;
+    const double nearest = std::round(beat * kTicksPerBeat) / kTicksPerBeat;
+    return std::abs(beat - nearest) <= beatsPerSample * 1.01 ? nearest : beat;
+}
 } // namespace
 
 // The take's event list lives behind a pointer so MidiRecorder.h, which the app's main header includes, stays free of
@@ -27,11 +37,13 @@ MidiRecorder::MidiRecorder()
 
 MidiRecorder::~MidiRecorder() = default;
 
-void MidiRecorder::captureBlock(const juce::MidiBuffer& midi, const BlockTimeInfo& info,
-                                const SourcedNotes& sourced) noexcept {
-    if (!recording.load(std::memory_order_relaxed) || !info.playing)
-        return;
-    if (!(info.beatsPerSample() > 0.0) || movedAway(info))
+bool MidiRecorder::captures(const BlockTimeInfo& info) const noexcept {
+    return recording.load(std::memory_order_relaxed) && info.playing && info.beatsPerSample() > 0.0 && !movedAway(info);
+}
+
+void MidiRecorder::captureInputs(const juce::MidiBuffer& midi, const BlockTimeInfo& info,
+                                 const SourcedNotes& sourced) noexcept {
+    if (!captures(info))
         return;
 
     for (const auto metadata : midi) {
@@ -51,24 +63,46 @@ void MidiRecorder::captureBlock(const juce::MidiBuffer& midi, const BlockTimeInf
         if (position >= 0 && position < sourced.length)
             captureNote(event.source, event.bytes, position, info);
     }
-    // Latched after both loops, so every note of this block was held to the same rule.
+}
+
+void MidiRecorder::captureCanvas(const CanvasMidiSources& canvas, const BlockTimeInfo& info) noexcept {
+    if (!captures(info))
+        return;
+    canvas.forEachWithNotes([&](int source, const CanvasMidiLane& lane) {
+        for (const auto& event : lane)
+            captureNote(source, event.bytes, event.samplePosition, info, Timing::OnTheGrid);
+        if (lane.overran() && hasTargetOn(source))
+            overrunFlag.store(true, std::memory_order_relaxed);
+    });
+}
+
+bool MidiRecorder::hasTargetOn(int source) const noexcept {
+    const int count = targetCount_.load(std::memory_order_relaxed);
+    return std::any_of(targetSources_.begin(), targetSources_.begin() + count,
+                       [source](const auto& target) { return target.load(std::memory_order_relaxed) == source; });
+}
+
+void MidiRecorder::endBlock(const BlockTimeInfo& info) noexcept {
+    if (!captures(info))
+        return;
+    // Latched once the block's notes are all in, so every one of them was held to the same rule.
     if (furthestBeatBeforeWrap(info) >= punchInBeat_.load(std::memory_order_relaxed))
         punchReached_.store(true, std::memory_order_relaxed);
     pushPosition(info);
+    // Moved on only here, so all three calls of one block are held to the same expected start.
+    if (endsAtJump_.load(std::memory_order_relaxed))
+        nextBeat_.store(info.nextStartPpq, std::memory_order_relaxed);
 }
 
 // A punch recorded by playing ends where the playhead is moved: what is played after a jump belongs to another place in
 // the song, and the message thread hears of the jump only at its next tick. The loop's own wrap is no jump, since the
 // block before it already says where the next one starts.
-bool MidiRecorder::movedAway(const BlockTimeInfo& info) noexcept {
+bool MidiRecorder::movedAway(const BlockTimeInfo& info) const noexcept {
     constexpr double kJumpBeats = 1.0e-3;
     if (!endsAtJump_.load(std::memory_order_relaxed))
         return false;
     const double expected = nextBeat_.load(std::memory_order_relaxed);
-    if (expected >= 0.0 && std::abs(info.startPpq - expected) > kJumpBeats)
-        return true;
-    nextBeat_.store(info.nextStartPpq, std::memory_order_relaxed);
-    return false;
+    return expected >= 0.0 && std::abs(info.startPpq - expected) > kJumpBeats;
 }
 
 // One position event per block (target -1, no note): where the take is at the block's end and in which loop pass. It
@@ -99,8 +133,8 @@ void MidiRecorder::pushPosition(const BlockTimeInfo& info) noexcept {
 
 // Every target whose source and channel match gets its own copy of the note, so two targets on the same input (say
 // one per channel) each record theirs.
-void MidiRecorder::captureNote(int source, const std::uint8_t* bytes, int samplePosition,
-                               const BlockTimeInfo& info) noexcept {
+void MidiRecorder::captureNote(int source, const std::uint8_t* bytes, int samplePosition, const BlockTimeInfo& info,
+                               Timing timing) noexcept {
     const int status = bytes[0] & 0xf0;
     const bool isOn = status == 0x90 && bytes[2] > 0;
     const bool isOff = status == 0x80 || (status == 0x90 && bytes[2] == 0);
@@ -114,6 +148,12 @@ void MidiRecorder::captureNote(int source, const std::uint8_t* bytes, int sample
         beat = info.loopStartPpq + (double)(samplePosition - info.loopWrapSample) * info.beatsPerSampleAfterWrap();
     else
         beat = info.startPpq + (double)samplePosition * beatsPerSample;
+    if (timing == Timing::OnTheGrid) {
+        const double exact = onTheGrid(beat, afterWrap ? info.beatsPerSampleAfterWrap() : beatsPerSample);
+        // Never onto the loop's end: a beat there belongs to the next pass, which starts at the loop's start.
+        if (!info.looping || beat >= info.loopEndPpq || exact < info.loopEndPpq || isOff)
+            beat = exact;
+    }
     // Pre-roll (a count-in's bars): heard, but never recorded. The punch only opens the take; a note before that beat
     // on a later loop pass, this block's own wrap included, was played after it.
     const double punchInBeat = punchInBeat_.load(std::memory_order_relaxed);

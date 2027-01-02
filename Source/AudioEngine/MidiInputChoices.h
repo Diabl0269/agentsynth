@@ -42,7 +42,8 @@ MidiInputPlan planMidiInputs(const juce::Array<juce::MidiDeviceInfo>& available,
                              const std::function<bool(const juce::String&)>& wanted, bool closeUnplugged);
 
 /** The device a track's saved MIDI input means now: `storedId` when that is connected, else the one connected device
- *  with its saved name (a replug can change the identifier), else `storedId` unchanged. */
+ *  with its saved name (a replug can change the identifier), else `storedId` unchanged. A canvas module's id
+ *  always comes back unchanged: a device that happens to share its name is never it. */
 juce::String resolveMidiInputId(const juce::String& storedId, const juce::String& storedName,
                                 const juce::Array<juce::MidiDeviceInfo>& available);
 
