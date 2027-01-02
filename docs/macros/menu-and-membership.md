@@ -766,3 +766,12 @@ their synthesised-event helpers in `MacroDragTestHelpers.h`.
 - [`docs/macros/configure-io.md`](configure-io.md) — the Configure I/O dialog this menu opens.
 - [`docs/layout/selection.md`](../layout/selection.md) — selection and group drag.
 - [`docs/control/shortcuts.md#graph`](../control/shortcuts.md#graph) — `Cmd+G` and the modifier conventions.
+
+## Macro jacks that are no longer needed
+
+Remove from Macro and Ungroup (of an open macro) splice port jacks out, and sometimes in. A leaving jack is pictured
+and shrinks away like any removed card, its cables retract into their source or run together into the cable that
+replaces them, new jacks and cables grow, and the border and the pushed neighbours glide
+(`macro_port_motion::run`, `Source/UI/Graph/MacroGroupController/MacroPortMotion.h`). The graph changes at once and
+the ghosts take no mouse. Cmd+Z and redo get the same from the ordinary history-step motion. Animations Off and
+Reduce Motion behave as for any removed card; a project load draws no ghost.

@@ -1,0 +1,49 @@
+# The jacks a macro no longer needs, and their cables, fade out instead of vanishing in one frame
+# (docs/macros/menu-and-membership.md, "Macro jacks that are no longer needed").
+#
+# What a user does (fixture fro985-macro.agsproj):
+#   1. Right-clicks Filter in the "Wobble Bass" macro and picks Remove from Macro.
+#   2. Undoes: the jacks and cables come back.
+#   3. Redoes: they fade out again.
+# Proof marks: 1 jacks-fade-out, 2 undo-brings-them-back, 3 redo-fades-them-again.
+pop_check: {undo: false}   # the scenario undoes and redoes itself
+record: true
+motion: true
+save_project: macro unused jacks fade
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: fro985-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/fro985-macro.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - waitForIdle: {settleMs: 800}
+  # the folded card's unfold button
+  - click: {id: window, x: 818, y: 164, instant: "the unfold glide is not what this scenario judges"}
+  - waitForIdle: {settleMs: 1200}
+  - screenshot: {name: 0-macro-open}
+  - click: {id: "card:Filter", x: 40, y: 12, button: right, instant: "a context menu opens at once"}
+  - wait: {settleMs: 300}
+  - hover: {id: "menu > Remove from Macro"}
+  # the motions are well under a second: slowed so the frames catch each one
+  - slow_motion: {factor: 2}
+  - glide: {name: remove, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {key: {keys: return}}}
+  - waitForIdle: {settleMs: 1000}
+  - expect: {id: "card:Filter", macroPath: "", within_ms: 1500}
+  - mark: {check: 1, name: jacks-fade-out}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 1-removed}
+  - glide: {name: undo, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {key: {keys: cmd+z}}}
+  - waitForIdle: {settleMs: 1000}
+  - mark: {check: 2, name: undo-brings-them-back}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 2-undone}
+  - glide: {name: redo, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {key: {keys: cmd+shift+z}}}
+  - waitForIdle: {settleMs: 1000}
+  - mark: {check: 3, name: redo-fades-them-again}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 1}
+  # end where the check starts: the module back in its macro
+  - key: {keys: cmd+z}
+  - waitForIdle: {settleMs: 1000}

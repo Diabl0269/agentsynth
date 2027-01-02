@@ -10,6 +10,7 @@
 // includes it.
 #pragma once
 
+#include "UI/Graph/MacroHullGlide/MacroHullGlide.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -157,6 +158,10 @@ public:
     virtual std::vector<graph_editor_types::VisibleCable> snapshotCablesForRetract() = 0;
     virtual void retractCablesGoneSince(const std::vector<graph_editor_types::VisibleCable>& before,
                                         bool growAdded = false) = 0;
+
+    /** The macro borders as drawn now, and the glide of every border moved since (GraphEditor's own pair). */
+    virtual MacroHullGlide::Hulls snapshotPaintedHulls() const = 0;
+    virtual void glideHullsFrom(const MacroHullGlide::Hulls& before) = 0;
 
     /** Cmd+G's real entry point — GraphEditor's own method, not moved into MacroGroupController
      *  (it shows a SafePointer-based async modal, docs/macros/auto-ports.md#auto-creating-ports-when-grouping).
