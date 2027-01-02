@@ -3,9 +3,7 @@
 #include "AudioEngine/MidiOutPortsInternal.h"
 
 #include <algorithm>
-#include <chrono>
 #include <limits>
-#include <thread>
 
 namespace synth {
 
@@ -228,15 +226,10 @@ double MidiOutPorts::service() {
 
 void MidiOutPorts::run() {
     while (!threadShouldExit()) {
-        // Sleep while the next message is far off and spin only the end, where a sleep would overshoot it. A real-time
-        // thread must not spin for long, so the last two milliseconds are mostly short sleeps where the timer allows.
-        const double gapMs = service() - now();
-        if (gapMs > 2.0)
+        // Sleep while the next message is far off; spin the last two milliseconds, where even a short sleep can
+        // overshoot by milliseconds on a busy machine.
+        if (service() - now() > 2.0)
             juce::Thread::sleep(1);
-#if !JUCE_WINDOWS
-        else if (gapMs > 0.5)
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
-#endif
         else
             juce::Thread::yield();
     }
