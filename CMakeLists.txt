@@ -525,8 +525,8 @@ add_library(Core STATIC
     Source/UI/Layout/IconButton.cpp
     Source/UI/Layout/ColourSwatchButton.h
     Source/UI/Layout/ColourSwatchButton.cpp
-    Source/UI/Layout/TextLinkButton.h
-    Source/UI/Layout/TextLinkButton.cpp
+    Source/UI/Layout/TextLinkButton.h Source/UI/Layout/TextLinkButton.cpp
+    Source/UI/Layout/DestructiveRow.h Source/UI/Layout/DestructiveRow.cpp
     # Pure model code that AppLookAndFeel caches, so Core compiles it (AppUI too would duplicate symbols)
     Source/UI/Mixer/MeterColourStops.h
     Source/UI/Mixer/MeterColourStops.cpp

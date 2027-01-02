@@ -319,3 +319,24 @@ TEST_F(ModuleComponentTest, TheAddSourceListIsTheModMatrixsSourceList) {
     ASSERT_FALSE(catalogItems.empty());
     EXPECT_EQ(matrixItems, catalogItems);
 }
+
+TEST(ModDotAddSource, RowsKeepTheVisibleWidthAsTheScrollbarComesAndGoes) {
+    const NoMotion still;
+    AddFixture f;
+    f.openAdd();
+    auto& page = f.add();
+    juce::Viewport* viewport = nullptr;
+    for (auto* child : page.getChildren())
+        if (auto* found = dynamic_cast<juce::Viewport*>(child))
+            viewport = found;
+    ASSERT_NE(viewport, nullptr);
+    // The rows change, not the page: a search with no hit takes the bar away, clearing it brings it back. The panel
+    // is cut loose so it can't resize the page and lay the rows out a second time.
+    page.setSize(page.getWidth(), 140);
+    page.onHeightChanged = nullptr;
+    for (const juce::String query : {"zzzz", "", "zzzz", ""}) {
+        page.setQuery(query);
+        ASSERT_EQ(viewport->getVerticalScrollBar().isVisible(), query.isEmpty()) << query;
+        EXPECT_EQ(viewport->getViewedComponent()->getWidth(), viewport->getMaximumVisibleWidth()) << query;
+    }
+}

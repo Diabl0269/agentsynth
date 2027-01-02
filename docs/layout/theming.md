@@ -367,6 +367,10 @@ right corner (`paintSuggestedDot`), so the state never rests on colour alone. A 
 accent fill and its dot takes the text colour. In a menu, `addSuggestedMenuRow` gives a row the dot and a count. The
 light fades in over 250 ms and out over 220 ms, and never blinks.
 
+## Destructive rows
+
+A menu or popover row that deletes or removes something is red with a bin glyph, takes a red wash on hover and has a line above it (two such rows in a row share the line). One helper draws it, `UI/Layout/DestructiveRow.h`: add popup menu rows with `addDestructiveItem` (the app's `drawPopupMenuItem` recognises the marker colour), and a popover that paints its own rows (the EQ band type menu, "Delete port") takes `destructiveInk`, `destructiveHoverFill` and `paintBinGlyph`. The ink is the theme's `error` moved until it reads 4.5:1 on the ground and on the hover. Rows that only take something out of a group or list ("Remove from Macro", "Remove from favourites", "Hide the lanes") stay plain. `DestructiveRow.*` in `MenuCornerTests.cpp` holds the contrast and fails for a Delete or Remove row added without the helper.
+
 ## Colour-code kinds
 
 Every type label in the app is colour-coded: one hue per kind, so a row's kind reads at a glance without reading the
@@ -763,6 +767,14 @@ and `AppLookAndFeel::knobStyleFor` / `faderStyleFor` walk the parent chain for t
 does for the family. `refreshControlStyle` (`ControlStyleCards.h`) runs when a card is built, in every
 `updateComponents` pass (so undo and redo restore it) and when `MainComponent` sees the setting text change.
 Controls with no card above them (the mixer strips, the controller surfaces) keep the app-wide style.
+
+## Lists in a viewport
+
+A list sizes its rows to the viewport's visible width, and that width depends on whether the vertical scrollbar shows,
+which depends on the height the list is about to take. `synth::ui::layoutAtVisibleWidth(viewport, layoutAt)`
+(`Source/UI/Layout/ViewportWidth.h`) runs the layout again until the width it used is the one on screen, so rows never
+sit under the bar or stop short of it. Every viewport list goes through it; a test fails for one that reads
+`getMaximumVisibleWidth()` itself.
 
 ## Menu switch rows
 

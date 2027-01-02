@@ -1,0 +1,23 @@
+# A pop-up list keeps its rows at full width as its scrollbar goes and comes back: the song key picker's scale list.
+#
+# What a user does: opens the key picker from the transport (the list scrolls), types a search that leaves a few rows
+# (the scrollbar goes), then clears it (the scrollbar comes back).
+record: true
+pop_check: {undo: false}
+save_project: list-width-scrollbar
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTransportSongKey}
+  - expect: {id: keyPicker, showing: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: with-scrollbar}
+  - type: {text: d dor, target: keyPickerSearch}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: no-scrollbar}
+  - key: {keys: cmd+a, target: keyPickerSearch}
+  - key: {keys: backspace, target: keyPickerSearch}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: scrollbar-back}

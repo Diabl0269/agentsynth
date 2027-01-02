@@ -7,6 +7,7 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/RingStep.h"
 #include "UI/Layout/SearchMatch.h"
+#include "UI/Layout/ViewportWidth.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/PopoverTheme.h"
 #include <algorithm>
@@ -407,9 +408,8 @@ void ModMatrixPicker::layoutEntries() {
     const bool wasSyncing = std::exchange(syncing_, true); // a shrinking column moves the view: one sync, by the caller
     // Size the column first: its height decides whether the vertical scrollbar shows, and that decides the width every
     // row (including the ones laid out before the scrollbar appeared) takes.
-    rowColumn_.setSize(juce::jmax(0, viewport_.getMaximumVisibleWidth()), juce::jmax(y, 1));
-    const int width = juce::jmax(0, viewport_.getMaximumVisibleWidth());
-    rowColumn_.setSize(width, juce::jmax(y, 1));
+    synth::ui::layoutAtVisibleWidth(viewport_, [this, y](int width) { rowColumn_.setSize(width, juce::jmax(y, 1)); });
+    const int width = rowColumn_.getWidth();
     for (auto& entry : entries_) {
         if (entry.row == nullptr)
             continue;
@@ -431,7 +431,7 @@ void ModMatrixPicker::syncRows() {
     const auto view = viewport_.getViewArea();
     const int top = view.getY() - kOverscan;
     const int bottom = view.getBottom() + kOverscan;
-    const int width = juce::jmax(0, viewport_.getMaximumVisibleWidth());
+    const int width = rowColumn_.getWidth();
     for (size_t i = 0; i < entries_.size(); ++i) {
         auto& entry = entries_[i];
         const bool inWindow = entry.shown && entry.y + entry.height > top && entry.y < bottom;

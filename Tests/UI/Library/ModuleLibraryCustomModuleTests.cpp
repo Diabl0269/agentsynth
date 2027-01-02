@@ -100,7 +100,7 @@ TEST(LibraryExport, RightClickingARowOffersExportAndDeleteAndExportNamesTheRow) 
     const int y = comp.getRowCentreY(entryNamed(comp, "Wobble Bass"));
     ASSERT_GT(y, 0);
     comp.mouseDown(mouseAt(comp, {30.0f, (float)y}, juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier)));
-    EXPECT_EQ(items, (std::vector<juce::String>{"Export...", "Delete Snippet"}));
+    EXPECT_EQ(items, (std::vector<juce::String>{"Export...", "", "Delete Snippet"}));
     ASSERT_TRUE(runItem(captured, "Export..."));
     EXPECT_EQ(exported, "Wobble Bass");
 }

@@ -2,6 +2,7 @@
 // recordGraphAndMacroChange around MixerModel's Core splice primitives (docs/mixer/mixer.md#adding-an-insert).
 #include "MixerInsertList.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/PopupHost.h"
 
 #include "AppUndoManager.h"
@@ -244,7 +245,7 @@ void MixerInsertList::showRowMenu(int rowIndex, const std::optional<juce::Rectan
     juce::PopupMenu menu;
     menu.addItem(1, "Move Up", canMoveRow(rowIndex, -1));
     menu.addItem(2, "Move Down", canMoveRow(rowIndex, 1));
-    menu.addItem(3, "Remove");
+    synth::ui::addDestructiveItem(menu, 3, "Remove");
     menu.addSeparator();
     // "Add after": right behind this module, before whatever it feeds (a fork module feeds several, so none).
     const auto node = entryForRow(rowIndex)->nodeId;

@@ -6,6 +6,7 @@
 #include "TimelineTrackHeaderInternal.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
@@ -874,7 +875,7 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
     if (!isSectionHeader())
         deleteItem.shortcutKeyDescription =
             bindingText("timelineDeleteFocusedTrack", synth::ui::defaultDeleteTrackKey());
-    menu.addItem(std::move(deleteItem));
+    synth::ui::addDestructiveItem(menu, std::move(deleteItem));
     return detail::withAskSynthyItem(const_cast<TimelineTrackHeaderComponent&>(*this), std::move(menu));
 }
 

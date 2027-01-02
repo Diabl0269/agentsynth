@@ -2,6 +2,7 @@
 // selected card, a saved shape has a right-click menu (Rename, Show in Finder, Delete) and the Delete key, and F
 // favourites any shape.
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Library/SoundBrowser/ShapeDragPayload.h"
 #include "UI/Library/SoundBrowser/SoundBrowserComponent.h"
 #include "UI/Library/SoundBrowser/SoundBrowserPackLayout.h"
@@ -68,7 +69,7 @@ juce::PopupMenu SoundBrowserComponent::buildShapeMenu(int rowIndex) const {
     menu.addItem(1, "Rename");
     menu.addItem(2, "Show in " + fileManagerName());
     menu.addSeparator();
-    menu.addItem(3, "Delete");
+    synth::ui::addDestructiveItem(menu, 3, "Delete");
     return menu;
 }
 

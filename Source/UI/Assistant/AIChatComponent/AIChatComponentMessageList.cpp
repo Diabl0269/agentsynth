@@ -27,6 +27,7 @@
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Layout/ViewportWidth.h"
 #include <thread>
 
 namespace synth {
@@ -658,15 +659,8 @@ void AIChatComponent::resized() {
     if (emptyState != nullptr)
         emptyState->setBounds(b);
 
-    // Layout message bubbles and loader. Growing the list past the viewport shows the scrollbar and
-    // shrinking it hides it, which changes the width the bubbles wrap at, so a second pass runs when
-    // the width the first one used is no longer the viewport's.
-    for (int pass = 0; pass < 2; ++pass) {
-        const int listWidth = viewport.getMaximumVisibleWidth();
-        layoutMessageList(listWidth);
-        if (viewport.getMaximumVisibleWidth() == listWidth)
-            break;
-    }
+    // Layout message bubbles and loader at the viewport's width, which the scrollbar's coming or going changes.
+    synth::ui::layoutAtVisibleWidth(viewport, [this](int listWidth) { layoutMessageList(listWidth); });
 }
 
 void AIChatComponent::layoutMessageList(int listWidth) {

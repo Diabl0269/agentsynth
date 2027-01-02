@@ -5,6 +5,7 @@
 
 #include "EQBandKinds.h"
 #include "UI/Layout/ActionGlyphs.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -17,6 +18,7 @@ namespace synth::ui {
 namespace {
 constexpr int kRowH = 24;
 constexpr int kPad = 6;
+constexpr int kDeleteGap = 6; // room for the line above Delete band
 constexpr int kTypeColW = 118;
 constexpr int kSlopeColW = 88;
 constexpr synth::eq::BandType kTypeOrder[synth::eq::kNumBandTypes] = {
@@ -28,9 +30,10 @@ constexpr synth::eq::BandType kTypeOrder[synth::eq::kNumBandTypes] = {
 // One choice: a type (with its response-curve glyph in its kind colour) or a slope. A tick marks the current one.
 class EQBandTypeMenu::Row : public juce::Button {
 public:
-    Row(const juce::String& text, std::optional<synth::eq::BandType> type)
+    Row(const juce::String& text, std::optional<synth::eq::BandType> type, bool destructive = false)
         : juce::Button(text)
-        , type_(type) {
+        , type_(type)
+        , destructive_(destructive) {
         setTitle(text);
         setWantsKeyboardFocus(true);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -45,10 +48,11 @@ public:
     }
 
     void paintButton(juce::Graphics& g, bool over, bool down) override {
-        const auto& colors = synth::theme::themeOf(*this).colors;
+        const auto& theme = synth::theme::themeOf(*this);
+        const auto& colors = theme.colors;
         const auto area = getLocalBounds().toFloat().reduced(1.0f);
         if (over || down) {
-            g.setColour(colors.surfaceHi);
+            g.setColour(destructive_ ? destructiveHoverFill(theme) : colors.surfaceHi);
             g.fillRoundedRectangle(area, 4.0f);
         }
         float x = 8.0f;
@@ -58,7 +62,13 @@ public:
             paintEqBandTypeGlyph(g, juce::Rectangle<float>(x, area.getCentreY() - 6.0f, 16.0f, 12.0f), ink, *type_);
             x += 24.0f;
         }
-        g.setColour((current_ ? colors.accent : colors.textPrimary).withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
+        auto words = current_ ? colors.accent : colors.textPrimary;
+        if (destructive_) {
+            words = destructiveInk(theme);
+            paintBinGlyph(g, juce::Rectangle<float>(x + 1.0f, area.getCentreY() - 7.0f, 14.0f, 14.0f), words);
+            x += 24.0f;
+        }
+        g.setColour(words.withMultipliedAlpha(isEnabled() ? 1.0f : 0.4f));
         g.setFont(juce::Font(12.0f, current_ ? juce::Font::bold : juce::Font::plain));
         g.drawText(getButtonText(), juce::Rectangle<float>(x, 0.0f, (float)getWidth() - x - 4.0f, (float)getHeight()),
                    juce::Justification::centredLeft, false);
@@ -77,6 +87,7 @@ public:
 private:
     std::optional<synth::eq::BandType> type_;
     bool current_ = false;
+    bool destructive_ = false;
 };
 
 EQBandTypeMenu::EQBandTypeMenu(synth::eq::BandType current, int slopeDbPerOct)
@@ -91,7 +102,7 @@ EQBandTypeMenu::EQBandTypeMenu(synth::eq::BandType current, int slopeDbPerOct)
         typeRows_[i]->onClick = [this, type] { chooseType(type); };
         addAndMakeVisible(*typeRows_[i]);
     }
-    deleteRow_ = std::make_unique<Row>("Delete band", std::nullopt);
+    deleteRow_ = std::make_unique<Row>("Delete band", std::nullopt, true);
     deleteRow_->setTooltip("Delete this band (Delete or Backspace)");
     deleteRow_->onClick = [this] {
         if (onDelete)
@@ -107,7 +118,7 @@ EQBandTypeMenu::EQBandTypeMenu(synth::eq::BandType current, int slopeDbPerOct)
         addAndMakeVisible(*slopeRows_[i]);
     }
     showCurrent();
-    setSize(kPad * 3 + kTypeColW + kSlopeColW, kPad * 2 + 9 * kRowH);
+    setSize(kPad * 3 + kTypeColW + kSlopeColW, kPad * 2 + 9 * kRowH + kDeleteGap);
 }
 
 EQBandTypeMenu::~EQBandTypeMenu() = default;
@@ -125,7 +136,7 @@ void EQBandTypeMenu::showCurrent() {
 void EQBandTypeMenu::resized() {
     for (size_t i = 0; i < typeRows_.size(); ++i)
         typeRows_[i]->setBounds(kPad, kPad + (int)i * kRowH, kTypeColW, kRowH);
-    deleteRow_->setBounds(kPad, kPad + (int)typeRows_.size() * kRowH, kTypeColW, kRowH);
+    deleteRow_->setBounds(kPad, kPad + (int)typeRows_.size() * kRowH + kDeleteGap, kTypeColW, kRowH);
     for (size_t i = 0; i < slopeRows_.size(); ++i)
         slopeRows_[i]->setBounds(kPad * 2 + kTypeColW, kPad + (int)i * kRowH, kSlopeColW, kRowH);
 }
@@ -136,6 +147,8 @@ void EQBandTypeMenu::paint(juce::Graphics& g) {
     g.setColour(colors.border);
     const int dividerX = kPad + kTypeColW + kPad / 2;
     g.drawVerticalLine(dividerX, (float)kPad, (float)(getHeight() - kPad));
+    const int deleteLineY = kPad + (int)typeRows_.size() * kRowH + kDeleteGap / 2;
+    g.drawHorizontalLine(deleteLineY, (float)kPad, (float)(kPad + kTypeColW));
 }
 
 // The menu opens with the current type focused, so Return keeps it and the arrows move from there.

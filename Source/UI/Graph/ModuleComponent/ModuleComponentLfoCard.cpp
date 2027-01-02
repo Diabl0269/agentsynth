@@ -13,6 +13,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveGridNoteLength.h"
@@ -176,10 +177,11 @@ void ModuleComponent::showLfoWaveContextMenu(CurveHitResult hit) {
     if (hit.kind == CurveHitKind::Node) {
         const bool canDelete = lfoCurveEditor->getModel().canRemovePoint(hit.index);
         const int index = hit.index;
-        menu.addItem("Delete Point", canDelete, false, [safeThis, index] {
+        const auto deletePoint = [safeThis, index] {
             if (safeThis != nullptr && safeThis->lfoCurveEditor != nullptr)
                 safeThis->lfoCurveEditor->removeNode(index);
-        });
+        };
+        synth::ui::addDestructiveItem(menu, "Delete Point", deletePoint, canDelete);
         menu.addSeparator();
     }
 

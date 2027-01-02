@@ -167,7 +167,7 @@ TEST(AutomationLanesTypedValueTest, ThePointMenuOpensTheBoxAboveDeleteAndTheMenu
     f.editor->getPointSelection().setCursor(2.0);
     ASSERT_TRUE(f.editor->showContextMenuForKeyboardFocus());
     const auto title = juce::String::fromUTF8("Edit value\xe2\x80\xa6");
-    ASSERT_EQ(menu.itemTexts(), juce::StringArray(title, "Delete point"));
+    ASSERT_EQ(menu.itemTexts(), juce::StringArray(title, "", "Delete point"));
     const auto* edit = findMenuItem(menu.menu, title);
     ASSERT_NE(edit, nullptr);
     EXPECT_EQ(edit->shortcutKeyDescription, juce::String::fromUTF8("\xe2\x86\xa9"));

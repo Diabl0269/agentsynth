@@ -8,6 +8,7 @@
 #include "EQChipTestSupport.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "UI/Layout/CentredLabel.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -845,4 +846,24 @@ TEST(AllEqsCurveSwitch, ReduceMotionLandsAtOnce) {
     EXPECT_NEAR(c.peak(), rest, 0.01f);
     EXPECT_FALSE(c.after.getSwitchGlideForTest().isAnimating());
     synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+TEST(EQBandTypeMenu, TheDeleteRowStandsApartInRed) {
+    juce::MessageManager::getInstance();
+    synth::theme::AppLookAndFeel look;
+    synth::ui::EQBandTypeMenu menu(synth::eq::BandType::Peak, 12);
+    menu.setLookAndFeel(&look);
+    auto* row = menu.deleteRowForTest();
+    EXPECT_GE(row->getY(), menu.typeRowForTest(synth::eq::BandType::Tilt)->getBottom() + 4)
+        << "room for the line above";
+    EXPECT_LE(row->getBottom(), menu.getHeight());
+    const auto ink = synth::ui::destructiveInk(synth::theme::themeOf(*row));
+    const auto image = row->createComponentSnapshot(row->getLocalBounds(), true, 1.0f, juce::SoftwareImageType());
+    bool red = false;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x)
+            red = red || (std::abs(image.getPixelAt(x, y).getRed() - ink.getRed()) <= 6 &&
+                          std::abs(image.getPixelAt(x, y).getGreen() - ink.getGreen()) <= 6);
+    EXPECT_TRUE(red);
+    menu.setLookAndFeel(nullptr);
 }

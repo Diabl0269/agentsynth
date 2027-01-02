@@ -2,6 +2,7 @@
 // parameter path -- the live-value refresh that keeps the controls in step with the canvas card, and the
 // "..." menu (Show on canvas, Change source..., Remove modulator).
 #include "AudioEngine/ModulationName.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/RowTabWalk.h"
 #include "UI/ModuleViews/ShapeEditor/Formula/FormulaPopover.h"
@@ -152,7 +153,7 @@ juce::PopupMenu ModulatorRow::buildMenu() const {
     if (host_ != nullptr && host_->canChangeModulatorSource(info_))
         menu.addItem(kChangeSourceMenuId, "Change source...");
     menu.addSeparator();
-    menu.addItem(kRemoveMenuId, "Remove modulator");
+    synth::ui::addDestructiveItem(menu, kRemoveMenuId, "Remove modulator");
     return menu;
 }
 

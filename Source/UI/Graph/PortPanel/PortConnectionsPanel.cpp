@@ -73,6 +73,7 @@ PortConnectionsPanel::PortConnectionsPanel(GraphEditor& editor, PortPanelControl
         macroId_ = owner.macro->id;
         portNodeUuid_ = owner.port->nodeUuid;
         deletePort_.setTooltip("Delete this macro port");
+        deletePort_.setDestructive();
         deletePort_.onClick = [this] { deleteThePort(); };
         listLayer_.addAndMakeVisible(deletePort_); // after Disconnect all: the Tab order follows
     }

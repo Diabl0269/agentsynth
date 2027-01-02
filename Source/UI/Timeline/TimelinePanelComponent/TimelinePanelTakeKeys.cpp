@@ -3,6 +3,7 @@
 #include "TimelinePanelComponent.h"
 #include "TimelinePanelTakeKeyDefaults.h"
 #include "Transport/TransportService.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/RenameKey.h"
 #include "UI/Timeline/DeleteTrackKey.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
@@ -156,7 +157,10 @@ juce::PopupMenu TimelinePanelComponent::buildTakeLaneMenu(synth::ClipRow row) {
             if (safe != nullptr)
                 run(safe->takeLanes());
         });
-        menu.addItem(std::move(item));
+        if (text.startsWith("Delete"))
+            synth::ui::addDestructiveItem(menu, std::move(item));
+        else
+            menu.addItem(std::move(item));
     };
     const bool real = !row.isNewLane() && !track->freeze.active();
     const bool open = !track->freeze.active();

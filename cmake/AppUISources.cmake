@@ -104,6 +104,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPanePaint.cpp
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneControls.h
     Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneControls.cpp
+    Source/UI/Timeline/MidiDestinationPickerLayout.cpp
     Source/UI/Timeline/TrackChannelLinkSurface.h
     Source/UI/Timeline/TrackColourPicker.h
     Source/UI/Timeline/TrackColourPicker.cpp
@@ -323,6 +324,7 @@ set(APPUI_SOURCES
     Source/UI/Layout/DetachablePanelHost/DetachablePanelHost.cpp
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.h
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.cpp
+    Source/UI/Library/ModuleLibraryHelpPopupLayout.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibrarySearch.cpp

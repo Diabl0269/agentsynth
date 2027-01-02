@@ -5,6 +5,7 @@
 #include "MorphMapPalette.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointerState.h"
@@ -291,10 +292,11 @@ void MorphMap::showDotMenu(int index, bool fromKeyboard) {
             if (safe != nullptr)
                 safe->showDotColour(index);
         });
-    menu.addItem("Delete", canDelete, false, [safe, index] {
+    const auto deleteDot = [safe, index] {
         if (safe != nullptr && safe->onDeleteDot)
             safe->onDeleteDot(index);
-    });
+    };
+    synth::ui::addDestructiveItem(menu, "Delete", deleteDot, canDelete);
     if (extendMenu) {
         menu.addSeparator();
         extendMenu(menu);

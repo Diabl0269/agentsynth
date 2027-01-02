@@ -6,6 +6,7 @@
 #include "Transport/BarSpan.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/PopupHost.h"
@@ -175,7 +176,7 @@ juce::PopupMenu TimelineRulerComponent::buildRulerMenu(synth::TempoPosition posi
             safeThis->openTempoEditor(position);
     });
     if (exists)
-        menu.addItem("Delete tempo change" + at, [safeThis, position] {
+        synth::ui::addDestructiveItem(menu, "Delete tempo change" + at, [safeThis, position] {
             if (safeThis != nullptr)
                 safeThis->removeTempoChange(position);
         });

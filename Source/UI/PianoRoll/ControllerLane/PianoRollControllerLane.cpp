@@ -4,6 +4,7 @@
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Transport/TransportService.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/IconButton.h"
 #include "UI/Layout/PanelResizeHandle.h"
@@ -364,7 +365,10 @@ juce::PopupMenu PianoRollControllerLane::buildMenu() const {
     menu.addSubMenu("Other controller", other);
     menu.addSeparator();
     menu.addItem(kAddItem, "Add lane", onAddRequested != nullptr);
-    menu.addItem(kRemoveItem, count_ > 1 ? "Remove this lane" : "Hide the lanes", onRemoveRequested != nullptr);
+    if (count_ > 1)
+        synth::ui::addDestructiveItem(menu, kRemoveItem, "Remove this lane", onRemoveRequested != nullptr);
+    else // the last lane is only hidden, nothing is deleted
+        menu.addItem(kRemoveItem, "Hide the lanes", onRemoveRequested != nullptr);
     return menu;
 }
 

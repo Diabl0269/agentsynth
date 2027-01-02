@@ -4,6 +4,7 @@
 
 #include "Modules/Shapes/FormulaNumbers.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 #include <algorithm>
@@ -92,7 +93,10 @@ juce::PopupMenu CurveEditorComponent::makePointMenu() {
             if (safe != nullptr)
                 run(*safe);
         };
-        menu.addItem(std::move(item));
+        if (name == "Delete")
+            synth::ui::addDestructiveItem(menu, std::move(item));
+        else
+            menu.addItem(std::move(item));
     };
     add("Corner", "C", inner, !smooth, [](auto& editor) { editor.setSelectedSmooth(false); });
     add("Smooth", "C", inner, smooth, [](auto& editor) { editor.setSelectedSmooth(true); });

@@ -28,6 +28,7 @@
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Layout/PopoverPointer.h"
@@ -343,16 +344,15 @@ juce::PopupMenu ModuleComponent::buildMacroPortContextMenu() {
                       [this, macroId, uuid] { owner.getMacroController().toggleStereoPortSplit(macroId, uuid); });
         }
         m.addSeparator();
-        // Drops the cable by default, splicing it back together only when the "splice the
-        // cable back" preference is on — MacroGroupController::deleteMacroPortManually, the SAME
-        // entry point Configure I/O's own Delete Port button uses, so the two never disagree.
-        m.addItem("Delete Port",
-                  [this, macroId, uuid] { owner.getMacroController().deleteMacroPortManually(macroId, uuid); });
+        // Drops the cable, or splices it back when the "splice the cable back" preference is on: the same
+        // deleteMacroPortManually Configure I/O's Delete Port button uses, so the two never disagree.
+        synth::ui::addDestructiveItem(m, "Delete Port", [this, macroId, uuid] {
+            owner.getMacroController().deleteMacroPortManually(macroId, uuid);
+        });
     } else {
-        // Defensive: macroPortOwnerFor's own header comment says this shouldn't happen (every
-        // port node is constructed as a macro member with a matching MacroPort entry), but a port
-        // node still needs SOME way out of the graph rather than none at all if it ever does.
-        m.addItem("Delete Port", [this] {
+        // Defensive: every port node is a macro member with a MacroPort entry (macroPortOwnerFor), but one
+        // without still needs SOME way out of the graph.
+        synth::ui::addDestructiveItem(m, "Delete Port", [this] {
             owner.setSelectedNodes({nodeId});
             owner.deleteSelection();
         });
@@ -394,8 +394,8 @@ juce::PopupMenu ModuleComponent::buildModuleContextMenu() {
         // (docs/macros/auto-ports.md#auto-creating-ports-when-grouping) the same way Cmd+G does.
         m.addItem("Create Macro from " + juce::String(selectionCount) + " Modules",
                   [this] { owner.requestGroupSelectionIntoMacro(); });
-        m.addItem("Delete " + juce::String(selectionCount) + " Selected Modules",
-                  [this] { owner.getMacroController().requestDeleteSelection(); });
+        synth::ui::addDestructiveItem(m, "Delete " + juce::String(selectionCount) + " Selected Modules",
+                                      [this] { owner.getMacroController().requestDeleteSelection(); });
     }
 
     // "Make Channel" for the chain this selection belongs to (shown only when one resolves, disabled once it already
@@ -478,7 +478,7 @@ juce::PopupMenu ModuleComponent::buildModuleContextMenu() {
                                                              : "Delete Module (" + deleteRefusal + ")");
     deleteItem.setEnabled(deleteRefusal.isEmpty());
     deleteItem.action = [this] { owner.deleteModule(this); };
-    m.addItem(deleteItem);
+    synth::ui::addDestructiveItem(m, deleteItem);
 
     // The press that opened this menu already selected the card.
     synth::ui::asksynthy::appendItem(m, synth::selectionctx::Kind::cards, {});

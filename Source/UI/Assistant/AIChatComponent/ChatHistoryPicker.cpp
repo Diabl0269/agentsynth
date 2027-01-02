@@ -1,6 +1,7 @@
 #include "UI/Assistant/AIChatComponent/ChatHistoryPicker.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 
@@ -125,7 +126,7 @@ juce::PopupMenu menuFor(ModMatrixPicker& picker, const std::shared_ptr<std::vect
             hooks.onPin(chatId, !pinned);
     });
     menu.addSeparator();
-    menu.addItem("Delete this chat", [chatId, hooks] {
+    synth::ui::addDestructiveItem(menu, "Delete this chat", [chatId, hooks] {
         if (hooks.onDeleteOne)
             hooks.onDeleteOne(chatId);
     });

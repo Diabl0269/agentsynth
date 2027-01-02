@@ -4,6 +4,7 @@
 #include "ModuleLibraryComponent.h"
 #include "ModuleLibrarySnippetRow.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/SearchPillField.h"
 
@@ -158,7 +159,7 @@ void ModuleLibraryComponent::showSnippetContextMenu(int index, std::optional<juc
         if (onSnippetExportRequested)
             onSnippetExportRequested(name);
     });
-    m.addItem("Delete Snippet", [this, name] {
+    synth::ui::addDestructiveItem(m, "Delete Snippet", [this, name] {
         if (onSnippetDeleteRequested)
             onSnippetDeleteRequested(name);
     });

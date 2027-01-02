@@ -1,0 +1,133 @@
+# Rows that delete something are red with a bin, apart from the other choices, and stay readable under the pointer: the
+# EQ band popover (from a dot and from a band chip) and the module card's menu, in every theme.
+#
+# What a user does: opens a Parametric EQ's window, adds two bands, right-clicks a dot, rests on "Delete band", does the
+# same from a band chip, then right-clicks a module card's title and rests on "Delete Module".
+motion: true
+record: true
+pop_check: {undo: false}
+save_project: destructive-rows-themes
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {settleMs: 800}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: eqWindowCurve, x: 160, y: 120, clicks: 2}
+  - wait: {settleMs: 300}
+  - click: {id: eqWindowCurve, x: 400, y: 150, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: eqWindowCurve, x: 160, y: 120, button: right}
+  - expect: {id: "Band type > Delete band", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: obsidian-popover}
+  - hover: {id: "Band type > Delete band"}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: obsidian-popover-hover}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: "eqWindowStrip > eqChip2", button: right}
+  - expect: {id: "Band type > Delete band", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: obsidian-chip-menu}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+w, target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - click: {id: "card:Parametric EQ 2", x: 60, y: 10, button: right}
+  - wait: {settleMs: 600}
+  - hover: {id: "menu > Delete Module"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: obsidian-card-menu-hover}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - look: {theme: neon}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: eqWindowCurve, x: 160, y: 120, button: right}
+  - expect: {id: "Band type > Delete band", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: neon-popover}
+  - hover: {id: "Band type > Delete band"}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: neon-popover-hover}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: "eqWindowStrip > eqChip2", button: right}
+  - expect: {id: "Band type > Delete band", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: neon-chip-menu}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+w, target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - click: {id: "card:Parametric EQ 2", x: 60, y: 10, button: right}
+  - wait: {settleMs: 600}
+  - hover: {id: "menu > Delete Module"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: neon-card-menu-hover}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - look: {theme: warm}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: eqWindowCurve, x: 160, y: 120, button: right}
+  - expect: {id: "Band type > Delete band", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: warm-popover}
+  - hover: {id: "Band type > Delete band"}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: warm-popover-hover}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: "eqWindowStrip > eqChip2", button: right}
+  - expect: {id: "Band type > Delete band", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: warm-chip-menu}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+w, target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - click: {id: "card:Parametric EQ 2", x: 60, y: 10, button: right}
+  - wait: {settleMs: 600}
+  - hover: {id: "menu > Delete Module"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: warm-card-menu-hover}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - look: {theme: daylight}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - click: {id: eqWindowCurve, x: 160, y: 120, button: right}
+  - expect: {id: "Band type > Delete band", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: daylight-popover}
+  - hover: {id: "Band type > Delete band"}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: daylight-popover-hover}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: "eqWindowStrip > eqChip2", button: right}
+  - expect: {id: "Band type > Delete band", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: daylight-chip-menu}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+w, target: eqWindowCurve}
+  - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
+  - click: {id: "card:Parametric EQ 2", x: 60, y: 10, button: right}
+  - wait: {settleMs: 600}
+  - hover: {id: "menu > Delete Module"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: daylight-card-menu-hover}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}

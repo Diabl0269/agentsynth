@@ -4,6 +4,7 @@
 #include "AppUndoManager.h"
 #include "AutomationLaneEditor.h"
 #include "AutomationLanes/AutomationToolMapping.h"
+#include "UI/Layout/DestructiveRow.h"
 
 namespace synth::ui {
 
@@ -34,7 +35,7 @@ void AutomationLaneEditor::showHandleContextMenu(double beat, juce::Point<int> p
             mutate();
         editor->repaint();
     };
-    menu.addItem(std::move(remove));
+    synth::ui::addDestructiveItem(menu, std::move(remove));
     showContextMenu(menu, pos);
 }
 

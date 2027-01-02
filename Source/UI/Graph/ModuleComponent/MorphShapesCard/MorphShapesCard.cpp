@@ -7,6 +7,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/IconButton.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/ModuleViews/ShapeEditor/ModuleShapesAdapter.h"
@@ -421,7 +422,7 @@ void MorphShapesCard::openStripMenu(MorphMap::Axis axis, juce::Rectangle<int> sc
         const int direction = (int)axis - (int)MorphMap::Axis::Morph4;
         extraItems = [this, alive = juce::Component::SafePointer<juce::Component>(host_.card),
                       direction](juce::PopupMenu& menu) {
-            menu.addItem("Remove this direction", [this, alive, direction] {
+            synth::ui::addDestructiveItem(menu, "Remove this direction", [this, alive, direction] {
                 if (alive == nullptr)
                     return;
                 adapter_->setDirectionOn(direction, false);

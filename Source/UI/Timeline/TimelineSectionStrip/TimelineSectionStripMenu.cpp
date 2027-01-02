@@ -4,6 +4,7 @@
 // the edits go through applySectionMenuChoice / applyStripMenuChoice, the headless seams the tests drive, so a real
 // PopupMenu is never needed to exercise one. One choice is one undo step.
 
+#include "UI/Layout/DestructiveRow.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -255,7 +256,10 @@ void TimelineSectionStrip::buildAndShowBlockMenu(synth::PlacementId id) {
             if (auto* self = safeThis.getComponent())
                 self->applySectionMenuChoice(id, choice);
         };
-        menu.addItem(item);
+        if (choice == SectionMenuChoice::RemoveKeepMusic || choice == SectionMenuChoice::DeleteWithBars)
+            synth::ui::addDestructiveItem(menu, std::move(item));
+        else
+            menu.addItem(item);
     };
     add("Rename...", SectionMenuChoice::Rename, &kRenameKey);
     add("Change colour...", SectionMenuChoice::ChangeColour);

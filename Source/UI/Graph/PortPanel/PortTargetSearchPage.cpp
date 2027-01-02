@@ -5,6 +5,7 @@
 #include "UI/Layout/SearchPillField.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/ViewportWidth.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -304,15 +305,17 @@ void PortTargetSearchPage::applyState(bool animate) {
 }
 
 void PortTargetSearchPage::layoutList() {
-    const int width = juce::jmax(0, viewport_.getMaximumVisibleWidth());
     int y = 0;
-    for (auto& s : sections_) {
-        const int h = s->heightNow();
-        s->setBounds(0, y, width, h);
-        s->layoutChildren();
-        y += h;
-    }
-    list_.setSize(width, juce::jmax(y, 1));
+    synth::ui::layoutAtVisibleWidth(viewport_, [this, &y](int width) {
+        y = 0;
+        for (auto& s : sections_) {
+            const int h = s->heightNow();
+            s->setBounds(0, y, width, h);
+            s->layoutChildren();
+            y += h;
+        }
+        list_.setSize(width, juce::jmax(y, 1));
+    });
     const bool changed = y != listHeight_;
     listHeight_ = y;
     if (changed || viewport_.getHeight() != listViewHeight())
