@@ -3,10 +3,13 @@
 
 #include "../../App/FocusArbitration/FocusArbitrationTestFixture.h"
 #include "../../TestWait.h"
+#include "../Layout/NativeWindowTestGuard.h"
+#include "../Layout/ReachSweepPress.h"
 #include "../PianoRoll/PianoRollTestHelpers.h"
 #include "DrumDocFollower.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/FocusRing.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 
 using synth::ui::DrumMachineComponent;
@@ -182,4 +185,133 @@ TEST_F(PasteFixture, CutThenPasteMovesWithTheFocus) {
     right(2);
     command('v');
     EXPECT_EQ(hits(clip), (Hits{{kSnare, 2}}));
+}
+
+namespace {
+
+using synth::test::real_keys::deliver;
+using synth::test::real_keys::takeFocus;
+
+constexpr int kCmd = juce::ModifierKeys::commandModifier;
+constexpr int kShift = juce::ModifierKeys::shiftModifier;
+
+juce::KeyPress chord(int code, int mods = kCmd) { return juce::KeyPress(code, juce::ModifierKeys(mods), 0); }
+
+// Shortcuts that edit: none of them says the keyboard is being used to move about.
+const std::pair<const char*, juce::KeyPress> kEditChords[] = {{"copy", chord('c')},
+                                                              {"paste", chord('v')},
+                                                              {"duplicate", chord('d')},
+                                                              {"undo", chord('z')},
+                                                              {"redo", chord('z', kCmd | kShift)}};
+
+// ---- Which key chords bring the focus marks back after a mouse press (UI/Layout/FocusVisible.h), in the drum grid,
+// the piano roll and the timeline's clips, by real presses and keys in a MainComponent window.
+struct ChordFixture : ::testing::Test {
+    struct HiddenBottomDock {
+        HiddenBottomDock() { resetBottomDockVisibleKey(); }
+        ~HiddenBottomDock() { resetBottomDockVisibleKey(); }
+    } hiddenDock;
+    const synth::test::reach::IgnoreWindowOrder ignoreWindowOrder;
+    std::optional<MainComponent> mc;
+    ClipId clip;
+
+    void SetUp() override {
+        if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+            GTEST_SKIP() << "needs a display";
+        if (nativeWindowsAbortHere())
+            GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+        mc.emplace(std::make_unique<FocusMockProvider>());
+        pinSnapOff(*mc);
+        auto& doc = mc->getTimelineDoc();
+        const auto track = doc.addTrack(synth::TrackKind::Midi, "Drums");
+        clip = doc.addClip(track, 0.0, 4.0, "Beat 1");
+        doc.addNote(clip, synth::MidiNote{{}, 0.0, 0.25, 36, 100, 1});
+        mc->setSize(1400, 900);
+        mc->addToDesktop(juce::ComponentPeer::windowIsTemporary);
+        mc->setVisible(true);
+        mc->simulateToggleBottomPanelClick();
+        synth::test::flushMessageQueue();
+    }
+    void TearDown() override {
+        synth::ui::resetFocusVisibleForTest();
+        mc.reset();
+    }
+    synth::ui::TimelinePanelComponent& panel() { return mc->getTimelinePanel(); }
+
+    // Focus on `editor` and a left press on it, which hides the marks. False when this machine gives no focus.
+    bool press(juce::Component& editor, juce::Point<int> at) {
+        if (!takeFocus(editor))
+            return false;
+        juce::String error;
+        EXPECT_TRUE(synth::testmode::click(editor, at, synth::testmode::Button::left, 1, juce::ModifierKeys(), error))
+            << error;
+        synth::test::flushMessageQueue();
+        EXPECT_FALSE(synth::ui::focusMarksShown());
+        return true;
+    }
+    static void send(juce::Component& editor, const juce::KeyPress& key) {
+        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        deliver(focused != nullptr ? *focused : editor, key);
+    }
+
+    // Every edit chord keeps a hidden ring hidden, an arrow brings it back, and the chords then leave it showing.
+    void expectEditChordsLeaveTheMarks(juce::Component& editor, juce::Point<int> at) {
+        if (!press(editor, at))
+            GTEST_SKIP() << "this machine would not give a temporary window the keyboard";
+        for (const auto& [name, key] : kEditChords) {
+            send(editor, key);
+            EXPECT_FALSE(synth::ui::focusMarksShown()) << name << " after a mouse press";
+        }
+        send(editor, juce::KeyPress(juce::KeyPress::rightKey));
+        EXPECT_TRUE(synth::ui::focusMarksShown()) << "an arrow";
+        for (const auto& [name, key] : kEditChords) {
+            send(editor, key);
+            EXPECT_TRUE(synth::ui::focusMarksShown()) << name << " with the ring showing";
+        }
+    }
+    synth::ui::DrumMachineComponent& openDrumMachine() {
+        panel().openDrumMachine(clip);
+        synth::test::flushMessageQueue();
+        return panel().getDrumMachine();
+    }
+};
+
+} // namespace
+
+// Regression test for FRO3372: undoing a mouse edit put a focus ring on the hit. Regression test for FRO3518: so did
+// copying and duplicating, which showed as an outlined empty cell by the copy.
+TEST_F(ChordFixture, EditShortcutsOnTheDrumGridLeaveTheMarksAsTheyAre) {
+    auto& drum = openDrumMachine();
+    expectEditChordsLeaveTheMarks(drum, drum.getLocalBounds().getCentre());
+}
+
+TEST_F(ChordFixture, EditShortcutsOnThePianoRollLeaveTheMarksAsTheyAre) {
+    panel().openPianoRoll(clip);
+    synth::test::flushMessageQueue();
+    auto& roll = panel().getPianoRoll();
+    expectEditChordsLeaveTheMarks(roll, roll.getLocalBounds().getCentre());
+}
+
+TEST_F(ChordFixture, EditShortcutsOnTimelineClipsLeaveTheMarksAsTheyAre) {
+    expectEditChordsLeaveTheMarks(panel().getClipLaneArea(), {20, 12});
+}
+
+// A Cmd chord that moves about is keyboard navigation: arrows inside an editor, and the jumps to a region or a tab.
+TEST_F(ChordFixture, NavigationChordsAndRegionJumpsBringTheMarksBack) {
+    const std::pair<const char*, juce::KeyPress> moves[] = {
+        {"Cmd+Right in the drum grid", chord(juce::KeyPress::rightKey)},
+        {"Cmd+Up in the drum grid", chord(juce::KeyPress::upKey)},
+        {"Alt+Right", chord(juce::KeyPress::rightKey, juce::ModifierKeys::altModifier)},
+        {"Focus Timeline", chord('t', kCmd | kShift)},
+        {"Focus Library", chord('l', kCmd | kShift)},
+        {"Focus Main View", chord('0')},
+        {"Show Tab 1", chord('1')}};
+    for (const auto& [name, key] : moves) {
+        auto& drum = openDrumMachine();
+        if (!press(drum, drum.getLocalBounds().getCentre()))
+            GTEST_SKIP() << "this machine would not give a temporary window the keyboard";
+        send(drum, key);
+        EXPECT_TRUE(synth::ui::focusMarksShown()) << name;
+    }
 }

@@ -20,6 +20,11 @@ bool focusMarksShownOn(const juce::Component* holder);
 // Starts the one app-wide watcher of presses and keys (idempotent). Before it runs, focus marks always show.
 void installFocusVisible();
 
+// A command that jumps somewhere (to a region, a panel, another module) shows the marks, so the ring says where the
+// keys went. Only commands need it: a Cmd or Ctrl shortcut otherwise leaves the marks as they are, unless its key is
+// an arrow, Tab, Home, End, Page Up or Page Down.
+void revealFocusMarks();
+
 // For an owner whose mouseDown gives the keys to a part of itself or to a neighbour (a morph map's dot, the take a
 // header names): a right press then counts as a press on `part`, so its ring shows. Call it inside that mouseDown.
 void rightPressIsOn(juce::Component& part);

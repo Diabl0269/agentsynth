@@ -265,6 +265,7 @@ public:
         into.setProperty("focusRow", owner_.focus_.row);
         into.setProperty("kickRow", owner_.rowOfPitch(36));
         into.setProperty("focusStep", owner_.focus_.step);
+        into.setProperty("ringShown", owner_.focusRingKey().has_value()); // false after a press or a shortcut on one
         into.setProperty("focused", focusedNameIn(owner_)); // the Tab walk's stop, read as a screen reader names it
         into.setProperty("density", owner_.extras_->density.getValue()); // of the picked drum
         into.setProperty("chance", owner_.extras_->chance.getValue());

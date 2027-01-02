@@ -1,0 +1,47 @@
+# A shortcut on a selection made with the mouse shows no focus ring; an arrow key does.
+#
+# What a user does:
+#   1. Opens the drum machine on a clip, clicks three hits in and Cmd-drags a box over them: no focus ring.
+#   2. Presses Cmd+D (the box repeats straight after itself), Cmd+X (the repeat is cut) and Cmd+V twice: the cut hits
+#      come back, the second paste lands on the same drums, still no ring.
+#   3. Presses the Right arrow: the ring shows.
+# Step n is at x = 132 + 79.25 * (n + 0.5); the first two rows are at y = 62 and y = 86.
+motion: true
+pop_check: {undo: false}
+record: true
+save_project: drum-mouse-box-shortcuts
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: timelineDrumMachine, x: 172, y: 62}
+  - click: {id: timelineDrumMachine, x: 330, y: 62}
+  - click: {id: timelineDrumMachine, x: 251, y: 86}
+  - wait: {}
+  - drag: {from: timelineDrumMachine, fromX: 172, fromY: 62, to: timelineDrumMachine, toX: 409, toY: 86, mods: cmd, steps: 12}
+  - expect: {id: drumMachineState, selectedCount: 8, ringShown: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: box-drawn-no-ring}
+  - key: {keys: cmd+d}
+  - expect: {id: drumMachineState, hitCount: 6, ringShown: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: duplicated-no-ring}
+  - key: {keys: cmd+x}
+  - expect: {id: drumMachineState, hitCount: 3, ringShown: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+v}
+  - expect: {id: drumMachineState, hitCount: 6, ringShown: false, within_ms: 2000}
+  - remember: {id: drumMachineState, field: hits, as: first-paste}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+v}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: {remembered: first-paste}, hitCount: 6, ringShown: false}
+  - mark: {check: 3, name: pasted-twice-no-ring}
+  - key: {keys: right}
+  - expect: {id: drumMachineState, ringShown: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: arrow-shows-the-ring}

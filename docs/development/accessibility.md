@@ -130,13 +130,21 @@ box. There is no keyboard cable creation: the panel's Add destination connects.
 
 ### The ring is for the keyboard
 
-A mouse press moves keyboard focus as always but shows no ring; the next key shows it, on whatever the keys act on, and
+A mouse press moves keyboard focus as always but shows no ring; the next key shows it (a shortcut chord aside, below), on whatever the keys act on, and
 acts there at once (what `:focus-visible` does on the web). A text field or a combo box keeps its ring after a press,
 since typing goes there, and so do the thin region outlines: they say which panel has the keys. A modifier held alone is
 not a key. One app-wide watcher (`Source/UI/Layout/FocusVisible.h`, installed by `MainComponent`) holds the answer;
 `showsFocusRing` and `paintFocusRing` already ask it, and a painter that calls `paintFocusRingAlways` for a mark that
 stands for keyboard focus asks `showsFocusRing(*this)` or `focusMarksShown()` first, never `hasKeyboardFocus` alone and
-never a flag of its own. `ReachSweepShell.APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt` presses two controls
+never a flag of its own.
+
+A Cmd or Ctrl chord is a shortcut, not keyboard driving: undo, redo, copy, paste, duplicate and the rest leave the
+rings as they are, hidden after a press and shown after a key. A chord that moves the keys still shows them: Cmd or
+Ctrl with an arrow, Tab, Home, End, Page Up or Page Down (a move inside a grid changes no JUCE focus, so the key itself
+is what says so), and a command whose whole job is to move to another place (focus a region or panel, show a bottom
+tab, select the next module), which calls `revealFocusMarks()`. Alt with an arrow and plain keys show them as before.
+`FocusVisible.AShortcutLeavesTheMarksAsTheyAreAndANavigationChordShowsThem` and the `ChordFixture` tests in
+`DrumMachinePasteFocusTests.cpp` hold it. `ReachSweepShell.APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt` presses two controls
 of every class in every focus region of every scene and compares the window after the press and after the next key; a
 painter that skips the question, or a region no scene opens, fails it. `FocusVisibleTests.cpp` pins the rule itself.
 

@@ -219,6 +219,16 @@ static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
     return kNoCommand;
 }
 
+bool movesKeyFocus(juce::CommandID command) {
+    for (const auto moving :
+         {focusNextRegion, focusPrevRegion, focusTimeline, focusLibrary, focusLibrarySearch, focusTransportBar,
+          focusMainView, showDockTab1, showDockTab2, showDockTab3, toggleBottomPanel, selectNextModule,
+          selectPreviousModule, selectNextTrack, selectPreviousTrack})
+        if (command == moving)
+            return true;
+    return false;
+}
+
 juce::CommandID getCommandForAction(const juce::String& actionId) {
     if (actionId == "openSettings")
         return openSettings;

@@ -5,7 +5,9 @@
 # fades out over about a fifth of a second; the strip shows the frames), then Cmd+Shift+Z (it rises and the tick fades in).
 # Then shows the Loudness lane, drags the first hit's bar down in the lane, and Cmd+Z glides the bar back up (Cmd+Shift+Z
 # glides it down again).
-# Proof marks: 1 accent-undo-landed, 2 accent-redo-landed, 3 lane-undo-landed, 4 lane-redo-landed.
+# The drum was clicked with the mouse, so undo and redo show no focus ring; the Right arrow at the end shows it.
+# Proof marks: 1 accent-undo-landed, 2 accent-redo-landed, 3 lane-undo-landed, 4 lane-redo-landed,
+# 5 arrow-shows-the-ring.
 motion: true
 pop_check: {off: "the undo glides are filmed by their own strips"}
 record: true
@@ -13,7 +15,7 @@ save_project: drum-velocity-undo-glide
 steps:
   - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
   - wait: {}
-  - key: {keys: cmd+t}
+  - key: {keys: cmd+j}
   - wait: {}
   - click: {id: trackDrumMachineButton}
   - wait: {}
@@ -28,9 +30,11 @@ steps:
   - screenshot: {name: 1-accent}
   - glide: {name: accent-undo, frames: 14, crop: {x: 372, y: 775, w: 330, h: 75}, do: {key: {keys: cmd+z, target: timelineDrumMachine}}}
   - expect: {id: drumMachineState, velocityGliding: false, within_ms: 2000}
+  - expect: {id: drumMachineState, ringShown: false}
   - mark: {check: 1, name: accent-undo-landed}
   - glide: {name: accent-redo, frames: 14, crop: {x: 372, y: 775, w: 330, h: 75}, do: {key: {keys: "cmd+shift+z", target: timelineDrumMachine}}}
   - expect: {id: drumMachineState, velocityGliding: false, within_ms: 2000}
+  - expect: {id: drumMachineState, ringShown: false}
   - mark: {check: 2, name: accent-redo-landed}
   - click: {id: timelineDrumMachine, x: 37, y: 133}
   - wait: {settleMs: 800}
@@ -40,7 +44,13 @@ steps:
   - screenshot: {name: 3-lane-dragged}
   - glide: {name: lane-undo, frames: 14, crop: {x: 240, y: 775, w: 460, h: 75}, do: {key: {keys: cmd+z, target: timelineDrumMachine}}}
   - expect: {id: drumMachineState, velocityGliding: false, within_ms: 2000}
+  - expect: {id: drumMachineState, ringShown: false}
   - mark: {check: 3, name: lane-undo-landed}
   - glide: {name: lane-redo, frames: 14, crop: {x: 240, y: 775, w: 460, h: 75}, do: {key: {keys: "cmd+shift+z", target: timelineDrumMachine}}}
   - expect: {id: drumMachineState, velocityGliding: false, within_ms: 2000}
+  - expect: {id: drumMachineState, ringShown: false}
   - mark: {check: 4, name: lane-redo-landed}
+  - key: {keys: right, target: timelineDrumMachine}
+  - expect: {id: drumMachineState, ringShown: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: arrow-shows-the-ring}

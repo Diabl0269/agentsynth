@@ -215,4 +215,7 @@ inline constexpr juce::CommandID kNoCommand = 0;
 /** Maps an action id to the command it dispatches, or kNoCommand for a SURFACE action (and any
  *  unknown id). Defined in AppCommands.cpp: a new command action is one branch there. */
 juce::CommandID getCommandForAction(const juce::String& actionId);
+
+/** True for a command whose job is to take the keys somewhere else, so the focus ring should show there. */
+bool movesKeyFocus(juce::CommandID command);
 } // namespace AppCommands
