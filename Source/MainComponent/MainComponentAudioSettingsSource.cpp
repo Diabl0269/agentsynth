@@ -9,6 +9,7 @@
 #include "AudioEngine/MidiPortNames.h"
 #include "AudioEngine/RenderCores.h"
 #include "TestMode/AutomationHiding.h"
+#include "TestMode/StandInMidiOut.h"
 
 namespace synth::maincomponent {
 
@@ -113,12 +114,14 @@ std::vector<synth::MidiClockPort> EngineSettingsSource::savedClockPorts() const 
     return ports;
 }
 
-// A test-mode launch opens no MIDI device, so it offers a made-up synth for the rows to show, editor port and all.
+// A test-mode launch opens no real MIDI device, so it offers the made-up synth's ports, editor port and all.
 std::vector<AudioMidiDevice> EngineSettingsSource::clockDevices() const {
-    if (synth::testmode::isAutomationRun())
-        return {{"test-synth", "Test synth"},
-                {"test-synth-editor", "Test synth VST", false, 0, synth::kEditorOnlyMidiPortReason}};
     std::vector<AudioMidiDevice> devices;
+    if (synth::testmode::isAutomationRun()) {
+        for (const auto& port : synth::testmode::standInMidiPorts())
+            devices.push_back({port.identifier, port.name, false, 0, synth::whyMidiPortIsBlocked(port.name)});
+        return devices;
+    }
     for (const auto& device : juce::MidiOutput::getAvailableDevices())
         devices.push_back({device.identifier, device.name, false, 0, synth::whyMidiPortIsBlocked(device.name)});
     return devices;
@@ -167,12 +170,6 @@ void EngineSettingsSource::setMidiClockOffset(const juce::String& identifier, in
 void EngineSettingsSource::applySavedMidiClock(bool devicesChanged) {
     if (engine_.isHosted())
         return;
-    if (synth::testmode::isAutomationRun()) {
-        std::vector<synth::MidiPortRef> ports;
-        for (const auto& device : clockDevices())
-            ports.push_back({device.identifier, device.name});
-        engine_.getHardwareMidi().setStandInPorts(std::move(ports));
-    }
     const auto saved = savedClockPorts();
     engine_.getMidiClock().setPorts(saved);
     if (devicesChanged)

@@ -4,6 +4,8 @@
 target_sources(AppUI PRIVATE
     Source/TestMode/AutomationHiding.cpp
     Source/TestMode/AutomationHiding.h
+    Source/TestMode/StandInMidiOut.cpp
+    Source/TestMode/StandInMidiOut.h
     Source/TestMode/TestModeAudioDevice.cpp
     Source/TestMode/TestModeAudioDevice.h
     Source/TestMode/TestModeAudioPump.cpp

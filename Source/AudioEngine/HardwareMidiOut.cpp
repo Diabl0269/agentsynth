@@ -39,10 +39,15 @@ void HardwareMidiOut::setBackendForTest(MidiOutPorts::Backend backend, bool allo
     outputs_ = ports_->availablePorts();
 }
 
+void HardwareMidiOut::useStandInBackend(MidiOutPorts::Backend backend) {
+    setBackendForTest(std::move(backend));
+    standIn_ = true;
+}
+
 // An input plugged in or out also reaches the engine through its device manager, which says nothing about outputs; this
 // connection hears about both.
 void HardwareMidiOut::setPortsAllowed(bool allowed) {
-    if (allowed_->exchange(allowed, std::memory_order_acq_rel) == allowed)
+    if (standIn_ || allowed_->exchange(allowed, std::memory_order_acq_rel) == allowed)
         return;
     if (allowed)
         deviceList_ = std::make_unique<juce::MidiDeviceListConnection>(
@@ -53,7 +58,7 @@ void HardwareMidiOut::setPortsAllowed(bool allowed) {
 }
 
 std::vector<MidiPortRef> HardwareMidiOut::offerablePorts() const {
-    auto ports = allowed_->load(std::memory_order_acquire) ? ports_->availablePorts() : standIns_;
+    auto ports = ports_->availablePorts(); // none until allowed
     std::erase_if(ports, [](const MidiPortRef& port) { return isEditorOnlyMidiPort(port.name); });
     return ports;
 }

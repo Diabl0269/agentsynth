@@ -32,15 +32,16 @@ public:
 
     // -- Message thread --------------------------------------------------------------------------------------------
     /** Until this is allowed no port is offered or opened. The engine allows it for the app with a real audio device:
-     *  never in a host, an automation launch or a test. */
+     *  never in a host, an automation launch (see useStandInBackend) or a test. */
     void setPortsAllowed(bool allowed);
     /** A test's ports. Call before anything else. */
     void setBackendForTest(MidiOutPorts::Backend backend, bool allowed = true);
+    /** An automation launch's made-up ports, in place of the system's for good: they are allowed whatever the engine
+     *  says, and no real port can be reached. Call before the engine is initialised. */
+    void useStandInBackend(MidiOutPorts::Backend backend);
 
     MidiClockOut& clock() noexcept { return *clock_; }
     MidiOutPorts& ports() noexcept { return *ports_; }
-    /** Ports to offer in a launch that may not open any, so its pickers have something to show. */
-    void setStandInPorts(std::vector<MidiPortRef> ports) { standIns_ = std::move(ports); }
     /** The ports a Hardware module may be set to. */
     std::vector<MidiPortRef> offerablePorts() const;
     /** Brings slots, ports, statuses and loop guards in line with the Hardware modules in the graph. */
@@ -83,7 +84,7 @@ private:
     std::unique_ptr<MidiClockOut> clock_; // borrows ports_
     std::unique_ptr<juce::MidiDeviceListConnection> deviceList_;
 
-    std::vector<MidiPortRef> standIns_;
+    bool standIn_ = false;             // message thread: the ports are an automation launch's made-up ones
     std::vector<MidiPortRef> outputs_; // message thread: as of the last devicesChanged()
 
     // Message thread. A slot is handed out again only after every other one was: the audio thread may still be inside

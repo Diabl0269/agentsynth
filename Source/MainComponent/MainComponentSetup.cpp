@@ -5,6 +5,7 @@
 // implement.
 #include "AI/AIProviderRegistry.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/HardwareMidiOut.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AutomationLaunch.h"
 #include "HandOnLaneWiring.h"
@@ -19,6 +20,7 @@
 #include "Modules/MasterModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/AppCommands.h"
+#include "TestMode/StandInMidiOut.h"
 #include "ToastHost.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
@@ -32,6 +34,7 @@
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include "UI/Timeline/ToolHintDuration.h"
+#include "UserSettings.h"
 
 // The dock's persisted-visible flag used to be keyed "timelinePanelVisible" (the dock only ever
 // showed the Timeline). Runs once, before restorePanelPreferences() ever reads
@@ -821,6 +824,13 @@ bool MainComponent::initialiseAudioEngine() {
     // Settings > Audio's Render cores, before the device first starts so its first block can use the workers.
     audioSettingsSource_.applySavedAudioSettings();
     audioSettingsSource_.applySavedMidiInputs(); // before initialise() opens them
+
+    // An automation launch gets made-up MIDI outputs that log what they are sent (before initialise(), and before
+    // anything holds the clock). Asked of the command line: test mode itself starts after this window is built.
+    if (ownedAudioEngine != nullptr &&
+        synth::isAutomationLaunch(juce::JUCEApplicationBase::getCommandLineParameterArray()))
+        audioEngine.getHardwareMidi().useStandInBackend(synth::testmode::standInMidiBackend(
+            synth::userSettingsRootDirectory().getChildFile(synth::testmode::kStandInMidiLogName)));
 
     // Audio device state. Guarded the same way the engine-lifecycle block below is: on the plugin
     // path the host owns the device (there is not even an Audio tab), so this app's settings file

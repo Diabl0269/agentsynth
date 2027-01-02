@@ -100,7 +100,7 @@ TEST(HardwarePortsTest, ASavedDeviceStateLosesItsEditorOnlyPorts) {
     EXPECT_FALSE(state->hasAttribute("defaultMidiOutputDevice"));
 }
 
-TEST(HardwarePortsTest, APluginATestAndAnAutomationLaunchOpenNoPort) {
+TEST(HardwarePortsTest, APluginATestAndAnAutomationLaunchOpenNoRealPort) {
     for (const auto mode : {AudioEngine::HostMode::Hosted, AudioEngine::HostMode::Standalone}) {
         SCOPED_TRACE(mode == AudioEngine::HostMode::Hosted ? "hosted" : "silent device");
         FakeMidiOuts outs;
