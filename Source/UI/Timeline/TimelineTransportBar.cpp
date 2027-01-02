@@ -65,6 +65,8 @@ double beatsPerBarFrom(int numerator, int denominator) noexcept {
 TimelineTransportBar::GlyphButton::GlyphButton(const juce::String& name, Glyph glyph)
     : SpaceClaimingButton<ToolbarButton>(name)
     , glyph_(glyph) {
+    // A press leaves the keys where they were, so Space after it runs the song; a Tab stop still presses it.
+    setMouseClickGrabsKeyboardFocus(false);
     setCaption({});
     setLook(ToolbarButtonLook::Neutral);
     setLayout(ToolbarButtonLayout::Inline);
@@ -197,8 +199,9 @@ TimelineTransportBar::TimelineTransportBar()
 
     // The bar's own mouseDown() is the right-click MIDI Learn menu (TimelineTransportBarMidiLearn.cpp): it only hears
     // a glyph button's click when it is registered on the button, or no menu opens.
-    for (GlyphButton* button : std::initializer_list<GlyphButton*>{&playStopButton_, &recordButton_, &loopButton_,
-                                                                   &punchButton_, &metronomeButton_, &tapButton_})
+    for (GlyphButton* button :
+         std::initializer_list<GlyphButton*>{&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
+                                             &punchButton_, &metronomeButton_, &tapButton_})
         button->addMouseListener(this, false);
 
     addAndMakeVisible(metronomeButton_);
@@ -266,8 +269,7 @@ TimelineTransportBar::TimelineTransportBar()
     tapButton_.setTitle("Tap tempo");
     tapButton_.setDescription("Tap in time with the song to set the tempo");
     tapButton_.setClickingTogglesState(false); // the toggle state is the one-shot flash after a tap
-    tapButton_.setMouseClickGrabsKeyboardFocus(false);
-    tapButton_.setTriggeredOnMouseDown(true); // a tap is timed from the press, not from how long it was held
+    tapButton_.setTriggeredOnMouseDown(true);  // a tap is timed from the press, not from how long it was held
     tapButton_.onClick = [this] { tapTempo(); };
     refreshTapTooltip();
 

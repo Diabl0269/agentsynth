@@ -97,6 +97,10 @@ void StatusBarComponent::setUpTransportButton(TransportButton& button, int index
     button.setTitle(title);
     button.setTooltip(title);
     button.setExplicitFocusOrder(index + 1); // left to right, ahead of master mute
+    button.onPress = [this] {
+        if (onTransportPressed)
+            onTransportPressed();
+    };
     button.onPopupClick = [this, &button, index] {
         if (onTransportContextMenu)
             onTransportContextMenu(transportActionIds()[(size_t)index], button);
@@ -104,10 +108,13 @@ void StatusBarComponent::setUpTransportButton(TransportButton& button, int index
 }
 
 void StatusBarComponent::TransportButton::mouseDown(const juce::MouseEvent& e) {
-    if (!e.mods.isPopupMenu())
+    if (!e.mods.isPopupMenu()) {
         synth::ui::IconButton::mouseDown(e);
-    else if (onPopupClick)
+        if (onPress)
+            onPress();
+    } else if (onPopupClick) {
         onPopupClick();
+    }
 }
 
 void StatusBarComponent::TransportButton::mouseUp(const juce::MouseEvent& e) {

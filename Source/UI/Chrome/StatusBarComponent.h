@@ -66,6 +66,8 @@ public:
 
     /** A right-click on one of the four transport buttons. */
     std::function<void(const juce::String& actionId, juce::Component& button)> onTransportContextMenu;
+    /** A left press on Play, Record, Loop or Metronome. */
+    std::function<void()> onTransportPressed;
     /** Drawn over each transport button (MIDI mapped dot, armed outline). */
     std::function<void(juce::Graphics&, const juce::String& actionId, juce::Rectangle<int> bounds)>
         paintTransportOverlay;
@@ -255,6 +257,7 @@ private:
     public:
         using synth::ui::IconButton::IconButton;
         std::function<void()> onPopupClick;
+        std::function<void()> onPress;
         void mouseDown(const juce::MouseEvent& e) override;
         void mouseUp(const juce::MouseEvent& e) override;
     };

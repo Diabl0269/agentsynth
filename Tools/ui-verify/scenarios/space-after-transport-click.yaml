@@ -1,0 +1,50 @@
+# Space after a click on Record used to press Record again, so the take ended but the song played on. A press on a
+# transport button leaves Space to the song, even when a side-pane button (the Input list closed with Esc) had the keys.
+#
+# What a user does: arms a track, clicks Record in the Timeline bar, presses Space; then opens the track's Input list,
+# closes it with Esc, clicks Record and presses Space again.
+settings:
+  themeId: obsidian
+  themeMode: Dark
+record: true
+save_project: space-after-transport-click
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {settleMs: 600}
+  - click: {id: "Show Timeline in the main area"}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 213, y: 61}                      # the side-pane button
+  - wait: {settleMs: 600}
+  - click: {id: "Oscillator 1 > trackArmButton"}
+  - wait: {}
+  # 1. Record, then Space.
+  - click: {id: timelineTransportRecord}
+  - wait: {settleMs: 1500}
+  - expect: {id: statusBarTransportPlayStop, toggleState: true, within_ms: 2000}
+  - key: {keys: space}
+  - wait: {settleMs: 800}
+  - expect: {id: statusBarTransportPlayStop, toggleState: false, within_ms: 2000}
+  - expect: {id: statusBar, record: "off", within_ms: 2000}
+  - mark: {check: 1, name: space-stops-the-take}
+  # 2. The Input list closed with Esc leaves the keys on its button.
+  - click: {id: "Oscillator 1 > trackNameLabel"}
+  - wait: {settleMs: 400}
+  - click: {id: "MIDI input, All MIDI inputs"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: timelineTransportRecord}
+  - wait: {settleMs: 1500}
+  - expect: {id: statusBarTransportPlayStop, toggleState: true, within_ms: 2000}
+  - key: {keys: space}
+  - wait: {settleMs: 800}
+  - expect: {id: statusBarTransportPlayStop, toggleState: false, within_ms: 2000}
+  - expect: {id: statusBar, record: "off", within_ms: 2000}
+  - expect: {id: modMatrixPicker, exists: false}
+  - mark: {check: 2, name: space-does-not-reopen-the-input-list}

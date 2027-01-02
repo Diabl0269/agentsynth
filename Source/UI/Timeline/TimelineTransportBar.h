@@ -188,6 +188,10 @@ public:
      *  tooltip names both, with the current count-in. */
     void setMetronomeShortcuts(const juce::String& toggleKey, const juce::String& optionsKey);
 
+    /** A left press on one of the bar's buttons (the status bar's transport buttons call it too): the owner takes the
+     *  keys off whatever would eat Space. Never fired by a key, a shortcut or triggerClick(). */
+    std::function<void()> onPressedByMouse;
+
     // Return to Start: a click asks the owner to run the app's own `transportReturnToStart` command, so the
     // button and the command (shortcut, MIDI) can never drift apart. Unset (tests, headless), it just locates
     // the transport to beat 0. Not a MIDI Learn target: the other glyph buttons are.
