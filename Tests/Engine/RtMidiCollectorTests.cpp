@@ -14,8 +14,7 @@ juce::MidiMessage stamped(juce::MidiMessage m, double seconds) {
     return m;
 }
 
-// As a MIDI driver stamps it. A message stamped 0 is dropped when more than a block passes before the drain, which a
-// slow machine does by itself.
+// As a MIDI driver stamps it. A message stamped 0 is older than the history the collector keeps.
 juce::MidiMessage arrivingNow(juce::MidiMessage m) {
     return stamped(std::move(m), juce::Time::getMillisecondCounterHiRes() * 0.001);
 }
@@ -136,6 +135,22 @@ TEST(RtMidiCollectorTest, AFullQueueDropsTheNewestAndNeverBlocks) {
     for (int i = 0; i < synth::RtMidiCollector::kCapacity + 50; ++i)
         accepted += collector.push(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100)) ? 1 : 0;
     EXPECT_EQ(accepted, synth::RtMidiCollector::kCapacity);
+}
+
+// A driver stamps a message, then hands it over; a block can begin in between, and the next one can come late.
+TEST(RtMidiCollectorTest, AMessageStampedJustBeforeTheLastBlockIsKeptWhenTheNextIsLate) {
+    constexpr int kBlock = 16;
+    synth::RtMidiCollector collector;
+    collector.reset(48000.0);
+    const double start = juce::Time::getMillisecondCounterHiRes();
+    ASSERT_TRUE(collector.push(stamped(juce::MidiMessage::noteOff(1, 60), (start - 1.0) * 0.001)));
+    while (juce::Time::getMillisecondCounterHiRes() < start + 1.0) // three blocks, well inside the history
+        juce::Thread::yield();
+    juce::MidiBuffer out;
+    collector.removeNextBlockOfMessages(out, kBlock);
+    std::vector<int> at;
+    ASSERT_EQ(positions(out, &at).size(), 1u);
+    EXPECT_EQ(at[0], 0);
 }
 
 TEST(RtMidiCollectorTest, LongGapSqueezesOlderMessagesIntoTheBlock) {

@@ -96,7 +96,9 @@ public:
                 continue;
             int pos;
             if (squeeze) {
-                if (s.position < startSample)
+                // Only past the history limit: a message stamped just before the previous call and handed over just
+                // after it has a negative position, and losing a note-off leaves its note sounding.
+                if (startSample > 0 && s.position < startSample)
                     continue;
                 pos = ((s.position - startSample) * scale) >> 10;
             } else {
