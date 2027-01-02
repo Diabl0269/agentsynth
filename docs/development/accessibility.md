@@ -454,6 +454,11 @@ click on a strip often lands on it, so it takes Return only and Space still play
 The AI panel's usage widget and new-chat starters also take Return and click only.
 Shift+Space is never a press: it plays a preview, a clip or a Drum Sequencer from whatever control has the keys.
 
+A mouse press on a transport button (timeline bar or status bar) never takes the keys, and a button or text field that
+had them hands them to the open clip editor, else the clip lanes (with the timeline closed, the window), so the next
+Space runs the song. Tab still reaches the buttons and Space presses them there.
+`Tests/UI/Timeline/TransportPressFocusTests.cpp` pins it.
+
 ## Return on a focused button
 
 A focused `juce::Button` already takes Return, so never also register it with `addShortcut(returnKey)`: a shortcut hangs

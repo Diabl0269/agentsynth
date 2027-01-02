@@ -88,8 +88,14 @@ juce::String TimelineTransportBar::displayNameForGlyph(GlyphButton::Glyph glyph)
 
 void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
     auto* button = dynamic_cast<GlyphButton*>(e.eventComponent);
-    if (button == nullptr || !e.mods.isPopupMenu())
-        return; // not a glyph button, or a left-click (the button's own business)
+    if (button == nullptr)
+        return;
+    if (!e.mods.isPopupMenu()) {
+        // The metronome's corner press has already opened its options here, which keep the keys.
+        if (onPressedByMouse && getOpenMetronomeOptions() == nullptr)
+            onPressedByMouse();
+        return;
+    }
     showActionMenu(actionIdForGlyph(button->getGlyph()), *button);
 }
 

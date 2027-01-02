@@ -216,6 +216,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/MidiDestinationPickerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/AutomationEditorTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineTransportBarTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TransportPressFocusTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TrackMidiInputRecordTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TransportBarMidiLearnTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TransportReadoutTests.cpp

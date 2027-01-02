@@ -60,6 +60,9 @@ reading as armed at all. It is the one colour on this bar that is not a theme to
 lit button (play/stop, loop, metronome, Follow) is `colors.accent`. Idle record is an outlined dot on the plain ground,
 not a dim red one. The button sets it with `ToolbarButton::setLitColour`.
 
+A press on one of these buttons leaves Space to the song: see
+[Space on a focused button](../development/accessibility.md#space-on-a-focused-button).
+
 ## The transport is the truth
 
 Every button click and every editor commit reads `TransportService::getPositionSnapshot()` **at the

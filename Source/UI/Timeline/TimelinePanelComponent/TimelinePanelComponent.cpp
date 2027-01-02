@@ -77,6 +77,25 @@ void TimelinePanelComponent::wirePianoRollLoopRequest() {
     };
 }
 
+namespace {
+// A transport press must leave Space to the song: a button or text field that has the keys would eat it, so they go to
+// the first of `surfaces` on screen (the open clip editor, else the lanes). Anywhere else they stay, because Cmd+C/V/D
+// follow real focus (MainComponent::resolveEditSurface()).
+void returnKeysOnPress(TimelineTransportBar& bar, std::array<juce::Component*, 4> surfaces) {
+    bar.onPressedByMouse = [surfaces] {
+        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        if (dynamic_cast<juce::Button*>(focused) == nullptr && dynamic_cast<juce::TextEditor*>(focused) == nullptr)
+            return;
+        for (auto* surface : surfaces) {
+            if (surface->isShowing()) {
+                surface->grabKeyboardFocus();
+                return;
+            }
+        }
+    };
+}
+} // namespace
+
 TimelinePanelComponent::TimelinePanelComponent()
     : trackSelection_(std::make_unique<TrackSelectionModel>())
     , toolStrip_(std::make_unique<EditToolStrip>())
@@ -387,6 +406,8 @@ TimelinePanelComponent::TimelinePanelComponent()
                                      &addTrackButton_, &tempoLane_->toggleButton(), tempoLane_.get(),
                                      &trackHeaderWidthHandle_, &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_,
                                      &drum_->grid, &audioEditor_->editor});
+
+    returnKeysOnPress(transportBar_, {&drum_->grid, &audioEditor_->editor, &pianoRoll_, &clipLaneArea_});
 }
 
 // LIFETIME CONTRACT: the installed ShortcutManager is expected to outlive this component --

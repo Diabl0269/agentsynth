@@ -39,6 +39,14 @@ void MainComponentStatusBarTransport::wire(MainComponent& owner) {
     bar.onTransportContextMenu = [&owner](const juce::String& actionId, juce::Component& button) {
         owner.getTimelinePanel().getTransportBar().showActionMenu(actionId, button);
     };
+    bar.onTransportPressed = [&owner] {
+        if (auto& hook = owner.getTimelinePanel().getTransportBar().onPressedByMouse)
+            hook();
+        // The timeline is closed, so no editor took them: the window takes the keys back from the button.
+        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        if (dynamic_cast<juce::Button*>(focused) != nullptr)
+            owner.grabKeyboardFocus();
+    };
     bar.paintTransportOverlay = [&owner](juce::Graphics& g, const juce::String& actionId, juce::Rectangle<int> bounds) {
         paintMarks(owner, g, actionId, bounds);
     };
