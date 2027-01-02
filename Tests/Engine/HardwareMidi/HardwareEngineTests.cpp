@@ -1,6 +1,7 @@
 // Hardware MIDI out through a whole engine: real Track In notes, live keys and device changes, with fake outputs.
 // "No hanging note" is the subject of most of it; the module's own half is in HardwareModuleTests.cpp.
 
+#include "../../Modules/DrumSequencer/DrumSequencerTestSupport.h"
 #include "../../TestWait.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "HardwareRig.h"
@@ -356,10 +357,16 @@ TEST(HardwareMidiEngineTest, AKeyHeldOnAKeyboardOutlivesAStop) {
 // -- Sequencers ----------------------------------------------------------------------------------------------------
 
 TEST(HardwareMidiEngineTest, TheSequencersEndTheirNotesOverALoopAndAtAStop) {
-    for (const char* type : {"Sequencer", "Poly Sequencer"}) {
+    for (const char* type : {"Sequencer", "Poly Sequencer", "Drum Sequencer"}) {
         SCOPED_TRACE(type);
         HardwareRig rig({{type, "seq"}, {"Hardware", "hw"}}, {{1, 2}});
         rig.setPort("hw", kSynthA);
+        if (auto* drums = dynamic_cast<synth::DrumSequencerModule*>(rig.node("seq")->getProcessor())) {
+            drumseqtest::PatternDoc pattern;
+            for (int beat = 0; beat < 4; ++beat)
+                pattern.add(beat, drumseqtest::kKick, 100, 0.9); // long enough for the loop and the stop to cut
+            ASSERT_TRUE(drums->setPatternClip(0, pattern.get()));
+        }
         for (auto* param : rig.node("seq")->getProcessor()->getParameters())
             if (const auto name = param->getName(64); name == "Run" || name == "Follow Transport")
                 param->setValueNotifyingHost(1.0f);
