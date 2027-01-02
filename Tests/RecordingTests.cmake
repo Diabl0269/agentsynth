@@ -5,6 +5,8 @@
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/PunchRecordingTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/PunchRollTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentPunchRecordTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderLivePreviewTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/LiveSurfaceTrackColourTests.cpp

@@ -128,6 +128,8 @@ void TimelinePanelComponent::initTransportFold() {
                     activeTool_ == tool);
             m.addSubMenu("Tool", tools);
         });
+    add(bar.getPunchButton(), barWidth(bar.getPunchButton()),
+        [this](juce::PopupMenu& m) { addSwitch(m, "Punch In/Out", transportBar_.getPunchButton()); });
     add(bar.getLoopButton(), barWidth(bar.getLoopButton()),
         [this](juce::PopupMenu& m) { addSwitch(m, "Loop", transportBar_.getLoopButton()); });
     add(bar.getRecordButton(), barWidth(bar.getRecordButton()),
@@ -287,9 +289,9 @@ std::vector<juce::Component*> TimelinePanelComponent::topBarStops() {
         stops.push_back(getToolButton(tool));
     stops.insert(stops.end(),
                  {&transportBar_.getReturnToStartButton(), &transportBar_.getPlayStopButton(),
-                  &transportBar_.getRecordButton(), &transportBar_.getLoopButton(), &transportBar_.getMetronomeButton(),
-                  &transportBar_.getBpmLabel(), &transportBar_.getTapButton(), &transportBar_.getTimeSigLabel(),
-                  &transportBar_.getSongKeyField(), &transportBar_.getReadout()});
+                  &transportBar_.getRecordButton(), &transportBar_.getLoopButton(), &transportBar_.getPunchButton(),
+                  &transportBar_.getMetronomeButton(), &transportBar_.getBpmLabel(), &transportBar_.getTapButton(),
+                  &transportBar_.getTimeSigLabel(), &transportBar_.getSongKeyField(), &transportBar_.getReadout()});
     return stops;
 }
 

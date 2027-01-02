@@ -179,7 +179,7 @@ Cubase, Logic, Pro Tools, Reaper and Ableton). Off, pressing Record from a stop 
 left alone and the take starts when the user presses Play. A MIDI take is armed at once with punch-in 0:
 `MidiRecorder::captureBlock` is a no-op while the transport is stopped, so nothing records until Play, a relocation before
 Play cannot drop notes, and the playing -> stopped edge commits it as usual. Audio takes are deferred, because their captures would
-record the stopped input: the indicator lights, a status message says to press Play, and the 10 Hz poll re-enters
+record the stopped input: the indicator waits (an outline, [punch.md](punch.md#recording-by-playing)), a status message says to press Play, and the 10 Hz poll re-enters
 `handleRecordToggle(true)` once the transport rolls, so the take begins up to one poll (about 100 ms) after Play. The count-in
 only applies when Record itself starts the transport. With punch on, only the punch range records ([punch.md](punch.md)). Pressing Record again cancels either kind with nothing recorded. The record
 button's tooltip follows the preference ("... implies Play" / "... the take starts when you press Play"). Already playing,
@@ -337,7 +337,7 @@ relocates only and never stops playback. It is a `GlyphButton` like the others, 
 keyboard-focusable, draws the accent focus ring (`paintFocusRegionOutline`) and carries a title and description
 for screen readers (every glyph button has a title now) plus the tooltip "Return to Start". It is not a MIDI Learn
 target — the command has no assignment surface on the bar, and `collectPickCandidates` still lists only the
-five learnable buttons. No shortcut is bound by default, so the tooltip names none.
+six learnable buttons. No shortcut is bound by default, so the tooltip names none.
 Tests: `TimelineTransportBarReturnToStartTests.cpp` (bar) and
 `ShortcutManagerTransportActionsTests.cpp::ReturnToStartButtonLocatesToBeatZero` (through `MainComponent`).
 
@@ -416,12 +416,12 @@ then stops them. Page follow pages to the target at once; Smooth follow follows 
 
 ## Right-click MIDI Learn (FRO133)
 
-Each of the five learnable buttons (`TimelineTransportBar::GlyphButton`) carries its own MIDI Learn
+Each of the six learnable buttons (`TimelineTransportBar::GlyphButton`) carries its own MIDI Learn
 menu on right-click, the same "MIDI Learn '<name>'..." / mapped block shown on every other learnable
 surface ([`midi-remote-ui.md`](../control/midi-remote-ui.md#right-click-midi-learn--coverage)), but
 the target is an **action** id, not a graph parameter — the bar stays graph-free, exactly as the
 rest of this doc describes: `TimelineTransportBarMidiLearn.cpp`'s `actionIdForGlyph()` maps
-Play/Stop → `"transportTogglePlayStop"`, Record → `"transportRecord"`, Loop → `"transportToggleLoop"`,
+Play/Stop → `"transportTogglePlayStop"`, Record → `"transportRecord"`, Loop → `"transportToggleLoop"`, Punch → `"transportTogglePunch"`,
 Metronome → `"transportToggleMetronome"`, Tap → `"transportTapTempo"` — the same ids this section documents above,
 so a mapping learned here and a keyboard shortcut rebind in Settings can never disagree about which
 command a button drives.

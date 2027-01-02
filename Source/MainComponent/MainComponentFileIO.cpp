@@ -17,6 +17,7 @@
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
 #include "MainComponentProjectTemplates.h"
+#include "MainComponentPunchRecord.h"
 #include "MainComponentReviewChat.h"
 #include "Project/ProjectTemplates.h"
 #include "ProjectBundle.h"
@@ -601,7 +602,7 @@ void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::fu
 
     // A running take is unsaved work of THIS document: it ends and becomes a clip before anything asks or
     // replaces, or it would be lost, or land in the document that opens next.
-    if (isRecordingActive())
+    if (isRecordingActive() || MainComponentPunchRecord::isWaiting(*this))
         handleRecordToggle(false);
     discardedAutosaveDir_ = juce::File(); // an earlier Discard whose action never went ahead
 

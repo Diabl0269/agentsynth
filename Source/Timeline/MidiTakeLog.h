@@ -53,6 +53,9 @@ struct PunchWindow {
     /** False: the take is not punched. True with an empty range (a take that began after the range's end): it records
      *  nothing at all. */
     bool on = false;
+    /** The one loop pass the take is made in, counted from where recording began; such a take also ends where the
+     *  playhead is moved. -1: every pass counts. */
+    int onlyPass = -1;
 
     bool active() const noexcept { return on; }
 };

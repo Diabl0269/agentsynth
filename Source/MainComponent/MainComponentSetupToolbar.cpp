@@ -5,6 +5,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentPunchRecord.h"
 #include "MainComponent/MainComponentStatusBarTransport.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentClashScan.h"
@@ -531,8 +532,10 @@ void MainComponent::wireStatusBar() {
             return; // a flatten is driving the transport
         if (transport.getDisplaySnapshot().playing)
             transport.stop();
-        else
+        else {
             transport.play();
+            MainComponentPunchRecord::playPressed(*this);
+        }
     };
 
     MainComponentStatusBarTransport::wire(*this);

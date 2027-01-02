@@ -14,6 +14,7 @@ constexpr float kIconGrid = 24.0f; // the SVGs' viewBox
 constexpr float kDisabledAlpha = 0.40f;
 // A lit chip still answers the pointer: its fill leans this far towards its ink on hover and again on press.
 constexpr float kLitLean = 0.08f;
+constexpr float kWaitingEdge = 1.5f;
 
 juce::Colour chipFill(const synth::ui::ToolbarButton& button, const Theme& theme) {
     const float hover = button.isEnabled() ? button.getHoverAmount() : 0.0f;
@@ -58,8 +59,10 @@ void paintNeutralGlyph(juce::Graphics& g, const synth::ui::ToolbarButton& button
     const float lit = button.isEnabled() ? button.getLitAmount() : 0.0f;
     if (button.paintsOwnGlyph()) {
         const auto litInk = synth::ui::bestInkOn(theme, button.getNeutralLitFill(theme));
-        const auto ink = theme.colors.textPrimary.interpolatedWith(litInk, lit).withMultipliedAlpha(alpha);
-        button.paintOwnGlyph(g, cell, ink, button.getToggleState());
+        const auto ink = theme.colors.textPrimary.interpolatedWith(litInk, lit)
+                             .interpolatedWith(button.getNeutralLitFill(theme), button.getWaitingAmount())
+                             .withMultipliedAlpha(alpha);
+        button.paintOwnGlyph(g, cell, ink, button.showsLit());
         return;
     }
     const auto toScreen = toolbarIconTransform(button);
@@ -93,6 +96,7 @@ void paintNeutralButton(juce::Graphics& g, const synth::ui::ToolbarButton& butto
     const auto spec = synth::ui::neutralChipSpec(button.getLayout());
     const float ring = button.getRingAmount();
     const float lit = button.isEnabled() ? button.getLitAmount() : 0.0f;
+    const float waiting = button.isEnabled() ? button.getWaitingAmount() : 0.0f;
     {
         juce::Graphics::ScopedSaveState clip(g);
         juce::Path body;
@@ -100,9 +104,15 @@ void paintNeutralButton(juce::Graphics& g, const synth::ui::ToolbarButton& butto
         g.reduceClipRegion(body);
 
         const float step = synth::ui::isFocusFillStepShownForTest() ? 1.0f : ring;
-        const auto fillBox = synth::ui::focusSteppedFill(button, theme, chip, chip, lit * step);
+        const auto fillBox = synth::ui::focusSteppedFill(button, theme, chip, chip, std::max(lit, waiting) * step);
         g.setColour(chipFill(button, theme));
-        g.fillRoundedRectangle(fillBox, std::max(1.0f, spec.radius - (fillBox.getX() - chip.getX())));
+        const float radius = std::max(1.0f, spec.radius - (fillBox.getX() - chip.getX()));
+        g.fillRoundedRectangle(fillBox, radius);
+        if (waiting > 0.0f) {
+            g.setColour(button.getNeutralLitFill(theme).withMultipliedAlpha(waiting));
+            g.drawRoundedRectangle(fillBox.reduced(kWaitingEdge * 0.5f), std::max(1.0f, radius - kWaitingEdge * 0.5f),
+                                   kWaitingEdge);
+        }
         button.paintMarkUnderBorder(g);
 
         const auto litInk = synth::ui::bestInkOn(theme, button.getNeutralLitFill(theme));

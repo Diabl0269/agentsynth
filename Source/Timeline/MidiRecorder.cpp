@@ -31,7 +31,7 @@ void MidiRecorder::captureBlock(const juce::MidiBuffer& midi, const BlockTimeInf
                                 const SourcedNotes& sourced) noexcept {
     if (!recording.load(std::memory_order_relaxed) || !info.playing)
         return;
-    if (!(info.beatsPerSample() > 0.0))
+    if (!(info.beatsPerSample() > 0.0) || movedAway(info))
         return;
 
     for (const auto metadata : midi) {
@@ -55,6 +55,20 @@ void MidiRecorder::captureBlock(const juce::MidiBuffer& midi, const BlockTimeInf
     if (furthestBeatBeforeWrap(info) >= punchInBeat_.load(std::memory_order_relaxed))
         punchReached_.store(true, std::memory_order_relaxed);
     pushPosition(info);
+}
+
+// A punch recorded by playing ends where the playhead is moved: what is played after a jump belongs to another place in
+// the song, and the message thread hears of the jump only at its next tick. The loop's own wrap is no jump, since the
+// block before it already says where the next one starts.
+bool MidiRecorder::movedAway(const BlockTimeInfo& info) noexcept {
+    constexpr double kJumpBeats = 1.0e-3;
+    if (!endsAtJump_.load(std::memory_order_relaxed))
+        return false;
+    const double expected = nextBeat_.load(std::memory_order_relaxed);
+    if (expected >= 0.0 && std::abs(info.startPpq - expected) > kJumpBeats)
+        return true;
+    nextBeat_.store(info.nextStartPpq, std::memory_order_relaxed);
+    return false;
 }
 
 // One position event per block (target -1, no note): where the take is at the block's end and in which loop pass. It
@@ -146,6 +160,7 @@ void MidiRecorder::startRecording(const std::vector<TakeTarget>& targets, double
                                   const PunchWindow& punch) {
     startRecording(targets, punchInBeatIn);
     *punch_ = punch;
+    endsAtJump_.store(punch.onlyPass >= 0, std::memory_order_relaxed);
 }
 
 void MidiRecorder::startRecording(const std::vector<TakeTarget>& targets, double punchInBeatIn) {
@@ -157,6 +172,8 @@ void MidiRecorder::startRecording(const std::vector<TakeTarget>& targets, double
     take_->clear();
     pass_.store(0, std::memory_order_relaxed);
     punchReached_.store(false, std::memory_order_relaxed);
+    endsAtJump_.store(false, std::memory_order_relaxed);
+    nextBeat_.store(-1.0, std::memory_order_relaxed);
     overrunFlag.store(false, std::memory_order_relaxed);
     const int count = std::min((int)targets.size(), kMaxTargets);
     for (int t = 0; t < count; ++t) {
@@ -185,7 +202,9 @@ bool MidiRecorder::clipForTarget(int target, const TakePosition& stopAt, TakeCli
     const auto& events = take_->events();
     std::vector<MidiTakeEvent> own;
     std::copy_if(events.begin(), events.end(), std::back_inserter(own),
-                 [target](const MidiTakeEvent& e) { return e.target == target; });
+                 [target, last = punch_->onlyPass](const MidiTakeEvent& e) {
+                     return e.target == target && (last < 0 || e.pass <= last);
+                 });
     auto notes = pairNotes(own, stopAt, kMinNoteLengthBeats);
     if (punch_->active())
         clipNotesToPunch(notes, *punch_, kMinNoteLengthBeats);
@@ -196,7 +215,7 @@ bool MidiRecorder::clipForTarget(int target, const TakePosition& stopAt, TakeCli
         return true;
     }
     // A take that looped round has played the whole range; one in its first pass ends where it stopped.
-    const double takeEnd = stopAt.pass > 0 ? punch_->endBeat : stopAt.beat;
+    const double takeEnd = stopAt.pass > std::max(0, punch_->onlyPass) ? punch_->endBeat : stopAt.beat;
     out = punchTakeClip(targetTracks_[(size_t)target], std::move(notes), *punch_, takeEnd, kMinNoteLengthBeats);
     return true;
 }

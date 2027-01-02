@@ -22,6 +22,8 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentFileIO.cpp
     Source/MainComponent/MainComponentTelemetry.cpp
     Source/MainComponent/MainComponentTransportDoc.cpp
+    Source/MainComponent/MainComponentPunchRecord.h
+    Source/MainComponent/MainComponentPunchRecord.cpp
     Source/MainComponent/MainComponentStatusBarTransport.h
     Source/MainComponent/MainComponentStatusBarTransport.cpp
     Source/MainComponent/MainComponentExportMidi.cpp

@@ -16,6 +16,8 @@ Two flags in the ruler's marker band: **In** (a tab right of its line) and **Out
 - Click a grey flag to switch punch on. Cmd+click a flag switches it off.
 - Changes made by key, undo or load glide the flags to their place (Reduce Motion fades instead).
 
+The **Punch button** sits right after Loop in the timeline's transport bar: lit in the accent while punch is on, it runs `transportTogglePunch`, so the button, Ctrl+P, the menu and a MIDI control are one switch. On a narrow bar it folds into the More menu as "Punch In/Out", just before Loop does.
+
 Commands (rebindable, in the command palette and the Transport menu):
 
 | Action | Default | What it does |
@@ -26,6 +28,19 @@ Commands (rebindable, in the command palette and the Transport menu):
 | `transportClearPunch` | unbound | Forgets the range and switches punch off |
 
 Each says what it did in the status bar (and in a toast when the timeline is hidden).
+
+## Recording by playing
+
+With punch on and a track armed, Play alone records the range (`Source/MainComponent/MainComponentPunchRecord.h`). The song plays, recording starts at In and ends at Out, and the transport rolls on.
+
+- **Waiting.** From Play until In, both Record buttons (timeline and status bar) wait: an outline in the record red, not the solid fill, and a screen reader hears "Waiting to record. Press to cancel". They turn solid at In and go back at Out. The status bar says where recording starts. Pressing Record while it waits cancels the punch for this roll.
+- **One take per roll.** A roll begins at Play or when the playhead is moved while playing; each records the range once. While looping, only the first pass through the range records. A range that runs past the loop's end is cut there, and Play from past the range waits for the loop to bring it round (`Source/Transport/PunchRoll.h` decides all of this from the playhead, the loop and the range).
+- **Play from inside the range** records from the playhead to Out.
+- **The first instant is never late.** The captures start two seconds before In and the commit cuts them to the range, so nothing hangs on the 10 Hz poll. The input's round-trip latency is waited out after Out before the file is closed. When the range starts at the loop start, the capture begins in the pass before; `placeTake` counts that start back from the loop start, and `PunchWindow::onlyPass` keeps the MIDI take to its own pass.
+- **Leaving early.** Stop, or moving the playhead, before In leaves nothing: no clip, no undo step, no file. Inside the range it keeps what was played up to there (the MIDI recorder closes at the jump itself; an audio take drops what came in after it). Switching punch off inside the range also ends and keeps the take.
+- **Changes while waiting** (the range, the loop, the tempo, which tracks are armed or their inputs) make a new plan. Once inside, the take keeps the range it began with.
+- **Nothing to record** is said, never silent: no track armed, an armed track with no input, or the playhead past the range.
+- Record pressed by hand works as below and keeps this roll's punch off. Audio and MIDI takes of one roll are one undo step. A render never triggers it.
 
 ## Recording
 
@@ -38,4 +53,4 @@ Each says what it did in the status bar (and in a toast when the timeline is hid
 
 ## Tests
 
-`Tests/Timeline/PunchRecordingTests.cpp` (document, commands, placement, replace, MIDI take), `MainComponentAudioTakesTests.cpp` (audio flow), ruler flag tests in `Tests/UI/Timeline/`.
+`Tests/Timeline/PunchRecordingTests.cpp` (document, commands, placement, replace, MIDI take), `PunchRollTests.cpp` (what a roll records), `MainComponentPunchRecordTests.cpp` (recording by playing, audio and MIDI), `MainComponentAudioTakesTests.cpp` (audio flow), ruler flag tests in `Tests/UI/Timeline/`.

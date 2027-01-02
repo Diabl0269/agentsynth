@@ -4,6 +4,7 @@
 #include "Transport/TapTempo.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/LaneStateProbe.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
@@ -89,6 +90,8 @@ void TimelineTransportBar::GlyphButton::paintOwnGlyph(juce::Graphics& g, juce::R
             return lit ? Shape::RecordOn : Shape::RecordIdle;
         case Glyph::Loop:
             return Shape::Loop;
+        case Glyph::Punch:
+            return Shape::Punch;
         case Glyph::Metronome:
             return Shape::Metronome;
         case Glyph::ReturnToStart:
@@ -180,10 +183,22 @@ TimelineTransportBar::TimelineTransportBar()
         transport_->setLoop(snap.loopStartPpq, snap.loopEndPpq, !snap.looping);
     };
 
+    addAndMakeVisible(punchButton_);
+    punchButton_.setTitle("Punch In/Out");
+    punchButton_.setDescription("While on, recording happens only inside the punch range, and playing through it "
+                                "records the armed tracks");
+    punchButton_.setComponentID("timelineTransportPunch");
+    punchButton_.setClickingTogglesState(false); // the transport is the truth
+    punchButton_.setTooltip("Punch In/Out");
+    punchButton_.onClick = [this] {
+        if (transport_ != nullptr && !transport_->refusesUser() && onPunchToggled)
+            onPunchToggled();
+    };
+
     // The bar's own mouseDown() is the right-click MIDI Learn menu (TimelineTransportBarMidiLearn.cpp): it only hears
     // a glyph button's click when it is registered on the button, or no menu opens.
     for (GlyphButton* button : std::initializer_list<GlyphButton*>{&playStopButton_, &recordButton_, &loopButton_,
-                                                                   &metronomeButton_, &tapButton_})
+                                                                   &punchButton_, &metronomeButton_, &tapButton_})
         button->addMouseListener(this, false);
 
     addAndMakeVisible(metronomeButton_);
@@ -275,6 +290,15 @@ TimelineTransportBar::TimelineTransportBar()
 
     applyReadingOrder();
     refreshMetronomeTooltip();
+
+    stateProbe_ = makeLaneStateProbe("timelineTransportState", [this](juce::DynamicObject& into) {
+        into.setProperty("record", !recordButton_.getToggleState() ? "off"
+                                   : isRecordingWaiting()          ? "waiting"
+                                                                   : "recording");
+        into.setProperty("punch", punchButton_.getToggleState());
+        into.setProperty("playing", playStopButton_.getToggleState());
+    });
+    addChildComponent(*stateProbe_);
 }
 
 void TimelineTransportBar::setFollowButton(juce::Component& button) {
@@ -288,12 +312,12 @@ void TimelineTransportBar::setFollowButton(juce::Component& button) {
 void TimelineTransportBar::applyReadingOrder() {
     if (auto* follow = followButton_.getComponent())
         synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
-                                         &metronomeButton_, follow, &bpmLabel_, &tapButton_, &timeSigLabel_,
-                                         &songKeyField_, readout_.get()});
+                                         &punchButton_, &metronomeButton_, follow, &bpmLabel_, &tapButton_,
+                                         &timeSigLabel_, &songKeyField_, readout_.get()});
     else
         synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
-                                         &metronomeButton_, &bpmLabel_, &tapButton_, &timeSigLabel_, &songKeyField_,
-                                         readout_.get()});
+                                         &punchButton_, &metronomeButton_, &bpmLabel_, &tapButton_, &timeSigLabel_,
+                                         &songKeyField_, readout_.get()});
 }
 
 //==============================================================================
@@ -313,7 +337,15 @@ void TimelineTransportBar::applyDraggedBpm(double anchorBpm, float deltaY) {
 
 //==============================================================================
 void TimelineTransportBar::setRecordingState(bool recording) noexcept {
+    recordButton_.setWaiting(false);
+    recordButton_.setDescription({});
     recordButton_.setToggleState(recording, juce::dontSendNotification);
+}
+
+void TimelineTransportBar::setRecordingWaiting() {
+    recordButton_.setWaiting(true);
+    recordButton_.setDescription(synth::theme::kRecordWaitingDescription);
+    recordButton_.setToggleState(true, juce::dontSendNotification);
 }
 
 //==============================================================================
@@ -384,6 +416,8 @@ void TimelineTransportBar::refreshMetronomeTooltip() {
 void TimelineTransportBar::updateFromTransport(const synth::TransportService::PositionSnapshot& snapshot) {
     playStopButton_.setToggleState(snapshot.playing, juce::dontSendNotification);
     loopButton_.setToggleState(snapshot.looping, juce::dontSendNotification);
+    punchButton_.setToggleState(transport_ != nullptr && transport_->getDocumentState().punching(),
+                                juce::dontSendNotification);
 
     // Never stomp on an in-progress edit: juce::Label::setText() unconditionally discards any open
     // editor's contents (see Label::hideEditor's call site), so a poll landing mid-keystroke would
@@ -607,9 +641,9 @@ int TimelineTransportBar::getFoldWidth(const juce::Component& control) const {
 
 std::vector<juce::Component*> TimelineTransportBar::getFoldableControls() const {
     auto* self = const_cast<TimelineTransportBar*>(this);
-    std::vector<juce::Component*> controls{&self->returnToStartButton_, &self->recordButton_, &self->loopButton_,
-                                           &self->metronomeButton_,     &self->tapButton_,    &self->songKeyField_,
-                                           self->readout_.get()};
+    std::vector<juce::Component*> controls{&self->returnToStartButton_, &self->recordButton_,    &self->loopButton_,
+                                           &self->punchButton_,         &self->metronomeButton_, &self->tapButton_,
+                                           &self->songKeyField_,        self->readout_.get()};
     if (followButton_ != nullptr)
         controls.push_back(followButton_.getComponent());
     return controls;
@@ -638,7 +672,7 @@ void TimelineTransportBar::resized() {
     const int buttonY = (getHeight() - buttonHeight) / 2;
     for (juce::Component* button :
          std::initializer_list<juce::Component*>{&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
-                                                 &metronomeButton_, followButton_.getComponent()}) {
+                                                 &punchButton_, &metronomeButton_, followButton_.getComponent()}) {
         if (button == nullptr)
             continue;
         const float p = presence(*button);

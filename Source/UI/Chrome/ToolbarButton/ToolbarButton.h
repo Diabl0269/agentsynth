@@ -216,6 +216,13 @@ public:
     float getHoverAmount() const noexcept { return hover_.value; }
     float getPressAmount() const noexcept { return press_.value; }
     float getLitAmount() const noexcept { return lit_.value; }
+    /** Neutral: toggled on but not yet doing its work (a take that waits). An edge and glyph in the lit colour stand in
+     *  for the lit fill, easing like it. */
+    void setWaiting(bool waiting);
+    bool isWaiting() const noexcept { return waiting_; }
+    float getWaitingAmount() const noexcept { return wait_.value; }
+    /** Whether the button looks lit when it comes to rest. */
+    bool showsLit() const { return getToggleState() && !waiting_; }
 
     // False under Reduce Motion: then nothing moves and only colours change.
     bool isMotionEnabled() const noexcept { return motionEnabled_; }
@@ -289,11 +296,13 @@ private:
     Fade press_;
     Fade lit_;
     Fade ring_;    // Neutral: the focus ring
+    Fade wait_;    // Neutral: the waiting edge
     Fade caption_; // Neutral: the caption's slide
     Fade loop_;    // how much of the loop's keyframes show, against the glyph at rest
     AnimationDriver cycle_;
     float loopPhase_ = 0.0f;
     bool busy_ = false;
+    bool waiting_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolbarButton)
 };

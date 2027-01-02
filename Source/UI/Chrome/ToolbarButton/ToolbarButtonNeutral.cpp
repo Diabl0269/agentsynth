@@ -128,7 +128,7 @@ int ToolbarButton::neutralWidthFor(const juce::String& caption) const {
 }
 
 float ToolbarButton::getActivity() const noexcept {
-    return std::max({hover_.value, press_.value, lit_.value, ring_.value});
+    return std::max({hover_.value, press_.value, lit_.value, ring_.value, wait_.value});
 }
 
 void ToolbarButton::stateFrame() {

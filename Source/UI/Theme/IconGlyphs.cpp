@@ -23,6 +23,23 @@ juce::Rectangle<float> insetSquare(juce::Rectangle<float> area) {
     return square.reduced(square.getWidth() * kGlyphInsetRatio);
 }
 
+void paintPunch(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto box = insetSquare(area).reduced(0.0f, 0.5f);
+    const float foot = box.getWidth() * 0.24f;
+    juce::Path brackets;
+    const auto add = [&](float x, float footX) {
+        brackets.startNewSubPath(footX, box.getY());
+        brackets.lineTo(x, box.getY());
+        brackets.lineTo(x, box.getBottom());
+        brackets.lineTo(footX, box.getBottom());
+    };
+    add(box.getX(), box.getX() + foot);
+    add(box.getRight(), box.getRight() - foot);
+    g.strokePath(brackets, juce::PathStrokeType(juce::jmax(1.3f, box.getWidth() * 0.13f)));
+    const float dot = box.getWidth() * 0.4f;
+    g.fillEllipse(juce::Rectangle<float>(dot, dot).withCentre(box.getCentre()));
+}
+
 void paintPlay(juce::Graphics& g, juce::Rectangle<float> area) {
     // Optical centring: a triangle's visual mass sits left of its bounding box, so it is nudged right
     // and kept narrower than it is tall.
@@ -664,6 +681,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::RecordOn:
         g.fillEllipse(insetSquare(area));
+        break;
+    case Glyph::Punch:
+        paintPunch(g, area);
         break;
     case Glyph::Loop:
         paintLoop(g, area);
