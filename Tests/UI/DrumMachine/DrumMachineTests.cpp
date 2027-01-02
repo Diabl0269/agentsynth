@@ -4,6 +4,7 @@
 #include "../PianoRoll/PianoRollTestHelpers.h"
 #include "Timeline/TimelineSnapshot.h"
 #include "UI/DrumMachine/DrumClipExtras.h"
+#include "UI/DrumMachine/DrumLaneScroller.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
@@ -14,6 +15,7 @@
 #include "UI/Layout/HeaderMoreButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
+#include "UI/Theme/ReadableText.h"
 
 #include <set>
 
@@ -858,4 +860,33 @@ TEST(DrumMachinePanelTest, BothViewsStartWithTheSameClipsChipAndTheDrumOneCloses
     EXPECT_EQ(back->getTitle(), "Back to clips");
     EXPECT_TRUE(back->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     EXPECT_FALSE(f.panel.clipEditorOpen());
+}
+
+// The lane window's top edge (drum-machine.md) against the grid above it, as painted.
+TEST(DrumMachineGridTest, TheLaneWindowsEdgeReachesTwoToOneAgainstTheGridInEveryThemeAndDepth) {
+    using synth::theme::DepthLevel;
+    DrumFixture f;
+    auto* chip = f.grid.getLaneChips().getChip(static_cast<int>(synth::ui::DrumLaneKind::Loudness));
+    chip->setToggleState(true, juce::dontSendNotification); // what a click does before it calls onClick
+    chip->onClick();
+    f.grid.finishMotionsForTest();
+    ASSERT_GT(f.grid.getLaneScroller().getHeight(), 0);
+    for (auto theme : synth::theme::builtInThemes())
+        for (const auto depth : {DepthLevel::Flat, DepthLevel::Soft, DepthLevel::Rich}) {
+            theme.treatment.depth = depth;
+            synth::theme::AppLookAndFeel lnf;
+            lnf.applyTheme(theme);
+            f.grid.setLookAndFeel(&lnf);
+            juce::Image image(juce::Image::ARGB, f.grid.getWidth(), f.grid.getHeight(), true,
+                              juce::SoftwareImageType());
+            {
+                juce::Graphics g(image);
+                f.grid.paintEntireComponent(g, false);
+            }
+            const int y = f.grid.getLaneScroller().getY() - 1;
+            for (const int x : {2, image.getWidth() / 2, image.getWidth() - 2})
+                EXPECT_GE(synth::theme::contrastBetween(image.getPixelAt(x, y), theme.colors.bg1), 2.0)
+                    << theme.name << " depth " << (int)depth << " x " << x;
+            f.grid.setLookAndFeel(nullptr);
+        }
 }

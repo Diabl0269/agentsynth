@@ -4,6 +4,7 @@
 
 #include "DrumMachineGrooveFixture.h"
 #include "UI/DrumMachine/DrumLaneScroller.h"
+#include "UI/Theme/PanelEdge.h"
 
 using drumtest::AnimationModeGuard;
 using drumtest::GrooveFixture;
@@ -196,4 +197,60 @@ TEST(DrumMachineLaneFitTest, ARampInAScrolledLaneHeldAtTheRightEdgeScrollsTheGri
         f.grid.tickEdgeScrollForTest();
     EXPECT_GT(f.grid.getViewState().firstVisibleBeat, 0.0);
     lane.mouseUp(leftDrag(lane, edge, press));
+}
+
+namespace {
+
+juce::Image paintedBy(juce::Component& c) {
+    juce::Image image(juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    c.paintEntireComponent(g, false);
+    return image;
+}
+
+/** The lane window's edge: one row, right above the window, over the full width, name gutter included. */
+void expectLaneEdge(DrumMachineComponent& grid, const juce::String& when) {
+    SCOPED_TRACE(when.toStdString());
+    const auto& theme = synth::theme::themeOf(grid);
+    const auto edge = synth::theme::panelEdgeColour(theme.colors);
+    const auto image = paintedBy(grid);
+    const int y = grid.getLaneScroller().getY() - 1;
+    ASSERT_GT(grid.getLaneScroller().getHeight(), 0);
+    for (int x = 0; x < image.getWidth(); ++x)
+        ASSERT_EQ(image.getPixelAt(x, y).toString(), edge.toString()) << "x " << x;
+    EXPECT_NE(image.getPixelAt(2, y - 2).toString(), edge.toString()) << "one line, not a band";
+}
+
+} // namespace
+
+// Regression test for FRO3433: the edge stays at the top of the lane window however many lanes it holds.
+TEST(DrumMachineLaneFitTest, TheLaneWindowsEdgeStaysOnItsTopWithOneLaneAllLanesScrolledAndMidReveal) {
+    AnimationModeGuard full(synth::ui::AnimationMode::full);
+    ShortPanelFixture f;
+    f.showLane(DrumLaneKind::Loudness);
+    expectLaneEdge(f.grid, "one lane");
+    for (int i = 1; i < synth::ui::kDrumLaneKindCount; ++i)
+        f.showLane(static_cast<DrumLaneKind>(i));
+    expectLaneEdge(f.grid, "all lanes");
+    f.grid.getLaneScroller().setScrollOffset(0);
+    expectLaneEdge(f.grid, "scrolled to the top");
+    f.grid.getLaneScroller().setScrollOffset(f.grid.getLaneScroller().getMaxScrollOffset());
+    expectLaneEdge(f.grid, "scrolled to the bottom");
+
+    ShortPanelFixture moving;
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+    moving.clickChip(DrumLaneKind::Loudness);
+    moving.grid.stepLaneMotionForTest(40.0);
+    expectLaneEdge(moving.grid, "mid-reveal");
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+}
+
+TEST(DrumMachineLaneFitTest, NoLaneEdgeIsDrawnWithNoLaneOpen) {
+    ShortPanelFixture f;
+    const auto edge = synth::theme::panelEdgeColour(synth::theme::themeOf(f.grid).colors);
+    ASSERT_EQ(f.grid.getLaneScroller().getHeight(), 0);
+    const auto image = paintedBy(f.grid);
+    const int y = f.grid.getLaneScroller().getY() - 1;
+    EXPECT_NE(image.getPixelAt(2, y).toString(), edge.toString());
+    EXPECT_NE(image.getPixelAt(image.getWidth() - 2, y).toString(), edge.toString());
 }
