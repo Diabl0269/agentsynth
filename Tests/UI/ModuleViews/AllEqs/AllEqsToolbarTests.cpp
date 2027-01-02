@@ -150,7 +150,7 @@ TEST(AllEqsToolbar, EscapeInTheCompareListEndsASoloBeforeTheListCloses) {
     auto& curve = rig.shell.getBody()->getCurve();
     rig.rig.eq->setBandEnabled(0, true);
     curve.selectBand(0);
-    ASSERT_TRUE(curve.toggleSoloSelectedBand());
+    ASSERT_TRUE(curve.toggleSoloSelection());
     const juce::KeyPress escape(juce::KeyPress::escapeKey);
     ASSERT_TRUE(rig.shell.getEditLine().onMenuKey);
     EXPECT_TRUE(rig.shell.getEditLine().onMenuKey(escape)) << "the list stays open";
