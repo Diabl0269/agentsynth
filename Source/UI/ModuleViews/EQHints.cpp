@@ -27,6 +27,15 @@ juce::String optionClick() {
 #endif
 }
 
+// A bare modifier is no KeyPress (cap() gives nothing for it), so the wheel gesture names its own.
+juce::String commandScroll() {
+#if JUCE_MAC
+    return juce::String(juce::CharPointer_UTF8("\xe2\x8c\x98")) + "+Scroll";
+#else
+    return "Ctrl+Scroll";
+#endif
+}
+
 // The shared fine chord (point editors) is fixed, so it is named whatever is rebound.
 juce::String fineChord() {
     const auto left =
@@ -101,7 +110,7 @@ std::vector<EqKeySection> makeEqKeyList(const ShortcutManager* shortcuts) {
                         {"Pick or drop one", {"Shift-click"}},
                         {"Band type", {"Right-click"}},
                         {"Solo", {optionClick()}},
-                        {"Zoom", {cap({}, juce::ModifierKeys::commandModifier) + "+Scroll"}}}};
+                        {"Zoom", {commandScroll()}}}};
     EqKeySection keys{"Keyboard",
                       {keyRow(shortcuts, "Pick a band", {"eqSelectPrev", "eqSelectNext"}),
                        extendRow(shortcuts),
