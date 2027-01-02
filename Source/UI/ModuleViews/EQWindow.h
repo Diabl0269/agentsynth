@@ -8,6 +8,7 @@
 #include "EQSuggest/EQSuggest.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/DialogKeyboard.h"
+#include "UI/Layout/PointEditing/PointZoomBar.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -46,8 +47,12 @@ public:
         curve = std::make_unique<EQCurveComponent>(eq);
         curve->setComponentID("eqWindowCurve");
         curve->setScalesWithWindow();
+        curve->setZoomEnabled(true);
         curve->deselectOnPressOutside(*this); // a press on the window's empty area ends the selection
         addAndMakeVisible(*curve);
+        zoomBar = std::make_unique<synth::ui::PointZoomBar>();
+        zoomBar->attachTo(*curve->getZoomView());
+        addAndMakeVisible(*zoomBar);
 
         strip = std::make_unique<synth::ui::EQBandStrip>(*curve);
         strip->setComponentID("eqWindowStrip");
@@ -68,8 +73,9 @@ public:
         strip->setRowsBounds(area.removeFromBottom(stripHeight));
         area.removeFromBottom(kHintGap);
         hint->setBounds(area.removeFromBottom(synth::ui::EQHintLine::kHeight));
-        area.removeFromBottom(kHintGap);
+        area.removeFromBottom(kZoomBarRoom);
         curve->setBounds(area);
+        zoomBar->placeUnder(area);
         if (compare != nullptr)
             compare->layOut();
     }
@@ -126,7 +132,7 @@ public:
 
     bool keyPressed(const juce::KeyPress& key) override {
         if (key != juce::KeyPress::escapeKey)
-            return onAppShortcut && onAppShortcut(key);
+            return curve->zoomKeyPressed(key) || (onAppShortcut && onAppShortcut(key));
         if (suggest != nullptr && suggest->escape())
             return true;
         if (onRequestClose)
@@ -147,6 +153,7 @@ public:
     /** Resolves the curve's keys, and every tooltip that names one, through `manager`. Must outlive this window. */
     void setShortcutManager(const ShortcutManager* manager) {
         curve->setShortcutManager(manager);
+        zoomBar->refreshTooltip(manager);
         hint->followShortcuts();
     }
 
@@ -157,22 +164,25 @@ public:
     }
 
     static constexpr int kDefaultWidth = 820;
-    static constexpr int kDefaultHeight = 460;
+    static constexpr int kDefaultHeight = 464;
     static constexpr int kMinWidth = 480;
-    static constexpr int kMinHeight = 286; // the smallest window keeps a 212 px curve with a suggestion's row above
+    static constexpr int kMinHeight = 290; // the smallest window keeps a 212 px curve with a suggestion's row above
     static constexpr int kPad = 10;
     static constexpr int kTopPad = 8;
     static constexpr int kHintGap = 4;
+    static constexpr int kZoomBarRoom = synth::ui::PointZoomBar::kHeight + 2;
 
     // Testing hooks
     EQCurveComponent& getCurve() { return *curve; }
     synth::ui::EQBandStrip& getStrip() { return *strip; }
     synth::ui::EQHintLine& getHintForTest() { return *hint; }
+    synth::ui::PointZoomBar& getZoomBar() { return *zoomBar; }
     synth::ui::EQCompare* getCompare() { return compare.get(); }
     synth::ui::EQSuggest* getSuggest() { return suggest.get(); }
 
 private:
     std::unique_ptr<EQCurveComponent> curve;
+    std::unique_ptr<synth::ui::PointZoomBar> zoomBar; // after curve, whose view it follows
     std::unique_ptr<synth::ui::EQBandStrip> strip;
     std::unique_ptr<synth::ui::EQHintLine> hint; // after curve, which it listens to
     synth::ui::CardIconToggle* boundSpectrum = nullptr;

@@ -11,9 +11,12 @@ function(synth_check_juce_source_dir juce_src patch_dir)
         message(WARNING "No git found, so ${juce_src} was not checked for the JUCE patches")
         return()
     endif()
+    # As in ApplyJucePatch.cmake: a tree with no .git inside another repo must not pass because git skipped its files.
+    get_filename_component(tree_parent "${juce_src}" DIRECTORY)
     foreach(patch IN LISTS patches)
         execute_process(
-            COMMAND ${SYNTH_GIT_FOR_PATCH_CHECK} apply --check --reverse --ignore-whitespace ${patch}
+            COMMAND ${CMAKE_COMMAND} -E env "GIT_CEILING_DIRECTORIES=${tree_parent}"
+                    ${SYNTH_GIT_FOR_PATCH_CHECK} apply --check --reverse --ignore-whitespace ${patch}
             WORKING_DIRECTORY ${juce_src}
             RESULT_VARIABLE not_applied
             OUTPUT_QUIET ERROR_QUIET)

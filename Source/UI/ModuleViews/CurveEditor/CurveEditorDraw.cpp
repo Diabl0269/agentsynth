@@ -6,6 +6,8 @@
 #include "CurveWaveConversion.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/PointEditing/DoubleClickPress.h"
+#include "UI/Layout/PointEditing/PointDotSizes.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include "UI/Timeline/AutomationLanes/LaneToolCursors.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
@@ -56,7 +58,8 @@ bool CurveEditorComponent::isDrawing() const noexcept { return draw_.isActive();
 
 /** The pixel position in model units, rounded to the grid unless `bypassSnap`, with the level clamped to 0..1 and the
  *  time to the curve's own extent. */
-juce::Point<double> CurveEditorComponent::drawPointAt(juce::Point<float> pixel, bool bypassSnap) const {
+juce::Point<double> CurveEditorComponent::drawPointAt(juce::Point<float> at, bool bypassSnap) const {
+    const auto pixel = heldInView(at);
     const auto geometry = currentGeometry();
     const juce::Point<double> raw{juce::jlimit(model_.getMinX(), model_.getMaxX(), geometry.timeForX(pixel.x)),
                                   (double)juce::jlimit(0.0f, 1.0f, geometry.levelForY(pixel.y))};
@@ -107,8 +110,9 @@ std::vector<juce::Point<float>> CurveEditorComponent::drawPreviewLine(const LfoC
     for (int seg = 0; seg < preview.getNumSegments(); ++seg) {
         const double x0 = preview.getNode(seg).x;
         const double x1 = preview.getNode(seg + 1).x;
-        for (int step = (seg == 0 ? 0 : 1); step <= kSteps; ++step) {
-            const float progress = (float)step / (float)kSteps;
+        for (const float progress : geometry.segmentSamples(geometry.xForTime(x0), geometry.xForTime(x1), kSteps)) {
+            if (progress <= 0.0f && seg > 0)
+                continue;
             line.push_back(
                 {geometry.xForTime(x0 + (x1 - x0) * progress), geometry.yForLevel(preview.valueAt(seg, progress))});
         }

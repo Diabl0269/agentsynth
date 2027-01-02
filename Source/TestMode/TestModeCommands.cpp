@@ -185,6 +185,42 @@ StepResult cmdWheel(const juce::var& args, Scratch&, int) {
     return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
+void sendPinchSeries(juce::Component::SafePointer<juce::Component> target, juce::Point<int> point, float scale,
+                     juce::ModifierKeys keys, int remaining, int everyMs) {
+    if (target == nullptr || remaining <= 0)
+        return;
+    juce::String error;
+    magnify(*target, point, scale, keys, error);
+    if (remaining > 1)
+        juce::Timer::callAfterDelay(everyMs,
+                                    [=] { sendPinchSeries(target, point, scale, keys, remaining - 1, everyMs); });
+}
+
+// A trackpad pinch: one step of it, or a series like the wheel's.
+StepResult cmdMagnify(const juce::var& args, Scratch&, int) {
+    const auto found = lookupArg(args, "id");
+    if (found.component == nullptr)
+        return StepResult::failed(found.error);
+    juce::String error;
+    const auto keys = modifiersArg(args, error);
+    if (error.isNotEmpty())
+        return StepResult::failed(error);
+    const auto scale = static_cast<float>(static_cast<double>(args.getProperty("scale", 0.0)));
+    if (!(scale > 0.0f))
+        return StepResult::failed("magnify needs a scale above 0 (1.1 zooms in, 0.9 out)");
+    const auto point = localPointArg(args, found, "x", "y");
+    const int count = juce::jlimit(1, 400, static_cast<int>(args.getProperty("count", 1)));
+    const auto id = found.component->getComponentID();
+    const juce::Component::SafePointer<juce::Component> target(found.component);
+    if (!magnify(*found.component, point, scale, keys, error))
+        return StepResult::failed(error);
+    if (count > 1) {
+        const int everyMs = juce::jlimit(1, 1000, static_cast<int>(args.getProperty("everyMs", 8)));
+        juce::Timer::callAfterDelay(everyMs, [=] { sendPinchSeries(target, point, scale, keys, count - 1, everyMs); });
+    }
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
+}
+
 // A mouse move with no button down: what a user does to rest the pointer on something (a hover, a tooltip).
 StepResult cmdHover(const juce::var& args, Scratch&, int) {
     const auto found = lookupArg(args, "id");
@@ -678,6 +714,7 @@ CommandTable CommandTable::standard() {
     table.add("list", {cmdList});
     table.add("click", {cmdClick});
     table.add("wheel", {cmdWheel});
+    table.add("magnify", {cmdMagnify});
     table.add("hover", {cmdHover});
     table.add("resizeWindow", {cmdResizeWindow});
     table.add("mouseDown", {cmdMouseDown});

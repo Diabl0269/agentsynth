@@ -43,6 +43,7 @@ void MorphShapesCard::setUpShownCurve() {
 
     nameLine_.setTriggeredByPopupMenuClicks(true);
     nameLine_.onClick = [this] { openShapeList(); };
+    nameLine_.setUndoManager(adapter_->undoManager());
     host_.card->addChildComponent(nameLine_);
 
     blendLineButton_.setTitle("Show Blend Line");

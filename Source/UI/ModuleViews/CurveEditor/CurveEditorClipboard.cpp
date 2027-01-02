@@ -86,6 +86,7 @@ bool CurveEditorComponent::insertClip(const Clip& clip, double startX) {
         const int first = added.front();
         const int last = added.back();
         setSelection(std::move(added), last, first);
+        revealDot(last, true);
     }
     if (onPointsChanged)
         onPointsChanged();
@@ -152,6 +153,7 @@ bool CurveEditorComponent::insertAfterCursor() {
     if (index >= 0) {
         glideLineFrom(std::move(drawnBefore), {true, index});
         setSelection({index}, index, index);
+        revealDot(index, true);
     }
     if (onPointsChanged)
         onPointsChanged();

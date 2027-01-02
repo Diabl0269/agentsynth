@@ -3,6 +3,7 @@
 #include "Modules/Lfo/LfoCustomWave.h"
 #include "PitchGrid.h"
 #include "PitchGridRows.h"
+#include "ShapeDropCurve.h"
 #include "ShapeListEditor.h"
 #include "ShapeRingHelpers.h"
 #include "ShapeStackPanel.h"

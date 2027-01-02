@@ -39,6 +39,11 @@ bool sendMouse(const MouseStep& step, juce::String& error);
 bool wheel(juce::Component& target, juce::Point<int> local, float dx, float dy, juce::ModifierKeys keys,
            juce::String& error, bool smooth = false, bool inertial = false);
 
+/** One pinch event at `local` in the peer of `target` (the pointer moves there first): `scale` above 1 zooms in, as the
+ *  OS reports one step of a trackpad pinch. */
+bool magnify(juce::Component& target, juce::Point<int> local, float scale, juce::ModifierKeys keys,
+             juce::String& error);
+
 /** A press and release at `local` (clicks 1 or 2, the second quickly enough to count as a double click). */
 bool click(juce::Component& target, juce::Point<int> local, Button button, int clicks, juce::ModifierKeys keys,
            juce::String& error);

@@ -1,12 +1,15 @@
 // ShapeEditorKeyboardReachTests.cpp -- the keys of docs/control/point-editing.md reach the shape editor window's
 // focus stops and do what the doc says, delivered in the order a real key takes (the focused component, then each
 // parent up to the window content) rather than by calling one control's keyPressed.
+#include "../../Layout/PointEditing/PointZoomKeys.h"
 #include "../CurveEditor/CurveEditorTestHelpers.h"
 #include "Modules/LFOModule.h"
 #include "ShapeEditorTestHelpers.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Layout/PointEditing/PointZoomBar.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorGeometry.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 
@@ -480,4 +483,45 @@ TEST(ShapeEditorToolKeys, ARightClickOpensTheListFromSelectAndFromAPen) {
         ASSERT_NE(flyout, nullptr);
         EXPECT_EQ(rig.editor.getPen(), tool) << "opening the list changes nothing";
     }
+}
+
+namespace {
+struct ZoomWindow {
+    synth::ui::test::ShapeRig rig;
+    ShapeListEditor editor{rig.adapter, 0};
+    int relayed = 0;
+    ZoomWindow() {
+        editor.setSize(ShapeListEditor::kWidth, ShapeListEditor::kPerNoteHeight);
+        editor.onAppShortcut = [this](const juce::KeyPress&) { return ++relayed > 0; };
+    }
+    PointZoomView& zoom() { return *editor.getCurveEditor().getZoomView(); }
+};
+} // namespace
+
+TEST(ShapeWindowZoom, TheKeysZoomTheShapesWindowAndNotTheApp) {
+    ZoomWindow window;
+    ASSERT_NE(window.editor.getCurveEditor().getZoomView(), nullptr);
+    point_zoom_keys::expectKeysStayInTheWindow(window.editor, window.zoom(), window.relayed);
+}
+
+TEST(ShapeWindowZoom, AnotherShapeShowsWholeAndZoomingIsNoEdit) {
+    ZoomWindow window;
+    window.editor.getAddButton().onClick();
+    const int steps = window.rig.undo.getEditSerial();
+    window.zoom().setView({0.25, 0.25});
+    EXPECT_TRUE(window.editor.getZoomBar().isShown());
+    EXPECT_FALSE(window.editor.getZoomBar().getBounds().intersects(window.editor.getCurveEditor().getBounds()));
+    EXPECT_EQ(window.rig.undo.getEditSerial(), steps) << "the serial is also what marks a project changed";
+    window.editor.setSelected(0);
+    EXPECT_TRUE(window.zoom().view().isFit());
+}
+
+TEST(ShapeWindowZoom, TheCurveTooltipsNameTheKeys) {
+    ZoomWindow window;
+    const auto tip = window.editor.getCurveEditor().getTooltip();
+    EXPECT_TRUE(tip.contains("zooms")) << tip;
+    EXPECT_LE(tip.length(), 90) << tip; // the theme sweep's cap, checked here without a display too
+    const auto bar = dynamic_cast<juce::SettableTooltipClient&>(window.editor.getZoomBar().getBar()).getTooltip();
+    EXPECT_TRUE(bar.contains("zooms out") && bar.contains("shows all")) << bar;
+    EXPECT_LE(bar.length(), 90) << bar;
 }

@@ -5,6 +5,7 @@
 #include "AutomationLaneEditor.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/PointEditing/DoubleClickPress.h"
+#include "UI/Layout/PointEditing/PointDotSizes.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -68,6 +69,7 @@ void AutomationLaneEditor::syncToDoc() {
         if (ownEdits_ == 0)
             selection_.retainOnly(beatsOf(now));
         glide_.reset(std::move(now));
+        dotSizes_->clear();
     } else {
         const auto before = glide_.shown();
         if (ownEdits_ == 0 && restored)
@@ -87,6 +89,7 @@ void AutomationLaneEditor::syncToDoc() {
             if (ownEdits_ == 0)
                 followRestoredSelection(before, now);
         }
+        glideDotSizes();
     }
     refreshDescription();
     closeValueFieldIfPointGone();
@@ -133,7 +136,7 @@ void AutomationLaneEditor::selectionChanged() {
         topBeat_ = cursor;
     refreshStretchBox();
     refreshDescription();
-    repaint();
+    glideDotSizes();
     if (onSelectionChanged)
         onSelectionChanged();
 }

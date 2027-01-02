@@ -1,6 +1,7 @@
 // ShapeListEditorLibrary.cpp -- how the shape window meets the shape library: the Pick shape menu that lists it, a
 // library shape dropped on a chip, and Save shape.
 #include "Modules/Shapes/ShapeLibrary.h"
+#include "ShapeDropCurve.h"
 #include "ShapeListEditor.h"
 #include "ShapePicker.h"
 #include "ShapeSaveFlow.h"
@@ -93,6 +94,7 @@ void ShapeListEditor::stampCurveOnSelected(const LfoCustomWave& curve) {
     if (refuseWithoutShape())
         return;
     edit([&](std::vector<ShapeItem>& shapes) { shapes[(size_t)selected_].curve = curve; });
+    curve_.fitView();
 }
 
 void ShapeListEditor::stampLibraryShape(int index, const LibraryShape& shape) {
@@ -100,6 +102,7 @@ void ShapeListEditor::stampLibraryShape(int index, const LibraryShape& shape) {
         return;
     edit([&](std::vector<ShapeItem>& shapes) { shapes[(size_t)index].curve = shape.curve; });
     setSelected(index);
+    curve_.fitView();
 }
 
 // The new shape takes the dropped curve and the library shape's name in the add's own undo step.

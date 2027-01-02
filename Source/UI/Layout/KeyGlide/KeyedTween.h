@@ -78,6 +78,12 @@ public:
     float alphaFor(Key key) const;
     bool isFading() const noexcept { return !fading_.empty(); }
     bool isAnimating() const noexcept { return !entries_.empty() || !fading_.empty(); }
+    /** The owner's scale changed under the moving things (a zoom): `map` turns an old offset into the new one. The
+     *  owner repaints itself. Not with repaintOnlyAround, which remembers resting places. */
+    void mapOffsets(const std::function<T(T)>& map) {
+        for (auto& [key, entry] : entries_)
+            entry.offset = map(entry.offset);
+    }
 
     /** Asked to repaint instead of the owner's own repaint; may be null. Gets the area the tween would repaint (the
      *  owner's whole bounds unless repaintOnlyAround was called). */

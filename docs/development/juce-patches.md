@@ -27,7 +27,9 @@ reverse is left alone, anything else is a hard error naming the patch. `git appl
 because JUCE's files are CRLF and a checkout may rewrite line endings; `.gitattributes` marks
 `cmake/patches/*.patch` as `-text` so this repo does not rewrite the patch itself. Git is on every runner.
 `scripts/tests/juce-patch.test.sh` tests the script against a fixture tree and the real patch against a JUCE
-checkout when one is on disk.
+checkout when one is on disk. A JUCE tree with no `.git` of its own (a copied `juce-src`) sits inside this repo, where
+`git apply` would skip its files and still exit 0, so both scripts stop git's search at the tree
+(`GIT_CEILING_DIRECTORIES`).
 
 Two things bypass the patch step and must be kept in mind:
 

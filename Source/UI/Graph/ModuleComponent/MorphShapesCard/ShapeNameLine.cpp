@@ -31,12 +31,12 @@ ShapeNameLine::ShapeNameLine()
 
 void ShapeNameLine::setShown(Shown shown) {
     const bool sameLook = shown.name == shown_.name && (shown.colour != nullptr) == (shown_.colour != nullptr);
-    const bool picked = colourGlide_->takeRestore(); // taken every time, or an old pick would answer a later change
+    const bool eased = colourGlide_->takeRestore(); // taken every time, or an old pick would answer a later change
     if (!sameLook) {
         before_ = std::move(shown_);
         colourGlide_->forget(0);
     } else if (shown_.colour && shown.colour) {
-        colourGlide_->note(0, shown_.colour(), shown.colour(), picked);
+        colourGlide_->note(0, shown_.colour(), shown.colour(), eased);
     }
     shown_ = std::move(shown);
     setTitle("Shown shape, " + shown_.name);
@@ -48,6 +48,8 @@ void ShapeNameLine::setShown(Shown shown) {
 }
 
 ShapeNameLine::~ShapeNameLine() = default;
+
+void ShapeNameLine::setUndoManager(AppUndoManager* undo) { colourGlide_->setUndoManager(undo); }
 
 void ShapeNameLine::stepColourGlideForTest(double ms) { colourGlide_->stepForTest(ms); }
 

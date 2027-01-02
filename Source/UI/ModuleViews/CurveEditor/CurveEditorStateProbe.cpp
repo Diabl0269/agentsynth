@@ -41,6 +41,13 @@ public:
         for (const double t : geometry.computeGridTicks())
             grid.add(juce::String(juce::roundToInt(geometry.xForTime(t))));
         into.setProperty("gridColumns", grid.joinIntoString(" "));
+        const auto view = editor_.getView();
+        into.setProperty("zoom", juce::String(view.zoom(), 2));
+        into.setProperty("viewStart", juce::String(view.start, 4));
+        juce::StringArray radii;
+        for (const float radius : editor_.getDrawnDotRadiiForTest())
+            radii.add(juce::String(radius, 1));
+        into.setProperty("dotRadii", radii.joinIntoString(" "));
         // The bend handles as drawn now: how many, and each one's alpha (a handle travelling or fading reads below 1).
         juce::StringArray alphas;
         for (const auto& handle : editor_.getDrawnBendHandlesForTest())

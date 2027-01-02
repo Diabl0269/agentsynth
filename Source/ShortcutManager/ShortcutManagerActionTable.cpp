@@ -382,6 +382,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"zoomOutHorizontal", ShortcutCategory::General},
             {"zoomInVertical", ShortcutCategory::General},
             {"zoomOutVertical", ShortcutCategory::General},
+            {"pointEditorZoomFit", ShortcutCategory::General},
             {"focusNextRegion", ShortcutCategory::General},
             {"focusPrevRegion", ShortcutCategory::General},
             {"focusTimeline", ShortcutCategory::General},

@@ -11,6 +11,7 @@
 #include "PointMarkerSurfaceNames.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"

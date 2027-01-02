@@ -19,6 +19,7 @@ template <typename T>
 class KeyedTween;
 class KeyHold;
 class DoubleClickPress;
+class PointZoomView;
 } // namespace synth::ui
 
 /** Interactive response curve for ParametricEQModule: every one of its 24 band slots, in the traditional DAW idiom.
@@ -182,12 +183,15 @@ public:
      *  frames the whole plot and the grid, curve, spectrum and dots all sit inside it. Every mapping below,
      *  the hit tests and the dots are in component coordinates on this rectangle. */
     juce::Rectangle<float> plotArea() const;
+    /** The plot as wide as the whole frequency axis is drawn: the plot itself, or, zoomed in, wider than it and
+     *  reaching past it on the sides out of view. x maps on this one (EQCurveZoom.cpp). */
+    juce::Rectangle<float> axisArea() const;
     /** Component x of `freq` and y of `db` on the plot. */
-    float xForFreq(float freq) const { return plotArea().getX() + freqToXStatic(freq, plotArea().getWidth()); }
+    float xForFreq(float freq) const { return axisArea().getX() + freqToXStatic(freq, axisArea().getWidth()); }
     float yForDb(float db) const { return plotArea().getY() + dbToYStatic(db, plotArea().getHeight()); }
     float freqAtX(float x) const {
-        const auto plot = plotArea();
-        return synth::ui::FrequencyGrid::xToFreq(x - plot.getX(), plot.getWidth());
+        const auto axis = axisArea();
+        return synth::ui::FrequencyGrid::xToFreq(x - axis.getX(), axis.getWidth());
     }
     float gainAtY(float y) const {
         const auto plot = plotArea();
@@ -198,11 +202,28 @@ public:
      *  edge of the component so a dot at 20 Hz, 20 kHz or +-24 dB is whole, its ring and halo included. */
     juce::Point<float> bandPosition(const ParametricEQModule::BandSnapshot& band) const {
         const auto plot = plotArea();
+        const auto axis = axisArea();
         const float edge = kDotEdgeClear * dotScale();
-        const auto hold = [edge](float v, float size) { return juce::jlimit(edge, juce::jmax(edge, size - edge), v); };
-        return {hold(plot.getX() + freqToXStatic(band.freqHz, plot.getWidth()), (float)getWidth()),
-                hold(plot.getY() + dbToYStatic(band.gainDb, plot.getHeight()), (float)getHeight())};
+        const auto hold = [edge](float v, float from, float to) {
+            return juce::jlimit(from + edge, juce::jmax(from + edge, to - edge), v);
+        };
+        return {hold(axis.getX() + freqToXStatic(band.freqHz, axis.getWidth()), axis.getX() - plot.getX(),
+                     axis.getRight() + (float)getWidth() - plot.getRight()),
+                hold(plot.getY() + dbToYStatic(band.gainDb, plot.getHeight()), 0.0f, (float)getHeight())};
     }
+
+    // ---------- zoom (EQCurveZoom.cpp, PointZoomView.h) ----------
+
+    /** Cmd+wheel, a pinch and the zoom keys show a part of the frequency axis. Off by default (the card), and then
+     *  they go to the component behind. View state only: no undo step, nothing saved. */
+    void setZoomEnabled(bool enabled);
+    synth::ui::PointZoomView* getZoomView() const noexcept { return zoom_.get(); }
+    bool isZoomed() const;
+    /** The zoom keys; true when `key` is one. The window asks before the app does. */
+    bool zoomKeyPressed(const juce::KeyPress& key);
+    /** Called after the view moved, for an overlay that holds pixel places. Optional. */
+    std::function<void()> onViewMoved;
+    void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
 
     // ---------- interaction primitives (public so tests can drive them directly) ----------
 
@@ -399,6 +420,17 @@ private:
     void refreshFromModule();
     static bool bandsDiffer(const ParametricEQModule::BandSnapshots& a, const ParametricEQModule::BandSnapshots& b);
     void recomputeMagnitudes();
+    float drawnDbAt(double place) const; // the drawn curve at a place (0..1) between the samples
+    void viewChanged();
+    bool pressHoldsTheView() const;
+    /** True when the wheel zoomed, panned or must not change a Q. */
+    bool zoomFromWheel(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel);
+    /** Pans to the band when it is out of view, unless the pointer is editing. */
+    void revealBand(int band, bool glide = true);
+    void revealRestored(const ParametricEQModule::BandSnapshots& before);
+    juce::Point<float> heldInView(juce::Point<float> point) const;
+    void scrollAtEdge(const juce::MouseEvent& e);
+    void paintFineGrid(juce::Graphics& g, float w, float h) const;
     void drawSwitch(); // glideFrom()'s share of the drawn curve and dots
     juce::Colour switchedColour(int band, juce::Colour own) const;
 
@@ -423,6 +455,8 @@ private:
     std::unique_ptr<HoldState> hold_;
     struct GlideState; // EqBandGlide + RestoreWatch, defined in EQCurveGlide.cpp (their headers reach far)
     std::unique_ptr<GlideState> glide_;
+    std::unique_ptr<synth::ui::PointZoomView> zoom_;
+    double boxPressPlace_ = 0.0;                   // where a box was pressed, on the 0..1 axis
     ParametricEQModule::BandSnapshots dotBands_{}; // as drawn now
     std::array<float, ParametricEQModule::kMaxBands> dotAlpha_{};
     std::array<synth::eq::BandType, ParametricEQModule::kMaxBands> morphFromType_{};

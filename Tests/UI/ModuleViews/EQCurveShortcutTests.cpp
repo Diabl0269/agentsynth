@@ -6,6 +6,7 @@
 #include "../../TestWait.h"
 #include "../Graph/GraphEditor/GraphEditorTestHelpers.h"
 #include "../Layout/NativeWindowTestGuard.h"
+#include "../Layout/PointEditing/PointZoomKeys.h"
 #include "../Layout/RealKeyDelivery.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
@@ -16,10 +17,12 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Layout/PointEditing/PointZoomBar.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/EQBandStrip.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/EQWindow.h"
+#include "UI/ModuleViews/FrequencyFineGrid.h"
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -616,4 +619,68 @@ TEST(EQShortcuts, OnACardCmdDAndOptionArrowsReachTheCurveBeforeTheCanvasAndTheAp
     EXPECT_TRUE(parent.received.empty());
 
     parent.removeFromDesktop();
+}
+
+TEST(EQCurveZoom, TheKeysZoomTheEqWindowAndNotTheApp) {
+    ParametricEQModule eq;
+    eq.setBandEnabled(0, true);
+    EQWindow window(eq);
+    window.setSize(EQWindow::kDefaultWidth, EQWindow::kDefaultHeight);
+    int relayed = 0;
+    window.onAppShortcut = [&](const juce::KeyPress&) { return ++relayed > 0; };
+    point_zoom_keys::expectKeysStayInTheWindow(window, *window.getCurve().getZoomView(), relayed);
+
+    window.getCurve().getZoomView()->setView({0.25, 0.25});
+    EXPECT_TRUE(window.getZoomBar().isShown());
+    EXPECT_TRUE(window.getLocalBounds().contains(window.getZoomBar().getBounds()));
+    EXPECT_FALSE(window.getZoomBar().getBounds().intersects(window.getCurve().getBounds()));
+    EXPECT_FALSE(window.getZoomBar().getBounds().intersects(window.getHintForTest().getBounds()));
+}
+
+TEST(EQCurveZoom, AZoomedEqDrawsItsCurveThroughTheSameResponseAsAtFit) {
+    ParametricEQModule eq;
+    eq.setBandFreq(0, 1000.0f);
+    eq.setBandGain(0, 12.0f);
+    eq.setBandQ(0, 12.0f);
+    eq.setBandEnabled(0, true);
+    EQCurveComponent curve(eq);
+    curve.setBounds(0, 0, 400, 160);
+    curve.setZoomEnabled(true);
+    const auto peakY = [&] {
+        const juce::Image image = curve.createComponentSnapshot(curve.getLocalBounds(), true, 2.0f);
+        return image.isValid() ? curve.bandPosition(eq.getBandSnapshots()[0]).y : -1.0f;
+    };
+    const float y = peakY();
+    curve.getZoomView()->setView(synth::ui::PointViewZoom{}.zoomedAround(0.566, 32.0));
+    EXPECT_NEAR(peakY(), y, 0.01f);
+    EXPECT_NEAR(curve.freqAtX(curve.xForFreq(1234.5f)), 1234.5f, 0.5f);
+    // The finest zoom asks for more samples than the 512 of the whole axis, and only on screen.
+    const auto samples = synth::ui::zoomedSamples(512, 400.0f * 32.0f, {6000.0f, 6400.0f});
+    EXPECT_LT(samples.size(), 700u);
+    EXPECT_TRUE(std::is_sorted(samples.begin(), samples.end()));
+    EXPECT_EQ(synth::ui::zoomedSamples(512, 400.0f, {0.0f, 400.0f}).size(), 512u) << "at fit the same samples as ever";
+}
+
+TEST(EQCurveZoom, ACardLeavesCmdWheelAndThePinchToTheCanvas) {
+    struct Behind : juce::Component {
+        int wheels = 0, pinches = 0;
+        void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override { ++wheels; }
+        void mouseMagnify(const juce::MouseEvent&, float) override { ++pinches; }
+    } canvas;
+    canvas.setBounds(0, 0, 800, 400);
+    ParametricEQModule eq;
+    eq.setBandEnabled(0, true);
+    EQCurveComponent curve(eq);
+    curve.setBounds(0, 0, 384, 150);
+    curve.setSelectedBand(0);
+    canvas.addAndMakeVisible(curve);
+    const float q = eq.getBandSnapshots()[0].q;
+    juce::MouseWheelDetails notch{0.0f, 0.25f, false, false, false};
+    curve.mouseWheelMove(mouse(curve, {100.0f, 60.0f}, kCmd), notch);
+    curve.mouseMagnify(mouse(curve, {100.0f, 60.0f}, 0), 1.2f);
+    EXPECT_EQ(canvas.wheels, 1);
+    EXPECT_EQ(canvas.pinches, 1);
+    EXPECT_FLOAT_EQ(eq.getBandSnapshots()[0].q, q) << "Cmd+wheel over a card is the canvas's, not the band's Q";
+    curve.mouseWheelMove(mouse(curve, {100.0f, 60.0f}, 0), notch);
+    EXPECT_NE(eq.getBandSnapshots()[0].q, q) << "a plain wheel still sets it";
 }

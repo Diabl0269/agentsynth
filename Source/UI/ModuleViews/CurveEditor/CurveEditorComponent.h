@@ -22,13 +22,17 @@ namespace synth::ui {
 class DoubleClickPress;
 class FadeAmount;
 class LaneToolCursors;
+struct PointDot;
+class PointDotSizes;
 class PointValueField;
+class PointZoomView;
 struct TweenColour;
 } // namespace synth::ui
 
 namespace synth {
 struct LfoCustomWave;
 }
+class ShortcutManager;
 
 namespace synth::ui {
 
@@ -311,7 +315,7 @@ public:
     std::function<bool()> onPenApply;
     /** What the gesture asks for: a pixel as a model point (rounded to the grid unless `bypassSnap`), a model point as
      *  a pixel, one grid cell's width (0 without a grid), the curve `wave` as a path, and the one commit. */
-    juce::Point<double> drawPointAt(juce::Point<float> pixel, bool bypassSnap) const;
+    juce::Point<double> drawPointAt(juce::Point<float> at, bool bypassSnap) const;
     juce::Point<float> pixelForDrawPoint(juce::Point<double> point) const;
     double drawCellWidth() const;
     /** While snapping to explicit lines (Notes, Harmonics, Octaves): each line a point can snap to, ascending, and
@@ -342,7 +346,21 @@ public:
     /** Opens the small field beside the cursor point that takes "across, up", each -1 to 1. */
     void typePointPosition();
 
+    // ---------- zoom (CurveEditorZoom.cpp, PointZoomView.h) ----------
+    /** Cmd+wheel, a pinch and the zoom keys show a part of the x axis. Off by default, and then every wheel and pinch
+     *  goes to the component behind. View state only: no undo step, nothing saved. */
+    void setZoomEnabled(bool enabled);
+    /** What moves the view; null until setZoomEnabled. */
+    PointZoomView* getZoomView() const noexcept { return zoom_.get(); }
+    PointViewZoom getView() const;
+    /** The whole curve again, eased: another curve took the place. */
+    void fitView();
+    /** The zoom keys as `shortcuts` has them; true when `key` is one. The window asks it before the app does. */
+    bool zoomKeyPressed(const juce::KeyPress& key, const ShortcutManager* shortcuts);
+
     // ---------- mouse ----------
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+    void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
@@ -386,6 +404,9 @@ public:
         float alpha = 1.0f;
     };
     std::vector<DrawnDot> getDrawnDotsForTest() const;
+    /** Tests: the radius each dot is drawn with now, and the glide of a size that jumped. */
+    std::vector<float> getDrawnDotRadiiForTest() const;
+    PointDotSizes& getDotSizesForTest() noexcept { return *dotSizes_; }
     /** A bend handle as drawn now: where, how opaque, and its segment (-1 for one leaving with an old shape). */
     struct DrawnHandle {
         juce::Point<float> at;
@@ -407,11 +428,32 @@ private:
     static constexpr float kMarkerDotRadius = 4.0f;
 
     CurveEditorGeometry currentGeometry() const;
+    // ---- Zoom (CurveEditorZoom.cpp) ----
+    /** Everything held in pixels moves with the view that changed from `before`. */
+    void viewChanged(const PointViewZoom& before);
+    bool pressHoldsTheView() const;
+    /** Pans to dot `index` when it is out of view, unless the pointer is editing. */
+    void revealDot(int index, bool glide);
+    /** After an undo or redo: to the changed dots, unless one of them shows already. */
+    void revealRestored(const CurveModel& before);
+    juce::Point<float> heldInView(juce::Point<float> point) const;
+    void scrollAtEdge(const juce::MouseEvent& e);
     bool cornerKeyPressed(const juce::KeyPress& key);
     bool showPointMenu(int index, juce::Point<int> screenPosition);
     void movePointTo(int index, juce::Point<double> place);
-    bool showsPoint(int index) const;
-    bool isCrowded() const;
+    /** A dot's radius as it is drawn, what crowding alone leaves of it, and the full size of a picked one. */
+    struct DotSize {
+        float radius = 0.0f;
+        float crowded = 0.0f;
+        float active = 0.0f;
+    };
+    // ---- Dot sizes (CurveEditorPaint.cpp) ----
+    std::vector<DotSize> restingDotSizes(const CurveEditorGeometry& geometry) const;
+    std::vector<DotSize> drawnDotSizes(const CurveEditorGeometry& geometry) const;
+    std::vector<PointDot> dotsAtRest() const;
+    /** After a change that happened at once (an add, an undo, a pick, a hover): the sizes it changed glide. */
+    void glideDotSizes();
+    float bendHandleRoom(const CurveEditorGeometry& geometry, int segment) const;
     void paintPoint(juce::Graphics& g, juce::Point<float> at, float radius, bool square, bool filled) const;
     void beginGesture();
     void endGesture();
@@ -426,8 +468,9 @@ private:
     void setSelection(std::vector<int> indices, int cursor, int anchor);
     void selectionChanged();
     /** The movable nodes whose drawn centre lies inside `box`, then the box selection applied
-     * (CurveEditorBoxSelect.cpp). */
+     * (CurveEditorSelection.cpp). */
     std::vector<int> movableNodesInBox(juce::Rectangle<float> box) const;
+    void pressBox(const juce::MouseEvent& e);
     void dragBoxTo(juce::Point<float> position);
     void endBox();
     bool isSelected(int index) const;
@@ -489,6 +532,8 @@ private:
     /** The bend handles travel from, or fade out at, `before` (the handles drawn before the change); `topology`: the
      *  point count or the mode changed, so no handle keeps its segment. */
     void glideHandlesFrom(std::vector<DrawnHandle> before, bool topology);
+    /** Points at `hit`; a crowded bend handle, drawn only while pointed at, fades in or out. */
+    void hoverOver(const CurveHitResult& hit);
     /** glideHandlesFrom(before, false) when the edit made a handle appear or vanish; else nothing. */
     void glideHandlesIfTheyChange(std::vector<DrawnHandle> before);
     float handleWeight() const;
@@ -565,6 +610,15 @@ private:
     void paintLineHighlight(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
     void paintGrid(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
     void paintGridLines(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
+    /** How strongly each explicit line shows, 0..1: at fit 1, or 0 where it would crowd another; zoomed in, those ease
+     * in as they get room. */
+    std::vector<float> explicitLineStrengths(const CurveEditorGeometry& geometry) const;
+    std::vector<size_t> explicitLabels(const juce::Font& font, const std::function<float(double)>& pixelFor,
+                                       float right) const;
+    /** Where model time `x` is drawn when the view is fit. */
+    static float fitPixel(const CurveEditorGeometry& geometry, double x);
+    void paintFinerGridLines(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
+    void paintFineGuides(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
     /** The x of every vertical grid line, in model units. */
     std::vector<double> gridXPositions() const;
     void paintCurve(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
@@ -611,7 +665,7 @@ private:
     int hintToken_ = 0;
     struct LeavingDot {
         juce::Point<float> at; ///< as drawn when the switch began
-        float scale = 1.0f;
+        float radius = 0.0f;
         bool square = false; ///< a corner of a setCornersEditable curve
     };
     std::vector<LeavingDot> leavingDots_;
@@ -667,6 +721,9 @@ private:
     std::unique_ptr<LaneToolCursors> penCursors_;
     std::unique_ptr<juce::Component> cursorProbe_; // answers test mode's getState: the cursor and the pen
     KeyedPointTween pointTween_{*this};
+    std::unique_ptr<PointDotSizes> dotSizes_;
+    std::unique_ptr<PointZoomView> zoom_;
+    double boxPressPlace_ = 0.0; ///< Where a box was pressed, on the 0..1 axis.
     KeyedPointTween morphTween_{*this};
     KeyedPointTween bendTween_{*this}; ///< Per segment (key = index): x holds the drawn bend's lag behind the model's.
     EditMorph editMorph_;              ///< Set by an add or delete edit; empty for an undo or redo morph.

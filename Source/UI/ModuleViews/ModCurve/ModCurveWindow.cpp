@@ -9,6 +9,8 @@
 #include "UI/Layout/AppShortcutRelay.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/OpenedFrom.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveGridNoteLength.h"
@@ -26,6 +28,7 @@ constexpr int kWindowRowH = 26;
 constexpr int kBottomRowH = 24 + kChipRingPad;
 constexpr int kHintGap = 2;
 constexpr int kHintH = 32;
+constexpr int kZoomBarRoom = PointZoomBar::kHeight + 1;
 constexpr int kGridLabelW = 34;
 constexpr int kGridW = 70;
 constexpr int kBottomGap = 8;
@@ -81,17 +84,20 @@ ModCurveWindowContent::ModCurveWindowContent(std::shared_ptr<ModCurveEditTarget>
     setComponentID("modCurveWindow");
     addAndMakeVisible(view_);
     view_.editor().setComponentID("modCurveWindowEditor");
+    view_.editor().setZoomEnabled(true);
+    zoomBar_.attachTo(*view_.editor().getZoomView());
+    addAndMakeVisible(zoomBar_);
     for (const auto& entry : builtIns_) {
         auto chip = std::make_unique<ModCurvePresetButton>(entry.name);
         chip->setTitle(entry.name + " curve");
         chip->setTooltip("Use the " + entry.name + " curve");
-        chip->onClick = [this, entry] { target_->setOnce(entry.curve); };
+        chip->onClick = [this, entry] { useCurve(entry.curve); };
         addAndMakeVisible(*chip);
         chips_.push_back(std::move(chip));
     }
     resetButton_.setTitle("Reset curve");
     resetButton_.setTooltip("Back to the straight line and the full range");
-    resetButton_.onClick = [this] { target_->setOnce(synth::ModCurve::linear()); };
+    resetButton_.onClick = [this] { useCurve(synth::ModCurve::linear()); };
     doneButton_.setTitle("Done");
     doneButton_.setTooltip(synth::ui::actiontext::kDoneCloseWindowTip);
     doneButton_.onClick = [this] { close(); };
@@ -149,12 +155,21 @@ ModCurveWindowContent::ModCurveWindowContent(std::shared_ptr<ModCurveEditTarget>
     for (auto* fade : {&messageFade_, &swapFade_})
         fade->repaintArea = [this] { return hintArea(); };
     swapFade_.snapTo(true);
-    setSize(580, 445); // 5 more than 440: the chip row below it grew by 9, its gap shrank by 4
+    setSize(580, 452); // 12 more than 440: the chip row below it grew by 9, its gap shrank by 4, the zoom bar took 7
+}
+
+// Another curve took the place of the one that was zoomed, so the whole of it shows.
+void ModCurveWindowContent::useCurve(const synth::ModCurve& curve) {
+    target_->setOnce(curve);
+    view_.editor().fitView();
 }
 
 ModCurveWindowContent::~ModCurveWindowContent() = default;
 
 void ModCurveWindowContent::refreshSnapTooltip() {
+    view_.editor().setTooltip(withPointZoomKey("Curve editor: double-click adds, " + fineChordLabel() + " move finely",
+                                               snapKey_.getShortcuts()));
+    zoomBar_.refreshTooltip(snapKey_.getShortcuts());
     snapButton_.setTooltip(
         snapKey_.tooltip(SnapToggleButton::tooltipLead() + ": points land on the grid lines (Shift places freely)"));
     snapModeButton_.setTooltipDecorator([this](const juce::String& text) { return snapKey_.tooltip(text); });
@@ -259,10 +274,11 @@ void ModCurveWindowContent::resized() {
     auto area = getLocalBounds().reduced(kWindowPad);
     const auto bottomRow = area.removeFromBottom(kBottomRowH);
     auto bottom = bottomRow.withSizeKeepingCentre(bottomRow.getWidth(), kWindowRowH);
-    area.removeFromBottom(kHintGap + kHintH);
+    area.removeFromBottom(kHintGap + kHintH + kZoomBarRoom);
     auto top = area.removeFromTop(kWindowRowH);
     area.removeFromTop(8);
     view_.setBounds(area);
+    zoomBar_.placeUnder(area);
     const int chipW = 80;
     for (size_t i = 0; i < chips_.size(); ++i) {
         chips_[i]->setBounds(top.removeFromLeft(chipW));
@@ -300,6 +316,8 @@ bool ModCurveWindowContent::keyPressed(const juce::KeyPress& key) {
         flipSnapFromKey();
         return true;
     }
+    if (view_.editor().zoomKeyPressed(key, snapKey_.getShortcuts()))
+        return true;
     return onAppShortcut && onAppShortcut(key);
 }
 

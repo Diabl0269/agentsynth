@@ -100,7 +100,8 @@ std::vector<EqKeySection> makeEqKeyList(const ShortcutManager* shortcuts) {
                         {"Pick several", {"Drag a box"}},
                         {"Pick or drop one", {"Shift-click"}},
                         {"Band type", {"Right-click"}},
-                        {"Solo", {optionClick()}}}};
+                        {"Solo", {optionClick()}},
+                        {"Zoom", {cap({}, juce::ModifierKeys::commandModifier) + "+Scroll"}}}};
     EqKeySection keys{"Keyboard",
                       {keyRow(shortcuts, "Pick a band", {"eqSelectPrev", "eqSelectNext"}),
                        extendRow(shortcuts),
@@ -116,6 +117,8 @@ std::vector<EqKeySection> makeEqKeyList(const ShortcutManager* shortcuts) {
                        keyRow(shortcuts, "Remove", {"eqRemoveBand"}),
                        {"Switch on or off", {cap(juce::KeyPress::returnKey)}},
                        {"End a solo", {cap(juce::KeyPress::escapeKey)}},
+                       keyRow(shortcuts, "Zoom in or out", {"zoomInHorizontal", "zoomOutHorizontal"}),
+                       keyRow(shortcuts, "Show all", {"pointEditorZoomFit"}),
                        keyRow(shortcuts, "Previous or next EQ", {"allEqsPrevious", "allEqsNext"})}};
     EqKeySection compare{"Clash labels",
                          {{"Add a band there", {cap(juce::KeyPress::returnKey)}},

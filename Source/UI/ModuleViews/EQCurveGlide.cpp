@@ -4,6 +4,7 @@
 
 #include "EQCurveComponent.h"
 #include "UI/Layout/PointEditing/DoubleClickPress.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 
 #include "AppUndoManager.h"
 #include "EQBandKinds.h"
@@ -36,6 +37,8 @@ struct EQCurveComponent::GlideState {
     int soloApplied = -1;
     synth::ui::KeyedPointTween switchGlide; // x: how much of switchFrom is still drawn, 1 to 0
     std::shared_ptr<const synth::ui::EQDrawnResponse> switchFrom;
+    ParametricEQModule::BandSnapshots curve{}; // the bands the drawn curve is summed from
+    float outputGainDb = 0.0f;
 
     float switchWeight() const {
         return switchFrom != nullptr ? juce::jlimit(0.0f, 1.0f, switchGlide.offsetFor(0).x) : 0.0f;
@@ -223,6 +226,8 @@ void EQCurveComponent::syncSolo() {
 void EQCurveComponent::recomputeMagnitudes() {
     const auto drawn = glide_->glide.drawn(lastBands, lastOutputGainDb);
     dotBands_ = drawn.dots;
+    glide_->curve = drawn.curve;
+    glide_->outputGainDb = drawn.outputGainDb;
     typeMorph_ = drawn.typeMorph;
     for (size_t b = 0; b < dotAlpha_.size(); ++b)
         dotAlpha_[b] = drawn.alpha[b];
@@ -233,6 +238,25 @@ void EQCurveComponent::recomputeMagnitudes() {
         magnitudes[(size_t)i] = typeMorph_ > 0.0f ? target + (morphFrom_[(size_t)i] - target) * typeMorph_ : target;
     }
     drawSwitch();
+}
+
+// Zoomed in, the curve needs more points than the samples: the response itself is asked, and only the pictures a morph
+// or a switch comes from, which exist as samples, are read between them.
+float EQCurveComponent::drawnDbAt(double place) const {
+    const double at = juce::jlimit(0.0, 1.0, place) * (double)(numPoints - 1);
+    const auto lower = (size_t)juce::jmin(numPoints - 2, (int)at);
+    const auto between = (float)(at - (double)lower);
+    const auto read = [&](const std::vector<float>& db) {
+        return lower + 1 < db.size() ? db[lower] + (db[lower + 1] - db[lower]) * between : 0.0f;
+    };
+    if (between < 1.0e-4f || between > 1.0f - 1.0e-4f)
+        return magnitudes[lower + (between > 0.5f ? 1u : 0u)];
+    const float freq = synth::ui::FrequencyGrid::xToFreq((float)place, 1.0f);
+    float db = juce::jlimit(minDb, maxDb, ParametricEQModule::responseDb(glide_->curve, glide_->outputGainDb, freq));
+    if (typeMorph_ > 0.0f)
+        db += (read(morphFrom_) - db) * typeMorph_;
+    const float weight = glide_->switchWeight();
+    return weight > 0.0f ? db + (read(glide_->switchFrom->db) - db) * weight : db;
 }
 
 // Over the new EQ's drawn picture, the old one's share of it: the curve blends, a band both have travels, the others
@@ -309,6 +333,7 @@ void EQCurveComponent::syncBands(const ParametricEQModule::BandSnapshots& bands,
         }
     }
     glide_->glide.sync(lastBands, lastOutputGainDb, bands, outputGainDb, restored, glideMoves_);
+    const auto bandsBefore = lastBands;
     if (restored) { // undo brings a deleted band back selected (keys have it); redo hands the selection on as Delete
                     // did
         int turnedOn = -1;
@@ -331,6 +356,8 @@ void EQCurveComponent::syncBands(const ParametricEQModule::BandSnapshots& bands,
     lastBands = bands;
     lastOutputGainDb = outputGainDb;
     recomputeMagnitudes();
+    if (restored)
+        revealRestored(bandsBefore);
     repaint();
     refreshAccessibilityValue();
     listeners_.call([](Listener& l) { l.eqCurveChanged(); });

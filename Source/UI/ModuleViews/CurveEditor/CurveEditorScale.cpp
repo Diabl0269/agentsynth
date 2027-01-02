@@ -78,6 +78,7 @@ bool CurveEditorComponent::scaleSelection(bool time, int side, bool fine) {
     if (after.size() == before.size())
         for (std::size_t k = 0; k < after.size(); ++k)
             pointTween_.retarget(selectedBefore[k], pointTween_.drawnAt(selectedBefore[k], before[k]), after[k]);
+    glideDotSizes();
     return true;
 }
 

@@ -78,6 +78,8 @@ private:
     std::vector<juce::Rectangle<float>> obstacles() const;
     void stepLabels(double dtMs, bool animate);
     void placeLabel(Shown& shown);
+    /** The curve's view moved: each label goes with its frequency. */
+    void followView();
     void retire(std::int64_t key);
     void moveFocusFrom(EQClashLabel& leaving);
     std::optional<Target> target() const;

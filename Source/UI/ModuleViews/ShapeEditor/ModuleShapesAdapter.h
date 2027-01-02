@@ -20,6 +20,7 @@ public:
     void beginEdit() override;
     void endEdit() override;
 
+    AppUndoManager* undoManager() const noexcept { return undo_; }
     bool isRestoring() const override { return undo_ != nullptr && undo_->isRestoring(); }
     int restoreSerial() const override { return undo_ != nullptr ? undo_->getRestoreSerial() : 0; }
     void applyAsRestore(const std::function<void()>& edit) override;

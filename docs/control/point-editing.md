@@ -63,7 +63,8 @@ editor and not the other fails there.
 **Every point editor's tooltip shows the fine move**, built by `fineChordLabel()` in `PointEditorKeys.h` (the Mac's
 modifier glyphs, words elsewhere; `moveChordLabel()` beside it spells Alt+arrows the same way). The chord is fixed, so
 the label is too. A tip that a host sets over a curve editor's own (the shape window, the Filter card's curve) includes
-it as well (while a Draw pen is on, the tip describes the pen instead). `PointEditorTooltipTests.cpp` walks the rows of the behaviour matrix below and fails one whose tooltip
+it as well (while a Draw pen is on, the tip describes the pen instead). In a window that zooms the curve's tip also names
+the zoom-in key, and the scroll bar's tip the zoom-out and show-all keys: one tip may not pass 90 characters. `PointEditorTooltipTests.cpp` walks the rows of the behaviour matrix below and fails one whose tooltip
 lacks it; the morph map, which has no fine move, is exempt.
 
 ## The shared model
@@ -82,7 +83,7 @@ lands in both at once:
 | Duplicate placement | `PointEditorDuplicate.{h,cpp}` (one level up, in `Layout/`) | Where Cmd+D puts the copies (the Duplicate points preference) |
 
 The editors keep only their glue: the curve editor in `CurveEditorSelection.cpp`, `CurveEditorKeyboard.cpp` and
-`CurveEditorClipboard.cpp` and `CurveEditorBoxSelect.cpp`; a lane in `LanePointSelection` (the model plus its box-select glue and repaints) and
+`CurveEditorClipboard.cpp`; a lane in `LanePointSelection` (the model plus its box-select glue and repaints) and
 `AutomationLaneEditorPoints.cpp`. The keyboard glide, the selection-box ease and the undo glides are unchanged on top.
 
 **Adding a key once:** add its `Kind` and decoding to `pointKeyAction`, then a `case` in each editor's switch
@@ -104,6 +105,49 @@ Outside the rules: a lane's block move stops at beat 0 and, unless Option is hel
 tick (1/960 beat) beside that dot on the side it came from, so both stay (paste, duplicate and a typed value still
 replace a dot on the same beat). The curve's stops at unmoving neighbours and clamps the level as a group; a lane leaves
 Cmd+A/C/V/D to the app's commands and Escape and Delete only act without modifiers.
+
+## Zoom
+
+The editor **windows** zoom along the line, for edits finer than a pixel at fit: the LFO and Custom filter **Edit
+shapes** window, the enlarged mod curve window and the EQ window. Only the horizontal axis zooms, from fit (1x) to 64x.
+
+| Gesture or key | Effect |
+|---|---|
+| Cmd+wheel, trackpad pinch | Zoom at the pointer: what is under it stays under it. The wheel follows the "Scroll up to zoom in" preference |
+| Shift+wheel, a sideways swipe | Pan |
+| Cmd+= / Cmd+- | Zoom in / out round the selected dot when it is in view, else the middle (the app's own Zoom In / Zoom Out keys, so a rebind applies here) |
+| Cmd+Shift+0 | Show all (`pointEditorZoomFit`, rebindable; Cmd+0 is Focus Main View) |
+| Drag a dot, a bend, a box or a pen to the edge | The zoomed view scrolls under it |
+| The thin bar under the plot | Shows which part is in view, drag it to pan; only there while zoomed |
+
+- A plain vertical wheel keeps what it did (the EQ's Q).
+- **On a card** nothing zooms but the canvas: the editor leaves Cmd+wheel and the pinch to it. The morph map (two
+  dimensions, and its wheel is a shape's depth) and the timeline's lanes (they follow the timeline's zoom) have no zoom
+  of their own.
+- **A dot you cannot see is brought into view**: picked or moved by key, added by Ctrl+T or paste, or back by undo.
+- Zoom is how you look, not what you made: no undo step, no unsaved mark, nothing saved. The view is back at fit when the
+  window shows another curve.
+- The wheel, the pinch and the bar follow the hand; a key, a fit and a reveal glide (160 ms, at once under Reduce Motion
+  or Animations Off).
+
+**How it is built** (`Source/UI/Layout/PointEditing/`): `PointViewZoom.h` is the pure window on a 0..1 axis,
+`PointZoomView` what moves it (gestures, keys, glide, reveal, edge scroll) and `PointZoomBar` the bar. An editor converts
+through **one** mapping that holds the view: `CurveEditorGeometry` for the curve editor, `EQCurveComponent::xForFreq` /
+`freqAtX` over `axisArea()` for the EQ. Never work out a place from `getWidth()`: it is right at fit and wrong zoomed in.
+What a gesture holds in pixels (a box corner, a grab offset) is moved by the editor's `viewChanged` when the view moves
+under it. The matrix's `zoom` cell and `EveryEditorThatZoomsEditsTheSameWayZoomedIn` guard both.
+
+## Crowded dots
+
+**No dot is ever hidden.** Dots with room have their full size; from 7 px to the nearest neighbour down to 3 px they
+ease to a 2.5 px radius, and a run packed closer than that on toward the line's own width, so the densest shape reads
+as its curve. The size follows the distance, so zooming in grows the dots smoothly; an add, a delete, a stamp or an undo
+glides to the new sizes (160 ms, at once under Reduce Motion). The hovered and the dragged dot stay full size, and so does
+a selected one; only where selected dots crowd each other on both sides (a stroke just drawn is selected whole) do they
+shrink like any run, measured among themselves, so the group still reads as its curve. Bend handles,
+which are help and not data, fade out where they come near a dot of their segment or each other. Where dots crowd, a press takes the nearest dot, so every one can be
+picked at any density. `PointCrowding.h` (pure) and `PointDotSizes` (the glide) are shared by the curve editor and the
+lanes; the EQ and the morph map, with a few dots that may sit anywhere, draw them full size.
 
 ## Mouse
 

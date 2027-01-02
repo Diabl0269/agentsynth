@@ -6,6 +6,7 @@
 #include "PointEditorMatrixHoldHost.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/MorphMap/MorphMapGlide.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 
 namespace point_matrix {

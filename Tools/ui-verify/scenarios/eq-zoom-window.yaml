@@ -1,0 +1,41 @@
+# Feature: the EQ window zooms along the frequency axis, so two near bands come apart and one moves finely.
+#
+# What a user does: opens the Parametric EQ window from its card, adds two bands close together, holds Cmd and turns the
+# wheel between them (they move apart, the grid gets finer with its own labels, the thin bar shows the part in view),
+# drags one of them, turns the plain wheel over it (that is still its width), pinches in further, then Cmd+Shift+0.
+# Proof marks: 1 two-bands-come-apart, 2 one-band-dragged, 3 pinch-zooms-on, 4 fit-shows-all.
+record: true
+motion: true
+save_project: eq-zoom-window
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - click: {id: eqWindowCurve, x: 380, y: 120, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: eqWindowCurve, x: 410, y: 240, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowStrip, bandCount: 2, within_ms: 2000}
+  - screenshot: {name: at-fit}
+  - glide: {name: wheel-zooms-in, frames: 30, instant: "the wheel: the view follows the fingers", do: {wheel: {id: eqWindowCurve, x: 395, y: 180, dy: 0.25, mods: cmd, count: 16, everyMs: 16}}}
+  - wait: {settleMs: 500}
+  - hover: {id: eqWindowCurve, x: 700, y: 330}
+  - wait: {settleMs: 400}
+  - screenshot: {name: zoomed-in}
+  - mark: {check: 1, name: two-bands-come-apart}
+  - drag: {from: eqWindowCurve, fromX: 468, fromY: 240, to: eqWindowCurve, toX: 540, toY: 280, steps: 16}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: one-band-dragged}
+  - wheel: {id: eqWindowCurve, x: 540, y: 280, dy: 0.25, count: 4, everyMs: 30}
+  - wait: {settleMs: 400}
+  - magnify: {id: eqWindowCurve, x: 540, y: 280, scale: 1.04, count: 12, everyMs: 16}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: pinch-zooms-on}
+  - glide: {name: fit, frames: 20, do: {key: {keys: "cmd+shift+0", target: eqWindowCurve}}}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowStrip, bandCount: 2, within_ms: 2000}
+  - screenshot: {name: back-at-fit}
+  - mark: {check: 4, name: fit-shows-all}

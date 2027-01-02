@@ -77,6 +77,8 @@ public:
     /** Drops the drag in flight, changing nothing. */
     void cancel();
     bool isActive() const noexcept { return active_; }
+    /** The editor's view moved under a stroke: `moved` turns an old pixel x into the new one. */
+    void viewChanged(const std::function<float(float)>& moved);
 
     /** The preview: what the drag so far makes of the curve (a release writes the same, Free with fewer points). */
     ShapeDrawResult result() const;

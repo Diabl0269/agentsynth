@@ -164,6 +164,24 @@ bool wheel(juce::Component& target, juce::Point<int> local, float dx, float dy, 
     return true;
 }
 
+bool magnify(juce::Component& target, juce::Point<int> local, float scale, juce::ModifierKeys keys,
+             juce::String& error) {
+    auto* window = target.getTopLevelComponent();
+    const auto inWindow = window->getLocalPoint(&target, local);
+    const juce::Component::SafePointer<juce::Component> alive(window);
+    if (!sendMouse({window, inWindow, keys, false, Button::left}, error))
+        return false;
+    if (alive == nullptr)
+        return true;
+    const auto previous = juce::ModifierKeys::currentModifiers;
+    juce::ModifierKeys::currentModifiers = keys.withoutMouseButtons();
+    window->getPeer()->handleMagnifyGesture(juce::MouseInputSource::InputSourceType::mouse,
+                                            window->getPeer()->getComponent().getLocalPoint(window, inWindow).toFloat(),
+                                            juce::Time::currentTimeMillis(), scale);
+    juce::ModifierKeys::currentModifiers = previous;
+    return true;
+}
+
 bool click(juce::Component& target, juce::Point<int> local, Button button, int clicks, juce::ModifierKeys keys,
            juce::String& error) {
     // The press and the release go to the window at one point, as the OS sends them: a press or a release may destroy

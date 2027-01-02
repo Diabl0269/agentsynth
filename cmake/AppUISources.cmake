@@ -649,7 +649,6 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/EQCurveKeyboard.cpp
     Source/UI/ModuleViews/EQCurveInteraction.cpp
     Source/UI/ModuleViews/EQCurvePaint.cpp
-    Source/UI/ModuleViews/EQCurveSolo.cpp
     Source/UI/ModuleViews/EQCurveTypeMenu.cpp
     Source/UI/ModuleViews/EQBandKinds.h
     Source/UI/ModuleViews/EQBandKinds.cpp

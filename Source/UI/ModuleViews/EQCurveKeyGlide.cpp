@@ -107,6 +107,7 @@ void EQCurveComponent::applyKeyHold() {
     }
     moveBandsFrom(hold_->start, octaves, db);
     refreshFromModule();
+    revealBand(selectedBand, glideMoves_);
 }
 
 void EQCurveComponent::endKeyHold() {

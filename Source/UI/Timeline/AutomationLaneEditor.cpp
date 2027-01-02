@@ -8,11 +8,12 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/PointEditing/DoubleClickPress.h"
+#include "UI/Layout/PointEditing/PointCrowding.h"
+#include "UI/Layout/PointEditing/PointDotSizes.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointEditing/PointStack.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Timeline/AutomationLanes/AutomationHandleDensity.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneBipolarGuide.h"
 #include "UI/Timeline/AutomationLanes/AutomationToolMapping.h"
 #include "UI/Timeline/AutomationLanes/LaneMenuHook.h"
@@ -41,6 +42,7 @@ AutomationLaneEditor::AutomationLaneEditor(TimelineViewState& viewState)
                ": finely)");
     toolCursors_ = std::make_unique<LaneToolCursors>();
     doubleClick_ = std::make_unique<DoubleClickPress>();
+    dotSizes_ = std::make_unique<PointDotSizes>(*this);
     selection_.onChange = [this] { selectionChanged(); };
     keyHold_.speedFactor = [this](KeyAxis axis) { return keyDragSpeedFactor(axis); };
     keyHold_.onFrame = [this] { applyKeyDrag(false); };
@@ -283,9 +285,10 @@ std::optional<AutomationLaneEditor::HandleHit> AutomationLaneEditor::hitTestHand
 
     const auto point = pos.toFloat();
     const auto screen = handleScreenPositions(*lane);
+    const auto spacings = point_crowding::spacings(screen); // where dots crowd, the nearest one is picked
     const int hit = pickStacked(
         handleStackOrder(*lane), point, [&screen](int i) { return screen[(size_t)i]; },
-        [](int) { return kHandleRadiusPx + 0.5f; },
+        [&spacings](int i) { return point_crowding::pickDisc(spacings[(size_t)i], kHandleRadiusPx, 0.5f); },
         [point](int, juce::Point<float> centre) {
             return std::abs(point.x - centre.x) <= (float)kHandleHitRadiusPx &&
                    std::abs(point.y - centre.y) <= (float)kHandleHitRadiusPx;
@@ -475,62 +478,44 @@ void AutomationLaneEditor::paintHandles(juce::Graphics& g, const synth::Automati
 
     const auto moved = movedPointsByRestingBeat();
     // A dot coming or going grows or shrinks with its fade; under Reduce Motion it only fades.
-    const auto drawDot = [&](float x, float y, juce::Colour fill, float presence, float size) {
-        const float r = kHandleRadiusPx * (0.5f + 0.5f * (glide_.fadesOnly() ? 1.0f : size));
+    const auto drawDot = [&](float x, float y, juce::Colour fill, float presence, float radius) {
+        const float r = radius * (0.5f + 0.5f * (glide_.fadesOnly() ? 1.0f : presence));
         g.setColour(fill.withMultipliedAlpha(presence));
         g.fillEllipse(x - r, y - r, r * 2.0f, r * 2.0f);
-        g.setColour(outline.withMultipliedAlpha(presence));
-        g.drawEllipse(x - r, y - r, r * 2.0f, r * 2.0f, 1.0f);
+        // The gap round a full dot would eat a small one whole: it thins with the dot.
+        const float gap = point_crowding::outlineFor(1.0f, r - point_crowding::kLineRadius, kHandleRadiusPx);
+        if (gap > 0.0f) {
+            g.setColour(outline.withMultipliedAlpha(presence));
+            g.drawEllipse(x - r, y - r, r * 2.0f, r * 2.0f, gap);
+        }
     };
     // A point far off screen at full zoom is past what the rasteriser takes, and none of it would show.
     const auto offScreen = [this](float x) { return x < -(float)getWidth() || x > 2.0f * (float)getWidth(); };
 
-    // Crowded handles are left out (visibleHandleMask) so a dense run reads as its curve; the one being
-    // dragged, scrubbed, erased, hovered or selected is always drawn.
-    const auto visible = visibleHandleMask(handleScreenPositions(lane), kHandleRadiusPx * 4.0f);
+    const auto dots = dotsAtRest();
+    dotSizes_->follow(dots);
     for (const int index : handleStackOrder(lane)) {
         const auto i = (std::size_t)index;
         const auto& bp = lane.points[i];
-        const bool active =
-            moved.count(bp.beat) > 0 || (dragMode_ == DragMode::TensionScrub && bp.beat == tensionSegLeftBeat_);
-
+        const bool active = isPointActive(bp.beat, moved);
         const bool erased = dragMode_ == DragMode::Eraser && erasedBeats_.count(bp.beat) > 0;
-        const bool hovered = hoveredBeat_ == bp.beat;
         const bool selected = selection_.contains(bp.beat);
-        const bool touched = topBeat_ == bp.beat; // stays drawn, so a crowd never buries it
-        if (!visible[i] && !active && !erased && !hovered && !selected && !touched)
-            continue;
         const auto at = drawnPointPosition(bp, moved);
         if (offScreen(at.x))
             continue;
         const float presence = glide_.presence(bp.beat);
         drawDot(at.x, at.y, erased ? erase : (active || selected ? accent : normal),
-                presence * pointTween_.alphaFor(lane_key::tweenKey(bp.beat)), presence);
+                presence * pointTween_.alphaFor(dots[i].key), dotSizes_->drawn(dots[i].key, dots[i].radius));
     }
     for (const auto& gone : glide_.leaving()) { // removed points shrink and fade out where they were
         const float presence = glide_.presence(gone.beat);
         if (const auto x = (float)viewState_.beatToX(gone.beat); !offScreen(x))
-            drawDot(x, (float)valueToY(gone.value), normal, presence, presence);
+            drawDot(x, (float)valueToY(gone.value), normal, presence,
+                    dotSizes_->leaving(lane_key::tweenKey(gone.beat), kHandleRadiusPx));
     }
 }
 
-std::vector<juce::Point<float>> AutomationLaneEditor::handleScreenPositions(const synth::AutomationLane& lane) const {
-    std::vector<juce::Point<float>> screen;
-    screen.reserve(lane.points.size());
-    for (const auto& bp : lane.points)
-        screen.push_back({(float)viewState_.beatToX(bp.beat), (float)valueToY(bp.value)});
-    return screen;
-}
-
-int AutomationLaneEditor::visibleHandleCountForTest() const {
-    const auto* lane = doc_ != nullptr ? doc_->getLane(laneId_) : nullptr;
-    if (lane == nullptr)
-        return 0;
-    const auto mask = visibleHandleMask(handleScreenPositions(*lane), kHandleRadiusPx * 4.0f);
-    return (int)std::count(mask.begin(), mask.end(), true);
-}
-
-// A hidden handle under the pointer is drawn, so the point about to be grabbed is always visible.
+// The dot under the pointer is drawn full size however crowded it is, so the point about to be grabbed stands out.
 void AutomationLaneEditor::updateHover(juce::Point<int> pos) {
     trackStretchHover(pos);
     std::optional<double> hovered;
@@ -550,7 +535,7 @@ void AutomationLaneEditor::updateHover(juce::Point<int> pos) {
     if (hovered != hoveredBeat_) {
         hoveredBeat_ = hovered;
         updateMouseCursor();
-        repaint();
+        glideDotSizes();
     }
 }
 

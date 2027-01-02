@@ -19,7 +19,7 @@ Which focus a rebindable shortcut works from; the full key list is [shortcuts.md
   it. It acts on the focused item of that area (a track row's M/S/R, a mixer column's E, a drum cell, an EQ band);
   it is an edit of that area's selection (nudge, transpose, the clip and track copy keys: like Copy and
   Delete, an edit follows the area that holds the keyboard); it is an arrow, Return or Space, which every area keeps
-  for its own walk; it belongs to a tool window (the shape window's tool digits, the sampler map's P); it opens a
+  for its own walk; it belongs to a tool window (the shape window's tool digits, the sampler map's P, Show All in a point editor's window); it opens a
   menu (Shift+8, the pen's shape menu: a menu opened by keyboard opens beside the focused control, except the
   visible-editor menus below); or its chord is
   also a command's or another global key's on one platform (the piano roll's Scale panel shares Ctrl+S with the

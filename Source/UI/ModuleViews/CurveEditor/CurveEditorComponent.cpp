@@ -1,5 +1,6 @@
 #include "CurveEditorComponent.h"
 #include "UI/Layout/PointEditing/DoubleClickPress.h"
+#include "UI/Layout/PointEditing/PointDotSizes.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
 
 #include "CurveEditorStateProbe.h"
@@ -7,6 +8,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
@@ -17,7 +19,8 @@ namespace synth::ui {
 
 CurveEditorComponent::CurveEditorComponent()
     : colourTween_(std::make_unique<KeyedColourTween>(*this))
-    , hintFade_(std::make_unique<FadeAmount>(*this)) {
+    , hintFade_(std::make_unique<FadeAmount>(*this))
+    , dotSizes_(std::make_unique<PointDotSizes>(*this)) {
     setWantsKeyboardFocus(true);
     initMarkerStyle();
     stateProbe_ = makeCurveEditorStateProbe(*this);
@@ -50,6 +53,7 @@ CurveEditorGeometry CurveEditorComponent::currentGeometry() const {
     CurveGeometryConfig config = geometryConfig_;
     if (!config.explicitVisibleRange.has_value() && dragFrozenRange_.has_value())
         config.explicitVisibleRange = dragFrozenRange_;
+    config.view = getView();
     return CurveEditorGeometry(model_, plotBounds(), config);
 }
 
@@ -89,6 +93,7 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
         } else {
             pointTween_.clear();
             bendTween_.clear();
+            dotSizes_->clear();
             morphTween_.clear();
             morphFrom_.clear();
             editMorph_ = {};
@@ -98,6 +103,8 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
         glideBendsFrom(bendsBefore);
         glideHandlesFrom(std::move(drawnBefore.handles), false);
     }
+    if (glideMoved)
+        revealRestored(modelBefore);
     if (!glideMoved) {
         handleTween_.clear();
         handlesBefore_.clear();
@@ -310,11 +317,10 @@ void CurveEditorComponent::updateHover(juce::Point<float> point) {
     if (hit.kind == hoveredKind_ && hit.index == hoveredIndex_)
         return;
 
-    hoveredKind_ = hit.kind;
-    hoveredIndex_ = hit.index;
+    hoverOver(hit);
     setMouseCursor(hit.kind != CurveHitKind::None ? juce::MouseCursor::UpDownLeftRightResizeCursor
                                                   : juce::MouseCursor::NormalCursor);
-    repaint();
+    glideDotSizes();
 }
 
 void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
@@ -376,16 +382,22 @@ void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
     if (dragKind_ != DragKind::None)
         repaint();
     else if (hit.kind == CurveHitKind::None && !addPointOnPress(e))
-        boxSelect_.press(e.position.roundToInt(), e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown(),
-                         selection_.selected());
+        pressBox(e);
 }
 
 void CurveEditorComponent::mouseDrag(const juce::MouseEvent& e) {
     doubleClick_->drag(e);
-    if (readOnly_ || draw_.drag(e))
+    if (readOnly_)
         return;
+    if (draw_.drag(e)) {
+        if (!e.mods.isAltDown()) // Option holds the box still while it counts
+            scrollAtEdge(e);
+        return;
+    }
     if (dragKind_ == DragKind::None) {
         dragBoxTo(e.position);
+        if (boxSelect_.isActive())
+            scrollAtEdge(e);
         return;
     }
 
@@ -404,9 +416,10 @@ void CurveEditorComponent::mouseDrag(const juce::MouseEvent& e) {
 
     if (dragKind_ == DragKind::Node) {
         if (selection_.size() > 1 && isSelected(dragIndex_))
-            dragSelectionTo(dragIndex_, e.position, e.mods.isShiftDown());
+            dragSelectionTo(dragIndex_, heldInView(e.position), e.mods.isShiftDown());
         else
-            dragIndex_ = dragNodeTo(dragIndex_, e.position, e.mods.isShiftDown(), e.mods.isAltDown());
+            dragIndex_ = dragNodeTo(dragIndex_, heldInView(e.position), e.mods.isShiftDown(), e.mods.isAltDown());
+        scrollAtEdge(e);
     } else if (dragKind_ == DragKind::Bend) {
         const float deltaY = e.position.y - lastDragPos_.y;
         dragBendBy(dragIndex_, deltaY);
@@ -415,6 +428,8 @@ void CurveEditorComponent::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void CurveEditorComponent::mouseUp(const juce::MouseEvent& e) {
+    if (zoom_ != nullptr)
+        zoom_->endDrag();
     if (readOnly_ || draw_.release(e))
         return;
     endBox();
@@ -448,10 +463,9 @@ void CurveEditorComponent::mouseExit(const juce::MouseEvent&) {
             repaint();
     }
     if (hoveredKind_ != CurveHitKind::None) {
-        hoveredKind_ = CurveHitKind::None;
-        hoveredIndex_ = -1;
+        hoverOver({});
         setMouseCursor(juce::MouseCursor::NormalCursor);
-        repaint();
+        glideDotSizes();
     }
 }
 

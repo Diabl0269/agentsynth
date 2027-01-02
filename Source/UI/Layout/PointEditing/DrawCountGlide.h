@@ -24,6 +24,12 @@ public:
     /** The count is about to change: ease from `drawnNow` (what is painted right now) into whatever drawn() is next
      *  given. An empty line (nothing drawn yet) starts nothing. */
     void begin(Line drawnNow, bool lineIsFunctionOfX);
+    /** The view moved under the drawn line: `map` turns an old pixel x into the new one. */
+    template <typename Map>
+    void mapX(const Map& map) {
+        for (auto& point : from_)
+            point.x = map(point.x);
+    }
     /** Stops at once (a press, a release, an Escape): the next paint is the resting line. */
     void clear();
     /** `resting` as it is drawn now: blended from the line the glide began at while it runs, else `resting` itself. */

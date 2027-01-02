@@ -2,6 +2,7 @@
 // the keyboard route that applies it without a mouse. The stroke itself is CurveDrawGesture (the curve editor owns it).
 #include "Formula/ShapeFormulaRow.h"
 #include "ShapeDrawing.h"
+#include "ShapeDropCurve.h"
 #include "ShapeListEditor.h"
 #include "ShapeWindowPrefs.h"
 #include "UI/Layout/ButtonTooltip.h"

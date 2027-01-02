@@ -222,7 +222,7 @@ const std::vector<Follows> kFollow = {
     {"ModCurveRangeHandle", kValueInRange},
     {"ModDotAmountBar", kValueInRange},
     {"ModulatorBand", kValueInRange},
-    {"EQCurveComponent", kValueInRange},
+    {"EQCurveComponent", "follow:PointEditorZoom.ABandHeldAtTheEdgeOfAZoomedEqScrollsTheViewWithIt"},
     {"MeterColourStopsEditor", kValueInRange},
     {"BpmDragLabel", kValueInRange},
     {"EdgeResizeHandle", kResizer},
@@ -242,8 +242,7 @@ const std::vector<Follows> kFollow = {
     {"SnapModeButton", "follow-exempt: a drag only cancels the press-and-hold timer"},
     {"ModuleLibraryComponent", kDragAndDrop},
     {"SoundBrowserComponent", kDragAndDrop},
-    {"CurveEditorComponent", "follow-exempt: a card on the canvas with no scroll or zoom of its own; the point clamps "
-                             "to a range frozen for the drag"},
+    {"CurveEditorComponent", "follow:PointEditorZoom.ADotHeldAtTheEdgeOfAZoomedCurveScrollsTheViewWithIt"},
     {"FrameStrip", "follow:FrameStripDrag.AFrameHeldAtTheEdgeScrollsTheRowAndStaysUnderThePointer"},
     {"HarmonicBars", "follow-exempt: 32 bars drawn whole, a height inside a fixed range"},
     {"StepGridComponent", "follow-exempt: a fixed page, paging is explicit; a paint stroke cannot leave the page"},

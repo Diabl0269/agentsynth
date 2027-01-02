@@ -6,8 +6,9 @@
 //   NotApplicable   the editor cannot have it, with the reason (kNotApplicable);
 //   missing         it does not work yet (kMissingBehaviours: editor, behaviour, why, ticket).
 // kMissingBehaviours may only shrink: a missing cell that now passes fails the test until it is removed, and a cell
-// that is neither listed nor passing fails by name. PointEditorDiscoveryTests.cpp checks that every point editor in
-// Source is a row (or is named not to be one).
+// that is neither listed nor passing fails by name. A second test runs every column again on the editors that can
+// zoom, zoomed in, so an edit that reads the pointer without going through the view fails there.
+// PointEditorDiscoveryTests.cpp checks that every point editor in Source is a row (or is named not to be one).
 #include "PointEditorMatrixProbes.h"
 #include <gtest/gtest.h>
 #include <iostream>
@@ -32,7 +33,6 @@ struct MissingCell {
     const char* ticket;
 };
 
-constexpr const char* kFixedView = "the whole curve is always drawn, so a drag cannot leave the view";
 constexpr const char* kFixedShape = "an envelope curve has a fixed set of points: none is added, copied or removed";
 
 constexpr const char* kRipple = "a fixed curve moves a point by its segment length and carries the later ones along";
@@ -45,10 +45,6 @@ constexpr const char* kNoReadout = "it draws no floating value readout over a do
 constexpr const char* kNoSegment = "no segment between points to bend";
 
 const std::vector<Cell> kNotApplicable = {
-    {"Curve editor (free)", "edge-scroll", kFixedView},
-    {"Curve editor (shape window)", "edge-scroll", kFixedView},
-    {"Mod curve editor", "edge-scroll", kFixedView},
-    {"Curve editor (fixed)", "edge-scroll", kFixedView},
     {"Curve editor (fixed)", "duplicate", kFixedShape},
     {"Curve editor (fixed)", "delete-next", kFixedShape},
     {"Curve editor (fixed)", "backspace-deletes", kFixedShape},
@@ -78,7 +74,8 @@ const std::vector<Cell> kNotApplicable = {
     {"Morph map", "box-select", "a 2D map keeps one selected dot"},
     {"Morph map", "shift-extend", "a 2D map has no order to extend along"},
     {"Morph map", "edge-scroll", "the map is drawn whole and a dot clamps inside it"},
-    {"EQ curve", "edge-scroll", "the frequency window is fixed"},
+    {"Automation lane", "zoom", "a lane is as long as the timeline and follows its zoom, which has its own gestures"},
+    {"Morph map", "zoom", "its wheel sets a dot's depth and its few dots lie on a 2D map that is always drawn whole"},
     {"EQ curve", "segment-drag-follows", kNoSegment},
     {"Morph map", "segment-drag-follows", kNoSegment},
     {"Curve editor (fixed)", "stop-at-neighbour", kRipple},
@@ -162,4 +159,25 @@ TEST(PointEditorBehaviourMatrix, EveryEditorHasEveryBehaviourOrSaysWhyNot) {
         grid << "\n";
     }
     std::cout << grid.str();
+}
+
+// The same scripts with the view zoomed in on the points: every press, drag, box, key and menu has to go through the
+// one view mapping. Each editor is zoomed as its window zooms it; one whose points already fill its axis is skipped by
+// name only when it has no zoom at all.
+TEST(PointEditorBehaviourMatrix, EveryEditorThatZoomsEditsTheSameWayZoomedIn) {
+    int zoomed = 0;
+    for (const auto& row : matrixRows()) {
+        if (findNotApplicable(row.name, "zoom"))
+            continue;
+        ++zoomed;
+        for (const auto& column : behaviours()) {
+            if (findNotApplicable(row.name, column.name) || std::string(column.name) == "zoom")
+                continue;
+            const auto driver = row.make();
+            ASSERT_TRUE(zoomOntoThePoints(*driver)) << row.name;
+            const std::string problem = column.probe(*driver);
+            EXPECT_TRUE(problem.empty()) << row.name << " / " << column.name << " zoomed in: " << problem;
+        }
+    }
+    EXPECT_GE(zoomed, 5);
 }

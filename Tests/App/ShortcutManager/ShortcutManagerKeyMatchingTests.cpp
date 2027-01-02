@@ -135,6 +135,10 @@ TEST_F(ShortcutManagerTest, ZoomCommandsUseTheCommandModifierZoomPair) {
         const auto kp = manager.getBinding(actionId);
         EXPECT_TRUE(kp.getModifiers().isCommandDown()) << actionId;
     }
+    // The point editors' fit: Shift on the 0, which alone with Cmd focuses the main view.
+    EXPECT_EQ(manager.getBinding("pointEditorZoomFit"),
+              juce::KeyPress('0', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0));
+    EXPECT_TRUE(manager.getConflictingAction("pointEditorZoomFit", manager.getBinding("pointEditorZoomFit")).isEmpty());
     // Shift is the vertical axis, mirroring the wheel bindings.
     EXPECT_FALSE(manager.getBinding("zoomInHorizontal").getModifiers().isShiftDown());
     EXPECT_TRUE(manager.getBinding("zoomInVertical").getModifiers().isShiftDown());

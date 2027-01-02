@@ -6,6 +6,7 @@
 #include "UI/Layout/ScrolledOutOfView.h"
 
 #include "EQBandKinds.h"
+#include "FrequencyFineGrid.h"
 #include "Modules/VisualBuffer.h"
 #include "UI/Layout/ActionGlyphs.h"
 #include "UI/Layout/CentredLabel.h"
@@ -47,18 +48,19 @@ void EQCurveComponent::paint(juce::Graphics& g) {
     if (getWidth() <= 0 || getHeight() <= 0)
         return;
     const auto plot = plotArea();
-    const float w = plot.getWidth();
+    const auto axis = axisArea(); // zoomed in, everything is drawn as wide as this and the plot clips it
+    const float w = axis.getWidth();
     const float h = plot.getHeight();
 
     const auto& colors = synth::theme::themeOf(*this).colors;
     g.fillAll(colors.bg1);
 
     {
-        // Grid, spectrum and curve are drawn in the plot's own coordinates, so none of them reaches the focus ring.
+        // Grid, spectrum and curve are drawn in the axis' own coordinates, so none of them reaches the focus ring.
         juce::Graphics::ScopedSaveState plotState(g);
         // The response runs past the plot's top and bottom for a steep or extreme band: the plot clips it.
         g.reduceClipRegion(plot.getSmallestIntegerContainer());
-        g.addTransform(juce::AffineTransform::translation(plot.getX(), plot.getY()));
+        g.addTransform(juce::AffineTransform::translation(axis.getX(), plot.getY()));
         // The spectrum is drawn first so it reads as a backdrop behind the curve.
         if (showSpectrum)
             paintSpectrum(g, w, h, colors.accent2);
@@ -67,12 +69,13 @@ void EQCurveComponent::paint(juce::Graphics& g) {
         paintGrid(g, w, h);
         paintCurve(g, w, h);
         const float covered = paintOverCurve ? paintOverCurve(g, w, h) : 0.0f;
-        if (eqModule.getEnabledBandCount() == 0 && w >= 150.0f && covered < 1.0f) {
+        if (eqModule.getEnabledBandCount() == 0 && plot.getWidth() >= 150.0f && covered < 1.0f) {
             g.setColour(colors.textMuted.withAlpha(0.75f * (1.0f - covered)));
             const float s = dotScale();
             g.setFont(juce::Font(11.0f * s));
-            g.drawText("Double-click to add an EQ point", 0, (int)(h * 0.5f + 8.0f * s), (int)w, (int)(16.0f * s),
-                       juce::Justification::centred, false);
+            g.drawText("Double-click to add an EQ point", juce::roundToInt(plot.getX() - axis.getX()),
+                       (int)(h * 0.5f + 8.0f * s), (int)plot.getWidth(), (int)(16.0f * s), juce::Justification::centred,
+                       false);
         }
     }
     paintDots(g, plot);
@@ -84,14 +87,18 @@ void EQCurveComponent::paint(juce::Graphics& g) {
 void EQCurveComponent::paintGrid(juce::Graphics& g, float w, float h) const {
     const auto& colors = synth::theme::themeOf(*this).colors;
     g.setColour(colors.border.withAlpha(0.4f));
+    const float axisX = axisArea().getX();
+    const auto onPixel = [&](float x) { return isZoomed() ? std::floor(axisX + x) - axisX : std::floor(x); };
     for (float freq : {50.0f, 100.0f, 500.0f, 1000.0f, 5000.0f, 10000.0f})
-        g.drawVerticalLine((int)FrequencyGrid::freqToX(freq, w), 0.0f, h);
+        g.fillRect(onPixel(FrequencyGrid::freqToX(freq, w)), 0.0f, 1.0f, h);
     for (float db : {-24.0f, -12.0f, 12.0f, 24.0f})
         g.drawHorizontalLine((int)dbToYStatic(db, h), 0.0f, w);
 
     // The 0 dB line is the reference the whole curve is read against, so it is drawn brighter.
     g.setColour(colors.textMuted.withAlpha(0.55f));
     g.drawHorizontalLine((int)dbToYStatic(0.0f, h), 0.0f, w);
+    if (isZoomed())
+        paintFineGrid(g, w, h);
 
     // Only the decade marks get a label, so a narrow card stays readable.
     const float s = dotScale();
@@ -115,9 +122,10 @@ void EQCurveComponent::paintGrid(juce::Graphics& g, float w, float h) const {
         float db;
         const char* label;
     } dbLabels[] = {{24.0f, "+24"}, {12.0f, "+12"}, {0.0f, "0"}, {-12.0f, "-12"}, {-24.0f, "-24"}};
+    const int plotLeft = juce::roundToInt(plotArea().getX() - axisX);
     for (const auto& lbl : dbLabels)
-        g.drawText(lbl.label, 3, (int)dbToYStatic(lbl.db, h) - labelH / 2, juce::roundToInt(28.0f * s), labelH,
-                   juce::Justification::left, false);
+        g.drawText(lbl.label, plotLeft + 3, (int)dbToYStatic(lbl.db, h) - labelH / 2, juce::roundToInt(28.0f * s),
+                   labelH, juce::Justification::left, false);
 }
 
 void EQCurveComponent::paintCurve(juce::Graphics& g, float w, float h) const {
@@ -127,9 +135,10 @@ void EQCurveComponent::paintCurve(juce::Graphics& g, float w, float h) const {
     juce::Path curvePath;
     juce::Path fillPath;
     bool first = true;
-    for (int i = 0; i < numPoints; ++i) {
-        const float x = FrequencyGrid::freqToX(FrequencyGrid::indexToFreq(i, numPoints), w);
-        const float y = juce::jlimit(0.0f, h, dbToYStatic(magnitudes[(size_t)i], h));
+    for (const double place :
+         synth::ui::zoomedSamples(numPoints, w, g.getClipBounds().toFloat().getHorizontalRange())) {
+        const float x = (float)place * w;
+        const float y = juce::jlimit(0.0f, h, dbToYStatic(drawnDbAt(place), h));
         if (first) {
             curvePath.startNewSubPath(x, y);
             fillPath.startNewSubPath(x, clampedZeroY);
@@ -163,7 +172,9 @@ void EQCurveComponent::paintDots(juce::Graphics& g, juce::Rectangle<float> plot)
         const auto soloLook = getSoloLook(b);
         const float dotAlpha = dotAlpha_[(size_t)b] * (1.0f - kSoloDim * soloLook.y);
         const auto centre = bandPosition(band);
-        const float bx = juce::jlimit(plot.getX(), plot.getRight(), centre.x);
+        if (isZoomed() && !plot.expanded(2.0f * kDotEdgeClear * s, 0.0f).contains(centre.x, plot.getCentreY()))
+            continue; // out of view
+        const float bx = isZoomed() ? centre.x : juce::jlimit(plot.getX(), plot.getRight(), centre.x);
         const float by = juce::jlimit(plot.getY(), plot.getBottom(), centre.y);
         const float lit = getHaloLook(b);
         const float radius = (kHandleRadius + kDotActiveGrow * lit) * (0.35f + 0.65f * dotAlpha) * s;
