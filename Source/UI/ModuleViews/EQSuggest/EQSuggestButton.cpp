@@ -1,4 +1,5 @@
 #include "EQSuggestButton.h"
+#include "EQSuggestMeasure.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
