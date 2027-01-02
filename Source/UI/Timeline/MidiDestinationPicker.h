@@ -412,24 +412,7 @@ private:
         layoutRowColumn();
     }
 
-    void layoutRowColumn() {
-        // getMaximumVisibleWidth() is 0 until the viewport itself has a size (e.g. during the
-        // constructor's initial refreshRows(), before resized() ever runs) — resized() calls this
-        // again once real bounds exist, so the pre-layout pass just leaves the column at width 0
-        // rather than something visually meaningful.
-        const int width = juce::jmax(0, viewport_.getMaximumVisibleWidth());
-        // A row the search takes out keeps a slot squeezed to its fade's progress(), so the rows below slide up while
-        // it goes; one that comes back opens its slot the same way.
-        int y = 0;
-        for (size_t i = 0; i < rows_.size(); ++i) {
-            if (!fades_.occupies(i))
-                continue;
-            const int h = fades_.slot(i, rows_[i]->getPreferredHeight());
-            rows_[i]->setBounds(0, y, width, h);
-            y += h;
-        }
-        rowColumn_.setSize(width, juce::jmax(y, 1));
-    }
+    void layoutRowColumn(); // MidiDestinationPickerLayout.cpp
 
     // Total content height (search box + every row, UNFILTERED) capped at kMaxHeight — computed
     // from the full row list rather than the currently-filtered subset, so the popup does not

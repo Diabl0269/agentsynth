@@ -1,5 +1,6 @@
 #include "KeyPicker.h"
 #include "UI/Layout/SearchPillField.h"
+#include "UI/Layout/ViewportWidth.h"
 #include "UI/Theme/ControlEdge.h"
 
 #include "TestMode/TestModeStateSource.h"
@@ -402,16 +403,17 @@ void KeyPicker::applyFilter() {
 }
 
 void KeyPicker::layoutRowColumn() {
-    const int width = juce::jmax(0, viewport_.getMaximumVisibleWidth());
-    int y = 0;
-    for (size_t i = 0; i < rows_.size(); ++i) {
-        if (!fades_.occupies(i))
-            continue;
-        const int slot = fades_.slot(i, rows_[i]->preferredHeight());
-        rows_[i]->setBounds(0, y, width, slot);
-        y += slot;
-    }
-    rowColumn_.setSize(width, juce::jmax(y, 1));
+    synth::ui::layoutAtVisibleWidth(viewport_, [this](int width) {
+        int y = 0;
+        for (size_t i = 0; i < rows_.size(); ++i) {
+            if (!fades_.occupies(i))
+                continue;
+            const int slot = fades_.slot(i, rows_[i]->preferredHeight());
+            rows_[i]->setBounds(0, y, width, slot);
+            y += slot;
+        }
+        rowColumn_.setSize(width, juce::jmax(y, 1));
+    });
 }
 
 void KeyPicker::resized() {

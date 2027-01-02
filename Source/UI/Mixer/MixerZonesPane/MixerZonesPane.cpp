@@ -5,6 +5,7 @@
 #include "UI/Layout/SearchPillField.h"
 
 #include "UI/Layout/SearchMatch.h"
+#include "UI/Layout/ViewportWidth.h"
 
 namespace synth::ui {
 
@@ -216,7 +217,7 @@ void MixerZonesPane::layoutList() {
     int total = 0;
     for (const auto& item : items_)
         total += item.height();
-    listContent_.setSize(juce::jmax(1, viewport_.getMaximumVisibleWidth()), total);
+    layoutAtVisibleWidth(viewport_, [&](int width) { listContent_.setSize(juce::jmax(1, width), total); });
     placeItems();
 }
 

@@ -768,6 +768,14 @@ does for the family. `refreshControlStyle` (`ControlStyleCards.h`) runs when a c
 `updateComponents` pass (so undo and redo restore it) and when `MainComponent` sees the setting text change.
 Controls with no card above them (the mixer strips, the controller surfaces) keep the app-wide style.
 
+## Lists in a viewport
+
+A list sizes its rows to the viewport's visible width, and that width depends on whether the vertical scrollbar shows,
+which depends on the height the list is about to take. `synth::ui::layoutAtVisibleWidth(viewport, layoutAt)`
+(`Source/UI/Layout/ViewportWidth.h`) runs the layout again until the width it used is the one on screen, so rows never
+sit under the bar or stop short of it. Every viewport list goes through it; a test fails for one that reads
+`getMaximumVisibleWidth()` itself.
+
 ## Menu switch rows
 
 `synth::ui::addMenuSwitchRow` (`Source/UI/Layout/MenuSwitchRow.h`) is the pop-up menu row with a trailing on/off

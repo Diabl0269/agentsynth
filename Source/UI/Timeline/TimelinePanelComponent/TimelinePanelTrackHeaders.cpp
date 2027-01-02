@@ -11,6 +11,7 @@
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/ViewportWidth.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
@@ -636,7 +637,6 @@ void TimelinePanelComponent::layoutTrackHeaders() {
     const auto layout = rowLayout();
 
     const int count = trackHeaderList_.headers.size();
-    const int width = std::max(0, trackHeaderViewport_.getMaximumVisibleWidth());
 
     // Any height the header viewport has over the lanes region is carried as slack below the last row: without it the
     // viewport clamps the shared scroll short of maxTrackScrollPx() and the last lane row can never be scrolled fully
@@ -644,11 +644,9 @@ void TimelinePanelComponent::layoutTrackHeaders() {
     const int viewHeight = trackHeaderViewport_.getMaximumVisibleHeight();
     const int slack = std::max(0, viewHeight - gridLanesBounds_.getHeight());
     const int height = std::max(layout.trackTop(count) + slack, viewHeight);
-    trackHeaderList_.setSize(width, height);
-    // The list's old height can have the scrollbar up while `width` is read. The new height settles the bar, so read
-    // the room again, or the list stays narrower (or wider) than what the viewport shows and the rows are cut.
-    if (const int settled = std::max(0, trackHeaderViewport_.getMaximumVisibleWidth()); settled != width)
-        trackHeaderList_.setSize(settled, height);
+    // The new height settles whether the scrollbar shows, and so how wide the rows are.
+    synth::ui::layoutAtVisibleWidth(trackHeaderViewport_,
+                                    [this, height](int width) { trackHeaderList_.setSize(width, height); });
     placeTrackHeaders();
 }
 
