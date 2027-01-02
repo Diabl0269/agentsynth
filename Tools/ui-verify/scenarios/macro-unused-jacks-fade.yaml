@@ -30,8 +30,8 @@ steps:
   - click: {id: "card:Filter", x: 40, y: 12, button: right, instant: "a context menu opens at once"}
   - wait: {settleMs: 300}
   - hover: {id: "menu > Remove from Macro"}
-  # no slow_motion: each filmed frame of a stalled machine already moves a motion only 16 ms, and the chain of
-  # cable, jack and border motion has to land inside 80 frames
+  # the motions are well under a second: each glide is slowed as far as its chain of cable, jack and border motion
+  # still lands inside 80 frames (remove, undo, redo and delete are long enough to need none)
   - glide: {name: remove, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {key: {keys: return}}}
   - waitForIdle: {settleMs: 1000}
   - expect: {id: "card:Filter", macroPath: "", within_ms: 1500}
@@ -55,7 +55,9 @@ steps:
   - click: {id: "card:Audio Output > jack:in:L / Mono", button: right, instant: "a context menu opens at once"}
   - wait: {settleMs: 300}
   - hover: {id: "menu > Disconnect"}
+  - slow_motion: {factor: 4}
   - glide: {name: disconnect, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {key: {keys: return}}}
+  - slow_motion: {factor: 1}
   - waitForIdle: {settleMs: 1000}
   - expect: {id: "card:Macro Out", exists: false}
   - mark: {check: 4, name: disconnect-fades-the-jack}
@@ -84,7 +86,9 @@ steps:
   - mouseDown: {id: "card:Filter", x: 40, y: 12}
   - mouseMoveHeld: {id: window, x: 800, y: 320}
   - mouseMoveHeld: {id: window, x: 900, y: 360}
+  - slow_motion: {factor: 2}
   - glide: {name: drag-out, frames: 80, crop: {x: 170, y: 200, w: 1320, h: 750}, do: {mouseMoveHeld: {id: window, x: 1300, y: 480}}}
+  - slow_motion: {factor: 1}
   - mouseUp: {id: window, x: 1300, y: 480}
   - waitForIdle: {settleMs: 1000}
   - expect: {id: "card:Filter", macroPath: ""}
