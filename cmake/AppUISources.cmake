@@ -786,6 +786,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFilterDynamics.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsSources.cpp
+    Source/UI/ModuleViews/HardwarePort/HardwarePortView.cpp
+    Source/UI/Graph/ModuleComponent/ModuleComponentHardwareCard.cpp
     Source/UI/Graph/CardBody/ModuleCardLayoutResolver.cpp
     Source/UI/Graph/CardBody/ModuleCardLayoutResolver.h
     Source/UI/Graph/CardBody/ModuleCardLayoutStore.cpp

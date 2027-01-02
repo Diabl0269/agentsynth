@@ -31,6 +31,7 @@
 #include "../../Modules/FX/ReverbModule.h"
 #include "../../Modules/FX/RingModulatorModule.h"
 #include "../../Modules/FilterModule.h"
+#include "../../Modules/HardwareModule.h"
 #include "../../Modules/LFOModule.h"
 #include "../../Modules/MacroControlModule.h"
 #include "../../Modules/MacroInletModule.h"
@@ -129,6 +130,7 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         {"Comparator", []() { return std::make_unique<ComparatorModule>(); }},
         // Loads, saves and cables like any module; kNonAuthorableModuleTypes below keeps it away from the model.
         {"Drum Sequencer", []() { return std::make_unique<DrumSequencerModule>(); }},
+        {"Hardware", []() { return std::make_unique<HardwareModule>(); }},
         {"MIDI CC", []() { return std::make_unique<MidiCcModule>(); }},
         {"Sampler", []() { return std::make_unique<SamplerModule>(); }},
         {"Drum Kit", makeDrumKit},
@@ -235,6 +237,9 @@ inline const std::set<juce::String> kNonAuthorableModuleTypes = {
     // The Drum Sequencer's patterns live in "state", which a model cannot write for this type: one it authored would
     // be an empty beat that plays nothing.
     "Drum Sequencer",
+    // An external synth on one of the user's MIDI ports: the port is theirs to choose, and a model that could author
+    // one could send notes to any device connected.
+    "Hardware",
 };
 
 inline bool isInternalOnlyModule(const juce::String& typeName) { return kNonAuthorableModuleTypes.count(typeName) > 0; }

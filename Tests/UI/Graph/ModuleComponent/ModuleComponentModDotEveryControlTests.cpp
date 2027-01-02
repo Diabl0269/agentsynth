@@ -30,9 +30,9 @@ namespace {
 
 // Module types with no ModuleComponent card to press (graph plumbing), or no continuous input to modulate.
 const std::set<juce::String> kNoModulatedControls = {
-    "Macros",       "Macro In",   "Macro Out",     "Macro Midi In",  "Macro Midi Out", "Audio Input",
-    "Audio Output", "Midi Input", "MIDI Keyboard", "Poly MIDI",      "External MIDI",  "Track In",
-    "Track Audio",  "Rec Tap",    "Hosted Plugin", "Macro Snapshots"};
+    "Macros",       "Macro In",   "Macro Out",     "Macro Midi In",   "Macro Midi Out", "Audio Input",
+    "Audio Output", "Midi Input", "MIDI Keyboard", "Poly MIDI",       "External MIDI",  "Track In",
+    "Track Audio",  "Rec Tap",    "Hosted Plugin", "Macro Snapshots", "Hardware"};
 
 const juce::RangedAudioParameter* continuousParamNamed(const ModuleBase& mb, const juce::String& displayName) {
     for (auto* p : mb.getParameters())

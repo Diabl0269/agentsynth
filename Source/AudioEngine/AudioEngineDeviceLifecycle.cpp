@@ -5,8 +5,9 @@
 #include "AudioEngine/AuditionMonitor.h"
 #include "AudioEngine/CableProbe.h"
 #include "AudioEngine/DirectOutBus.h"
-#include "AudioEngine/MidiClockOut.h"
+#include "AudioEngine/HardwareMidiOut.h"
 #include "AudioEngine/MidiInputChoices.h"
+#include "AudioEngine/MidiPortNames.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AudioEngine/SilentAudioDeviceInputs.h"
@@ -36,7 +37,16 @@ AudioEngine::AudioEngine(HostMode mode)
     , cableProbe_(std::make_unique<synth::CableProbe>())
     , watchedTap_(std::make_unique<synth::CableTap>())
     , directOuts_(std::make_unique<synth::DirectOutBus>())
-    , midiClock_(std::make_unique<synth::MidiClockOut>())
+    , hardwareMidi_(std::make_shared<synth::HardwareMidiOut>(
+          mainProcessorGraph, midiInputSources_,
+          [this] {
+              std::vector<synth::MidiPortRef> open;
+              for (const auto& input : midiInputs)
+                  open.push_back({input->getIdentifier(), input->getName()});
+              for (const auto& injected : injectedMidiSources_) // an injected source is its own name
+                  open.push_back({injected, injected});
+              return open;
+          }))
     , masterLoudness_(std::make_unique<synth::MasterLoudness>()) {
     midiInputChoices_ = std::make_unique<synth::MidiInputChoices>();
     // Install the transport as the graph's playhead exactly once, here. JUCE's
@@ -85,6 +95,7 @@ void AudioEngine::initialise() {
             if (deviceManager.getCurrentAudioDevice() == nullptr)
                 mainProcessorGraph.setPlayConfigDetails(0, 2, 44100.0, 512);
         }
+        hardwareMidi_->setPortsAllowed(!audioDeviceDisabled_ && !silentAudioDevice_ && realAudioDevicesAllowed());
     } else {
         // A default-constructed AudioProcessorGraph reports 0 output channels until something
         // sets its channel layout. The graph's "Audio Output" IO node snapshots that count once,
@@ -119,8 +130,10 @@ void AudioEngine::initialise() {
 // actually enabled. Repairing it here means the very next launch that loads it is already safe,
 // with no separate migration step.
 void AudioEngine::setSavedDeviceState(std::unique_ptr<juce::XmlElement> state) {
-    if (state != nullptr)
+    if (state != nullptr) {
         synth::stripUnusedInputDevice(*state);
+        synth::stripEditorOnlyMidiPorts(*state); // the device manager opens what its state names
+    }
     savedDeviceState_ = std::move(state);
 }
 
@@ -239,6 +252,7 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
         refreshExternalMidiNodes();
         refreshAudioInputGate();
         refreshOutputRouting();
+        hardwareMidi_->refresh();
         askForTimelineWhenDrumKitTracksChange();
         return;
     }
@@ -273,7 +287,9 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
     // initialiseDevices()'s one-shot launch loop ran must still reach MIDI Learn/MIDI Remote and
     // general MIDI input. See reconcileMidiInputs() (AudioEngineMidi.cpp) for what "reconcile"
     // does and does not do.
-    if (reconcileMidiInputs() && onMidiDevicesChanged)
+    const bool inputsChanged = reconcileMidiInputs();
+    hardwareMidi_->devicesChanged(); // after the inputs: a port's own keys come in on one of them
+    if (inputsChanged && onMidiDevicesChanged)
         onMidiDevicesChanged();
 }
 
@@ -289,6 +305,7 @@ void AudioEngine::shutdown() {
         deviceManager.removeChangeListener(this);
         deviceManager.removeAudioCallback(this);
         deviceCallbackAttached_ = false;
+        hardwareMidi_->releaseAllNotes();
         flushPendingGraphRelease();
 #if JUCE_LINUX || JUCE_BSD || JUCE_MAC || JUCE_IOS
         for (auto& input : midiInputs) {
@@ -558,6 +575,7 @@ void AudioEngine::audioDeviceStopped() {
     deviceInputChannelCount_.store(0, std::memory_order_relaxed);
     deviceInputChannelsThisBlock_ = 0;
     trackWorkers_->release();
+    hardwareMidi_->releaseAllNotes(); // no block will come to end them
     masterLoudness_->outputStopped();
     if (preparedFormat_.valid) {
         graphReleasePending_ = true;

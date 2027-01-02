@@ -682,6 +682,11 @@ int layoutCardBodyLanes(const CardBodyPlan& plan, juce::AudioProcessor* module, 
         const auto place = placeLaneGrid(grid.shape, g.contentX, g.contentW, y);
         for (int i = 0; i < (int)grid.lanes.size(); ++i)
             placeLane(plan, module, grid.lanes[(size_t)i], i, place, g);
+        if (grid.shape.lone)
+            for (const auto& cell : grid.lanes.front().cells)
+                for (int member : cellMembers(plan, cell.cell))
+                    if (auto* label = dynamic_cast<juce::Label*>(plan.items[(size_t)member].label))
+                        label->setJustificationType(juce::Justification::centred);
     }
     return y + grid.shape.titleBand() + grid.shape.band;
 }

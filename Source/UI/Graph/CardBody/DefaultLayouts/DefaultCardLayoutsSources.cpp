@@ -1,13 +1,12 @@
 // DefaultCardLayoutsSources.cpp -- the code-default card layouts of Oscillator, Noise, Sampler, Drum Kit, Pluck,
-// Mallet, LFO and Wavetable. Each type registers with defaults.add(type, layout, revision, dimRules), built with the
-// cardlayout:: helpers (DefaultCardLayoutsFamilies.h); a type left out draws the automatic layout.
-// All are lane grids (docs/layout/module-card-layout.md#lane-presentation): a mode row (a switch or choice
-// on the left; Poly is a pill at its right end), lanes by role (hero, pitch, shape, time,
-// motion, voice) and the Out lane last (Pan, Level: a source has no Mix).
-// No view is placed in any of these: the Sampler's waveform and load row, the Wavetable's display, Table
-// selector and load row, the Drum Kit's pads and the LFO's custom-wave editor are card chrome (ModuleComponent)
-// that already draws where the design puts them, so a registered copy would be a second, unbound panel.
-// docs/layout/module-card-layout.md#default-layouts.
+// Mallet, LFO, Wavetable and Hardware. Each type registers with defaults.add(type, layout, revision, dimRules), built
+// with the cardlayout:: helpers (DefaultCardLayoutsFamilies.h); a type left out draws the automatic layout. All are
+// lane grids (docs/layout/module-card-layout.md#lane-presentation): a mode row (a switch or choice on the left; Poly is
+// a pill at its right end), lanes by role (hero, pitch, shape, time, motion, voice) and the Out lane last (Pan, Level:
+// a source has no Mix). No view is placed in any of these: the Sampler's waveform and load row, the Wavetable's
+// display, Table selector and load row, the Drum Kit's pads and the LFO's custom-wave editor are card chrome
+// (ModuleComponent) that already draws where the design puts them, so a registered copy would be a second, unbound
+// panel. docs/layout/module-card-layout.md#default-layouts.
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/RestingValue.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
@@ -249,6 +248,11 @@ void registerSourceCardLayouts(DefaultCardLayouts& defaults) {
     lfoRules.push_back(lfoDepthRule());
     defaults.add("LFO", lfoLayout(), kLfoRevision, std::move(lfoRules));
     defaults.add("Wavetable", wavetableLayout(), kWavetableRevision, {dimWithoutFm()});
+    defaults.add(
+        "Hardware",
+        layoutOf({section("port", std::nullopt, {view(CardView::HardwarePort)}),
+                  lane("voice", "", {param("channel"), labelled(param("sendOwnKeys"), "Send its own keys back")})}),
+        1);
 }
 
 } // namespace synth

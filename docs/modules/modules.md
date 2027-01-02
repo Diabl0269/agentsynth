@@ -26,7 +26,7 @@ Detailed specifications for Agent Synth's primary synthesis modules.
 > | `ModuleBase::StereoAudio` | Modules | Why |
 > |---|---|---|
 > | `Auto` (default) | every FX, Voice Mixer, Ring Modulator | shape says stereo; toggle ships **collapsed** |
-> | `Declared` | Oscillator, Wavetable, Filter, VCA, Sampler, Drum Kit, Pluck, Mallet | a second leg the shape cannot see (own `kRightBase` block, or a ch0/ch1 pair alongside more outputs); ships **split** |
+> | `Declared` | Oscillator, Wavetable, Filter, VCA, Sampler, Drum Kit, Pluck, Mallet, Hardware | a second leg the shape cannot see (own `kRightBase` block, or a ch0/ch1 pair alongside more outputs); ships **split** |
 > | `None` | Comparator, Rec Tap | shape matches by accident. Comparator's ch0/ch1 are Signal + Threshold CV in and Gate + inverted Gate out — no audio output at all. Rec Tap is a hidden recording tap whose two channels are the take's capture pair, wired by the record flow and never patched. |
 >
 > This replaced a per-module `addDualIOParameter()` call, which is a thing you can forget: the Ring
@@ -715,6 +715,13 @@ reference: [`lfo.md`](lfo.md).
 - **Parameters**: `Controller` (a dropdown of CC 0 to CC 119 by name, default CC 1 Mod wheel; param id `controller`, the index is the controller number).
 - **Channels**: MIDI in, no audio in; out ch0 = CV, 0 to 1 for values 0 to 127, smoothed over about 5 ms. Every MIDI channel counts. Reset All Controllers (CC 121) puts every controller back to rest.
 - **Bypass / mute**: both clear; the controller is still followed while silent.
+
+## Hardware Module
+- **Source file**: `Source/Modules/HardwareModule.h`
+- **Purpose**: plays an external synth: what is cabled into its MIDI jack goes out of a MIDI port of the computer on one channel ([hardware MIDI out](../control/hardware-midi-out.md)).
+- **Parameters**: `Channel` (a dropdown, 1 to 16; id `channel`, saved as 0 to 15), `Send Its Own Keys Back` (off; id `sendOwnKeys`). The port is not a parameter: it is saved as the node's extra state (`port`, `portName`).
+- **Channels**: MIDI in, no audio in; audio out L ch0, R ch4 (`kRightBase`), silent for now.
+- **Bypass / mute**: both end every note it holds and send nothing.
 
 ## Macro Control Module ("Macros")
 - **Purpose**: A bank of assignable CV knobs. Patch one macro jack to several destinations and a single knob movement sweeps all of them at once — filter cutoff, distortion drive and oscillator wave together.

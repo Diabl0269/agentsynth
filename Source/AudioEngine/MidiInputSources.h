@@ -5,9 +5,12 @@
 #include <cstdint>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
+#include <memory>
 #include <vector>
 
 namespace synth {
+
+class RecentMidi;
 
 /**
  * @brief Remembers which MIDI input each incoming note came from, so a take can record one device only.
@@ -41,7 +44,8 @@ public:
         int count = 0;
     };
 
-    MidiInputSources() = default;
+    MidiInputSources();
+    ~MidiInputSources();
 
     /** The lane for `identifier`, handed out the first time it is asked for and never recycled. Message thread.
      *  kNoSource for an empty identifier or once every lane is taken. */
@@ -61,6 +65,11 @@ public:
     /** A message that goes on to the tracks: a note-on is counted per device and channel. An unknown device (the
      *  plugin's host stream) has a lane of its own. */
     void noteReachedTracks(const juce::String& identifier, const juce::MidiMessage& message) noexcept;
+
+    /** Any message that goes on to the tracks, stamped with the time now. The device's driver thread. */
+    void noteArrived(const juce::String& identifier, const juce::MidiMessage& message) noexcept;
+    /** The lanes (bit n = lane n) that delivered this very message within `windowMs` of `nowMs`. Any thread. */
+    std::uint32_t recentSources(const std::uint8_t* data, int size, double nowMs, double windowMs) const noexcept;
 
     /** Note-ons seen on `channel` (1..16) from `source`, or from every device for kNoSource. Only ever grows. */
     std::uint32_t getNoteCount(int source, int channel) const noexcept;
@@ -99,6 +108,7 @@ private:
     std::array<juce::String, kMaxSources> identifiers_; // written once per index, before count_ publishes it
     std::atomic<int> count_{0};
     std::array<Lane, kMaxSources> lanes_;
+    const std::unique_ptr<RecentMidi[]> recent_; // one per lane
     std::atomic<double> sampleRate_{44100.0};
     double lastDrainMs_ = 0.0; // audio thread only
 

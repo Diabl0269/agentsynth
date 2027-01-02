@@ -63,6 +63,7 @@ const std::map<ModuleType, Row>& standings() {
         {ModuleType::RecordTap, {never, "records a take"}},
         {ModuleType::AudioInput, {never, "the device's input"}},
         {ModuleType::ExternalMidi, {never, "the device's input"}},
+        {ModuleType::Hardware, {never, "an external synth holds the sound"}},
         {ModuleType::PolyMidi, {never, "turns notes into CV"}},
         {ModuleType::MidiCc, {never, "follows one controller"}},
         {ModuleType::MidiKeyboard, {never, "keys to play"}},

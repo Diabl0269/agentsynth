@@ -2,10 +2,16 @@
 // driver thread's push, and the audio thread's once-per-callback drain into callback-relative positions.
 #include "MidiInputSources.h"
 
+#include "AudioEngine/RecentMidi.h"
 #include <algorithm>
 #include <cmath>
 
 namespace synth {
+
+MidiInputSources::MidiInputSources()
+    : recent_(std::make_unique<RecentMidi[]>(kMaxSources)) {}
+
+MidiInputSources::~MidiInputSources() = default;
 
 // A lane index is assigned once and never recycled (the MIDI Remote lane rule), so a lane never gains a second
 // producer: a device that goes away and comes back with the same identifier gets the same lane. The identifier is
@@ -107,6 +113,22 @@ void MidiInputSources::noteHeard(const juce::String& identifier, const juce::Mid
     int expected = 0;
     firstStatus_[static_cast<std::size_t>(source)].compare_exchange_strong(expected, message.getRawData()[0],
                                                                            std::memory_order_relaxed);
+}
+
+void MidiInputSources::noteArrived(const juce::String& identifier, const juce::MidiMessage& message) noexcept {
+    if (const int source = findSource(identifier); source != kNoSource)
+        recent_[static_cast<std::size_t>(source)].note(message.getRawData(), message.getRawDataSize(),
+                                                       juce::Time::getMillisecondCounterHiRes());
+}
+
+std::uint32_t MidiInputSources::recentSources(const std::uint8_t* data, int size, double nowMs,
+                                              double windowMs) const noexcept {
+    std::uint32_t lanes = 0;
+    const int count = count_.load(std::memory_order_acquire);
+    for (int source = 0; source < count; ++source)
+        if (recent_[static_cast<std::size_t>(source)].heard(data, size, nowMs, windowMs))
+            lanes |= 1u << source;
+    return lanes;
 }
 
 void MidiInputSources::noteReachedTracks(const juce::String& identifier, const juce::MidiMessage& message) noexcept {

@@ -41,6 +41,7 @@
 #include "UI/Layout/KeyGlide/SliderGlideCalls.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
+#include "UI/ModuleViews/HardwarePort/HardwarePortView.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
 #include "UI/ModuleViews/SequencerKey/SequencerKeyField.h"
 #include "UI/ModuleViews/ThresholdControlComponent.h"
@@ -559,6 +560,9 @@ void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param)
     if (auto* mb = dynamic_cast<ModuleBase*>(item.module);
         param.paramID == "chords" && mb != nullptr && mb->getModuleType() == ModuleType::Sampler)
         toggle->setTooltip("Chords. A grain cloud per held note; off follows the last note");
+    // The label says what the switch does; only the tooltip can say when to leave it off.
+    if (param.paramID == "sendOwnKeys")
+        toggle->setTooltip("Send the keys played on the synth back to it. Leave off unless its Local Control is off.");
     host_->hostComponent().addAndMakeVisible(toggle);
     host_->bindLearnableControl(*toggle, &param, item.node);
     if (param.paramID == "poly")
@@ -759,6 +763,11 @@ void CardBody::releaseViews(bool processorAlive) {
             if (item.kind == CardBodyItem::Kind::View)
                 if (auto* threshold = dynamic_cast<ThresholdControlComponent*>(item.widget))
                     threshold->releaseParameterBinding();
+    if (!processorAlive)
+        for (auto& item : plan_.items)
+            if (item.kind == CardBodyItem::Kind::View)
+                if (auto* port = dynamic_cast<synth::ui::HardwarePortView*>(item.widget))
+                    port->releaseModule();
     for (auto& item : plan_.items)
         if (item.kind == CardBodyItem::Kind::View)
             item.widget = nullptr;

@@ -4,6 +4,7 @@
 #include "AudioEngine.h"
 #include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/DrumKitClipLinks.h"
+#include "AudioEngine/HardwareMidiOut.h"
 #include "AudioEngine/OscillatorSleepProof.h"
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "AudioEngine/SidechainConnections.h"
@@ -40,6 +41,7 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
     refreshAudioInputGate();
     refreshFrozenTracks(doc);
     refreshOutputRouting();
+    hardwareMidi_->refresh();
 
     // The bar length sizes a drum clip's swing steps (TimelineSnapshot::buildFrom). It comes from the requested time
     // signature, not the audio-side snapshot, which lags a tick and never moves without a device.

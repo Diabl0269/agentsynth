@@ -36,6 +36,7 @@ int arrangeRoleRank(ModuleType t) {
     case ModuleType::MidiKeyboard:
     case ModuleType::PolyMidi:
     case ModuleType::ExternalMidi:
+    case ModuleType::Hardware:
     case ModuleType::Noise:
     case ModuleType::Sampler:
     case ModuleType::DrumKit:

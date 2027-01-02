@@ -27,3 +27,4 @@ target_sources(Core PRIVATE
     Source/AudioEngine/MidiClockPorts.cpp
     Source/AudioEngine/MidiClockPorts.h
 )
+include(${CMAKE_CURRENT_LIST_DIR}/HardwareMidiSources.cmake)

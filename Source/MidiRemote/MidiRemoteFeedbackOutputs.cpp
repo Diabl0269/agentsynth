@@ -3,6 +3,7 @@
 
 #include "MidiRemote/MidiRemoteFeedbackOutputs.h"
 
+#include "AudioEngine/MidiPortNames.h"
 #include <juce_audio_devices/juce_audio_devices.h>
 
 namespace synth::midi {
@@ -14,6 +15,8 @@ namespace {
 // it in MidiRemoteFeedbackOutputs, deliberately, since the sender function IS the only thing that
 // needs it.
 std::function<void(const juce::MidiMessage&)> openRealDevice(const ControllerProfile::Input& outputDevice) {
+    if (isEditorOnlyMidiPort(outputDevice.name))
+        return {};
     std::unique_ptr<juce::MidiOutput> device = juce::MidiOutput::openDevice(outputDevice.identifier);
     if (device == nullptr && outputDevice.name.isNotEmpty()) {
         // Identifier match failed (a device that changed identifier across a driver reinstall, or

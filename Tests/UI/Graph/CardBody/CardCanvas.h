@@ -21,7 +21,8 @@ struct CardCanvas {
     AppUndoManager undo;
     GraphEditor editor{engine, &undo};
 
-    CardCanvas() {
+    explicit CardCanvas(AudioEngine::HostMode mode = AudioEngine::HostMode::Standalone)
+        : engine(mode) {
         undo.setGraphEditor(&editor);
         editor.setSize(2400, 1800);
     }

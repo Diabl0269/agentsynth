@@ -18,6 +18,7 @@ const std::vector<ModuleChoiceCategory>& moduleChoiceCategories() {
           {"Drum Kit", ModuleType::DrumKit},
           {"Pluck", ModuleType::Pluck},
           {"Mallet", ModuleType::Mallet},
+          {"Hardware", ModuleType::Hardware},
           {"LFO", ModuleType::LFO}}},
         {"Sequencing",
          {{"Sequencer", ModuleType::Sequencer},

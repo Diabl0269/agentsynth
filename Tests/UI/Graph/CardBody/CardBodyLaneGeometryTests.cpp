@@ -70,6 +70,20 @@ TEST(CardBodyLaneGeometry, ALoneKnobShrinksTheBandAndTheOutLaneGrowsIt) {
     EXPECT_EQ(grid.lanes[1].columns.size(), 1u);
 }
 
+TEST(CardBodyLaneGeometry, ALoneLaneOfBoxesAndPillsIsAsHighAsItsStack) {
+    const int box = cb::kLabelHeight + cb::kRowHeight;
+    auto lane = choiceLane();
+    lane.cells.front().fullInk = true;
+    lane.cells.push_back({124, cb::kRowHeight + cb::kLaneCellGap, false, true});
+    const auto grid = cb::shapeLaneGrid({lane});
+    EXPECT_TRUE(grid.lone);
+    EXPECT_EQ(grid.band, box + cb::kLaneCellGap + cb::kRowHeight);
+    EXPECT_EQ(cb::placeLaneGrid(grid, 12, 256, 0).cells[0][0].rect.getY(), 0) << "no empty strip over the first box";
+
+    EXPECT_FALSE(cb::shapeLaneGrid({lane, choiceLane()}).lone) << "lanes side by side share a centre line";
+    EXPECT_FALSE(cb::shapeLaneGrid({knobLane(2)}).lone);
+}
+
 // A lane whose last column is a menu (ink across its whole cell) keeps more room before the Out lane, whose small
 // knobs draw past their cells, so a selected control's focus ring never crosses its neighbour's outline; a lane
 // ending in knobs, or one before an ordinary lane, keeps the plain clear space.

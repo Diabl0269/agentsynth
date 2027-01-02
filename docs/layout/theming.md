@@ -109,7 +109,7 @@ keeps the Obsidian default, so a theme can recolour just the categories it cares
 
 | Key | Obsidian default | Modules |
 |---|---|---|
-| `sources` | `#FFFFB454` | Oscillator, Noise, LFO |
+| `sources` | `#FFFFB454` | Oscillator, Noise, LFO, Hardware |
 | `sequencing` | `#FFC792EA` | Sequencer, Poly Sequencer, MidiKeyboard, Poly MIDI, External MIDI |
 | `envelopes` | `#FF7FD962` | ADSR, VCA |
 | `filters` | `#FF4FC1FF` | Filter |

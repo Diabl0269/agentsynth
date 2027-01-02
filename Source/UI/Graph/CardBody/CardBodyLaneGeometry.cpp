@@ -94,6 +94,23 @@ void shrinkUnstackedBand(LaneGridShape& grid) {
         grid.band = tallest;
 }
 
+// One untitled lane of boxes and pills alone has no neighbour to share a centre line with: centred in the two-knob band
+// it would only leave an empty strip above and below, so the band is the stack itself.
+void fitLoneStack(LaneGridShape& grid) {
+    if (grid.lanes.size() != 1 || grid.titled)
+        return;
+    const auto& lane = grid.lanes.front();
+    const auto boxOrPill = [](const LaneCellShape& cell) { return !cell.under && (cell.fullInk || cell.pill); };
+    if (lane.out || lane.fullBand || lane.cells.size() < 2 ||
+        !std::all_of(lane.cells.begin(), lane.cells.end(), boxOrPill))
+        return;
+    const int stack = stackHeight(lane, columnCellsOf(lane));
+    if (stack <= grid.band) {
+        grid.band = stack;
+        grid.lone = true;
+    }
+}
+
 void packLane(LaneShape& lane, int band) {
     const auto indices = columnCellsOf(lane);
     lane.columns = packLaneColumns(heightsOf(lane, indices), packBandOf(lane, band) + kLaneCellGap);
@@ -185,6 +202,7 @@ LaneGridShape shapeLaneGrid(std::vector<LaneShape> lanes) {
     grid.lanes = std::move(lanes);
     growBand(grid);
     shrinkUnstackedBand(grid);
+    fitLoneStack(grid);
     for (auto& lane : grid.lanes)
         packLane(lane, grid.band);
     // The band grows only when a lane's columns and the cells under them do not fit it; the lanes are packed again

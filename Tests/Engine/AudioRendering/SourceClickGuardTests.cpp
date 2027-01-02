@@ -72,6 +72,7 @@ const std::set<std::string>& notNoteSources() {
         "Filter Env",
         "Flanger",
         "Gate",
+        "Hardware",
         "LFO",
         "Limiter",
         "MIDI CC",

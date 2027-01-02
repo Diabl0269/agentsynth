@@ -22,7 +22,7 @@ Delay, Distortion, Reverb, Chorus, Phaser, Compressor, Flanger, Limiter,
 ParametricEQ, VoiceMixer, Bitcrusher, PitchShifter, RingModulator, Noise, Math, Sampler, Wavetable,
 MacroControl, SampleHold, EnvelopeFollower, Comparator,
 AudioInput, TimelineMidiSource, RecordTap, TimelineAudioSource, HostedPlugin,
-MacroInlet, MacroOutlet, MacroMidiInlet, MacroMidiOutlet, ChannelStrip, Master
+MacroInlet, MacroOutlet, MacroMidiInlet, MacroMidiOutlet, ChannelStrip, Master, Hardware
 ```
 
 Everything from `AudioInput` on is an internal-only or singleton node: `AudioInput` (a patch singleton), and `TimelineMidiSource` / `RecordTap` / `TimelineAudioSource` / `HostedPlugin` / the four Macro port types / `ChannelStrip` / `Master` (see [`docs/mixer/mixer.md`](../mixer/mixer.md)), which the module library never offers and a model may never author.

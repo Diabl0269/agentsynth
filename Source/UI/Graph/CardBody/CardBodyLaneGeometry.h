@@ -46,6 +46,8 @@ struct LaneGridShape {
     bool titled = false;
     bool titleButton = false;
     bool titleKey = false;
+    /** One untitled lane of boxes and pills alone: as high as its stack, its captions centred over their boxes. */
+    bool lone = false;
     /** The height of the title strip over the band: none, the titles, or the titles with a button. */
     int titleBand() const { return !titled ? 0 : titleButton ? kLaneTitleButtonBand : kLaneTitleBand; }
 };

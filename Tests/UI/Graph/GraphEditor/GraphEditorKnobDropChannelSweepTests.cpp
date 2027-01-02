@@ -19,10 +19,10 @@
 namespace {
 
 // Module types with no card to drop on, or no continuous input to modulate.
-const std::set<juce::String> kNoKnobs = {"Macros",         "Macro In",    "Macro Out",     "Macro Midi In",
-                                         "Macro Midi Out", "Audio Input", "Audio Output",  "Midi Input",
-                                         "MIDI Keyboard",  "Poly MIDI",   "External MIDI", "Track In",
-                                         "Track Audio",    "Rec Tap",     "Hosted Plugin", "Macro Snapshots"};
+const std::set<juce::String> kNoKnobs = {
+    "Macros",       "Macro In",   "Macro Out",     "Macro Midi In",   "Macro Midi Out", "Audio Input",
+    "Audio Output", "Midi Input", "MIDI Keyboard", "Poly MIDI",       "External MIDI",  "Track In",
+    "Track Audio",  "Rec Tap",    "Hosted Plugin", "Macro Snapshots", "Hardware"};
 
 juce::Slider* sliderWithId(juce::Component& parent, const juce::String& id) {
     for (auto* child : parent.getChildren()) {

@@ -49,6 +49,8 @@ juce::String cardLayoutViewName(CardView view) {
     case CardView::StepGrid:
     case CardView::DrumGrid:
         return "Step grid";
+    case CardView::HardwarePort:
+        return "Port";
     }
     return "Display";
 }

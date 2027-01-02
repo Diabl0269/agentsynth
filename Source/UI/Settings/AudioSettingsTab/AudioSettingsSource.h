@@ -28,6 +28,7 @@ struct AudioMidiDevice {
     juce::String name;
     bool enabled = false;  // inputs: ticked (feeds the patch); outputs: the chosen one
     int clockOffsetMs = 0; // clock outputs only
+    juce::String blocked;  // why this port cannot be used; empty when it can
 };
 
 class AudioSettingsSource {

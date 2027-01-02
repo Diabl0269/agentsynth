@@ -59,6 +59,7 @@ const std::set<juce::String> kSkippedModuleTypes = {
     "MIDI Keyboard",
     "Poly MIDI",
     "External MIDI",
+    "Hardware", // its channel is a setting of the external synth, not a modulation target
     "Track In",
     "Track Audio",
     "Rec Tap",
@@ -311,10 +312,10 @@ namespace {
 class DragReadoutGuard : public NeedsDisplayTest {};
 
 // Module types with no card to press (graph plumbing).
-const std::set<juce::String> kNoCard = {"Macros",         "Macro In",    "Macro Out",     "Macro Midi In",
-                                        "Macro Midi Out", "Audio Input", "Audio Output",  "Midi Input",
-                                        "MIDI Keyboard",  "Poly MIDI",   "External MIDI", "Track In",
-                                        "Track Audio",    "Rec Tap",     "Hosted Plugin", "Macro Snapshots"};
+const std::set<juce::String> kNoCard = {
+    "Macros",       "Macro In",   "Macro Out",     "Macro Midi In",   "Macro Midi Out", "Audio Input",
+    "Audio Output", "Midi Input", "MIDI Keyboard", "Poly MIDI",       "External MIDI",  "Track In",
+    "Track Audio",  "Rec Tap",    "Hosted Plugin", "Macro Snapshots", "Hardware"};
 
 // Shrink-only: a draggable control that shows no value while pressed, with the reason. Never add to it: a new control
 // shows its value (give it a text box or a readout). An entry whose control now shows one fails, so it leaves.

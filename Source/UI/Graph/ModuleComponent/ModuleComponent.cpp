@@ -54,6 +54,7 @@
 #include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
+#include "UI/ModuleViews/HardwarePort/HardwarePortView.h"
 #include "UI/ModuleViews/ModReadout/ModReadoutCard.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -353,6 +354,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     if (auto* bank = dynamic_cast<ModuleBase*>(module); bank != nullptr && getType(module) == ModuleType::MacroControl)
         heightGlideForTest().jacksAt(bank->getVisibleOutputPortCount()); // the jacks fade with the count
     wireSequencerCard();
+    synth::ui::wireHardwarePortView(cardBody_.get(), owner, nodeId);
     synth::ui::pollPitchKeyPill(*this, owner);
     applyHeaderButtonIcons();
     restoreCardView();           // after every panel exists and has had its first layout
