@@ -58,7 +58,7 @@ TEST(DrumMachineBarCellsTest, CellsAreDrawnFromEachBarLineAndAClickLandsThere) {
     for (int step = 0; step < 16; ++step) {
         const bool onBarLine = step == 6 || step == 11;
         EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), step).getX(),
-                    f.grid.beatToX(kStarts[step]) + (onBarLine ? 4.0 : 2.0), 1.0)
+                    f.grid.beatToX(kStarts[step]) + (onBarLine ? 3.0 : 2.0), 0.75)
             << step;
     }
     EXPECT_LT(f.grid.cellBounds(f.kickRow(), 5).getWidth(), f.grid.cellBounds(f.kickRow(), 4).getWidth());
@@ -216,6 +216,7 @@ struct BarLineFixture : drumtest::GrooveFixture {
     float gap(int left, int right) {
         return static_cast<float>(grid.cellBounds(row(), right).getX() - grid.cellBounds(row(), left).getRight());
     }
+    int lineX() { return static_cast<int>(std::lround(grid.beatToX(4.0))); } // the line fills [x, x + 1)
     float blockGap(int step) {
         const auto blocks = grid.drawnBlocksForTest(row(), step);
         EXPECT_EQ(blocks.size(), 2u);
@@ -225,12 +226,13 @@ struct BarLineFixture : drumtest::GrooveFixture {
 
 } // namespace
 
-TEST(DrumMachineBarLineTest, CellsEitherSideOfABarLineStandFurtherApartThanOthers) {
+TEST(DrumMachineBarLineTest, CellsEitherSideOfABarLineStandTwoPixelsClearOfIt) {
     BarLineFixture f;
     EXPECT_EQ(f.grid.barLineBeats(), (std::vector<double>{4.0}));
     EXPECT_FLOAT_EQ(f.gap(14, 15), 4.0f);
     EXPECT_FLOAT_EQ(f.gap(16, 17), 4.0f);
-    EXPECT_GE(f.gap(15, 16), 8.0f);
+    EXPECT_EQ(f.lineX() - f.grid.cellBounds(f.row(), 15).getRight(), 2);
+    EXPECT_EQ(f.grid.cellBounds(f.row(), 16).getX() - (f.lineX() + 1), 2);
 }
 
 TEST(DrumMachineBarLineTest, TwoHitsOfOneCellArePulledApartAtTheBarLine) {
@@ -241,11 +243,11 @@ TEST(DrumMachineBarLineTest, TwoHitsOfOneCellArePulledApartAtTheBarLine) {
     f.add(6.25);
     f.pick("1/8D"); // cells of 0.75 beat: 3.75 to 4.5 crosses the line
     ASSERT_EQ(f.grid.getStepCount(), 11);
-    EXPECT_NEAR(f.blockGap(5), 4.0f, 0.5f);
+    EXPECT_NEAR(f.blockGap(5), 5.0f, 0.01f);
     const auto blocks = f.grid.drawnBlocksForTest(f.row(), 5);
     const float line = static_cast<float>(std::lround(f.grid.beatToX(4.0)));
     EXPECT_NEAR(blocks[0].shape.getRight(), line - 2.0f, 0.5f) << "the gap stands on the line";
-    EXPECT_NEAR(blocks[1].shape.getX(), line + 2.0f, 0.5f);
+    EXPECT_NEAR(blocks[1].shape.getX(), line + 3.0f, 0.5f);
     EXPECT_NEAR(f.blockGap(8), kGapPx, 0.01f) << "two hits of the same bar keep the thin gap";
     const auto cell = f.grid.cellBounds(f.row(), 5);
     EXPECT_NEAR(cell.getX(), f.grid.beatToX(3.75) + 2.0, 1.0) << "a crossing cell does not move";

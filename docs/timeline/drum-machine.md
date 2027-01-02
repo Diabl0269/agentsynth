@@ -199,10 +199,10 @@ preview as in the notes. Hovering says "2 hits here, loudness 100 and 60" and a 
 A bar line inside the clip reads as more than the gap between two hits, wherever it falls (`DrumMachineGeometry.cpp`;
 the lines come from the song's meter map and the clip's place, whether or not the cells start again at them):
 
-- Between two cells the gap is 8 px instead of 4.
-- Two hits of one cell on either side of it stand 4 px apart instead of 1, in the grid and in the Loudness lane.
-- A 2 px line in the colour of the timeline's bar lines runs down the rows and the lanes, over a hit or an empty cell
+- A 1 px line in the colour of the timeline's bar lines runs down the rows and the lanes, over a hit or an empty cell
   that crosses it, and over a copy's preview.
+- 2 px stay clear on each side of it: between two cells, and between two hits of one cell that it parts, in the grid and
+  in the Loudness lane (`kBarLinePx`, `kBarMarginPx` in `DrumHitBlocks.h`).
 
 It is drawing only: cells, notes and clicks stay where they are, and a narrow cell or block keeps a minimum width.
 Guard: `DrumMachineBarLineTest` in `DrumMachineBarCellsTests.cpp`; scenario `drum-bar-line-split.yaml`.

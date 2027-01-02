@@ -28,7 +28,8 @@ struct Block {
     std::vector<float> cuts; ///< where a repeat's later strikes begin, 0..1 along the block
 };
 
-constexpr float kBarGapPx = 4.0f; ///< between two hits of one cell that a bar line parts
+constexpr int kBarLinePx = 1;   ///< a bar line, [x, x + 1) as the timeline and the piano roll draw theirs
+constexpr int kBarMarginPx = 2; ///< clear on each side of a bar line, between cells and between two hits of one
 
 /** A bar line inside a cell. */
 struct BarCut {

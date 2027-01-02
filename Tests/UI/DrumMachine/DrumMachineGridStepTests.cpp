@@ -63,9 +63,9 @@ TEST(DrumMachineGridStepTest, SixteenthTripletsShowSixCellsABeatAndLeaveTheHitsI
     for (const int step : {0, 6, 9})
         EXPECT_GT(f.grid.getCellVelocity(f.kickRow(), step), 0) << step;
     for (int beat = 0; beat < 8; ++beat) {
-        const double barLineRoom = beat == 4 ? 2.0 : 0.0; // the cell after bar 2's line stands further in
+        const double barLineRoom = beat == 4 ? 1.0 : 0.0; // the cell after bar 2's line stands further in
         EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), beat * 6).getX(), f.grid.beatToX(beat) + kCellInset + barLineRoom,
-                    1.0)
+                    0.75)
             << beat;
     }
     f.undo.undo();
