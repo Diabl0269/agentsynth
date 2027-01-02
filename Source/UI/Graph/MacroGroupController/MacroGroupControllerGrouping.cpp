@@ -368,13 +368,14 @@ void MacroGroupController::removeSelectionFromMacro(const juce::String& macroId,
         returnDisplacedNeighbours(macroId, /*keepBlocked=*/true);
     };
 
-    // See addSelectionToMacro's matching comment above: an outer gesture that records the change also moves it.
+    // See addSelectionToMacro's matching comment above: an outer gesture (a drag) records the change and slides the
+    // cables itself, so only the jacks' exit is left to do here.
+    std::vector<juce::AudioProcessorGraph::NodeID> leaving;
+    for (const auto& portUuid : obsoletePorts)
+        leaving.push_back(resolveMemberNodeId(portUuid));
     if (!recordUndo) {
-        doRemove();
+        macro_port_motion::ghostLeaving(host_, leaving, doRemove);
     } else {
-        std::vector<juce::AudioProcessorGraph::NodeID> leaving;
-        for (const auto& portUuid : obsoletePorts)
-            leaving.push_back(resolveMemberNodeId(portUuid));
         macro_port_motion::run(host_, leaving, /*dissolving=*/true, [&] {
             if (host_.undo())
                 host_.undo()->recordGraphAndMacroChange(graph, host_.getMacros(), doRemove);

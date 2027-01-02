@@ -11,6 +11,7 @@
 #include "MacroGroupController.h"
 
 #include "AI/AIStateMapper/GraphRebuildBatch.h"
+#include "UI/Graph/MacroGroupController/MacroPortMotion.h"
 
 #include <algorithm>
 #include <utility>
@@ -88,14 +89,19 @@ bool MacroGroupController::moveMacroOutOfParent(const juce::String& childMacroId
     const auto removePlan = buildMacroPortCrossingPlanForRemovedMembers(parentId, leaving);
     const auto obsoletePorts = macroPortsThatBecomeObsoleteOnRemove(parentId, leaving);
 
-    if (!removePlan.empty())
-        spliceMacroPorts(parentId, removePlan);
+    std::vector<juce::AudioProcessorGraph::NodeID> leavingJacks;
     for (const auto& portUuid : obsoletePorts)
-        if (auto* liveParent = macros.find(parentId))
-            spliceOutMacroPort(*liveParent, portUuid);
-    macros.setParent(childMacroId, macros.parentOf(parentId));
-    host_.updateComponents();
-    returnDisplacedNeighbours(parentId, /*keepBlocked=*/true);
+        leavingJacks.push_back(resolveMemberNodeId(portUuid));
+    macro_port_motion::ghostLeaving(host_, leavingJacks, [&] {
+        if (!removePlan.empty())
+            spliceMacroPorts(parentId, removePlan);
+        for (const auto& portUuid : obsoletePorts)
+            if (auto* liveParent = macros.find(parentId))
+                spliceOutMacroPort(*liveParent, portUuid);
+        macros.setParent(childMacroId, macros.parentOf(parentId));
+        host_.updateComponents();
+        returnDisplacedNeighbours(parentId, /*keepBlocked=*/true);
+    });
     return true;
 }
 

@@ -773,5 +773,12 @@ Remove from Macro and Ungroup (of an open macro) splice port jacks out, and some
 and shrinks away like any removed card, its cables retract into their source or run together into the cable that
 replaces them, new jacks and cables grow, and the border and the pushed neighbours glide
 (`macro_port_motion::run`, `Source/UI/Graph/MacroGroupController/MacroPortMotion.h`). The graph changes at once and
-the ghosts take no mouse. Cmd+Z and redo get the same from the ordinary history-step motion. Animations Off and
+the ghosts take no mouse.
+
+Dragging a module (or a child macro) out keeps the drag's own cable and border motion, and the unused jacks shrink away
+(`macro_port_motion::ghostLeaving`). Deleting a module that leaves a jack with no cable shrinks the jack away with it,
+and its cables retract (`GraphEditor::noteCardExits`). Ungrouping a closed macro unfolds out of its card instead, and its modules'
+cables draw out as the modules land.
+
+Cmd+Z and redo get the same from the ordinary history-step motion. Animations Off and
 Reduce Motion behave as for any removed card; a project load draws no ghost.

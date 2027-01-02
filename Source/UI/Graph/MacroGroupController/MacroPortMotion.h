@@ -10,6 +10,9 @@
 #include <vector>
 
 class GraphCanvasHost;
+namespace synth {
+class MacroSet;
+}
 
 namespace macro_port_motion {
 
@@ -18,5 +21,13 @@ namespace macro_port_motion {
  *  `dissolving`: the change may remove a macro outright, so its border leaves with it. */
 void run(GraphCanvasHost& host, const std::vector<juce::AudioProcessorGraph::NodeID>& leaving, bool dissolving,
          const std::function<void()>& change);
+
+/** For a drag, whose own motion already carries the cables and borders: runs `change` with the `leaving` jacks (and a
+ *  macro the change removes) shrinking away instead of vanishing. */
+void ghostLeaving(GraphCanvasHost& host, const std::vector<juce::AudioProcessorGraph::NodeID>& leaving,
+                  const std::function<void()>& change);
+
+/** How many port jacks the macros hold: a removal that lowers it took one away, cables and all. */
+size_t jackCount(const synth::MacroSet& macros);
 
 } // namespace macro_port_motion

@@ -21,6 +21,7 @@
 #include "UI/Macros/MacroCardComponent/MacroPreviewLayout.h"
 
 #include <algorithm>
+#include <functional>
 #include <map>
 
 namespace {
@@ -462,9 +463,11 @@ std::shared_ptr<const MacroGroupController::FoldSnapshot> MacroGroupController::
 }
 
 // The expand plan of a closed macro that no longer exists: each module that stands visible again flies from its box on
-// the card (captured before the change) to its card. Nested macros and modules that are gone are left out.
+// the card (captured before the change) to its card. Nested macros and modules that are gone are left out. Its modules'
+// cables are taken from `cables` (so two removed macros never both draw one) and draw out as the modules land.
 namespace {
-Fold::Plan unfoldRemovedMacro(GraphCanvasHost& host, const juce::String& macroId, const Fold::Before& before) {
+Fold::Plan unfoldRemovedMacro(GraphCanvasHost& host, const juce::String& macroId, const Fold::Before& before,
+                              std::vector<Fold::VisibleCable>& cables) {
     Fold::Plan plan;
     plan.macroId = macroId;
     plan.collapsing = false;
@@ -491,6 +494,14 @@ Fold::Plan unfoldRemovedMacro(GraphCanvasHost& host, const juce::String& macroId
         plan.modules.push_back(std::move(out));
     }
     plan.hull = hull;
+    const auto touches = [&plan](const Fold::VisibleCable& c) {
+        return std::any_of(plan.modules.begin(), plan.modules.end(), [&c](const Fold::Module& m) {
+            return m.nodeUid == c.id.srcUid || m.nodeUid == c.id.dstUid;
+        });
+    };
+    const auto mine = std::stable_partition(cables.begin(), cables.end(), std::not_fn(touches));
+    plan.cables.assign(mine, cables.end());
+    cables.erase(mine, cables.end());
     return plan;
 }
 } // namespace
@@ -583,7 +594,10 @@ void MacroGroupController::foldChangedMacros(const std::shared_ptr<const FoldSna
     for (const auto& [id, snapshot] : before->byMacro) {
         if (macros.find(id) != nullptr || !snapshot.wasCollapsed || snapshot.modules.empty())
             continue;
-        if (auto plan = unfoldRemovedMacro(host_, id, snapshot); !plan.modules.empty()) {
+        if (!haveCablesAfter)
+            cablesAfter = host_.cardGlide().fold().currentCables();
+        haveCablesAfter = true;
+        if (auto plan = unfoldRemovedMacro(host_, id, snapshot, cablesAfter); !plan.modules.empty()) {
             plan.rootId = id;
             plan.rootRemoved = true;
             plans.push_back(std::move(plan));
