@@ -8,7 +8,9 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FocusVisible.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
+#include "UI/Layout/PointEditing/DoubleClickPress.h"
 #include "UI/Layout/PointEditing/PointStack.h"
 #include "UI/Layout/PointerChip/PointerChip.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -40,6 +42,7 @@ MorphMap::MorphMap()
     addReadoutStateProbe();
     setWantsKeyboardFocus(true);
     glideHost_ = makeDefaultGlideHost();
+    doubleClick_ = std::make_unique<DoubleClickPress>();
     cursorStop_ = std::make_unique<Stop>(*this, -1);
     addAndMakeVisible(*cursorStop_);
     cursorStop_->setExplicitFocusOrder(1000);
@@ -157,10 +160,14 @@ bool MorphMap::cursorAt(juce::Point<float> point) const {
 // ---------------------------------------------------------------------------------------------------------------
 
 void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved, bool keepSelection) {
+    const bool picked = ColourPick::takeSince(colourPickSeen_) && dots.size() == dots_.size();
+    const auto drawnBefore = picked ? drawnDotColours() : std::vector<juce::Colour>();
     auto before = std::move(dots_);
     dots_ = std::move(dots);
     keepStack(before);
     startMoveGlide(before, glideMoved);
+    if (picked)
+        easePickedColours(drawnBefore);
     startDotMotion(before);
     const bool wasOnCursor = cursorSelected_;
     const bool returned = followSelectedShape(before, glideMoved && !keepSelection);
@@ -451,6 +458,7 @@ void MorphMap::takeFocus(juce::Component& target) {
 void MorphMap::mouseDown(const juce::MouseEvent& e) {
     if (renameEditor_ != nullptr)
         endRename(true);
+    doubleClick_->press(e);
     drag_ = Drag::None;
     dragMoved_ = false;
     gestureOpen_ = false;
@@ -509,18 +517,19 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
         takeFocus(*dotStops_[(size_t)dot]);
         select(dot);
         showReadout(ReadoutFor::Dot, dot);
-    } else {
+    } else if (!addDotOnPress(e)) {
         drag_ = Drag::Empty;
         takeFocus(*this);
     }
 }
 
 void MorphMap::mouseDrag(const juce::MouseEvent& e) {
+    doubleClick_->drag(e);
     if (drag_ == Drag::Strip) {
         moveToStrip(dragAxis_, e.position);
         return;
     }
-    if (drag_ != Drag::Dot && drag_ != Drag::Cursor)
+    if ((drag_ != Drag::Dot && drag_ != Drag::Cursor) || doubleClick_->waitsForDrag())
         return;
     const auto to = toMap(e.position + grabOffset_);
     if (!dragMoved_) {
@@ -547,23 +556,15 @@ void MorphMap::mouseUp(const juce::MouseEvent& e) {
     }
 }
 
-/** Double-click on a dot deletes it (one always stays); on empty space it adds a dot there and focuses it so Delete
-    or Backspace removes it at once. A single click does neither. */
+/** Double-click on a dot deletes it (one always stays); on empty space its second press has added one (addDotOnPress).
+    A single click does neither. */
 void MorphMap::mouseDoubleClick(const juce::MouseEvent& e) {
+    if (doubleClick_->isHandled(e))
+        return;
     if (e.mods.isPopupMenu() || stripAt(e.position) != Axis::None || cursorAt(e.position))
         return;
-    if (const int dot = dotAt(e.position); dot >= 0) {
-        if (!canDeleteDot || canDeleteDot())
-            deleteDotAndRefocus(dot);
-        return;
-    }
-    if (!onAddAt)
-        return;
-    const int before = (int)dots_.size();
-    const auto at = toMap(e.position);
-    onAddAt(at.x, at.y);
-    if ((int)dots_.size() > before && selected_ >= 0 && selected_ < (int)dotStops_.size())
-        takeFocus(*dotStops_[(size_t)selected_]);
+    if (const int dot = dotAt(e.position); dot >= 0 && (!canDeleteDot || canDeleteDot()))
+        deleteDotAndRefocus(dot);
 }
 
 void MorphMap::mouseMove(const juce::MouseEvent& e) {
@@ -715,5 +716,31 @@ void MorphMap::endMotion() {
 }
 
 void MorphMap::stepMotionForTest(double ms) { motionDriver_.stepForTest(ms); }
+
+// `e` landed on no dot, no cursor and no strip in use. The new dot's stop takes the keys, so Delete removes it at once.
+bool MorphMap::addDotOnPress(const juce::MouseEvent& e) {
+    if (!onAddAt || !doubleClick_->isSecondPress() || stripAt(e.position) != Axis::None)
+        return false;
+    const int before = (int)dots_.size();
+    const auto at = toMap(e.position);
+    dragGesture_ = Gesture::Dot;
+    if (onGestureStart)
+        onGestureStart(dragGesture_);
+    onAddAt(at.x, at.y);
+    if ((int)dots_.size() <= before || selected_ < 0 || selected_ >= (int)dotStops_.size()) {
+        if (onGestureEnd)
+            onGestureEnd(dragGesture_);
+        return false; // the list is full
+    }
+    doubleClick_->added();
+    gestureOpen_ = true;
+    dragMoved_ = true;
+    drag_ = Drag::Dot;
+    dragIndex_ = selected_;
+    grabOffset_ = getDotCentre(dragIndex_) - e.position;
+    takeFocus(*dotStops_[(size_t)dragIndex_]);
+    showReadout(ReadoutFor::Dot, dragIndex_);
+    return true;
+}
 
 } // namespace synth::ui

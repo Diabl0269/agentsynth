@@ -1,6 +1,7 @@
 // EQCurveBandsTests.cpp -- the Parametric EQ curve and its band strip with all 24 bands: real mouse gestures past the
 // fourth slot, the type menu and its single undo step, kind colours, spoken names and the strip's chips.
 #include "../../TestWait.h"
+#include "../Layout/PointEditing/DoubleClickSequence.h"
 #include "../Theme/ThemeSweep/ThemeSweepSupport.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -87,7 +88,7 @@ struct PopoverCapture {
 TEST(EQCurveBands, DoubleClickOnEmptySpaceAddsABandPastFourAsABellParkedAtTheClick) {
     Rig rig(4);
     const auto p = at(*rig.curve, 2000.0f, -6.0f);
-    rig.curve->mouseDoubleClick(mouse(*rig.curve, p));
+    synth::ui::test::sendDoubleClick(*rig.curve, p);
     ASSERT_TRUE(rig.eq.isBandEnabled(4)) << "slot 5 is the lowest free one";
     EXPECT_EQ(rig.eq.getBandType(4), BandType::Peak);
     EXPECT_NEAR(rig.eq.getBandSnapshots()[4].freqHz, 2000.0f, 30.0f);
@@ -99,7 +100,7 @@ TEST(EQCurveBands, DoubleClickOnEmptySpaceAddsABandPastFourAsABellParkedAtTheCli
 
 TEST(EQCurveBands, TheFirstFourSlotsStillPickTheirHomeFrequency) {
     Rig rig;
-    rig.curve->mouseDoubleClick(mouse(*rig.curve, at(*rig.curve, 60.0f, 0.0f)));
+    synth::ui::test::sendDoubleClick(*rig.curve, at(*rig.curve, 60.0f, 0.0f));
     EXPECT_TRUE(rig.eq.isBandEnabled(0));
     EXPECT_FALSE(rig.eq.isBandEnabled(4));
 }
@@ -129,7 +130,7 @@ TEST(EQCurveBands, ABandPastFourCanBeHitDraggedWheeledAndRemovedWithTheMouse) {
     rig.curve->mouseWheelMove(mouse(*rig.curve, target), wheel);
     EXPECT_GT(rig.eq.getBandSnapshots()[16].q, q);
 
-    rig.curve->mouseDoubleClick(mouse(*rig.curve, target));
+    synth::ui::test::sendDoubleClick(*rig.curve, target);
     EXPECT_FALSE(rig.eq.isBandEnabled(16));
 }
 

@@ -316,7 +316,8 @@ void DrumPadControls::refresh() {
     repaint();
 }
 
-// A pick shows the new pad's colour at once, like the rest of the header; only an undo or redo eases it.
+// Selecting another pad shows its colour at once, like the rest of the header; an undo, a redo or a colour pick eases
+// it.
 void DrumPadControls::refreshColour() {
     if (bound_ < 0)
         return;

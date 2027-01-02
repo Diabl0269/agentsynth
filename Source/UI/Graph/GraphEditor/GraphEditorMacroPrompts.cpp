@@ -219,8 +219,7 @@ std::unique_ptr<synth::ui::ColourPickerPopup> GraphEditor::buildMacroColourPicke
                 m->colour = c;
             if (mirror)
                 mirror(c);
-            self->syncMacroCards();
-            self->repaint();
+            self->getMacroController().refreshCardColours();
         },
         [safeThis, macroId, originalColour, mirror](juce::Colour finalColour) {
             auto* self = safeThis.getComponent();
@@ -235,8 +234,7 @@ std::unique_ptr<synth::ui::ColourPickerPopup> GraphEditor::buildMacroColourPicke
                 m->colour = originalColour;
                 if (mirror)
                     mirror(originalColour);
-                self->syncMacroCards();
-                self->repaint();
+                self->getMacroController().refreshCardColours();
                 return;
             }
             // ONE undo step whose undo restores the ORIGINAL colour: silently put the original

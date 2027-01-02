@@ -417,6 +417,7 @@ public:
     bool performMidiFunction(const synth::midifn::Request& request);
     PianoRollFixes& getFixes() const noexcept { return *fixes_; } // the fixes offered for the open clip
     pianoroll::NoteGlide& noteGlideForTest() noexcept { return *noteGlide_; }
+    synth::ui::NoteOverrideGlide& noteColourGlideForTest() noexcept { return *noteColours_; }
     juce::Rectangle<int> getNoteRect(synth::NoteId id) const;
     int yForPitch(int pitch) const noexcept;
     int pitchForY(int y) const noexcept;
@@ -759,7 +760,7 @@ private:
     bool pitchVisibilityOn_ = false;
 
     // ---- Note colouring ----
-    synth::ui::NoteColourOverrides overrides_;
+    std::unique_ptr<synth::ui::NoteOverrideGlide> noteColours_; // null until the first setNoteColourOverrides()
 
     // ---- Keys column label density ----
     KeyLabelMode keyLabelMode_ = KeyLabelMode::AllNotes;

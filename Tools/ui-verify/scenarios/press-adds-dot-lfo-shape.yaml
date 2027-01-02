@@ -1,0 +1,45 @@
+# Feature: in the LFO's shape window, a double-click on empty space adds the dot on the second PRESS, not after its release; with the
+# button still down the drag moves the new dot, and the add with its drag is one undo step.
+#
+# What a user does: opens a Custom LFO's Edit shapes window, double-clicks an empty spot and keeps
+# the second press down (the dot is there under the pointer, selected), drags it (the dot follows), lets go, presses
+# Cmd+Z once (the dot is gone, not only its move), Cmd+Shift+Z (it is back where it was dropped), then double-clicks
+# another spot without dragging (exactly one more dot).
+# Proof marks: 1 dot-on-second-press (button still down; its clip is the dot growing in), 2 held-drag-moves-it (still down), 3 one-undo-removes-it,
+# 4 plain-double-click-adds-one.
+record: true
+motion: true
+save_project: press-adds-dot-lfo-shape
+steps:
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: return, target: "card:LFO 1 > Edit shapes"}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - click: {id: "Rise shape"}                                  # the blend is read only: draw on one shape
+  - wait: {settleMs: 600}
+  - expect: {id: "Shape curve > curveEditorState", points: 3, within_ms: 2000}
+  - glide: {name: dot-grows-in, crop: {x: 654, y: 238, w: 200, h: 120}, do: {mouseDown: {id: Shape curve, x: 120, y: 60, clicks: 2}}}
+  - wait: {settleMs: 500}
+  - expect: {id: "Shape curve > curveEditorState", points: 4, selected: 1, within_ms: 2000}
+  - mark: {check: 1, name: dot-on-second-press}
+  - mouseMoveHeld: {id: Shape curve, x: 146, y: 96}
+  - mouseMoveHeld: {id: Shape curve, x: 173, y: 133}
+  - mouseMoveHeld: {id: Shape curve, x: 200, y: 170}
+  - wait: {settleMs: 300}
+  - expect: {id: "Shape curve > curveEditorState", points: 4, within_ms: 2000}
+  - mark: {check: 2, name: held-drag-moves-it}
+  - mouseUp: {id: Shape curve, x: 200, y: 170}
+  - wait: {settleMs: 500}
+  - expect: {id: "Shape curve > curveEditorState", points: 4, within_ms: 2000}
+  - key: {keys: "cmd+z", target: Shape curve}
+  - wait: {settleMs: 700}
+  - expect: {id: "Shape curve > curveEditorState", points: 3, within_ms: 2000}
+  - mark: {check: 3, name: one-undo-removes-it}
+  - key: {keys: "cmd+shift+z", target: Shape curve}
+  - wait: {settleMs: 700}
+  - expect: {id: "Shape curve > curveEditorState", points: 4, within_ms: 2000}
+  - click: {id: Shape curve, x: 330, y: 60, clicks: 2}
+  - wait: {settleMs: 700}
+  - expect: {id: "Shape curve > curveEditorState", points: 5, within_ms: 2000}
+  - mark: {check: 4, name: plain-double-click-adds-one}

@@ -187,14 +187,14 @@ void appendMarksColourEntries(std::vector<Entry>& list);
  *  a macro its track's colour picker recolours too (UndoGlideSurfacesColourGraph.cpp). */
 void appendGraphColourEntries(std::vector<Entry>& list);
 
-/** Pad 0's dot as a Drum Kit card draws it: the grid cell's, or with `swatch` the picked pad's button
+/** Pad `pad`'s dot as a Drum Kit card draws it: the grid cell's, or with `swatch` the picked pad's button
  *  (UndoGlideSurfacesDrumPad.cpp). */
 struct DrumPadColourParts {
     synth::ui::RestoredColourGlide* glide;
     juce::Component* component;
     std::function<juce::Colour()> drawn;
 };
-DrumPadColourParts drumPadColourParts(ModuleComponent& card, bool swatch);
+DrumPadColourParts drumPadColourParts(ModuleComponent& card, bool swatch, int pad = 0);
 
 /** A Drum Kit pad's picked colour: the card's grid dot, the picked pad's swatch and the drum machine's row dot
  *  (UndoGlideSurfacesColour.cpp). */

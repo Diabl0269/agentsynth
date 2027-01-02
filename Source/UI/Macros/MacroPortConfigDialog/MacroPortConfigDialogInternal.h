@@ -12,6 +12,7 @@
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/IconButton.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -266,7 +267,9 @@ public:
         // resets to the kind-tint default. Starts from whatever the row was constructed with
         // (nullopt for every uncoloured port), never anything the dialog invents.
         customColour = row.colour;
-        colourSwatch.colour = customColour.value_or(kindTintColour());
+        swatchColour_ = customColour.value_or(kindTintColour());
+        colourSwatch.colour = swatchColour_;
+        swatchGlide_.setOnDirty([this](juce::Rectangle<int>) { paintSwatch(); });
         colourSwatch.setTitle("Port colour");
         colourSwatch.setTooltip("Port colour (right-click to reset)");
         colourSwatch.onClick = [this] { showColourPicker(); };
@@ -329,11 +332,23 @@ public:
     // can never disagree about what "committing a colour" actually updates.
     void commitColour(std::optional<juce::Colour> newColour) {
         customColour = newColour;
-        colourSwatch.colour = customColour.value_or(kindTintColour());
-        colourSwatch.repaint();
+        showSwatch(customColour.value_or(kindTintColour()));
         if (owner_.onChangePortColour)
             owner_.onChangePortColour(nodeUuid, newColour);
     }
+
+    /** The swatch rests at `c`: inside a colour pick it eases there, otherwise it lands at once. */
+    void showSwatch(juce::Colour c) {
+        swatchGlide_.note(0, swatchColour_, c, false);
+        swatchColour_ = c;
+        paintSwatch();
+    }
+    /** For a row rebuilt while its predecessor's swatch was still easing: goes on from the colour drawn there. */
+    void continueSwatchFrom(juce::Colour drawn) {
+        swatchGlide_.glideFrom(0, drawn, swatchColour_);
+        paintSwatch();
+    }
+    RestoredColourGlide& swatchGlide() noexcept { return swatchGlide_; }
 
     // Shared by the real swatch click and createRowColourPickerForTest — mirrors
     // TimelineTrackHeaderComponent::buildColourPicker's own split. onPreview is LOCAL-only (just
@@ -360,11 +375,10 @@ public:
         juce::Component::SafePointer<MacroPortConfigDialog> safeDialog(&owner_);
         const juce::String uuid = nodeUuid;
         return std::make_unique<synth::ui::ColourPickerPopup>(
-            colourSwatch.colour, owner_.colourPickerProps_,
+            swatchColour_, owner_.colourPickerProps_,
             [safeRow, safeDialog, uuid](juce::Colour c) {
                 if (auto* row = safeRow.getComponent()) {
-                    row->colourSwatch.colour = c;
-                    row->colourSwatch.repaint();
+                    row->showSwatch(c);
                     // Also preview this port's jack on BOTH surfaces (the docked widget and the collapsed
                     // card) live, so the jack tracks the pick in real time. View-layer only (a preview, never a
                     // MacroPort::colour write -- onCommit below owns the commit), so a drag pushes no undo step.
@@ -542,6 +556,13 @@ private:
     juce::String committedName_;              // see maybeCommitName()
     std::optional<juce::Colour> customColour; // nullopt = falls back to kindTintColour()
     float lift_ = 0.0f;                       // see setLift()
+
+    void paintSwatch() {
+        colourSwatch.colour = swatchGlide_.drawn(0, swatchColour_);
+        colourSwatch.repaint();
+    }
+    juce::Colour swatchColour_;              // where the swatch rests; colourSwatch.colour is what it draws now
+    RestoredColourGlide swatchGlide_{*this}; // after the swatch it repaints
 
     // The voices editor and its label, shown for a poly shape only. Declared after them: destroyed first.
     synth::ui::FadeVisibility voicesFade_{&voicesLabel, &voicesEditor};

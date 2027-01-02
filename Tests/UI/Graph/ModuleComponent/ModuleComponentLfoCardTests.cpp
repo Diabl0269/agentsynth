@@ -4,6 +4,7 @@
 // dragFrozenRange_ doc comment / CurveEditorTestHelpers.h), undo-gesture bracketing via
 // recordNodeExtraStateChange, the generation-poll reverse sync, presets/tools, snap defaults, the
 // playhead, and the context menu built through setShowContextMenuHookForTest.
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponentTestFixture.h"
 #include "MorphDirectionsTestRig.h"
@@ -184,7 +185,7 @@ TEST_F(ModuleComponentTest, DoubleClickAddIsOneUndoStepThatUndoActuallyRemoves) 
     const CurveEditorGeometry geometry = lfoGeometry(*curve);
     const auto emptySpot = geometry.nodePosition(0) + juce::Point<float>(30.0f, -30.0f);
     const int serialBefore = undoManager.getEditSerial();
-    curve->mouseDoubleClick(curveMouseEvent(*curve, emptySpot, false, emptySpot));
+    synth::ui::test::sendDoubleClick(*curve, emptySpot);
 
     EXPECT_EQ((int)lfo->getCustomWave().points.size(), pointsBefore + 1);
     EXPECT_EQ(undoManager.getEditSerial(), serialBefore + 1);
@@ -220,7 +221,7 @@ TEST_F(ModuleComponentTest, DoubleClickRemoveAndBendDragRoundTrip) {
     const CurveEditorGeometry geometryAfterBend = lfoGeometry(*curve);
     const auto midPos = geometryAfterBend.nodePosition(1);
     const int pointsBefore = (int)lfo->getCustomWave().points.size();
-    curve->mouseDoubleClick(curveMouseEvent(*curve, midPos, false, midPos));
+    synth::ui::test::sendDoubleClick(*curve, midPos);
     EXPECT_EQ((int)lfo->getCustomWave().points.size(), pointsBefore - 1);
 }
 

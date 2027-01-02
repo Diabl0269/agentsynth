@@ -10,7 +10,7 @@ on the piano roll. Shortcut table of the app-level commands: [`shortcuts.md`](sh
 |---|---|---|
 | Curve editor (`CurveEditorComponent`) | Envelope and LFO card curves, the Custom filter and LFO shape window | Free mode takes every key; a Fixed (envelope-shaped) curve has no insert, duplicate, paste or delete, and a pinned axis never moves. [`layout/visualizers.md`](../layout/visualizers.md) |
 | Automation and modulation lanes (`AutomationLaneEditor`) | Under each track | Points have a beat and a value; insert needs a next point. [`timeline/automation.md`](../timeline/automation.md) |
-| Mod curve editor (`ModCurveEditorView`, a `CurveEditorComponent` writing through its edit target) | The attenuverter's response curve | The curve editor's keys and mouse; double-click empty space or the line adds a dot, double-click a dot removes it, and a right-click on a dot opens the shared point menu (Delete Point) at it. |
+| Mod curve editor (`ModCurveEditorView`, a `CurveEditorComponent` writing through its edit target) | The attenuverter's response curve | The curve editor's keys and mouse; the second press of a double-click on empty space or the line adds a dot, double-click a dot removes it, and a right-click on a dot opens the shared point menu (Delete Point) at it. |
 | EQ curve (`EQCurveComponent`) | The Parametric EQ card and window | Points are the enabled bands (frequency along the line, gain up it); a band is "removed" by switching it off. Box select, Shift+Left/Right, Cmd+A, held Alt+arrows (glide, diagonal, one undo step) and Delete selecting the next band (the next chip in creation order, else the previous one, from the curve, from a focused chip with the keys moving to the next chip, and from a dot double-click, a chip's cross or the Delete band menu) follow the map below; Cmd+Z brings the band back selected and Cmd+Shift+Z hands the selection on again; the selection is the shared model keyed by band slot and run on each band's rank in frequency. Left/Right pick across all 24 slots (a band that is off can be picked and brought back with Return). Backspace (the rebindable remove action) is Delete: the next band takes the selection; Return is the on/off toggle (it switches the selected band off, leaving it drawn faint, and on again). Right-click on a dot has "Delete band" in its popover. With a band chip focused, every other EQ key (Option+arrows, Up/Down, S, T, +, Cmd+D) acts on that chip's band. Cmd+D copies a band two semitones up; there is no copy/paste or Ctrl+T. [`layout/visualizers.md`](../layout/visualizers.md#eqcurvecomponent) |
 
 **The exception: the morph map.** It is a 2D map with no left-to-right order, so it keeps its own keys: the arrows move
@@ -112,7 +112,8 @@ Cmd+A/C/V/D to the app's commands and Escape and Delete only act without modifie
 | Click a dot | Select only it; on one of several selected dots a click collapses the group to it, even when the pointer wobbles a pixel or two (the move starts only past the drag threshold, so a wobbly click is no edit and no undo step); a lane does it with `pendingCollapseBeat_` in `AutomationLaneEditor::grabPoint`/`mouseDrag`/`mouseUp`, the curve editors with `pendingCollapseIndex_` |
 | Shift- or Cmd-click | Add or remove it from the selection without moving it |
 | Drag a selected dot | Move the whole selection |
-| Double-click empty line | Add a dot; double-click a dot removes it (curve editor, EQ, lane; the lane types a value with Return) |
+| Double-click empty space | Add a dot on the second **press**, selected and growing in under the pointer; keep the button down and the drag moves it ([the add on the press](#the-add-on-the-second-press)) |
+| Double-click a dot | Remove it (the lane types a value with Return) |
 | Drag a box on empty space (lanes and curve editor) | Select the dots inside it, replacing the selection; the box is drawn in the accent colour while you drag |
 | Shift-, Cmd- or Ctrl-drag a box | Add the dots inside it to the selection |
 | A box over several dots | The cursor (the dot the keys, the solo and the status follow) is the dot the box took in last, from whichever side it grew (`PointBoxSelect::lastEntered`, set by `LanePointSelection::dragTo` in a lane); no single-dot value readout stays on a group (the EQ shows one only for a hovered dot or chip, a dragged dot, or a single band changed in the last second, never for a selection alone, and fades it; the matrix cell `readout-visibility`) |
@@ -132,6 +133,30 @@ selection box) follows the dot where it is drawn: under the pointer during a dra
 and along the glide of a step, undo or redo, never at the old place. A lane takes both from one place
 (`AutomationLaneEditorDrawnPoints.cpp`); the guard is `PointMarkersFollowTheDot` (`Tests/UI/Layout/PointMarkers/`),
 which records every marker painted and fails one left off the dot.
+
+### The add on the second press
+
+Every editor adds in `mouseDown`, not in `mouseDoubleClick`, through one helper
+(`Source/UI/Layout/PointEditing/DoubleClickPress.h`); each adds the point in its `add*OnPress` / `beginPressAdd` method.
+
+- **Empty space** is every spot off a dot (in the curve editor also off a bend handle): the second press on a lane's
+  curve, flat line or stretch box adds instead of bending or moving. The first click there does what a click does.
+- **One undo step** for the add and its drag. The curve editor, the EQ and the morph map open their gesture before the
+  add and the release closes it. A lane shows the new point while it is held (`lanePoints()`) and writes it to the
+  document once, on release, where it was dropped; that is one edit for every host, the tempo lane included. Escape
+  before the release takes it back.
+- **A wobble is not a drag**: the dot stays where it was put until the pointer is 4 px away, measured as distance,
+  because JUCE's own "was dragged" also turns true for a press held still. A drag moves a dot that is still growing in;
+  it does not restart the growth.
+- **Two quick drags from one spot are not a double-click.** JUCE counts the second press as one, so
+  `DoubleClickPress` remembers that the first press was a drag.
+- **JUCE still sends `mouseDoubleClick`** after the second release (and again for a third click), where the hit test
+  finds the new dot. `DoubleClickPress::isHandled` swallows those, so the dot is neither deleted nor added twice.
+- **An owner that takes the double-click itself** (the LFO and Filter cards open their shape window when there are
+  several shapes; the EQ card's margin opens the EQ window) says so at the press, without acting
+  (`CurveEditorComponent::takesEmptyDoubleClick`), and acts once both clicks are done.
+- Pens, the eraser and the Range tool use their presses themselves and are unchanged.
+- An amount row with no lane yet hands the second press to its curve editor, so its first point is held the same way.
 
 ### Draw tools in the shape windows
 
@@ -168,7 +193,7 @@ spot at the start of the stroke, the other pens the pen icon; the same cursor as
 `PointEditorBehaviourMatrixTests.cpp` (`Tests/UI/Layout/PointEditing/`) drives every point editor through the same
 script with real key and mouse events: box select, Shift+Left/Right extend, Alt+arrows move (one undo step) and
 Up/Down value, one tap moving no more than the editor's `tapLimit()` (`tap-is-fine`: the first keyboard step stays fine; the EQ curve's is a tenth of a semitone and 0.1 dB), held-key glide, two held arrows moving diagonally, Cmd+D duplicate, Delete moving the selection to the
-next point (the morph map: to its cursor; and, where points are numbered slots, `delete-next-renumbered`: the next along the axis, not the next slot), double-click on empty space adding a point (`double-click-add`) and on a dot removing it (`double-click-delete`), the drawn line gliding between its old and new shape on a Delete and a double-click add (`line-eases-on-add-delete`, through the driver's `LineHooks`: an editor that draws a line joins by giving its drawn line and glide clock; the EQ curve, drawn from bands, and the morph map, which draws no line, are not applicable), right-click on a point opening a menu at it, dragging the middle of a rising and of a falling segment so the curve
+next point (the morph map: to its cursor; and, where points are numbered slots, `delete-next-renumbered`: the next along the axis, not the next slot), double-click on empty space adding a point before the second release, once, also for a triple click (`double-click-add`), a held second press dragging it in the same undo step (`double-click-add-then-drag`), a double-click on a dot removing it (`double-click-delete`), the drawn line gliding between its old and new shape on a Delete and a double-click add (`line-eases-on-add-delete`, through the driver's `LineHooks`: an editor that draws a line joins by giving its drawn line and glide clock; the EQ curve, drawn from bands, and the morph map, which draws no line, are not applicable), right-click on a point opening a menu at it, dragging the middle of a rising and of a falling segment so the curve
 follows the pointer (`segment-drag-follows`, `SegmentBendDrag.h`; the EQ curve and the morph map have no segment),
 the cursor a box leaves on the dot it took in last (`box-cursor-last-added`), a wobbly click on one of a group picking just it (`click-one-of-group`), and edge scroll (editors that scroll). A cell is a pass, listed `NotApplicable` with its reason, or listed in `kMissingBehaviours`
 with its ticket; that list only shrinks (a listed cell that now passes fails the test until it is removed). The

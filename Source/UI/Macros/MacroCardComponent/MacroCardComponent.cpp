@@ -14,6 +14,7 @@
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/CardDepth.h"
 
@@ -162,6 +163,9 @@ void MacroCardComponent::mouseDown(const juce::MouseEvent& e) {
     owner.commitAnyOpenTitleRename();
     finishRename(true);
     heldCmdPress_ = false;
+    // The canvas takes the keyboard, as on a module card. JUCE would offer it to the header chips, which refuse it on a
+    // click, and Alt+C or Delete would go to whatever held it before.
+    owner.grabKeyboardFocus();
 
     if (e.mods.isRightButtonDown()) {
         // Captured BEFORE the reselect below, which otherwise destroys any external batch
@@ -454,8 +458,13 @@ bool MacroCardComponent::hasPortColourPreviewForTest(const juce::String& nodeUui
 juce::Colour MacroCardComponent::resolvePortJackColour(const juce::String& nodeUuid,
                                                        const std::optional<juce::Colour>& stored,
                                                        juce::Colour kindTint) const {
-    // Mirrors paint()'s branch: a preview for this node wins, else the stored colour, else the kind tint.
-    if (portColourPreview_.has_value() && portColourPreview_->first == nodeUuid)
-        return portColourPreview_->second;
-    return owner.getMacroController().drawnPortColour(macroId, nodeUuid, stored.value_or(kindTint));
+    // A preview for this node wins, else the stored colour, else the kind tint. The glide knows of the preview too, so
+    // a picked colour eases here and a dragged one does not.
+    const bool previewed = portColourPreview_.has_value() && portColourPreview_->first == nodeUuid;
+    const auto resting = previewed ? portColourPreview_->second : stored.value_or(kindTint);
+    return owner.getMacroController().drawnPortColour(macroId, nodeUuid, resting);
 }
+
+void MacroCardComponent::stepPortGlideForTest(double ms) { portGlide_->stepForTest(ms); }
+
+int MacroCardComponent::getLeavingPortRowCountForTest() const noexcept { return (int)leavingRows_.size(); }

@@ -231,6 +231,10 @@ StepResult sendHeldMouse(const juce::var& args, bool buttonDown, bool arriveFirs
     const juce::Component::SafePointer<juce::Component> target(found.component);
     if (arriveFirst && !sendMouse({found.component, point, keys, false, Button::left, captured}, error))
         return StepResult::failed(error);
+    // `clicks: 2` holds the second press of a double-click; both clicks go out here, inside the double-click time.
+    if (arriveFirst && static_cast<int>(args.getProperty("clicks", 1)) == 2 &&
+        !click(*found.component, point, Button::left, 1, keys, error))
+        return StepResult::failed(error);
     if (!sendMouse({target.getComponent(), point, keys, buttonDown, Button::left, captured}, error))
         return StepResult::failed(error);
     return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));

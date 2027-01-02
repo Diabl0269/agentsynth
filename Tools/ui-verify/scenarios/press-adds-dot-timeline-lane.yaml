@@ -1,0 +1,44 @@
+# Feature: in a timeline automation lane, a double-click on empty space adds the dot on the second PRESS, not after its release; with the
+# button still down the drag moves the new dot, and the add with its drag is one undo step.
+#
+# What a user does: opens the bottom panel with a Cutoff lane, double-clicks an empty spot and keeps
+# the second press down (the dot is there under the pointer, selected), drags it (the dot follows), lets go, presses
+# Cmd+Z once (the dot is gone, not only its move), Cmd+Shift+Z (it is back where it was dropped), then double-clicks
+# another spot without dragging (exactly one more dot).
+# Proof marks: 1 dot-on-second-press (button still down; its clip is the dot growing in), 2 held-drag-moves-it (still down), 3 one-undo-removes-it,
+# 4 plain-double-click-adds-one.
+record: true
+motion: true
+save_project: press-adds-dot-timeline-lane
+steps:
+  - openProject: {path: "${FIXTURES}/lane-duplicate-joint.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 280, steps: 20}   # a taller dock shows the lane whole
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 3, beats: "0.0000 1.5000 3.0000", within_ms: 2000}
+  - glide: {name: dot-grows-in, crop: {x: 260, y: 440, w: 200, h: 90}, do: {mouseDown: {id: automationLaneState, x: 120, y: 30, clicks: 2}}}
+  - wait: {settleMs: 500}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 5.0000", selectedPoints: 1, cursorBeat: "5.0000", within_ms: 2000}
+  - mark: {check: 1, name: dot-on-second-press}
+  - mouseMoveHeld: {id: automationLaneState, x: 136, y: 43}
+  - mouseMoveHeld: {id: automationLaneState, x: 152, y: 56}
+  - mouseMoveHeld: {id: automationLaneState, x: 168, y: 70}
+  - wait: {settleMs: 300}
+  - expect: {id: automationLaneState, points: 4, dragging: true}   # the lane is written on release; the picture shows the dot
+  - mark: {check: 2, name: held-drag-moves-it}
+  - mouseUp: {id: automationLaneState, x: 168, y: 70}
+  - wait: {settleMs: 500}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 7.0000", within_ms: 2000}
+  - key: {keys: "cmd+z", target: automationLaneState}
+  - wait: {settleMs: 700}
+  - expect: {id: automationLaneState, points: 3, beats: "0.0000 1.5000 3.0000", within_ms: 2000}
+  - mark: {check: 3, name: one-undo-removes-it}
+  - key: {keys: "cmd+shift+z", target: automationLaneState}
+  - wait: {settleMs: 700}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 7.0000", within_ms: 2000}
+  - click: {id: automationLaneState, x: 216, y: 30, clicks: 2}
+  - wait: {settleMs: 700}
+  - expect: {id: automationLaneState, points: 5, beats: "0.0000 1.5000 3.0000 7.0000 9.0000", within_ms: 2000}
+  - mark: {check: 4, name: plain-double-click-adds-one}

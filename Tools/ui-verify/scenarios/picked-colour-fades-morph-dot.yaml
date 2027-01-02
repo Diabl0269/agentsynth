@@ -1,0 +1,75 @@
+# Picking another colour for a morph map's dot switched it in one frame. A picked colour now eases over the shared
+# 160 ms glide in every place that shows it, a dragged one follows the pointer, and Cmd+Z still fades.
+#
+# What a user does:
+#   1. Starts a new project, adds a Filter, sets its type to Custom and presses Alt+C on the first dot.
+#   2. Clicks the green favourite: the dot fades to green.
+#   3. Drags in the picker's square: the dot follows the pointer, no fade behind it.
+#   4. Clicks away and presses Cmd+Z: the dot fades back to its first colour.
+motion: true
+pop_check: {off: "the setup steps (a new card, its type, the picker window) are not what this scenario checks; the fades are filmed"}
+record: true
+save_project: fro1967 morph dot
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: filter}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
+  - click: {id: Auto Arrange}
+  - wait: {}
+  - key: {keys: cmd+-}                                       # zoom out so the whole card is in the window
+  - key: {keys: cmd+-}
+  - key: {keys: cmd+-}
+  - wait: {}
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: morphDot0, exists: true, within_ms: 5000}
+  - expect: {id: morphMap, visible: true, within_ms: 5000}     # the map is built hidden too, so existing is not enough
+  - click: {id: morphDot0}                                    # a click on a dot gives it the keyboard
+  - expect: {id: morphDot0, hasFocus: true, within_ms: 2000}
+  - key: {keys: alt+c}
+  - expect: {id: colourPickerPopup, showing: true, within_ms: 2000}
+  - wait: {settleMs: 500}
+  - slow_motion: {factor: 3}                                  # films the 160 ms fade
+  - glide: {name: morph-pick, frames: 34, crop: {x: 565, y: 630, w: 70, h: 60}, do: {click: {id: colourPickerPopup, x: 70, y: 288}}}      # the green favourite
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: morph-pick}
+  # A tween would now take 3.2 s, so the shots taken right after an action show whether one is running.
+  - slow_motion: {factor: 20}
+  - click: {id: colourPickerPopup, x: 130, y: 288}           # another favourite: the control, still part way
+  - screenshot: {id: screen, name: picked-just-after}
+  - wait: {settleMs: 3600}
+  - screenshot: {id: screen, name: picked-settled}
+  - mouseDown: {id: colourPickerSaturationBrightness, x: 200, y: 20}
+  - wait: {settleMs: 3600}
+  - mouseMoveHeld: {id: colourPickerSaturationBrightness, x: 60, y: 60}
+  - screenshot: {id: screen, name: dragged-just-after}        # the dot already has the picker's colour
+  - wait: {settleMs: 3600}
+  - screenshot: {id: screen, name: dragged-settled}
+  - mouseUp: {id: colourPickerSaturationBrightness, x: 60, y: 60}
+  - slow_motion: {factor: 3}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: morph-drag}
+  - click: {id: window, x: 1100, y: 200}                        # click away: the picker closes and keeps the colour
+  - expect: {id: colourPickerPopup, exists: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - glide: {name: morph-undo, frames: 34, crop: {x: 565, y: 630, w: 70, h: 60}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: morph-undo}

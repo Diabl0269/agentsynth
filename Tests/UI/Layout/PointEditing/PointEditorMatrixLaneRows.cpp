@@ -129,7 +129,7 @@ public:
     }
 
 private:
-    const std::vector<synth::ui::LaneBreakpoint>& pts() const { return doc.getLane(lane_)->points; }
+    const std::vector<synth::ui::LaneBreakpoint>& pts() const { return editor_->getPointsForTest(); }
 
     synth::LaneId lane_;
     std::vector<std::string> entries_;

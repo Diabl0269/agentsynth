@@ -1,6 +1,7 @@
 // ShapeNameLine.cpp -- see ShapeNameLine.h.
 #include "ShapeNameLine.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -19,7 +20,8 @@ juce::Font noteFont() { return juce::Font(juce::FontOptions(11.0f)); }
 } // namespace
 
 ShapeNameLine::ShapeNameLine()
-    : juce::Button("Shown shape") {
+    : juce::Button("Shown shape")
+    , colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
     setTooltip("Shown shape: choose which shape the curve edits, or the blend");
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -29,8 +31,13 @@ ShapeNameLine::ShapeNameLine()
 
 void ShapeNameLine::setShown(Shown shown) {
     const bool sameLook = shown.name == shown_.name && (shown.colour != nullptr) == (shown_.colour != nullptr);
-    if (!sameLook)
+    const bool picked = colourGlide_->takeRestore(); // taken every time, or an old pick would answer a later change
+    if (!sameLook) {
         before_ = std::move(shown_);
+        colourGlide_->forget(0);
+    } else if (shown_.colour && shown.colour) {
+        colourGlide_->note(0, shown_.colour(), shown.colour(), picked);
+    }
     shown_ = std::move(shown);
     setTitle("Shown shape, " + shown_.name);
     repaint();
@@ -40,7 +47,16 @@ void ShapeNameLine::setShown(Shown shown) {
     fade_.fadeTo(1.0f, kSwapMs, easeOutCubic);
 }
 
-void ShapeNameLine::paintName(juce::Graphics& g, const Shown& shown, float alpha, bool highlighted) const {
+ShapeNameLine::~ShapeNameLine() = default;
+
+void ShapeNameLine::stepColourGlideForTest(double ms) { colourGlide_->stepForTest(ms); }
+
+juce::Colour ShapeNameLine::drawnColour() const {
+    return shown_.colour ? colourGlide_->drawn(0, shown_.colour()) : juce::Colour();
+}
+
+void ShapeNameLine::paintName(juce::Graphics& g, const Shown& shown, juce::Colour dot, float alpha,
+                              bool highlighted) const {
     if (alpha <= 0.0f || shown.name.isEmpty())
         return;
     const auto& colors = synth::theme::themeOf(*this).colors;
@@ -48,7 +64,7 @@ void ShapeNameLine::paintName(juce::Graphics& g, const Shown& shown, float alpha
     const auto mark =
         juce::Rectangle<float>(kMarkSize, kMarkSize).withCentre({kPad + kMarkSize * 0.5f, area.getCentreY()});
     if (shown.colour) {
-        g.setColour(shown.colour().withMultipliedAlpha(alpha));
+        g.setColour(dot.withMultipliedAlpha(alpha));
         g.fillEllipse(mark);
     } else {
         g.setColour(colors.textPrimary.withMultipliedAlpha(alpha));
@@ -81,8 +97,9 @@ void ShapeNameLine::paintButton(juce::Graphics& g, bool highlighted, bool down) 
         g.setColour(theme.colors.textPrimary.withAlpha(down ? 0.12f : 0.07f));
         g.fillRoundedRectangle(area, theme.metrics.cornerRadiusSmall);
     }
-    paintName(g, before_, 1.0f - fade_.alpha(), highlighted);
-    paintName(g, shown_, fade_.alpha(), highlighted);
+    const auto beforeDot = before_.colour ? before_.colour() : juce::Colour();
+    paintName(g, before_, beforeDot, 1.0f - fade_.alpha(), highlighted);
+    paintName(g, shown_, drawnColour(), fade_.alpha(), highlighted);
     if (const float note = note_.value(); note > 0.0f) {
         g.setColour(theme.colors.textMuted.withMultipliedAlpha(note));
         g.setFont(noteFont());

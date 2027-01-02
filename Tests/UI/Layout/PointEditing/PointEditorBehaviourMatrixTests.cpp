@@ -53,6 +53,7 @@ const std::vector<Cell> kNotApplicable = {
     {"Curve editor (fixed)", "delete-next", kFixedShape},
     {"Curve editor (fixed)", "backspace-deletes", kFixedShape},
     {"Curve editor (fixed)", "double-click-add", kFixedShape},
+    {"Curve editor (fixed)", "double-click-add-then-drag", kFixedShape},
     {"Curve editor (fixed)", "double-click-delete", kFixedShape},
     {"Curve editor (fixed)", "line-eases-on-add-delete", kFixedShape},
     {"Morph map", "line-eases-on-add-delete", "a 2D map draws no line through its dots"},

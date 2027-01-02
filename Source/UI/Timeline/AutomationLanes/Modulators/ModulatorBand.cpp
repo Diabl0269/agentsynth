@@ -4,6 +4,7 @@
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorBand.h"
 #include "AudioEngine/ModulationName.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Layout/PointEditing/DoubleClickPress.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -46,6 +47,7 @@ ModulatorBand::ModulatorBand(TimelineViewState& viewState)
     setComponentID("modulatorBand");
     toolCursors_ = std::make_unique<LaneToolCursors>();
     fine_ = std::make_unique<FineDrag>();
+    doubleClick_ = std::make_unique<DoubleClickPress>();
     setInterceptsMouseClicks(false, false);
     setAccessible(false);
     proxy_.addListener(this);
@@ -79,7 +81,7 @@ void ModulatorBand::setTransport(synth::TransportService* transport) {
 // where the curve editor takes the press. With no amount lane only Draw does (it starts one); Range and Erase
 // have nothing to act on there and the press is the knob drag, so the cursor is the arrow the press behaves like.
 juce::MouseCursor ModulatorBand::getMouseCursor() {
-    if (knobDragging_)
+    if (knobDragging_ || editorHasPress_)
         return dragGrabCursor();
     if (!isEditable())
         return juce::Component::getMouseCursor();
@@ -291,6 +293,14 @@ void ModulatorBand::mouseDown(const juce::MouseEvent& e) {
         return;
     }
     grabKeyboardFocus();
+    doubleClick_->press(e);
+    // The second press of a double-click with a pointer tool starts the lane with a point there, held as on any lane.
+    editorHasPress_ = doubleClick_->isSecondPress() && isEditable() && amountLane() == nullptr &&
+                      tool_ != EditTool::Erase && tool_ != EditTool::Range && editor_ != nullptr;
+    if (editorHasPress_) {
+        editor_->mouseDown(e.getEventRelativeTo(editor_.get()));
+        return;
+    }
     knobDragging_ = false;
     knobCancelled_ = false;
     updateMouseCursor();
@@ -309,6 +319,11 @@ bool ModulatorBand::showContextMenuForKeyboardFocus() {
 // Relative, like a knob: the band's full height is the whole -100%..+100% span. The undo step opens on the
 // first real move, so a plain click records nothing.
 void ModulatorBand::mouseDrag(const juce::MouseEvent& e) {
+    doubleClick_->drag(e);
+    if (editorHasPress_) {
+        editor_->mouseDrag(e.getEventRelativeTo(editor_.get()));
+        return;
+    }
     if (host_ == nullptr || !isEditable() || amountLane() != nullptr || tool_ == EditTool::Erase ||
         tool_ == EditTool::Draw || !e.mods.isLeftButtonDown() || getHeight() <= 0 || knobCancelled_)
         return;
@@ -324,7 +339,11 @@ void ModulatorBand::mouseDrag(const juce::MouseEvent& e) {
         bubble_.show({(float)e.x, (float)editor_->valueToY(value)}, amountText(value));
 }
 
-void ModulatorBand::mouseUp(const juce::MouseEvent&) {
+void ModulatorBand::mouseUp(const juce::MouseEvent& e) {
+    if (std::exchange(editorHasPress_, false)) {
+        editor_->mouseUp(e.getEventRelativeTo(editor_.get()));
+        return; // the edit rebuilds the rows: touch nothing after it
+    }
     if (!knobDragging_)
         return;
     knobDragging_ = false;
@@ -334,13 +353,10 @@ void ModulatorBand::mouseUp(const juce::MouseEvent&) {
         host_->setNodeParameter(info_.attenuverterUuid, kAmountParamId, (float)knobAmount(), ParameterEditPhase::End);
 }
 
-// A double-click with a pointer tool starts the lane with one point where it landed, as a double-click on any
-// lane adds a point.
+// The Range tool's double-click still adds after both clicks, as on any lane; for the rest the press has done it.
 void ModulatorBand::mouseDoubleClick(const juce::MouseEvent& e) {
-    if (!isEditable() || amountLane() != nullptr || tool_ == EditTool::Erase || editor_ == nullptr)
-        return;
-    const double beat = std::max(0.0, viewState_.snapBeat(viewState_.xToBeat((double)e.x), beatsPerBarFor(transport_)));
-    createLaneWithPoint(beat, juce::jlimit(-1.0, 1.0, editor_->yToValue((double)e.y)));
+    if (isEditable() && amountLane() == nullptr && tool_ != EditTool::Erase && editor_ != nullptr)
+        editor_->mouseDoubleClick(e.getEventRelativeTo(editor_.get()));
 }
 
 bool ModulatorBand::keyPressed(const juce::KeyPress& key) {

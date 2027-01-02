@@ -4,9 +4,11 @@
 
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusVisible.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/SearchMatch.h"
 #include "UI/Layout/UIAnimation.h"
+#include <utility>
 
 namespace synth::ui {
 
@@ -39,7 +41,8 @@ void MixerZonesEye::clicked(const juce::ModifierKeys& mods) {
 }
 
 MixerZonesRow::MixerZonesRow(Hooks hooks)
-    : hooks_(std::move(hooks)) {
+    : hooks_(std::move(hooks))
+    , colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
     setWantsKeyboardFocus(false);
     setMouseCursor(dragGrabCursor());
     addAndMakeVisible(eye_);
@@ -57,7 +60,23 @@ MixerZonesRow::MixerZonesRow(Hooks hooks)
     };
 }
 
-void MixerZonesRow::setChannel(const MixerZoneChannel& channel) {
+MixerZonesRow::~MixerZonesRow() = default;
+
+void MixerZonesRow::setColour(juce::Colour colour, bool restored) {
+    const auto was = std::exchange(channel_.colour, colour);
+    if (was == colour)
+        return;
+    if (was.getAlpha() == 0 || colour.getAlpha() == 0)
+        colourGlide_->forget(0); // a new row, or Direct's empty swatch: nothing to ease from or to
+    else
+        colourGlide_->note(0, was, colour, restored);
+    repaint();
+}
+
+juce::Colour MixerZonesRow::getDrawnColour() const { return colourGlide_->drawn(0, channel_.colour); }
+
+void MixerZonesRow::setChannel(const MixerZoneChannel& channel, bool restored) {
+    setColour(channel.colour, restored);
     channel_ = channel;
     const bool master = channel_.kind == MixerZoneChannelKind::Master;
     juce::String zone = channel_.zone == synth::MixerZone::Left    ? "Left zone"
@@ -122,7 +141,7 @@ void MixerZonesRow::paint(juce::Graphics& g) {
     const float dim = channel_.hidden ? 0.45f : 1.0f;
     bounds.removeFromRight(kEyeWidth);
     bounds.removeFromLeft(kInset);
-    g.setColour(channel_.colour.withMultipliedAlpha(dim));
+    g.setColour(getDrawnColour().withMultipliedAlpha(dim));
     g.fillRoundedRectangle(bounds.removeFromLeft(kSwatchWidth).reduced(0, 6).toFloat(), 2.0f);
     bounds.removeFromLeft(kInset);
     drawSearchHighlightedText(g, channel_.name, highlightQuery_, bounds, juce::Font(juce::FontOptions(12.0f)),

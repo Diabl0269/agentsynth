@@ -2,6 +2,7 @@
 // (one undo step per drag), between dots it shows the blend and refuses edits, and the Show Curve pill is remembered.
 #include "../../Layout/ChipSweepLitChip.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorSurfaces.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
@@ -601,7 +602,7 @@ void edit(CurveEditorComponent& ed, Way way, int which) {
         ed.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
         break;
     case Way::doubleClickDot:
-        ed.mouseDoubleClick(curveDoubleClick(ed, pos));
+        synth::ui::test::sendDoubleClick(ed, pos);
         break;
     case Way::menuDelete:
         ed.removeNode(index);
@@ -622,7 +623,7 @@ void edit(CurveEditorComponent& ed, Way way, int which) {
             if (ed.hitTest(at).kind == CurveHitKind::None)
                 break; // clear of the dots and the bend rings
         }
-        ed.mouseDoubleClick(curveDoubleClick(ed, at));
+        synth::ui::test::sendDoubleClick(ed, at);
         break;
     }
     }

@@ -117,6 +117,9 @@ The popup exposes two callbacks: a **live-preview** one, fired on every drag or 
 writing straight into the caller's target with no undo step; and a **commit-once** one, fired when
 the popup closes, deciding the final colour.
 
+Each preview also says whether it is a drag, which the edited thing follows at once, or a colour picked in one step, which
+it fades to; see [undo-glide](undo-glide.md#a-picked-colour-glides-a-dragged-one-does-not).
+
 The track-header colour swatch is the reference caller for the commit-once half's undo semantics.
 Closing with no net change restores the original colour and records nothing; closing on a different
 colour first silently restores the original, outside any undo-recorded mutation, and then performs

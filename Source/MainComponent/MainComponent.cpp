@@ -404,6 +404,7 @@ MainComponent::~MainComponent() {
     // Flush the usage statistics queue and stop counting before the editors that report to it go away.
     graphEditor.onModuleAdded = nullptr;
     graphEditor.getMacroController().onMacroCreated = nullptr;
+    graphEditor.getMacroController().onMacroColourShown = nullptr;
     aiChatComponent.onMessageSent = nullptr;
     aiChatComponent.presetFolder = nullptr;
     aiChatComponent.onPresetSaved = nullptr;

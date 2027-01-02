@@ -3,6 +3,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/PianoRoll/NoteOverrideGlide.h"
 
 namespace {
 // Pitch-class labels, C first — matches synth::ui::NoteColourOverrides' pitch % 12 indexing.
@@ -241,7 +242,11 @@ private:
 class AppearanceSettingsTab::NoteSwatchRow : public AppearanceSettingsTab::SwatchStrip {
 public:
     explicit NoteSwatchRow(AppearanceSettingsTab& t)
-        : owner(t) {}
+        : owner(t) {
+        colours.set(owner.noteColourOverrides, owner.themeManager.getActiveTheme().colors.noteFill);
+    }
+
+    synth::ui::NoteOverrideGlide colours{*this}; // a colour picked in one step eases into its swatch
 
     void paint(juce::Graphics& g) override {
         constexpr int n = AppearanceSettingsTab::kNoteSwatchCount;
@@ -715,8 +720,7 @@ void AppearanceSettingsTab::changeListenerCallback(juce::ChangeBroadcaster* sour
     }
     if (cableSwatchRow)
         cableSwatchRow->repaint();
-    if (noteSwatchRow)
-        noteSwatchRow->repaint();
+    showNoteColourOverrides();
 
     // An un-pinned meter-colour editor follows the theme too. A repaint alone would not
     // be enough -- the editor owns its own working copy of a MeterColourStops (not a live theme
@@ -871,7 +875,8 @@ juce::Colour AppearanceSettingsTab::getNoteSwatchPreviewColour(int pitchClass) c
     const auto& colors = themeManager.getActiveTheme().colors;
     const auto paint =
         synth::ui::resolveNoteColour(colors, pitchClass, kNoteSwatchPreviewVelocity,
-                                     /*selected*/ false, /*muted*/ false, /*outOfScale*/ false, noteColourOverrides);
+                                     /*selected*/ false, /*muted*/ false, /*outOfScale*/ false,
+                                     noteSwatchRow ? noteSwatchRow->colours.drawn() : noteColourOverrides);
 
     // resolveNoteColour's fill carries a deliberate alpha (0.8 unselected) that reads correctly
     // against the roll's dark canvas but washes out/darkens against this panel unless explicitly
@@ -892,8 +897,12 @@ void AppearanceSettingsTab::setNoteSwatchColour(int pitchClass, juce::Colour col
         return;
     noteColourOverrides.set(pitchClass, colour);
     synth::ui::saveNoteColourOverrides(*appProperties.getUserSettings(), noteColourOverrides);
+    showNoteColourOverrides();
+}
+
+void AppearanceSettingsTab::showNoteColourOverrides() {
     if (noteSwatchRow)
-        noteSwatchRow->repaint();
+        noteSwatchRow->colours.set(noteColourOverrides, themeManager.getActiveTheme().colors.noteFill);
 }
 
 void AppearanceSettingsTab::resetNoteSwatch(int pitchClass) {
@@ -901,15 +910,13 @@ void AppearanceSettingsTab::resetNoteSwatch(int pitchClass) {
         return;
     noteColourOverrides.clear(pitchClass);
     synth::ui::saveNoteColourOverrides(*appProperties.getUserSettings(), noteColourOverrides);
-    if (noteSwatchRow)
-        noteSwatchRow->repaint();
+    showNoteColourOverrides();
 }
 
 void AppearanceSettingsTab::resetAllNoteColours() {
     noteColourOverrides.clearAll();
     synth::ui::saveNoteColourOverrides(*appProperties.getUserSettings(), noteColourOverrides);
-    if (noteSwatchRow)
-        noteSwatchRow->repaint();
+    showNoteColourOverrides();
 }
 
 juce::Rectangle<int> AppearanceSettingsTab::getNoteSwatchRowBoundsForTest() const {
@@ -917,12 +924,18 @@ juce::Rectangle<int> AppearanceSettingsTab::getNoteSwatchRowBoundsForTest() cons
 }
 
 void AppearanceSettingsTab::openNoteColourPicker(int pitchClass, juce::Rectangle<int> screenArea) {
-    if (pitchClass < 0 || pitchClass >= kNoteSwatchCount)
-        return;
+    if (auto picker = buildNoteColourPicker(pitchClass))
+        synth::ui::launchPopover(std::move(picker), screenArea, nullptr);
+}
 
-    const juce::Colour initial = getNoteSwatchColour(pitchClass);
-    synth::ui::ColourPickerPopup::show(
-        screenArea, initial, appProperties.getUserSettings(),
+synth::ui::NoteOverrideGlide& AppearanceSettingsTab::noteColourGlideForTest() { return noteSwatchRow->colours; }
+
+std::unique_ptr<synth::ui::ColourPickerPopup> AppearanceSettingsTab::buildNoteColourPicker(int pitchClass) {
+    if (pitchClass < 0 || pitchClass >= kNoteSwatchCount)
+        return nullptr;
+
+    return std::make_unique<synth::ui::ColourPickerPopup>(
+        getNoteSwatchColour(pitchClass), appProperties.getUserSettings(),
         [this, pitchClass](juce::Colour c) { setNoteSwatchColour(pitchClass, c); },
         [](juce::Colour) {
             // Every preview already persisted (setNoteSwatchColour saves on each change) — the

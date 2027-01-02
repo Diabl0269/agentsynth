@@ -271,6 +271,24 @@ TEST(MacroFaceControls, ArrowsReachTheFoldedCardAndReturnAndTabWalkItsFace) {
     EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), p.editor.get());
 }
 
+// Without it Alt+C and Delete after clicking the card went to whatever held the keyboard before (a search field).
+TEST(MacroFaceControls, APressOnTheCardGivesTheCanvasTheKeyboard) {
+    FaceControls p(true);
+    ASSERT_TRUE(p.loaded);
+    REQUIRE_WINDOW(p);
+    juce::TextEditor elsewhere;
+    p.editor->addAndMakeVisible(elsewhere);
+    elsewhere.setBounds(1000, 700, 100, 20);
+    elsewhere.grabKeyboardFocus();
+    if (juce::Component::getCurrentlyFocusedComponent() == nullptr)
+        GTEST_SKIP() << "this window cannot take the keyboard";
+    ASSERT_EQ(juce::Component::getCurrentlyFocusedComponent(), &elsewhere);
+    juce::String error;
+    ASSERT_TRUE(synth::testmode::click(*p.card(), {p.card()->getWidth() / 2, 6}, Button::left, 1, {}, error)) << error;
+    EXPECT_TRUE(p.editor->getMacroController().isMacroSelected(p.macroId)) << "the press landed on the card itself";
+    EXPECT_EQ(juce::Component::getCurrentlyFocusedComponent(), p.editor.get());
+}
+
 TEST(MacroFaceControls, BadgesTheArmedOutlineAndAutomatedMarksShowOnTheFace) {
     FaceControls p;
     ASSERT_TRUE(p.loaded);

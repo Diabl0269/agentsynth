@@ -4,6 +4,7 @@
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../Layout/PartsMoveSurface.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorTestHelpers.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "../CardBody/CardCanvas.h"
@@ -227,9 +228,7 @@ TEST_F(ModuleComponentTest, DoubleClickingEmptyMapSpaceAddsAShapeFromTheCard) {
     map.mouseDown(mouseOn(map, at));
     map.mouseUp(mouseOn(map, at));
     EXPECT_EQ(rig.filter->getCustomShapes().shapes.size(), 3u) << "a single click adds nothing";
-    map.mouseDown(mouseOn(map, at));
-    map.mouseDoubleClick(mouseOn(map, at));
-    map.mouseUp(mouseOn(map, at));
+    synth::ui::test::sendDoubleClick(map, at);
     EXPECT_EQ(rig.filter->getCustomShapes().shapes.size(), 4u);
 }
 

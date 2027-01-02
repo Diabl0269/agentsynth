@@ -186,6 +186,9 @@ on this now-live card and the next gesture anywhere moves the macro instead of w
 grabbed. The expanded hull's chip keeps using the modal `promptRenameMacro` dialog, since there is
 no card there to host an inline editor.
 
+**A press on a collapsed card gives the canvas the keyboard**, as a press on a module card does, so Alt+C, Delete and the
+arrows act on the card and not on the search field or button used before it.
+
 **A collapsed card is the picked colour.** The body is the macro's colour at full strength (`macro_card::bodyFill`),
 the same colour the picker's swatch shows. Every ink on it is black or white, whichever has the higher contrast on
 that colour (`macro_card::inkOn`, `MacroCardInk.h`): title, member count, port names, the '+'/'-' glyphs, the fold

@@ -21,6 +21,8 @@ struct MorphNoteDot;
 
 namespace synth::ui {
 
+class ColourPickerPopup;
+class DoubleClickPress;
 class MorphMapNotes;
 struct TweenColour;
 class PointerChip;
@@ -30,13 +32,13 @@ class ReorderFramePump;
  *  coordinates run 0..1 (x to the right, y downwards). It edits nothing itself; every change is reported
  *  through the callbacks, so the module card and the shape editor window drive it the same way.
  *
- *  Pointer: drag a dot to move it, drag the cursor to blend, double-click empty space to add a shape there,
- *  double-click a dot to delete it (one always stays), right-click a dot for Edit / Duplicate / Rename / Delete
- *  (a window that has no separate edit step hides Edit: `setEditItemShown`), right-click a slider to ask its owner
- *  for the slider's control menu (`onStripMenu`).
- *  A dot added or restored grows in and a removed one shrinks out, keyed by its name.
- *  Depth (3D, `set3D`): a third slider, Morph Z, fills from the bottom on the right edge; the plot gives up
- *  `kDepthInset` px of width for it. It sets the ring's depth, or the selected dot's while a dot is the selection
+ *  Pointer: drag a dot to move it, drag the cursor to blend, double-click empty space to add a shape there (on the
+ *  second press, held it drags), double-click a dot to delete it (one always stays), right-click a dot for Edit /
+ * Duplicate / Rename / Delete (a window that has no separate edit step hides Edit: `setEditItemShown`), right-click a
+ * slider to ask its owner for the slider's control menu (`onStripMenu`). A dot added or restored grows in and a removed
+ * one shrinks out, keyed by its name. Depth (3D, `set3D`): a third slider, Morph Z, fills from the bottom on the right
+ * edge; the plot gives up `kDepthInset` px of width for it. It sets the ring's depth, or the selected dot's while a dot
+ * is the selection
  *  (`depthTarget`). A dot's size and brightness follow its distance in depth from the ring. Page Up / Page Down step
  * the depth of a focused dot or the ring; the wheel does over the map in a window, and on a card only while one is
  * held.
@@ -136,7 +138,7 @@ public:
     /** Where a dot or the cursor is drawn now, in map units (trails its place while a restore glide runs). */
     juce::Point<float> getDrawnDot(int index) const;
     juce::Point<float> getDrawnCursor() const;
-    /** The colour a dot is drawn in now (its resolved colour; trails it while an undo or redo glide runs). */
+    /** The colour a dot is drawn in now (its resolved colour; trails it while an undo, redo or colour pick glides). */
     juce::Colour getDrawnDotColour(int index) const;
     bool isMoveGliding() const noexcept;
     void stepMoveGlideForTest(double ms);
@@ -213,7 +215,8 @@ public:
     std::function<void(Gesture)> onGestureEnd;
     std::function<void(float, float)> onCursorMoved;
     std::function<void(int, float, float)> onDotMoved;
-    /** A double-click on empty space, in map coordinates. The new dot's stop takes keyboard focus. */
+    /** The second press of a double-click on empty space, in map coordinates, between onGestureStart and onGestureEnd
+     *  of a Dot gesture that the press goes on with as a drag. The owner selects the new dot. */
     std::function<void(float, float)> onAddAt;
     /** The user chose this dot (click, focus). */
     std::function<void(int)> onSelect;
@@ -363,6 +366,8 @@ public:
     bool menuOpenedFromKeyboard() const noexcept { return menuFromKeyboard_; }
     /** Opens the colour picker for dot `index` beside it. False when there is no such dot or no owner to record it. */
     bool showDotColour(int index);
+    /** The picker showDotColour() opens, not launched; null when the dot does not exist or nothing commits it. */
+    std::unique_ptr<ColourPickerPopup> buildDotColourPicker(int index);
     void showStripMenu(Axis axis);
     /** The menu of empty plot space (`extendMenu`'s items), at the pointer, or at the cursor `fromKeyboard`. */
     void showBackgroundMenu(bool fromKeyboard = false);
@@ -513,6 +518,8 @@ private:
     Gesture dragGesture_ = Gesture::Cursor;
     void endWheelGesture();
 
+    bool addDotOnPress(const juce::MouseEvent& e); // true when this press added a dot and holds it
+    std::unique_ptr<DoubleClickPress> doubleClick_;
     Drag drag_ = Drag::None;
     int dragIndex_ = -1;
     Axis dragAxis_ = Axis::None;
@@ -530,7 +537,11 @@ private:
 
     KeyedPointTween moveTween_{*this}; // dots by index, the cursor by kCursorKey
     static constexpr KeyedPointTween::Key kCursorKey = -1;
-    std::unique_ptr<KeyedTween<TweenColour>> colourTween_; // dot colours by index, restore only
+    std::unique_ptr<KeyedTween<TweenColour>> colourTween_; // dot colours by index: an undo, a redo or a picked colour
+    int colourPickSeen_ = -1; // ColourPick::takeSince(): a colour picked on another map of the same shapes
+    std::vector<juce::Colour> drawnDotColours() const;
+    void easePickedColours(const std::vector<juce::Colour>& drawnBefore);
+    void writeDotColour(int index, std::optional<juce::uint32> colour);
     juce::Colour resolvedDotColour(const Dot& dot, int index) const;
 
     std::unique_ptr<MorphMapNotes> notes_;

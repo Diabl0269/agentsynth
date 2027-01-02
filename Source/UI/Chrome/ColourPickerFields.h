@@ -25,8 +25,9 @@ class ColourPickerField
 public:
     ColourPickerField();
 
-    /** Runs when the user changes the colour here (key or mouse), with the new value. */
-    std::function<void(const Hsb&)> onChange;
+    /** Runs when the user changes the colour here, with the new value. `dragged` is true while the mouse drags it;
+     *  false for a key and for the press itself. */
+    std::function<void(const Hsb&, bool dragged)> onChange;
 
     /** Follows the owner: shows `hsb`, tells no one. */
     void setHsb(const Hsb& hsb);
@@ -45,7 +46,7 @@ protected:
     virtual void paintContent(juce::Graphics& g, juce::Rectangle<int> area) = 0;
     virtual void paintMarker(juce::Graphics& g, juce::Rectangle<int> area) = 0;
     /** The user moved it: applies `next`, repaints and reports. */
-    void userChanged(const Hsb& next);
+    void userChanged(const Hsb& next, bool dragged = false);
     void refreshDescription();
 
     static constexpr int kEdge = 3;
@@ -62,11 +63,13 @@ public:
         fine_.begin(e.position);
         applyPointer(e.position);
     }
-    void mouseDrag(const juce::MouseEvent& e) override { applyPointer(fine_.advance(e)); }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        applyPointer(fine_.advance(e), e.mouseWasDraggedSinceMouseDown());
+    }
     void resized() override { image_ = {}; }
 
 private:
-    void applyPointer(juce::Point<float> pointer);
+    void applyPointer(juce::Point<float> pointer, bool dragged = false);
     void paintContent(juce::Graphics& g, juce::Rectangle<int> area) override;
     void paintMarker(juce::Graphics& g, juce::Rectangle<int> area) override;
 
@@ -83,10 +86,12 @@ public:
         fine_.begin(e.position);
         applyPointer(e.position);
     }
-    void mouseDrag(const juce::MouseEvent& e) override { applyPointer(fine_.advance(e)); }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        applyPointer(fine_.advance(e), e.mouseWasDraggedSinceMouseDown());
+    }
 
 private:
-    void applyPointer(juce::Point<float> pointer);
+    void applyPointer(juce::Point<float> pointer, bool dragged = false);
     void paintContent(juce::Graphics& g, juce::Rectangle<int> area) override;
     void paintMarker(juce::Graphics& g, juce::Rectangle<int> area) override;
 };

@@ -1,7 +1,8 @@
 // MorphMapRestoreGlide.cpp -- an undo or redo that moves dots or the cursor: they are drawn gliding from where they
-// were, the stored positions final at once (KeyedTween).
+// were, the stored positions final at once (KeyedTween). A dot colour picked in one step eases the same way.
 #include "MorphMap.h"
 #include "MorphMapPalette.h"
+#include "UI/Layout/KeyGlide/ColourPick.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -29,6 +30,40 @@ bool MorphMap::isMoveGliding() const noexcept { return moveTween_.isAnimating() 
 void MorphMap::stepMoveGlideForTest(double ms) {
     moveTween_.stepForTest(ms);
     colourTween_->stepForTest(ms);
+}
+
+std::vector<juce::Colour> MorphMap::drawnDotColours() const {
+    std::vector<juce::Colour> colours;
+    for (int i = 0; i < (int)dots_.size(); ++i)
+        colours.push_back(getDrawnDotColour(i));
+    return colours;
+}
+
+/** After a list that carries a picked colour replaced one of the same length: every dot whose colour differs from the
+    one it was drawn in eases from there. */
+void MorphMap::easePickedColours(const std::vector<juce::Colour>& drawnBefore) {
+    colourTween_->forceAnimateForTest(animatesOffScreenForTest());
+    for (int i = 0; i < (int)drawnBefore.size(); ++i) {
+        const auto now = resolvedDotColour(dots_[(size_t)i], i);
+        if (drawnBefore[(size_t)i] != now)
+            colourTween_->retarget(i, TweenColour::from(drawnBefore[(size_t)i]), TweenColour::from(now));
+    }
+}
+
+/** The colour picker's own write to a dot, ahead of the owner's: a pick eases from the colour drawn now, a drag lands
+    at once and stops a running ease. */
+void MorphMap::writeDotColour(int index, std::optional<juce::uint32> colour) {
+    if (index < 0 || index >= (int)dots_.size())
+        return;
+    const auto drawnBefore = getDrawnDotColour(index);
+    dots_[(size_t)index].colour = colour;
+    const auto now = resolvedDotColour(dots_[(size_t)index], index);
+    colourTween_->forceAnimateForTest(animatesOffScreenForTest());
+    if (ColourPick::isPicking() && drawnBefore != now)
+        colourTween_->retarget(index, TweenColour::from(drawnBefore), TweenColour::from(now));
+    else if (drawnBefore != now)
+        colourTween_->erase(index);
+    repaint();
 }
 
 juce::Point<float> MorphMap::getDrawnCursor() const { return moveTween_.drawnAt(kCursorKey, cursor_); }

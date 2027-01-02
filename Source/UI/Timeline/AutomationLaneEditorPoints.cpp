@@ -1,8 +1,10 @@
 // AutomationLaneEditor -- point selection: the glue between the editor's gestures and keys and LanePointSelection,
 // LanePointEdits and LanePointGlide. The class is declared in AutomationLaneEditor.h.
 
+#include "AppUndoManager.h"
 #include "AutomationLaneEditor.h"
 #include "Transport/TransportService.h"
+#include "UI/Layout/PointEditing/DoubleClickPress.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -27,7 +29,9 @@ std::optional<std::pair<double, double>> AutomationLaneEditor::pointSelectionSpa
 
 const std::vector<LaneBreakpoint>* AutomationLaneEditor::lanePoints() const {
     const auto* lane = doc_ != nullptr && laneId_.isValid() ? doc_->getLane(laneId_) : nullptr;
-    return lane != nullptr ? &lane->points : nullptr;
+    if (lane == nullptr)
+        return nullptr;
+    return heldAdd_ ? &pointsWithAdd_ : &lane->points;
 }
 
 LanePointMapper AutomationLaneEditor::pointMapper() const {
@@ -55,6 +59,7 @@ void AutomationLaneEditor::syncToDoc() {
         return;
     const bool first = syncedRevision_ < 0;
     syncedRevision_ = revision;
+    mergeHeldAdd();
 
     const auto* points = lanePoints();
     std::vector<LaneBreakpoint> now = points != nullptr ? *points : std::vector<LaneBreakpoint>{};
@@ -286,16 +291,21 @@ void AutomationLaneEditor::commitPointDrop() {
 // The notification the edit fires prunes the selection (the old beats are gone), so the new beats are selected
 // after it returns.
 void AutomationLaneEditor::commitPointMove() {
-    if (std::abs(previewBeat_ - dragOriginalBeat_) <= 1e-9 && std::abs(previewValue_ - dragOriginalValue_) <= 1e-9)
+    const bool stayed =
+        std::abs(previewBeat_ - dragOriginalBeat_) <= 1e-9 && std::abs(previewValue_ - dragOriginalValue_) <= 1e-9;
+    if (stayed && !heldAdd_)
         return;
     const auto moved = dragMovedPoints();
+    if (!moved.empty())
+        landHeldAdd(moved.front());
     std::optional<double> cursor;
     for (std::size_t i = 0; i < dragPoints_.size(); ++i)
         if (selection_.getCursor() == dragPoints_[i].beat)
             cursor = moved[i].beat;
     {
         OwnEditScope own(*this);
-        commitPointEdit(editTarget(), beatsOf(dragPoints_), moved);
+        if (!commitPointEdit(editTarget(), beatsOf(dragPoints_), moved))
+            syncedRevision_ = -1; // a refused edit: the repaint reads the document again
         selection_.setSelection(beatsOf(moved));
         selection_.setCursor(cursor);
     }
@@ -542,6 +552,110 @@ bool AutomationLaneEditor::pasteAtBeat(double beat) {
     selection_.setSelection(beatsOf(pasted));
     selection_.setCursor(pasted.front().beat);
     return true;
+}
+
+// Deletes the point under it. With the Pointer tool the add happened on the second press (beginPressAdd); a tool that
+// uses its presses itself (Range, the pen) still adds here.
+void AutomationLaneEditor::mouseDoubleClick(const juce::MouseEvent& e) {
+    if (doc_ == nullptr || !laneId_.isValid() || doc_->getLane(laneId_) == nullptr)
+        return;
+    if (doubleClick_->isHandled(e))
+        return;
+    const auto pos = e.getPosition();
+    if (const auto hit = hitTestHandle(pos)) {
+        if (tool_ == Tool::Pointer) {
+            // A double-click on a point deletes just that point (as Delete does: one undo step, the next point takes
+            // the selection); it never adds one. Return types its value instead.
+            selection_.setSelection({hit->beat});
+            selection_.setCursor(hit->beat);
+            deleteSelectedPoints();
+            repaint();
+        }
+        return;
+    }
+
+    const double beat = std::max(0.0, snappedBeatAt(viewState_.xToBeat((double)pos.x)));
+    const double value = clampValue(yToValue(pos.y));
+    const auto laneId = laneId_;
+    auto mutate = [this, laneId, beat, value] { doc_->addBreakpoint(laneId, beat, value); };
+    if (undoManager_)
+        undoManager_->recordTimelineChange(*doc_, mutate);
+    else
+        mutate();
+    repaint();
+}
+
+// Pointer tool only, on no point: the stretch box's edges, the flat line and the curve all count as empty here.
+bool AutomationLaneEditor::beginPressAdd(const juce::MouseEvent& e) {
+    const auto pos = e.getPosition();
+    const auto* points = lanePoints();
+    if (!doubleClick_->isSecondPress() || points == nullptr || hitTestHandle(pos))
+        return false;
+    const double beat = std::max(0.0, snappedBeatAt(viewState_.xToBeat((double)pos.x)));
+    const bool replaces =
+        std::any_of(points->begin(), points->end(), [beat](const LaneBreakpoint& p) { return p.beat == beat; });
+    if (!replaces && (int)points->size() >= synth::TimelineDoc::kMaxBreakpointsPerLane)
+        return false;
+
+    LaneBreakpoint added;
+    added.beat = beat;
+    added.value = clampValue(yToValue(pos.y));
+    added.tension = 0.0f;
+    added.curve = static_cast<int>(synth::BreakpointCurve::Linear);
+    auto drawnBefore = lineDrawnFor(*points);
+    heldAdd_ = added;
+    mergeHeldAdd();
+    if (glide_.pointsChanged(pointsWithAdd_))
+        morphFrom_ = std::move(drawnBefore);
+    selection_.clear();
+    grabPoint({added.beat, added.value, added.tension, added.curve});
+    doubleClick_->added();
+    return true;
+}
+
+// The document's points with the held one among them, taken again whenever the document changes under the press.
+void AutomationLaneEditor::mergeHeldAdd() {
+    const auto* lane = doc_ != nullptr && laneId_.isValid() ? doc_->getLane(laneId_) : nullptr;
+    if (heldAdd_ && lane != nullptr)
+        pointsWithAdd_ = replacePoints(lane->points, {heldAdd_->beat}, {*heldAdd_});
+}
+
+// The lane to draw while a point is held, nullopt when none is.
+std::optional<synth::AutomationLane> AutomationLaneEditor::laneWithHeldAdd(const synth::AutomationLane& lane) const {
+    if (!heldAdd_)
+        return std::nullopt;
+    auto with = lane;
+    with.points = pointsWithAdd_;
+    return with;
+}
+
+// The held point was dropped at `at`: from here the document holds it. The glide follows it there, so one still growing
+// in goes on growing.
+void AutomationLaneEditor::landHeldAdd(const LaneBreakpoint& at) {
+    if (!heldAdd_)
+        return;
+    glide_.pointMoved(heldAdd_->beat, at);
+    heldAdd_.reset();
+}
+
+// Takes a held add back (Escape): the point shrinks out where it is drawn and nothing was edited.
+void AutomationLaneEditor::dropHeldAdd() {
+    if (!heldAdd_)
+        return;
+    const auto* lane = doc_ != nullptr && laneId_.isValid() ? doc_->getLane(laneId_) : nullptr;
+    const auto moved = dragMovedPoints();
+    auto drawnBefore = lane != nullptr ? lineDrawnFor(shownPoints(*lane)) : std::vector<juce::Point<float>>{};
+    const auto beat = heldAdd_->beat;
+    landHeldAdd(dragMode_ == DragMode::MoveHandle && !moved.empty() ? moved.front() : *heldAdd_);
+    dragMode_ = DragMode::None;
+    if (lane != nullptr && glide_.pointsChanged(lane->points))
+        morphFrom_ = std::move(drawnBefore);
+    if (selection_.contains(beat)) {
+        selection_.clear();
+        selection_.setCursor(std::nullopt);
+    }
+    bubble_.hide();
+    repaint();
 }
 
 } // namespace synth::ui

@@ -5,6 +5,7 @@
 // something but was never given the other two routes.
 
 #include "../../../StubPluginInstance.h"
+#include "../../Layout/PointEditing/DoubleClickSequence.h"
 #include "../../ModuleViews/EQCompare/FakeEqCompareSource.h"
 #include "../CardBody/CardCanvas.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -105,9 +106,7 @@ TEST(CardPopOutRoutes, ParametricEQDoubleClicksByPlace) {
         if (curve == nullptr)
             curve = dynamic_cast<EQCurveComponent*>(child);
     ASSERT_NE(curve, nullptr);
-    const auto onCurve = [&](juce::Point<float> local) {
-        curve->mouseDoubleClick(mouseAt(*curve, local, juce::ModifierKeys(), 2));
-    };
+    const auto onCurve = [&](juce::Point<float> local) { synth::ui::test::sendDoubleClick(*curve, local); };
 
     // The plot's interior adds a band and opens nothing.
     const int bandsBefore = eq->getEnabledBandCount();

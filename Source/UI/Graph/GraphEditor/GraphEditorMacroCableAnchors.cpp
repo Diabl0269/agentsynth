@@ -12,6 +12,7 @@
 #include "Modules/MacroOutletModule.h"
 #include "UI/Graph/Snapshots/MacroSnapshotCables.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/Macros/MacroCardComponent/MacroCardPortGlide.h"
 
 #include <algorithm>
 #include <cmath>

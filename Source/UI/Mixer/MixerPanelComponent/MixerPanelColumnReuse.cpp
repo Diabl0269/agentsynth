@@ -94,8 +94,8 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::takeOrBuildStripColum
             pendingRowMotions_.emplace_back(column.uuid, widget->captureRowSnapshot(column));
     }
     auto built = buildStripColumn(column, channelId, sources, state);
-    // A track colour undone or redone through a rebuild eases from the colour its predecessor was drawn in.
-    if (previousColour && restoredRebuild_)
+    // A track colour undone, redone or picked through a rebuild eases from the colour its predecessor was drawn in.
+    if (previousColour && (restoredRebuild_ || pickedRebuild_))
         built->glideHeaderColourFrom(*previousColour);
     return built;
 }
