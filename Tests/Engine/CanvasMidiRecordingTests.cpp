@@ -7,6 +7,7 @@
 #include "FourNoteSequencer.h"
 #include "Modules/MidiKeyboardModule.h"
 #include "Timeline/MidiRecorder.h"
+#include "Timeline/MidiTakeLog.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <atomic>
@@ -139,6 +140,27 @@ TEST(CanvasMidiRecordingTest, TheStepOnThePunchInIsKeptAndTheCountInIsNot) {
         rig.renderBeats(3.9);
         ASSERT_TRUE(rig.commit());
         EXPECT_EQ(rig.played(track), std::vector<Played>(kFirstBar.begin() + (int)punchIn, kFirstBar.end()));
+    }
+}
+
+// A punch recorded by playing takes a sequencer's steps too, and ends where the playhead is moved: the step after the
+// jump is not in the take, though the sequencer plays it.
+TEST(CanvasMidiRecordingTest, APunchRecordedByPlayingKeepsTheStepsUpToAJump) {
+    for (const bool jump : {false, true}) {
+        SCOPED_TRACE(jump ? "moved" : "played through");
+        Rig rig;
+        const auto track = rig.trackOn(rig.sequencer);
+        rig.engine.publishTimeline(rig.doc);
+        synth::PunchWindow punch{1.0, 4.0, 0.5, true};
+        punch.onlyPass = 0;
+        rig.recorder.startRecording({{track, rig.source(rig.sequencer), 0}}, 1.0, punch);
+        rig.engine.getTransport().play();
+        rig.renderBeats(2.5);
+        if (jump)
+            rig.engine.getTransport().locateBeat(2.9);
+        rig.renderBeats(jump ? 1.0 : 1.4);
+        ASSERT_TRUE(rig.commit());
+        EXPECT_EQ(rig.played(track), std::vector<Played>(kFirstBar.begin() + 1, kFirstBar.end() - (jump ? 1 : 0)));
     }
 }
 
