@@ -1,11 +1,14 @@
 #pragma once
 
 #include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
+#include "Modules/FX/ParametricEQ/ParametricEQSoloBank.h"
 #include "Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h"
 #include "Modules/ModuleBase.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
+#include <cstdint>
 #include <juce_dsp/juce_dsp.h>
 #include <memory>
 #include <vector>
@@ -160,20 +163,34 @@ public:
     void setPickedKey(int key, const PickedKey& picked);
 
     // ---------- auditions (any thread; not saved) ----------
-    // A solo and "hear what it listens to" replace each other: one band is auditioned at a time.
+    // A solo and "hear what it listens to" replace each other. Bands are given as bits: bit n is band n.
 
-    /** Plays only band `band`'s region while it is on; an invalid band clears the audition. */
-    void setSoloBand(int band) { audition.store(isValidBand(band) ? band : -1, std::memory_order_relaxed); }
-    void clearSolo() { audition.store(-1, std::memory_order_relaxed); }
-    int getSoloBand() const {
-        const int now = audition.load(std::memory_order_relaxed);
-        return now < kMaxBands ? now : -1;
+    static constexpr std::uint32_t kAllBands = (1u << kMaxBands) - 1u;
+    static constexpr std::uint32_t bandBit(int band) noexcept { return isValidBand(band) ? 1u << band : 0u; }
+
+    /** Plays only the regions of `bands` that are on; no band clears the audition. */
+    void setSoloBands(std::uint32_t bands) { audition.store(bands & kAllBands, std::memory_order_relaxed); }
+    /** The one-band case; an invalid band clears the audition. */
+    void setSoloBand(int band) { setSoloBands(bandBit(band)); }
+    void clearSolo() { setSoloBands(0); }
+    std::uint32_t getSoloBands() const noexcept {
+        const auto now = audition.load(std::memory_order_relaxed);
+        return isListening(now) ? 0u : now;
+    }
+    bool isBandSoloed(int band) const noexcept { return (getSoloBands() & bandBit(band)) != 0; }
+    /** The lowest soloed band, or -1. */
+    int getSoloBand() const noexcept {
+        const auto now = getSoloBands();
+        return now == 0 ? -1 : std::countr_zero(now);
     }
     /** Plays what band `band` listens to, through its detector's filter; an invalid band clears the audition. */
     void setKeyListenBand(int band) {
-        audition.store(isValidBand(band) ? kMaxBands + band : -1, std::memory_order_relaxed);
+        audition.store(isValidBand(band) ? kListenFlag | (std::uint32_t)band : 0u, std::memory_order_relaxed);
     }
-    int getKeyListenBand() const { return std::max(-1, audition.load(std::memory_order_relaxed) - kMaxBands); }
+    int getKeyListenBand() const noexcept {
+        const auto now = audition.load(std::memory_order_relaxed);
+        return isListening(now) ? listenedBand(now) : -1;
+    }
 
     // ---------- trying a suggestion (message thread; not saved, not undone) ----------
 
@@ -247,7 +264,7 @@ private:
         std::array<juce::RangedAudioParameter*, 11> dynamics() const;
     };
 
-    static bool isValidBand(int band) noexcept { return band >= 0 && band < kMaxBands; }
+    static constexpr bool isValidBand(int band) noexcept { return band >= 0 && band < kMaxBands; }
     void parameterValueChanged(int parameterIndex, float newValue) override;
     void parameterGestureChanged(int, bool) override {}
     void addBandParameters(int band);
@@ -264,8 +281,8 @@ private:
     void updateSoloCoefficients(const float* freq, const float* q);
     /** The raw channel of the left leg band `band` listens to, 0 for the EQ's own input. */
     int listenChannelOf(int band) const noexcept;
-    int requestedAudition() const noexcept;
-    void copyAuditioned(int set, int which, const juce::AudioBuffer<float>& buffer, int numAudioCh, int start,
+    std::uint32_t requestedAudition() const noexcept;
+    void copyAuditioned(int set, std::uint32_t which, const juce::AudioBuffer<float>& buffer, int numAudioCh, int start,
                         int numSamples);
     void renderBands(juce::AudioBuffer<float>& buffer, int numAudioCh, int start, int numSamples);
     void restDynamics() noexcept;
@@ -280,21 +297,27 @@ private:
     std::array<std::array<std::array<Filter, kMaxStages>, kMaxBands>, kNumAudioChannels> filters;
     std::array<std::array<Coefs::Ptr, kMaxStages>, kMaxBands> coefficients;
     std::array<int, kMaxBands> activeStages{};
-    // Two solo filter sets (A/B): a band-to-band switch cross-fades from the audible set to the other one, so the
-    // output never passes through the EQ between two soloed bands. [set][channel]
-    std::array<std::array<Filter, kNumAudioChannels>, 2> soloFilters;
-    std::array<Coefs::Ptr, 2> soloCoefficients;
+    // Two solo filter sets (A/B): a change of what is soloed cross-fades from the audible set to the other one, so the
+    // output never passes through the EQ in between.
+    std::array<synth::eq::SoloBank, 2> soloBanks;
     std::array<juce::AudioBuffer<float>, 2> soloScratch;
-    /** What the user auditions: a band's solo (0-23), what a band listens to (24-47), or nothing (-1). */
-    std::atomic<int> audition{-1};
-    /** What the solo filters are designed for (audio thread only); changes only while soloMix is at 0. A solo is its
-     *  band number; "what band b listens to" is b + 24 * (1 + raw channel), so a change of source cross-fades too. */
-    int appliedSolo = -1;
+    /** An audition: 0 nothing, the soloed bands as bits, or kListenFlag with one band number (bits 0-7). */
+    static constexpr std::uint32_t kListenFlag = 1u << 31;
+    static constexpr int kListenChannelShift = 8;
+    static bool isListening(std::uint32_t which) noexcept { return (which & kListenFlag) != 0; }
+    static int listenedBand(std::uint32_t which) noexcept { return (int)(which & 0xffu); }
+    /** The filters of a SoloBank that `which` plays: one per soloed band, or the first for what a band listens to. */
+    static std::uint32_t bankSlots(std::uint32_t which) noexcept { return isListening(which) ? 1u : which; }
+    /** What the user asked for. */
+    std::atomic<std::uint32_t> audition{0};
+    /** What the audible solo filters are designed for (audio thread only); starts and ends only while soloMix is at 0.
+     *  "What band b listens to" also holds the raw channel it comes from, so a change of source cross-fades too. */
+    std::uint32_t appliedSolo = 0;
     /** The solo filter set designed for `appliedSolo` (audio thread only). */
     int soloSet = 0;
-    /** True while a band-to-band cross-fade runs from `soloSet` to the other set, designed for `fadeToBand`. */
+    /** True while a cross-fade runs from `soloSet` to the other set, designed for `fadeTo`. */
     bool soloFading = false;
-    int fadeToBand = -1;
+    std::uint32_t fadeTo = 0;
     /** 0 = `soloSet`, 1 = the other set; only ramps during a band-to-band switch. */
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> soloBlend{0.0f};
     /** 0 = the EQ output, 1 = the soloed band-pass: the solo cross-fades instead of switching. */

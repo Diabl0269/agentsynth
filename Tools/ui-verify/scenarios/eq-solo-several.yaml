@@ -1,0 +1,61 @@
+# Several EQ bands soloed at once: S takes the whole selection, a band added with Shift+arrow joins what is heard, the
+# other dots dim, and S again, Escape or a separate pick ends it. The card, the window and the mixer thumbnail agree.
+#
+# What a user does: opens the Parametric EQ window from its card, double-clicks four bands in, drags a box over the two
+# middle ones and presses S (both rung, the outer two dim, the card's headphones lit), adds the right band with
+# Shift+Right (its ring arrives, its dot brightens), presses S (all back), solos the group again with Option-click on
+# one of its dots, then picks the left band alone (the solo ends).
+motion: true
+pop_check: {off: "the rings and the dimming are filmed by the glide steps and checked by EQGroupSolo unit tests"}
+record: true
+save_project: eq-solo-several
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: "card:Parametric EQ 2 > Open EQ Window"}
+  - wait: {settleMs: 800}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - click: {id: eqWindowCurve, x: 100, y: 280, clicks: 2}
+  - wait: {settleMs: 400}
+  - click: {id: eqWindowCurve, x: 300, y: 120, clicks: 2}
+  - wait: {settleMs: 400}
+  - click: {id: eqWindowCurve, x: 500, y: 240, clicks: 2}
+  - wait: {settleMs: 400}
+  - click: {id: eqWindowCurve, x: 700, y: 120, clicks: 2}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowStrip, bandCount: 4, soloBand: 0}
+  - drag: {from: eqWindowCurve, to: eqWindowCurve, fromX: 220, fromY: 30, toX: 580, toY: 330, steps: 24}
+  - wait: {settleMs: 700}
+  - expect: {id: eqWindowStrip, selectedCount: 2, within_ms: 2000}
+  - slowMotion: {factor: 3}
+  - glide: {name: solo-two, frames: 20, do: {key: {keys: s, target: eqWindowCurve}}}
+  - slowMotion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowStrip, soloBands: [2, 3], soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
+  - expect: {id: "eqWindowStrip > eqChipSolo", toggleState: true}
+  - expect: {id: eqCardStrip, soloBands: [2, 3], soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
+  - screenshot: {id: eqWindowCurve, name: 1-two-soloed}
+  - mark: {check: 1, name: two-bands-soloed}
+  - slowMotion: {factor: 3}
+  - glide: {name: add-third, frames: 20, do: {key: {keys: shift+right, target: eqWindowCurve}}}
+  - slowMotion: {factor: 1}
+  - wait: {settleMs: 600}
+  - expect: {id: eqWindowStrip, selectedCount: 3, soloBands: [2, 3, 4], soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
+  - expect: {id: eqCardStrip, soloBands: [2, 3, 4], within_ms: 2000}
+  - screenshot: {id: eqWindowCurve, name: 2-three-soloed}
+  - mark: {check: 1, name: third-band-joins}
+  - key: {keys: s, target: eqWindowCurve}
+  - wait: {settleMs: 700}
+  - expect: {id: eqWindowStrip, soloBand: 0, soloRing: 0.0, othersDimmed: 0.0, selectedCount: 3, within_ms: 2000}
+  - screenshot: {id: eqWindowCurve, name: 3-solo-off}
+  - click: {id: eqWindowCurve, x: 300, y: 120, mods: alt}
+  - wait: {settleMs: 700}
+  - expect: {id: eqWindowStrip, selectedCount: 3, soloBands: [2, 3, 4], soloRing: 1.0, within_ms: 2000}
+  - slowMotion: {factor: 3}
+  - glide: {name: pick-separate, frames: 20, do: {click: {id: eqWindowCurve, x: 100, y: 280}}}
+  - slowMotion: {factor: 1}
+  - wait: {settleMs: 700}
+  - expect: {id: eqWindowStrip, selectedCount: 1, soloBand: 0, soloBands: [], othersDimmed: 0.0, within_ms: 2000}
+  - screenshot: {id: eqWindowCurve, name: 4-separate-pick-ends-it}
+  - mark: {check: 1, name: separate-pick-ends-solo}

@@ -1,4 +1,4 @@
-# A box over several EQ dots is a group: the cursor (the dot the keys and the solo follow) is the dot the box took in
+# A box over several EQ dots is a group: the cursor (the dot the keys follow) is the dot the box took in
 # last, from whichever side it grew, and no single-dot value readout sits on any one of them.
 #
 # What a user does: opens the Parametric EQ window from its card and double-clicks the curve three times (three bands,

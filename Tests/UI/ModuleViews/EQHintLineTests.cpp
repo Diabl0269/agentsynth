@@ -79,8 +79,9 @@ TEST(EQHintLine, SaysWhatTheSelectionCanDo) {
 
     rig.window->getCurve().setSelection({0, 2}, 2, 0);
     EXPECT_EQ(rig.hint().getHint().lead, "2 bands");
-    EXPECT_EQ(spokenParts(rig.hint().getHint()), lines({"Drag moves them", "Shift-click adds or drops one",
-                                                        cap(juce::KeyPress::backspaceKey) + " removes"}));
+    EXPECT_EQ(spokenParts(rig.hint().getHint()),
+              lines({"Drag moves them", "Shift-click adds or drops one", "S solos them",
+                     cap(juce::KeyPress::backspaceKey) + " removes"}));
 
     rig.window->getCurve().setSelectedBand(-1);
     EXPECT_EQ(rig.hint().getHint().lead, "");

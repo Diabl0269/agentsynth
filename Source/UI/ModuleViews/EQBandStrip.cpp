@@ -134,7 +134,7 @@ bool EQBandStrip::forwardKeyToCurve(int band, const juce::KeyPress& key) {
     const bool used = curve_.keyPressed(key);
     if (!used && picked) {
         if (selected.size() > 1)
-            curve_.setSelection(selected, cursor, cursor);
+            curve_.setSelection(selected, cursor, -1);
         else
             curve_.setSelectedBand(cursor);
     }
@@ -185,10 +185,12 @@ void EQBandStrip::makeIconButtons() {
     power_->setTooltip("Switch this band on or off (Return, or Alt-click any chip)");
     solo_ = std::make_unique<EQChipIconButton>("Solo band");
     solo_->setComponentID("eqChipSolo");
-    solo_->onClick = [this] { curve_.toggleSoloSelectedBand(); };
+    solo_->onClick = [this] { curve_.toggleSoloSelection(); };
     solo_->liveTooltip = [this] {
         const auto key = EQCurveComponent::keyHint(curve_.getShortcutManager(), "eqSolo");
-        return juce::String("Solo this band until you pick another") + (key.isEmpty() ? "" : " (" + key + ")");
+        const auto what =
+            curve_.getSelectedBands().size() > 1 ? "Solo the selected bands" : "Solo this band until you pick another";
+        return juce::String(what) + (key.isEmpty() ? "" : " (" + key + ")");
     };
 }
 
@@ -210,9 +212,10 @@ void EQBandStrip::hostIconButtons() {
     const juce::String n(selected + 1);
     power_->setToggleState(band.enabled, juce::dontSendNotification);
     power_->setTitle("Band " + n + " on");
-    solo_->setToggleState(curve_.getSoloBand() == selected, juce::dontSendNotification);
-    solo_->setTitle("Solo band " + n);
-    solo_->setEnabled(band.enabled);
+    solo_->setToggleState(curve_.isSelectionSoloed(), juce::dontSendNotification);
+    const int picked = (int)curve_.getSelectedBands().size();
+    solo_->setTitle(picked > 1 ? "Solo " + juce::String(picked) + " bands" : "Solo band " + n);
+    solo_->setEnabled(curve_.canSoloSelection());
     host->host(power_.get(), solo_.get());
     power_->setVisible(true);
     solo_->setVisible(true);
@@ -266,16 +269,25 @@ void EQBandStrip::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("openChip", open);
     into.setProperty("selectedBand", curve_.getSelectedBand() + 1);
     into.setProperty("selectedCount", (int)curve_.getSelectedBands().size());
-    // The curve beside the strip: its band count, the soloed band (1-based, 0 for none), how strongly that dot's ring
-    // shows and the most any other dot is dimmed (0..1), and the selected band's values (0 when none is selected).
+    // The curve beside the strip: its band count, the soloed bands (1-based; `soloBand` is the lowest, 0 for none), how
+    // strongly the faintest of their rings shows and the most any other dot is dimmed (0..1), and the selected band's
+    // values (0 when none is selected).
     const int solo = curve_.getSoloBand();
+    juce::Array<juce::var> soloed;
     float dimmed = 0.0f;
-    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
-        if (b != solo && curve_.getBands()[(size_t)b].enabled)
+    float ring = solo >= 0 ? 1.0f : 0.0f;
+    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
+        if (curve_.isBandSoloed(b)) {
+            soloed.add(b + 1);
+            ring = juce::jmin(ring, curve_.getSoloLook(b).x);
+        } else if (curve_.getBands()[(size_t)b].enabled) {
             dimmed = juce::jmax(dimmed, curve_.getSoloLook(b).y);
+        }
+    }
     into.setProperty("bandCount", curve_.getModule().getEnabledBandCount());
     into.setProperty("soloBand", solo + 1);
-    into.setProperty("soloRing", solo >= 0 ? (double)curve_.getSoloLook(solo).x : 0.0);
+    into.setProperty("soloBands", soloed);
+    into.setProperty("soloRing", (double)ring);
     into.setProperty("othersDimmed", (double)dimmed);
     const int sel = curve_.getSelectedBand();
     into.setProperty("freqHz", sel >= 0 ? (double)curve_.getBands()[(size_t)sel].freqHz : 0.0);
@@ -502,7 +514,7 @@ void EQBandStrip::refresh() {
         const auto& band = bands[(size_t)b];
         const auto typeName = eqBandTypeName(band.type);
         chip->setContent(juce::String(b + 1) + " " + typeName, band.type, band.enabled, b == curve_.getSelectedBand(),
-                         b == curve_.getSoloBand());
+                         b == curve_.getSelectedBand() && curve_.isSelectionSoloed());
         chip->setCornerBadge(std::find(badged_.begin(), badged_.end(), b) != badged_.end());
         const auto title = describeEqBandChip(b, typeName, band.freqHz);
         if (chip->getTitle() != title)

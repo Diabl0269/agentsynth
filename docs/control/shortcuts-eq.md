@@ -19,7 +19,7 @@ Right extends the selection, Cmd+A selects every band, and the Option+arrows hol
 | Option+Left / Right | Alt+Left / Right | Move the band down / up a semitone in frequency; held, it glides (`eqMoveLeft`, `eqMoveRight`) |
 | Option+Up / Down | Alt+Up / Down | Raise / lower the band's gain by 1 dB (`eqMoveUp`, `eqMoveDown`) |
 | Up / Down | Up / Down | Widen / narrow the band (`eqWidthUp`, `eqWidthDown`) |
-| S | S | Solo the selected band, again to end it (`eqSolo`) |
+| S | S | Solo the selected bands together, again to end it (`eqSolo`) |
 | T | T | Open the band's type menu (`eqTypeMenu`) |
 | + | + | Add a band in the widest gap (`eqAddBand`); also Shift+= and the number pad + while it is the default |
 | Backspace | Backspace | Remove the band and select the next one, exactly as Delete does (`eqRemoveBand`); Return switches it off and on instead. Right-click on a dot has the same "Delete band" in its menu |

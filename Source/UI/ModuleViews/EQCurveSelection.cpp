@@ -6,8 +6,9 @@
 // in the lowest free slot), so Shift+arrow and Cmd+A run the model on each band's rank in frequency among the bands
 // that are on and translate back.
 //
-// The solo lives here too, as the selection carries it along: the S key and the Option-click start and end it, and the
-// curve that started it ends it. The look of a soloed dot is EQCurveGlide.cpp (the ease) and EQCurvePaint.cpp.
+// The solo lives here too, as the selection carries it along: the S key, the headphones button and the Option-click
+// start and end it, and the curve that started it ends it. The look of a soloed dot is EQCurveGlide.cpp (the ease) and
+// EQCurvePaint.cpp.
 
 #include "EQCurveComponent.h"
 #include "EQCurveHoldState.h"
@@ -66,7 +67,7 @@ void EQCurveComponent::setSelection(std::vector<int> bands, int cursor, int anch
         return;
     selectedBand = cursor;
     refreshAccessibilityValue();
-    if (ownsSolo_)
+    if (ownsSolo_ && !hold_->box.isActive())
         followSelectionSolo();
     syncReadouts();
     repaint();
@@ -161,10 +162,6 @@ bool EQCurveComponent::removeSelectedBands(bool selectNext) {
     if (doomed.empty())
         return false;
     const int highest = *std::max_element(doomed.begin(), doomed.end());
-    if (std::find(doomed.begin(), doomed.end(), eqModule.getSoloBand()) != doomed.end()) {
-        ownsSolo_ = false;
-        eqModule.clearSolo(); // nothing would be left to hear
-    }
     beginGesture();
     for (const int band : doomed)
         eqModule.setBandEnabled(band, false);
@@ -185,7 +182,7 @@ std::vector<int> EQCurveComponent::bandsInBox(juce::Rectangle<float> box) const 
     return inside;
 }
 
-// The cursor (the band the keys, the solo and the status follow) is the band the box took in last, whichever side it
+// The cursor (the band the keys and the status follow) is the band the box took in last, whichever side it
 // grew from (PointBoxSelect::lastEntered), never the one highest in frequency; a box that took in nothing new keeps it.
 void EQCurveComponent::dragBoxTo(juce::Point<float> position) {
     const auto next = hold_->box.dragTo(
@@ -200,7 +197,7 @@ void EQCurveComponent::dragBoxTo(juce::Point<float> position) {
     int cursor = hold_->box.lastEntered().value_or(-1);
     if (cursor < 0 || !has(cursor))
         cursor = has(selectedBand) ? selectedBand : (bands.empty() ? -1 : bands.back());
-    setSelection(std::move(bands), cursor, cursor);
+    setSelection(std::move(bands), cursor, -1); // no anchor: Shift+arrow then grows the group from either end
 }
 
 // A drag of one of several selected bands: the dragged band follows the pointer and the others move by the same
@@ -241,14 +238,28 @@ bool EQCurveComponent::moveBandsFrom(const std::vector<std::pair<int, juce::Poin
     return moved;
 }
 
+// The selected bands that sound; the ones that are off have no region to hear.
+std::uint32_t EQCurveComponent::soloableSelection() const {
+    std::uint32_t bands = 0;
+    for (const int band : getSelectedBands())
+        if (eqModule.isBandEnabled(band))
+            bands |= Module::bandBit(band);
+    return bands;
+}
+
+bool EQCurveComponent::isSelectionSoloed() const {
+    const auto& picked = getSelectedBands();
+    return std::any_of(picked.begin(), picked.end(), [this](int band) { return isBandSoloed(band); });
+}
+
 // The module keeps one solo for all the curves on it; `ownsSolo_` marks the one this curve started, which is the only
 // one it ends on its own (Escape, a selection that has no band to follow, its destruction).
-void EQCurveComponent::startSolo(int band) {
-    if (band < 0 || !eqModule.isBandEnabled(band))
+void EQCurveComponent::startSolo(std::uint32_t bands) {
+    if (bands == 0)
         return;
-    eqModule.setSoloBand(band);
+    eqModule.setSoloBands(bands);
     ownsSolo_ = true;
-    ownedSoloBand_ = band;
+    ownedSolo_ = bands;
     syncSolo();
 }
 
@@ -258,20 +269,29 @@ void EQCurveComponent::endSolo() {
     syncSolo();
 }
 
-bool EQCurveComponent::toggleSoloSelectedBand() {
-    if (selectedBand < 0 || !eqModule.isBandEnabled(selectedBand))
-        return false;
-    if (eqModule.getSoloBand() == selectedBand)
+// With nothing to solo the key still ends the solo this curve started.
+bool EQCurveComponent::toggleSoloSelection() {
+    const auto bands = soloableSelection();
+    if (bands == 0) {
+        if (!ownsSolo_)
+            return false;
+        endSolo();
+        return true;
+    }
+    if (eqModule.getSoloBands() == bands)
         endSolo();
     else
-        startSolo(selectedBand);
+        startSolo(bands);
     return true;
 }
 
-// A solo this curve started lasts while its band stays selected; selecting another band ends it, so the
-// next band is heard in the mix first.
+// A solo this curve started follows a selection that grows, shrinks or loses a band. Picking other bands altogether
+// ends it, so the next band is heard in the mix first. A box passes through selections nobody asked for (none, then
+// one band at a time), so its result counts once, on release.
 void EQCurveComponent::followSelectionSolo() {
-    if (selectedBand >= 0 && selectedBand == ownedSoloBand_ && eqModule.isBandEnabled(selectedBand))
-        return;
-    endSolo();
+    const auto bands = soloableSelection();
+    if ((bands & ownedSolo_) == 0)
+        endSolo();
+    else if (bands != ownedSolo_ || bands != eqModule.getSoloBands())
+        startSolo(bands);
 }

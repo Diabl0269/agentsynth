@@ -159,7 +159,7 @@ TEST_F(AllEqs, ASwitchWaitsUntilItsCallerHasReturnedAndTheLastOneWins) {
 TEST_F(AllEqs, ASwitchEndsTheSoloTheOldCurveStarted) {
     openFromCard(a);
     host().getBody()->getCurve().setSelectedBand(0);
-    ASSERT_TRUE(host().getBody()->getCurve().toggleSoloSelectedBand());
+    ASSERT_TRUE(host().getBody()->getCurve().toggleSoloSelection());
     ASSERT_EQ(eq(a).getSoloBand(), 0);
     openFromCard(b);
     EXPECT_LT(eq(a).getSoloBand(), 0);
@@ -351,7 +351,7 @@ TEST_F(AllEqs, EscapeEndsASoloFirstThenClosesAndCmdWCloses) {
     openFromCard(a);
     auto* curve = &host().getBody()->getCurve();
     curve->setSelectedBand(0);
-    ASSERT_TRUE(curve->toggleSoloSelectedBand());
+    ASSERT_TRUE(curve->toggleSoloSelection());
     EXPECT_TRUE(dispatchKey(*host().getWindow(), *curve, kEscape));
     ASSERT_NE(host().getWindow(), nullptr) << "the first Escape is the solo's";
     EXPECT_LT(eq(a).getSoloBand(), 0);

@@ -8,6 +8,7 @@
 #include "ParametricEQSuggest.h"
 
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
+#include "Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h"
 #include <algorithm>
 #include <cmath>
 

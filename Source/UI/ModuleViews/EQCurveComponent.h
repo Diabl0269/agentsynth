@@ -262,14 +262,19 @@ public:
 
     // ---------- solo audition ----------
 
-    /** The band the module is auditioning alone, or -1. */
+    /** The lowest band the module is auditioning, or -1. */
     int getSoloBand() const noexcept { return eqModule.getSoloBand(); }
-    /** Solos the selected band, or ends the solo when it already is. False when no enabled band is selected. The solo
-     *  lasts while that band stays selected: selecting another band ends it. */
-    bool toggleSoloSelectedBand();
+    bool isBandSoloed(int band) const noexcept { return eqModule.isBandSoloed(band); }
+    /** Solos every selected band that is on, or ends the solo when it already is theirs. False when there is neither a
+     *  band to solo nor a solo of this curve's to end. The solo follows the selection while they share a band. */
+    bool toggleSoloSelection();
+    /** Whether a selected band is on, so the selection can be soloed. */
+    bool canSoloSelection() const { return soloableSelection() != 0; }
+    /** Whether any selected band is being auditioned. */
+    bool isSelectionSoloed() const;
     /** Whether this curve started the solo now playing (it ends it when it is destroyed). */
     bool ownsSolo() const noexcept { return ownsSolo_; }
-    /** How strongly band `band`'s dot shows as the soloed one (x, 0..1) and as dimmed by another's solo (y, 0..1). */
+    /** How strongly band `band`'s dot shows as a soloed one (x, 0..1) and as dimmed by the others' solo (y, 0..1). */
     juce::Point<float> getSoloLook(int band) const;
     synth::ui::KeyedTween<juce::Point<float>>& getSoloEaseForTest() noexcept;
 
@@ -394,7 +399,8 @@ private:
     void dragBoxTo(juce::Point<float> position);
     void dragSelectionTo(juce::Point<float> position);
     bool handleFixedKey(const juce::KeyPress& key);
-    void startSolo(int band);
+    std::uint32_t soloableSelection() const;
+    void startSolo(std::uint32_t bands);
     void endSolo();
     void followSelectionSolo();
     /** Retargets every band's readout fade to getReadoutBands() (hover, drag and selection changes call it). */
@@ -468,7 +474,7 @@ private:
     bool scalesWithWindow_ = false;
     float polledScale_ = 1.0f; // dotScale() at the last tick: the card's zoom can change while a window is open
     bool ownsSolo_ = false;
-    int ownedSoloBand_ = -1;
+    std::uint32_t ownedSolo_ = 0; // one bit per band
     int selectedBand = -1;
     bool collapseOnRelease_ = false; // a press on a selected band of a group settles on release
     std::vector<std::pair<int, juce::Point<float>>> dragStart_; // (slot, (freq, gain)) of the dragged group

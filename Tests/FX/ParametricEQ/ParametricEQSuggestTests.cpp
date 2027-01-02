@@ -5,6 +5,7 @@
 #include "AudioEngine/Listening/ChannelSpectrum.h"
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
 #include "Modules/FX/ParametricEQ/ParametricEQSuggest.h"
+#include "Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h"
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>

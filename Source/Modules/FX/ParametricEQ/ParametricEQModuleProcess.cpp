@@ -7,7 +7,7 @@
 #include "Transport/TransportService.h"
 
 // Everything the audio thread touches is allocated here: every band's stages for both channels (24 x 8 x 2 filters,
-// 24 x 8 coefficient sets), the solo filter and the solo's dry-copy buffer. processModuleBlock only rewrites the
+// 24 x 8 coefficient sets) and the solo's dry-copy buffers. processModuleBlock only rewrites the
 // coefficients' raw values in place. Coefficients are shared between the two channels: juce::dsp::IIR keeps its filter
 // state in the Filter, not the Coefficients, so this is safe (it is what ProcessorDuplicator does). Every stage keeps
 // the order-2 layout, a first-order stage included, so a Filter never re-sizes its state.
@@ -31,18 +31,13 @@ void ParametricEQModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
         activeStages[(size_t)b] = 0;
     }
     for (size_t set = 0; set < 2; ++set) {
-        soloCoefficients[set] = new Coefs(1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f);
-        for (auto& filter : soloFilters[set]) {
-            filter.prepare(monoSpec);
-            filter.coefficients = soloCoefficients[set];
-            filter.reset();
-        }
+        soloBanks[set].reset();
         soloScratch[set].setSize(kNumAudioChannels, blockSize, false, true, false);
     }
-    appliedSolo = -1;
+    appliedSolo = 0;
     soloSet = 0;
     soloFading = false;
-    fadeToBand = -1;
+    fadeTo = 0;
     soloBlend.reset(lastSampleRate, kSoloFadeSeconds);
     soloBlend.setCurrentAndTargetValue(0.0f);
     soloMix.reset(lastSampleRate, kSoloFadeSeconds);
@@ -106,7 +101,7 @@ void ParametricEQModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
         preview->advance(numSamples);
     updateCoefficients(numSamples);
 
-    if (appliedSolo >= 0)
+    if (appliedSolo != 0)
         renderSoloed(buffer, numAudioCh, numSamples);
     else
         renderBands(buffer, numAudioCh, 0, numSamples);
@@ -146,7 +141,7 @@ void ParametricEQModule::moveSmoothers(int numSamples) noexcept {
 // already holds, so one added or loaded after the host went offline would miss it. Asked only while something is
 // being auditioned.
 bool ParametricEQModule::areAuditionsSuspended() const noexcept {
-    if (audition.load(std::memory_order_relaxed) < 0 && appliedSolo < 0 && !preview->isActive())
+    if (audition.load(std::memory_order_relaxed) == 0 && appliedSolo == 0 && !preview->isActive())
         return false;
     const auto* transport = dynamic_cast<const synth::TransportService*>(getPlayHead());
     return transport != nullptr && transport->areAuditionsSuspended();
@@ -155,9 +150,9 @@ bool ParametricEQModule::areAuditionsSuspended() const noexcept {
 // At once, not faded: a fade would be printed into the first milliseconds of the file.
 void ParametricEQModule::dropAuditions() noexcept {
     preview->silence();
-    appliedSolo = -1;
+    appliedSolo = 0;
     soloFading = false;
-    fadeToBand = -1;
+    fadeTo = 0;
     soloMix.setCurrentAndTargetValue(0.0f);
 }
 
@@ -266,32 +261,34 @@ void ParametricEQModule::updateCoefficients(int numSamples) {
 // is off plays the normal output.
 //
 // The solo never switches the output in one step. Solo on and off cross-fade between the EQ output (soloMix 0) and
-// the band-pass of the dry copy (1) over kSoloFadeSeconds; `appliedSolo` is the band of the audible solo set and
-// changes from none to a band only while the mix is at 0 (inaudible). A switch from one soloed band to another keeps
-// soloMix at 1 and cross-fades the audible set into the other set (soloBlend 0 to 1, same ramp), so what you hear
-// goes straight from the first band's region to the second's, never through the whole EQ output. A switch asked for
-// while a cross-fade runs waits for it to finish (under two blocks). Both sets keep running while they are audible,
-// so each is live when it becomes the heard one. What a band listens to is heard the same way: its detector's filter
-// takes the band-pass's place, over a copy of its source.
+// the soloed regions of the dry copy (1) over kSoloFadeSeconds; `appliedSolo` is what the audible solo set plays and
+// starts or ends only while the mix is at 0 (inaudible). A change of the soloed bands keeps soloMix at 1 and
+// cross-fades the audible set into the other set (soloBlend 0 to 1, same ramp), so what you hear goes straight from
+// the first regions to the next, never through the whole EQ output; a band in both goes on ringing where it was. A
+// change asked for while a cross-fade runs waits for it to finish (under two blocks). Both sets keep running while
+// they are audible, so each is live when it becomes the heard one. What a band listens to is heard the same way: its
+// detector's filter takes the band-pass's place, over a copy of its source.
 void ParametricEQModule::updateSoloCoefficients(const float* freq, const float* q) {
-    const int requested = requestedAudition();
+    const std::uint32_t requested = requestedAudition();
     const bool atZero = !soloMix.isSmoothing() && soloMix.getCurrentValue() == 0.0f;
 
     if (soloFading && !soloBlend.isSmoothing()) { // the cross-fade finished: the other set is now the heard one
         soloSet = 1 - soloSet;
-        appliedSolo = fadeToBand;
+        appliedSolo = fadeTo;
         soloFading = false;
-        fadeToBand = -1;
+        fadeTo = 0;
     }
 
     bool primed = false;
-    if (appliedSolo >= 0 && requested != appliedSolo) {
-        if (requested >= 0) {
-            if (!soloFading) { // band to band: stay at the solo and cross-fade to the new band's filters
+    if (appliedSolo != 0 && requested != appliedSolo) {
+        if (requested != 0) {
+            if (!soloFading) { // stay at the solo and cross-fade to the new bands' filters
                 soloFading = true;
-                fadeToBand = requested;
-                for (auto& filter : soloFilters[(size_t)(1 - soloSet)])
-                    filter.reset();
+                fadeTo = requested;
+                auto& next = soloBanks[(size_t)(1 - soloSet)];
+                next.reset();
+                if (!isListening(appliedSolo) && !isListening(requested))
+                    next.carryFrom(soloBanks[(size_t)soloSet], appliedSolo & requested);
                 soloBlend.setCurrentAndTargetValue(0.0f);
                 soloBlend.setTargetValue(1.0f);
             }
@@ -299,37 +296,38 @@ void ParametricEQModule::updateSoloCoefficients(const float* freq, const float* 
         } else {
             soloMix.setTargetValue(0.0f);
             if (atZero) {
-                appliedSolo = -1;
+                appliedSolo = 0;
                 soloFading = false;
-                fadeToBand = -1;
+                fadeTo = 0;
             }
         }
     }
-    if (appliedSolo < 0 && requested >= 0 && atZero) {
+    if (appliedSolo == 0 && requested != 0 && atZero) {
         appliedSolo = requested;
         soloFading = false;
-        for (auto& filter : soloFilters[(size_t)soloSet])
-            filter.reset();
-        primed = true; // this block runs the filter over the dry copy with the mix held at 0
+        soloBanks[(size_t)soloSet].reset();
+        primed = true; // this block runs the filters over the dry copy with the mix held at 0
     }
-    if (appliedSolo < 0)
+    if (appliedSolo == 0)
         return;
     if (appliedSolo == requested && !primed)
         soloMix.setTargetValue(1.0f);
 
-    const auto design = [&](size_t set, int which) {
-        const int band = which % kMaxBands;
-        if (which >= kMaxBands) {
-            dynamics->writeListened(band, soloCoefficients[set]->getRawCoefficients());
+    const auto design = [&](int set, std::uint32_t which) {
+        auto& bank = soloBanks[(size_t)set];
+        if (isListening(which)) {
+            dynamics->writeListened(listenedBand(which), bank.coefficients(0));
             return;
         }
-        const float soloQ = synth::eq::isCut(typeOf(band)) ? kDefaultQ : q[band];
-        synth::eq::writeBiquad(BandType::BandPass, freq[band], 0.0f, soloQ, lastSampleRate,
-                               soloCoefficients[set]->getRawCoefficients());
+        for (int band = 0; band < kMaxBands; ++band)
+            if ((which & bandBit(band)) != 0)
+                synth::eq::writeBiquad(BandType::BandPass, freq[band], 0.0f,
+                                       synth::eq::isCut(typeOf(band)) ? kDefaultQ : q[band], lastSampleRate,
+                                       bank.coefficients(band));
     };
-    design((size_t)soloSet, appliedSolo);
+    design(soloSet, appliedSolo);
     if (soloFading)
-        design((size_t)(1 - soloSet), fadeToBand);
+        design(1 - soloSet, fadeTo);
 }
 
 // Channel-outer, band-inner, stage-innermost: with one stage per band this is the four-band module's loop exactly. A
@@ -358,8 +356,8 @@ void ParametricEQModule::filterRange(juce::AudioBuffer<float>& buffer, int numAu
 }
 
 // The bands keep running on the real signal while a band is soloed, so clearing the solo resumes exactly the output
-// an unsoloed EQ would give. The solo itself band-passes a dry copy of the input, a scratch block at a time, and is
-// cross-faded against the EQ output per sample by soloMix. During a band-to-band switch the second set band-passes
+// an unsoloed EQ would give. The solo itself filters a dry copy of the input, a scratch block at a time, and is
+// cross-faded against the EQ output per sample by soloMix. While the soloed bands change, the second set filters
 // its own copy and the two solo signals are cross-faded by soloBlend before that.
 void ParametricEQModule::renderSoloed(juce::AudioBuffer<float>& buffer, int numAudioCh, int numSamples) {
     const int chunk = std::max(1, soloScratch[0].getNumSamples());
@@ -369,18 +367,14 @@ void ParametricEQModule::renderSoloed(juce::AudioBuffer<float>& buffer, int numA
         const int n = std::min(chunk, numSamples - start);
         copyAuditioned((int)heard, appliedSolo, buffer, numAudioCh, start, n);
         if (soloFading)
-            copyAuditioned((int)other, fadeToBand, buffer, numAudioCh, start, n);
+            copyAuditioned((int)other, fadeTo, buffer, numAudioCh, start, n);
         renderBands(buffer, numAudioCh, start, n);
         for (const size_t set : {heard, other}) {
             if (set == other && !soloFading)
                 continue;
-            for (int ch = 0; ch < numAudioCh; ++ch) {
-                auto* dry = soloScratch[set].getWritePointer(ch);
-                auto& filter = soloFilters[set][(size_t)ch];
-                for (int i = 0; i < n; ++i)
-                    dry[i] = filter.processSample(dry[i]);
-                filter.snapToZero();
-            }
+            const auto slots = bankSlots(set == heard ? appliedSolo : fadeTo);
+            for (int ch = 0; ch < numAudioCh; ++ch)
+                soloBanks[set].process(slots, ch, soloScratch[set].getWritePointer(ch), n);
         }
         for (int i = 0; i < n; ++i) {
             const float m = soloMix.getNextValue();
@@ -390,7 +384,7 @@ void ParametricEQModule::renderSoloed(juce::AudioBuffer<float>& buffer, int numA
                 float solo = soloScratch[heard].getReadPointer(ch)[i];
                 if (soloFading)
                     solo += (soloScratch[other].getReadPointer(ch)[i] - solo) * blend;
-                eq += (solo - eq) * m;
+                eq = eq * (1.0f - m) + solo * m; // exact at both ends, however loud the other side is
             }
         }
     }

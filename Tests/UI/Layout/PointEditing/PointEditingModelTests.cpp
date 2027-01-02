@@ -53,6 +53,31 @@ TEST(PointSelectionModel, ExtendShrinksTowardTheAnchorOrOnlyEverGrows) {
     EXPECT_EQ(lane.cursor(), std::optional<int>(1));
 }
 
+TEST(PointSelectionModel, AGroupWithNoAnchorGrowsFromEitherEndWhicheverDotHoldsTheCursor) {
+    const std::vector<int> dots{0, 1, 2, 3};
+    for (const int cursor : {1, 2}) {
+        PointSelectionModel<int> right, left;
+        right.assign({1, 2}, cursor, std::nullopt);
+        left.assign({1, 2}, cursor, std::nullopt);
+        EXPECT_EQ(right.extend(1, dots, kCurveLike), std::optional<int>(3));
+        EXPECT_EQ(right.selected(), (std::vector<int>{1, 2, 3}));
+        EXPECT_EQ(left.extend(-1, dots, kCurveLike), std::optional<int>(0));
+        EXPECT_EQ(left.selected(), (std::vector<int>{0, 1, 2}));
+        right.extend(-1, dots, kCurveLike);
+        EXPECT_EQ(right.selected(), (std::vector<int>{1, 2})) << "then reversing shrinks as usual";
+    }
+}
+
+TEST(PointSelectionModel, AGroupWithGapsGrowsWithoutFillingThem) {
+    const std::vector<int> dots{0, 1, 2, 3, 4};
+    PointSelectionModel<int> curve;
+    curve.assign({1, 3}, 1, std::nullopt);
+    EXPECT_EQ(curve.extend(1, dots, kCurveLike), std::optional<int>(4));
+    EXPECT_EQ(curve.selected(), (std::vector<int>{1, 3, 4}));
+    EXPECT_EQ(curve.extend(-1, dots, kCurveLike), std::optional<int>(0));
+    EXPECT_EQ(curve.selected(), (std::vector<int>{0, 1, 3, 4}));
+}
+
 TEST(PointSelectionModel, SelectAllPlacesTheCursorByTheEditorsRule) {
     PointSelectionModel<int> curve, lane;
     curve.setCursor(2); // a cursor on an unselected dot

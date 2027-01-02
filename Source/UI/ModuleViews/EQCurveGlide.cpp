@@ -34,7 +34,7 @@ struct EQCurveComponent::GlideState {
     std::array<juce::Point<float>, ParametricEQModule::kMaxBands> readoutRest{};
     synth::ui::KeyedPointTween haloEase; // per band: (halo and accent ring lit, 0), keyed by the band
     std::array<juce::Point<float>, ParametricEQModule::kMaxBands> haloRest{};
-    int soloApplied = -1;
+    std::uint32_t soloApplied = 0;          // one bit per band
     synth::ui::KeyedPointTween switchGlide; // x: how much of switchFrom is still drawn, 1 to 0
     std::shared_ptr<const synth::ui::EQDrawnResponse> switchFrom;
     ParametricEQModule::BandSnapshots curve{}; // the bands the drawn curve is summed from
@@ -84,7 +84,8 @@ EQCurveComponent::EQCurveComponent(ParametricEQModule& eq)
 EQCurveComponent::~EQCurveComponent() {
     stopTimer();
     synth::ui::unregisterEqCurve(*this);
-    if (ownsSolo_ && eqModule.getSoloBand() == ownedSoloBand_)
+    // A band removed since leaves the module's solo at once, so what is left of it may be a part of what was started.
+    if (ownsSolo_ && (eqModule.getSoloBands() & ~ownedSolo_) == 0)
         eqModule.clearSolo();
 }
 
@@ -193,23 +194,31 @@ juce::Point<float> EQCurveComponent::getSoloLook(int band) const {
 }
 
 // The module's solo is the truth (another curve on the same EQ, or the audio engine's owner, may change it): a solo
-// this curve started drops its claim when someone else moved it, and is ended when its band went off (an undo can do
-// that).
+// this curve started drops its claim when someone else moved it. When a soloed band went off or came back (its power
+// button, an undo), the solo becomes what the selection can sound now, and ends when that is nothing.
 void EQCurveComponent::syncSolo() {
-    int solo = eqModule.getSoloBand();
-    if (ownsSolo_ && solo != ownedSoloBand_)
+    std::uint32_t enabled = 0;
+    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
+        if (eqModule.isBandEnabled(b))
+            enabled |= ParametricEQModule::bandBit(b);
+    auto solo = eqModule.getSoloBands();
+    if (ownsSolo_ && solo != ownedSolo_ && solo != (ownedSolo_ & enabled))
         ownsSolo_ = false;
-    if (ownsSolo_ && !eqModule.isBandEnabled(solo)) {
-        eqModule.clearSolo();
-        ownsSolo_ = false;
-        solo = -1;
+    if (ownsSolo_ && !hold_->box.isActive()) {
+        const auto wanted = soloableSelection();
+        ownsSolo_ = wanted != 0;
+        ownedSolo_ = wanted;
+        if (wanted != solo)
+            eqModule.setSoloBands(wanted);
+        solo = wanted;
     }
     if (solo == glide_->soloApplied)
         return;
     glide_->soloApplied = solo;
     for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
         const auto key = (synth::ui::KeyedPointTween::Key)b;
-        const juce::Point<float> rest(b == solo ? 1.0f : 0.0f, solo >= 0 && b != solo ? 1.0f : 0.0f);
+        const bool heard = (solo & ParametricEQModule::bandBit(b)) != 0;
+        const juce::Point<float> rest(heard ? 1.0f : 0.0f, solo != 0 && !heard ? 1.0f : 0.0f);
         const auto before = glide_->soloRest[(size_t)b];
         if (rest == before)
             continue;
@@ -337,21 +346,28 @@ void EQCurveComponent::syncBands(const ParametricEQModule::BandSnapshots& bands,
     if (restored) { // undo brings a deleted band back selected (keys have it); redo hands the selection on as Delete
                     // did
         int turnedOn = -1;
-        bool selectedTurnedOff = false;
-        int offBand = -1;
+        int offBand = -1; // the highest selected band that went
         for (size_t b = 0; b < bands.size(); ++b) {
             if (bands[b].shown && !lastBands[b].shown)
                 turnedOn = (int)b;
-            if (!bands[b].shown && lastBands[b].shown && hold_->selection.contains((int)b)) {
-                selectedTurnedOff = true;
+            if (!bands[b].shown && lastBands[b].shown && hold_->selection.contains((int)b))
                 offBand = std::max(offBand, (int)b);
-            }
         }
         lastBands = bands;
         if (turnedOn >= 0)
             setSelection({turnedOn}, turnedOn, turnedOn);
-        else if (selectedTurnedOff)
-            selectNextAfterRemoval(offBand);
+        else if (offBand >= 0) {
+            auto rest = hold_->selection.selected(); // the others of a group stay picked, and so stay soloed
+            rest.erase(std::remove_if(rest.begin(), rest.end(), [&](int b) { return !bands[(size_t)b].shown; }),
+                       rest.end());
+            if (rest.empty()) {
+                selectNextAfterRemoval(offBand);
+            } else {
+                const bool kept = std::find(rest.begin(), rest.end(), selectedBand) != rest.end();
+                const int cursor = kept ? selectedBand : rest.back();
+                setSelection(std::move(rest), cursor, -1);
+            }
+        }
     }
     lastBands = bands;
     lastOutputGainDb = outputGainDb;

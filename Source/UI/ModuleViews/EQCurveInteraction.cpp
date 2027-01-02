@@ -128,10 +128,6 @@ bool EQCurveComponent::duplicateSelectedBand() {
 void EQCurveComponent::removeBand(int band) {
     if (band < 0 || band >= Module::kMaxBands || !eqModule.isBandShown(band))
         return;
-    if (eqModule.getSoloBand() == band) {
-        ownsSolo_ = false;
-        eqModule.clearSolo(); // nothing would be left to hear
-    }
     beginGesture();
     eqModule.setBandEnabled(band, false);
     endGesture();
@@ -143,7 +139,7 @@ void EQCurveComponent::removeBand(int band) {
             selectNextAfterRemoval(band); // the sole selection was deleted: the next chip takes it, as Delete does
         } else {
             const int cursor = selectedBand == band ? rest.back() : selectedBand;
-            setSelection(std::move(rest), cursor, cursor);
+            setSelection(std::move(rest), cursor, -1);
         }
     }
 }
@@ -340,15 +336,11 @@ void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     }
     raiseBands({}, dragBand);
-    if (e.mods.isAltDown() &&
-        !e.mods.isPopupMenu()) { // Option-click auditions the dot (and ends it) instead of dragging
+    if (e.mods.isAltDown() && !e.mods.isPopupMenu()) { // Option-click auditions instead of dragging
         const int band = std::exchange(dragBand, -1);
-        const bool wasSoloed = eqModule.getSoloBand() == band;
-        setSelectedBand(band);
-        if (wasSoloed)
-            endSolo();
-        else
-            startSolo(band);
+        if (!hold_->selection.contains(band)) // a dot of a group speaks for the group
+            setSelectedBand(band);
+        toggleSoloSelection();
         return;
     }
     if (e.mods.isPopupMenu()) {
@@ -365,16 +357,16 @@ void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
         if (at != bands.end()) {
             bands.erase(at);
             const int cursor = band == selectedBand ? (bands.empty() ? -1 : bands.back()) : selectedBand;
-            setSelection(std::move(bands), cursor, cursor);
+            setSelection(std::move(bands), cursor, -1); // no anchor, as after a box: Shift+arrow keeps the group
         } else {
             bands.push_back(band);
-            setSelection(std::move(bands), band, band);
+            setSelection(std::move(bands), band, -1);
         }
         return;
     }
     if (hold_->selection.size() > 1 && hold_->selection.contains(dragBand)) { // a drag moves the whole group
         collapseOnRelease_ = true;
-        setSelection(hold_->selection.selected(), dragBand, dragBand);
+        setSelection(hold_->selection.selected(), dragBand, -1);
     } else {
         setSelectedBand(dragBand);
     }
@@ -424,6 +416,8 @@ void EQCurveComponent::mouseUp(const juce::MouseEvent&) {
     dragBand = -1;
     if (hold_->box.release() == synth::ui::PointBoxGesture::Release::click)
         collapseToSelectedBand();
+    if (ownsSolo_)
+        followSelectionSolo();
     syncReadouts();
 }
 

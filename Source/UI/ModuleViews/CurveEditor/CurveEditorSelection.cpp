@@ -86,10 +86,10 @@ bool CurveEditorComponent::toggleSelected(int index) {
     if (isSelected(index)) {
         next.erase(std::remove(next.begin(), next.end(), index), next.end());
         const int cursor = cursorIndex() == index ? (next.empty() ? -1 : next.back()) : cursorIndex();
-        setSelection(next, cursor, cursor);
+        setSelection(next, cursor, -1); // no anchor, as after a box: Shift+arrow keeps the group
     } else {
         next.push_back(index);
-        setSelection(next, index, index);
+        setSelection(next, index, -1);
     }
     return true;
 }
@@ -249,7 +249,7 @@ void CurveEditorComponent::dragBoxTo(juce::Point<float> position) {
     int cursor = boxSelect_.lastEntered().value_or(-1);
     if (cursor < 0 || !has(cursor))
         cursor = has(cursorIndex()) ? cursorIndex() : (indices.empty() ? -1 : indices.back());
-    setSelection(std::move(indices), cursor, cursor);
+    setSelection(std::move(indices), cursor, -1); // no anchor: Shift+arrow then grows the group from either end
 }
 
 void CurveEditorComponent::endBox() {

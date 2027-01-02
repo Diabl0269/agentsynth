@@ -249,7 +249,7 @@ bool EQCurveComponent::handleActionKey(const juce::KeyPress& key) {
     if (handleFineMoveKey(key))
         return true;
     if (matchesAction(key, "eqSolo")) {
-        toggleSoloSelectedBand();
+        toggleSoloSelection();
         return true;
     }
     if (matchesAction(key, "eqTypeMenu")) {

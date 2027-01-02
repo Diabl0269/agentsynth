@@ -2,6 +2,7 @@
 // window, which lets go of the controls when it goes.
 #pragma once
 
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/ModuleViews/EQWindow.h"
 

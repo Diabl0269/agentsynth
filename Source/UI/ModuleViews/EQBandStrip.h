@@ -73,7 +73,7 @@ public:
     std::function<void(int)> chipMenuForTest;
 
     /** Test mode: `chips` (each chip's label, left to right, "7 Bell"), `selectedBand` (1-based, 0 for none),
-     * `selectedCount` (how many bands are selected) and the curve's `bandCount`, `soloBand`, `soloRing`,
+     * `selectedCount` (how many bands are selected) and the curve's `bandCount`, `soloBand`, `soloBands`, `soloRing`,
      * `othersDimmed`, `freqHz`, `gainDb`, `q`. Reached through synth::testmode::setStateProvider (the constructor), so
      * this header stays free of TestModeStateSource.h. */
     void addTestModeState(juce::DynamicObject& into) const;

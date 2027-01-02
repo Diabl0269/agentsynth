@@ -7,7 +7,6 @@
 #include "EQDotMetrics.h"
 #include "EQHintLine.h"
 #include "EQSuggest/EQSuggest.h"
-#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/PointEditing/PointZoomBar.h"
 #include <functional>
@@ -108,7 +107,7 @@ public:
     /** Works the window's toolbar controls for this EQ until unbindControls() or the end of this, which must come
      * first: `spectrum` shows and hides the curve's spectrum (the curve follows its state now), and `suggest` runs
      * Suggest when compareWith() gave the body a project. */
-    void bindControls(synth::ui::CardIconToggle& spectrum, synth::ui::EQSuggestControls& suggestControls) {
+    void bindControls(juce::Button& spectrum, synth::ui::EQSuggestControls& suggestControls) {
         unbindControls();
         boundSpectrum = &spectrum;
         curve->setShowSpectrum(spectrum.getToggleState());
@@ -211,7 +210,7 @@ private:
     std::unique_ptr<synth::ui::PointZoomBar> zoomBar; // after curve, whose view it follows
     std::unique_ptr<synth::ui::EQBandStrip> strip;
     std::unique_ptr<synth::ui::EQHintLine> hint; // after curve, which it listens to
-    synth::ui::CardIconToggle* boundSpectrum = nullptr;
+    juce::Button* boundSpectrum = nullptr;
     juce::WeakReference<synth::ui::EqCompareSource> compareSource;
     juce::String compareEq;
     AppUndoManager* undoManager = nullptr;

@@ -134,7 +134,7 @@ TEST(EQBandStripOffBand, TheSelectedChipIsOpenTheOthersAreClosedAndTheButtonsMov
 TEST(EQBandStripOffBand, TheSoloLatchesToItsBandAndEndsWhenAnotherIsSelected) {
     OffRig rig;
     rig.curve->setSelectedBand(1);
-    ASSERT_TRUE(rig.curve->toggleSoloSelectedBand());
+    ASSERT_TRUE(rig.curve->toggleSoloSelection());
     EXPECT_EQ(rig.curve->getSoloBand(), 1);
     rig.curve->setSelectedBand(3);
     EXPECT_EQ(rig.curve->getSoloBand(), -1);

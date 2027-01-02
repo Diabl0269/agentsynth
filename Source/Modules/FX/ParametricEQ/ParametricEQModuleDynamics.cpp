@@ -156,22 +156,27 @@ void ParametricEQModule::restDynamics() noexcept {
         dynamics->publishStill(b, bands[(size_t)b].gain->get());
 }
 
-// What the user asked to hear, resolved to a code for `appliedSolo`; -1 when it cannot sound now.
-int ParametricEQModule::requestedAudition() const noexcept {
-    const int asked = audition.load(std::memory_order_relaxed);
-    if (asked < 0 || auditionsOff || soloCoefficients[0] == nullptr)
-        return -1;
-    const int band = asked % kMaxBands;
-    if (!bands[(size_t)band].on->get())
-        return -1;
-    if (asked < kMaxBands)
-        return band;
-    return synth::eq::canBeDynamic(typeOf(band)) ? band + kMaxBands * (1 + listenChannelOf(band)) : -1;
+// What the user asked to hear, resolved to what `appliedSolo` holds; 0 when none of it can sound now.
+std::uint32_t ParametricEQModule::requestedAudition() const noexcept {
+    const auto asked = audition.load(std::memory_order_relaxed);
+    if (asked == 0 || auditionsOff || soloScratch[0].getNumSamples() == 0)
+        return 0;
+    if (isListening(asked)) {
+        const int band = listenedBand(asked);
+        if (!bands[(size_t)band].on->get() || !synth::eq::canBeDynamic(typeOf(band)))
+            return 0;
+        return asked | (std::uint32_t)listenChannelOf(band) << kListenChannelShift;
+    }
+    std::uint32_t playing = 0;
+    for (int band = 0; band < kMaxBands; ++band)
+        if ((asked & bandBit(band)) != 0 && bands[(size_t)band].on->get())
+            playing |= bandBit(band);
+    return playing;
 }
 
-void ParametricEQModule::copyAuditioned(int set, int which, const juce::AudioBuffer<float>& buffer, int numAudioCh,
-                                        int start, int numSamples) {
-    const int source = which < kMaxBands ? 0 : which / kMaxBands - 1;
+void ParametricEQModule::copyAuditioned(int set, std::uint32_t which, const juce::AudioBuffer<float>& buffer,
+                                        int numAudioCh, int start, int numSamples) {
+    const int source = isListening(which) ? (int)((which & ~kListenFlag) >> kListenChannelShift) : 0;
     for (int ch = 0; ch < numAudioCh; ++ch)
         if (source + ch < buffer.getNumChannels())
             soloScratch[(size_t)set].copyFrom(ch, 0, buffer, source + ch, start, numSamples);
