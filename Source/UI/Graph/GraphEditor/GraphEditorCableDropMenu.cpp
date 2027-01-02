@@ -49,11 +49,8 @@ Rows modulationDestinations(const juce::String& from) {
 
 Rows destinationsFor(const CableDropSource& source) {
     if (source.isMidi)
-        return {{"Poly MIDI", "MIDI"},
-                {"Oscillator", "MIDI"},
-                {"ADSR", "MIDI"},
-                {"Sampler", "MIDI"},
-                {"Wavetable", "MIDI"}};
+        return {{"Poly MIDI", "MIDI"}, {"Oscillator", "MIDI"}, {"ADSR", "MIDI"},
+                {"Sampler", "MIDI"},   {"Wavetable", "MIDI"},  {"Hardware", "MIDI"}};
     Rows rows;
     if (hasRole(source, PortRole::Pitch))
         rows = {{"Oscillator", "Pitch"}, {"Wavetable", "Pitch"}};

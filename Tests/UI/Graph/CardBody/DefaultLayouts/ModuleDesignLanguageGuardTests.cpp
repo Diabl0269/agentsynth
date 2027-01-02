@@ -55,9 +55,10 @@ bool hasOutControl(const juce::String& type) {
 }
 
 // A card whose one control group is a single lane (a Drum Kit's pads, a VCA's or Voice Mixer's Level, a Math's Clip, a
-// Poly MIDI's voice rules) has one lane, not two.
+// Poly MIDI's voice rules, a Hardware's MIDI settings) has one lane, not two.
 bool isSingleLane(const juce::String& type) {
-    return type == "Drum Kit" || type == "VCA" || type == "Voice Mixer" || type == "Math" || type == "Poly MIDI";
+    return type == "Drum Kit" || type == "VCA" || type == "Voice Mixer" || type == "Math" || type == "Poly MIDI" ||
+           type == "Hardware";
 }
 
 // A mode row wider than the lanes under it spreads them by at most this much more.

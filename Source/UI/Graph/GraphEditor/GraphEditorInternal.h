@@ -201,7 +201,7 @@ inline bool isKnownMidiSourceName(const juce::String& name) {
 inline bool isKnownMidiDestName(const juce::String& name) {
     return name == "Oscillator" || name == "Sampler" || name == "Drum Kit" || name == "Pluck" || name == "Mallet" ||
            name == "Wavetable" || name == "ADSR" || name == "Sequencer" || name == "Poly Sequencer" ||
-           name == "Poly MIDI";
+           name == "Poly MIDI" || name == "Hardware";
 }
 
 inline bool isStereoLegLabel(const juce::String& label) {

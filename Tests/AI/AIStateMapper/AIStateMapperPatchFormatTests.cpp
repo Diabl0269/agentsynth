@@ -226,6 +226,7 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
                     "snapX, snapY, snapZ"},
         {"Gate", "attack, bypassed, dualIO, hold, mix, muted, outputLevel, pan, range, release, snap3D, snapX, snapY, "
                  "snapZ, threshold"},
+        {"Hardware", "bypassed, channel, dualIO, muted, sendOwnKeys"},
         // The host module has no parameters of its own beyond bypass/mute — the hosted
         // plugin's own parameters are exposed to the graph separately, as automation lanes.
         {"Hosted Plugin", "bypassed, dualIO, muted, snap3D, snapX, snapY, snapZ"},
@@ -438,6 +439,7 @@ TEST(AIStateMapperTest, UntrustedPatchRejectsInternalOnlyModuleTypes) {
     internalTypes.add("Channel Strip");
     internalTypes.add("Master");
     internalTypes.add("Drum Sequencer");
+    internalTypes.add("Hardware");
 
     for (const auto& type : internalTypes) {
         const juce::var json =

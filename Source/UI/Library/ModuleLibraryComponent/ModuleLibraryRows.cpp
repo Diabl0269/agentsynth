@@ -28,6 +28,8 @@ juce::String ModuleLibraryComponent::descriptionFor(const juce::String& moduleNa
         return "Plucked string: guitar-like, harp, koto. Eight voices on one MIDI track; no envelope needed.";
     if (moduleName.equalsIgnoreCase("Mallet"))
         return "Struck bar: marimba, vibraphone, bells. Eight voices on one MIDI track; no envelope needed.";
+    if (moduleName.equalsIgnoreCase("Hardware"))
+        return "Plays an external synth: sends a track's notes to one of your MIDI ports, on the channel you pick.";
     if (moduleName.equalsIgnoreCase("LFO"))
         return "Low-frequency oscillator for slow cyclic modulation.";
     if (moduleName.equalsIgnoreCase("Sequencer"))
@@ -429,6 +431,7 @@ void ModuleLibraryComponent::rebuildEntries() {
             "Drum Kit",
             "Pluck",
             "Mallet",
+            "Hardware",
             "LFO",
         }},
         {"Sequencing", {

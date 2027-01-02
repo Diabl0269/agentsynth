@@ -77,6 +77,7 @@ const std::set<std::string>& notProcessors() {
         "Rec Tap",       "Sample & Hold",  "Sampler",
         "Sequencer",     "Track Audio",    "Track In",
         "Voice Mixer",   "Wavetable",      "Macro Snapshots",
+        "Hardware",
     };
     return names;
 }
