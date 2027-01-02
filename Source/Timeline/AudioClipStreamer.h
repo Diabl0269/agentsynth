@@ -134,6 +134,10 @@ public:
         // reader and the collapsed window that were set up before it.
         std::atomic<std::int64_t> clipId{kNoClip};
 
+        // assetKeyOf() of the audio this slot holds, 0 when none. It outlives `clipId` while a dropped clip's stream
+        // lingers, so a holder of the handle can tell the audio is still the one it was reading.
+        std::atomic<std::uint64_t> assetKey{0};
+
         // The ring, allocated once (lazily, by the prefetch thread) and never freed or moved. Null
         // until this slot has been used at least once.
         std::atomic<float*> ringData{nullptr};
@@ -244,6 +248,26 @@ public:
     /** The slot currently serving `clipId`, or null. 32 acquire-loads; no allocation, no locks. */
     const StreamHandle* acquire(std::int64_t clipId) const noexcept;
 
+    /** As acquire(clipId), but null unless the slot holds `assetKey`'s audio (a clip can keep its id and change file).
+     */
+    const StreamHandle* acquire(std::int64_t clipId, std::uint64_t assetKey) const noexcept;
+
+    /** What identifies an asset reference on both sides of the exchange: never 0 for a reference. */
+    static std::uint64_t assetKeyOf(const char* assetRef) noexcept;
+
+    /** Audio thread. Reads through a handle kept after its clip left the snapshot (up to kLingerMs): like readFrames
+     *  but without steering the prefetch, and silence (0) once the slot holds other audio. */
+    int readHeld(const StreamHandle* handle, std::uint64_t assetKey, std::int64_t sourceFrame, float* left,
+                 float* right, int numFrames) const noexcept;
+
+    /** readHeld for a stretched or pitch-shifted clip; `clipId` is the clip the stretch was playing, and no other live
+     *  clip may be reading this slot. */
+    int readHeldWarped(const StreamHandle* handle, std::uint64_t assetKey, std::int64_t clipId, double sourcePosition,
+                       double ratio, float* left, float* right, int numFrames, double pitchSemitones) const noexcept;
+
+    // How long a dropped clip's stream stays readable through a handle already taken.
+    static constexpr std::uint32_t kLingerMs = 1000;
+
     /** Fills `left`/`right` with `numFrames` frames starting at `sourceFrame`, taking whatever the
      *  ring can serve and ZEROING everything else (before the window, past it, or not filled yet).
      *  Also publishes `sourceFrame` as the stream's `wantedFrame`, which is how the prefetch thread
@@ -322,6 +346,9 @@ private:
         std::int64_t windowEnd = 0;
         // The assigned clip follows the song's tempo or is pitch-shifted, so this slot needs its warp prepared.
         bool warpWanted = false;
+        // The clip left the snapshot: un-published, but still readable through a held handle until it is retired.
+        bool lingering = false;
+        std::uint32_t lingerStartMs = 0;
         // This slot's live stretch, made on first use by the prefetch thread and never freed or moved;
         // `warpPtr` publishes it to the audio thread like ringData.
         std::unique_ptr<ClipWarp> warp;
@@ -339,6 +366,7 @@ private:
     struct Assignment {
         std::int64_t clipId = kNoClip;
         juce::File file;
+        std::uint64_t assetKey = 0;
         double sourceStartSeconds = 0.0;
         // Where this clip sits on the timeline. Seeds nothing on the playback path — it is what
         // waitUntilPrimed() turns a beat into a playback frame with. Like the trim, refreshed on every
@@ -363,6 +391,10 @@ private:
 
     void applyPendingAssignments();
     void retireStream(ClipStream& stream);
+    void lingerStream(ClipStream& stream);
+    int freeSlotFor(const std::array<Assignment, kMaxStreams>& next, std::uint32_t now) const;
+    int renderWarped(const StreamHandle& handle, std::int64_t clipId, double sourcePosition, double ratio, float* left,
+                     float* right, int numFrames, double pitchSemitones) const noexcept;
     void applyRateMapping(ClipStream& stream);
     int fillDirect(ClipStream& stream, float* ring, int frames);
     int fillResampled(ClipStream& stream, float* ring, int frames);
@@ -410,6 +442,8 @@ private:
     juce::CriticalSection assignmentLock_;
     std::array<Assignment, kMaxStreams> assignments_;
     std::atomic<bool> assignmentsDirty_{false};
+    // Message thread: when each slot last lost its clip (0 = not lately), so a new clip takes another slot first.
+    std::array<std::uint32_t, kMaxStreams> vacatedAtMs_{};
 
     // Message thread only.
     juce::File bundleRoot_;

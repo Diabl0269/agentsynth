@@ -2,6 +2,7 @@
 
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/MacroGroupController/MacroPortMotion.h"
 #include <functional>
 #include <vector>
 
@@ -13,12 +14,17 @@ namespace synth::ui {
 inline void removeWithCardExit(GraphEditor& editor, const std::vector<juce::AudioProcessorGraph::NodeID>& ids,
                                const std::function<void()>& removal) {
     const auto cablesBefore = editor.snapshotCablesForRetract();
+    const auto jacksBefore = macro_port_motion::jackCount(editor.getMacros());
     {
         CardGlideAnimator::Scope glideScope(editor.getCardGlide());
         editor.noteCardExits(ids);
         removal();
     }
-    editor.morphCablesSince(cablesBefore);
+    // A macro jack left unused takes cables of its own with it, and they pull back rather than blink out.
+    if (macro_port_motion::jackCount(editor.getMacros()) < jacksBefore)
+        editor.retractCablesGoneSince(cablesBefore, /*growAdded=*/false);
+    else
+        editor.morphCablesSince(cablesBefore);
 }
 
 } // namespace synth::ui

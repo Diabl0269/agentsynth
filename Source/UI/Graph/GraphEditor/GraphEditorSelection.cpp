@@ -13,6 +13,7 @@
 #include "CanvasAccessibilityClip.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/MacroGroupController/MacroNesting.h"
+#include "UI/Graph/MacroGroupController/MacroPortMotion.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleStepOrder.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -160,10 +161,18 @@ void GraphEditor::pruneSelection() {
 }
 
 // Snapshots the cards of `ids` for the exit animation (CardGlideAnimatorGhosts.cpp); call it inside an open glide
-// Scope, before the removal. The model change itself stays immediate.
+// Scope, before the removal. The model change itself stays immediate. The macro jacks the removal may leave unused
+// (a neighbour, or on a modulation chain next door) are pictured too: one that survives leaves no ghost.
 void GraphEditor::noteCardExits(const std::vector<juce::AudioProcessorGraph::NodeID>& ids) {
     cardGlide_.noteMacroBorders(); // an open macro this removes outright shrinks its border away with its cards
-    for (auto id : ids)
+    auto leaving = ids;
+    for (auto neighbour : macroController_.macroPortDeletionNeighbors(ids)) {
+        if (macroController_.nodeIsMacroPort(neighbour))
+            leaving.push_back(neighbour);
+        for (auto port : modulationChainPorts(neighbour)) // empty unless the neighbour is an attenuverter
+            leaving.push_back(port);
+    }
+    for (auto id : leaving)
         if (auto* card = moduleComponentFor(id))
             cardGlide_.noteExit(card, id.uid);
 }
@@ -260,6 +269,7 @@ void GraphEditor::deleteSelection() {
     const auto cablesBefore = snapshotCablesForRetract();
     const auto hullsBefore = snapshotPaintedHulls();
     const auto macroCountBefore = macros.getAll().size();
+    const auto jacksBefore = macro_port_motion::jackCount(macros);
     {
         CardGlideAnimator::Scope glideScope(cardGlide_); // each card shrinks away, see noteCardExits
         noteCardExits(ids);
@@ -269,10 +279,11 @@ void GraphEditor::deleteSelection() {
             doDelete();
     }
 
-    // A delete that removed a macro takes its cables with it: they pull back into their sources first and then the
-    // card shrinks away, rather than blinking out. Otherwise only the neighbours a delete healed run together into one
-    // cable, before the card shrinks (docs/layout/animation.md "Cables after their card"; the Scope above armed it).
-    if (macros.getAll().size() < macroCountBefore)
+    // A delete that removed a macro or a jack takes its cables with it: they pull back into their sources first and
+    // then the card shrinks away, rather than blinking out. Otherwise only the neighbours a delete healed run together
+    // into one cable, before the card shrinks (docs/layout/animation.md "Cables after their card"; the Scope above
+    // armed it).
+    if (macros.getAll().size() < macroCountBefore || macro_port_motion::jackCount(macros) < jacksBefore)
         retractCablesGoneSince(cablesBefore);
     else
         morphCablesSince(cablesBefore);

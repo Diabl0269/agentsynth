@@ -12,6 +12,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CableChainMotionTests.cpp
     # Cables after their card: a card that comes grows before its cables, one that goes waits for them (docs/layout/animation.md).
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/CablesAfterTheirCardTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/MacroPortMotionTests.cpp
     # Every placer keeps a new card inside the canvas origin wall (docs/layout/layout.md#canvas-frame).
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/CardPlacedOffOriginTests.cpp
     # A module placed in a macro wires only that macro's cards (docs/layout/smart-connections.md).

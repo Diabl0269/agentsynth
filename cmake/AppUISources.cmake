@@ -468,6 +468,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/MacroGroupController/MacroGroupControllerDuplicateGlide.cpp
     Source/UI/Graph/MacroGroupController/MacroPackLayout.h
     Source/UI/Graph/MacroGroupController/MacroGroupControllerGrouping.cpp
+    Source/UI/Graph/MacroGroupController/MacroPortMotion.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerBypassMute.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerPortSplice.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerProgrammaticRouting.cpp

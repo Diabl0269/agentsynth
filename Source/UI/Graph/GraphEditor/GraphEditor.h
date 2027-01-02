@@ -258,9 +258,9 @@ public:
     morphCablesSince(const std::vector<graph_editor_types::VisibleCable>& before); // an insert's split, a delete's join
     void noteCardExits(const std::vector<juce::AudioProcessorGraph::NodeID>& ids);
     /** The expanded macro borders as drawn now; hand it to glideHullsFrom() after a change that may move them. */
-    MacroHullGlide::Hulls snapshotPaintedHulls() const;
+    MacroHullGlide::Hulls snapshotPaintedHulls() const override;
     /** Glides every border that moved since `before` (a snapshotPaintedHulls()) to its live bounds. */
-    void glideHullsFrom(const MacroHullGlide::Hulls& before);
+    void glideHullsFrom(const MacroHullGlide::Hulls& before) override;
     /** True once the drag in progress has moved its module into or out of a macro (applied as it crossed). */
     bool hasLiveMacroMembershipChange() const noexcept { return liveMembershipChanged_; }
 
@@ -552,11 +552,11 @@ public:
                                                               int sourceChannel,
                                                               juce::AudioProcessorGraph::NodeID targetId,
                                                               int destChannel, float depth, bool recordUndo = true);
-    /** Removes `routing` (and its source when `removeLonelySource` and no cable is left on it) as ONE undo step, or a
-     *  plain edit with `recordUndo` false. */
+    /** Removes `routing` (and a source left lonely, if asked) as ONE undo step; `recordUndo` false: a plain edit. */
     void removeModulator(const ModulationRouting& routing, bool removeLonelySource, bool recordUndo = true);
     /** Removes the whole chain through hidden attenuverter `attenId` (ports it crossed included) as ONE undo step. */
     void removeModulationChain(juce::AudioProcessorGraph::NodeID attenId);
+    void runPortCut(const std::function<void()>& change); ///< macro_port_motion::runCut, for a cut made elsewhere
     /** The macro ports the chain through `attenId` crosses, read before a cut; empty when it crosses none. */
     std::vector<juce::AudioProcessorGraph::NodeID> modulationChainPorts(juce::AudioProcessorGraph::NodeID attenId);
     /** After a cable cut inside the caller's undo step: drops `touched` ports left cableless or one-sided (with the

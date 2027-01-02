@@ -17,6 +17,7 @@
 #include "Mixer/MasterSplice.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
+#include "UI/Graph/MacroGroupController/MacroPortMotion.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -277,6 +278,9 @@ void MacroGroupController::addSelectionToMacro(const juce::String& macroId,
     const auto portsToSpliceOut = macroPortsThatBecomeInteriorOnAdd(macroId, toAdd);
 
     auto& graph = host_.graph();
+    std::vector<juce::AudioProcessorGraph::NodeID> leaving;
+    for (const auto& portUuid : portsToSpliceOut)
+        leaving.push_back(resolveMemberNodeId(portUuid));
     auto doAdd = [this, macroId, units = plan.units, addPlan, portsToSpliceOut] {
         nestUnitsUnder(host_.getMacros(), macroId, units);
         for (const auto& unit : units)
@@ -297,12 +301,18 @@ void MacroGroupController::addSelectionToMacro(const juce::String& macroId,
     // recordUndo=false runs doAdd() directly — an outer caller (GraphEditor's Cmd/Ctrl-drag
     // reparent finalize) already opened its own recordGraphAndMacroChange around a bigger gesture
     // and needs this membership change inside THAT one undo step, not a second one of its own.
-    if (!recordUndo)
-        doAdd();
-    else if (host_.undo())
-        host_.undo()->recordGraphAndMacroChange(graph, host_.getMacros(), doAdd);
-    else
-        doAdd();
+    const auto record = [&] {
+        if (recordUndo && host_.undo())
+            host_.undo()->recordGraphAndMacroChange(graph, host_.getMacros(), doAdd);
+        else
+            doAdd();
+    };
+    if (leaving.empty())
+        record();
+    else if (recordUndo)
+        macro_port_motion::run(host_, leaving, /*dissolving=*/false, record);
+    else // an outer gesture slides the cables itself
+        macro_port_motion::ghostLeaving(host_, leaving, record);
 
     host_.requestRepaint();
 }
@@ -367,13 +377,21 @@ void MacroGroupController::removeSelectionFromMacro(const juce::String& macroId,
         returnDisplacedNeighbours(macroId, /*keepBlocked=*/true);
     };
 
-    // See addSelectionToMacro's matching comment above.
-    if (!recordUndo)
-        doRemove();
-    else if (host_.undo())
-        host_.undo()->recordGraphAndMacroChange(graph, host_.getMacros(), doRemove);
-    else
-        doRemove();
+    // See addSelectionToMacro's matching comment above: an outer gesture (a drag) records the change and slides the
+    // cables itself, so only the jacks' exit is left to do here.
+    std::vector<juce::AudioProcessorGraph::NodeID> leaving;
+    for (const auto& portUuid : obsoletePorts)
+        leaving.push_back(resolveMemberNodeId(portUuid));
+    if (!recordUndo) {
+        macro_port_motion::ghostLeaving(host_, leaving, doRemove);
+    } else {
+        macro_port_motion::run(host_, leaving, /*dissolving=*/true, [&] {
+            if (host_.undo())
+                host_.undo()->recordGraphAndMacroChange(graph, host_.getMacros(), doRemove);
+            else
+                doRemove();
+        });
+    }
 
     host_.requestRepaint();
 }
@@ -484,10 +502,26 @@ void MacroGroupController::ungroupSelection() {
         host_.setSelectedNodes(newSelection);
     };
 
-    if (host_.undo())
-        host_.undo()->recordGraphAndMacroChange(graph, host_.getMacros(), doUngroup);
+    const auto recordUngroup = [&] {
+        if (host_.undo())
+            host_.undo()->recordGraphAndMacroChange(graph, host_.getMacros(), doUngroup);
+        else
+            doUngroup();
+    };
+    // A closed macro unfolds out of its card (foldChangedMacros); an open one only has its jacks to take away.
+    bool anyClosed = false;
+    std::vector<juce::AudioProcessorGraph::NodeID> leaving; // the open macros' jacks: a closed one's are in its card
+    for (const auto& macroId : macroIdsToRemove) {
+        const bool closed = host_.getMacros().isEffectivelyCollapsed(macroId);
+        anyClosed = anyClosed || closed;
+        if (const auto* macro = host_.getMacros().find(macroId); macro != nullptr && !closed)
+            for (const auto& port : macro->ports)
+                leaving.push_back(resolveMemberNodeId(port.nodeUuid));
+    }
+    if (anyClosed)
+        macro_port_motion::runBesideUnfold(host_, leaving, recordUngroup);
     else
-        doUngroup();
+        macro_port_motion::run(host_, leaving, /*dissolving=*/false, recordUngroup);
 
     foldChangedMacros(foldBefore);
     host_.requestRepaint();

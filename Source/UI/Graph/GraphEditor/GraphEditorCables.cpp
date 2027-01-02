@@ -21,6 +21,7 @@
 #include "UI/Graph/GraphEditor/CableEndName.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/MacroGroupController/MacroNesting.h"
+#include "UI/Graph/MacroGroupController/MacroPortMotion.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Layout/CableCurve.h"
@@ -398,12 +399,8 @@ void GraphEditor::setCableColourOverrides(const synth::ui::CableColourOverrides&
 void GraphEditor::disconnectCable(const VisibleCable& cable, const std::vector<VisibleCable>& sameConnection) {
     auto& graph = audioEngine.getGraph();
 
-    // Both cable kinds populate id.srcUid/dstUid with the REAL logical endpoints — for an
-    // AttenuverterChain that's the true mod source/destination the chain proxies, never the hidden
-    // attenuverter itself (buildVisibleCables() constructs it that way, and the attenuverter splice
-    // logic already treats them as such). Decide BEFORE mutating whether removing this cable touches a
-    // macro port, so the right undo transaction is chosen up front: pruneMacroPortsAfterCut may then drop a
-    // port left cableless or one-sided (see docs/macros/auto-ports.md#auto-deleting-a-port-when-its-last-cable-goes).
+    // The real endpoints, never a chain's hidden attenuverter. Touching a macro port is decided before mutating, to
+    // choose the undo transaction (docs/macros/auto-ports.md#auto-deleting-a-port-when-its-last-cable-goes).
     const juce::AudioProcessorGraph::NodeID srcId{cable.id.srcUid};
     const juce::AudioProcessorGraph::NodeID dstId{cable.id.dstUid};
     const bool touchesMacroPort = macroController_.nodeIsMacroPort(srcId) || macroController_.nodeIsMacroPort(dstId);
@@ -464,10 +461,12 @@ void GraphEditor::disconnectCable(const VisibleCable& cable, const std::vector<V
             pruneMacroPortsAfterCut({srcId, dstId}, {});
             updateComponents();
         };
-        if (undoManager)
-            undoManager->recordGraphAndMacroChange(graph, macros, doMutation);
-        else
-            doMutation();
+        macro_port_motion::runCut(*this, [&] { // a pruned jack leaves with its cables
+            if (undoManager)
+                undoManager->recordGraphAndMacroChange(graph, macros, doMutation);
+            else
+                doMutation();
+        });
     } else if (undoManager) {
         undoManager->recordStructuralChange(graph, removeEdges);
     } else {
@@ -476,7 +475,8 @@ void GraphEditor::disconnectCable(const VisibleCable& cable, const std::vector<V
 
     hoveredCableId.reset();
     repaintCanvas();
-    retractCablesGoneSince(cablesBefore);
+    if (!touchesMacroPort) // runCut armed the cables' motion with the jacks'
+        retractCablesGoneSince(cablesBefore);
 }
 
 // The frosted previews of the cables a smart connection would make, drawn while a dragged card hovers a spot.

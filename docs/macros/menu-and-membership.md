@@ -766,3 +766,23 @@ their synthesised-event helpers in `MacroDragTestHelpers.h`.
 - [`docs/macros/configure-io.md`](configure-io.md) — the Configure I/O dialog this menu opens.
 - [`docs/layout/selection.md`](../layout/selection.md) — selection and group drag.
 - [`docs/control/shortcuts.md#graph`](../control/shortcuts.md#graph) — `Cmd+G` and the modifier conventions.
+
+## Macro jacks that are no longer needed
+
+Remove from Macro, Add to Macro (a jack whose two sides are now both inside), Ungroup (of an open macro) and
+disconnecting a cable (a jack left with nothing outside) splice port jacks out, and sometimes in. A leaving jack is pictured
+and shrinks away like any removed card, its cables retract into their source or run together into the cable that
+replaces them, new jacks and cables grow, and the border and the pushed neighbours glide
+(`macro_port_motion::run`, `Source/UI/Graph/MacroGroupController/MacroPortMotion.h`). The graph changes at once and
+the ghosts take no mouse.
+
+Dragging a module (or a child macro) out keeps the drag's own cable and border motion, and the unused jacks shrink away
+(`macro_port_motion::ghostLeaving`). Deleting a module that leaves a jack with no cable shrinks the jack away with it,
+and its cables retract (`GraphEditor::noteCardExits`). A disconnect does not know which jacks will go, so every jack is
+a candidate and the survivors leave no ghost (`macro_port_motion::runCut`). A Mod Matrix row
+delete and a modulation removed inside an outer undo step (one with an amount lane) take the same path. Ungrouping a closed macro unfolds out of its
+card instead, and its modules' cables draw out as the modules land; open macros ungrouped with it still shrink their jacks
+away (`macro_port_motion::runBesideUnfold`).
+
+Cmd+Z and redo get the same from the ordinary history-step motion. Animations Off and
+Reduce Motion behave as for any removed card; a project load draws no ghost.

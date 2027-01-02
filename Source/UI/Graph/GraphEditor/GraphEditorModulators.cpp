@@ -12,6 +12,7 @@
 #include "Modules/ModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
+#include "UI/Graph/MacroGroupController/MacroPortMotion.h"
 #include "UI/Graph/ModMatrixEndpoints.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <set>
@@ -308,7 +309,6 @@ void GraphEditor::placeNewModulator(juce::AudioProcessorGraph::Node& node, NodeI
 // LFO's sections lane in the same step).
 void GraphEditor::removeModulator(const ModulationRouting& routing, bool removeLonelySource, bool recordUndo) {
     auto& graph = audioEngine.getGraph();
-    const auto cablesBefore = snapshotCablesForRetract();
     auto mutation = [this, &graph, routing, removeLonelySource] {
         // The chain is read before anything is cut: once the attenuverter is gone there is no edge to follow.
         const auto isPort = [this](NodeID id) { return macroController_.nodeIsMacroPort(id); };
@@ -332,13 +332,15 @@ void GraphEditor::removeModulator(const ModulationRouting& routing, bool removeL
         else
             updateComponents();
     };
-    if (recordUndo && undoManager != nullptr)
-        undoManager->recordGraphAndMacroChange(graph, macros, mutation);
-    else
-        mutation();
-    repaintCanvas();
-    retractCablesGoneSince(cablesBefore);
+    macro_port_motion::runCut(*this, [&] {
+        if (recordUndo && undoManager != nullptr)
+            undoManager->recordGraphAndMacroChange(graph, macros, mutation);
+        else
+            mutation();
+    });
 }
+
+void GraphEditor::runPortCut(const std::function<void()>& change) { macro_port_motion::runCut(*this, change); }
 
 // Every canvas removal of a modulation goes through here (or reads the ports first): the chain is cut and the
 // ports it crossed are swept in one step, so no inlet or outlet is left holding a cable that drives nothing.

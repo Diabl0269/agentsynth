@@ -370,6 +370,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/MetronomeOptionsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentMetronomeOptionsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentClipGainClickTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentClipSwapClickTests.cpp
     # Fade curves: the shared curve, what plays, and the guard that a held drag is heard
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/FadeCurves/FadeCurveTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/FadeCurves/FadeCurvePlaybackTests.cpp

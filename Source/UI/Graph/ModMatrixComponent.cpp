@@ -543,16 +543,19 @@ ModMatrixComponent::ModRow::ModRow(ModMatrixComponent& o, juce::AudioProcessorGr
     sourceCombo.setTooltip("Modulation source. Click to search the modules that can drive this routing.");
     destCombo.setTooltip("Modulation destination. Click to search the parameters this routing can drive.");
     deleteButton->onClick = [this] {
-        // Through the seam so the ports only this routing used go with it; the chain's ports are read before the
-        // cut and swept whatever the auto-delete preference says, as every canvas removal does. Captures by value:
-        // the sweep can rebuild the panel under this row.
+        // The ports only this routing used go too, whatever the preference. By value: the sweep can rebuild the panel.
         applyRoutingChange({[&engine = owner.audioEngine, editor = owner.graphEditor, atten = attenuverterId] {
-                               const auto ports = editor != nullptr ? editor->modulationChainPorts(atten)
-                                                                    : std::vector<juce::AudioProcessorGraph::NodeID>{};
-                               engine.removeModRouting(atten);
-                               if (editor != nullptr)
+                               if (editor == nullptr) {
+                                   engine.removeModRouting(atten);
+                                   return true;
+                               }
+                               const auto ports = editor->modulationChainPorts(atten);
+                               editor->runPortCut([&] {
+                                   engine.removeModRouting(atten);
                                    editor->getMacroController().sweepOneSidedMacroPorts(ports,
                                                                                         /*ignorePreference=*/true);
+                                   editor->updateComponents(); // the jacks' cards go while their motion is armed
+                               });
                                return true;
                            }},
                            /*slideAttenuverter=*/false);
@@ -569,8 +572,7 @@ ModMatrixComponent::ModRow::ModRow(ModMatrixComponent& o, juce::AudioProcessorGr
 
     // Attach to attenuverter params
     if (auto* node = owner.audioEngine.getGraph().getNodeForId(attenuverterId)) {
-        // Retain the node so the processor (and therefore the parameters the attachments below
-        // reference) cannot be freed out from under us while this row is still alive.
+        // Retaining the node keeps the parameters the attachments below reference alive as long as this row.
         attenuverterNode = node;
 
         const auto& params = node->getProcessor()->getParameters();
@@ -582,8 +584,7 @@ ModMatrixComponent::ModRow::ModRow(ModMatrixComponent& o, juce::AudioProcessorGr
         if (params.size() > 1) {
             if (auto* param = dynamic_cast<juce::AudioParameterFloat*>(params[1])) {
                 amountAttachment = std::make_unique<juce::SliderParameterAttachment>(*param, amountSlider);
-                // SliderParameterAttachment's constructor moves the slider to the current value but
-                // does not fire onValueChange itself, so the readout would start blank without this.
+                // The attachment's constructor sets the value without firing onValueChange.
                 amountValueLabel.setText(juce::String(amountSlider.getValue(), 2), juce::dontSendNotification);
                 synth::ui::glideOnRestore(
                     amountSlider, synth::ui::restoreGlideKey(*node->getProcessor(), *param),
@@ -960,9 +961,8 @@ void ModMatrixComponent::ModRow::reroute(bool sourceChanged, Endpoint source, En
     applyRoutingChange(mutations, /*slideAttenuverter=*/throughPorts);
 }
 
-// With a canvas behind the panel, the edit goes through the macro-port seam the mixer sends use: the edge
-// and every port it mints or strands are ONE undo step, and the canvas relays out afterwards. A bare panel
-// (headless unit tests) has no macros to honour and does a plain graph edit.
+// With a canvas, the edit goes through the macro-port seam: the edge and every port it mints or strands are ONE
+// undo step, and the canvas relays out. A bare panel (headless unit tests) does a plain graph edit.
 void ModMatrixComponent::ModRow::applyRoutingChange(const std::vector<std::function<bool()>>& mutations,
                                                     bool slideAttenuverter) {
     auto& graph = owner.audioEngine.getGraph();
@@ -981,8 +981,7 @@ void ModMatrixComponent::ModRow::applyRoutingChange(const std::vector<std::funct
 
     const bool autoPorts = editor->getAutoCreateMacroPortsOnDragEnabled();
     const auto id = attenuverterId;
-    // The panel outlives its rows; this row may not (a port splice clears the panel), so the depth guard
-    // lives on the panel and only locals are touched from here on.
+    // A port splice clears the panel and this row with it: the depth guard is the panel's, only locals from here.
     auto& panel = owner;
     ++panel.routingChangeDepth;
     const juce::ScopeGuard leave{[&panel] { --panel.routingChangeDepth; }};
