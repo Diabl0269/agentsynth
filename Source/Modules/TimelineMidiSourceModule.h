@@ -5,6 +5,7 @@
 #include "DrumHitChooser.h"
 #include "ModuleBase.h"
 #include "TimelineControllerSender.h"
+#include "Transport/BlockContinuity.h"
 #include "Transport/TempoMap.h"
 #include <array>
 #include <atomic>
@@ -238,7 +239,7 @@ public:
         //
         // Continuity is only tracked WHILE PLAYING: a stopped transport republishes the same start
         // sample every block, which would otherwise read as a fresh discontinuity every callback.
-        const std::int64_t nextBlockStart = predictNextBlockStart(info);
+        const std::int64_t nextBlockStart = synth::predictNextBlockStart(info);
         const bool discontinuous = haveLastBlock_ && info.blockStartSample != expectedNextBlockStart_;
         if ((!info.playing && wasPlaying_) || (info.playing && discontinuous))
             flushTimelineNotes(midiMessages);
@@ -433,8 +434,9 @@ private:
             const ActiveNote& note = active_[i];
             if (note.endBeat < rangeEnd) {
                 // An end beat BEFORE this range's start can only come of a tempo change moving the
-                // grid under a held note; the clamp inside beatToOffset releases it at baseOffset.
-                const int offset = beatToOffset(note.endBeat, rangeStart, beatsPerSample, baseOffset, lastSample);
+                // grid under a held note; the clamp inside blockOffsetOfBeat releases it at baseOffset.
+                const int offset =
+                    synth::blockOffsetOfBeat(note.endBeat, rangeStart, beatsPerSample, baseOffset, lastSample);
                 midiMessages.addEvent(juce::MidiMessage::noteOff(note.channel, note.pitch), offset);
                 removeActiveAt(i);
             }
@@ -460,7 +462,8 @@ private:
             if (note.drumHit >= 0 && !drumHits_.sounds(snapshot.drumHits[static_cast<std::size_t>(note.drumHit)], pass))
                 continue;
 
-            const int offset = beatToOffset(note.startBeat, rangeStart, beatsPerSample, baseOffset, lastSample);
+            const int offset =
+                synth::blockOffsetOfBeat(note.startBeat, rangeStart, beatsPerSample, baseOffset, lastSample);
             const int channel = juce::jlimit(1, 16, note.channel);
             const int pitch = juce::jlimit(0, 127, note.pitch);
             const int velocity = juce::jlimit(1, 127, note.velocity);
@@ -475,7 +478,8 @@ private:
             // the one above, which ran before this note existed) and therefore after its own
             // note-on, which is the order MidiBuffer preserves for equal sample positions.
             if (note.endBeat < rangeEnd) {
-                const int offOffset = beatToOffset(note.endBeat, rangeStart, beatsPerSample, baseOffset, lastSample);
+                const int offOffset =
+                    synth::blockOffsetOfBeat(note.endBeat, rangeStart, beatsPerSample, baseOffset, lastSample);
                 midiMessages.addEvent(juce::MidiMessage::noteOff(channel, pitch), offOffset);
                 removeActiveAt(numActive_ - 1);
             }
@@ -523,50 +527,11 @@ private:
         }
     }
 
-    // Beat -> block-relative sample offset, clamped into [baseOffset, lastSample]. The intermediate
-    // clamp on the beat distance keeps llround away from an out-of-range double (a locate plus a
-    // tempo change can make the raw difference astronomically large).
-    static int beatToOffset(double beat, double rangeStart, double beatsPerSample, int baseOffset,
-                            int lastSample) noexcept {
-        const double rel = juce::jlimit(-1.0e9, 1.0e9, (beat - rangeStart) / beatsPerSample);
-        const std::int64_t offset = (std::int64_t)baseOffset + std::llround(rel);
-        return (int)juce::jlimit<std::int64_t>(baseOffset, juce::jmax(baseOffset, lastSample), offset);
-    }
-
-    // The transport's two conversions: through its map, or at one tempo for a hand-built block with none.
+    // The transport's conversion: through its map, or at one tempo for a hand-built block with none.
     static double beatFromSample(std::int64_t samplePosition, const synth::BlockTimeInfo& info) noexcept {
         if (info.tempoMap != nullptr && info.tempoMap->hasTempoChanges() && info.sampleRate > 0.0)
             return info.tempoMap->beatFromSeconds((double)samplePosition / info.sampleRate);
         return (info.sampleRate > 0.0) ? (double)samplePosition * info.bpm / (60.0 * info.sampleRate) : 0.0;
-    }
-
-    static std::int64_t sampleFromBeat(double beat, const synth::BlockTimeInfo& info) noexcept {
-        if (info.tempoMap != nullptr && info.tempoMap->hasTempoChanges())
-            return (std::int64_t)std::llround(info.tempoMap->secondsFromBeat(beat) * info.sampleRate);
-        return (info.bpm > 0.0) ? (std::int64_t)std::llround(beat * 60.0 * info.sampleRate / info.bpm) : 0;
-    }
-
-    // Where the NEXT block will start, mirroring TransportService::tick()'s loop fold exactly (same
-    // inputs — all of them published in BlockTimeInfo — and the same rounding). Two callers depend
-    // on it: the continuity check, which must not read a wrap as a locate, and the wrapped range,
-    // whose end is precisely this position expressed in beats.
-    static std::int64_t predictNextBlockStart(const synth::BlockTimeInfo& info) noexcept {
-        if (!info.playing || info.numSamples <= 0)
-            return info.blockStartSample; // a stopped transport republishes the same position
-        if (info.nextStartSample >= 0)
-            return info.nextStartSample;
-
-        std::int64_t endSample = info.blockStartSample + info.numSamples;
-        if (info.looping && info.loopEndPpq > info.loopStartPpq) {
-            const std::int64_t loopStartSample = sampleFromBeat(info.loopStartPpq, info);
-            const std::int64_t loopEndSample = sampleFromBeat(info.loopEndPpq, info);
-            const std::int64_t loopLength = juce::jmax<std::int64_t>(1, loopEndSample - loopStartSample);
-            // Wrap only when the block crosses the loop end from INSIDE the loop; a locate past the
-            // end just plays on. The modulo is what folds a loop shorter than the block.
-            if (info.blockStartSample < loopEndSample && endSample >= loopEndSample)
-                endSample = loopStartSample + (endSample - loopEndSample) % loopLength;
-        }
-        return endSample;
     }
 
     bool pushActive(const ActiveNote& note) noexcept {

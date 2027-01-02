@@ -152,7 +152,8 @@ enum class ModuleType {
     DrumSequencer, // Eight drum patterns played into a kit; never authorable by a model.
     // Internal-only: the hidden node behind a macro's snapshot map (docs/modules/snapshots.md). Never on the canvas,
     // in the library or the replace menu, never authorable by a model (kNonAuthorableModuleTypes).
-    MacroSnapshots
+    MacroSnapshots,
+    Hardware // An external synth played over MIDI; never authorable by a model, which cannot know what is plugged in.
 };
 
 // True for a MIDI-DRIVEN INSTRUMENT type — the shared predicate behind MainComponent's add-track

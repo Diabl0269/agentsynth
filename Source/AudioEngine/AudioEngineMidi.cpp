@@ -3,7 +3,9 @@
 // Remote sink, ExternalMidiModule nodes, and the MIDI collector.
 
 #include "AudioEngine.h"
+#include "AudioEngine/HardwareMidiOut.h"
 #include "AudioEngine/MidiInputChoices.h"
+#include "AudioEngine/MidiPortNames.h"
 #include "MidiRemote/RemoteEngine/RemoteMessageSink.h"
 #include "Modules/ExternalMidiModule.h"
 #include <algorithm>
@@ -23,8 +25,9 @@ juce::Array<juce::MidiDeviceInfo> AudioEngine::availableMidiInputs() const {
 // which caller happens to run first -- keyed like reconcileMidiInputs(), since that is what the
 // MIDI Remote source key is.
 bool AudioEngine::openMidiInput(const juce::MidiDeviceInfo& info) {
-    // The one gate every opener goes through (launch, hotplug, a MIDI Remote profile): switched off stays closed.
-    if (midiInputChoices_->isOff(info, availableMidiInputs()))
+    // The one gate every opener goes through (launch, hotplug, a MIDI Remote profile): switched off stays closed,
+    // and so does a port that only a synth's editor plugin may use.
+    if (synth::isEditorOnlyMidiPort(info.name) || midiInputChoices_->isOff(info, availableMidiInputs()))
         return false;
 
     const bool alreadyOpen = std::any_of(midiInputs.begin(), midiInputs.end(),
@@ -114,17 +117,18 @@ bool AudioEngine::reconcileMidiInputs() {
 }
 
 bool AudioEngine::isMidiInputOn(const juce::MidiDeviceInfo& info) const {
-    return !midiInputChoices_->isOff(info, availableMidiInputs());
+    return !synth::isEditorOnlyMidiPort(info.name) && !midiInputChoices_->isOff(info, availableMidiInputs());
 }
 
 void AudioEngine::setMidiInputOn(const juce::MidiDeviceInfo& info, bool on) {
-    if (isHosted())
+    if (isHosted() || synth::isEditorOnlyMidiPort(info.name))
         return;
     midiInputChoices_->setOff(info, !on, availableMidiInputs());
     deviceManager.setMidiInputDeviceEnabled(info.identifier, on);
     if (!silentAudioDevice_) {
         bool changed = on && openMidiInput(info);
         changed = reconcileMidiInputs() || changed;
+        hardwareMidi_->refresh();
         if (changed && onMidiDevicesChanged)
             onMidiDevicesChanged();
     }
@@ -172,10 +176,14 @@ std::vector<juce::String> AudioEngine::getOpenMidiInputIdentifiers() const {
     return identifiers;
 }
 
+synth::MidiClockOut& AudioEngine::getMidiClock() noexcept { return hardwareMidi_->clock(); }
+
 void AudioEngine::addInjectedMidiSource(const juce::String& identifier) {
     if (std::find(injectedMidiSources_.begin(), injectedMidiSources_.end(), identifier) != injectedMidiSources_.end())
         return;
     injectedMidiSources_.push_back(identifier);
+    midiInputSources_.sourceFor(identifier);
+    hardwareMidi_->refresh();
     if (onMidiDevicesChanged)
         onMidiDevicesChanged();
 }
@@ -221,6 +229,9 @@ void AudioEngine::handleIncomingMidiMessageFromSource(const juce::String& source
             if (sink->handleMessage(sourceKey, message))
                 return;
     }
+
+    // Before any track can play it, so a Hardware module that meets the message again knows where it came from.
+    midiInputSources_.noteArrived(sourceKey, message);
 
     // source == nullptr from a test driving this path directly (see Tests/Engine/DeviceChangeTests.cpp,
     // Tests/Engine/BounceExporter/BounceExporterCorrectnessTests.cpp) or from the hosted audio thread -- real MIDI

@@ -3,7 +3,7 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/DirectOutBus.h"
-#include "AudioEngine/MidiClockOut.h"
+#include "AudioEngine/HardwareMidiOut.h"
 #include "AudioEngine/TrackWorkerRender.h"
 #include "MacroSnapshotLatch.h"
 #include "Mixer/MasterLoudness.h"
@@ -131,6 +131,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
     // MIDI messages from collector are already in midiMessages.
 
     callbackWallMs_ = juce::Time::getMillisecondCounterHiRes();
+    hardwareMidi_->beginCallback(callbackWallMs_, numSamples, mainProcessorGraph.getSampleRate());
     renderingDeviceBlock_ = true;
     renderNextBlock(buffer, midiMessages);
     renderingDeviceBlock_ = false;
@@ -293,7 +294,7 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         const auto& blockInfo = transport.getCurrentBlockInfo();
         const double latencyMs =
             blockInfo.sampleRate > 0.0 ? 1000.0 * getOutputLatencySamples() / blockInfo.sampleRate : 0.0;
-        midiClock_->onBlock(blockInfo, callbackWallMs_, inputSampleOffset, latencyMs);
+        hardwareMidi_->clock().onBlock(blockInfo, callbackWallMs_, inputSampleOffset, latencyMs);
     }
 
     // Open this pass's timeline snapshot, exactly like the tick, and park it on the
@@ -379,6 +380,7 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // Strips routed past Main write their sound into these during the graph; silence them first so a strip that did
     // not render this pass (just removed) leaves nothing behind.
     directOuts_->beginPass(buffer.getNumSamples());
+    hardwareMidi_->beginPass(renderingDeviceBlock_);
     const bool blockPlaying = transport.getCurrentBlockInfo().playing;
     const bool blockHasMidi = !midiMessages.isEmpty() || midiSourcedBlock_.count > 0;
     if (!renderingDeviceBlock_ || trackWorkers_->restGate().atRest(blockPlaying, blockHasMidi) ||
@@ -388,6 +390,12 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         const synth::RealtimePause graphIsJuces;
         mainProcessorGraph.processBlock(buffer, midiMessages);
     }
+
+    // What the Hardware modules left in their slots, timed from where this pass's first sample is heard.
+    const double msPerSample =
+        mainProcessorGraph.getSampleRate() > 0.0 ? 1000.0 / mainProcessorGraph.getSampleRate() : 0.0;
+    hardwareMidi_->finishPass(callbackWallMs_ + msPerSample * (inputSampleOffset + getOutputLatencySamples()),
+                              msPerSample);
 
     // Every strip slot records what its channel strip just tapped, anchored where pushInputTakes anchored.
     inputRecorder_.pushStripSlots(buffer.getNumSamples(), transport.getCurrentBlockInfo().blockStartSample,
