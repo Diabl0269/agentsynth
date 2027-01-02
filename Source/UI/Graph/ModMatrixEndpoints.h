@@ -98,7 +98,7 @@ RoutingEndpoint realEndpointBehindPorts(const synth::ConnectionIndex& cables, ju
                                         std::vector<juce::AudioProcessorGraph::NodeID>* passedPorts = nullptr,
                                         bool allowFanOut = false);
 
-/** What drives `from`, looking back through every macro port with exactly one cable in (`passedPorts` gets each). */
+/** synth::sourceBehindPorts over routing endpoints. */
 RoutingEndpoint realSourceBehindPorts(const synth::ConnectionIndex& cables, RoutingEndpoint from,
                                       const std::function<bool(juce::AudioProcessorGraph::NodeID)>& isPort,
                                       std::vector<juce::AudioProcessorGraph::NodeID>* passedPorts = nullptr);

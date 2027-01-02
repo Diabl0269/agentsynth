@@ -490,6 +490,12 @@ had when its tab was last laid out — so a ring drawn straight from `sliders[i]
 an orange arc over empty card. The rule lives in that one accessor so it can be tested without a
 themed LookAndFeel and a live routing.
 
+A direct or poly cable that leaves a Macro port reads the port's own signal, which is what the cable carries, and takes
+its polarity from the module that feeds the port, through any number of ports (`synth::readBehindPort`,
+`AudioEngine/ModulationPortReading.h`). Where an attenuverter feeds the port, the ring takes that attenuverter's signal,
+amount and polarity. A port fed by several modules is not looked through. A bypassed port passes its signal, so it
+keeps reading it.
+
 ### The depth band: how far a routing COULD move the knob
 
 Under the live ring, `paintModulationRings` also draws a **depth band**: the arc between the

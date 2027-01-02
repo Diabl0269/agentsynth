@@ -6,7 +6,6 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
-#include "Modules/MacroControlModule.h"
 #include "Modules/Snapshots/RestingValue.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -84,18 +83,8 @@ std::vector<Cable> liveCables(GraphEditor& editor) {
             cable.bipolar = info->sourceBipolar;
             cable.off = info->isBypassed;
         }
-        if (auto* source = moduleAt(editor, cable.source); source != nullptr) {
-            if (source->isBypassed())
-                cable.off = true;
-            // A port keeps no reading of its own: ask the module behind it.
-            if (throughPort) {
-                if (const auto* buffer = source->getVisualBuffer())
-                    cable.signal = buffer->latest();
-                auto* macros = dynamic_cast<MacroControlModule*>(source);
-                cable.bipolar =
-                    macros != nullptr ? macros->isModSourceBipolarAt(from.channel) : source->isModSourceBipolar();
-            }
-        }
+        if (auto* source = moduleAt(editor, cable.source); source != nullptr && source->isBypassed())
+            cable.off = true;
         out.push_back(cable);
     }
     return out;

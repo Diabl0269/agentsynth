@@ -92,9 +92,7 @@ public:
         // channels untouched either way. isBypassed() changes nothing observable about the signal; the parameter exists
         // (inherited from ModuleBase) so this module honours the same contract every processBlock does, not because
         // there is a dry/processed distinction to make here.
-        if (isBypassed())
-            return;
-
+        // A bypassed port still passes its signal, so a ring or a cable behind it still reads it.
         if (auto* vb = getVisualBuffer())
             vb->pushBlock(buffer.getReadPointer(0), numSamples); // ch0 is active in every shape
     }
