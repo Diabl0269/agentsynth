@@ -1,0 +1,91 @@
+# Preferences > "Flash drums and steps as they play", off: the song plays and nothing flashes, a click still lights.
+#
+# What a user does:
+#   1. Opens the hit-light project and its drum machine, and finds the switch by name in Cmd+K (on by default).
+#   2. Turns it off there, presses Space: the drums are struck, no pad and no row name lights.
+#   3. Hides the bottom panel and clicks a pad: it lights.
+#   4. Turns it on again while the song plays: the row names light again; off again: they go out.
+# Proof marks: check 1 (steady while playing), check 2 (a click still lights), check 3 (on and off live).
+motion: true
+settings:
+  timelinePanelHeight: 360
+record: true
+save_project: drum flash switch
+skip_reopen_check: "the flash switch is an app preference; hit counts and lights are live state"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-hit-light.agsproj"}
+  - wait: {settleMs: 1500}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: flash drums}
+  - wait: {settleMs: 600}
+  - expect: {id: "modMatrixPicker > Flash drums and steps as they play, Setting, on", exists: true}
+  - screenshot: {id: screen, name: 1-switch-in-cmdk}
+  - key: {keys: return}
+  - expect: {id: "modMatrixPicker > Flash drums and steps as they play, Setting, off", exists: true, within_ms: 2000}
+  - key: {keys: escape}
+  - wait: {}
+  # The same switch, off, in Preferences (found by its search).
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 600}
+  - click: {id: "Filter preferences"}
+  - type: {text: flash}
+  - wait: {settleMs: 800}
+  - screenshot: {id: screen, name: 1b-switch-in-preferences}
+  - key: {keys: escape}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - key: {keys: space}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {padHits: "1:"}, litPads: "", within_ms: 4000}
+  - expect: {id: drumRowLights, contains: {rowHits: "36:"}, within_ms: 4000}
+  - wait: {settleMs: 2500}
+  - expect: {id: "card:Drum Kit > drumPads", litPads: ""}
+  - expect: {id: drumRowLights, litRows: ""}
+  - screenshot: {id: screen, name: 2-playing-with-flashing-off}
+  - screenshot: {id: "card:Drum Kit", name: 2b-pads-steady-while-playing}
+  - mark: {check: 1, name: steady-while-playing, before_s: 5}
+  - key: {keys: space}
+  - key: {keys: cmd+j}                      # hide the bottom panel, so the card's pads can be clicked
+  - wait: {settleMs: 1200}
+  - slow_motion: {factor: 8}
+  - click: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {litPads: "1"}, within_ms: 2000}
+  - screenshot: {id: "card:Drum Kit", name: 3-click-still-lights}
+  - mark: {check: 2, name: click-still-lights}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 2000}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
+  - key: {keys: space}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: flash drums}
+  - wait: {settleMs: 600}
+  - expect: {id: "modMatrixPicker > Flash drums and steps as they play, Setting, off", exists: true, within_ms: 2000}
+  - key: {keys: return}
+  - expect: {id: "modMatrixPicker > Flash drums and steps as they play, Setting, on", exists: true, within_ms: 2000}
+  - key: {keys: escape}
+  - slow_motion: {factor: 6}
+  - wait: {settleMs: 3000}
+  - expect: {id: drumRowLights, contains: {litRows: "39"}, within_ms: 8000}
+  - screenshot: {id: screen, name: 4-on-again-while-playing}
+  - slow_motion: {factor: 1}
+  - key: {keys: cmd+k}
+  - type: {text: flash drums}
+  - wait: {settleMs: 400}
+  - key: {keys: return}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Drum Kit > drumPads", litPads: "", within_ms: 2000}
+  - expect: {id: drumRowLights, litRows: ""}
+  - screenshot: {id: screen, name: 5-off-again-while-playing}
+  - mark: {check: 3, name: switched-on-and-off-live, before_s: 6}
+  - key: {keys: space}

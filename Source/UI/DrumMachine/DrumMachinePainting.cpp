@@ -8,6 +8,7 @@
 #include "DrumMachineDraft.h"
 #include "DrumPatternHost.h"
 #include "DrumToolbarCaption.h"
+#include "UI/DrumMachine/DrumLaneScroller.h"
 #include "UI/Layout/ClipEditorHeader.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/HeaderMoreButton.h"
@@ -17,6 +18,7 @@
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PanelEdge.h"
 #include <algorithm>
 #include <cmath>
 
@@ -589,6 +591,12 @@ void DrumMachineComponent::paintPlayhead(juce::Graphics& g) {
 }
 
 void DrumMachineComponent::paintOverChildren(juce::Graphics& g) {
+    // The edge of the fixed lane window, on the grid's last pixel row: outside the window, so no lane's ring is under
+    // it, and painted before the grid's ring, which stays on top.
+    if (laneScroller_->getHeight() > 0) {
+        g.setColour(synth::theme::panelEdgeColour(synth::theme::themeOf(*this).colors));
+        g.fillRect(0, laneScroller_->getY() - 1, getWidth(), 1);
+    }
     if (!showsFocusRing(*this) || !isOpen() || slots_.empty())
         return;
     const auto rect = cellBounds(focus_.row, focus_.step);

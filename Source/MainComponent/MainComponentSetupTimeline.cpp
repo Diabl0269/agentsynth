@@ -25,7 +25,7 @@
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/KeyPicker/KeyAuditioner.h"
-#include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/PlaybackFlash.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
@@ -185,9 +185,8 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
     playTriedEdits(timelinePanel.getPianoRoll(), audioEngine, timelineDoc);
     timelinePanel.setApplicationProperties(&appProperties);
     wireKeyAuditionDefaultSound(audioEngine, timelinePanel);
-    // Preferences > Animations: the saved choice applies from the first frame (the Preferences tab applies changes).
-    synth::ui::setAnimationMode(synth::ui::animationModeFromString(
-        appProperties.getUserSettings()->getValue(synth::ui::kAnimationModeKey, "follow")));
+    // Preferences > Animations and flashing: the saved choices apply from the first frame (the tab applies changes).
+    synth::ui::applySavedMotionSettings(*appProperties.getUserSettings());
 
     // The dock's own persisted-tab key, read once and written on every tab click
     // (docs/layout/chrome.md's "Panel collapse and persistence" table); the graph-topology-mutated and

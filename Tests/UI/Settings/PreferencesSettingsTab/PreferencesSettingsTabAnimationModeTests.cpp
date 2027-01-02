@@ -2,6 +2,7 @@
 // default Follow system, changing it persists "animationMode" and applies the mode app-wide at once, and a fresh tab
 // shows the saved choice.
 #include "PreferencesSettingsTabTestFixture.h"
+#include "UI/Layout/PlaybackFlash.h"
 #include "UI/Layout/ReducedMotion.h"
 
 namespace {
@@ -57,4 +58,48 @@ TEST_F(PreferencesSettingsTabTest, AnimationsChoiceSurvivesAFreshTabAndUnknownVa
     appProperties.getUserSettings()->setValue("animationMode", "notARealValue");
     PreferencesSettingsTab tab3(appProperties);
     EXPECT_EQ(tab3.getAnimationMode(), AnimationMode::followSystem);
+}
+
+// ---- Flash drums and steps as they play (docs/modules/drum-kit.md#hit-light) ----
+
+namespace {
+// The flash switch is process-wide too.
+struct FlashGuard {
+    ~FlashGuard() { synth::ui::setPlaybackFlashes(true); }
+};
+} // namespace
+
+TEST_F(PreferencesSettingsTabTest, FlashingIsOnByDefaultAndAClickPersistsItAndAppliesItAtOnce) {
+    FlashGuard guard;
+    PreferencesSettingsTab tab(appProperties);
+    auto* toggle = findToggleByText(tab, synth::ui::kPlaybackFlashName);
+    ASSERT_NE(toggle, nullptr);
+    EXPECT_TRUE(toggle->getToggleState());
+
+    toggle->setToggleState(false, juce::sendNotificationSync); // what a click does
+    EXPECT_EQ(appProperties.getUserSettings()->getValue(synth::ui::kPlaybackFlashKey), "0");
+    EXPECT_FALSE(synth::ui::playbackFlashes());
+
+    PreferencesSettingsTab again(appProperties);
+    EXPECT_FALSE(findToggleByText(again, synth::ui::kPlaybackFlashName)->getToggleState());
+    toggle->setToggleState(true, juce::sendNotificationSync);
+    EXPECT_TRUE(synth::ui::playbackFlashes());
+}
+
+TEST_F(PreferencesSettingsTabTest, SearchingForFlashFindsTheSwitch) {
+    PreferencesSettingsTab tab(appProperties);
+    tab.setSize(500, 900);
+    auto* toggle = findToggleByText(tab, synth::ui::kPlaybackFlashName);
+    ASSERT_NE(toggle, nullptr);
+    tab.setSearchFilterForTest("flash");
+    EXPECT_TRUE(toggle->isVisible());
+    EXPECT_FALSE(findToggleByText(tab, "Show alignment guides")->isVisible());
+}
+
+TEST_F(PreferencesSettingsTabTest, ASavedFlashingOffAppliesAtLaunch) {
+    FlashGuard guard;
+    ModeGuard mode;
+    appProperties.getUserSettings()->setValue(synth::ui::kPlaybackFlashKey, "0");
+    synth::ui::applySavedMotionSettings(*appProperties.getUserSettings());
+    EXPECT_FALSE(synth::ui::playbackFlashes());
 }

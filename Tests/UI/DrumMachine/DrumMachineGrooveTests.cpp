@@ -3,6 +3,7 @@
 
 #include "DrumMachineGrooveFixture.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
+#include "UI/Layout/PlaybackFlash.h"
 
 using drumtest::AnimationModeGuard;
 using drumtest::GrooveFixture;
@@ -269,6 +270,23 @@ TEST(DrumMachineSwingTest, ASwungHitFlashesWhenItPlaysNotWhenTheColumnIsEntered)
     EXPECT_FALSE(f.grid.isFlashActive(row, 1));
     f.grid.setPlayheadBeat(0.40);
     EXPECT_TRUE(f.grid.isFlashActive(row, 1));
+    f.grid.finishMotionsForTest();
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+}
+
+TEST(DrumMachineSwingTest, WithFlashingOffNoHitFlashesAsThePlayheadReachesIt) {
+    AnimationModeGuard fullMotion(synth::ui::AnimationMode::full);
+    GrooveFixture f;
+    f.addHits(42, {1});
+    f.grid.refreshFromDoc();
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+    synth::ui::setPlaybackFlashes(false);
+    const int row = f.grid.rowOfPitch(42);
+    f.grid.setTransportPlaying(true);
+    f.grid.setPlayheadBeat(0.0);
+    f.grid.setPlayheadBeat(0.30);
+    EXPECT_FALSE(f.grid.isFlashActive(row, 1));
+    synth::ui::setPlaybackFlashes(true);
     f.grid.finishMotionsForTest();
     synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
 }

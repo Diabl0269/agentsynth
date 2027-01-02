@@ -25,6 +25,20 @@ void setMarksShown(bool shown) {
         c->repaint();
 }
 
+// A Cmd or Ctrl chord is a shortcut (undo, paste, save), not a way of driving the controls, unless its key is one
+// that moves: a move inside a grid changes no JUCE focus, so the key is all that says so.
+bool leavesMarksAlone(const juce::KeyPress& key) {
+    const auto mods = key.getModifiers();
+    if (!mods.isCommandDown() && !mods.isCtrlDown())
+        return false;
+    for (const int moving : {juce::KeyPress::leftKey, juce::KeyPress::rightKey, juce::KeyPress::upKey,
+                             juce::KeyPress::downKey, juce::KeyPress::tabKey, juce::KeyPress::homeKey,
+                             juce::KeyPress::endKey, juce::KeyPress::pageUpKey, juce::KeyPress::pageDownKey})
+        if (key.getKeyCode() == moving)
+            return false;
+    return true;
+}
+
 // JUCE has a global mouse listener but no global key listener, so this one listens for keys on whatever holds focus
 // and on its window (keys go to the window while nothing holds focus). A key reaches the listeners of a component
 // before the component itself and before its parents, so a key the control consumes is still heard.
@@ -77,9 +91,10 @@ private:
     }
 
     // A modifier held on its own is not a key press, so Cmd-click and Shift-drag stay mouse work.
-    bool keyPressed(const juce::KeyPress&, juce::Component*) override {
+    bool keyPressed(const juce::KeyPress& key, juce::Component*) override {
         rightPressed_ = nullptr;
-        setMarksShown(true);
+        if (!leavesMarksAlone(key))
+            setMarksShown(true);
         return false;
     }
 
@@ -111,6 +126,8 @@ bool focusMarksShownOn(const juce::Component* holder) {
     return marksShown() || dynamic_cast<const juce::TextEditor*>(holder) != nullptr ||
            dynamic_cast<const juce::ComboBox*>(holder) != nullptr;
 }
+
+void revealFocusMarks() { setMarksShown(true); }
 
 void installFocusVisible() {
     if (FocusVisibleWatcher::current == nullptr)

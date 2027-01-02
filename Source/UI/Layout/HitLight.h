@@ -45,7 +45,8 @@ void paintHitLight(juce::Graphics& g, juce::Rectangle<float> shape, float corner
                    std::initializer_list<juce::Colour> texts, float level);
 
 /** Watches a set of hit words (DrumPadHits.h) once per display frame while `host` is showing and lights the keys that
- *  were struck. Costs no repaint while nothing is lit. */
+ *  were struck, unless playbackFlashes() is off (PlaybackFlash.h): the words are still taken as seen then, so turning
+ *  it on lights no old hit. Costs no repaint while nothing is lit. */
 class HitLights {
 public:
     using Emit = std::function<void(int key, std::uint32_t word)>;
@@ -76,6 +77,7 @@ private:
     struct Entry {
         std::uint32_t word = 0;
         bool seen = false;
+        bool fromPlayback = false; // lit by the counters, so the flash switch puts it out
         HitLevel light;
         int drawn = 0; // the level last reported, in steps
     };

@@ -9,6 +9,7 @@
 #include "UI/Layout/DestructiveRow.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/KeyboardTip.h"
 #include "UI/Layout/PopupHost.h"
@@ -669,6 +670,7 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
     }
     // Ctrl+E shows THIS row's module (the same request as its button); a section header has no module of its own.
     if (!isSectionHeader() && matchesAction(key, "timelineShowFocusedTrackModule", kShowModuleKey)) {
+        synth::ui::revealFocusMarks(); // a jump to the canvas, though the key is a Ctrl chord
         if (host_ != nullptr)
             host_->showTrackModule(trackId_);
         return true;

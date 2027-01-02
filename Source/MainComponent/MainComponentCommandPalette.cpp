@@ -4,8 +4,8 @@
 #include "MainComponentCommandPalette.h"
 #include "MainComponentProjectTemplates.h"
 #include "Project/ProjectTemplates.h"
-#include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Layout/PlaybackFlash.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
 #include "UI/Timeline/HandWaitSetting.h"
@@ -762,8 +762,6 @@ static const std::vector<SwitchSpec>& switchSpecs() {
              m.getGraphEditor().cablesOnTop = on;
              m.getGraphEditor().repaint();
          }},
-        {synth::ui::kPadTargetCableKey, synth::ui::kPadTargetCableName, "drum pad instrument link ring glow cables",
-         false, nullptr},
         {"alignmentGuidesEnabled", "Show alignment guides", "snap guides drag canvas", true,
          [](MainComponent& m, bool on) { m.getGraphEditor().setAlignmentGuidesEnabled(on); }},
         {"doubleClickPortDisconnect", "Double-click port to disconnect", "jack cable unplug", true,
@@ -778,6 +776,9 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {"knobColourByFamily", "Colour controls by module family", "knobs faders tint family accent look appearance",
          true, nullptr},
         {"autosaveEnabled", "Autosave", "save backup crash recovery", true, nullptr},
+        {synth::ui::kPlaybackFlashKey, synth::ui::kPlaybackFlashName,
+         "flash flicker blink pads drum names steps hit light animation", true,
+         [](MainComponent&, bool on) { synth::ui::setPlaybackFlashes(on); }},
         {synth::ui::kShowInfoTooltipsKey, "Show info tooltips", "help hover tips", true, nullptr},
         {synth::ui::kRecordStartsPlaybackKey, "Record also starts playback", "transport recording", true, nullptr},
         // Turning the question back on forgets the remembered answers, as the Preferences checkbox does.

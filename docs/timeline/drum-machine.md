@@ -16,7 +16,7 @@ opens the roll. It edits the same notes the roll shows, so a clip can be viewed 
   Clap, Closed hat, Open hat, Tom, Cymbal, Cowbell; "Show all drums" adds the rest of the General MIDI drum map.
   A pitch that holds a note always has a row, and a pitch outside the table is named "Note N".
 - Cells are rounded squares with every other beat group (the cells of beats 2 and 4 in 4/4) shaded with text-primary at 3%, as the step sequencer shades its groups. A hit fills the cell to its velocity; an accent adds
-  a white tick across the top of the hit: the hit's full width from its top edge, clipped to the same rounded shape as the fill (and as the fill under the changed outline), so no lane colour shows above or beside it. While the transport plays the playing column is tinted and a hit flashes as it plays. A hit that carries per-hit settings shows [marks](#grid-marks).
+  a white tick across the top of the hit: the hit's full width from its top edge, clipped to the same rounded shape as the fill (and as the fill under the changed outline), so no lane colour shows above or beside it. While the transport plays the playing column is tinted and a hit flashes as it plays (not with [Flash drums and steps as they play](../modules/drum-kit.md#hit-light) off). A hit that carries per-hit settings shows [marks](#grid-marks).
 
 ## A Drum Kit's pads as rows
 

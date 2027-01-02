@@ -1,6 +1,7 @@
 // Concern: the hit light's timing, its painting, and the per-frame watch of the hit counters.
 #include "UI/Layout/HitLight.h"
 #include "Modules/DrumKit/DrumPadHits.h"
+#include "UI/Layout/PlaybackFlash.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/ReadableText.h"
 #include <algorithm>
@@ -138,6 +139,7 @@ void HitLights::strike(int key, float velocity) {
     auto& entry = entries_[key];
     const double now = nowMs();
     entry.light.strike(velocity, now);
+    entry.fromPlayback = false;
     report(key, entry, now);
 }
 
@@ -165,13 +167,18 @@ void HitLights::poll() {
     if (read)
         read([this, now](int key, std::uint32_t word) {
             auto& entry = entries_[key];
-            if (entry.seen && word != entry.word && word != 0)
+            if (playbackFlashes() && entry.seen && word != entry.word && word != 0) {
                 entry.light.strike(synth::drums::padHitVelocity(word), now);
+                entry.fromPlayback = true;
+            }
             entry.word = word;
             entry.seen = true;
         });
-    for (auto& [key, entry] : entries_)
+    for (auto& [key, entry] : entries_) {
+        if (entry.fromPlayback && !playbackFlashes())
+            entry.light.clear();
         report(key, entry, now);
+    }
 }
 
 } // namespace synth::ui

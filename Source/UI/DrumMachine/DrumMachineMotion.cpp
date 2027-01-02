@@ -10,6 +10,7 @@
 #include "DrumSelectionState.h"
 
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/PlaybackFlash.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -66,9 +67,9 @@ float DrumMachineComponent::leavingProgress(const LeavingHit& hit) const {
     return juce::jlimit(0.0f, 1.0f, static_cast<float>((nowMs() - hit.startMs) / hitMotionDuration()));
 }
 
-// A flash is not needed to understand anything, so Reduce Motion drops it.
+// A flash is not needed to understand anything, so Reduce Motion and the flash switch drop it.
 void DrumMachineComponent::beginFlash(drumgrid::CellKey key) {
-    if (!motionAllowed() || prefersReducedMotion())
+    if (!motionAllowed() || prefersReducedMotion() || !playbackFlashes())
         return;
     flashes_[key] = nowMs();
     startMotionClock();
@@ -133,6 +134,8 @@ float DrumMachineComponent::hitScaleAt(drumgrid::CellKey key, float& alphaOut) c
 }
 
 float DrumMachineComponent::flashAmount(drumgrid::CellKey key) const {
+    if (!playbackFlashes()) // turned off while one was lit
+        return 0.0f;
     const auto it = flashes_.find(key);
     if (it == flashes_.end())
         return 0.0f;

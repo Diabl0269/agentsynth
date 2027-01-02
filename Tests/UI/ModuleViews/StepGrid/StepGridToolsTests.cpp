@@ -1,10 +1,12 @@
 // StepGridToolsTests.cpp -- the pattern tools row on the card: every button is named and focusable, a click is one
 // undo step that glides, Double sets Steps in the same step, Fit to scale is off when it would change nothing, the
 // Randomize popover keeps its settings and each Roll is one undo step, and the page strip never runs under Follow.
+#include "../../Layout/NativeWindowTestGuard.h"
 #include "../../NoteEditing/NoteGestures.h"
 #include "Modules/Sequencer/SequencerPatternOps.h"
 #include "StepGridCardFixture.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Layout/PlaybackFlash.h"
 #include "UI/ModuleViews/StepGrid/StepGridModel.h"
 
 using stepgrid_test::SeqCard;
@@ -409,4 +411,21 @@ TEST(StepGridTools, ANarrowRowStartsAtTheLeftEdgeAndNothingOverlaps) {
         EXPECT_GE(button.getX(), previousRight) << i;
         previousRight = button.getRight();
     }
+}
+
+class StepGridPageStripPulse : public NeedsDisplayTest {};
+
+TEST_F(StepGridPageStripPulse, ThePlayingPageDoesNotPulseWithFlashingOff) {
+    synth::ui::StepGridPageStrip strip;
+    strip.setSize(400, 24);
+    strip.setPages(32, 16, 0, 0);
+    strip.addToDesktop(0);
+    strip.setVisible(true);
+    ASSERT_TRUE(strip.isShowing());
+    synth::ui::setPlaybackFlashes(false);
+    strip.pulse(0);
+    EXPECT_FALSE(strip.isPulsingForTest());
+    synth::ui::setPlaybackFlashes(true);
+    strip.pulse(0);
+    EXPECT_TRUE(strip.isPulsingForTest());
 }

@@ -719,7 +719,6 @@ private:
     juce::ToggleButton showShapedOutputsToggle{"Show shaped outputs"};
     juce::ToggleButton alignmentGuideToggle{"Show alignment guides"};
     juce::ToggleButton cablesOnTopToggle{"Draw cables on top of modules"};
-    juce::ToggleButton padTargetCableToggle; // named by kPadTargetCableName
     // One line, one control: the old label + two-item ComboBox said the same thing in two widgets
     // and read as a mode picker rather than the on/off it actually is. The per-module override
     // button below shares this row (see resized()) rather than stacking under it — the two are one
@@ -829,6 +828,7 @@ private:
     // "Animations" -- Follow system (default, combo id 1) / Full / Reduced / Off.
     juce::Label animationModeLabel;
     juce::ComboBox animationModeCombo;
+    juce::ToggleButton playbackFlashToggle; // named by kPlaybackFlashName
     juce::Label chordSymbolStyleLabel;
     juce::ComboBox chordSymbolStyleCombo;
     // "Show info tooltips" (default on) and its one-line hint.

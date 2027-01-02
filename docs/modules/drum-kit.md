@@ -194,7 +194,12 @@ instrument module.
 - **Brightness** follows velocity (a soft hit still shows). The light is full at once and fades over 200 ms. It follows
   the hit, not the sound: a long cymbal does not stay lit, and nothing is lit after Stop.
 - **Settings.** Reduce Motion: held 60 ms, faded over 80 ms. Animations Off: flat for 150 ms, no fade (the light is
-  information, so it is not switched off).
+  information, so the Animations setting does not switch it off).
+- **Flash drums and steps as they play** (Preferences, beside Animations; also by name in Cmd+K; setting
+  `playbackFlashes`, on by default; `UI/Layout/PlaybackFlash.h`, read live). Off: nothing flashes because of a played
+  hit, on pads, row names, the hidden-pads line, the [drum grid](../timeline/drum-machine.md) or the step grid's page
+  bars, and lights already lit from playback go out. A click or a key on a pad still lights it. A hit played by a MIDI
+  controller counts as playback: the counters cannot tell it apart. Meters, scopes and playheads keep moving.
 - **A click** lights at once; the sound's own hit a moment later keeps the brighter level, so there is no second blink.
 - **Readability.** The fill goes only as far toward the pad's colour as keeps the name readable; a rim in the pad's
   colour carries the rest, and a band of the pad's surface keeps the picked ring apart from the light.
@@ -333,20 +338,11 @@ deliberate: the graph does not change, and the module plays wherever its cables 
   it plays). A module in a folded macro rings that macro's card. The ring fades in (160 ms) and out (110 ms) with
   `FadeVisibility`, 80 ms under Reduce Motion, at once with Animations Off; it never slides: pointing from one
   instrument pad to another whose module is elsewhere fades one ring out while the other fades in. Pointing does not
-  select the card or move the canvas; only Open does. Why a ring and no cable by default: Reason and VCV Rack draw a gate cable
+  select the card or move the canvas; only Open does. Why a ring and no cable: Reason and VCV Rack draw a gate cable
   because they are racks of jacks; Ableton's Drum Rack, Bitwig's Drum Machine and Maschine show what a pad plays by its
   name or a chooser. The pad keeps the note link (no cable, so the track's whole chain still hears it) and the ring
   shows where it goes. Tests: `DrumKitPadsCardTests` (pointer, keys, folded macro, fades); scenario
   `drum-kit-pad-rings-its-instrument.yaml`.
-- **A cable instead of only the ring (optional).** The preference "Drum Kit: draw a cable from a pad to its
-  instrument" (Preferences, Graph behaviour; also by name in Cmd+K; setting `drumPadTargetCable`, off by default)
-  adds a cable from the pad's right edge to the card's left edge whenever the ring shows; the glow stays. It is a
-  picture, not a patch connection: nothing is added to the graph, the project or undo, and it takes no clicks. It
-  wears the colour a MIDI cable from the kit would, draws out and pulls back with the motion of every other cable
-  (`CableRetractAnimator`, so Animations and Reduce Motion rule it), follows a moved card, and ends on the folded
-  macro's card when the module is folded away. Turning the preference off while pointing pulls it back. A canvas
-  scrolled so that the pad or the card is out of view shows the part of the cable in view. Code:
-  `DrumKitPads/PadTargetCable.{h,cpp}`; tests: `DrumKitPadsCardTests`; scenario `drum-kit-pad-target-cable.yaml`.
 - Bypass, stop and all-notes-off release every held instrument note.
 
 ### Dropping a sound on a pad

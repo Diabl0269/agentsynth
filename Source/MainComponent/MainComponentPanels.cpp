@@ -14,6 +14,7 @@
 #include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/PointEditing/PointZoomView.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/PopupMotion.h"
@@ -336,16 +337,16 @@ bool MainComponent::keyPressed(const juce::KeyPress& key) {
     // everything the focused surface wanted has already had its turn. Commands first, then the
     // global surface actions (below).
     //
-    // The shortcut table also holds SURFACE actions — bare arrows, J/P/F, the tool digits — which
-    // the components resolve themselves. A bare Left arrow that reached us means no surface claimed
-    // it; it is not global, so it falls through untouched. The command resolution is "the first
-    // action bound to this key that HAS a command", not "the first action bound to this key" —
-    // otherwise a surface id sharing a key with a command in another category would shadow it,
-    // silently, in whichever order the table happened to list them.
+    // The shortcut table also holds SURFACE actions (bare arrows, J/P/F, the tool digits), which the
+    // components resolve themselves; one that reached us was not claimed and is not global. So the
+    // resolution is "the first action bound to this key that HAS a command": a surface id sharing a key
+    // with a command in another category would otherwise shadow it, silently, in table order.
     for (const auto& action : shortcutManager.getActionsForKeyPress(key)) {
         const auto cmdId = AppCommands::getCommandForAction(action);
         if (cmdId == AppCommands::kNoCommand)
             continue;
+        if (AppCommands::movesKeyFocus(cmdId))
+            synth::ui::revealFocusMarks();
         return commandManager.invokeDirectly(cmdId, true);
     }
 

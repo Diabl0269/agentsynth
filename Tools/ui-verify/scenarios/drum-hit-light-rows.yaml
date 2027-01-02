@@ -14,7 +14,7 @@ skip_reopen_check: "the light is view state only; the saved project holds the cl
 steps:
   - openProject: {path: "${FIXTURES}/drum-hit-light.agsproj"}
   - wait: {}
-  - key: {keys: cmd+t}
+  - key: {keys: cmd+j}
   - wait: {}
   - click: {id: trackDrumMachineButton}
   - wait: {}

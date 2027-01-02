@@ -9,7 +9,6 @@
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadKeyRow.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadSoundMenu.h"
-#include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCable.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetMark.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadsCaption.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
@@ -82,7 +81,6 @@ public:
      *  canvas; clears it for any other pad. */
     void refreshTargetMark();
     const PadTargetMarks& targetMarks() const noexcept { return targetMarks_; }
-    PadTargetCables& targetCables() noexcept { return targetCables_; }
     /** What pad `index` plays, as {name, detail}: "Pluck 1", "instrument"; a removed module says so. */
     std::pair<juce::String, juce::String> describeSound(int index) const;
     /** Set by tests: takes the colour picker instead of opening it. */
@@ -150,7 +148,6 @@ private:
     std::uint32_t shownLinks_ = 0;
     bool shownOutline_ = false;
     PadTargetMarks targetMarks_;
-    PadTargetCables targetCables_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumKitPadsSection)
 };

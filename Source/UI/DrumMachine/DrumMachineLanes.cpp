@@ -179,7 +179,10 @@ void DrumMachineComponent::layoutBottom() {
     chips_.setBounds(kBottomPad, chipsTop, std::max(0, getWidth() - 2 * kBottomPad), LaneChipRow::kHeight);
     const int viewport = laneViewportHeight();
     laneScroller_->setGridHeightForState(gridHeight());
+    const auto was = laneScroller_->getBounds();
     laneScroller_->setBounds(0, chipsTop - kBottomPad - viewport, getWidth(), viewport);
+    if (laneScroller_->getBounds() != was)
+        repaint(); // the window's edge is painted outside its bounds (paintOverChildren)
     std::vector<int> heights;
     for (int i = 0; i < kDrumLaneKindCount; ++i)
         heights.push_back(laneHeightOf(static_cast<DrumLaneKind>(i)));

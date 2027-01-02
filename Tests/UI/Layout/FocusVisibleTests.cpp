@@ -186,3 +186,23 @@ TEST_F(FocusVisible, ATextFieldKeepsItsRingAfterAPress) {
     ASSERT_TRUE(takeFocus(combo_));
     EXPECT_TRUE(synth::ui::showsFocusRing(combo_));
 }
+
+// Regression test for FRO3372: any key showed the ring, undo and copy included.
+TEST_F(FocusVisible, AShortcutLeavesTheMarksAsTheyAreAndANavigationChordShowsThem) {
+    constexpr int kCmd = juce::ModifierKeys::commandModifier, kCtrl = juce::ModifierKeys::ctrlModifier;
+    const auto chord = [](int code, int mods) { return juce::KeyPress(code, juce::ModifierKeys(mods), 0); };
+    click(greedy_);
+    for (const auto& press : {chord('z', kCmd), chord('z', kCmd | juce::ModifierKeys::shiftModifier), chord('r', kCtrl),
+                              chord(juce::KeyPress::backspaceKey, kCmd)}) {
+        key(greedy_, press);
+        EXPECT_FALSE(synth::ui::focusMarksShown()) << press.getTextDescription();
+    }
+    for (const int code : {juce::KeyPress::leftKey, juce::KeyPress::upKey, juce::KeyPress::tabKey,
+                           juce::KeyPress::homeKey, juce::KeyPress::endKey, juce::KeyPress::pageDownKey}) {
+        click(greedy_);
+        key(greedy_, chord(code, kCmd));
+        EXPECT_TRUE(synth::ui::focusMarksShown()) << chord(code, kCmd).getTextDescription();
+    }
+    key(greedy_, chord('c', kCmd));
+    EXPECT_TRUE(synth::ui::focusMarksShown()) << "a ring already showing stays";
+}

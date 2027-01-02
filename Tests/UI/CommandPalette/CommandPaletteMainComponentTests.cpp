@@ -21,6 +21,7 @@
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/Layout/PlaybackFlash.h"
 #include "UI/ModuleViews/AllEqs/AllEqsHost.h"
 #include "UI/ModuleViews/AllEqs/AllEqsWindow.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
@@ -405,6 +406,20 @@ TEST_F(CommandPaletteWindowTest, AnOnOffRowFlipsInPlaceAndThePaletteStaysOpen) {
     picker().sendKeyForTest(juce::KeyPress(juce::KeyPress::returnKey));
     EXPECT_TRUE(palette().isOpen()) << "Return flips it back, still open";
     EXPECT_EQ(settings->getBoolValue(MainComponent::kNaturalScrollingKey, true), before);
+}
+
+TEST_F(CommandPaletteWindowTest, TheFlashSwitchIsFoundByNameAndSetAtOnce) {
+    auto* settings = mc_->getAppPropertiesForTest().getUserSettings();
+    openByKey();
+    picker().setSearchTextForTest("flash drums");
+    ASSERT_EQ(picker().getVisibleItemTextsForTest().front(), synth::ui::kPlaybackFlashName);
+    ASSERT_EQ(picker().getVisibleItemSwitchForTest(0), std::optional<bool>(true)) << "on by default";
+
+    picker().chooseVisibleItemForTest(0);
+    EXPECT_FALSE(settings->getBoolValue(synth::ui::kPlaybackFlashKey, true));
+    EXPECT_FALSE(synth::ui::playbackFlashes()) << "live, with no restart";
+    picker().chooseVisibleItemForTest(0);
+    EXPECT_TRUE(synth::ui::playbackFlashes());
 }
 
 TEST_F(CommandPaletteWindowTest, EscapeClosesAndHandsFocusBackToWhatHadIt) {
