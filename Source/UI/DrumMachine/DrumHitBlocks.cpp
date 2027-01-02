@@ -48,13 +48,14 @@ const BarCut* barStartingAt(const drumgrid::CellHits& hits, const std::vector<fl
 
 // Pulls a block's edges back from a bar line it shares with a neighbour, leaving each at least kMinGappedPx wide.
 void partAtBarLines(juce::Rectangle<float>& shape, const BarCut* before, const BarCut* after) {
-    const float half = kBarGapPx * 0.5f;
+    constexpr auto margin = static_cast<float>(kBarMarginPx);
+    constexpr auto pastLine = static_cast<float>(kBarLinePx + kBarMarginPx);
     if (after != nullptr && shape.getWidth() > 0.0f)
         shape.setWidth(std::min(shape.getWidth(),
-                                std::max(after->x - half - shape.getX(), std::min(shape.getWidth(), kMinGappedPx))));
+                                std::max(after->x - margin - shape.getX(), std::min(shape.getWidth(), kMinGappedPx))));
     if (before != nullptr && shape.getWidth() > 0.0f) {
         const float shift =
-            juce::jlimit(0.0f, std::max(0.0f, shape.getWidth() - kMinGappedPx), before->x + half - shape.getX());
+            juce::jlimit(0.0f, std::max(0.0f, shape.getWidth() - kMinGappedPx), before->x + pastLine - shape.getX());
         shape = {shape.getX() + shift, shape.getY(), shape.getWidth() - shift, shape.getHeight()};
     }
 }
@@ -165,7 +166,7 @@ void paintBarLines(juce::Graphics& g, const synth::theme::Theme& theme, const st
                    float bottom) {
     g.setColour(synth::ui::gridLineColourFor(synth::ui::GridLineLevel::Bar, theme.colors.border, theme.colors.bg1));
     for (const float x : xs)
-        g.fillRect(x - 1.0f, top, 2.0f, bottom - top);
+        g.fillRect(x, top, static_cast<float>(kBarLinePx), bottom - top);
 }
 
 juce::String loudnessList(const drumgrid::CellHits& hits) {

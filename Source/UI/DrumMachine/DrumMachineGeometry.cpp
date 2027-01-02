@@ -295,8 +295,7 @@ void DrumMachineComponent::mouseWheelMove(const juce::MouseEvent& e, const juce:
 // docs/timeline/drum-machine.md#bar-lines.
 
 namespace {
-constexpr int kBarExtraInset = 2; // on each side of the line, so two cells stand 8 px apart instead of 4
-constexpr int kMinCellPx = 3;     // a cell never gets narrower than this for a bar line's sake
+constexpr int kMinCellPx = 3; // a cell never gets narrower than this for a bar line's sake
 constexpr double kBarEpsilon = 1.0e-6;
 } // namespace
 
@@ -335,13 +334,14 @@ bool DrumMachineComponent::isBarLine(double beatInClip) const {
 std::pair<int, int> DrumMachineComponent::barLineInsets(int width, int inset, double startBeatInClip,
                                                         double lengthBeats) const {
     int room = std::max(0, width - 2 * inset - kMinCellPx);
-    const auto take = [&room](bool onLine) {
-        const int extra = onLine ? std::min(kBarExtraInset, room) : 0;
+    const auto take = [&room](bool onLine, int wanted) {
+        const int extra = onLine ? std::clamp(wanted, 0, room) : 0;
         room -= extra;
         return extra;
     };
-    const int left = take(isBarLine(startBeatInClip));
-    return {left, take(isBarLine(startBeatInClip + lengthBeats))};
+    // The line takes the pixel after the boundary, so only the span after it steps past the line itself.
+    const int left = take(isBarLine(startBeatInClip), drumblocks::kBarLinePx + drumblocks::kBarMarginPx - inset);
+    return {left, take(isBarLine(startBeatInClip + lengthBeats), drumblocks::kBarMarginPx - inset)};
 }
 
 // The bar lines strictly inside one cell of `cells`, for the blocks of its hits.

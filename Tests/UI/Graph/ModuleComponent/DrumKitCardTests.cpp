@@ -14,14 +14,17 @@
 #include "../CardBody/CardCanvas.h"
 #include "../CardBody/TabbedCardLayouts.h"
 #include "../GraphEditor/GraphEditorTestHelpers.h"
+#include "CardPopOutRoutes.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/LFOModule.h"
+#include "Modules/MidiKeyboardModule.h"
 #include "Modules/OscillatorModule.h"
 #include "Modules/Pluck/PluckModule.h"
 #include "Modules/Sampler/SoundPackLibrary.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Graph/DrumSequencerLink.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
 #include "UI/Graph/ModuleComponent/ModuleComponentInternal.h"
@@ -291,8 +294,46 @@ TEST(DrumKitCard, TheDrumMachineButtonOpensTheGridForThisKitWhenATrackPlaysIt) {
     EXPECT_TRUE(button.isEnabled());
     EXPECT_FALSE(button.getTooltip().isEmpty());
     EXPECT_TRUE(button.getWantsKeyboardFocus());
+    std::vector<juce::String> rows;
+    scene.chrome().showMenuHook = [&rows](juce::PopupMenu& menu) {
+        for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+            rows.push_back(it.getItem().text);
+    };
     button.onClick();
+    EXPECT_EQ(rows, (std::vector<juce::String>{"Open the drum machine", "Add a Drum Sequencer"}));
+    EXPECT_EQ(opened, NodeID{}) << "nothing happens until a row is picked";
+    scene.chrome().choose(DrumKitChrome::kOpenGridItem);
     EXPECT_EQ(opened, scene.id);
+}
+
+// The button, a double-click and the card's editor key all offer the menu; its preselected row is the drum machine.
+TEST(CardPopOutRoutes, DrumKitWithATrackOpensItsDrumMachine) {
+    Scene scene;
+    juce::StringArray opened;
+    scene.canvas.editor.drumKit.hasTrack = [](NodeID) { return true; };
+    scene.canvas.editor.drumKit.openDrumMachine = [&opened](NodeID) { opened.add("drums"); };
+    scene.chrome().showMenuHook = [&scene](juce::PopupMenu&) { scene.chrome().choose(DrumKitChrome::kOpenGridItem); };
+    card_routes_test::expectThreeRoutes(scene.canvas, scene.id, opened, [] {}, "drums");
+}
+
+TEST(DrumKitCard, AKitATrackPlaysCanStillGetADrumSequencer) {
+    Scene scene;
+    auto& graph = scene.canvas.engine.getGraph();
+    const auto source = scene.canvas.add(std::make_unique<MidiKeyboardModule>(), 600, 0);
+    constexpr int midi = juce::AudioProcessorGraph::midiChannelIndex;
+    ASSERT_TRUE(graph.addConnection({{source, midi}, {scene.id, midi}}));
+    scene.canvas.editor.drumKit.hasTrack = [](NodeID) { return true; };
+    scene.chrome().refreshDrumMachineButton();
+    const auto before = graph.getNodes().size();
+
+    scene.chrome().choose(DrumKitChrome::kSequencerItem);
+
+    const auto sequencer = synth::ui::drumSequencerPlaying(graph, scene.id);
+    ASSERT_NE(sequencer, NodeID{});
+    EXPECT_EQ(graph.getNodes().size(), before + 1);
+    EXPECT_TRUE(graph.isConnected({{source, midi}, {scene.id, midi}})) << "what already played the kit still does";
+    scene.chrome().choose(DrumKitChrome::kSequencerItem);
+    EXPECT_EQ(graph.getNodes().size(), before + 1) << "a second pick only goes there";
 }
 
 // Regression test for FRO1142: a kick that lifts the card's level past the LED threshold used to repaint the whole

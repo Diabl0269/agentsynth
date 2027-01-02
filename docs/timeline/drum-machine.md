@@ -56,9 +56,10 @@ While a pad is struck, its row name lights in the row colour, the Drum Kit card'
 
 Besides double-clicking a clip, a "Drum machine" button opens it from the Drum Kit card on the canvas and from the
 header of every Drum Kit track (only those; other tracks show no button). The button opens the clip under the
-playhead on the track. From the canvas it opens the timeline tab and the first track playing the kit; while no track
-plays the kit it adds a [Drum Sequencer](../modules/drum-sequencer.md#the-kit) cabled to it, or moves to the one that
-plays it already. The tooltip says which it will be.
+playhead on the track. While a track plays the kit, the canvas button offers two rows: open the drum machine (the
+timeline tab on the first such track; preselected, so Return takes it) or add a
+[Drum Sequencer](../modules/drum-sequencer.md#the-kit), cabled to the kit (go to it, once one is). While no track plays
+the kit there is one way only, so the press goes straight to the Drum Sequencer. The tooltip says what a press does.
 
 ### The empty grid
 
@@ -199,10 +200,10 @@ preview as in the notes. Hovering says "2 hits here, loudness 100 and 60" and a 
 A bar line inside the clip reads as more than the gap between two hits, wherever it falls (`DrumMachineGeometry.cpp`;
 the lines come from the song's meter map and the clip's place, whether or not the cells start again at them):
 
-- Between two cells the gap is 8 px instead of 4.
-- Two hits of one cell on either side of it stand 4 px apart instead of 1, in the grid and in the Loudness lane.
-- A 2 px line in the colour of the timeline's bar lines runs down the rows and the lanes, over a hit or an empty cell
+- A 1 px line in the colour of the timeline's bar lines runs down the rows and the lanes, over a hit or an empty cell
   that crosses it, and over a copy's preview.
+- 2 px stay clear on each side of it: between two cells, and between two hits of one cell that it parts, in the grid and
+  in the Loudness lane (`kBarLinePx`, `kBarMarginPx` in `DrumHitBlocks.h`).
 
 It is drawing only: cells, notes and clicks stay where they are, and a narrow cell or block keeps a minimum width.
 Guard: `DrumMachineBarLineTest` in `DrumMachineBarCellsTests.cpp`; scenario `drum-bar-line-split.yaml`.

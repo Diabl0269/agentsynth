@@ -2,9 +2,9 @@
 
 // The Drum Kit card's chrome above the body: the clip knobs (DrumKitClipKnobs), the instrument picker (drum kits, SFZ
 // files, the user's recordings, or "Synth drums" to go back to the synth voices), a caption line, and the "Drum
-// machine" button that opens the step grid on the track playing this kit (disabled, with the reason as its tooltip,
-// while none does). Under the body's picker and button it places the pads area (DrumKitPadsSection), above the body's
-// Out lane (the master Level).
+// machine" button: while a track plays the kit it offers the step grid on that track or a Drum Sequencer, and with no
+// track it goes to the Drum Sequencer at once. Under the body's picker and button it places the pads area
+// (DrumKitPadsSection), above the body's Out lane (the master Level).
 
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
@@ -50,11 +50,20 @@ public:
     DrumKitPadsSection& getPads() noexcept { return pads_; }
     /** Null until the kit has had a sound missing. */
     MissingSoundNotice* getMissingNotice() noexcept { return notice_.get(); }
+    static constexpr int kOpenGridItem = 1;
+    static constexpr int kSequencerItem = 2;
+    /** The two rows a press offers while a track plays the kit; the first is preselected. */
+    juce::PopupMenu buildChoiceMenu() const;
+    /** Runs a row of that menu; 0 (dismissed) does nothing. */
+    void choose(int item);
+    /** Set by a test to receive the menu instead of it being shown. */
+    std::function<void(juce::PopupMenu&)> showMenuHook;
     /** Re-reads what a press will open and words the button's tooltip to match. */
     void refreshDrumMachineButton();
 
 private:
     juce::String captionText() const;
+    void pressDrumMachine();
     const Host& addDrumMachineButton(const Host& host);
 
     DrumKitModule& kit_;
