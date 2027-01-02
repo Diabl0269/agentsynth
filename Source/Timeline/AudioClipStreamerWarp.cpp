@@ -58,25 +58,42 @@ int AudioClipStreamer::readWarpedFrames(const StreamHandle* handle, double sourc
         return 0;
     }
     handle->wantedFrame.store((std::int64_t)std::floor(std::max(0.0, sourcePosition)), std::memory_order_release);
+    return renderWarped(*handle, handle->clipId.load(std::memory_order_acquire), sourcePosition, ratio, left, right,
+                        numFrames, pitchSemitones);
+}
 
+int AudioClipStreamer::readHeldWarped(const StreamHandle* handle, std::uint64_t assetKey, std::int64_t clipId,
+                                      double sourcePosition, double ratio, float* left, float* right, int numFrames,
+                                      double pitchSemitones) const noexcept {
+    if (numFrames <= 0)
+        return 0;
+    if (handle == nullptr || handle->assetKey.load(std::memory_order_acquire) != assetKey) {
+        zeroFrames(left, right, numFrames);
+        return 0;
+    }
+    return renderWarped(*handle, clipId, sourcePosition, ratio, left, right, numFrames, pitchSemitones);
+}
+
+int AudioClipStreamer::renderWarped(const StreamHandle& handle, std::int64_t clipId, double sourcePosition,
+                                    double ratio, float* left, float* right, int numFrames,
+                                    double pitchSemitones) const noexcept {
     ClipWarp* warp = nullptr;
     for (const auto& stream : streams_)
-        if (&stream.handle == handle) {
+        if (&stream.handle == &handle) {
             warp = stream.warpPtr.load(std::memory_order_acquire);
             break;
         }
     if (warp == nullptr) {
         // A clip just pitched while playing: until the prefetch thread has made its warp, it plays as recorded.
         if (ratio == 1.0) {
-            readFrames(handle, (std::int64_t)std::llround(sourcePosition), left, right, numFrames);
+            copyFromWindow(handle, (std::int64_t)std::llround(sourcePosition), left, right, numFrames);
             return numFrames;
         }
         zeroFrames(left, right, numFrames);
         return 0;
     }
-    const RingWarpSource source(*this, *handle);
-    return warp->render(source, handle->clipId.load(std::memory_order_acquire), sourcePosition, ratio, pitchSemitones,
-                        left, right, numFrames);
+    const RingWarpSource source(*this, handle);
+    return warp->render(source, clipId, sourcePosition, ratio, pitchSemitones, left, right, numFrames);
 }
 
 // Prefetch thread. Made on the slot's first warped clip and kept, like the ring; prepared again when the engine rate

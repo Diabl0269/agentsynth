@@ -6,6 +6,7 @@
 #include "../Timeline/TimelineSnapshot.h"
 #include "../Timeline/TrackInputMonitor.h"
 #include "../Transport/TransportService.h"
+#include "ClipSwapFader.h"
 #include "ModuleBase.h"
 #include "Transport/TempoMap.h"
 #include <algorithm>
@@ -41,6 +42,10 @@
  *
  * Loop wrap: a block crossing the loop end is TWO beat ranges (same decomposition as Track In,
  * same multi-wrap bound); each range renders independently and the results SUM.
+ *
+ * Swaps: an edit during playback that replaces what is sounding (mute, unmute, Reverse, a processed part) cross-fades
+ * from the old audio to the new over the same time (synth::ClipSwapFader); the old clip is read on from its held
+ * stream. A clip that starts or ends by itself does not fade.
  *
  * Hard cuts: a stop/locate/wrap renders exactly what the new position says, with no declick ramp. A clip EDGE that cuts
  * into its file does get a few-ms ramp (synth::clipEdgeRamps). A position the ring cannot serve is silence, never
@@ -219,11 +224,19 @@ private:
         // PRIMARY range, capped at the loop end when this block wraps: info.endPpq is the UNWRAPPED
         // virtual end and overshoots loopEndPpq, so using it here would render beats the transport
         // never plays.
-        renderRange(snapshot, track, info, streamer, buffer, info.startPpq, wraps ? info.loopEndPpq : info.endPpq,
+        const double primaryEnd = wraps ? info.loopEndPpq : info.endPpq;
+        if (audible)
+            followSwaps(snapshot, track, info, primaryEnd, beatsPerSample);
+        else
+            swaps_.reset();
+        renderRange(snapshot, track, info, streamer, buffer, info.startPpq, primaryEnd,
                     /*baseOffset=*/0, beatsPerSample, audible);
+        if (audible)
+            renderOutgoing(info, streamer, buffer, primaryEnd, beatsPerSample);
 
         if (!wraps)
             return;
+        swaps_.reset(); // the wrapped range is a new position: it takes the clips as they are
 
         const int wrapOffset = juce::jlimit(0, lastSample, info.loopWrapSample);
         // WRAPPED range: from the loop start to where the transport ACTUALLY lands after this block,
@@ -232,6 +245,34 @@ private:
             info.nextStartPpq >= 0.0 ? info.nextStartPpq : beatFromSample(predictNextBlockStart(info), info);
         renderRange(snapshot, track, info, streamer, buffer, info.loopStartPpq, wrappedEnd, wrapOffset,
                     info.beatsPerSampleAfterWrap(), audible);
+    }
+
+    // Finds what an edit swapped since the last block. A position that went back (a loop wrapping on a block edge) and
+    // an offline render take the clips as they are.
+    void followSwaps(const synth::TimelineSnapshot& snapshot, const synth::TimelineSnapshot::TrackInfo& track,
+                     const synth::BlockTimeInfo& info, double primaryEnd, double beatsPerSample) noexcept {
+        if (isNonRealtime() || info.startPpq < lastStartPpq_)
+            swaps_.reset();
+        lastStartPpq_ = info.startPpq;
+        swaps_.update(snapshot, track, info.startPpq, primaryEnd, beatsPerSample, info.sampleRate);
+    }
+
+    // The clips an edit took away, still fading out. Runs after the current clips, which say whether the new audio is
+    // there yet.
+    void renderOutgoing(const synth::BlockTimeInfo& info, synth::AudioClipStreamer& streamer,
+                        juce::AudioBuffer<float>& buffer, double primaryEnd, double beatsPerSample) {
+        swaps_.releaseOutgoing();
+        for (auto& voice : swaps_.voices()) {
+            if (voice.state != synth::ClipSwapFader::State::fadingOut)
+                continue;
+            if (!(voice.clip.startBeat + voice.clip.lengthBeats > info.startPpq)) {
+                voice.state = synth::ClipSwapFader::State::free;
+                continue;
+            }
+            renderClip(voice.clip, info, streamer, buffer, info.startPpq, primaryEnd, /*baseOffset=*/0, beatsPerSample,
+                       /*audible=*/true, &voice);
+        }
+        swaps_.advance(info.numSamples);
     }
 
     void renderRange(const synth::TimelineSnapshot& snapshot, const synth::TimelineSnapshot::TrackInfo& track,
@@ -251,13 +292,15 @@ private:
             if (clip.startBeat >= rangeEnd)
                 break; // the run is sorted by startBeat: everything after this one is later still
 
-            renderClip(clip, info, streamer, buffer, rangeStart, rangeEnd, baseOffset, beatsPerSample, audible);
+            renderClip(clip, info, streamer, buffer, rangeStart, rangeEnd, baseOffset, beatsPerSample, audible,
+                       audible ? swaps_.voiceFor(clip) : nullptr);
         }
     }
 
     void renderClip(const synth::TimelineSnapshot::AudioClipInfo& clip, const synth::BlockTimeInfo& info,
                     synth::AudioClipStreamer& streamer, juce::AudioBuffer<float>& buffer, double rangeStart,
-                    double rangeEnd, int baseOffset, double beatsPerSample, bool audible) {
+                    double rangeEnd, int baseOffset, double beatsPerSample, bool audible,
+                    synth::ClipSwapFader::Voice* voice) {
         const double clipEnd = clip.startBeat + clip.lengthBeats;
         const double overlapStart = juce::jmax(rangeStart, clip.startBeat);
         const double overlapEnd = juce::jmin(rangeEnd, clipEnd);
@@ -286,10 +329,18 @@ private:
         const double pitch = clip.pitchSemitones;
         const bool warped = std::abs(warpRatio - 1.0) > kWarpRatioEpsilon || pitch != 0.0;
 
-        const auto* handle = streamer.acquire(clip.clipId);
-        const auto ramps = synth::clipEdgeRamps(
-            clip, bpm, info.sampleRate, info.tempoMap,
-            handle != nullptr ? (double)handle->playbackLengthFrames.load(std::memory_order_acquire) : 0.0);
+        // A clip on its way out is read through the handle it was playing from; the snapshot no longer streams it.
+        const bool outgoing = voice != nullptr && voice->state == synth::ClipSwapFader::State::fadingOut;
+        const std::uint64_t assetKey =
+            voice != nullptr ? voice->assetKey : synth::AudioClipStreamer::assetKeyOf(clip.assetRef);
+        const auto* handle = outgoing ? nullptr : streamer.acquire(clip.clipId, assetKey);
+        const auto* held = voice != nullptr && voice->handle != handle ? voice->handle : nullptr;
+        const auto* known = handle != nullptr ? handle : held;
+        const auto ramps =
+            synth::clipEdgeRamps(clip, bpm, info.sampleRate, info.tempoMap,
+                                 known != nullptr && known->assetKey.load(std::memory_order_acquire) == assetKey
+                                     ? (double)known->playbackLengthFrames.load(std::memory_order_acquire)
+                                     : 0.0);
 
         if (buffer.getNumChannels() <= 0)
             return;
@@ -309,21 +360,25 @@ private:
             float* left = scratch_.getWritePointer(0);
             float* right = scratch_.getWritePointer(1);
 
+            const ChunkSource source{sourcePosition + (double)done * warpRatio, sourceFrame + done, warpRatio, pitch,
+                                     warped};
+            int got = 0;
             if (handle != nullptr && warped) {
-                streamer.readWarpedFrames(handle, sourcePosition + (double)done * warpRatio, warpRatio, left, right,
-                                          chunk, pitch);
+                got = streamer.readWarpedFrames(handle, source.position, warpRatio, left, right, chunk, pitch);
             } else if (handle != nullptr) {
-                streamer.readFrames(handle, sourceFrame + done, left, right, chunk);
-                streamer.fadeOutOfWarp(handle, sourceFrame + done, left, right, chunk);
+                got = streamer.readFrames(handle, source.frame, left, right, chunk);
+                streamer.fadeOutOfWarp(handle, source.frame, left, right, chunk);
             } else {
                 // No stream: the clip is beyond the pool cap, unresolvable, or not open yet.
                 std::memset(left, 0, sizeof(float) * (std::size_t)chunk);
                 std::memset(right, 0, sizeof(float) * (std::size_t)chunk);
             }
+            if (voice != nullptr)
+                followVoice(*voice, clip.clipId, streamer, handle, held, source, got, left, right, chunk);
 
             if (!audible)
                 continue; // read only to steer the prefetch (a monitored input replaces the clip)
-            if (done == 0)
+            if (done == 0 && !outgoing)
                 ramp = followEnvelope(clip, now, overlapStart, info.sampleRate);
 
             // Gain x fade, per sample, then SUM into the block. The beat is stepped rather than
@@ -332,18 +387,67 @@ private:
             double beat = overlapStart + (double)done * beatsPerSample;
             for (int i = 0; i < chunk; ++i, beat += beatsPerSample) {
                 float envelope = envelopeAt(now, clip.startBeat, clipEnd, beat);
-                if (ramp->framesLeft > 0) {
+                if (ramp != nullptr && ramp->framesLeft > 0) {
                     --ramp->framesLeft;
                     envelope =
                         juce::jmax(0.0f, envelope + ramp->offset * (float)ramp->framesLeft / (float)ramp->frames);
                 }
                 envelope *= edgeGainAt(clip, ramps, beat);
                 const int index = startOffset + done + i;
+                if (voice != nullptr && voice->isFading())
+                    envelope *= swaps_.gainAt(*voice, index);
                 destLeft[index] += left[i] * envelope;
                 if (destRight != nullptr)
                     destRight[index] += right[i] * envelope;
             }
         }
+    }
+
+    // Where one chunk of a clip reads from its file.
+    struct ChunkSource {
+        double position = 0.0;  // playback frames, for a stretched clip
+        std::int64_t frame = 0; // and for a plain one
+        double ratio = 1.0, pitch = 0.0;
+        bool warped = false;
+    };
+
+    // Keeps a swap voice fed. `got` frames of the chunk came from the clip's own stream (`live`): all that the file has
+    // there means its data has arrived. Short of that the stream the voice held before serves the chunk, and a voice
+    // with neither, on its way out, goes on from its last sample, which its fade takes to nothing.
+    void followVoice(synth::ClipSwapFader::Voice& voice, std::int64_t clipId, synth::AudioClipStreamer& streamer,
+                     const synth::AudioClipStreamer::StreamHandle* live,
+                     const synth::AudioClipStreamer::StreamHandle* held, const ChunkSource& source, int got,
+                     float* left, float* right, int chunk) noexcept {
+        const std::int64_t length =
+            live != nullptr ? live->playbackLengthFrames.load(std::memory_order_acquire) : std::int64_t{0};
+        const std::int64_t need = juce::jlimit<std::int64_t>(0, chunk, length - source.frame);
+        const bool served = live != nullptr && live->ready.load(std::memory_order_acquire) && got >= need;
+        if (served) {
+            synth::ClipSwapFader::arrived(voice);
+            voice.handle = live;
+        } else if (held != nullptr && !(source.warped && sharedWithLiveClip(voice, held))) {
+            got = source.warped ? streamer.readHeldWarped(held, voice.assetKey, clipId, source.position, source.ratio,
+                                                          left, right, chunk, source.pitch)
+                                : streamer.readHeld(held, voice.assetKey, source.frame, left, right, chunk);
+        }
+        // A current clip the ring cannot serve stays silent; only audio on its way out is carried on from a sample.
+        if (!served && got <= 0 && voice.state == synth::ClipSwapFader::State::fadingOut) {
+            juce::FloatVectorOperations::fill(left, voice.lastLeft, chunk);
+            juce::FloatVectorOperations::fill(right, voice.lastRight, chunk);
+        } else {
+            voice.lastLeft = left[chunk - 1];
+            voice.lastRight = right[chunk - 1];
+        }
+    }
+
+    // A stretch has one read position, so a voice may not pull it while a current clip plays from the same stream.
+    bool sharedWithLiveClip(const synth::ClipSwapFader::Voice& voice,
+                            const synth::AudioClipStreamer::StreamHandle* handle) noexcept {
+        for (auto& other : swaps_.voices())
+            if (&other != &voice && other.handle == handle && other.state != synth::ClipSwapFader::State::free &&
+                other.state != synth::ClipSwapFader::State::fadingOut)
+                return true;
+        return false;
     }
 
     // What shapes a clip's level: its gain, its fade lengths (beats) and its fade curves as power-curve exponents
@@ -472,7 +576,11 @@ private:
         return endSample;
     }
 
-    void forgetEnvelopes() noexcept { envelopes_.fill({}); }
+    // Also drops the swap fades: both only make sense while playback carries on.
+    void forgetEnvelopes() noexcept {
+        envelopes_.fill({});
+        swaps_.reset();
+    }
 
     // A silenced block: no clips, no input, and the input guard's run starts again afterwards.
     std::atomic<juce::AudioBuffer<float>*> outputTap_{nullptr};
@@ -495,6 +603,8 @@ private:
     static constexpr int kEnvelopeSlots = 32;
     std::array<EnvelopeSlot, kEnvelopeSlots> envelopes_{};
     std::uint64_t blockCount_ = 0;
+    synth::ClipSwapFader swaps_;
+    double lastStartPpq_ = 0.0;
     std::int64_t expectedStart_ = -1;  // where the next block starts if the transport just carries on
     synth::TrackInputMonitor monitor_; // the track's own input, played live
 

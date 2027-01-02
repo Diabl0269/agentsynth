@@ -114,8 +114,8 @@ void AudioClipStreamer::syncToSnapshot(const TimelineSnapshot& snapshot) {
             if (file == juce::File())
                 continue;
 
-            desired.push_back({clip.clipId, file, clip.sourceStartSeconds, clip.startBeat, clip.lengthBeats,
-                               clip.sourceBpm, clip.pitchSemitones});
+            desired.push_back({clip.clipId, file, assetKeyOf(clip.assetRef), clip.sourceStartSeconds, clip.startBeat,
+                               clip.lengthBeats, clip.sourceBpm, clip.pitchSemitones});
         }
     }
 
@@ -145,22 +145,41 @@ void AudioClipStreamer::syncToSnapshot(const TimelineSnapshot& snapshot) {
 
     // 3. FILL: whatever is left goes into free slots in document order, until the pool runs out.
     //    Clips past the cap get no stream and are silent — see the class comment's policy note.
+    //    A slot vacated lately is taken last: the audio thread may still be fading out of it.
+    const std::uint32_t now = juce::Time::getMillisecondCounter();
+    for (int slot = 0; slot < kMaxStreams; ++slot)
+        if (assignments_[(std::size_t)slot].clipId != kNoClip && next[(std::size_t)slot].clipId == kNoClip)
+            vacatedAtMs_[(std::size_t)slot] = now | 1u;
+
     for (std::size_t d = 0; d < desired.size(); ++d) {
         if (placed[d])
             continue;
-        for (int slot = 0; slot < kMaxStreams; ++slot) {
-            if (next[(std::size_t)slot].clipId != kNoClip)
-                continue;
-            next[(std::size_t)slot] = desired[d];
-            placed[d] = true;
+        const int slot = freeSlotFor(next, now);
+        if (slot < 0)
             break;
-        }
+        next[(std::size_t)slot] = desired[d];
+        vacatedAtMs_[(std::size_t)slot] = 0;
     }
 
     assignments_ = next;
     assignmentsDirty_.store(true, std::memory_order_release);
 
     startPrefetchThreadIfNeeded();
+}
+
+// A free slot nobody vacated within kLingerMs, else the one vacated longest ago; -1 with the pool full.
+int AudioClipStreamer::freeSlotFor(const std::array<Assignment, kMaxStreams>& next, std::uint32_t now) const {
+    int oldest = -1;
+    for (int slot = 0; slot < kMaxStreams; ++slot) {
+        if (next[(std::size_t)slot].clipId != kNoClip)
+            continue;
+        const auto vacated = vacatedAtMs_[(std::size_t)slot];
+        if (vacated == 0 || now - vacated >= kLingerMs)
+            return slot;
+        if (oldest < 0 || now - vacated > now - vacatedAtMs_[(std::size_t)oldest])
+            oldest = slot;
+    }
+    return oldest;
 }
 
 void AudioClipStreamer::releaseAll() {
@@ -373,6 +392,44 @@ const AudioClipStreamer::StreamHandle* AudioClipStreamer::acquire(std::int64_t c
     return nullptr;
 }
 
+const AudioClipStreamer::StreamHandle* AudioClipStreamer::acquire(std::int64_t clipId,
+                                                                  std::uint64_t assetKey) const noexcept {
+    if (clipId == kNoClip)
+        return nullptr;
+
+    for (const auto& stream : streams_)
+        if (stream.handle.clipId.load(std::memory_order_acquire) == clipId &&
+            stream.handle.assetKey.load(std::memory_order_acquire) == assetKey)
+            return &stream.handle;
+
+    return nullptr;
+}
+
+// FNV-1a over the reference's bytes.
+std::uint64_t AudioClipStreamer::assetKeyOf(const char* assetRef) noexcept {
+    std::uint64_t key = 14695981039346656037ull;
+    for (const char* c = assetRef; c != nullptr && *c != '\0'; ++c)
+        key = (key ^ (std::uint64_t)(unsigned char)*c) * 1099511628211ull;
+    return key != 0 ? key : 1;
+}
+
+// The key is checked again after the copy: a slot reused for other audio in between must not be heard.
+int AudioClipStreamer::readHeld(const StreamHandle* handle, std::uint64_t assetKey, std::int64_t sourceFrame,
+                                float* left, float* right, int numFrames) const noexcept {
+    if (numFrames <= 0)
+        return 0;
+    if (handle == nullptr || handle->assetKey.load(std::memory_order_acquire) != assetKey) {
+        zeroFrames(left, right, numFrames);
+        return 0;
+    }
+    const int copied = copyFromWindow(*handle, sourceFrame, left, right, numFrames).copied;
+    if (handle->assetKey.load(std::memory_order_acquire) != assetKey) {
+        zeroFrames(left, right, numFrames);
+        return 0;
+    }
+    return copied;
+}
+
 int AudioClipStreamer::readFrames(const StreamHandle* handle, std::int64_t sourceFrame, float* left, float* right,
                                   int numFrames) const noexcept {
     if (numFrames <= 0)
@@ -556,7 +613,13 @@ void AudioClipStreamer::applyPendingAssignments() {
         auto& stream = streams_[(std::size_t)slot];
         const auto& want = wanted[(std::size_t)slot];
 
-        stream.warpWanted = want.sourceBpm > 0.0 || want.pitchSemitones != 0.0;
+        // A dropped clip with nothing to take its place keeps its stream a little, for the fade-out.
+        if (want.clipId == kNoClip && stream.assignedClipId != kNoClip && stream.reader != nullptr) {
+            lingerStream(stream);
+            continue;
+        }
+        if (want.clipId != kNoClip || !stream.lingering)
+            stream.warpWanted = want.sourceBpm > 0.0 || want.pitchSemitones != 0.0;
         if (want.clipId == stream.assignedClipId && want.file == stream.assignedFile)
             continue;
 
@@ -566,11 +629,22 @@ void AudioClipStreamer::applyPendingAssignments() {
     }
 }
 
+// Un-published like a retired slot, so nothing new finds it; the reader, window and asset key stay for a holder.
+void AudioClipStreamer::lingerStream(ClipStream& stream) {
+    stream.handle.clipId.store(kNoClip, std::memory_order_release);
+    stream.assignedClipId = kNoClip;
+    stream.assignedFile = juce::File();
+    stream.lingering = true;
+    stream.lingerStartMs = juce::Time::getMillisecondCounter();
+}
+
 void AudioClipStreamer::retireStream(ClipStream& stream) {
     // Un-publish FIRST: the audio thread finds a slot by its clip id, so clearing that is what makes
     // the slot invisible before anything it points at is torn down.
     stream.handle.clipId.store(kNoClip, std::memory_order_release);
+    stream.handle.assetKey.store(0, std::memory_order_release);
     stream.handle.ready.store(false, std::memory_order_release);
+    stream.lingering = false;
     stream.handle.fileSampleRate.store(0.0, std::memory_order_release);
     stream.handle.playbackLengthFrames.store(0, std::memory_order_release);
     collapseWindow(stream, 0);
@@ -600,6 +674,7 @@ void AudioClipStreamer::openStream(ClipStream& stream, const Assignment& assignm
         // that cannot play", and `ready` stays false, so the audio thread gets silence either way.
         stream.reader.reset();
         stream.fileLengthFrames = 0;
+        stream.handle.assetKey.store(assignment.assetKey, std::memory_order_release);
         stream.handle.clipId.store(clipId, std::memory_order_release);
         return;
     }
@@ -628,6 +703,8 @@ void AudioClipStreamer::openStream(ClipStream& stream, const Assignment& assignm
     stream.handle.wantedFrame.store(seed, std::memory_order_release);
     stream.handle.fileSampleRate.store(stream.reader->sampleRate, std::memory_order_release);
     stream.handle.ready.store(true, std::memory_order_release);
+
+    stream.handle.assetKey.store(assignment.assetKey, std::memory_order_release);
 
     // Published LAST: this release store is what makes everything above visible to the audio
     // thread's acquire-load in acquire().
@@ -664,6 +741,12 @@ void AudioClipStreamer::collapseWindow(ClipStream& stream, std::int64_t frame) {
 bool AudioClipStreamer::serviceStream(ClipStream& stream) {
     if (stream.reader == nullptr)
         return false;
+    if (stream.lingering) {
+        // Not filled any more: the window already reaches far past the fade that reads it.
+        if (juce::Time::getMillisecondCounter() - stream.lingerStartMs >= kLingerMs)
+            retireStream(stream);
+        return false;
+    }
     prepareWarp(stream);
 
     std::int64_t wanted = stream.handle.wantedFrame.load(std::memory_order_acquire);
