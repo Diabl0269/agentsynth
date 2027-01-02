@@ -75,8 +75,8 @@ colour, and closing the popup does not cut the ease short. The popup only says w
 `previewNow(colour, dragged)` holds a `ColourPick` (`Layout/KeyGlide/ColourPick.h`) while the owner writes the model.
 
 - The curve beside a morph map eases every other colour change (a switch of the shown shape), so it asks
-  `ColourPick::draggedSince` and jumps on a drag instead; the card's name line dot eases picks on its own
-  `RestoredColourGlide`.
+  `ColourPick::draggedSince` and jumps on a drag instead; the card's name line dot eases picks, undo and redo on its
+  own `RestoredColourGlide`.
 - A surface that syncs in the same call reads `ColourPick::isPicking()`. `RestoredColourGlide::note()` does this for its
   owners: it eases inside a pick and drops a running ease on any other new colour.
 - A surface that syncs later (the morph map's poll, the shape window, the mixer's rebuild) keeps an `int` and asks

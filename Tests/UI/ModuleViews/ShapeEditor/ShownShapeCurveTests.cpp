@@ -380,6 +380,32 @@ TEST_F(ModuleComponentTest, APickedDotColourEasesOnTheCurveAndADraggedOneLandsAt
     });
 }
 
+TEST_F(ModuleComponentTest, UndoingADotColourEasesTheCardsNameLineBack) {
+    forEveryHost([](MorphHost& host) {
+        if (host.window != nullptr)
+            return; // the line is the card's
+        host.clickDot(0);
+        auto& line = host.morph().getNameLine();
+        RestoredColourGlide::setAnimateOffScreenForTest(true);
+        const auto before = line.getDrawnColourForTest();
+        const juce::Colour blue(0xff0000ff);
+        host.map().onCommitDotColour(0, std::nullopt, blue.getARGB());
+        host.tick();
+        line.stepColourGlideForTest(1000.0);
+        ASSERT_EQ(line.getDrawnColourForTest(), blue);
+
+        ASSERT_TRUE(host.undo.undo());
+        host.tick();
+        EXPECT_EQ(line.getDrawnColourForTest(), blue) << "the first frame is still the undone colour";
+        line.stepColourGlideForTest(40.0);
+        EXPECT_NE(line.getDrawnColourForTest(), blue);
+        EXPECT_NE(line.getDrawnColourForTest(), before);
+        line.stepColourGlideForTest(1000.0);
+        EXPECT_EQ(line.getDrawnColourForTest(), before);
+        RestoredColourGlide::setAnimateOffScreenForTest(false);
+    });
+}
+
 TEST_F(ModuleComponentTest, GoingToAnotherShapeGlidesTheLineAndTheColour) {
     forEveryHost([](MorphHost& host) {
         host.clickDot(0);

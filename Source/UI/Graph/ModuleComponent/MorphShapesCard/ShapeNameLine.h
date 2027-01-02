@@ -8,6 +8,8 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 
+class AppUndoManager;
+
 namespace synth::ui {
 
 class RestoredColourGlide; // UI/Layout/KeyGlide/RestoredColourGlide.h
@@ -23,6 +25,9 @@ public:
 
     ShapeNameLine();
     ~ShapeNameLine() override;
+
+    /** An undo or redo of the shown shape's colour eases too. */
+    void setUndoManager(AppUndoManager* undo);
 
     /** The old name fades into the new one; a colour picked for the shown shape eases, a dragged one lands. */
     void setShown(Shown shown);
